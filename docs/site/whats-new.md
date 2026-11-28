@@ -2,6 +2,18 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.14 - 2026-11-28
+
+- Keep a task's Trust hold until something a trust rule reads moves
+- The Windows exe carries the video converter
+- A tick beside several cards waits on one card, not the turn's every card
+- His model switch carries the agent's open question onto the new run
+- His line typed under the questions card answers it, never greys it
+- A turn whose question is its questions card folds its words, so the question shows once
+- His one-press browser Post goes only with the picture his card carries
+- Only the agent raises the close-out and landing cards; what is open is a fact it is told
+- Room under the tool budget by listing fields, not their aliases or defaults
+
 ## 0.4.6.13 - 2026-11-27
 
 - Versions of one thing are their own field: one card, his pick goes

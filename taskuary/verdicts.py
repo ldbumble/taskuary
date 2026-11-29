@@ -117,18 +117,21 @@ def _attach(store, rid: int, name: str, data: bytes, actor: str = 'owner', sourc
         raise ValueError('the attempted attachments must be kept while delivery is in progress or unknown')
     name = _safe(name)
     if not data: raise ValueError('that file is empty')
-    from . import outbound
-    if len(data) > outbound.ATTACH_MAX:
+    from . import handsign, outbound
+    # ...a form sign_form filled goes signed: counted, and said on the card, at the size that leaves (handsign.signed)
+    try: size = len(handsign.signed(data) or data)
+    except RuntimeError as e: raise ValueError(str(e))
+    if size > outbound.ATTACH_MAX:
         raise ValueError(f'that file is over {outbound.ATTACH_MAX // (1024 * 1024)}MB, which no mailbox will accept')
     env = _envelope(rv)
     files = [f for f in (env.get('attachments') or []) if f.get('name') != name]
     # ...and one that fits alone but not beside the files already on: refused here, by its name, not at Send with the draft half-made
-    if len(data) + sum(int(f.get('size') or 0) for f in files) > outbound.ATTACH_MAX:
+    if size + sum(int(f.get('size') or 0) for f in files) > outbound.ATTACH_MAX:
         raise ValueError(f'with the files already on this reply it would come to more than {outbound.ATTACH_MAX // (1024 * 1024)}MB, '
                          'which no mailbox will accept - send a link instead')
     path = outbox_dir(rid) / name
     path.write_bytes(data)
-    files.append({'name': name, 'path': str(path), 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
+    files.append({'name': name, 'path': str(path), 'size': size, 'sha256': hashlib.sha256(data).hexdigest(),
                   **({'attachment': int(source)} if source else {})})        # a file from the task's own mail: checked again at Send
     env['attachments'] = files
     # ...a file said not attached earlier (refused) is attached now: its line comes off the card

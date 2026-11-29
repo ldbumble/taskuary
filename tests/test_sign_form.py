@@ -178,7 +178,7 @@ class TheCardShowsWhatGoes(Base):
         [art] = [a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown']
         self.assertEqual(c.get(f'/api/task-artifacts/{art["ArtifactId"]}').content, shown.content)    # ...in the chat the same
         [went] = outbound.read_attachments(files)
-        self.assertEqual(went['bytes'], shown.content)
+        self.assertEqual(went['bytes'], shown.content); self.assertEqual(files[0]['size'], len(went['bytes']))   # ...and its size, as it goes
 
     def test_a_signature_or_signed_copy_changed_after_it_was_shown_does_not_go(self):
         from taskuary import outbound

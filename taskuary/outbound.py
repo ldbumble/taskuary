@@ -109,6 +109,8 @@ def read_attachments(items) -> list:
         # ...and the file that was attached, by its content (verdicts.attach keeps it): one written over since is not what the card showed
         if (it or {}).get('sha256') and hashlib.sha256(data).hexdigest() != it['sha256']:
             raise RuntimeError(f'the file "{name}" changed after it was attached, so nothing was sent - take it off and attach it again')
+        from . import handsign
+        data = handsign.at_press(data)              # ...a form a task filled carries his signature from here on, and only here (handsign.due)
         total += len(data)
         if total > ATTACH_MAX:
             raise RuntimeError(f'these files come to more than {ATTACH_MAX // (1024 * 1024)}MB, which no mailbox will accept - '

@@ -98,8 +98,13 @@ class SigningASlip(Base):
         text, err = self.tool(attachment=self.att, fields={'child_name': 'Sam Doyle', 'lunch': 'yes'}, sign={'field': 'parent_signature'})
         self.assertFalse(err, text); self.assertIn('slip-signed.pdf', text); self.assertIn('Send', text)
         out = handsign.folder().parent / 'scratch' / 'outputs'
-        signed = next(out.rglob('slip-signed.pdf'))
-        r = PdfReader(signed)
+        kept = next(out.rglob('slip-signed.pdf'))
+        # ...HIS SIGNATURE IS IN NO FILE A SESSION READS (red team round 7: the agent's own PDF came back with his handwriting in it, no
+        # press): the copy in its folder is filled and unsigned, and the one road a file leaves by signs it at his Send
+        self.assertEqual([images_on(p) for p in PdfReader(kept).pages], [[], []])
+        from taskuary import outbound
+        [went] = outbound.read_attachments([{'name': kept.name, 'path': str(kept)}])
+        r = PdfReader(io.BytesIO(went['bytes']))
         self.assertEqual(r.get_fields()['child_name'].get('/V'), 'Sam Doyle')
         self.assertEqual(r.get_fields()['lunch'].get('/V'), '/Yes')
         self.assertEqual(images_on(r.pages[0]), [])                      # page 1 has no signature on it...
@@ -117,7 +122,7 @@ class SigningASlip(Base):
         handsign.save(a_png())
         text, err = self.tool(attachment=self.att, sign={'near': 'Parent signature'}, date=True)
         self.assertFalse(err, text); self.assertIn('page 2', text)
-        r = PdfReader(next(self.home.rglob('slip-signed.pdf')))
+        r = PdfReader(io.BytesIO(handsign.at_press(next(self.home.rglob('slip-signed.pdf')).read_bytes())))
         body = r.pages[1].get_contents().get_data()
         self.assertIn(b'/TqSig Do', body); self.assertIn(f'{date.today():%B}'.encode(), body)
 
@@ -149,6 +154,54 @@ class SigningASlip(Base):
         rv = self.s._rows('SELECT * FROM review WHERE TaskId=?', (self.tid,))
         self.assertTrue(rv); self.assertTrue(all(x['Status'] != 'sent' for x in rv))
         self.assertIn('slip-signed.pdf', r['content'][0]['text'])
+
+
+# HIS CARD SHOWS THE FORM SIGNED, AND HIS PRESS SENDS THOSE BYTES (the owner, 2026-11-29: "yes show the signed preview"): round 7 moved his
+# signature out of the agent's folder to the moment of Send - and the card showed a blank line where the mail carried his handwriting
+class TheCardShowsWhatGoes(Base):
+    def raised(self):
+        handsign.save(a_png())
+        self.tool(attachment=self.att, fields={'child_name': 'Sam Doyle'}, sign={'field': 'parent_signature'})
+        c.post(f'/api/mcp?task={self.tid}', headers=agent(self.tid), json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {
+            'name': 'propose_reply', 'arguments': {'text': 'Signed slip attached.', 'attach': ['slip-signed.pdf']}}})
+        [rv] = self.s._rows('SELECT * FROM review WHERE TaskId=?', (self.tid,))
+        import json
+        return rv['ReviewId'], json.loads(rv['Deliver'])['attachments']
+
+    def signed_on_page_2(self, b): r = PdfReader(io.BytesIO(b)); return [len(images_on(p)) for p in r.pages] == [0, 1]
+
+    def test_his_card_shows_it_signed_and_his_press_sends_those_very_bytes(self):
+        from taskuary import outbound
+        rid, files = self.raised()
+        shown = c.get(f'/api/reviews/{rid}/attachment', params={'name': 'slip-signed.pdf'})
+        self.assertEqual(shown.status_code, 200); self.assertTrue(self.signed_on_page_2(shown.content))
+        [art] = [a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown']
+        self.assertEqual(c.get(f'/api/task-artifacts/{art["ArtifactId"]}').content, shown.content)    # ...in the chat the same
+        [went] = outbound.read_attachments(files)
+        self.assertEqual(went['bytes'], shown.content)
+
+    def test_a_signature_or_signed_copy_changed_after_it_was_shown_does_not_go(self):
+        from taskuary import outbound
+        rid, files = self.raised()
+        handsign.save(a_png(60, 14))                                        # he saved another signature since the card was raised
+        with self.assertRaises(RuntimeError) as e: outbound.read_attachments(files)
+        self.assertIn('nothing was sent', str(e.exception)); self.assertIn('sign_form it again', str(e.exception))
+        self.assertEqual(c.get(f'/api/reviews/{rid}/attachment', params={'name': 'slip-signed.pdf'}).status_code, 409)   # ...and his card says so
+        handsign.save(a_png())
+        self.assertEqual(len(outbound.read_attachments(files)), 1)
+        next(handsign.folder().rglob('forms/*.pdf')).write_bytes(a_slip())   # the signed copy itself written over
+        with self.assertRaises(RuntimeError) as e: outbound.read_attachments(files)
+        self.assertIn('changed after its card showed it', str(e.exception))
+
+    def test_no_session_reads_the_signed_copy(self):
+        rid, _ = self.raised()
+        [art] = [a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown']
+        for path, q in ((f'/api/reviews/{rid}/attachment', {'name': 'slip-signed.pdf'}), (f'/api/task-artifacts/{art["ArtifactId"]}', None),
+                        (f'/api/task-outputs/{self.tid}/slip-signed.pdf', None)):
+            r = c.get(path, params=q, headers=agent(self.tid))
+            self.assertTrue(r.status_code != 200 or b'/TqSig' not in r.content, path)
+        self.assertEqual(guard.classify('GET', '/api/hand-signature/image')[0], 'deny')
+        self.assertFalse(any(b'/TqSig' in p.read_bytes() for p in self.home.rglob('*.pdf') if handsign.folder() not in p.parents))
 
 
 class TheSignatureIsTheOwners(Base):

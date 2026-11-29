@@ -4276,14 +4276,26 @@ def attachment(aid: int, download: bool = False, preview: bool = False, sheet: s
     return _serve_file(path, a.get('Name'), _att_type(a), download, preview, sheet, f'attachment {aid}')
 
 
+def _signed_for_owner(request: Request, path: Path, name: str, download: bool):
+    """A form sign_form filled, as the OWNER is shown it: signed, the very bytes his press sends (handsign.signed) - None for any other file,
+    or any caller but him: a session reads the copy it made, unsigned, so his handwriting never reaches one (red team round 7)."""
+    from . import handsign
+    if path.suffix.lower() != '.pdf' or guard.scope_of(cfg['server'], request.headers) in (guard.AGENT, guard.STRANGER): return None
+    try: got = handsign.signed(path.read_bytes())
+    except RuntimeError as e: raise HTTPException(409, str(e))
+    if got is None: return None
+    r = Response(got, media_type='application/pdf'); r.headers['Content-Disposition'] = _disposition('attachment' if download else 'inline', name)
+    return _sealed(r, 'application/pdf')
+
 @app.api_route('/api/task-artifacts/{aid}', methods=['GET', 'HEAD'])
-def task_artifact(aid: int, download: bool = False):
+def task_artifact(aid: int, request: Request, download: bool = False):
     """Open or download a session artifact without exposing arbitrary local files."""
     from . import session_artifacts
     artifact = store.get_task_artifact(aid)
     if not artifact: raise HTTPException(404, 'artifact not found')
     path = session_artifacts.confined(artifact.get('Path'))
     if not path: raise HTTPException(404, f'{_att_filename(artifact.get("Name"))} {GONE} - it is no longer in Taskuary\'s artifacts folder')
+    if (got := _signed_for_owner(request, path, _att_filename(artifact.get('Name')), download)): return got
     # a picture the chat SHOWED (session_artifacts.shown) is drawn by <img> as itself, and a PDF by the browser's viewer (application/pdf
     # inline, as the outputs route serves one); anything that could run - SVG, a page - comes back as text like a Claude page below, for
     # the sandboxed frame or the reader to draw (_NOSCRIPT)
@@ -4335,7 +4347,7 @@ def open_task_outputs(tid: int, request: Request):
 
 
 @app.api_route('/api/task-outputs/{tid}/{rel:path}', methods=['GET', 'HEAD'])
-def task_output(tid: int, rel: str, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0):
+def task_output(tid: int, rel: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0):
     """One file from THIS task's outputs folder - a name inside it, never a path out of it (outputs.resolve). `preview` gives a
     workbook's sheet as rows (outputs.sheet) or a document's paragraphs and tables (outputs.document); otherwise the bytes: a
     picture drawn as itself, text and anything that could run as plain text, the rest as a download under its own name (_NOSCRIPT,
@@ -4345,6 +4357,7 @@ def task_output(tid: int, rel: str, download: bool = False, preview: bool = Fals
     path = outputs.resolve(tid, rel, outputs.turn_folder(tid, turn) if turn > 0 else None)
     if not path: raise HTTPException(404, f'{Path(str(rel).replace(chr(92), "/")).name or "That file"} {GONE} - it is no longer in '
                                           f'{task_ref(tid)}\'s folder ({outputs.folder(tid)})')
+    if (got := _signed_for_owner(request, path, path.name, download)): return got
     return _serve_file(path, path.name, outputs.content_type(path.name), download, preview, sheet, f'task {tid} output')
 
 
@@ -5385,7 +5398,7 @@ async def review_attach(rid: int, request: Request, name: str = ''):
     _owners(rid); return out
 
 @app.get('/api/reviews/{rid}/attachment')
-def review_attachment_read(rid: int, name: str, download: bool = False, preview: bool = False, sheet: str = ''):
+def review_attachment_read(rid: int, name: str, request: Request, download: bool = False, preview: bool = False, sheet: str = ''):
     """A file on a pending reply, read back for its preview (the owner, 2026-11-05: "can't click the file"): only one named in that reply's
     envelope, from the path it was stored at - never a path from the request. Served as every file route serves it (_serve_file): it handed
     the page a workbook's bytes where it asked for its preview, and a 15,018-row sheet read "This sheet is empty." (2026-11-17)"""
@@ -5396,6 +5409,7 @@ def review_attachment_read(rid: int, name: str, download: bool = False, preview:
     env = verdicts._envelope(rv)
     f = next((x for x in (env.get('attachments') or []) if x.get('name') == name), None)
     if not f or not f.get('path') or not os.path.isfile(f['path']): raise HTTPException(404, 'that file is not on this reply')
+    if (got := _signed_for_owner(request, Path(f['path']), name, download)): return got
     return _serve_file(Path(f['path']), name, outputs.content_type(name), download, preview, sheet, f'reply {rid} file')
 
 @app.delete('/api/reviews/{rid}/attachment')
@@ -6662,7 +6676,8 @@ def agent_sign_form(body: AgentSignBody, request: Request):
         try: name, pdf = body.name or 'form.pdf', base64.b64decode(body.data, validate=True)
         except (binascii.Error, ValueError): raise HTTPException(422, 'the file was not valid base64')
     else: raise HTTPException(422, 'name the form: `attachment` (its id) or `file` (a PDF in your folder)')
-    try: signed, did = handsign.sign(pdf, body.fields, body.sign, body.date)
+    # ...filled, and its signed copy made once in Taskuary's own folder - shown to him, sent on his press, in no session's folder (handsign.due)
+    try: signed, did = handsign.sign(pdf, body.fields, body.sign, body.date, place=False); handsign.due(signed, body.sign, body.date)
     except LookupError as e: return {'ok': False, 'signature': False, 'says': str(e)}
     except RuntimeError as e: return {'ok': False, 'says': str(e)}
     except ValueError as e: raise HTTPException(422, str(e))
@@ -6676,9 +6691,9 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     art = session_artifacts.shown(store, tid, out, body.agent)
     store.audit('task', tid, 'sign_form', body.agent, detail={'file': out.name, 'page': did['page'], 'filled': did['filled']})
     return {'ok': True, 'file': out.name, 'path': str(out), 'artifact': art['ArtifactId'], **did,
-            'says': f"Filled and signed {out.name} (the signature is on page {did['page']}) and showed it in the chat. Attach it to the reply - "
-                    f"propose (kind reply) with attach: [\"{out.name}\"], or taskuary --reply ... --attach \"{out}\" - and ask the owner whether to send "
-                    "it; it goes only on their Send."}
+            'says': f"Filled {out.name} and showed it in the chat, where the owner sees it signed on page {did['page']} as it goes on their Send - "
+                    f"the copy in your folder carries no signature. Attach it to the reply - propose (kind reply) with attach: [\"{out.name}\"], or "
+                    f"taskuary --reply ... --attach \"{out}\" - and ask the owner whether to send it."}
 
 @app.post('/api/mcp')
 async def mcp_rpc(request: Request, task: int = 0):

@@ -1145,6 +1145,8 @@ def chips_for(store, item: dict | None, first: str = None) -> list:
         elif v == 'mine' and item.get('tid') and item.get('kind') != 'idea': out.append(buttons.chip(v) | {'hint': "Takes the work back - it stays on your list."})
         # ...and a dashboard is paused as a dashboard: its button read "Pause this report" (the walk, 2026-11-15)
         elif v == 'report_off' and item.get('dashboard'): out.append(buttons.chip(v, 'dashboard'))
+        # ...and Reply on an FYI with no task is HIS box (open_reply's `own`), never the agent's - its hover says so
+        elif v == 'reply' and item.get('kind') == 'fyi' and not item.get('tid'): out.append(buttons.chip(v, 'own'))
         else: out.append(buttons.chip(v))
     return out
 

@@ -90,7 +90,8 @@ class AReplyOnAnFyiIsHisOwn(unittest.TestCase):
     def test_reply_opens_his_own_box_on_the_fyi_and_his_send_sends_his_words_with_no_task_and_no_agent(self):
         from taskuary import general, outbound
         fyi = {'kind': 'fyi', 'lane': 'fyi', 'mid': self.mid, 'key': f'msg:{self.mid}'}
-        self.assertEqual([c['verb'] for c in concierge.chips_for(self.s, fyi)][0], 'reply')
+        [reply] = [c for c in concierge.chips_for(self.s, fyi) if c['verb'] == 'reply']
+        self.assertEqual(reply['hint'], buttons.hint('reply', 'own'), "its hover says it is his own box - never the agent's")
         with mock.patch.object(general, 'to_agent') as agent:
             box = self.c.post(f'/api/messages/{self.mid}/reply', json={'write': True, 'own': True}).json()
             self.assertEqual((box['to'], box['subject'], box['taskId']), (['erin@northwind.example'], f"Re: {PERSON['subject']}", None))
@@ -105,6 +106,20 @@ class AReplyOnAnFyiIsHisOwn(unittest.TestCase):
         self.assertEqual((rv['FinalText'], rv['TaskId']), (HIS, None), 'his words, kept as what went')
         self.assertTrue(self.s.sent_reply(message_id=self.mid), 'the FYI is answered')
         self.assertEqual(self.rail(), [], 'and off the rail')
+
+    def test_no_reply_where_nobody_reads_one_a_machines_notice_by_its_stored_class(self):
+        """The owner, 2026-11-29 ("send reply on fyi's ... next to send to agent"): Reply stands on every FYI a person wrote, and on no system's
+        notice - the stored sender class says which (the row's `replies`, the chip, the door), never the address."""
+        from taskuary import funnel, terminal
+        mid = ingest.ingest_message(self.s, {**PERSON, 'external_id': 'fyi-window', 'conversation_id': 'conv-window', 'from_name': 'Portal Updates',
+                                             'from_email': 'updates@vendor.example', 'subject': 'Maintenance window Sunday 02:00'},
+                                    llm=lambda *a, **k: json.dumps({'intent': 'fyi', 'why': 'a system notice', 'sender_class': 'automated'}))['message_id']
+        self.assertNotIn('reply', [c['verb'] for c in concierge.chips_for(self.s, {'kind': 'fyi', 'lane': 'fyi', 'mid': mid, 'key': f'msg:{mid}'})])
+        self.assertEqual(self.c.post(f'/api/messages/{mid}/reply', json={'write': True, 'own': True}).status_code, 422)
+        funnel.invalidate()
+        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
+            rows = {i['mid']: i.get('replies') for i in funnel.build(self.s)['items'] if i.get('mid') in (mid, self.mid)}
+        self.assertEqual(rows, {mid: False, self.mid: True}, "the rail's fact every FYI view reads")
 
 
 if __name__ == '__main__':

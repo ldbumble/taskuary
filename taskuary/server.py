@@ -4542,7 +4542,8 @@ def _own_reply(m: dict, text: str | None) -> dict:
     that fails stays on its card, the FYI's review. {to, cc, subject, taskId: None[, reviewId, ok, ...]}."""
     from . import verdicts
     env = outbound.reply_envelope(store, m) or {}
-    shown = {'to': env.get('to') or [m.get('FromEmail')], 'cc': env.get('cc') or [], 'subject': outbound.re_subject(m.get('Subject') or ''), 'taskId': None}
+    # ...a chat line with no address is answered on its conversation: its To is the person who wrote it, never a blank
+    shown = {'to': env.get('to') or [x for x in (m.get('FromEmail') or m.get('FromName'),) if x], 'cc': env.get('cc') or [], 'subject': outbound.re_subject(m.get('Subject') or ''), 'taskId': None}
     if not (text := str(text or '').strip()): return shown
     rid = store.add_review({'MessageId': m['MessageId'], 'Kind': 'draft', 'Status': 'pending', 'Reason': 'your own reply'})
     if env: store.set_review_envelope(rid, env)

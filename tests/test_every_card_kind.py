@@ -479,6 +479,26 @@ def test_his_answer_to_the_agents_own_question_greys_no_card_of_any_kind(w, kind
     assert all(proposals.passed(w.s.get_review(r)) for r in rids)
 
 
+def test_a_questions_card_his_line_answers_keeps_the_choice_he_picked_on_it(w):
+    """The owner, 2026-11-29: a question with no choices is the question alone - "you have to write prompt to move on". A card that mixes the two
+    has no Send: he picks where there are choices, then answers the rest in the box - and the agent gets his pick for its question, his line for
+    the others, once (locked rule 4)."""
+    rid = w.act({'action': proposals.ASKS, 'title': 'Before I write the vendor summary', proposals.ASKS: [
+        {'question': 'Which vendors?', 'choices': []}, {'question': 'How long?', 'choices': ['One page', 'Three pages']}]})
+    w.s.hold_review_edit(rid, {'answers': ['', 'One page']})                   # ...his pick, held on the card as he made it
+    _line(w, 'Only Payworth and Trainly')
+    r = w.s.get_review(rid)
+    assert (r['Status'], r['DecideNote']) == ('approved', proposals.BY_LINE)
+    got = json.loads(r['FinalText'])['result']['answers']
+    assert [(a['question'], a['answer']) for a in got] == [('Which vendors?', 'Only Payworth and Trainly'), ('How long?', 'One page')]
+    told = proposals.answered(json.loads(r['FinalText'])['result'])
+    assert told.startswith('answered by his line in the chat') and '2. How long? - One page' in told, told
+    # ...and with nothing picked, his line answers it all, and the agent is told only that (his line is in its turn already)
+    rid2 = w.act({'action': proposals.ASKS, proposals.ASKS: [{'question': 'Which vendors?', 'choices': []}]})
+    _line(w, 'All of them')
+    assert proposals.answered(json.loads(w.s.get_review(rid2)['FinalText'])['result']) == 'answered by his line in the chat'
+
+
 def test_a_card_its_agent_can_still_keep_is_told_whenever_its_turn_ended(w):
     """A contract run failed one time in a few (2026-11-26): the turn's answer fell in the second after his line, and the screen fact dropped
     the greyed card its agent could still keep - told only while both stamps shared a second, which a live turn never does."""

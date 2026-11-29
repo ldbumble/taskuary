@@ -53,16 +53,26 @@ const page = async () => {
   } finally { clearInterval(hold); }
 };
 
-test("drawn by the one review card: every question on it, a pick per choice, one press that waits for an answer - and pressed, his answers stay", async () => {
+// ...A QUESTION WITH NO CHOICES IS THE QUESTION ALONE (the owner, 2026-11-29: "we don't need the line or the button over here since you have to
+// write prompt to move on .. it should just be question in card (unless there is multiple choice where they can choose answer)"): his answer
+// is his line in the chat's box. Send answers only where every question has choices - the picks alone answer the card
+test("drawn by the one review card: every question on it, a pick per choice, no line to type in - Send answers only where picks answer it all", async () => {
   const { waiting, settled } = await page(), html = waiting(rv());
   assert.equal((html.match(/data-tq-review-card=/g) || []).length, 1, "one card");
   assert.match(html, /data-tq-review-kind="questions"/);
   assert.deepEqual([...html.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), P.questions.map((q) => q.question));
   assert.deepEqual([...html.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Home, Menu, Contact", "One page", "Warm", "Plain"]);
-  assert.equal((html.match(/data-tq-ask-line=/g) || []).length, 3, "each can be answered in his own words");
-  assert.match(html, /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answers</, "nothing to send until he answers one");
-  assert.match(html, /data-tq-press="reject"[^>]*>Dismiss</);
+  assert.doesNotMatch(html, /data-tq-ask-line=|<input|<textarea/, "no answer line: his answer is his line in the chat");
+  assert.doesNotMatch(html, /data-tq-press="approve"/, "a question with no choices on it: the box answers the card, no Send of its own");
+  assert.match(html, /answer in the box below/);
+  assert.match(html, /data-tq-press="reject"[^>]*>Dismiss</, "his no, as on every action card");
   assert.doesNotMatch(html, /&quot;action&quot;|data-tq-draft-box=""(?![^>]*display:none)/, "its JSON is never a box of words");
+  const free = waiting(rv({ DraftText: JSON.stringify({ action: "questions", questions: [{ question: "Which vendors go in the summary?" }] }) }));
+  assert.deepEqual([...free.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), ["Which vendors go in the summary?"]);
+  assert.doesNotMatch(free, /data-tq-ask-line=|data-tq-ask-choice=|data-tq-press="approve"|<input|<textarea/, "the question alone");
+  const picks = waiting(rv({ DraftText: JSON.stringify({ action: "questions", questions: P.questions.slice(1) }) }));
+  assert.deepEqual([...picks.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Home, Menu, Contact", "One page", "Warm", "Plain"]);
+  assert.match(picks, /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answers</, "every question has choices: one Send, lit once he picks");
   const after = settled(pressed);
   assert.match(after, /data-tq-pressed="approved"[^>]*>✓ Answered</);
   assert.deepEqual([...after.matchAll(/data-tq-ask-answer=""[^>]*>([^<]*)</g)].map((m) => m[1]), ["Locals", "One page", "No answer"]);
@@ -83,10 +93,14 @@ test("a question asked in words is the questions card, answered as one line, and
   assert.match(html, /data-tq-review-kind="questions"/);
   assert.deepEqual([...html.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
   assert.deepEqual([...html.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Skip today"]);
-  assert.equal((html.match(/data-tq-ask-line=/g) || []).length, 1, "answered in his own words too");
-  assert.match(html, /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answer</, "nothing to send until he answers");
+  assert.doesNotMatch(html, /data-tq-ask-line=|<input|<textarea/, "his own words go in the chat's box");
+  assert.match(html, /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answer</, "a pick to send: nothing to send until he picks");
+  // ...asked with no choices: the question alone - no line, no press - the box is where he answers
+  const free = asked([{ ...ONE[0], choices: [] }], async () => {});
+  assert.deepEqual([...free.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
+  assert.doesNotMatch(free, /data-tq-ask-line=|data-tq-ask-choice=|data-tq-press=|<input|<textarea/, "the question alone");
   const done = asked([{ ...ONE[0], open: false, answer: "Approvals that wait" }], null);
-  assert.match(done, /data-tq-pressed="approved"[^>]*>✓ Answered</);
+  assert.doesNotMatch(done, /✓ Answered/, "no chip: the ✓ is on the question");
   // ...HIS WORDS ARE HIS LINE IN THE CHAT, NEVER DRAWN A SECOND TIME ON THE CARD (walk 28 Q1: in "✓ Answered" and again as his "You" line; a
   // line that is taken away breaks locked rule 10, so the card is what stops repeating them): the question stays, ticked
   assert.doesNotMatch(done, /data-tq-ask-answer=|Approvals that wait/, "the answer is not restated");
@@ -94,9 +108,20 @@ test("a question asked in words is the questions card, answered as one line, and
   assert.doesNotMatch(done, /data-tq-ask-choice=|<textarea|data-tq-press=/, "nothing left to press or type");
 });
 
+test("his line in the box carries the picks he made on a card it answers, each to its own question, once", async () => {
+  const { heldPick, withPicks } = await import("../src/questionsCard.js");
+  const qs = [{ request_id: "q1", text: "Which vendors?", choices: [], open: true }, { request_id: "q2", text: "How long?", choices: ["One page", "Three"], open: true }];
+  assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "nothing picked: his line as he typed it");
+  heldPick("q2", "One page");
+  assert.equal(withPicks(qs, "Payworth only"), "1. Payworth only\n2. One page");
+  assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "the pick went with that line, once");
+  heldPick("q2", "Three"); heldPick("q2", "");
+  assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "a pick let go goes nowhere");
+});
+
 test("a questions card answered by his line in the chat ticks its questions and does not repeat his words", async () => {
   const { settled } = await page();
   const was = JSON.parse(pressed.FinalText), html = settled({ ...pressed, FinalText: JSON.stringify({ ...was, result: { ...was.result, by_line: true } }) });
-  assert.match(html, /✓ Answered</); assert.doesNotMatch(html, /data-tq-ask-answer=/);
+  assert.doesNotMatch(html, /✓ Answered</, "no press was made: no chip"); assert.doesNotMatch(html, /data-tq-ask-answer=/);
   assert.equal((html.match(/data-tq-ask-said=/g) || []).length, P.questions.length);
 });

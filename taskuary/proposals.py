@@ -326,13 +326,18 @@ def asks_waiting(store, tid) -> list:
 # (general.TOLD): his line is the one way its agent hears the answer
 BY_LINE = 'answered by his line'
 def by_line(store, tid, text: str, actor: str = 'owner') -> list:
-    "Settle each questions card task `tid` waits on with his line `text`: the review ids."
+    """Settle each questions card task `tid` waits on with his line `text`: the review ids. A question he picked a choice for on the card (his
+    held edit) is answered by that pick - the box answers a card with a question that has no choices, and his picks go with it."""
     from .general import TOLD
+    from .store import his_edit
     from .workerstate import split_answers
     out = []
     for r in asks_waiting(store, tid):
-        qs = asks_of(_draft(r)); got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
-        res = {'answers': [{'question': q['question'], 'answer': got[i][:2000]} for i, q in enumerate(qs)], 'by_line': True}
+        qs, held = asks_of(_draft(r)), his_edit(r).get('answers') or []
+        got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
+        pick = lambda i, q: str(held[i]).strip() if i < len(held) and str(held[i] or '').strip() in q['choices'] else ''
+        res = {'answers': [{'question': q['question'], **({'answer': p, 'picked': True} if (p := pick(i, q)) else {'answer': got[i][:2000]})}
+                           for i, q in enumerate(qs)], 'by_line': True}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out
@@ -344,7 +349,9 @@ def answers_of(p: dict, fields: dict = None) -> list:
 def answered(result) -> str:
     "What he answered, a line a question - as its agent is told it and its card keeps it (the receipt's result)."
     rows = (result or {}).get('answers') if isinstance(result, dict) else None
-    if rows and result.get('by_line'): return 'answered by his line in the chat'
+    if rows and result.get('by_line'):
+        picked = [f"{i}. {a.get('question')} - {a.get('answer')}" for i, a in enumerate(rows, 1) if isinstance(a, dict) and a.get('picked')]
+        return 'answered by his line in the chat' + (', and on the card he picked:\n' + '\n'.join(picked) if picked else '')
     return '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows or [], 1) if isinstance(a, dict))
 
 

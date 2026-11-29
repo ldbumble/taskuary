@@ -46,7 +46,7 @@ import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
 import { ReviewCard } from "./Artifact.jsx";
-import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine } from "./questionsCard.js";
+import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picksAnswer } from "./questionsCard.js";
 const hint = btnHint;
 
 // What they wrote, above what we would say back. The queue used to show only the draft: you
@@ -422,10 +422,11 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         why: blocked ? gh.reason.split(" - ")[0] : sendable && !words.trim() ? "write the reply first" : "" },
       ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off, run: () => decideBoth(co.alt.verb) }] : []),
     ] : proposal ? [
-      { id: no("approve"), label: busy ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && !answeredAny(answers)), run: () => decide("approve"),
+      // ...a questions card the chat's box answers has no Send of its own: only one whose every question has choices (questionsCard.picksAnswer)
+      ...(proposal.asks && !picksAnswer(proposalFrom(r)) ? [] : [{ id: no("approve"), label: busy ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && !answeredAny(answers)), run: () => decide("approve"),
         why: proposal.kind === "closeout" && blocked ? gh.reason.split(" - ")[0] : proposal.asks && !answeredAny(answers) ? "answer a question first" : "",
         title: proposal.asks ? "Sends your answers to the agent, which goes on from them" : proposal.kind === "closeout" && blocked ? gh.reason : proposal.kind === "skill" ? "Save this process in Reports → Skills; nothing is sent to the sender"
-          : proposal.kind === "closeout" ? `${proposal.approveLabel} - the text above goes with it` : "Run the proposed action; nothing is sent to the sender" },
+          : proposal.kind === "closeout" ? `${proposal.approveLabel} - the text above goes with it` : "Run the proposed action; nothing is sent to the sender" }]),
       // ...A ROUTINE'S OWN WRITE STEP can be approved for good (the owner, 2026-11-25): this step, as saved, runs unpressed on its later runs
       ...(proposalFrom(r)?.flow_run?.key ? [{ id: no("always"), label: "Always approve this step", tone: "s", disabled: off, run: () => decide("approve", false, true),
         title: "Run it now, and let this routine run this exact step without asking again - take it back under Settings → Agent permissions" }] : []),
@@ -492,6 +493,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const over = !wentNow && !done && r.Status !== "pending";
   const shut = wentNow || !!done || over;                 // its words stand as they went: nothing to edit
   const after = sp ? { mark: "sent", label: sentMark(sp), line: `${sentSaid(sp)}${sp.at ? ` · ${fmtDateTime(sp.at)}` : ""}` }
+    // ...a questions card his line in the chat answered took no press: its ✓ is on each question, never a chip
+    : done && byLine(receiptOf(r)) ? null
     : done ? ((o) => ({ mark: o.mark, label: o.label, line: o.line, ...(o.url ? { link: { href: o.url, text: o.url.replace(/^https?:\/\//, "").slice(0, 80) } } : {}) }))(outcomeOf(r))
     : over ? { mark: r.Status === "rejected" ? "dismissed" : "discard", label: `✗ ${upFirst(reviewStatusLabel(r.Status))}` } : null;
   // ...TO, THEN CC AND BCC AS A MAIL CLIENT DRAWS THEM (the owner, 2026-11-13: "make it look normal"): "Cc" and "Bcc" at the To line's end,
@@ -652,21 +655,22 @@ export function SentReview(p) {
 }
 
 // WHAT THE AGENT ASKED IN WORDS, AS THE QUESTIONS CARD (questionsCard.js askedCard; taskuary/chatlog.py asked_in): the same card and fields as
-// the questions it raises together, at the foot of the turn that asked - a pick where it gave choices, a line to type in. Its press is his line
-// to the agent (`onAnswer`, the box's own road, so the box answers it as well); answered there or in the box, it stays with his words
+// the questions it raises together, at the foot of the turn that asked - a pick where it gave choices, the question alone where it gave none.
+// The box answers it (his line); where every question has choices its Send is that line too (`onAnswer`, the box's own road). Answered, each
+// question is ticked - his words are his line in the chat, never drawn on the card a second time
 export function AskedCard({ qs, onAnswer = null }) {
   const [answers, setAnswers] = useState([]), [going, setGoing] = useState(false), [err, setErr] = useState("");
   const open = askedOpen(qs) && !!onAnswer, line = answerLine(qs, answers), done = !open && (qs || []).some((q) => q.answer);
+  const pick = (i, v) => { heldPick(qs[i]?.request_id, v); setAnswers((a) => Object.assign([...a], { [i]: v })); };
   const send = async () => {
     if (going || !line) return;
     setGoing(true); setErr("");
     try { await onAnswer(line); } catch (e) { setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
   };
   // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
-  const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? (i, v) => setAnswers((a) => Object.assign([...a], { [i]: v })) : null, done);
+  const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
   return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err}
-    press={open ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", run: send, disabled: going || !line, spin: going }] : []}
-    after={done ? { mark: "approved", label: "✓ Answered" } : null} />;
+    press={open && picksAnswer(askedCard(qs)) ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", run: send, disabled: going || !line, spin: going }] : []} />;
 }
 
 // THE WAY TO THE FILL PAGE, ON THE SIGN-IN'S OWN CARD (pagestep `fill`; the card gallery, 2026-11-25: it was a chat line over the card, the step

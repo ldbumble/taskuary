@@ -12,7 +12,7 @@ import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
 export const PASSED_NOTE = "set aside when you moved on";
-export const isPassed = (r) => r?.Status === "superseded" && [PASSED_NOTE, "not needed - the agent finished without it"].includes(r?.DecideNote);
+export const isPassed = (r) => r?.Status === "superseded" && [PASSED_NOTE, "not needed - the agent finished without it", "replaced by the routine's next run"].includes(r?.DecideNote);
 
 // A DRAFT THE AGENT REPLACED IN A LATER TURN (wrapup.REPLACED): its record where it stood - what it said, dimmed, nothing to press
 export const REPLACED_NOTE = "superseded - a later turn's reply took its place";
@@ -51,7 +51,8 @@ export default function PassedCard({ reviews }) {
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}
       {o.mark === "approved" && <Box sx={{ mt: 0.75 }}>{askFields(proposalFrom(r), answersOf(receiptOf(r)), null, byLine(receiptOf(r))).map((f) => <Ask key={f.key} f={f} />)}</Box>}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: "wrap" }}>
-        <PressedButton pressed={o.mark} label={o.label} />
+        {/* ...a questions card his line answered took no press: its ✓ is on each question */}
+        {!byLine(receiptOf(r)) && <PressedButton pressed={o.mark} label={o.label} />}
         {!!(o.line || o.url) && <Typography role="status" data-tq-passed-line="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{o.line}
           {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>}
       </Box>

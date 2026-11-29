@@ -53,6 +53,7 @@ import { placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import ConnectAi from "./ConnectAi.jsx";
 import ReviewDecision, { ActReview, AskedCard } from "./ReviewDecision.jsx";
+import { withPicks } from "./questionsCard.js";
 import { askNote, heldActsLine, proposalFrom } from "./reviewProposal.js";
 import BriefLine from "./BriefLine.jsx";
 import { OneBox } from "./AgentSummary.jsx";
@@ -603,7 +604,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
   // rode on his next two lines, Try again among them): a line the page sends itself (`given`: Try again) takes none, and a send empties the box
   const sendLine = useCallback((given, boxFiles = given == null) => {
-    const c = runtime.thread.composer, w = String(given ?? c.getState().text).trim(), files = boxFiles ? [...attachmentsRef.current] : [];
+    // ...and a line that answers the agent's questions carries the picks he made on their card, each to its own question (questionsCard.withPicks)
+    const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = boxFiles ? [...attachmentsRef.current] : [];
+    const w = typed && given == null ? withPicks(Object.values(listNow.current?.asked || {}).flat(), typed) : typed;
     if (!w && !files.length) return;
     if (given == null) c.setText("");
     if (files.length) onClearAttachments(null);

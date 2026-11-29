@@ -203,17 +203,16 @@ const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
       disabled={disabled} {...{ [attr]: String(c.value) }} onClick={() => onPick(c.value)} sx={{ textTransform: "none", minWidth: 0, maxWidth: "100%", textAlign: "left" }}>{c.label}</Button>)}
   </Box>);
 
-// ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, a pick where it gave choices - pressed again it is let go - and a line to
-// type his own answer in; once the card is pressed, what he answered, read-only where it stood
+// ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no
+// choices is the question alone: his answer is his line in the chat's box (the owner, 2026-11-29). Once pressed, what he answered, where it
+// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice
 export const Ask = ({ f }) => (
   <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.said && <Box component="span" data-tq-ask-said="" aria-label="Answered" sx={{ color: "var(--tq-ok, #3d7a4f)", mr: 0.5 }}>✓</Box>}{f.label}</Typography>
-    {f.said ? null : !f.editable ? <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography> : <>
-      {(f.choices || []).length > 0 && <Picks label={f.label} choices={f.choices.map((c) => ({ value: c, label: c }))} value={f.value} attr="data-tq-ask-choice"
+    {f.said ? null : !f.editable ? (f.value || (f.choices || []).length > 0) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography>
+      : (f.choices || []).length > 0 && <Picks label={f.label} choices={f.choices.map((c) => ({ value: c, label: c }))} value={f.value} attr="data-tq-ask-choice"
         onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
-      <OneLine f={{ ...f, value: (f.choices || []).includes(f.value) ? "" : f.value }} data-tq-ask-line={f.key} placeholder={(f.choices || []).length ? "Or write your own" : "Your answer"}
-        sx={{ ...FOCUS_RING, width: "100%", borderBottom: "1px dashed var(--tq-border, #d9e0d6)", fontSize: 13, color: INK, py: 0.25, "&:focus": { borderBottomColor: "var(--tq-border-strong, #6f8a6e)" } }} /></>}
   </Box>
 );
 

@@ -91,6 +91,34 @@ def place(store, tid: int, request_id) -> str:
             f"({cardqueue.what(store, st['units'][0], True)}) is pressed.")
 
 
+# ── his Open the page on the card ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+# A STEP OUTLIVES ITS PAGE (the owner's live app, 2026-11-29: "not acceptable? did not open?" - "Sign in to the camp site ... and pay the
+# deposit" stood as a card that said "The page is open beside this card" over no page at all; its run and its browser had gone with a restart,
+# and nothing on the card could bring them back). Its Open the page brings the step's OWN run back - as an idled-out one comes back, its sid,
+# so the step and his I'm done stay that run's - and its browser on the page the step was on, by the launch road; or says why it cannot.
+def open_page(store, tid: int, watch=...) -> dict:
+    "His Open the page on the card of the step that waits on task `tid`: its page up beside the card. -> {ok, url} or {ok: False, why}."
+    from . import browsergate, browserview, general, signin, workerstate as ws
+    tid = int(tid)
+    if not (h := browserview.handing(store, tid)): return {'ok': False, 'why': 'no step of yours waits on a page on this task'}
+    sid, rid = str(h.get('Sid') or ''), h['RequestId']
+    if (s := ws._live(tid)) is not None and str(s.sid) != sid:
+        return {'ok': False, 'why': 'the run that handed this step over is no longer the one on the task - Dismiss it, and the agent hands it over again'}
+    site = ws.ask_of(rid)['site'] or (json.loads((card_of(store, tid, rid) or {}).get('DraftText') or '{}').get('site') or '')
+    if not browserview.state(sid, fresh=True).get('open') or not browsergate.HANDS.get(rid) and ws.ask_of(rid)['ask'] == 'turn':
+        if not (url := browserview.last_page(tid) or (f'https://{signin.clean_claim(site)}' if site else '')):
+            return {'ok': False, 'why': "no address of the step's page is kept - Dismiss it, and the agent opens the page and hands it over again"}
+        if s is None:
+            general.IDLED[tid] = sid
+            try: general.start_session(store, tid, actor='owner')
+            except ValueError as e: return {'ok': False, 'why': f'its agent could not be started - {e}'}
+            finally: general.IDLED.pop(tid, None)                  # ...taken by the start, or left by its failure: never by a later one
+        if not browserview.state(sid, fresh=True).get('open') and not browserview.start(sid, url): return {'ok': False, 'why': browserview.failed_why(sid)}
+        # ...and watched on the tab it opened on, as it was when handed over (a restart forgot the watch and the tab)
+        if ws.ask_of(rid)['ask'] == 'turn': browsergate.watch_turn(store, tid, sid, rid, str(h.get('Text') or ''), signin.site_name(url, sid) or 'the page', watch=watch)
+    return {'ok': True, 'url': browserview.state(sid, fresh=True).get('url') or ''}
+
+
 # ── his press on the card: the gate a held act has (proposals._gate) ─────────────────────────────────────────────────────────────────────────
 def perform(store, tid: int, p: dict, run=None) -> dict:
     "His I'm done on the card: the step's own hand-back (workerstate.answer), which closes it and tells its agent once."

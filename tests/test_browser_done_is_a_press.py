@@ -405,3 +405,111 @@ class TheHandedTabIsHis(unittest.TestCase):
             self.assertTrue(bg.tab_gone(self.s, self.tid, rid))
         self.assertIn('closed before they did the step', told.call_args[0][2])
         with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': PAY}]): self.assertNotIn('gone', bg.shown_ask(req))
+
+
+class ThePageOfAStepIsThere(unittest.TestCase):
+    """The owner's live app, 2026-11-29: an agent handed him "Sign in to the camp site (Returning Camper) to review the application and pay the
+    deposit" as a card that said "The page is open beside this card" - and no page was open anywhere: its run and its browser had gone (a
+    restart) while the card stood, and nothing on it could bring them back. The card is told where the page is, and its Open the page brings
+    the step's own run back on the step's page by the launch road - or says why it cannot. Invented people and sites."""
+    CAMP = 'https://camp.example/returning'
+
+    def setUp(self):
+        from taskuary import pagestep
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Read the five camp pages')
+        from taskuary import terminal
+        self.up, self.live = {'open': True, 'url': self.CAMP}, terminal.SESSIONS
+        for p in (mock.patch.dict(terminal.SESSIONS, {'run1': SimpleNamespace(sid='run1', alive=True, task_id=self.tid, send_prompt=lambda *a, **k: None)}, clear=True), mock.patch.dict(general.IDLED, {}, clear=True),
+                  mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: dict(self.up)),
+                  mock.patch.object(browserview, 'last_page', return_value=self.CAMP)):
+            p.start(); self.addCleanup(p.stop)
+        self.addCleanup(bg.HANDS.clear)
+        self.rid = browserview.your_turn(self.s, self.tid, 'run1', 'pay the $500 deposit', watch=None); pagestep.sync(self.s, self.tid)
+
+    def restart(self):
+        "The app restarts while the card stands: no run of the task is live, its browser is gone, and nothing watches the step."
+        self.live.clear(); bg.HANDS.clear(); self.up = {'open': False, 'url': ''}
+
+    def asking(self):
+        from taskuary import taskstate
+        return taskstate.asking(self.s, self.s.get_task(self.tid))
+
+    def back(self, store, tid, actor='owner', **k):
+        "start_session as it brings a run back: the sid idle_out left (IDLED), live again."
+        sid = general.IDLED.pop(tid, None) or 'fresh'
+        self.live[sid] = SimpleNamespace(sid=sid, alive=True, task_id=tid, send_prompt=lambda *a, **k: None)
+        return self.live[sid]
+
+    def test_a_card_whose_page_went_with_a_restart_says_so_and_open_brings_its_own_run_back_on_its_page(self):
+        from taskuary import pagestep
+        self.assertNotIn('gone', self.asking(), 'while its page is up the card is beside it')
+        self.restart()
+        self.assertTrue(self.asking()['gone'], 'the page is said gone, so the card never claims it is open beside it')
+        opened = []
+        def start(sid, url): opened.append((sid, url)); self.up = {'open': True, 'url': url}; return True
+        with mock.patch.object(general, 'start_session', side_effect=self.back) as began, mock.patch.object(browserview, 'start', side_effect=start), \
+             mock.patch.object(browserview, 'active_tab', return_value='T9'):
+            got = pagestep.open_page(self.s, self.tid, watch=None)
+        self.assertTrue(got['ok'], got)
+        self.assertEqual(list(self.live), ['run1'], "the run that handed the step over comes back as itself - its step is still its own")
+        self.assertTrue(began.called)
+        self.assertEqual(opened, [('run1', self.CAMP)], 'its browser opens on the page the step was on')
+        self.assertNotIn('gone', self.asking(), 'and the card is beside its page again')
+        self.assertEqual(bg.HANDS[self.rid]['tab'], 'T9', 'watched on the tab it opened on')
+        # ...and his I'm done there is the step's own hand-back, to that run - never "the page closed"
+        with mock.patch.object(bg, '_tell') as told: out = ws.answer(self.s, self.tid, self.rid, '', press=True)
+        self.assertEqual(out['state'], 'delivered'); self.assertIn("pressed I'm done", told.call_args[0][2])
+
+    def test_a_sign_in_card_whose_page_went_says_so_too(self):
+        from taskuary import signin
+        ws.answer(self.s, self.tid, self.rid, '', press=True)
+        with mock.patch.object(signin, 'saved', return_value=None), mock.patch.object(signin, 'on_signin_page', return_value=True):
+            signin.needs(self.s, self.tid, 'run1', 'camp.example', what='Sign in as a Returning Camper', watch=None)
+        self.assertEqual(self.asking()['ask'], 'signin'); self.assertNotIn('gone', self.asking())
+        self.restart()
+        self.assertTrue(self.asking()['gone'])
+
+    def test_open_on_a_page_that_is_up_opens_nothing_more(self):
+        from taskuary import pagestep
+        with mock.patch.object(browserview, 'start') as start, mock.patch.object(general, 'start_session') as began:
+            self.assertTrue(pagestep.open_page(self.s, self.tid, watch=None)['ok'])
+        self.assertFalse(start.called or began.called)
+
+    def test_a_browser_that_cannot_start_is_said_with_why_and_the_card_stays(self):
+        from taskuary import pagestep
+        self.restart()
+        with mock.patch.object(general, 'start_session', side_effect=self.back), mock.patch.object(browserview, 'start', return_value=False), \
+             mock.patch.dict(browserview.FAILED, {'run1': 'Chrome did not answer within 25 s of starting'}):
+            got = pagestep.open_page(self.s, self.tid, watch=None)
+        self.assertFalse(got['ok']); self.assertIn('Chrome did not answer', got['why'])
+        self.assertIsNotNone(pagestep.card_of(self.s, self.tid, self.rid), 'the step stays his, its card standing')
+
+    def test_an_agent_that_cannot_start_is_said_with_why(self):
+        from taskuary import pagestep
+        self.restart()
+        with mock.patch.object(general, 'start_session', side_effect=ValueError('No AI is connected')), mock.patch.object(browserview, 'start') as start:
+            got = pagestep.open_page(self.s, self.tid, watch=None)
+        self.assertFalse(got['ok']); self.assertIn('No AI is connected', got['why']); self.assertFalse(start.called)
+        self.assertNotIn(self.tid, general.IDLED, 'nothing left behind for a later start to take')
+
+    def test_no_step_waiting_opens_nothing(self):
+        from taskuary import pagestep
+        ws.answer(self.s, self.tid, self.rid, '', press=True)
+        got = pagestep.open_page(self.s, self.tid, watch=None)
+        self.assertFalse(got['ok']); self.assertIn('no step', got['why'])
+
+    def test_a_hand_over_with_no_page_open_is_never_a_card_that_claims_one(self):
+        """A step is a page card only where a page is up as it is handed over: with none, it is asked in words (browserview.your_turn)."""
+        from taskuary import pagestep
+        ws.answer(self.s, self.tid, self.rid, '', press=True); self.up = {'open': False, 'url': ''}
+        rid = browserview.your_turn(self.s, self.tid, 'run1', 'pay the deposit', watch=None); pagestep.sync(self.s, self.tid)
+        self.assertFalse(rid.startswith(browserview.TURN_PREFIX)); self.assertIsNone(pagestep.card_of(self.s, self.tid, rid))
+
+    def test_the_route_answers_his_press(self):
+        from taskuary import pagestep, server
+        p = mock.patch.object(server, 'store', self.s); p.start(); self.addCleanup(p.stop)
+        with mock.patch.object(pagestep, 'open_page', return_value={'ok': False, 'why': 'its agent could not be started - No AI is connected'}):
+            with self.assertRaises(server.HTTPException) as no: server.task_page_open(self.tid)
+        self.assertEqual(no.exception.status_code, 409); self.assertIn('No AI', no.exception.detail)
+        with mock.patch.object(pagestep, 'open_page', return_value={'ok': True, 'url': self.CAMP}):
+            self.assertEqual(server.task_page_open(self.tid)['url'], self.CAMP)

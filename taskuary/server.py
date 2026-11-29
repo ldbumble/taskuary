@@ -12333,6 +12333,16 @@ def terminal_browser(sid: str):
     if tid and st.get('url'): browserview.keep_page(tid, st['url'])
     return st
 
+@app.post('/api/tasks/{task_id}/page/open')
+def task_page_open(task_id: int):
+    """His Open the page on the card of a step handed to him on a page: that page up beside the card (pagestep.open_page) - its run and its
+    browser back where they had gone - or 409 with why."""
+    from . import pagestep
+    if not store.get_task(task_id): raise HTTPException(404, 'no such task')
+    got = pagestep.open_page(store, task_id)
+    if not got.get('ok'): raise HTTPException(409, got.get('why') or 'the page could not be opened')
+    return got
+
 @app.get('/api/tasks/{task_id}/browser/last')
 def task_browser_last(task_id: int):
     """The page the task's browser view last showed, once its session has ended (browserview.keep_frame) - {} when it kept none. The

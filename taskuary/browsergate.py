@@ -1784,9 +1784,12 @@ def gone(sid: str, rid: str = '') -> bool:
 GONE_LINE = ('The page for this step has closed, so it cannot be done there now - nothing was pressed. {again} has the agent open it again '
              'and put the step back in front of you.')
 def shown_ask(req: dict | None) -> dict | None:
-    "An open ask as the task draws it: a step handed over on a page that is gone, said so, with Try again for its press."
-    from . import browserview, buttons
-    if not req or not str(req.get('request_id') or '').startswith(browserview.TURN_PREFIX) or not gone(req.get('sid'), req['request_id']): return req
+    """An open ask as the task draws it: a step handed over on a page that is gone, said so (`gone`), with Try again for its press. A sign-in's
+    is `gone` too (the owner's live app, 2026-11-29: "Sign in to the camp site ... The page is open beside this card" over no page at all): its
+    card says so and opens it again (pagestep.open_page) - its words and press stay the sign-in's."""
+    from . import browserview, buttons, workerstate as ws
+    if not ws.page_step(req) or not gone(req.get('sid'), req['request_id']): return req
+    if not str(req['request_id']).startswith(browserview.TURN_PREFIX): return {**req, 'gone': True}
     again = buttons.label('try_again')
     return {**req, 'text': GONE_LINE.format(again=again), 'choices': [again], 'gone': True}
 

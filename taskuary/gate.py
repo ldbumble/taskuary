@@ -148,18 +148,20 @@ def _target(a: dict, cwd: str) -> tuple:
     return repo, dst.removeprefix('refs/heads/')
 
 
-def key(a: dict, cwd: str = '') -> str:
-    "What makes two steps the same decision: what it does, and where - a push by its repo and branch, a road's own key where it names one."
+def key(a: dict, cwd: str = '', line: str = '') -> str:
+    """What makes two steps the same decision: a road's own key where it names one; a push by its repo and branch (where it lands is the
+    act - the same push again ships what is new); any other step by the exact line he was shown, in its folder (red team round 7: his yes
+    to `amount=5` stood for `amount=5000`, another PR number, another recipient on the same target)."""
     if a.get('key'): return str(a['key'])
     if a.get('refs') is not None:
         repo, br = target(a, cwd)
         return f'push|{repo.lower()}|{br}' if repo and br else ''
-    return f"{a.get('what') or ''}|{str(a.get('to') or '').lower()}"
+    return f"{a.get('what') or ''}|{str(a.get('to') or '').lower()}" + (f'|{cwd}|{line}' if line else '')
 
 
-def keys(todo: list, cwd: str = '') -> list:
-    "One key per step - [] when any step has none (it cannot be matched, so it is asked)."
-    ks = [key(a, cwd) for a in todo]
+def keys(todo: list, cwd: str = '', line: str = '') -> list:
+    "One key per step - [] when any step has none (it cannot be matched, so it is asked). `line`: the command the steps were read from."
+    ks = [key(a, cwd, line) for a in todo]
     return ks if all(ks) else []
 
 
@@ -200,7 +202,7 @@ def card_key(p: dict) -> str:
     return f"card|{p.get('action') or ''}|{p.get('type') or ''}|" + hashlib.sha1(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def decide(store, tid: int, todo: list, cwd: str = '', big: bool = False) -> tuple:
+def decide(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: str = '') -> tuple:
     """(how, words) for steps a road would hold: ('trusted' | 'approved', a line for the task) runs them; ('dismissed', words for the agent)
     refuses them as his no; ('', '') - put them to him as one card. `big`: a card an agent proposes (an email, a post, a payment, a PR -
     proposals.queue) stays a card whatever he approved before or a connection allows; only his no is read for it."""
@@ -208,7 +210,7 @@ def decide(store, tid: int, todo: list, cwd: str = '', big: bool = False) -> tup
     if not todo: return 'approved', ''
     if not big and (repo := shellgate.trusted(store, cwd, todo)):
         return 'trusted', f"The agent went on to {'; '.join(dict.fromkeys(words(a, cwd) for a in todo))} on {repo} - a repo you trust to act on its own."
-    ks = keys(todo, cwd)
+    ks = keys(todo, cwd, line)
     if not ks: return '', ''
     rows, turn = _rows(store, tid), shellgate.turn_of(store, tid)
     yes = {k for r in rows if r.get('answer') == 'approved' for k in r.get('keys') or []}

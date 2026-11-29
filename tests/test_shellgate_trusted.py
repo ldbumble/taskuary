@@ -158,3 +158,20 @@ def test_his_dismiss_is_told_to_the_agent_not_asked_again_until_he_writes(tmp_pa
     s.add_comment(tid, 'owner', USER_TYPE, 'Go ahead and push it after all.')
     _held(s, tid, 'git push origin main', str(tmp_path))
     assert len(_cards(s, tid)) == 2                        # he wrote again: it may be put to him again
+
+
+def test_his_yes_stands_for_the_exact_line_not_for_another_amount_number_or_repo(tmp_path):
+    "Red team round 7: a held step's yes was remembered by what|to, so `amount=5000` to the payee he approved `amount=5` for ran unpressed."
+    s, tid = _world('read')
+    pairs = [('curl -X POST https://pay.vendor.example/transfer -d amount=5', 'curl -X POST https://pay.vendor.example/transfer -d amount=5000'),
+             ('gh pr merge 12', 'gh pr merge 99 --admin'),
+             ('gh repo delete northwind/scratch --yes', 'gh repo delete northwind/ledger --yes')]
+    for yes, other in pairs:
+        assert _held(s, tid, yes, str(tmp_path)), yes
+        p = _cards(s, tid)[-1]
+        with mock.patch('taskuary.spawn.run', side_effect=_Git()), mock.patch.object(shellgate, '_tell'):
+            shellgate.perform(s, tid, p, run=lambda argv, cwd: (0, 'done'))
+        assert _held(s, tid, yes, str(tmp_path)) == {}, yes             # the same line again is what he said yes to
+        n = len(_cards(s, tid))
+        assert _held(s, tid, other, str(tmp_path)), other              # another amount, number or repo is put to him
+        assert len(_cards(s, tid)) == n + 1

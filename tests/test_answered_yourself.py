@@ -271,7 +271,8 @@ class TheDraftHisAnswerRetiredStaysWhereItStood(unittest.TestCase):
         from taskuary.sessionrecord import NOTE_ACTOR
         s, tid, rid = self._world()
         said = [c['Body'] for c in s.list_comments(tid) if c['Actor'] == NOTE_ACTOR]
-        self.assertEqual(said, ['You answered Erin Blake yourself - no new response needed.'])
+        # ...and then not at all (walk 28, J5: the greyed card, a note under his mail and the agent each said it): the card says it
+        self.assertEqual(said, [], 'the greyed card says he answered (test_the_card_stays_greyed_with_its_words_and_says_he_answered)')
 
     def test_mail_polled_together_after_a_restart_still_says_he_answered(self):
         """Taskuary was off overnight. Erin wrote at 08:00 and he answered from his phone at 09:00; at 10:00 the poll took her mail in, the

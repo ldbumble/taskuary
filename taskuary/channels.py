@@ -1178,16 +1178,9 @@ def retire_draft_answered_elsewhere(store, tid: int | None, sent: dict, later: b
         from . import verdicts
         verdicts._settle_task_after_sent_reply(store, stale[0], 'you', True)
 
-    # ...said in the Assistant's conversation - and never as a dead end: the page offers Next under the newest line that has
-    # nothing to press (the owner, 2026-09-30: "it can write that and close task ... but then should move to next or at least
-    # have buttons to navigate")
-    # ...on the TASK it settled, not in the Assistant's conversation: there it was background news about some other task,
-    # piled under the one being worked (the owner, 2026-10-06: "Task they are working on should be the main thing, nothing
-    # else"). The rail drops the row by itself; the task keeps the record.
+    # ...AND THE GREYED CARD SAYS IT (passed_why: "Not sent - you answered Erin yourself"), its agent hearing his mail (thread_moved): a line
+    # of Taskuary's own under his mail said it a third time (walk 28, J5)
     from . import funnel
-    from .sessionrecord import NOTE_ACTOR
-    # ...in the one line a chat answer gets (answered_line): it quoted his words again under his own bubble, and said a draft "removed"
-    if tid: store.add_comment(tid, NOTE_ACTOR, 'assistant_agent', answered_line(store, stale[0]))
     funnel.invalidate()
     # The review transition already wakes the UI, but this final wake happens after the durable
     # Assistant line was written, avoiding a race where an open chat fetched one write too early.

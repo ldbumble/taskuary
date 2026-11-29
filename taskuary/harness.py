@@ -182,6 +182,11 @@ CLOSED_FEATURES = {'apps': False, 'plugins': False, 'remote_plugin': False, 'ima
 # ...AND CODEX'S OWN BUNDLED SKILLS (imagegen, openai-docs, skill-creator, skill-installer: ~2.2k of skill index on every turn of every task, the
 # review of 2026-11-23) - Codex's work in its own home, none of it a task's. For every Codex Taskuary starts, as OWNER_CLI_OFF; his own skills stay
 OFF_KEYS = {'skills.bundled.enabled': False}
+# ...AND A TOOL find_tools NAMES IS LISTED AT ONCE (agenttools.FOUND): Codex 0.170 lists a server's tools again on its list_changed only with
+# this feature, still marked under development. ONE TABLE for every Codex Taskuary starts: his CLI's -c keys (agenttools.codex_args) and an AI
+# card's own config.toml (walk 29, C: the card's Codex answered a found `calendar` "unsupported call", where his own Codex called it)
+TOOL_KEYS = {'features.mcp_tool_list_changed': True, 'suppress_unstable_features_warning': True}
+def tool_args() -> list: return [x for k, v in TOOL_KEYS.items() for x in ('-c', f'{k}={_toml(v)}')]
 
 
 def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, catalog: str = '') -> str:
@@ -194,7 +199,8 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
            'model_context_window': int(window or 1_000_000),     # a model Codex has no metadata for warns on every run without it
            'check_for_update_on_startup': False,      # the update check (it asks GitHub / OpenAI for the latest release)
            'web_search': 'disabled',                  # hosted web_search is OpenAI's tool: the model's own search or Taskuary's web tools
-           'forced_login_method': 'api'}              # no ChatGPT login: the key in the env is the only sign-in
+           'forced_login_method': 'api',              # no ChatGPT login: the key in the env is the only sign-in
+           **{k: v for k, v in TOOL_KEYS.items() if '.' not in k}}
     # ...and THE CARD'S MODELS IN CODEX'S OWN CATALOGUE (catalog): a model it has no entry for is run on fallback metadata and said as
     # "Warning: Model metadata for <model> not found" above every answer in the chat
     if catalog: top['model_catalog_json'] = catalog.replace(chr(92), '/')
@@ -202,7 +208,7 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
         'analytics': {'enabled': False},              # analytics upload
         'feedback': {'enabled': False},               # /feedback upload of logs
         'otel': {'exporter': 'none', 'trace_exporter': 'none', 'metrics_exporter': 'none', 'log_user_prompt': False},   # telemetry / OTEL
-        'features': dict(CLOSED_FEATURES),
+        'features': {**CLOSED_FEATURES, **{k.split('.', 1)[1]: v for k, v in TOOL_KEYS.items() if k.startswith('features.')}},
         'skills.bundled': {k.split('.')[-1]: v for k, v in OFF_KEYS.items()},
         'shell_environment_policy': {'exclude': [KEY_ENV]},     # the key never reaches a command the agent runs
         f'model_providers.{prov}': p,

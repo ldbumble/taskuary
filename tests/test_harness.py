@@ -55,6 +55,10 @@ def test_an_api_cards_agent_launches_codex_on_the_cards_provider_with_the_key_in
     assert not any(c['features'][k] for k in ('apps', 'plugins', 'remote_plugin', 'image_generation', 'in_app_updates'))
     assert c['features']['goals'] is False, "Codex's own goal tools ride every call beside the task's to-dos (walk 27)"
     assert harness.KEY_ENV in c['shell_environment_policy']['exclude']
+    # ...AND IT LISTS WHAT find_tools NAMES (walk 29, C: a found `calendar` was "unsupported call") - the very keys his own Codex is started with
+    assert c['features']['mcp_tool_list_changed'] is True and c['suppress_unstable_features_warning'] is True
+    from taskuary import agenttools
+    assert all(f'{k}=true' in agenttools.codex_args(5) for k in harness.TOOL_KEYS)
 
 
 def test_the_relays_address_is_loopback_wherever_the_server_listens_there_else_its_one_address():
@@ -243,7 +247,12 @@ def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_i
                                                {'type': 'function_call_output', 'call_id': 'c1', 'output': 'unsupported call: mcp__taskuary__calendar'}]})
     out, n, model = relay.masked(body.encode(), {})
     said = json.loads(out)['input'][1]['output']
-    assert n and model == 'm' and said.startswith(agenttools.NOT_DONE) and f'{agenttools.NEXT_STEP}find_tools' in said and 'unsupported' not in said
+    assert n and model == 'm' and said.startswith(agenttools.NOT_DONE) and 'unsupported' not in said
+    # ...one of Taskuary's own is said as there, not listed yet - never "no tool named calendar" (walk 29: "calendar tools are not connected")
+    assert 'no tool named' not in said and "it is Taskuary's" in said and f'{agenttools.NEXT_STEP}call calendar again' in said, said
+    body = body.replace('mcp__taskuary__calendar', 'not_a_tool')
+    said = json.loads(relay.masked(body.encode(), {})[0])['input'][1]['output']
+    assert 'no tool named' in said and f'{agenttools.NEXT_STEP}find_tools' in said, said
     assert relay.masked(b'{"input": [{"type": "message", "content": "hi"}]}', {})[1] == 0         # ...anything else goes as its own bytes
 
 

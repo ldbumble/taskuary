@@ -1631,6 +1631,12 @@ def no_tool(name) -> str:
     return refusal(f"there is no tool named {echo(name)} on this task", see=('find_tools', 'names the ones you have, by what they do'), door='tool')
 
 
+def unlisted(name) -> str:
+    """A tool of Taskuary's its harness refused because it had not listed it yet (relay: walk 29, C - "unsupported call: calendar" read as no
+    tool, and the agent said his calendar was not connected): it did not run, and it is there."""
+    return refusal(f"{echo(name)} did not run - it is Taskuary's, but the session had not listed it yet", f'call {echo(name)} again')
+
+
 def no_message(mid) -> str:
     "A message id no saved message has, said by both doors (read_message, `taskuary --message`)."
     return refusal(f'Taskuary has no saved message m{mid}', see=('search_messages', 'finds a message and its id'))
@@ -1690,13 +1696,11 @@ def codex_args(task_id) -> list:
     the session's env (env_http_headers), so nothing secret is on the command line.
     ...AND ITS SANDBOX WRITES THE TASK'S OUTPUTS FOLDER (his live app, 2026-11-25: a Codex agent's picture, copied to $TASKUARY_OUTPUTS for its
     post card, was "Access to the path is denied" - Codex writes only its cwd, the task's work folder, so nothing it made could reach the task)."""
-    from . import guard, outputs
+    from . import guard, harness, outputs
     from .agents import codex_roots
     hdrs = '{"X-Taskuary-Token"="%s","%s"="%s"}' % (guard.AGENT_ENV, guard.TASK_HDR, guard.TASK_ENV)
-    # ...AND A TOOL find_tools NAMES IS LISTED AT ONCE (FOUND): Codex 0.170 lists a server's tools again on its list_changed only with this
-    # feature, still marked under development (proven 2026-11-29 on codex exec and on the card's codex-acp, against a stand-in endpoint)
-    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
-                        '-c', 'features.mcp_tool_list_changed=true', '-c', 'suppress_unstable_features_warning=true'],
+    # ...and a tool find_tools names is listed at once (FOUND): Codex's tool keys, one table for every Codex (harness.TOOL_KEYS)
+    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}', *harness.tool_args()],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

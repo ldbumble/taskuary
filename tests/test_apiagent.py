@@ -1550,6 +1550,16 @@ class TheBrowserTool(unittest.TestCase):
              mock.patch.object(spawn, 'output', lambda *a, **k: (0, '[agent-browser] restore: missing\n- heading "Hi" [ref=e1]')):
             self.assertEqual(bg._run('run1', ['snapshot', '-c'], 5, 'look'), (0, '- heading "Hi" [ref=e1]'))
 
+    def test_a_file_of_this_computer_is_answered_with_the_tool_that_draws_it(self):
+        """Walk 28, S1: the agent opened the website it built by its path and read "only http(s) addresses open here" - then told the owner
+        what the browser could not do. A file on this computer is answered with its way on, once: show draws it."""
+        from taskuary import agenttools
+        for u in (r'C:\work\site\index.html', 'file:///C:/work/site/index.html', '/home/alex/site/index.html'):
+            said, ran = self.run_({'act': 'open', 'url': u}, {})
+            self.assertTrue(said.startswith(agenttools.NOT_DONE) and 'file on this computer' in said, said)
+            self.assertEqual(said.count(agenttools.NEXT_STEP), 1, said); self.assertIn(f'{agenttools.NEXT_STEP}show draws it', said)
+            self.assertEqual(ran, [], 'nothing was run')
+
     def test_a_shell_line_of_agent_browser_is_answered_with_the_tool_and_never_run(self):
         from taskuary import agenttools, gate, spawn
         with mock.patch.object(spawn, 'run') as ran, mock.patch('sys.stderr') as err:

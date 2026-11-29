@@ -141,7 +141,10 @@ def _not_done(why: str) -> tuple:
     "(not done, next) for an act that did not run - his press next where it is held for him, else the way past its refusal."
     from .gate import HELD_SAID
     from .browsergate import did_of
+    from .agenttools import NOT_DONE, steps_of
     held = why.startswith(HELD_SAID)
+    said, step = steps_of(why)                       # ...a refusal that names its own way on keeps it
+    if step: return said.removeprefix(NOT_DONE).strip(), step
     return (did_of(why) or why) if not held else why, ('go on with the rest; his press runs it, and you are told what came of it' if held
                                                        else 'what it names, then call browser again')
 
@@ -190,7 +193,12 @@ def _look(sid, a: dict) -> str:
 def _url(u) -> str:
     u = str(u or '').strip()
     if not u: raise ValueError('no address given')
-    if re.match(r'^[a-z][a-z0-9+.-]*:', u, re.I) and not re.match(r'^https?://', u, re.I): raise ValueError('only http(s) addresses open here')
+    # ...A FILE OF THIS COMPUTER IS SHOWN, NOT BROWSED (walk 28, S1: a website the agent built was refused as "only http(s) addresses", and the
+    # agent told the owner what the tool could not do): its way on is the tool that draws a file for him
+    if re.match(r'^(file:|[a-z]:[\\/]|[\\/]|~[\\/])', u, re.I):
+        from .agenttools import refusal
+        raise ValueError(refusal(f'{u[:120]} is a file on this computer, not a web address - nothing was opened', 'show draws it for the owner: its path in `files`'))
+    if re.match(r'^[a-z][a-z0-9+.-]*:', u, re.I) and not re.match(r'^https?://', u, re.I): raise ValueError('only web addresses (http or https) open here')
     return u if re.match(r'^https?://', u, re.I) else 'https://' + u
 
 

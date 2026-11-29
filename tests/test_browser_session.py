@@ -51,16 +51,14 @@ class AskingForOneTests(unittest.TestCase):
 
     def test_what_the_agent_is_told_covers_driving_it_and_the_line_it_must_not_cross(self):
         said = bv.guide()
-        self.assertIn('agent-browser', said)
-        self.assertIn('skills get core', said)          # the CLI documents its own commands
+        self.assertIn('The `browser` tool drives this task', said)     # one Taskuary tool on every road (docs/AGENT-DESIGN.md, pillar 3)
         self.assertIn("A password, a 2FA code or a card number is not an agent's to type", said)    # ...the owner types those, in the pane
         self.assertNotIn('$TASKUARY_URL', said); self.assertNotIn('--link', said)   # ...never pointed at the owner's own door (walk 19, M5)
-        self.assertIn('--session, --headed, profile listing or a Chrome launched separately are not this tab', said)
-        # ...and it is told to LOOK with the accessibility tree, which is what the browser already
-        # knows about its own page - an order of magnitude cheaper than the same page as pixels.
-        self.assertIn('snapshot -i -c', said)
-        self.assertIn('@ref', said)
-        self.assertIn('a screenshot costs far more and says less', said)
+        self.assertIn('is not one Taskuary can show to the owner, hold or sign in', said)        # ...another browser is not this tab
+        # ...and LOOKING is the tool's own read: its address and controls with refs - what the browser knows of its page, said by the
+        # tool's description, never taught in a guide (docs/AGENT-DESIGN.md, pillar 3)
+        from taskuary import agenttools
+        self.assertIn('controls with refs', agenttools.TOOLS['browser'][1])
 
 
 class TheChatIsNamedTooTests(unittest.TestCase):

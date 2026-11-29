@@ -80,7 +80,7 @@ class EveryDoorGetsTheBrowser(unittest.TestCase):
         with mock.patch.object(terminal.shutil, 'which', return_value='agent-browser'):
             text = terminal.seed_text(self.s, self.tid, cli='claude')
         self.assertTrue(browserview.wanted(self.s.get_task(self.tid)))
-        self.assertIn('agent-browser', text)
+        self.assertIn('`browser`', text)                                # ...the one browser tool, as every road is told
 
 
 class WhatTheVerdictDidNotSay(unittest.TestCase):

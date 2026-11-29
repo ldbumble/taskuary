@@ -161,7 +161,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const [bcc, setBccNow] = useState(() => heldOf(r)?.bcc ?? null), [subj, setSubjNow] = useState(() => heldOf(r)?.subject ?? null);
   const setBcc = (v) => { hold(r, { bcc: v ?? null }); setBccNow(v); };
   const setSubj = (v) => { hold(r, { subject: v ?? null }); setSubjNow(v); };
-  const [ccOpen, setCcOpen] = useState(false), [bccOpen, setBccOpen] = useState(false), [cmdOpen, setCmdOpen] = useState(false);
+  const [ccOpen, setCcOpen] = useState(false), [bccOpen, setBccOpen] = useState(false), [cmdOpen, setCmdOpen] = useState(false), [copied, setCopied] = useState(false);
   // ...a change's new words as he leaves them, box by box (proposals.as_left saves exactly these), and its marks of where they change on or off
   const [words2, setWords2Now] = useState(() => heldOf(r)?.words ?? {}), [marksOn, setMarksOn] = useState(true);
   const setWords2 = (f) => { const n = f(words2); hold(r, { words: Object.keys(n).length ? n : null }); setWords2Now(n); };
@@ -431,6 +431,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         title: "Run it now, and let this routine run this exact step without asking again - take it back under Settings → Agent permissions" }] : []),
     ] : !canSendIt ? [
       // A DRAFT THAT CANNOT LEAVE FROM HERE has no Send: why is its hover on the card's Dismiss row, and the task's own Mark done closes
+      // ...and its Copy, as the server names its press (card.presses; walk 28: a Teams reply with only Dismiss, "draft to copy" over it)
+      { id: no("copy"), label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !words.trim(), title: hint("copy"),
+        attrs: { "data-tq-draft-copy": "" }, run: () => { try { navigator.clipboard?.writeText(value); setCopied(true); } catch { /* the words stay on the card */ } } },
     ] : chatFile ? [
       { id: no("email-file"), label: "Reply by email with the file", tone: "p", disabled: off, run: byEmail,
         title: `A ${r.Channel} message cannot carry a file - the same words and file go as an email to them instead, waiting here for your yes` },

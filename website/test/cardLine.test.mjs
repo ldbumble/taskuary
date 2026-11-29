@@ -29,6 +29,16 @@ const post = ([type], i) => ({ ReviewId: 41 + i, TaskId: 7, Kind: "action", Stat
   DraftText: JSON.stringify({ action: "run_tool", type, text: "We shipped the ledger export." }) });
 const tabsOf = (done = [], front = 0) => NETS.map(([, name], i) => ({ key: String(41 + i), rids: [41 + i], name, done: done.includes(i), front: i === front }));
 
+// THE LINE'S CLIP NEVER SCROLLS (walk 28 K3): a short tab shown in a line whose tallest tab is longer stood with its top cut off and a blank
+// under it - `overflow: hidden` is scrolled by a focus or a scrollIntoView (the pointer brought to a press), and stayed scrolled
+test("the clip the tabs slide in cannot be scrolled by anything brought into view", async () => {
+  const { line } = await P, html = line(tabsOf(), NETS.map(post));
+  const tag = html.match(/<div[^>]*data-tq-line-clip=""[^>]*>/)?.[0] || "", cls = (tag.match(/class="([^"]+)"/)?.[1] || "").split(" ").filter(Boolean);
+  assert.ok(cls.length, "the clip is drawn");
+  const rule = [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").find((r) => cls.some((c) => r.includes(`.${c}{`)));
+  assert.match(rule || "", /overflow:clip/, rule);
+});
+
 // The card gallery, 2026-11-25: after Don't send, the dropped email's tab read "✓ gail@..." - ticked like the one that went
 test("a tab he said no to is crossed, never ticked like one that went", async () => {
   // ...(its own card, by its own key: the page keeps the tab shown per card - cardLine.shownTab)

@@ -29,6 +29,8 @@ def test_no_task_handle_leaves_the_computer_and_its_own_pull_request_is_known_by
     with mock.patch.object(ci, 'known_repo', return_value='northwind/ledger'), mock.patch.object(ci, 'base_of', return_value='main'):
         assert ci.pr_plan(s, tid, {'title': 'Keep cents in totals'})['title'] == 'Keep cents in totals'
     assert 'TQ-' not in ci.pr_body(s, tid, 'northwind/ledger') and 'Totals round to the cent.' in ci.pr_body(s, tid, 'northwind/ledger')
+    # ...nor anything of Taskuary's own screen (walk 29, G1: "approve its merge on the task in Taskuary" went to the public)
+    assert ci.pr_body(s, tid, 'northwind/ledger', {'body': '## Summary\nRound to cents.'}) == '## Summary\nRound to cents.'
     s.audit('task', tid, 'pr_opened', 'owner', detail={'repo': 'northwind/ledger', 'number': 10000})
     assert ci.opened(s, 'Northwind/Ledger') == {10000} and ci.opened(s, 'northwind/portal') == set()
     items = [{'number': 10000, 'title': 'Keep cents in totals', 'pull_request': {}, 'user': {'login': 'alex'}, 'state': 'open'},

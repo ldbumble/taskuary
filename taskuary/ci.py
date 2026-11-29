@@ -195,13 +195,13 @@ def open_for_task(store, task_id: int, actor='owner', p: dict = None, review: in
 
 def pr_body(store, task_id: int, repo: str, p: dict = None) -> str:
     """A pull request's body, for every road that opens one (open_for_task, landing._pr): the agent's words, else the task's summary - and
-    never the task's handle, which means nothing to whoever reads it on GitHub (walk 28, G1: "Opened by Taskuary for TQ-0021")."""
+    never the task's handle, which means nothing to whoever reads it on GitHub (walk 28, G1: "Opened by Taskuary for TQ-0021") - nor anything of
+    Taskuary's own screen (walk 29, G1: "approve its merge on the task in Taskuary" went to the public): what leaves is the work's own words."""
     t = store.get_task(task_id) or {}
     # the issue this task came from closes with the merge - GitHub's own keyword, when both live in one repo
     iss = re.search(r'github\.com/([^/]+/[^/]+)/issues/(\d+)', str(t.get('SourceRef') or ''))
     closes = f"Closes #{iss.group(2)}\n\n" if iss and iss.group(1).lower() == str(repo).lower() else ''
-    return (f"{closes}{(str((p or {}).get('body') or '').strip() or t.get('Summary') or '')[:1500]}\n\n"
-            '_Draft: it merges when you approve its merge on the task in Taskuary, or merge it here yourself._')
+    return f"{closes}{(str((p or {}).get('body') or '').strip() or t.get('Summary') or '')[:1500]}".strip()
 
 
 def _where(store, task_id: int):

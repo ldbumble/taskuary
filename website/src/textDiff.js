@@ -63,6 +63,12 @@ function inLine(was, now) {
   return said;
 }
 export const hasChange = (parts) => parts.some((p) => p.t !== "same");
+// THE HEADER A CHANGE LEAVES AS IT WAS (walk 28 S2: a skill's card opened on its file's raw "---\nname: ...\n---"): the leading front matter
+// block of `now` where `was` starts with the very same one, else "" - the card folds it, a press away, and draws what follows
+export const keptHead = (was, now) => {
+  const head = (s) => (String(s ?? "").match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n)?/) || [""])[0], h = head(now);
+  return h && h === head(was) ? h : "";
+};
 // HOW LONG IT WAS AND WILL BE (the owner, 2026-11-26: a routine's instructions grew to ~3,000 characters behind a card that never said so):
 // "2,950 characters · was 1,204", the one number where the length stays, "· new" where nothing stood before - counted as he types
 const count = (s) => String(s ?? "").trim().length.toLocaleString("en-US");

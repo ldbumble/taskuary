@@ -188,6 +188,14 @@ test("a skill's change is its page with the edits marked; a new skill is all add
   assert.match(fresh, /data-tq-change="draft" data-tq-marks="on"/);
   assert.equal((fresh.match(/<ins data-tq-added/g) || []).length, 1, "one run, the page whole"); assert.doesNotMatch(fresh, /<del /);
   assert.match(fresh, /characters · new</);
+  // ...ITS UNCHANGED HEADER IS FOLDED, A PRESS AWAY (walk 28 S2: the card opened on the file's raw "---\nname: ...\n---"): the page the change
+  // is in leads, the header the change leaves as it was is one line that opens it - a new page's, or a changed one, is drawn whole
+  assert.doesNotMatch(edit, /name: social-posts/, "the unchanged header is not drawn open");
+  assert.match(edit, /data-tq-change-head=""[^>]*>Show the header it keeps</);
+  assert.match(fresh, /name: social-posts/, "a new page's header is what it adds - drawn");
+  const renamed = card(act({ action: "save_skill", slug: "social-posts", text: PAGE.replace("Write the social posts", "Write every post"), was_text: PAGE }));
+  assert.match(renamed, /name: social-posts/, "a header the change touches stands open");
+  assert.doesNotMatch(renamed, /data-tq-change-head=/);
 });
 
 test("a setting's change reads each switch as it is and as it will be, said once", async () => {

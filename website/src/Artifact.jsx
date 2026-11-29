@@ -13,7 +13,7 @@ import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { MdLine } from "./md.jsx";
 import { listCap } from "./bulkCard.js";
-import { changeMarks, hasChange, lengthSaid, wordDiff } from "./textDiff.js";
+import { changeMarks, hasChange, keptHead, lengthSaid, wordDiff } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
@@ -171,18 +171,25 @@ const Choice = ({ f }) => f.editable
 // words went - so nothing under the pointer moves on the way to Approve. `was`: the words before; `marks`: false shows the new words bare
 const MARKED = { "& ins": { textDecoration: "none", bgcolor: "var(--tq-added, rgba(111, 158, 110, 0.28))", borderRadius: "2px" },
   "& del": { color: "var(--tq-removed, #b4495a)", fontSize: "0.92em", opacity: 0.85 } };
+// ...and a header the change leaves as it was (a skill's front matter, keptHead) is folded to one line that opens it: what is saved is all
+// there, a press away, and typing shows it whole
 function Change({ f }) {
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(false), [headOpen, setHeadOpen] = useState(false);
   const parts = useMemo(() => wordDiff(f.was, f.value), [f.was, f.value]), on = f.marks !== false && hasChange(parts);
-  const read = !f.editable || (on && !typing);
+  const read = !f.editable || (on && !typing), head = keptHead(f.was, f.value), folded = read && !!head && !headOpen;
+  const shown = useMemo(() => (folded ? wordDiff(String(f.was).slice(head.length), String(f.value).slice(head.length)) : parts), [folded, head, f.was, f.value, parts]);
   return <Box data-tq-change={f.key} data-tq-marks={on ? "on" : "off"} sx={{ mb: 0.75 }}>
     {f.label && <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 0.375, flexWrap: "wrap" }}>
       <Typography data-tq-change-label="" sx={LABEL}>{f.label}</Typography>
       {f.was != null && <Typography data-tq-change-length="" sx={{ fontSize: 11.5, color: FAINT, fontVariantNumeric: "tabular-nums" }}>{lengthSaid(f.was, f.value)}</Typography>}</Box>}
+    {read && head && <Typography {...pressable(() => setHeadOpen((o) => !o))} data-tq-change-head="" aria-expanded={headOpen} sx={{ ...FOCUS_RING, display: "inline-block",
+      fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, mb: 0.375, "&:hover": { textDecoration: "underline" } }}>
+      {headOpen ? "Hide the header it keeps" : "Show the header it keeps"}</Typography>}
     {read ? <Box data-tq-change-text="" {...(f.editable ? { role: "textbox", tabIndex: 0, "aria-label": f.label, onClick: () => setTyping(true), onFocus: () => setTyping(true) } : {})}
         sx={{ ...FOCUS_RING, ...MARKED, fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: f.editable ? "text" : "default",
           ...(f.editable ? { border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>
-        {on ? parts.map((p, i) => p.t === "add" ? <ins key={i} data-tq-added="">{p.s}</ins> : p.t === "del" ? <del key={i} data-tq-removed="">{p.s}</del> : p.s) : f.value}</Box>
+        {on ? shown.map((p, i) => p.t === "add" ? <ins key={i} data-tq-added="">{p.s}</ins> : p.t === "del" ? <del key={i} data-tq-removed="">{p.s}</del> : p.s)
+          : folded ? String(f.value).slice(head.length) : f.value}</Box>
       : <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={on ? changeMarks(parts) : []} autoFocus={typing}
           inputProps={{ "aria-label": f.label, "data-tq-change-box": f.key, style: { fontSize: 13, lineHeight: 1.5 } }} />}
   </Box>;

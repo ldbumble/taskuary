@@ -23,6 +23,10 @@ const KINDS = {
   bulk: { rows: [1, 2, 3].map((i) => ({ Kind: "slot", Channel: "email", Batch: "renewals", DraftText: `Hello - your renewal ${i} is due on Friday.`, Deliver: email(`owner${i}@vendor.example`, `Renewal ${i} is due Friday`) })), press: /^Send 3 emails/ },
   sent: { rows: [{ Kind: "draft_reply", Channel: "email", answers: true, Status: "approved", DecidedAt: "2026-11-24 09:05:00", DraftText: "Hi Erin, the plans are attached. Alex",
     FinalText: "Hi Erin, the plans are attached. Alex", Deliver: email("erin@northwind.example", "Re: Vendor plans") }] },
+  // ...a skill's change, its front matter as it was: folded to one line that opens it (walk 28 S2)
+  skillchange: { rows: [{ Kind: "action", Reason: "punchier posts", DraftText: { action: "save_skill", slug: "social-posts", used_by: ["Social posts"], why: "punchier",
+    was_text: "---\nname: social-posts\ndescription: Write the social posts. Use when a post is due.\n---\n# Social posts\n\nOne idea a post. Plain words.\n",
+    text: "---\nname: social-posts\ndescription: Write the social posts. Use when a post is due.\n---\n# Social posts\n\nOne idea a post. Short, plain words. Lead with the lesson.\n" } }], press: /^Show the header/ },
   failed: { rows: [{ Kind: "action", Status: "superseded", ActError: "LinkedIn refused the post: the token has expired - sign in again on its card.", Reason: "the post",
     DraftText: { action: "run_tool", type: "linkedin_post", network: "LinkedIn", text: "Three tools, compared.", why: "he asked" } }] },
 };
@@ -79,7 +83,7 @@ try {
       const b = cs[0]?.getBoundingClientRect(); window.__look.push([Math.round(performance.now() - t0), cs.length, Math.round(b?.top || 0), Math.round(b?.height || 0), cs[0]?.getAttribute("data-tq-act-state") || ""]);
       if (window.__look.length < 600) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     await sleep(600);
-    const pressed = await page.evaluate((src) => { const b = [...document.querySelectorAll("[data-tq-task-page] [data-tq-review-card] button")].find((x) => new RegExp(src).test(x.innerText.trim()) && !x.disabled);
+    const pressed = await page.evaluate((src) => { const b = [...document.querySelectorAll("[data-tq-task-page] [data-tq-review-card] :is(button, [role=button])")].find((x) => new RegExp(src).test(x.innerText.trim()) && !x.disabled);
       if (!b) return "no button"; b.click(); return b.innerText.trim(); }, v.press.source);
     await sleep(6000);
     await page.screenshot({ path: path.join(OUT, `${k}-pressed.png`) });

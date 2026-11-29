@@ -2,6 +2,24 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.18 - 2026-11-29
+
+- His card shows the form signed, and his Send carries those very bytes
+- A signed form's card says the size that goes
+- A changed signed form says it needs signing again, in his words, not the tool's name
+- A routine's runs replace each other: one task, each run its next turn
+- A question with no choices is the question alone on its card
+- The card a press brings forward comes into view; the agent's note reads as its note
+- A script that reaches no site it can read runs inside the sandbox, never his card
+- An AI card's Codex lists what find_tools names, from the same table as his own
+- show lists its elements and their contents where every model can read them
+- A card's streamed calls are priced from their own usage, and an unpriced one is said
+- The browser picks from a dropdown, sets a click up for his press, and opens its first tab
+- An email card's answer says how many in To and Cc will see each other's addresses
+- A pull request's body is the work's own words, nothing of Taskuary's screen
+- A set of cards is raised whole or not at all, with each refused item's fix
+- The spend line says its unpriced calls with the one plural helper
+
 ## 0.4.6.17 - 2026-11-29
 
 - The design doc records the owner's rulings on form submits, bulk presses, Bcc and versions

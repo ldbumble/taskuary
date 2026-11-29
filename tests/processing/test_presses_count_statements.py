@@ -73,9 +73,10 @@ def _count(s, monkeypatch, press) -> int:
 # EACH BOUND IS TODAY'S COUNT ON THIS HOME (2026-11-27, 0.4.6.13 with the stored holds kept) PLUS A SMALL MARGIN - every statement on every
 # connection, a trigger's own steps too. The press's task has 60 lines and the rail 2,400+ rows, so a read per line or per row is hundreds or
 # thousands over. Measured: open 454, poll 101 (unchanged 101), Send ~557, Approve 179, Dismiss 176, rail served 24 / rebuilt 8,661,
-# search 150, Reply ~264, his first line ~575 and his next one ~150.
+# search 150, Reply ~264, his first line ~575 and his next one ~150; All read, next and the rail after it 9,835 (2026-11-29: the
+# rail re-projects the one row it moved, every card above it is still made again).
 BOUND = {'open': 540, 'poll': 130, 'send': 660, 'approve': 215, 'dismiss': 210, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
-         'line': 680, 'next line': 190}
+         'line': 680, 'next line': 190, 'all read': 10_500}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
@@ -129,3 +130,29 @@ def test_his_line_in_a_task_hands_its_thread_once(desk, monkeypatch):
     first = _count(s, monkeypatch, lambda: say('Send Erin the totals'))
     then = _count(s, monkeypatch, lambda: say('And the sheet'))
     assert first < BOUND['line'] and then < BOUND['next line'], f'his line ran {first} statements, his next {then}'
+
+
+# "ALL READ, NEXT" STAYS SNAPPY (the owner, 2026-11-29: "add code test so it feels snappy always and does not regress"). The press is a settle
+# and the rail read after it. What it costs is counted twice, never timed: every statement, and every run of the scrub rules over text they
+# already scrubbed - the beat after the press on his store was each Advisor idea's whole prompt scrubbed again on every rebuild (lookout.asked),
+# CPU no statement count sees.
+def test_all_read_next_rebuilds_only_what_moved(desk, monkeypatch):
+    from taskuary import redact
+    s, *_ = desk
+    window = '\n'.join(f'- a thread with Paula Vance about the Payworth renewal, line {j}, password reset asked' for j in range(300))
+    for k in range(8):
+        s.upsert_idea({'key': f'lookout:idea-{k}', 'kind': 'money', 'text': f'Renegotiate the Spendly seats {k}', 'sig': f'lookout:idea-{k}',
+                       'action': {'type': 'lookout', 'family': 'money', 'window': f'{window}\n{k}', 'whole': True}}, '2026-11-28 09:00:00')
+    s.reconcile_processing_membership()
+    seen, again, real = set(), [], redact.secrets
+    def counted(text):
+        (again.append(text) if text in seen else seen.add(text)); return real(text)
+    monkeypatch.setattr(redact, 'secrets', counted)
+    server._pile_payload(force=True, fyi=50)
+    fyi = s._one("SELECT MessageId FROM message WHERE TaskId IS NULL AND Status='filed' ORDER BY MessageId DESC LIMIT 1 OFFSET 3")['MessageId']
+    def press():
+        c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{fyi}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}).raise_for_status()
+        c.get('/api/funnel/pile', params={'fyi': 50}).raise_for_status()
+    n = _count(s, monkeypatch, press)
+    assert not again, f'the press scrubbed {len(again)} texts it had already scrubbed'
+    assert n < BOUND['all read'], f'All read, next and the rail after it ran {n} statements'

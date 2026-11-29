@@ -130,9 +130,15 @@ test("versions of one card's words are a pick on it by their labels: the box hol
   assert.deepEqual(vs, [{ label: "Yes", text: "Yes - Thursday." }, { label: "Decline", text: "No - Friday." }]);
   assert.deepEqual(versionsOf({ Versions: JSON.stringify(["a", "b"]) }), [{ label: "Version 1", text: "a" }, { label: "Version 2", text: "b" }]);
   assert.deepEqual(versionsOf({ Versions: null }), []); assert.deepEqual(versionsOf({ Versions: "[\"one\"]" }), []);
+  // ...drawn as visible choices, as every card with choices draws them (the owner, 2026-11-29) - never a "Your words ▾" menu
   let picked = null; const [f] = versionPick(vs, "Yes - Thursday.", true, (t) => { picked = t; });
-  assert.equal(f.type, "choice"); assert.equal(f.value, 0); assert.deepEqual(f.choices.map((c) => c.label), ["Yes", "Decline"]);
-  f.onChange("1"); assert.equal(picked, "No - Friday.");
-  assert.deepEqual(versionPick(vs, "Yes, but at 3.", true, () => {})[0].choices.at(-1), { value: "", label: "Your words" });
+  assert.equal(f.type, "picks"); assert.equal(f.value, 0); assert.deepEqual(f.choices.map((c) => c.label), ["Yes", "Decline"]);
+  f.onChange(1); assert.equal(picked, "No - Friday.");
+  // ...his own words light none, and add no choice of their own
+  const [mine] = versionPick(vs, "Yes, but at 3.", true, () => {}); assert.equal(mine.value, -1); assert.deepEqual(mine.choices.map((c) => c.label), ["Yes", "Decline"]);
+  // ...a letter's box carries his signature and a version does not (walk 28 J6: an untouched version read "Your words"): each version is
+  // compared as the box would hold it, and a pick puts it in that way
+  const put = (t) => `${t}\n\nAlex Doyle`, [signed] = versionPick(vs, "No - Friday.\n\nAlex Doyle", true, (t) => { picked = t; }, put);
+  assert.equal(signed.value, 1); signed.onChange(0); assert.equal(picked, "Yes - Thursday.\n\nAlex Doyle");
   assert.deepEqual(versionPick([], "x", true, () => {}), []);
 });

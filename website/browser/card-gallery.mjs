@@ -83,9 +83,9 @@ const SHAPES = {
     await end(t, "The reply to Erin is set up."); return t; },
   // ...one letter written two ways is ONE card with a Version pick (agenttools._many, review.Versions): the second picked, the box follows
   replyversions: async () => { const t = await task("Erin asks to move the review", "Answer Erin.", { mail: "Hi Alex, could we move the vendor review to Thursday 2pm? Erin" });
-    await agent(t, "propose", { kind: "reply", items: [{ text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },
-      { text: "Hi Erin,\n\nThursday is full for me - can we keep Friday at 10?\n\nAlex" }] });
-    await end(t, "Two versions of the reply to Erin - a yes and a no; pick one."); return { ...t, press: [[(page) => page.select("[data-tq-act-choice=version]", "1").then((v) => `picked version ${v}`), "picked", 1500]] }; },
+    await agent(t, "propose", { kind: "reply", versions: [{ label: "Yes", text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },
+      { label: "Keep Friday", text: "Hi Erin,\n\nThursday is full for me - can we keep Friday at 10?\n\nAlex" }] });
+    await end(t, "Two versions of the reply to Erin - a yes and a no; pick one."); return { ...t, press: [[(page) => page.click("[data-tq-pick-choice='1']").then(() => "picked version 1"), "picked", 1500]] }; },
   chatreply: async () => { const t = await task("Erin asks on WhatsApp", "Answer Erin.", { mail: "Are the plans ready?", channel: "whatsapp" });
     await agent(t, "propose", { kind: "reply", text: "Yes - the plans are on their way, Erin." }); await end(t, "The reply is set up."); return t; },
   post: async () => { const t = await task("LinkedIn post, connected", "Post about the expense tools on LinkedIn."); await files(t, "expense-tools.png");

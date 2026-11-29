@@ -188,15 +188,22 @@ function Change({ f }) {
   </Box>;
 }
 
+// ...CHOICES ARE VISIBLE, A BUTTON EACH, ON EVERY CARD THAT HAS THEM (the owner, 2026-11-29: "show them as visible choices the same as any card
+// where there are choices"): a question's choices and a card's versions alike - the one picked filled. `attr`: the data attribute each carries
+const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
+  <Box role="group" aria-label={label} sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 0.5 }}>
+    {choices.map((c) => <Button key={String(c.value)} size="small" disableElevation variant={value === c.value ? "contained" : "outlined"} aria-pressed={value === c.value}
+      disabled={disabled} {...{ [attr]: String(c.value) }} onClick={() => onPick(c.value)} sx={{ textTransform: "none", minWidth: 0, maxWidth: "100%", textAlign: "left" }}>{c.label}</Button>)}
+  </Box>);
+
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, a pick where it gave choices - pressed again it is let go - and a line to
 // type his own answer in; once the card is pressed, what he answered, read-only where it stood
 export const Ask = ({ f }) => (
   <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>{f.label}</Typography>
     {!f.editable ? <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography> : <>
-      {(f.choices || []).length > 0 && <Box role="group" aria-label={f.label} sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 0.5 }}>
-        {f.choices.map((c) => <Button key={c} size="small" disableElevation variant={f.value === c ? "contained" : "outlined"} aria-pressed={f.value === c} data-tq-ask-choice={c}
-          onClick={() => f.onChange(f.value === c ? "" : c)} sx={{ textTransform: "none", minWidth: 0, maxWidth: "100%", textAlign: "left" }}>{c}</Button>)}</Box>}
+      {(f.choices || []).length > 0 && <Picks label={f.label} choices={f.choices.map((c) => ({ value: c, label: c }))} value={f.value} attr="data-tq-ask-choice"
+        onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
       <OneLine f={{ ...f, value: (f.choices || []).includes(f.value) ? "" : f.value }} data-tq-ask-line={f.key} placeholder={(f.choices || []).length ? "Or write your own" : "Your answer"}
         sx={{ ...FOCUS_RING, width: "100%", borderBottom: "1px dashed var(--tq-border, #d9e0d6)", fontSize: 13, color: INK, py: 0.25, "&:focus": { borderBottomColor: "var(--tq-border-strong, #6f8a6e)" } }} /></>}
   </Box>
@@ -222,6 +229,8 @@ function Field({ f, onView }) {
   const [open, setOpen] = useState(false);
   if (f.type === "change") return <Change f={f} />;
   if (f.type === "ask") return <Ask f={f} />;
+  if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 0.75 }}><Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}
+    disabled={!f.editable} attr="data-tq-pick-choice" /></Box>;
   if (f.type === "facts") return <Facts f={f} />;
   // ...A VIEW ON THE CARD, DRAWN BY THE ONE VIEW COMPONENT (an invite's who-can-make-which-times grid, ReviewDecision): its node, as given
   if (f.type === "view") return <Box data-tq-card-view={f.key} sx={{ mb: 1 }}>{f.node}</Box>;

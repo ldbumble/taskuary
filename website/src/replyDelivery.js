@@ -80,16 +80,18 @@ export const sentTo = (review) => { const cc = deliveryCc(review); return `${rep
 export const sentCardOf = (review, text = "") => ({ id: review.ReviewId, text: text || review.FinalText || review.DraftText, channel: review.Channel || "",
   done: pressWords(review).sentAs, to: sentTo(review), subject: deliverySubject(review), at: review.DecidedAt });
 // THE VERSIONS OF A CARD'S WORDS ITS AGENT GAVE FOR HIM TO PICK FROM (agenttools.versions_of: `versions` [{label, text}] on a reply, an email or
-// a post - walk 22, 2026-11-25; 2026-11-27): its own list, [] for words of one. And the pick the card draws for them - one field, as its other
-// picks are, by their labels: which one the box holds now ("Your words" once he changed it), and a pick puts that version in the box
+// a post - walk 22, 2026-11-25; 2026-11-27): its own list, [] for words of one. And the pick the card draws for them - VISIBLE CHOICES, a
+// button each by its label, as every card with choices draws them (Artifact `picks`; the owner, 2026-11-29): the one the box holds lit, none
+// once he changed the words, and a pick puts that version in the box. `put`: a version as the box holds it (a letter's box carries his
+// signature) - what it is compared as, and what a pick puts in
 export const versionsOf = (review) => {
   try { const v = JSON.parse(review?.Versions || "[]");
     return Array.isArray(v) && v.length > 1 ? v.map((x, i) => (x && typeof x === "object" ? { label: String(x.label || `Version ${i + 1}`), text: String(x.text ?? "") }
       : { label: `Version ${i + 1}`, text: String(x) })) : []; } catch { return []; }
 };
-export const versionPick = (versions, text, editable, onPick) => {
+export const versionPick = (versions, text, editable, onPick, put = (t) => t) => {
   if (versions.length < 2) return [];
-  const at = versions.findIndex((v) => v.text === String(text ?? ""));
-  return [{ key: "version", type: "choice", label: "Version", value: at < 0 ? "" : at, editable, onChange: (i) => { if (i !== "") onPick(versions[Number(i)].text); },
-    choices: [...versions.map((v, i) => ({ value: i, label: v.label })), ...(at < 0 ? [{ value: "", label: "Your words" }] : [])] }];
+  const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim(), at = versions.findIndex((v) => same(put(v.text), text));
+  return [{ key: "version", type: "picks", label: "Versions", value: at, editable, onChange: (i) => onPick(put(versions[Number(i)].text)),
+    choices: versions.map((v, i) => ({ value: i, label: v.label })) }];
 };

@@ -1241,7 +1241,7 @@ def counted(store, cid: int) -> str:
                      (f'connector:{int(cid)}', f'cli:card-{int(cid)}')) or {}
     usd, blind = float(kept.get('usd') or 0) + float(row.get('usd') or 0), int(kept.get('unpriced') or 0)
     since = min(filter(None, (str(kept.get('since') or ''), str(row.get('since') or '')[:10])), default='')
-    calls = f"{blind} call{'' if blind == 1 else 's'}"
+    from .timewords import plural; calls = plural(blind, 'call')
     if blind and usd > 0: return f'Spent over {_cash(usd)} here since {since} - {calls} came with no price'
     if blind: return f'{calls} here since {since} - the AI gives no price for them'
     return f'Spent {_cash(usd)} here since {since}' if usd > 0 else ''

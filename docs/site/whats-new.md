@@ -2,6 +2,23 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.19 - 2026-11-29
+
+- A card with tabs is one card for waking: no tab's press wakes its agent until all are settled
+- A card with tabs moves on to the next tab that waits once his press settles the one shown
+- A page step's card can bring its page back: Open the page reopens the step's own run and browser
+- A page step's card says where its page is, and offers Open the page where it is not
+- Open the page is his press alone, and the picture test's stub knows the tab line's move-on
+- A card with tabs that moves on brings its head back into view
+- A card the routine's next run greyed shows his edit and says the run replaced it
+- A step held after his press on its card is a new card, never a row of the one he pressed
+- show answers with what is on his screen now, part by part
+- Codex runs a task's commands in a Windows sandbox that works here, on the CLI road and an AI card's alike
+- A pick of another AI with no line only switches, on a done task or one at rest as on one that waits on him
+- A routine's run is running only while a turn is at work, never while its chat rests between turns
+- A view of one element is the show call itself: its type, title and contents at the call's own top level
+- A letter's answer says the files its card carries, from the card; a PDF on a task's mail lists sign_form on it
+
 ## 0.4.6.18 - 2026-11-29
 
 - His card shows the form signed, and his Send carries those very bytes

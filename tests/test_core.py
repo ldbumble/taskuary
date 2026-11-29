@@ -317,8 +317,9 @@ class CoreTests(unittest.TestCase):
         s.save_source({'Channel': 'github', 'Address': 'o/repo', 'ConnectorId': gh['ConnectorId'], 'Active': 1}, 'o')
         issues = [{'number': 7, 'title': 'Export dies on empty ledger', 'body': 'stack trace here',
                    'user': {'login': 'jsmith'}, 'updated_at': '2026-08-18T09:00:00Z', 'html_url': 'https://gh/7'},
-                  {'number': 8, 'title': '[TQ-0004] coding task', 'body': 'opened by taskuary itself',
+                  {'number': 8, 'title': 'coding task', 'body': 'opened by taskuary itself', 'pull_request': {},
                    'user': {'login': 'bot'}, 'updated_at': '2026-08-18T09:01:00Z', 'html_url': 'https://gh/8'}]
+        s.audit('task', 1, 'pr_opened', 'owner', detail={'repo': 'o/repo', 'number': 8})      # ...its own, by its record of opening it
         with mock.patch('taskuary.github.list_items', return_value=issues) as li:
             self.assertEqual(channels.poll_channels(s), 0)          # ...so nothing polls it
             li.assert_not_called()

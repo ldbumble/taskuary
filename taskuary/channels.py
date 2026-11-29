@@ -1867,7 +1867,6 @@ def _cloud_explicit(store, channel) -> bool:
     github's per-repo pickers get."""
     return any(json.loads(s.get('ConfigJson') or '{}').get('mode') in ('feed', 'tasks')
                for s in store.list_sources() if s['Channel'] == channel)
-TQ_ISSUE = re.compile(r'^\[TQ-\d+\]')        # issues the agent itself opened - never ingest those back; TQ-10000 has five digits
 
 
 def gh_modes(src: dict, file_only: bool, roles: set | None = None) -> tuple:
@@ -2102,9 +2101,11 @@ def ingest_github_issues(store, src: dict, tok: str, since, llm=None, file_only=
     # stops being returned - there is no event, and the task it opened sat in the work list for
     # good (the owner, 2026-09-15, on the closed PR behind TQ-0550). Asking for all of them is
     # what makes the ending arrive; _gh_ended below is what acts on it.
+    from .ci import opened
+    ours = opened(store, repo)
     for i in reversed(list_items(tok, repo, since=since.astimezone().isoformat(), state='all')):
-        if TQ_ISSUE.match(i.get('title') or ''): continue
         is_pr = 'pull_request' in i
+        if is_pr and i.get('number') in ours: continue
         mode = prs_mode if is_pr else issues_mode
         if mode == 'off': continue
         who = (i.get('user') or {}).get('login') or 'github'

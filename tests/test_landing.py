@@ -590,7 +590,7 @@ class NamedCheckoutTests(unittest.TestCase):
         git(self.cwd, 'checkout', '-q', '-b', 'fix-rounding'); self.fix()
         plan = ci.pr_plan(self.s, self.tid, {'cwd': self.cwd, 'repo': 'northwind/ledger', 'title': 'Keep cents in totals'})
         self.assertEqual((plan['branch'], plan['base'], plan['repo']), ('fix-rounding', 'master', 'northwind/ledger'))
-        self.assertTrue(plan['title'].endswith('] Keep cents in totals'))
+        self.assertEqual(plan['title'], 'Keep cents in totals')             # ...no task handle on what GitHub shows (walk 28, G1)
         other = tempfile.mkdtemp(); git(other, 'init', '-q', '-b', 'side'); commit(other, 'x.py', 'x\n')
         self.assertNotEqual(ci.pr_plan(self.s, self.tid, {'cwd': other})['cwd'], other, 'a folder he never named is never the one it opens from')
 

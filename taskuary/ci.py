@@ -60,6 +60,11 @@ def landing_of(store, task_id: int):
 
 
 def _save(store, task_id: int, kind: str, info: dict): _keep(store, task_id, {**record(store, task_id), kind: info, 'kind': kind})
+def opened(store, repo: str) -> set:
+    "The numbers of the pull requests Taskuary itself opened on `repo` - by its own record (push_and_open), never a mark in their titles."
+    rows = store._rows("SELECT Detail FROM audit WHERE Action='pr_opened' AND Detail LIKE ?", (f'%{json.dumps(str(repo))[1:-1]}%',))
+    got = (json.loads(r['Detail'] or '{}') for r in rows)
+    return {int(d['number']) for d in got if str(d.get('repo') or '').lower() == str(repo).lower() and str(d.get('number') or '').isdigit()}
 def _save_pr(store, task_id: int, pr: dict, actor='ci'): _save(store, task_id, 'pr', pr)
 def _save_push(store, task_id: int, info: dict, actor='ci'): _save(store, task_id, 'push', info)
 
@@ -86,7 +91,6 @@ def pr_plan(store, task_id: int, p: dict = None) -> dict:
     owner named on this task, else the session's; and its `repo` only where nothing else says which."""
     import os
     from . import landing, terminal as hub_term
-    from .store import task_ref
     p, t = p or {}, store.get_task(task_id) or {}
     norm = lambda d: os.path.normcase(os.path.realpath(d))
     at = landing.top(str(p.get('cwd') or ''))
@@ -94,7 +98,8 @@ def pr_plan(store, task_id: int, p: dict = None) -> dict:
     ses = getattr(hub_term.session_for(task_id), 'cwd', None) or ''
     cwd = at if at and norm(at) in map(norm, landing.named(store, task_id)) else (landing.top(ses) and ses) or landing.checkout(store, task_id) or ses
     repo = known_repo(store, task_id, cwd) or str(p.get('repo') or '')
-    return {'title': f"[{task_ref(task_id)}] {' '.join(str(p.get('title') or '').split()) or t.get('Title') or 'work'}"[:120],
+    # ...its title the work's own words, never the task's handle: what goes to GitHub is read by people who have no Taskuary (walk 28, G1)
+    return {'title': (' '.join(str(p.get('title') or '').split()) or t.get('Title') or 'work')[:120],
             'repo': repo, 'branch': branch_for(store, task_id, cwd) if cwd else '', 'base': base_of(store, cwd, repo), 'cwd': cwd}
 
 
@@ -182,16 +187,20 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner') -> 
 def open_for_task(store, task_id: int, actor='owner', p: dict = None) -> dict:
     """Push this task's branch and open (or find) its draft PR. `p`: the proposal its card showed - what was shown is what is opened
     (pr_plan), the agent's own `body` its words. One that cannot go (pr_why) is refused with the fix, as it is at the raise."""
-    from .store import task_ref
     plan = pr_plan(store, task_id, p)
     if (why := pr_why(plan)): raise RuntimeError(why)
+    return push_and_open(store, task_id, plan, pr_body(store, task_id, plan['repo'], p), actor)
+
+
+def pr_body(store, task_id: int, repo: str, p: dict = None) -> str:
+    """A pull request's body, for every road that opens one (open_for_task, landing._pr): the agent's words, else the task's summary - and
+    never the task's handle, which means nothing to whoever reads it on GitHub (walk 28, G1: "Opened by Taskuary for TQ-0021")."""
     t = store.get_task(task_id) or {}
     # the issue this task came from closes with the merge - GitHub's own keyword, when both live in one repo
     iss = re.search(r'github\.com/([^/]+/[^/]+)/issues/(\d+)', str(t.get('SourceRef') or ''))
-    closes = f"Closes #{iss.group(2)}\n\n" if iss and iss.group(1).lower() == plan['repo'].lower() else ''
-    body = (f"Opened by Taskuary for {task_ref(task_id)}.\n\n{closes}{(str((p or {}).get('body') or '').strip() or t.get('Summary') or '')[:1500]}\n\n"
+    closes = f"Closes #{iss.group(2)}\n\n" if iss and iss.group(1).lower() == str(repo).lower() else ''
+    return (f"{closes}{(str((p or {}).get('body') or '').strip() or t.get('Summary') or '')[:1500]}\n\n"
             '_Draft: it merges when you approve its merge on the task in Taskuary, or merge it here yourself._')
-    return push_and_open(store, task_id, plan, body, actor)
 
 
 def _where(store, task_id: int):
@@ -217,7 +226,6 @@ def push_direct(store, task_id: int, actor='owner') -> dict:
     remote is 'nothing to do', not an error. Force is never passed: a rejected push means
     the branch moved underneath you, and the answer is to pull, not to overwrite."""
     from .agents import _git, _git_rc
-    from .store import task_ref
     cwd, repo, base, branch = _where(store, task_id)
     if _git(cwd, 'status', '--porcelain').strip():
         raise RuntimeError('the checkout has uncommitted changes - the agent should commit them first '

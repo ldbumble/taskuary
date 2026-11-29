@@ -16,10 +16,28 @@ def test_search_finds_a_task_by_its_ref_with_or_without_the_padding():
     assert s.list_tasks(q='TQ-9') == []
 
 
-def test_the_coders_own_pull_request_is_skipped_at_any_width():
-    # past TQ-9999 a four-digit pattern stopped recognising the coding agent's own PRs, and the poll took them in as new work
-    assert channels.TQ_ISSUE.match('[TQ-0796] Fix the export') and channels.TQ_ISSUE.match('[TQ-10000] Fix the export')
-    assert not channels.TQ_ISSUE.match('Fix TQ-0796')
+def test_no_task_handle_leaves_the_computer_and_its_own_pull_request_is_known_by_its_record():
+    """Walk 28, G1: the PR was titled "[TQ-0021] ..." and its body "Opened by Taskuary for TQ-0021" - a handle nobody on GitHub can read,
+    there only so the poll could skip its own PRs by the mark (past TQ-9999 a four-digit pattern once missed them). The title and body are
+    the work's own words; its own PR is known by Taskuary's record of opening it, whatever its title."""
+    import json
+    from datetime import datetime
+    from unittest import mock
+    from taskuary import ci
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Keep cents in totals', 'Kind': 'coding', 'Status': 'open', 'Summary': 'Totals round to the cent.'}, 'o')
+    with mock.patch.object(ci, 'known_repo', return_value='northwind/ledger'), mock.patch.object(ci, 'base_of', return_value='main'):
+        assert ci.pr_plan(s, tid, {'title': 'Keep cents in totals'})['title'] == 'Keep cents in totals'
+    assert 'TQ-' not in ci.pr_body(s, tid, 'northwind/ledger') and 'Totals round to the cent.' in ci.pr_body(s, tid, 'northwind/ledger')
+    s.audit('task', tid, 'pr_opened', 'owner', detail={'repo': 'northwind/ledger', 'number': 10000})
+    assert ci.opened(s, 'Northwind/Ledger') == {10000} and ci.opened(s, 'northwind/portal') == set()
+    items = [{'number': 10000, 'title': 'Keep cents in totals', 'pull_request': {}, 'user': {'login': 'alex'}, 'state': 'open'},
+             {'number': 10001, 'title': 'Fix the export', 'pull_request': {}, 'user': {'login': 'erin'}, 'state': 'open'}]
+    took = []
+    with mock.patch('taskuary.github.list_items', return_value=items), mock.patch.object(channels, '_gh_comments', return_value=0), \
+         mock.patch.object(channels, 'ingest_message', side_effect=lambda st, m, **k: took.append(m['subject']) or {'status': 'new'}):
+        channels.ingest_github_issues(s, {'Address': 'northwind/ledger', 'ConfigJson': json.dumps({'prs': 'tasks'})}, 'tok', datetime.now())
+    assert all('#10000' not in x for x in took) and any('#10001' in x for x in took), took
 
 
 def test_the_brief_links_a_five_digit_ref():

@@ -693,7 +693,7 @@ def _land(store, tid: int, how: str, actor: str) -> dict:
         _ff(cwd, base, br)
         said_ = f'Rebased {br} onto {base} and fast-forwarded {base} to it ({sha(cwd, base)[:7]}).'
     elif how == 'merge':
-        msg = f"Merge {br} ({task_ref(tid)})"
+        msg = f"Merge {br}"                     # ...a commit is pushed and read by others: no task handle in it
         if head == base:
             rc, out, err = _run(cwd, 'merge', '--no-ff', '--no-edit', '-m', msg, br, timeout=300)
             if rc:
@@ -783,7 +783,7 @@ def revert(store, tid: int, picks: list, actor: str = 'owner') -> dict:
         rc, out, err = _run(cwd, 'apply', '-R', '--whitespace=nowarn', f.name)
         if rc: raise Refused(f'git refused the revert: {(err or out)[:200]} - nothing changed')
         n = len(picks)
-        msg = f"Revert {plural(n, 'part')} turned down in review ({task_ref(tid)})"
+        msg = f"Revert {plural(n, 'part')} turned down in review"
         rc, out, err = _run(cwd, 'commit', '-q', '-m', msg, '--', *by)
         if rc:
             _run(cwd, 'apply', '--whitespace=nowarn', f.name)          # put the tree back as it was: the revert is all or nothing
@@ -859,8 +859,8 @@ def _pr(store, tid, s, actor) -> dict:
     try: ci._conn(store, repo)
     except RuntimeError as e: raise Refused(f'{e} - nothing was pushed') from e
     t = store.get_task(tid) or {}
-    plan = {'cwd': cwd, 'repo': repo, 'branch': br, 'base': base, 'title': f"[{task_ref(tid)}] {t.get('Title') or 'work'}"[:120]}
-    try: pr = ci.push_and_open(store, tid, plan, f"Opened by Taskuary for {task_ref(tid)}.\n\n{(t.get('Summary') or '')[:1500]}", actor)      # ...the one road
+    plan = {'cwd': cwd, 'repo': repo, 'branch': br, 'base': base, 'title': (t.get('Title') or 'work')[:120]}
+    try: pr = ci.push_and_open(store, tid, plan, ci.pr_body(store, tid, repo), actor)      # ...the one road
     except RuntimeError as e: raise Refused(str(e)) from e
     return _landed(store, tid, 'pr', f"Pushed {br} and opened pull request #{pr['number']} into {base}: {pr.get('url')}", actor,
                    sha(cwd, br), pr=pr['number'], url=pr.get('url'))

@@ -1640,6 +1640,20 @@ def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
     assert not {t['function']['name'] for t in api} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
 
 
+def test_every_road_sees_both_ways_to_offer_versions_said_by_what_each_does():
+    # the owner, 2026-11-29: "a question of which version ... or version of action card. Whatever the agent thinks better, but make sure it
+    # knows the choices": ask_owner's `choices` had no words at all, so the question road was invisible beside propose's `versions`
+    from taskuary import apiagent
+    mcp = {t['name']: t['inputSchema'] for t in agenttools.listing(agenttools.CODING_TOOLS)}
+    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(n, '', s) for n, s in mcp.items()]):
+        api = {t['function']['name']: t['function']['parameters'] for t in apiagent.tools_for(91, 'core', True)}
+    for road in (mcp, api):
+        choices = road['ask_owner']['properties']['questions']['items']['properties']['choices']
+        versions = road['propose']['properties']['versions']
+        assert 'press' in choices.get('description', '') and 'nothing goes out' in choices['description']
+        assert 'sends only that one' in versions.get('description', '')
+
+
 class FindToolsIsTheOneDoor(unittest.TestCase):
     """The owner, 2026-11-29 (Pillar 3, discovery): find_tools finds tools, connected systems, skills and routines by need, and what it names
     is called at once by its own name - no wrapper, nothing read again."""

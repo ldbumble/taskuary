@@ -147,7 +147,8 @@ TOOLS = {
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend` is your suggested answer. It "
                          "stands until answered or withdrawn.",
-                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {'type': 'array', 'items': _STR},
+                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {
+                      'type': 'array', 'items': _STR, 'description': 'answers he picks with one press - several drafts among them; his pick comes back to you, nothing goes out'},
                                                                                               'recommend': _STR}}},
                       'withdraw': {'type': 'boolean'}, 'card': {'type': 'string', 'description': 'the card it is about (rv<id>), if any'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
@@ -635,7 +636,8 @@ ITEMS = {'type': 'array', 'items': {'type': 'object'},
 # per checkout
 TOOLS['propose'][2]['properties']['items'] = ITEMS
 TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'type': 'object'},
-                                                 'description': "one card's words several ways, [{label, text}]: he picks the one that goes"}
+                                                 'description': "the card's words written several ways, [{label, text}]: he picks one on the card, "
+                                                                "may edit it, and his press sends only that one"}
 # ...and on every card a tool raises, the agent's own step after his press (card.raising): that press wakes it only where it names one
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex put `then: "mark to-do ... complete"` on every card, so every Send woke it to tick a
 # box and say it went): the press's record is Taskuary's - it ticks the to-do as the press goes (card.went), and nobody is woken for it

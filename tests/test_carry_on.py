@@ -431,7 +431,7 @@ class FiledLineJoinsTheWorkTests(unittest.TestCase):
         from datetime import datetime
         from taskuary import processing_unread as pu
         s = store(); tid = finished_task(s); s.set_setting(pu.FILED_SINCE, '2026-01-01 00:00:00', 't')
-        news = lambda: [(c['tid'], c['mid']) for c in pu.filed_news(s, datetime.now())]
+        news = lambda: [(c['kept_on'], c['mid']) for c in pu.filed_news(s, datetime.now())]
         pic, _ = arrived(s, mail(**PICTURE), 'fyi')
         self.assertEqual(news(), [(tid, pic['message_id'])])                 # news on a task that stays closed: its own row, until work comes
         self.assertEqual(s.get_task(tid)['Status'], 'done')

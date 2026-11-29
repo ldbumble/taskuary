@@ -723,6 +723,7 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14) -> list:
     from . import funnel
     from .ingest import filed_is_news, own_addresses
     from .store import OWN_CHANNELS
+    from .wrapup import reads_reply_row
     # app start stamps it (processing_startup.initialize): a read writes nothing, and a home not started yet raises nothing older than now
     since = store.get_setting(FILED_SINCE) or now.strftime('%Y-%m-%d %H:%M:%S')
     floor = max(str(since), (now - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S'))
@@ -757,11 +758,16 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14) -> list:
         line = next((x.strip() for x in str(r.get('BodyText') or r.get('Subject') or '').splitlines() if x.strip()), '')
         said = f"{who} wrote on {r.get('TaskTitle') or funnel.task_ref(tid)} (closed): {funnel._cut(line, 160)}"
         deferred = held.get(tid, 0) >= r['MessageId']
-        card = funnel._item(key, 'fyi', 'fyi', said, who=who, when=r.get('SentAt'), mid=r['MessageId'], tid=tid, channel=r.get('Channel') or '',
+        # ...IT IS THE MESSAGE, NOT ITS TASK (the owner, 2026-11-29: "it opens as message combined with the other ones if applicable instead of
+        # opening the agent screen"): carrying the task's id it was drawn as the closed task's view - no Reply, no Send to agent - and walked
+        # alone. The task it was kept on is a fact on it (`kept_on`), as every FYI's own Reply and Send to agent are its moves
+        card = funnel._item(key, 'fyi', 'fyi', said, who=who, when=r.get('SentAt'), mid=r['MessageId'], channel=r.get('Channel') or '',
                             category='info', preview=r.get('BodyText') or '', why='kept on its task - nothing new to do on it, which stays closed',
-                            email=r.get('FromEmail') or '', cid=r.get('ConversationId'), subject=funnel._short(r.get('Subject') or '', 140))
+                            email=r.get('FromEmail') or '', cid=r.get('ConversationId'), subject=funnel._short(r.get('Subject') or '', 140),
+                            danger=funnel._short(r.get('Danger') or '', 200) or None, danger_aim=(r.get('DangerAim') or 'agent') if r.get('Danger') else None,
+                            replies=reads_reply_row(store, r, own), kept_on=tid)
         unread = bool(fresh) and not deferred
-        card.update(filed=True, closed=True, unread=unread, deferred=deferred, more=max(0, len(fresh) - 1), aliases=[],
+        card.update(filed=True, unread=unread, deferred=deferred, more=max(0, len(fresh) - 1), aliases=[],
                     member_ids=[f"message:{x['MessageId']}" for x in fresh or [r]], arrived_at=str(r.get('SentAt') or r.get('CreatedAt') or ''),
                     status='filed', source=r.get('SourceName') or '')
         card.update(order_band=funnel._band(card), actionable=unread and not funnel._not_yet(card))

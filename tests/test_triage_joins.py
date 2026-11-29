@@ -195,7 +195,7 @@ class FiledNewsSurfacesTests(unittest.TestCase):
 
     def fyi(self):
         from taskuary import funnel
-        return [i for i in funnel.build(self.s, live_state=[])['items'] if i.get('filed') and i.get('tid') == self.tid]
+        return [i for i in funnel.build(self.s, live_state=[])['items'] if i.get('filed') and i.get('kept_on') == self.tid]
 
     def test_a_line_filed_onto_a_closed_task_stands_in_fyi_and_in_its_chat_until_walked_past(self):
         from taskuary import chatlog, funnel
@@ -204,7 +204,7 @@ class FiledNewsSurfacesTests(unittest.TestCase):
         self.assertEqual((back['status'], back['task_id']), ('filed', self.tid))
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')                    # news, not work: it stays closed
         [row] = self.fyi()
-        self.assertEqual((row['lane'], row['mid'], row['closed']), ('fyi', back['message_id'], True))
+        self.assertEqual((row['lane'], row['mid'], row['kept_on']), ('fyi', back['message_id'], self.tid))
         self.assertIn('Erin Blake wrote on', row['title']); self.assertIn('(closed): thanks, got it', row['title'])
         self.assertIn(f"m:{back['message_id']}", {r['Key'] for r in self.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='arrival'", (self.tid,))})
         self.assertIn(row['key'], [i['key'] for i in funnel.pile(self.s, force=True, quiet=True)['items']])
@@ -225,6 +225,27 @@ class FiledNewsSurfacesTests(unittest.TestCase):
             railwalk.next(self.s, row['key'])
         self.assertEqual(self.fyi(), [])
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')                    # walked past, not reopened
+
+    def test_a_line_filed_onto_a_closed_task_opens_as_its_message_with_reply_and_send_to_agent(self):
+        """The owner, 2026-11-29: "it opens as message combined with the other ones if applicable instead of opening the agent screen". The row
+        carried its closed task's id, so it opened that task's agent chat - no Reply, no Send to agent - and walked alone. It is the message: an
+        FYI with every FYI's moves, read in a handful with the others, its task a fact on it. Send to agent with his words is the FYI's own road -
+        his words on the message (task.create_from_message), which start the agent on the task it is kept on (server.dispatch_message)."""
+        from taskuary import concierge, general, railwalk
+        self.s.update_task(self.tid, {'Status': 'done'}, 'owner')
+        back = self.chat('t2', 'thanks, got it - all good on my side', self.joins('Erin confirms she has it'))
+        [row] = self.fyi()
+        self.assertEqual((row['kind'], row['lane'], row['mid'], row.get('tid'), row.get('closed')), ('fyi', 'fyi', back['message_id'], None, None))
+        self.assertTrue(row['replies'])                                                  # a person wrote it: his Reply stands
+        verbs = {b['verb'] for b in concierge.row_buttons(self.s, row)}
+        self.assertLessEqual({'reply', 'regular_agent'}, verbs)
+        self.assertNotIn('reopen', verbs)                                                 # the closed task's own moves are not the message's
+        self.assertTrue(railwalk.batchable(row))                                          # ...and it joins the FYI handful
+        with mock.patch.object(concierge.funnel, 'next_item', return_value=row):
+            prop = concierge.propose_direct(self.s, 'regular_agent', row['key'], 'ask Erin whether September is due too', table=True, exact=True)
+        self.assertEqual((prop['kind'], prop['target'], prop['params']['instructions']),
+                         ('task.create_from_message', back['message_id'], 'ask Erin whether September is due too'))
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')                    # nothing reopens before his words start the agent
 
     def counted(self, llm):
         "-> (the llm, the list each call appends to): one triage call per message, never a second verdict after it joins"

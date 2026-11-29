@@ -69,9 +69,6 @@ function useHeldHeight(box, key) {
   return held;
 }
 
-// an item the canvas shows as a task view: it has a task, and it is not a proposal, a set-up step or a batch
-export const showsTask = (card, kind) => !!card?.tid && !["proposal", "setup", "walk", "brief", "fyis", "meeting"].includes(kind);
-
 // ON A PHONE the view is the SCREEN's height from the start, and Expand pins that same box over the page with a back
 // arrow - full screen, and still never a resize: the box it pins is measured in place, the same width and height.
 export const phoneItemHeight = (innerHeight) => Math.max(420, Math.round((innerHeight || 0) - 16));

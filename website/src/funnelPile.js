@@ -304,6 +304,9 @@ const cardKind = (item) => {
 };
 
 export const cardFor = (item) => (item ? assistantFocus(item).card : null);
+// AN ITEM THE CANVAS SHOWS AS A TASK VIEW: it has a task, and it is not a proposal, a set-up step or a batch (concierge.TASK_VIEW_NOT). A line
+// filed onto a closed task carries none - it is its message (processing_unread.filed_news `kept_on`), opened as every FYI is, never the task's agent
+export const showsTask = (card, kind) => !!card?.tid && !["proposal", "setup", "walk", "brief", "fyis", "meeting"].includes(kind);
 // WHAT TASKUARY MADE ON ITS OWN (the owner, 2026-11-23: "Anything that comes in on the Agent tab shows the input prompt that created it (even if
 // automated: a report, routine, dashboard, Advisor)"): a report's run, a dashboard, an Advisor's line open on the Agent tab as a chat with its own
 // box (assistantCards madeSection) - so, like a task, it is the one box on screen; what came in from outside stays on Came from

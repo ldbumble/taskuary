@@ -160,8 +160,9 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
         out.append(_land(store, tid, u) if u['rids'] == [cq.LAND] else _of(store, cq._waits(u) or u['rows']))
         out[-1]['front'] = i == 0
     seen, by = {x for u in st['units'] for x in u['rids']} | set(st['past']), {}
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (tid,)):
-        if r['ReviewId'] in seen or unwritten(r) or cq.obsolete_read(store, tid, r): continue
+    from .proposals import retryable
+    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND (Status IN ('pending','held') OR ActRetry=1) ORDER BY ReviewId", (tid,)):
+        if r['ReviewId'] in seen or unwritten(r) or cq.obsolete_read(store, tid, r) or r['Status'] not in ('pending', 'held') and not retryable(store, r): continue
         by.setdefault(cq._turn(r), []).append(r)
     return out + [_of(store, rs) for rs in by.values()]
 

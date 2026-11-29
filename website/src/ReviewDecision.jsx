@@ -769,8 +769,10 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...his one Try again on a card whose press failed where a second try could get past it: the press alone - the server holds his words
   const again = async () => { setBusy("approve"); setErr(""); const o = await press(api, row.ReviewId, { verb: "approve" }, 2);
     if (!landed(o) && o.kind !== "already") setErr(failLine(o, post ? "posted" : "sent")); if (o.kind !== "error") onChanged?.(); setBusy(""); };
-  const pressRow = triesAgain(row) && !past ? [{ id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: "p", spin: busy === "approve", disabled: !!busy,
-    run: again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
+  // ...and its connection's Connect first, where the connection refused it (walk 28: a token expired - Try again alone met the same no)
+  const reconnect = row?.connect ? [{ id: "connect", label: row.connect.label, tone: "p", run: connectRun(row.connect.href, setSetupAt), attrs: { "data-tq-act-connect": "", ...OPENS_UNDER } }] : [];
+  const pressRow = triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
+    spin: busy === "approve", disabled: !!busy, run: again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
     : gone || !st.live ? [] : row?.connect ? [
     ...(post ? [{ id: "browser", label: busy === "browser" ? "Handing it over…" : "Post via the browser", tone: "p", spin: busy === "browser", disabled: !ok || !text.trim(), run: viaBrowser,
       attrs: { "data-tq-act-browser": "" } }] : []),

@@ -122,7 +122,8 @@ def _standing(store, tid, key: str = None) -> dict:
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
     if (key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
-    mine = [c for c in card.waiting(store, tid) if c['state'] == 'pending' and c['what']]
+    # ...a failed card that offers Try again is his to press as well (card.waiting keeps only those) - never "agent done" over it (walk 28)
+    mine = [c for c in card.waiting(store, tid) if c['state'] in ('pending', 'failed') and c['what']]
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
             for c in mine]

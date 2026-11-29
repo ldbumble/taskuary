@@ -2696,11 +2696,13 @@ def _assistant_payload(task_id: int, session=None):
         c = store.get_connector(int(p['connector_id'])) if str(p.get('connector_id') or '').isdigit() else None
         try: who = json.loads((c or {}).get('ConfigJson') or '{}').get('member_name') or ''
         except ValueError: who = ''
+        again = _proposals.retryable(store, r)
         cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'ActError', 'OwnerEdit', 'Versions')}, 'post': p,
-                      'ActRetry': 1 if _proposals.retryable(store, r) else None, 'after': at_turn(r.get('CreatedAt')),
+                      'ActRetry': 1 if again else None, 'after': at_turn(r.get('CreatedAt')),
                       'network': _proposals.POSTS.get(p['type']) or (_cat.by_type(act['card']) or {}).get('title') or act['card'],
                       'as': who or (c or {}).get('Name') or '',
-                      'connect': outbound.review_connect(store, r) if r.get('Status') == 'pending' else None})
+                      # ...a failed one whose connection refused it draws its Connect beside its Try again (verdicts: the act's 401)
+                      'connect': outbound.review_connect(store, r) if r.get('Status') == 'pending' or again else None})
     # ...every other card stands where the chat's log put it (chatlog.advance): the payload names no turn for one
     return {'messages': messages,
             'cards': cards,

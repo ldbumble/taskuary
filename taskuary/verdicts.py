@@ -1015,7 +1015,12 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     # would work - a timeout, the far side down or over its limit; what it refused is its agent's to get round): the failed
                     # card keeps his words and lights Try again (proposals.retryable). The try that fails too is over, as any other failure
                     ran = getattr(e, 'ran', False) and not isinstance(e, proposals.ChecksRed) and proposals._action(rv) not in proposals.CLOSEOUT
-                    again = ran and proposals.passing(e) and not rv.get('ActRetry')
+                    # ...AND ONE ITS CONNECTION REFUSED (a 401: the token expired, walk 28) is past once he reconnects: its connection reads
+                    # signed out (connectorcatalog.signed_out), so the card draws Connect beside its Try again (server: the cards' `connect`)
+                    from .say import _status
+                    auth, cid = ran and _status(e) == 401, str(proposals._draft(rv).get('connector_id') or '')
+                    if auth and cid.isdigit(): store.touch_connector(int(cid), error=str(e) if _status(RuntimeError(str(e))) == 401 else f'401 Unauthorized - {e}')
+                    again = ran and (proposals.passing(e) or auth) and not rv.get('ActRetry')
                     store.review_act_failed(rid, str(e), actor, retry=again)     # the card says it after a reload, and its agent hears it (general.failed)
                     if again and proposals.left(rv, final, fields):
                         typed = str(final or '').strip()

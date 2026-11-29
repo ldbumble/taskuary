@@ -188,5 +188,33 @@ class PlainFailureWordsTests(unittest.TestCase):
         self.assertEqual(plain(RuntimeError('see https://api.github.com/repos/northwind/ledger')), 'see https://api.github.com/repos/northwind/ledger')
 
 
+def test_a_post_its_connection_refused_keeps_connect_and_try_again_on_its_card_and_waits_on_him():
+    """Walk 28 (a failing press): LinkedIn answered 401 - the token expired. The failed card showed the error and nothing to press; a Try again
+    stood outside it, under the agent's words, and re-ran the turn, never the post; the header read "agent done". The card keeps its own way
+    past it (locked rule 2): Connect, then Try again, which runs exactly what was shown, once - and the task waits on him meanwhile."""
+    import requests
+    from taskuary import taskstate
+    from tests.contract.test_his_edit_is_what_goes_contract import World, _far_side
+    w, ran = World(), []
+    try:
+        def expired():
+            e = requests.HTTPError('the access token expired'); e.response = mock.Mock(status_code=401); return e
+        left = [expired]
+        a, b, d = _far_side('linkedin_post', ran, lambda: left.pop()() if left else None)
+        with a, b, d:
+            rid = w.act(w.write('linkedin_post'))
+            out = w.press(rid)
+            assert not out.get('ok') and out.get('retry'), out
+            drawn = w.drawn(rid)
+            assert drawn['ActRetry'] == 1 and drawn['connect'] and drawn['connect']['label'].startswith('Connect'), drawn
+            st = taskstate.standing(w.s, w.tid)
+            assert st['waits_on'] == 'you' and 'agent done' not in taskstate.said(st), st
+            w.s.touch_connector(json.loads(w.s.get_review(rid)['DraftText'])['connector_id'])      # ...he reconnected
+            out = w.press(rid)                                                                    # ...and Try again, on the card
+        assert out.get('ok') and len(ran) == 2 and w.s.get_review(rid)['Status'] == 'approved', (out, ran)
+        assert not w.press(rid).get('ok') and len(ran) == 2, 'pressed again, nothing more went'
+    finally: w.close()
+
+
 if __name__ == '__main__':
     unittest.main()

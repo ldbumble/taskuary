@@ -1559,7 +1559,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     `asking` (in the turn that asked), `queue` (the line of cards), `hold`, `letters` (the turn whose letter waits), `idle`
     (why nothing started), the pages it published, and the CLI that runs. `ending`: a turn whose answer is filed while its session lets go -
     what came in under it still waits by the box (came_in writes it at the foot once nothing works)."""
-    from . import cardqueue, codingchat, general, origin, outputs, taskstate
+    from . import card, cardqueue, codingchat, general, origin, outputs, taskstate
     from .conversation import LATER, START_BY_WRITING, came, ep, stamp, _mail
     from .general import WAITING_TYPE
     task = store.get_task(tid) or {'TaskId': tid}
@@ -1616,6 +1616,10 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         # ...and ITS QUESTION IS THE TURN'S MOVE: no Try again its summary asked for stands under it (the walk, 2026-11-21: a two-way question
         # with only "Try again" under it, which answered neither)
         if isinstance(on.get('summary'), dict) and on['summary'].get('retry'): on['summary'] = {k: v for k, v in on['summary'].items() if k != 'retry'}
+    # ...AND A CARD THAT WAITS ON HIM IS THE MOVE, a failed one's own Try again too (walk 28: a turn's Try again stood under a failed post, and
+    # re-ran the turn, never the post): no turn's Try again stands beside it
+    if any(isinstance(t.get('summary'), dict) and t['summary'].get('retry') for t in turns) and card.waiting(store, tid, asks=False):
+        for t in turns: t['summary'] = {k: v for k, v in t['summary'].items() if k != 'retry'} if isinstance(t.get('summary'), dict) else t.get('summary')
     # ...the turn whose letter waits for his Send (the page hangs the letters' block there), never one at work
     letters = next((x['id'] for x in reversed(turns) if x.get('state') not in LIVE
                     and any(c.get('status') == 'pending' and c.get('what') in (*DRAFTS, 'slot') for c in x.get('cards') or [])), None)

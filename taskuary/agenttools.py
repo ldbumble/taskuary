@@ -222,12 +222,12 @@ TOOLS = {
                   _S({'card': _STR, 'why': _STR}, ('card',)), ('GET', '/api/tasks/1')),
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
-    'browser': ('own', "This task's browser (the owner can watch it). act: open `url` (`tab`: true for a new tab) | read (its address and "
-                       "controls with refs; `full`: its text) | fill `fields` [{ref, text}] | click `ref` | press `key` | upload `ref`, `files` | "
+    'browser': ('own', "This task's browser (the owner can watch it). act: open `url` (`tab`: true for a new tab) | read (its address, "
+                       "words and controls with refs) | fill `fields` [{ref, text}] | click `ref` | press `key` | upload `ref`, `files` | "
                        "signup (the form's password made and kept by Taskuary) | screenshot. Each answer says what the page holds after it; "
                        "a press that spends his money, sends his details, speaks for him or deletes waits for his press.",
                 _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'click', 'press', 'upload', 'signup', 'screenshot']}, 'url': _STR,
-                    'tab': {'type': 'boolean'}, 'full': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR,
+                    'tab': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR,
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, paying, a "

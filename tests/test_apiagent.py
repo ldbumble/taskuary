@@ -1538,6 +1538,18 @@ class TheBrowserTool(unittest.TestCase):
         self.assertTrue(said.startswith(f'{agenttools.DONE}Clicked the "Submit registration" button on vendor.example. The page now:'), said)
         self.assertIn('Registration received', said)
 
+    def test_every_answer_carries_the_pages_words_and_never_the_drivers_own_lines(self):
+        """Walk 28, B2: after Submit the answer held the headings alone, and the agent said the portal gave no reference - the page read
+        "reference PR-5521". Every act's page is read with its words (no controls-only snapshot); the driver's "[agent-browser] restore:
+        missing" is its own, never the page's."""
+        from taskuary import browsergate as bg, spawn
+        said, ran = self.run_({'act': 'click', 'ref': '@e8'}, {}, after_click='- heading "Registration received" [ref=e19]\n- text: Your reference is PR-5521')
+        self.assertIn('PR-5521', said); self.assertNotIn(['snapshot', '-i', '-c'], ran); self.assertIn(['snapshot', '-c'], ran)
+        with mock.patch.object(bv, 'program', lambda: 'agent-browser'), mock.patch.object(bv, 'began', lambda *a: None), \
+             mock.patch.object(bv, 'unstick', lambda *a: False), mock.patch.object(bv, '_cli', lambda sid: {}), \
+             mock.patch.object(spawn, 'output', lambda *a, **k: (0, '[agent-browser] restore: missing\n- heading "Hi" [ref=e1]')):
+            self.assertEqual(bg._run('run1', ['snapshot', '-c'], 5, 'look'), (0, '- heading "Hi" [ref=e1]'))
+
     def test_a_shell_line_of_agent_browser_is_answered_with_the_tool_and_never_run(self):
         from taskuary import agenttools, gate, spawn
         with mock.patch.object(spawn, 'run') as ran, mock.patch('sys.stderr') as err:

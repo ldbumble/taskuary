@@ -579,7 +579,10 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,
                                  **{**browserview._cli(sid), **({'cwd': cwd} if cwd and os.path.isdir(cwd) else {})})
     except subprocess.TimeoutExpired: raise RuntimeError(LATE + (f' - {browserview.STOPPED}' if browserview.unstick(sid, t0) else ''))
+    # ...ITS OWN STATUS LINES ARE NOT THE PAGE'S ("[agent-browser] restore: missing" rode on every answer, walk 28): what the act said, alone
+    said = '\n'.join(l for l in str(said or '').splitlines() if not l.startswith(DRIVER))
     return rc, said + (f'\n{browserview.STOPPED}' if rc != 0 and browserview.unstick(sid, t0) else '')
+DRIVER = '[agent-browser]'
 
 
 def _own_args(args: list) -> list:
@@ -1247,8 +1250,7 @@ def readback(sid, cmd: str) -> tuple:
     try: rc, v = _run(sid, ['get', 'value', got[0]], 15, 'readback')
     except Exception as e: logger.debug(f'browsergate: the box {got[0]} of {sid} was not read back - {e}'); return '', False
     if rc != 0: return '', False
-    # ...the value alone: agent-browser's own status lines ("[agent-browser] restore: loaded") are its, never the box's (the render, 2026-11-29)
-    v = '\n'.join(l for l in str(v or '').splitlines() if not l.startswith('[agent-browser]')).strip()
+    v = str(v or '').strip()
     flat = lambda s: ' '.join(str(s).split()).casefold()
     if not v: return ' - the box is empty after it', True
     if flat(got[-1]) in flat(v) or 'password' in str(control(a, _PAGES.get(str(sid)) or {}).get('name') or '').lower(): return ' - the box holds it', False

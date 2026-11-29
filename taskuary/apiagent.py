@@ -179,9 +179,10 @@ def browse(store, tid: int, a: dict, sid: str = None) -> str:
 
 
 def _look(sid, a: dict) -> str:
-    "The page the browser is on, as browser_look answers: its address and its elements (all its text with `full`), from `from` on."
+    """The page the browser is on, as every act answers it: its address, its words and its controls with their refs, from `from` on (_part
+    bounds it). WALK 28, B2: after Submit the controls alone came back, and the agent said the portal gave no reference - the page said it"""
     from . import browsergate as bg
-    rc, snap = bg._run(sid, ['snapshot', '-c'] if a.get('full') else ['snapshot', '-i', '-c'], 30, 'look')
+    rc, snap = bg._run(sid, ['snapshot', '-c'], 30, 'look')
     if rc != 0: raise ValueError(snap.strip()[-300:] or 'the page could not be read')
     return _part(f'PAGE {bg.address(sid)}\n{snap.strip()}', a)
 

@@ -88,6 +88,17 @@ def test_the_trust_offer_names_the_outsider_and_the_press_trusts_them():
     assert s.trusted_sender(ME, 'pat@vendor.example') and not s.trusted_sender(ME, 'erin@northwind.example')
     t2 = _task(s); _mail(s, t2, _fwd()); assert origin.of_task(s, t2)[0] == 'trusted'      # their next forward is no stranger's
 
+def test_a_system_held_for_its_sender_is_trusted_as_the_sender_never_by_the_first_word_of_its_name():
+    # walk 28 J7: a portal's no-reply invitation ("Vendor Developer Portal") was held, and its press read "Trust Vendor" - the first word of a
+    # system's name read as a person's. Whether a sender is a person is triage's stored class: a system is named by nothing
+    from taskuary.ingest import HOLD_TAG
+    s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'general', 'Source': 'email', 'Tags': HOLD_TAG}, 'router')
+    _mail(s, t, 'Erin Blake has invited you to join Northwind. Accept the invitation: https://portal.vendor.example/invite/abc',
+          frm='no-reply@vendor.example', name='Vendor Developer Portal', SenderClass='automated')
+    assert senders.trust_offer(s, t)['person'] == 'Trust this sender'
+    t2 = _task(s); _mail(s, t2, 'Can you look at the ledger before Friday?', frm='pat@vendor.example', name='Pat Quill', SenderClass='person')
+    assert senders.trust_offer(s, t2)['person'] == 'Trust Pat'
+
 def test_trust_org_on_a_forward_trusts_the_outsider_s_domain():
     s = _store(); t = _task(s); _mail(s, t, _fwd())
     assert senders.trust_org(s, t, 'owner')['domain'] == 'vendor.example'

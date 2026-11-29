@@ -26,6 +26,9 @@ export const strangerLine = (d) => {
 // and then we won't have issue again"): a step held for a new sender shows the presses in its box, and Came from then shows none -
 // one place, one wording
 export const trustInBox = (story) => story?.kind === "held" && !!story.trust?.person;
+// ...and where the press is the task row's, the held line says where it stands (walk 15 H2: "until you do" with no button in sight), the
+// button named as it reads (walk 28 J7: "Press Trust Vendor, first on the task's row." read as nobody talks)
+export const heldPointer = (hold) => `Press “${hold?.person || "Trust them"}” at the top of this task to start it.`;
 
 // WHAT TRIAGE READ THE WORDS AS TRYING TO MAKE AN AI DO (message.Danger) said in ONE line wherever the mail is - the task page, the FYI
 // card, the rail row - whoever sent it: a phishing mail triage caught was filed FYI under its own subject with no warning at all (B3,

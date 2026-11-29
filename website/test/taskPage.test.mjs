@@ -14,12 +14,12 @@ test("From's last line says what triage made of it in one plain sentence, and th
   const { sortedLine, triageSays } = await import("../src/taskSources.js");
   const pills = (o) => Object.entries(o).map(([key, value]) => ({ key, value }));
   assert.equal(sortedLine({ triaged: true, pills: pills({ intent: "task", who: "an agent · general", priority: "normal" }) }, "general"),
-    "Sorted as: a task for an assistant · normal priority");
+    "Sorted as: a task for an assistant", "the usual priority is no news (walk 28)");
   assert.equal(sortedLine({ triaged: true, pills: pills({ intent: "reply", priority: "high" }) }, "reply"), "Sorted as: a reply to send · high priority");
-  assert.equal(sortedLine({ triaged: false, pills: pills({ priority: "normal" }) }, "task"), "A task for you · normal priority");
-  // ...and the why triage recorded rides at its end: "Sorted as: <what> · <priority> · <why>"
+  assert.equal(sortedLine({ triaged: false, pills: pills({ priority: "normal" }) }, "task"), "A task for you");
+  // ...and the why triage recorded rides at its end: "Sorted as: <what> · <priority, where it is one> · <why>"
   assert.equal(triageSays({ triaged: true, pills: pills({ intent: "reply", priority: "normal" }) }, "reply", "  she asks for half an hour\n on a named day "),
-    "Sorted as: a reply to send · normal priority · she asks for half an hour on a named day");
+    "Sorted as: a reply to send · she asks for half an hour on a named day");
   assert.equal(triageSays({ triaged: true, pills: pills({ intent: "task", priority: "high" }) }, "coding", ""), "Sorted as: a task for your coding tool · high priority");
 });
 

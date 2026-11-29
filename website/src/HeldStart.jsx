@@ -7,9 +7,7 @@
 import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
-
-// ...and where the press is the row's, the line says where it stands (walk 15 H2: "until you do" with no button in sight)
-export const heldPointer = (hold) => `Press ${hold.person || "Trust them"}, first on the task's row.`;
+import { heldPointer } from "./strangerLine.js";
 export default function HeldStart({ taskId, hold, onChanged, onRow = false }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {

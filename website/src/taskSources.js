@@ -241,7 +241,9 @@ const whatOf = (facts, kind) => { const intent = factOf(facts, "intent");
 export const sortedLine = (facts, kind) => {
   const what = whatOf(facts, kind), repo = factOf(facts, "repo");
   const head = facts.triaged ? `Sorted as: ${what}` : what.charAt(0).toUpperCase() + what.slice(1);
-  return [head, repo && `in ${repo}`, `${facts.pills.find((p) => p.key === "priority")?.value || "regular"} priority`].filter(Boolean).join(" · ");
+  // ...its priority only where it is one (walk 28: "a reply to send · regular priority · ..." read like a form, every row saying the usual)
+  const pri = facts.pills.find((p) => p.key === "priority")?.value || "";
+  return [head, repo && `in ${repo}`, !["", "regular", "normal"].includes(pri) && `${pri} priority`].filter(Boolean).join(" · ");
 };
 // ...AT THE FOOT OF FROM (the redesign, owner-approved 2026-10-21): "Sorted as: <what> · <priority> · <why>" - the why is the one
 // triage recorded (triageLine), never written here

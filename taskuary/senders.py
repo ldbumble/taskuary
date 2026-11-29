@@ -140,13 +140,16 @@ def trust_offer(store, tid: int, msgs=None) -> dict | None:
         return {'person': f'Trust {n[0]}' if n and _author(m) else org, 'org': org if _author(m) else None}
     # a Slack line's name is a user id (U0...): its profile's real name when the poller recorded one, else "them"
     # ...and the name as the person is called (waiton.person): Outlook's "Blake, Erin at Vendor" read "Trust Blake," (the owner, 2026-11-25)
-    words = (person_name(meta['name']) if meta.get('name') else '' if ch == 'slack' else person(m, store)).split()
+    # ...and a system is no person to call by name (walk 28 J7: "Vendor Developer Portal" read "Trust Vendor"): who is a person is triage's
+    # stored class (categories.automated), never read off the name
+    from .categories import automated
+    words = [] if automated(m) else (person_name(meta['name']) if meta.get('name') else '' if ch == 'slack' else person(m, store)).split()
     first = words[0] if words else ''
     # a From that failed verification may be forged: vouching for the person is the owner's call, a whole organisation never rides on it
     o = {} if auth(m) == 'fail' else sender_org(store, m)
     org = (f"Trust {o['name']}" if o.get('name') else 'Trust their Slack workspace') if o.get('team') else \
           f"Trust everyone at {o['domain']}" if o.get('domain') else 'Trust their organisation on Teams' if o.get('tenant') else None
-    return {'person': f'Trust {first}' if first else 'Trust them', 'org': org}
+    return {'person': f'Trust {first}' if first else 'Trust this sender' if automated(m) else 'Trust them', 'org': org}
 
 
 def own_addresses(store) -> set:

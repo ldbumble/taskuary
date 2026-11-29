@@ -111,6 +111,7 @@ TOOLS = {
                      "artifact a call. A view never sends, pays or closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or "
                      "an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, the view is redrawn in place'},
+                 **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),
                  'elements': __import__('taskuary.viewspec', fromlist=['x']).elements_schema(),
                  'state': {'type': 'object', 'description': 'values controls move ({"$expr": "a * 2"})'},
                  'files': {'type': 'array', 'description': 'full paths, or {path, title}'}}),
@@ -977,12 +978,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j(r), fence_it=True)
     if name == 'show':
         from . import viewspec
-        if not a.get('files') and a.get('elements') is None: raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`elements`)')
+        drawn = a.get('elements') is not None or a.get('type') is not None
+        if not a.get('files') and not drawn: raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`type` and its contents)')
         # ...the files first: the chat reads a view's spec from its mark to the end of the answer (viewSpec.specIn)
         said = [show_files(store, tid, a['files'])] if a.get('files') else []
         # ...and the files stand whatever the view: one refused beside them took the pictures down with it. Its why goes ahead of their rows,
         # which the chat reads to their last "]" (viewSpec.filesOf)
-        try: view = viewspec.shown(a) if a.get('elements') else ''
+        try: view = viewspec.shown(a) if drawn else ''
         except ValueError as e:
             # ...A REFUSAL SAYS WHAT DID NOT HAPPEN (walk 27: refused twice with only the rule it broke, the agent told him it had shown the table)
             if not said: raise ValueError(f'Nothing was shown in his chat - {e}') from e

@@ -128,8 +128,8 @@ class WhoCanMakeWhichTimes(unittest.TestCase):
     def test_the_tool_takes_it_and_its_guide_says_what_it_draws(self):
         from taskuary import guides
         schema = agenttools.TOOLS['show'][2]['properties']
-        self.assertIn('availability', schema['elements']['items']['properties']['type']['enum'])
-        self.assertIn('{name, ranges?', schema['elements']['items']['properties']['people']['description'])
+        self.assertIn('availability', schema['type']['enum'])
+        self.assertIn('{name, ranges?', schema['people']['description'])
         self.assertIn('id', schema)
         viewspec.check(json.loads(guides.AVAILABILITY))            # the guide's own example is a spec that passes
         self.assertIn('availability {people', guides.SHOW_TYPES)
@@ -363,7 +363,7 @@ def test_a_query_saved_as_a_file_is_shown_as_text_by_its_bytes():
 
 def test_the_tools_one_example_is_a_good_spec_with_a_grid_tiles_a_chart_a_table_and_a_checklist():
     # ...read through the guide tool now (guides.py, 2026-11-09): the tool's description names it, and stays short
-    assert 'find_tools `show`' in agenttools.TOOLS['show'][2]['properties']['elements']['description']
+    assert 'find_tools `show`' in agenttools.TOOLS['show'][2]['properties']['type']['description']
     assert agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'guide', {'topic': 'show'}, {}) and agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'find_tools', {'query': 'show'}, {})
     v = viewspec.check(json.loads(agenttools.SHOW_EXAMPLE))
     assert sorted({e['type'] for e in v['elements'].values()}) == ['chart', 'checklist', 'grid', 'stats', 'table']
@@ -379,7 +379,7 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     from pathlib import Path
     from openpyxl import Workbook
     from taskuary import outputs
-    el = agenttools.TOOLS['show'][2]['properties']['elements']['items']
+    el = {'properties': agenttools.TOOLS['show'][2]['properties']}
     assert set(el['properties']['type']['enum']) >= {'chart', 'table', 'stats'}
     assert el['properties']['points']['description'] == '[{label, value}]'
     try: viewspec.shown({'elements': {'c': {'type': 'bar', 'props': {'data': [1]}}}}); raise AssertionError('refused')
@@ -656,14 +656,35 @@ def test_every_element_and_its_contents_reach_the_model_and_a_null_or_empty_view
     schema never showed an element at all: an id map is `additionalProperties`, which the schema every provider is served leaves out. Now the
     elements are a list, each one's contents declared beside its type - and what a model sends with nothing in it says exactly what is missing."""
     from taskuary import apiagent
-    el = apiagent.portable(agenttools.TOOLS['show'][2])['properties']['elements']
-    assert el['type'] == 'array' and {'type', 'rows', 'columns', 'items', 'points'} <= set(el['items']['properties']), el
+    top = apiagent.portable(agenttools.TOOLS['show'][2])['properties']
+    assert top['elements']['type'] == 'array' and {'type', 'rows', 'columns', 'items', 'points'} <= set(top), top
     rows = [{'Vendor': 'Trainly', 'Price': 1200}]
     v = viewspec.check({'elements': [{'type': 'table', 'title': 'Quotes', 'rows': rows}]})          # ...the shape the schema now lists
     [t] = v['elements'].values()
     assert t['props']['columns'] == ['Vendor', 'Price'] and t['props']['rows'] == [['Trainly', 1200]]
     for bad, says in (({'elements': [{'type': 'table', 'props': None}]}, 'props needs rows'),
                       ({'elements': [{'type': 'table', 'props': [None]}]}, 'props needs rows'),
-                      ({'elements': {}}, 'elements holds nothing to draw'), ({'elements': []}, 'elements holds nothing to draw')):
+                      ({'elements': {}}, 'nothing to draw'), ({'elements': []}, 'nothing to draw')):
         try: viewspec.shown(bad); raise AssertionError(bad)
         except ValueError as e: assert says in str(e) and 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1])), str(e)
+
+
+def test_a_view_of_one_is_the_call_itself_and_deepseeks_walk_shapes_answer_with_the_flat_call_that_passes():
+    """Walk 30, C: DeepSeek's 29 show calls came through as `elements: [{"type": "table"}]` - its rows, three levels down, lost on the way - or
+    with all of it stuffed into `title`. A view of one element is the call itself, two levels deep, and every refusal hands back that call."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Bread flour for next week', 'Kind': 'general'}, 'owner')
+    rows = [{'Supplier': 'Harvest Mills', 'Total': 594}, {'Supplier': 'Millstone', 'Total': 640}]
+    flat = {'type': 'table', 'title': 'Flour quotes', 'columns': ['Supplier', {'label': 'Total', 'format': 'currency'}], 'rows': rows}
+    said = agenttools.call(s, tid, 'show', flat, {})
+    v = json.loads(said.partition(viewspec.MARK)[2])
+    [t] = v['elements'].values()
+    assert v['title'] == 'Flour quotes' and t['type'] == 'table' and t['props']['rows'] == [['Harvest Mills', 594], ['Millstone', 640]], v
+    v = viewspec.check({'type': 'chart', 'points': [{'label': 'Harvest Mills', 'value': 594}], 'elements': [{'type': 'stats', 'items': [{'label': 'Best', 'value': 594}]}]})
+    assert [e['type'] for e in v['elements'].values() if e['type'] != 'grid'] == ['chart', 'stats'], 'the call\'s own element first, then the list'
+    for bad in ({'elements': [{'type': 'table'}]}, {'elements': [{'type': 'chart'}]}, {'type': 'table', 'title': 'Flour quotes'}):
+        try: viewspec.shown(bad); raise AssertionError(bad)
+        except ValueError as e:
+            ex = json.loads(str(e).split('A view that passes: ')[1])
+            assert ex['type'] == (bad.get('type') or bad['elements'][0]['type']) and 'elements' not in ex and viewspec.check(ex), str(e)
+    try: agenttools.call(s, tid, 'show', {'title': 'Flour quotes | Harvest Mills $594 | Millstone $640'}, {}); raise AssertionError('refused')
+    except ValueError as e: assert '`type`' in str(e), str(e)

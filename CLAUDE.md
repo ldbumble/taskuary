@@ -58,6 +58,26 @@ The agents run the show; the code's job is to give them the right tools, tell th
 keep the few things that must be exact, exact. Every change and every audit is judged against the
 rules below.
 
+### The pillars of a good assistant
+
+The owner, 2026-11-29: "The agent design is really not that hard ... a few pieces all together to make
+sure user is never dropped and it all works well and agent says truthful and always tries to help."
+Every flaw found is traced to the pillar it broke, and fixed there - generally, for every road (his own
+Claude and Codex CLIs and an AI card alike), never as a special case. Bad UX is bad design 99% of the time.
+
+1. **Instructions** - flexible, never a rulebook: who the owner is (SOUL/JOB), the task's material as
+   facts, and one sentence of its job. The agent decides how to do the work.
+2. **Memory** - what he said and what his actions confirmed, short, learned by itself, read where it helps.
+3. **Tools that work** - few up front, the rest found through one door and callable at once; each says
+   what it does, never how to behave; each answers the truth in one shape: what was done (from
+   Taskuary's records), what was not and why, and the way on. The browser is one of them.
+4. **Hard-coded security** - the only rules in code: what an agent may touch, and which acts wait for his
+   press.
+5. **Action cards** - every write is one card he can edit and press; the press does exactly what was shown
+   and says what came of it (the locked interactions below).
+6. **Visual cards** - views that show what words cannot (tables, charts, who is free when, choices), never
+   repeated in prose.
+
 ### 1. The agent does the work
 
 - Whatever arrives that needs work or an answer goes to the task's agent **as it arrives**: no

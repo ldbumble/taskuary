@@ -87,7 +87,9 @@ def test_run_now_and_the_schedule_each_make_a_task_even_for_steps_that_only_read
         assert out['workflow'] and run['taskId'] == out['task_id'] and not run['failed']
         with mock.patch.object(llm_mod, 'build_llm', lambda *a, **k: m):
             reports._run_report_source(s, s.get_source(src['SourceId']), workflows.cfg_of(src), trigger='schedule')
-    assert len(workflow_tasks(s, src)) == 2 and all(t['Source'] == 'workflow' for t in workflow_tasks(s, src))
+    # ...the two runs one task, the routine's (its runs replace each other - the owner, 2026-11-29), each run a run of its own on it
+    assert len(workflow_tasks(s, src)) == 1 and all(t['Source'] == 'workflow' for t in workflow_tasks(s, src))
+    assert len(s.report_runs(src['SourceId'], 5)) == 2
     assert s._rows("SELECT * FROM message WHERE Channel='report'") == []              # nothing was filed as a report instead
 
 

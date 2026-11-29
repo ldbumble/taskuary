@@ -925,11 +925,12 @@ LAND = 'land'                  # move_on's mark for the landing question (landin
 
 NOT_NEEDED = 'not needed - the agent finished without it'
 PAGE_LEFT = 'the browser left the page it was held on'      # browsergate.left_page: greyed where it stood, no line of why
+RUN_REPLACED = "replaced by the routine's next run"          # workflows.land: a routine's last run's card, when its next run takes up the task
 
 
 def passed(rv: dict | None) -> bool:
     "Whether review `rv` is a card the conversation moved past (move_on) - not pressable, and its press route says so (passed_why)."
-    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, PAGE_LEFT)
+    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, PAGE_LEFT, RUN_REPLACED)
 
 
 def finished_without(store, tid: int, card: int = None) -> list:
@@ -1083,6 +1084,7 @@ def passed_why(store, r: dict) -> str:
     from .conversation import _mail, ep
     if r.get('DecideNote') == NOT_NEEDED: return 'Not needed - the agent finished without it'
     if r.get('DecideNote') == PAGE_LEFT: return ''
+    if r.get('DecideNote') == RUN_REPLACED: return "Replaced by the routine's next run - nothing of it was done"
     card, end = ep(r.get('DraftAt') or r.get('CreatedAt')), ep(r.get('DecidedAt')) or time.time()
     # ...A REPLY TO FILED MAIL HAS NO TASK (2026-11-18): retired by his answer, its press crashed reading one - its thread is its own message's
     tid = int(r['TaskId']) if r.get('TaskId') else None

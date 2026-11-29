@@ -50,6 +50,8 @@ export const withSchedule = (c, s) => {
   if (s.mode === "cron" && String(s.cron || "").trim()) out.cron = String(s.cron).trim();
   return out;
 };
+// ...a run replaces the last one unless switched off (taskuary/workflows.py replaces)
+export const replacesRuns = (c) => c?.replace_runs !== false;
 
 const Field = ({ label, hint, children }) => (
   <Box sx={{ mb: 2 }}>
@@ -159,6 +161,7 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
     if (Array.isArray(c.flow)) c.flow = toSaved(c.flow);
     for (const k of Object.keys(c)) if (c[k] === "" || c[k] == null || (Array.isArray(c[k]) && !c[k].length)) delete c[k];
     if (!c.browser) delete c.browser;
+    if (replacesRuns(c)) delete c.replace_runs;           // ...on is its default: only off is kept
     if (c.repair === "auto") delete c.repair;
     return c;
   };
@@ -325,6 +328,13 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
         </Field>
         <Field label="When it runs">
           <SchedulePicker sched={sched} setSched={setSched} cron={cfg.cron} />
+          {/* ...AND WHETHER A RUN REPLACES THE LAST ONE (the owner, 2026-11-29: "by default routines should overwrite each other ... it should be
+              a setting"): on, the routine keeps one task and each run is its next turn (workflows.replaces); off, a task per run */}
+          <Box sx={{ display: "flex", alignItems: "center", mt: 1 }}>
+            <Switch size="small" checked={replacesRuns(cfg)} onChange={(e) => set("replace_runs", e.target.checked)}
+              inputProps={{ "aria-label": "Each run replaces the last one", "data-tq-replace-runs": "" }} />
+            <Typography variant="caption" sx={{ color: DIM }}>{replacesRuns(cfg) ? "each run replaces the last one, in one task" : "each run is a task of its own"}</Typography>
+          </Box>
         </Field>
         <Box component="details" sx={{ mt: 1, borderTop: `1px solid ${BORDER}`, pt: 1.5 }}>
           <Box component="summary" sx={{ cursor: "pointer", color: DIM, fontSize: 12.5, fontWeight: 600 }}>More</Box>

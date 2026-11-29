@@ -662,8 +662,34 @@ def run(store, src, actor: str = 'schedule', trigger: str = 'schedule', context:
     return out
 
 
+def replaces(cfg: dict) -> bool:
+    "Does a run of this routine take up its last run's task (the routine's switch, on unless switched off)?"
+    return cfg.get('replace_runs') is not False
+
+
+def home_of(store, sid):
+    "The routine's own task - its newest run's, done or not - or None before its first run."
+    return store._one("SELECT * FROM task WHERE Source='workflow' AND SourceRef=? ORDER BY TaskId DESC LIMIT 1", (f'workflow:{sid}',))
+
+
+RAN = 'routine_ran'
+def land(store, t: dict, trigger: str) -> list:
+    """A NEW RUN ARRIVES ON THE ROUTINE'S TASK: the last run's cards that still wait are greyed where they stand (proposals.RUN_REPLACED - his
+    edits kept on them, nothing taken off), its agent told so by each card's event; a closed task is opened again by the one reopen; and the run
+    is the row's arrival (store.reopened_at), as new mail on a task is. -> the review ids greyed."""
+    from . import general
+    from .proposals import RUN_REPLACED
+    tid = int(t['TaskId'])
+    rids = [r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,))
+            if store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=RUN_REPLACED)]
+    if rids: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': rids, 'why': RUN_REPLACED})
+    if t.get('Status') in ('done', 'dropped'): general.reopen(store, tid, 'workflow', RAN, {'trigger': trigger})
+    else: store.audit('task', tid, RAN, 'workflow', 'agent', {'trigger': trigger})
+    return rids
+
+
 def _run(store, src, actor, trigger, context, mail) -> dict:
-    from . import chatlog, ingest, browserview, flow
+    from . import chatlog, general, ingest, browserview, flow
     defn, steps = definition(store, src), flow.is_flow(cfg_of(src))
     busy = running(store, defn['source_id'])
     if busy:
@@ -677,8 +703,19 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
     # a browser job's run task asks for a browser the way the walk that taught it did: the tag is what
     # general.py reads to launch one, bound to this session and restored from the owner's profile
     tags = ','.join(x for x in (browserview.WANTS if kind == 'general' and defn.get('browser') else '', f'{TRIGGER_TAG}{trigger}') if x)
-    tid = store.create_task({'Title': f"{defn['title']} - {when}", 'Summary': text, 'Kind': kind, 'Status': 'open', 'Priority': 'normal',
-                             'Source': 'workflow', 'SourceRef': f"workflow:{defn['source_id']}", 'Tags': tags}, actor)
+    # ...A ROUTINE'S RUNS REPLACE EACH OTHER (the owner, 2026-11-29: "we should not have duplicates ... by default routines should overwrite each
+    # other"): with `replace_runs` on - its default - a run is the next turn of the routine's one task (home), titled by the routine alone
+    if (home := home_of(store, defn['source_id']) if replaces(cfg_of(src)) else None):
+        tid = home['TaskId']
+        land(store, home, trigger)
+        store.update_task(tid, {'Title': defn['title'], 'Summary': text, 'Kind': kind, 'Tags': tags}, 'workflow')
+        # ...the run's own input in the chat, drawn as the first run's opener draws it (chatlog.opener, conversation.started_by)
+        from .conversation import started_by
+        at, by = datetime.now().isoformat(sep=' ', timespec='seconds'), started_by(store, store.get_task(tid))
+        chatlog.put(store, tid, 'arrival', f's:{tid}:{at}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False, 'at': at, 'files': 0,
+                                                            'words': by['words']}, src='started')
+    else: tid = store.create_task({'Title': defn['title'] if replaces(cfg_of(src)) else f"{defn['title']} - {when}", 'Summary': text, 'Kind': kind,
+                                   'Status': 'open', 'Priority': 'normal', 'Source': 'workflow', 'SourceRef': f"workflow:{defn['source_id']}", 'Tags': tags}, actor)
     b = brain(store, cfg_of(src), store.get_task(tid))
     if steps:
         n = len(flow.steps_of(cfg_of(src)))
@@ -694,6 +731,8 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
             # the tid stays in _STARTING until the last step is done, so `running` still means one run at a time
             if steps: flow.execute(store, store.get_source(defn['source_id']) or src, tid, trigger, mail=mail)
             elif kind == 'coding': ingest._auto_code(store, tid)
+            # ...a run on the routine's own task is Taskuary's word to its agent, by the one road every input takes (general.to_agent)
+            elif home: general.to_agent(store, tid, text, 'workflow', frm='taskuary', start=True)
             else: ingest._auto_general(store, tid, text)
         finally:
             with _LOCK: _STARTING.discard(tid)

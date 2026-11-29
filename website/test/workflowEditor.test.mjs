@@ -37,3 +37,10 @@ test("a report's schedule is the workflow editor's picker, never a free time box
   assert.deepEqual(withSchedule({}, { mode: "weekly", at: "08:00", days: [3, 1] }), { cron: "0 8 * * 1,3" });
   assert.deepEqual(withSchedule({}, { mode: "monthly", at: "09:30", day: 1 }), { cron: "30 9 1 * *" });
 });
+
+// THE OWNER, 2026-11-29: "by default routines should overwrite each other ... it should be a setting if routines overwrite each other. default
+// they do" - the routine's own switch, on unless he turns it off (taskuary/workflows.py replaces reads the same)
+test("a routine's runs replace each other unless its own switch is off", () => {
+  const { replacesRuns } = new Function(`${helpers.replace(/export /g, "")}; return { replacesRuns };`)();
+  assert.equal(replacesRuns({}), true); assert.equal(replacesRuns({ replace_runs: true }), true); assert.equal(replacesRuns({ replace_runs: false }), false);
+});

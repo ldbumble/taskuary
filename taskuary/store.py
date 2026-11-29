@@ -5547,8 +5547,8 @@ class SQLiteStore:
                 'actions': q("SELECT NULL TaskId, Kind Who, Error, IFNULL(ExecutedAt, UpdatedAt) At FROM operation WHERE IFNULL(Error,'')<>'' "
                              'AND IFNULL(ExecutedAt, UpdatedAt)>=? ORDER BY UpdatedAt DESC LIMIT 20')}
     def reopened_at(self, task_id):
-        """When new mail or chat last reopened this task (ingest._reopen's audit row), or None."""
-        r = self._one("SELECT MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action='reopen'", (task_id, str(task_id)))
+        """When new mail or chat last reopened this task (ingest._reopen's audit row), or a routine's next run arrived on it (workflows.land), or None."""
+        r = self._one("SELECT MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action IN ('reopen','routine_ran')", (task_id, str(task_id)))
         return (r or {}).get('m')
     def closeouts(self, task_id) -> list:
         """Every time this task was closed and opened again, oldest first: {what: 'closed'|'reopened', at, to, note}. Close out is drawn

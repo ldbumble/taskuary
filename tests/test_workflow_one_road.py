@@ -65,7 +65,7 @@ class Harness(unittest.TestCase):
 
 class OneRoadTests(Harness):
     def test_a_tick_and_run_now_each_make_exactly_one_task_of_the_same_shape_with_the_trigger_on_it(self):
-        sid = workflow(self.s)
+        sid = workflow(self.s, replace_runs=False)          # ...a task per run: the routine's switch off (on, a run takes up the last one's task)
         self.tick(sid)
         [a] = self.s.dock_tasks(f'workflow:{sid}')
         self.s.update_task(a['TaskId'], {'Status': 'done'}, 'o'); terminal.SESSIONS.clear()
@@ -125,7 +125,7 @@ class OneRoadTests(Harness):
         self.assertEqual(self.report_rows(), [])
 
     def test_a_run_still_working_is_not_started_twice_on_overlapping_ticks(self):
-        sid = workflow(self.s)
+        sid = workflow(self.s, replace_runs=False)
         self.tick(sid)
         terminal.SESSIONS[f"s{self.s.dock_tasks(f'workflow:{sid}')[0]['TaskId']}"] = FakeTerm('live', self.s.dock_tasks(f'workflow:{sid}')[0]['TaskId'], None)
         second = self.tick(sid); again = self.run_now(sid)

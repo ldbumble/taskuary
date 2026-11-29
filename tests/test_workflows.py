@@ -148,6 +148,71 @@ class DispatchTests(unittest.TestCase):
         auto_code.assert_called_once_with(s, out['task_id'])
 
 
+class ReplaceRunsTests(unittest.TestCase):
+    """The owner, 2026-11-29: "we should not have duplicates ... by default routines should overwrite each other ... it should be a setting".
+    Each run made a task of its own, titled with its minute - yesterday's run, its drafts still waiting, stood on the rail beside today's."""
+    def _runs(self, s, sid, n=2, between=None):
+        told = []
+        with mock.patch.object(general, 'start_session', return_value=mock.Mock()), mock.patch.object(general, 'history', return_value=[]), \
+             mock.patch.object(blackboard, 'live_count', return_value=0), mock.patch('taskuary.llm.make_cli_llm'), \
+             mock.patch.object(general, 'to_agent', lambda st, tid, said, actor='owner', **k: told.append((tid, said, k.get('frm'))) or 'woke'), \
+             mock.patch.object(workflows, '_spawn', lambda fn: fn()):
+            outs = []
+            for i in range(n):
+                outs.append(reports.run_report_source(s, s.get_source(sid), None, trigger='schedule'))
+                if between and i < n - 1: between(outs[-1]['task_id'])
+        return outs, told
+
+    def test_two_runs_are_one_task_its_last_card_greyed_with_his_edit_and_its_agent_told(self):
+        from taskuary import events, proposals
+        from taskuary.store import his_edit
+        s = store(); sid = workflow(s, title='Weekly vendor summary', agent=None)
+        rid = {}
+        def first_run_ends(tid):
+            # ...the first run's agent left a letter for his press, and he typed into it
+            rid['r'] = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'The vendor summary, as drafted.', 'Reason': 'assistant wrote this email',
+                                     'Deliver': json.dumps({'channel': 'email', 'to': ['erin@northwind.example'], 'subject': 'Vendor summary'})})
+            s.hold_review_edit(rid['r'], {'text': 'The vendor summary, as Alex Doyle rewrote it.'})
+            s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The summary is drafted for your Send.')
+        (one, two), told = self._runs(s, sid, between=first_run_ends)
+        self.assertEqual(one['task_id'], two['task_id'], 'one task for the routine')
+        tid = one['task_id']
+        self.assertEqual([t['TaskId'] for t in s._rows("SELECT TaskId FROM task WHERE SourceRef=?", (f'workflow:{sid}',))], [tid])
+        self.assertEqual(s.get_task(tid)['Title'], 'Weekly vendor summary', 'titled by the routine alone, no minute')
+        rv = s.get_review(rid['r'])
+        self.assertEqual((rv['Status'], rv['DecideNote']), ('superseded', proposals.RUN_REPLACED))
+        self.assertTrue(proposals.passed(rv), 'greyed where it stands - never pressable again')
+        self.assertEqual((rv['DraftText'], his_edit(rv)['text']), ('The vendor summary, as drafted.', 'The vendor summary, as Alex Doyle rewrote it.'), 'his edit kept')
+        # ...the second run is Taskuary's word to the agent on the same task, and its next turn hears the card was not used
+        self.assertEqual([(t, f) for t, _, f in told], [(tid, 'taskuary')])
+        self.assertTrue(told[0][1].startswith('WORKFLOW RUN: Weekly vendor summary - scheduled at'))
+        heard = events.render(events.pending(s, tid))
+        self.assertIn(f"Card rv{rid['r']}", heard); self.assertIn("greyed, it will not go (replaced by the routine's next run)", heard)
+        # ...two turns' inputs in its one chat: what started each run, in order
+        arrivals = [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='arrival' ORDER BY Id", (tid,))]
+        self.assertTrue(arrivals and arrivals[-1].startswith(f's:{tid}:'), arrivals)
+        self.assertTrue(s.reopened_at(tid), "the run is the row's new arrival on the rail")
+
+    def test_a_closed_routine_task_is_opened_again_by_the_next_run(self):
+        s = store(); sid = workflow(s, title='Weekly vendor summary', agent=None)
+        (one, two), _ = self._runs(s, sid, between=lambda tid: s.update_task(tid, {'Status': 'done'}, 'owner'))
+        self.assertEqual(one['task_id'], two['task_id']); self.assertEqual(s.get_task(two['task_id'])['Status'], 'open')
+
+    def test_switched_off_each_run_is_its_own_task(self):
+        s = store(); sid = workflow(s, title='Weekly vendor summary', agent=None, replace_runs=False)
+        (one, two), told = self._runs(s, sid)
+        self.assertNotEqual(one['task_id'], two['task_id'])
+        self.assertTrue(s.get_task(two['task_id'])['Title'].startswith('Weekly vendor summary - 20'), "today's title, with its minute")
+        self.assertEqual(told, [], 'each a fresh start, none a word to an old task')
+
+    def test_a_run_still_working_blocks_the_next(self):
+        s = store(); sid = workflow(s, title='Weekly vendor summary', agent=None)
+        with mock.patch.object(workflows, 'at_work', return_value=True):
+            (one, two), told = self._runs(s, sid)
+        self.assertIn('not started', two['subject']); self.assertEqual(two['task_id'], one['task_id']); self.assertEqual(told, [])
+        self.assertIn('not started: this run is still working', s.list_comments(one['task_id'])[-1]['Body'])
+
+
 class StepsRunTests(unittest.TestCase):
     def test_a_routine_running_its_steps_reads_at_work_and_its_chat_shows_the_steps_then_the_outcome(self):
         """A routine whose steps run by code read "not started yet" with an empty chat for as long as they ran (walk, 2026-11-17): nothing

@@ -25,7 +25,8 @@ test("an ask that is its message's words, a second New skill and a single page's
   const { askInBody } = await import("../src/taskLayout.js");
   const body = "Welcome to the demo. Northwind, its people and their mail are invented, and nothing you press here reaches anyone.";
   assert.equal(askInBody(body, `${body}\n\nAlex`), true); assert.equal(askInBody("Book the room", body), false);
-  assert.match(src("TaskPage.jsx"), /!\(sourceCount === 1 && askInBody\(askText, opener\?\.ReadText \|\| opener\?\.BodyText\)\)/);
+  const { aboutOf } = await import("../src/taskLayout.js");
+  assert.equal(aboutOf({ title: "Welcome", ask: body, body: `${body}\n\nAlex`, oneMessage: true }).said, false, "its words are read in What came in");
   assert.match(src("ReportsView.jsx"), /<NewSkill [^>]*button=\{false\}/);
   assert.match(src("SkillShelf.jsx"), /\{button && <Button size="small" variant="outlined"/);
   assert.match(src("SettingsView.jsx"), /onePage: onePage\(section, SHELF\)/);

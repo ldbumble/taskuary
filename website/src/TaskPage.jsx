@@ -57,7 +57,7 @@ import { onLive, touches } from "./live.js";
 import { pollCalming } from "./visible.js";
 import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, card, frame, frameInner, label, step, mono, ACCENT, ACCENT2, ALERT_INK } from "./theme.jsx";
 import RunSteps from "./RunSteps.jsx";
-import { askLine, byLine, cameFromLabel, cameFromWhere, channelName, filesByMessage, fromExpands, fromRows, groupConversations, groupMeta, headerFacts, isIdeaLine, isChat, madeByHim, madeLine, madeOf, rowText, sortedLine, todoSources, toLine, triageLine, triageSays, workflowOrigin } from "./taskSources.js";
+import { askLine, byLine, cameFromLabel, cameFromWhere, channelName, filesByMessage, fromExpands, fromRows, groupConversations, groupMeta, headerFacts, isIdeaLine, isChat, madeByHim, madeLine, rowText, sortedLine, todoSources, toLine, triageLine, triageSays, workflowOrigin } from "./taskSources.js";
 import { latestTriageVerdict, legacyTriageVerdict, parseTriageVerdict, routeIntent } from "./triageVerdict.js";
 import { Handoff } from "./Handoff.jsx";
 import { Reshape } from "./Reshape.jsx";
@@ -87,7 +87,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 // Recover once automatically; a real module error still reaches the view boundary on retry.
 import { autostartPlan, isGeneralKind, opensOnRegular } from "./autostart.js";
 import { barContinues } from "./taskWorkspace.js";
-import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, askInBody, askIsTitle, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane } from "./taskLayout.js";
+import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane } from "./taskLayout.js";
 import { mainView, stageOf } from "./stages.js";
 import { chatOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
@@ -1386,9 +1386,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...never Taskuary's own brief to the agent (ownwork.BRIEFED: a skill built with AI) - its title is the ask (taskAsk)
   const askText = (t?.SourceRef === "assistant:skill" ? "" : cleanText(verdict?.summary || t?.Summary || opener?.ReadText || opener?.BodyText || "")) || taskAsk;
   const askQuoted = !verdict?.summary && !t?.Summary && !!(opener?.ReadText || opener?.BodyText);   // the sender's words, not triage's
-  // ...said once where it is the title's own words (taskLayout.askIsTitle): the band under the head is for a different sentence, or who it waits on
-  // ...nor under What came in when it IS that one message's words (the product audit, 2026-11-08: the to-do's paragraph stood twice) - askInBody
-  const askBand = askText && !askIsTitle(askText, t?.Title) && !(sourceCount === 1 && askInBody(askText, opener?.ReadText || opener?.BodyText)) ? askText : "";
   // a task that came from ONE message reads it whole from the start, as an email does; a row closed by hand stays closed
   // ...unless the ask under the title IS that message's words (the task-view cleanup, owner-approved 2026-10-25): then From keeps its
   // one row, and the words are read once
@@ -1482,6 +1479,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   });
   // a sender wrote again after the agent's last session (funnel.news_since_agent): the task stage leads with that message
   const news = !term?.alive && detail?.agentStory?.kind === "news" ? detail.agentStory : null;
+  // WHAT IT IS ABOUT AND WHERE IT STANDS, Came from's first box (taskLayout.aboutOf): the ask, said once, and the lines that say where it is now
+  const about = aboutOf({ title: t?.Title, ask: askText, body: opener?.ReadText || opener?.BodyText, oneMessage: sourceCount === 1,
+    now: [news && `Open again: ${news.line}`, remindWaiting(t) && `Put away until ${remindDay(t.RemindAt)}`, waitFor?.line, watchLine] });
   // why nothing is running on the agent step - never started, or what it did before it went (funnel.agent_story)
   const story = storyShown(detail?.agentStory, { alive: term?.alive, liveRun, queued: rowState === "queued",
     closed: ["done", "dropped"].includes(t?.Status) }) ? detail.agentStory : null;
@@ -1807,9 +1807,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       {PICK_CODE}</Button>);
   const fromSorted = () => (
                       <Box data-tq-sorted="" title={`${detail.ref} · ${madeAt}${triaged.at ? ` · sorted ${whenShort(triaged.at)}` : ""}`}
-                        sx={{ display: "flex", gap: 1, alignItems: "flex-start", pt: 1, borderTop: `1px solid ${BORDER}` }}>
+                        sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "flex-start", pt: 1, borderTop: `1px solid ${BORDER}` }}>
                         <AltRouteIcon sx={{ fontSize: 15, color: "var(--tq-link, #55697a)", mt: 0.2, flexShrink: 0 }} />
-                        <Typography sx={{ fontSize: 12, color: DIM, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.5 }}>
+                        <Typography sx={{ flex: "1 1 0", fontSize: 12, color: DIM, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.5 }}>
                           {triageSays(facts, t?.Kind || "task", triaged.why)}
                           {triaged.later > 0 && ` · ${plural(triaged.later, "later message")} joined it`}
                           {workContext && <Box component="span" sx={{ display: "block" }}>Works from: {workContext}</Box>}
@@ -1817,6 +1817,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                           {facts.pills.filter((p) => p.tone === "alert" && p.key !== "priority").map((p) => (
                             <Box key={p.key} component="span" data-tq-fact-alert={p.key} sx={{ display: "block", color: ALERT_INK, fontWeight: 600 }}>{p.label}: {p.value}{pickOnAlert(p, { ml: 1 })}</Box>))}
                         </Typography>
+                        {/* which profile it is under, and the picker that moves it - as the repo picker moves it to a checkout (the owner, 2026-11-01) */}
+                        <Box sx={{ flexBasis: "100%", pl: 3, "&:empty": { display: "none" } }}>
+                          <WorkstreamSelect taskId={selected} value={detail?.workstream} onDone={() => { loadDetail(selected); loadTasks(); }} /></Box>
                       </Box>
   );
   // ...WHAT CAME IN: who, on what, when, and their words - the conversation's newest from them (the one the draft answers), else the
@@ -1828,8 +1831,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...AN ITEM TASKUARY MADE CAME FROM ITS SOURCE (madeTask: the owner, 2026-11-24): the routine that runs it - its schedule, prompt, the data it
   // reads, where it goes, Edit - or what an idea rests on, each mail and task it cites a link into the app; in What came in's own card
   const madeFrom = () => { const src = made.source || {};
-    return <Box data-tq-from-cards="" data-tq-made-source={made.kind} sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2 }}>
-      <Box data-tq-came-in="" sx={CARD}>
+    return <Box data-tq-came-in="" data-tq-made-source={made.kind} sx={CARD}>
         <Typography sx={cardHead}>{src.head || "Where it comes from"}</Typography>
         {(src.rows || []).map(([k, v]) => <Box key={k} data-tq-source-row={k} sx={{ display: "grid", gridTemplateColumns: "88px minmax(0, 1fr)", gap: 1, alignItems: "baseline" }}>
           <Typography sx={{ fontSize: 12, color: DIM }}>{k}</Typography>
@@ -1838,11 +1840,86 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗</Link>)}
         {src.edit && <Link href={src.edit.href} underline="hover" data-tq-made-edit="" onClick={(e) => { e.preventDefault(); openAppLink(src.edit.href); }}
           sx={{ display: "block", fontSize: 12.5, color: "var(--tq-link, #55697a)", mt: 0.4 }}>{src.edit.label} ↗</Link>}
-      </Box></Box>; };
-  const fromCards = () => made ? madeFrom() : (
-    <Box data-tq-from-cards="" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2, "@container (min-width: 620px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } }}>
+      </Box>; };
+  // TO DO, IN THE BOX THAT SAYS WHAT IT IS ABOUT (the owner, 2026-11-29: "what this task is about with todo's")
+  const todos = () => (<>
+    {/* TO DO - the task's to-dos, its agent's (agenttools todos) or his own: boxes are progress on the list, never task completion -
+        closing the task stays the owner's separate decision. The WHOLE LINE is the target, not the 16px box: on a
+        manual task ticking these off IS the work (the owner, 2026-09-16). A batch lists its items, a goal its steps. */}
+    {/* a batch's items and a goal's steps are its to-do too, named the same way (the owner, 2026-10-16: "it's not 3 sections") */}
+    {detail?.batch && <Part label="To do" data-tq-todo=""><BatchItems taskId={t?.TaskId} items={detail.batch}
+      onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
+    {t?.DoneWhen && <Part label="Steps" data-tq-todo=""><GoalSteps task={t} onOpenTask={(tid) => (onOpenTask ? onOpenTask(tid) : onSelect?.(tid))}
+      onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
+    {!t?.DoneWhen && todo.length > 0 && (
+      <Part label="To do" sub={`${todo.filter((i) => i.done).length} of ${todo.length}`} subTitle={progressLine(todo)} data-tq-todo="">
+        {/* NEWEST FIRST, the open ones only - TODO_SHOWN of them, the rest behind "Show N more" (the owner, 2026-10-28: "hide the
+            done ones and show the open ones only with a button for show more. also it should be newest first") */}
+        {[...todo].reverse().filter((i) => !i.done).filter((_, n) => todoAll || n < TODO_SHOWN)
+          .concat(doneOpen ? [...todo].reverse().filter((i) => i.done) : []).map((i) => (
+          <Box key={i.id}>
+            <Box onClick={() => tickItem(i)}
+              sx={{ display: "flex", alignItems: "center", gap: 0.6, px: 0.75, ml: -0.75, py: 0.15,
+                borderRadius: 1, cursor: "pointer", "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" }, "&:hover [data-tq-todo-note-add]": { opacity: 1 } }}>
+              <Checkbox size="small" checked={!!i.done} onChange={() => {}} tabIndex={-1}
+                sx={{ p: 0.25, pointerEvents: "none", color: "rgba(0,0,0,.54)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
+              <Typography variant="body2" sx={{ color: i.done ? FAINT : INK, textDecoration: i.done ? "line-through" : "none", lineHeight: 1.6 }}>
+                {i.text}
+              </Typography>
+              {/* THE TO-DO'S NOTE (the owner, 2026-10-20): a quiet word on the row opens the field under it - the row itself still ticks */}
+              {noting !== i.id && !noteOf(i) && <Link component="button" type="button" underline="hover" data-tq-todo-note-add=""
+                onClick={(e) => { e.stopPropagation(); setNoting(i.id); setNoteText(""); }}
+                sx={{ ml: "auto", fontSize: 11.5, color: FAINT, opacity: 0, "&:focus-visible": { opacity: 1 } }}>note</Link>}
+            </Box>
+            {noting === i.id
+              ? <TextField autoFocus fullWidth size="small" placeholder="A note on this to-do" value={noteText} data-tq-todo-note-field=""
+                  onChange={(e) => setNoteText(e.target.value)} onBlur={() => putNote(i, noteText)}
+                  onKeyDown={(e) => noteKey(e, { save: () => putNote(i, noteText), cancel: () => setNoting(null) })}
+                  sx={{ ml: 3.5, width: "calc(100% - 28px)", mb: 0.4, "& .MuiInputBase-root": { fontSize: 12 } }} />
+              : null}
+            {todoFrom.has(i.id) && <Link component="button" type="button" underline="hover" data-tq-todo-from={todoFrom.get(i.id).MessageId}
+              onClick={() => openSource(todoFrom.get(i.id).MessageId)} title="Open the message this came from"
+              sx={{ display: "block", ml: 3.5, mt: -0.2, mb: 0.2, color: FAINT, fontSize: 11.5, textAlign: "left" }}>
+              from {todoFrom.get(i.id).who} · {whenShort(todoFrom.get(i.id).SentAt)}</Link>}
+            {noting === i.id ? null
+              : noteOf(i) && <Typography variant="caption" data-tq-todo-note="" onClick={() => { setNoting(i.id); setNoteText(noteOf(i)); }}
+                  sx={{ display: "block", ml: 3.5, color: DIM, fontSize: 12, lineHeight: 1.45, cursor: "text", overflowWrap: "anywhere" }}>
+                  {noteOf(i)}</Typography>}
+          </Box>
+        ))}
+        {/* ...the done ones folded into one line, so what is left to do is what is seen (the owner, 2026-10-28) */}
+        {todo.filter((i) => !i.done).length > TODO_SHOWN && <Link component="button" type="button" underline="hover" data-tq-todo-more=""
+          aria-expanded={todoAll} onClick={() => setTodoAll((v) => !v)} sx={{ display: "block", fontSize: 12, color: FAINT, mt: 0.3, textAlign: "left" }}>
+          {todoAll ? "Show fewer" : `Show ${todo.filter((i) => !i.done).length - TODO_SHOWN} more`}</Link>}
+        {todo.some((i) => i.done) && <Link component="button" type="button" underline="hover" data-tq-todo-done-fold="" aria-expanded={doneOpen}
+          onClick={() => setDoneOpen((v) => !v)} sx={{ display: "block", fontSize: 12, color: FAINT, mt: 0.3, textAlign: "left" }}>
+          {todo.filter((i) => i.done).length} done {doneOpen ? "▾" : "▸"}</Link>}
+      </Part>
+    )}
+  </>);
+  // WHAT IT IS ABOUT (taskLayout.aboutOf), its to-dos in it: the box on top that says what this task is and where it stands, whether or
+  // not an agent ever worked it (the owner, 2026-11-29: "nothing stands out") - an item Taskuary made, only when it says more than its title
+  const aboutShown = !made || about.said || about.now.length > 0 || list;
+  const aboutCard = () => aboutShown && (
+    <Box data-tq-about="" data-tq-quoted={about.said && askQuoted ? "" : undefined} sx={{ ...CARD, gap: 1.25 }}>
+      <Typography sx={cardHead}>What it's about</Typography>
+      <Typography data-tq-about-lead="" title={about.said ? askText : undefined} sx={{ color: INK, fontSize: 17, fontWeight: 600, lineHeight: 1.4,
+        overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{about.lead}</Typography>
+      {about.now.map((l) => <Typography key={l} data-tq-about-now="" sx={{ color: INK, fontSize: 13.5, fontWeight: 600, lineHeight: 1.45, overflowWrap: "anywhere" }}>{l}</Typography>)}
+      {list && <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, borderTop: `1px solid ${BORDER}`, pt: 1.25, minWidth: 0 }}>{todos()}</Box>}
+    </Box>);
+  // ...beside what came in, or what made it (madeFrom); on a narrow card, above it
+  const fromCards = () => (
+    <Box data-tq-from-cards="" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2, alignItems: "start",
+      ...(aboutShown ? { "@container (min-width: 620px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } } : {}) }}>
+      {aboutCard()}
+      {made ? madeFrom() : cameInCard()}
+    </Box>
+  );
+  const cameInCard = () => (
       <Box data-tq-came-in="" sx={CARD}>
-        <Typography sx={cardHead}>What came in</Typography>
+        {/* ...a task nothing came in for (a goal's step, one he made) says where it came from, never "What came in" over no message */}
+        <Typography sx={cardHead}>{cameIn ? "What came in" : "Where it came from"}</Typography>
         {cameIn ? <>
           <Box data-tq-came-in-head="" sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
             <Typography sx={{ fontSize: 13, color: DIM }}>{byLine(cameIn.who || senderName(cameIn), cameFromWhere(cameIn),
@@ -1867,22 +1944,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           {!flow && cameInFull && typeof cameIn.MessageId === "number" && <Attachments messageId={cameIn.MessageId} dense original={cameIn.SourceLink} />}
         </> : !sources.length && fromWorkflow ? fromConvs() : <Typography sx={{ fontSize: 13, color: DIM }}>{detail.ref} · {madeAt}</Typography>}
         {fromFacts()}
+        {/* ...and how Taskuary read it, at its foot - the one line a phone draws under Came from (fromSorted) */}
+        {fromSorted()}
       </Box>
-      <Box data-tq-sorted="" title={`${detail.ref} · ${madeAt}${triaged.at ? ` · sorted ${whenShort(triaged.at)}` : ""}`} sx={CARD}>
-        {/* ...in his words, never the app's own name for its sorting (design round 5, 2026-11-19: "What triage made of it") */}
-        <Typography sx={cardHead}>How Taskuary read it</Typography>
-        <Typography sx={{ fontSize: 15, lineHeight: 1.5, color: INK }}>{madeOf(facts, t?.Kind || "task")}</Typography>
-        {/* ...a WATCH says what it waits for and when it is back (the server's watch.line, the header's and the rail's same words) - in triage's why's place */}
-        {(watchLine || triaged.why) && <Typography data-tq-watch-line={watchLine ? "" : undefined} sx={{ fontSize: 13, lineHeight: 1.5, color: DIM, overflowWrap: "anywhere" }}>
-          {watchLine || triaged.why}</Typography>}
-        {triaged.later > 0 && <Typography sx={{ fontSize: 12.5, color: FAINT }}>{plural(triaged.later, "later message")} joined this task</Typography>}
-        {workContext && <Typography sx={{ fontSize: 12.5, color: FAINT }}>Works from: {workContext}</Typography>}
-        {facts.pills.filter((p) => p.tone === "alert" && p.key !== "priority").map((p) => (
-          <Typography key={p.key} data-tq-fact-alert={p.key} sx={{ fontSize: 12.5, color: ALERT_INK, fontWeight: 600 }}>{p.label}: {p.value}{pickOnAlert(p, { ml: 1 })}</Typography>))}
-        {/* which profile it is under, and the picker that moves it - as the repo picker moves it to a checkout (the owner, 2026-11-01) */}
-        <WorkstreamSelect taskId={selected} value={detail?.workstream} onDone={() => { loadDetail(selected); loadTasks(); }} />
-      </Box>
-    </Box>
   );
   // ...and THE CONVERSATION, right under them (the owner, 2026-10-28: "I want to be able to see what came in actual chat without going to
   // the bottom" - then "it has to be ONE flow without duplicates"): every message once, oldest to newest, the newest - what came in - last
@@ -2471,75 +2535,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         sx={{ my: -0.5 }}><CloseIcon sx={{ fontSize: 15 }} /></IconButton>
                     </Box>}
                     <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1.75 }}>
-                      {/* OPEN AGAIN, AND WHY (funnel.news_since_agent): the message that reopened it, said first - the agent's last
-                          session is the record under Agent work, not the news (the owner, 2026-10-12) - always, now no strip under the
-                          canvas says what to do (2026-10-26) */}
-                      {news && <Typography className="tq-news" sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }}>Open again: {news.line}</Typography>}
-                      {/* A TASK PUT AWAY SAYS SO (trust audit S3, 2026-10-28): opened before its day, nothing on it said Remind me was pressed */}
-                      {remindWaiting(t) && <Typography data-tq-put-away="" sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }}>Put away until {remindDay(t.RemindAt)}</Typography>}
-                      {twoUp && fromCards()}
+                      {/* WHAT IT IS ABOUT, first (aboutCard): on the desk beside What came in, on a phone above Came from */}
+                      {twoUp ? fromCards() : aboutCard()}
                       {/* ...no "What's going on" here (the owner, 2026-11-05: "it's useless ... just a mess"): What came in, the Conversation and
                           the To do already say it - triage's reading opens the agent's chat only */}
                       {flow && fromConversation()}
-                      {/* THE ASK - one line of what is wanted; the whole summary is the tooltip when the line cut it */}
-                      {(askBand || waitFor) && <Part label="The ask" data-tq-ask="" data-tq-quoted={askQuoted ? "" : undefined}>
-                        {waitFor && <Typography data-tq-waiting-on="" sx={{ color: INK, fontSize: 13.5, fontWeight: 600, lineHeight: 1.45 }}>{waitFor.line}</Typography>}
-                        {askBand && <Typography title={askText} sx={{ color: INK, fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere",
-                          display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{askBand}</Typography>}
-                      </Part>}
-                      {/* TO DO - the checklist triage drew from the ask (PW-075): boxes are progress on the list, never task completion -
-                          closing the task stays the owner's separate decision. The WHOLE LINE is the target, not the 16px box: on a
-                          manual task ticking these off IS the work (the owner, 2026-09-16). A batch lists its items, a goal its steps. */}
-                      {/* a batch's items and a goal's steps are its to-do too, named the same way (the owner, 2026-10-16: "it's not 3 sections") */}
-                      {detail?.batch && <Part label="To do" data-tq-todo="" focus={focus === "list"}><BatchItems taskId={t?.TaskId} items={detail.batch}
-                        onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
-                      {t?.DoneWhen && <Part label="Steps" data-tq-todo="" focus={focus === "list"}><GoalSteps task={t} onOpenTask={(tid) => (onOpenTask ? onOpenTask(tid) : onSelect?.(tid))}
-                        onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
-                      {!t?.DoneWhen && todo.length > 0 && (
-                        <Part label="To do" sub={`${todo.filter((i) => i.done).length} of ${todo.length}`} subTitle={progressLine(todo)} data-tq-todo="" focus={focus === "list"}>
-                          {/* NEWEST FIRST, the open ones only - TODO_SHOWN of them, the rest behind "Show N more" (the owner, 2026-10-28: "hide the
-                              done ones and show the open ones only with a button for show more. also it should be newest first") */}
-                          {[...todo].reverse().filter((i) => !i.done).filter((_, n) => todoAll || n < TODO_SHOWN)
-                            .concat(doneOpen ? [...todo].reverse().filter((i) => i.done) : []).map((i) => (
-                            <Box key={i.id}>
-                              <Box onClick={() => tickItem(i)}
-                                sx={{ display: "flex", alignItems: "center", gap: 0.6, px: 0.75, ml: -0.75, py: 0.15,
-                                  borderRadius: 1, cursor: "pointer", "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" }, "&:hover [data-tq-todo-note-add]": { opacity: 1 } }}>
-                                <Checkbox size="small" checked={!!i.done} onChange={() => {}} tabIndex={-1}
-                                  sx={{ p: 0.25, pointerEvents: "none", color: "rgba(0,0,0,.54)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
-                                <Typography variant="body2" sx={{ color: i.done ? FAINT : INK, textDecoration: i.done ? "line-through" : "none", lineHeight: 1.6 }}>
-                                  {i.text}
-                                </Typography>
-                                {/* THE TO-DO'S NOTE (the owner, 2026-10-20): a quiet word on the row opens the field under it - the row itself still ticks */}
-                                {noting !== i.id && !noteOf(i) && <Link component="button" type="button" underline="hover" data-tq-todo-note-add=""
-                                  onClick={(e) => { e.stopPropagation(); setNoting(i.id); setNoteText(""); }}
-                                  sx={{ ml: "auto", fontSize: 11.5, color: FAINT, opacity: 0, "&:focus-visible": { opacity: 1 } }}>note</Link>}
-                              </Box>
-                              {noting === i.id
-                                ? <TextField autoFocus fullWidth size="small" placeholder="A note on this to-do" value={noteText} data-tq-todo-note-field=""
-                                    onChange={(e) => setNoteText(e.target.value)} onBlur={() => putNote(i, noteText)}
-                                    onKeyDown={(e) => noteKey(e, { save: () => putNote(i, noteText), cancel: () => setNoting(null) })}
-                                    sx={{ ml: 3.5, width: "calc(100% - 28px)", mb: 0.4, "& .MuiInputBase-root": { fontSize: 12 } }} />
-                                : null}
-                              {todoFrom.has(i.id) && <Link component="button" type="button" underline="hover" data-tq-todo-from={todoFrom.get(i.id).MessageId}
-                                onClick={() => openSource(todoFrom.get(i.id).MessageId)} title="Open the message this came from"
-                                sx={{ display: "block", ml: 3.5, mt: -0.2, mb: 0.2, color: FAINT, fontSize: 11.5, textAlign: "left" }}>
-                                from {todoFrom.get(i.id).who} · {whenShort(todoFrom.get(i.id).SentAt)}</Link>}
-                              {noting === i.id ? null
-                                : noteOf(i) && <Typography variant="caption" data-tq-todo-note="" onClick={() => { setNoting(i.id); setNoteText(noteOf(i)); }}
-                                    sx={{ display: "block", ml: 3.5, color: DIM, fontSize: 12, lineHeight: 1.45, cursor: "text", overflowWrap: "anywhere" }}>
-                                    {noteOf(i)}</Typography>}
-                            </Box>
-                          ))}
-                          {/* ...the done ones folded into one line, so what is left to do is what is seen (the owner, 2026-10-28) */}
-                          {todo.filter((i) => !i.done).length > TODO_SHOWN && <Link component="button" type="button" underline="hover" data-tq-todo-more=""
-                            aria-expanded={todoAll} onClick={() => setTodoAll((v) => !v)} sx={{ display: "block", fontSize: 12, color: FAINT, mt: 0.3, textAlign: "left" }}>
-                            {todoAll ? "Show fewer" : `Show ${todo.filter((i) => !i.done).length - TODO_SHOWN} more`}</Link>}
-                          {todo.some((i) => i.done) && <Link component="button" type="button" underline="hover" data-tq-todo-done-fold="" aria-expanded={doneOpen}
-                            onClick={() => setDoneOpen((v) => !v)} sx={{ display: "block", fontSize: 12, color: FAINT, mt: 0.3, textAlign: "left" }}>
-                            {todo.filter((i) => i.done).length} done {doneOpen ? "▾" : "▸"}</Link>}
-                        </Part>
-                      )}
                       {/* CAME FROM - the task's messages as the conversations they are: each one's first message and its latest two, with
                           how many are between and who wrote them. It replaces "Where this came from" and the stack of later messages under
                           the ask (the owner, 2026-10-16: "you will probably have to have a scroll if it goes really far back"). A row opens

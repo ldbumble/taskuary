@@ -157,6 +157,22 @@ test("the ask is the message's own words only when they are the same words, spac
   assert.ok(!sameWords("", ""), "no ask is not the body");
 });
 
+// THE BOX ON TOP SAYS WHAT IT IS ABOUT (the owner, 2026-11-29: "it's just a bunch of things to look at and nothing stands out"): a task no
+// agent worked - a step waiting on a person, a to-do of his own - led with "TQ-0009 · from email" and a kind, and nothing said what it was
+test("the box on top always says what the task is about, and where it stands", async () => {
+  const { aboutOf } = await import("../src/taskLayout.js");
+  // ...no ask, no message: the title is the lead, never an empty box; the lines that say where it stands under it, blanks dropped
+  assert.deepEqual(aboutOf({ title: "Gail: schema sign-off", now: ["Waiting on Gail Moreno. Due Nov 26, 2 days late.", "", null] }),
+    { lead: "Gail: schema sign-off", said: false, now: ["Waiting on Gail Moreno. Due Nov 26, 2 days late."] });
+  // ...an ask in other words than the title leads
+  const ask = "Erin wants the August export checked against the bank feed before Thursday.";
+  assert.deepEqual(aboutOf({ title: "Month-end close is short", ask }), { lead: ask, said: true, now: [] });
+  // ...but the title's own words, or the one message's, are read where they stand: the title leads
+  assert.equal(aboutOf({ title: "Month-end close is short", ask: "Month-end close is short" }).lead, "Month-end close is short");
+  assert.equal(aboutOf({ title: "Bank feed", ask, body: `Hi Alex,\n${ask}\nErin`, oneMessage: true }).lead, "Bank feed");
+  assert.equal(aboutOf({ title: "Bank feed", ask, body: `Hi Alex,\n${ask}\nErin`, oneMessage: false }).lead, ask, "two messages: the ask says what the thread is");
+});
+
 test("a task waiting on a person says who and when it was due", () => {
   const now = new Date(2026, 9, 25, 9, 0);
   const task = { Status: "waiting", Assignee: "person:erin.blake@northwind.example", DueAt: "2026-10-23" };

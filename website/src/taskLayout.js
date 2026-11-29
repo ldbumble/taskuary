@@ -155,6 +155,15 @@ export const askIsTitle = (ask, title) => {
   const a = squash(ask).toLowerCase(), t = squash(title).replace(/(…|\.\.\.)$/, "").trim().toLowerCase();
   return !!a && (a === t || (t.length >= 24 && a.startsWith(t)) || (a.length >= 24 && t.endsWith(a)));
 };
+// WHAT THE TASK IS ABOUT, the first box of Came from (the owner, 2026-11-29: "The left box on top should say clearly what this task is about
+// with todo's ... it's just a bunch of things to look at and nothing stands out"): its ask in one sentence - one that is neither the title's
+// words nor the one message's (askIsTitle, askInBody: those are read where they stand) - else the title itself, so the box is never empty;
+// and where it stands now, the stored lines that say so (whom it waits on, what a watch waits for, the news that opened it again, the day it
+// is put away until). Stored facts only: triage only routes, and an agent's own account is in its chat
+export const aboutOf = ({ title = "", ask = "", body = "", oneMessage = false, now = [] } = {}) => {
+  const said = ask && !askIsTitle(ask, title) && !(oneMessage && askInBody(ask, body)) ? squash(ask) : "";
+  return { lead: said || squash(title), said: !!said, now: now.map(squash).filter(Boolean) };
+};
 
 // WHO A TASK WAITS ON (the owner, 2026-10-25): a task handed to a person opens on them - "Waiting on Ray. Due Oct 23, 2 days late."
 // The name is the one their own mail on the task signs with, else the address read as a name, the way the server reads a step's

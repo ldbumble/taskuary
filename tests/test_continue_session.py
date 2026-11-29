@@ -179,6 +179,10 @@ class OneRoadTests(unittest.TestCase):
             self.assertTrue(q, 'the question still stands'); self.assertEqual(str(q['sid']), 'new')
             self.assertEqual(q['questions'], ['Which city?', 'How many nights?']); self.assertEqual(q['choices'], ['Lisbon', 'Porto'])
             self.assertIn('Your question, waiting for his answer', cardqueue.screen(s, tid), 'the new agent is told it stands')
+            # ...AND THE SWITCH ONLY SWITCHES (locked rule 4; walk 28, Q2: the new run searched again and raised a second question card under the
+            # first): his answer starts the next run, on the new AI
+            new.send_prompt.assert_not_called()
+            self.assertEqual([r['text'] for r in ws.status(s, tid)['requests'] if ws.own_question(r)], ['Which city?', 'How many nights?'])
 
     def test_a_coding_task_handed_to_another_cli_starts_it_fresh_with_the_handover(self):
         from taskuary import agents, general

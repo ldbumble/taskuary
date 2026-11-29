@@ -3395,6 +3395,11 @@ def continue_work(task_id: int, body: ContinueBody = None):
     one seeded with the handover. The owner's note, when there is one, is the first thing it hears."""
     from . import general as _g
     brain = _take_ai(task_id, body.pick, body.model) if body and body.pick else None
+    # ...A SWITCH WHILE SOMETHING WAITS ON HIM ONLY SWITCHES (locked rule 4; walk 28, Q2: the new AI ran, searched again and asked a second
+    # question under the first): what stands is carried over (ws.carry), and his answer or press starts the next run, on the AI he picked
+    from . import taskstate
+    if body and body.pick and not (body.note or '').strip() and not body.images and taskstate.standing(store, task_id)['waits_on'] == 'you':
+        return {'continued': False, 'switched': True, 'taskId': task_id}
     if (t := store.get_task(task_id)) and not _g.on_card(store, t) and (why := _brainless(not _g.handles(t))): raise HTTPException(422, why)
     from . import asks
     asks.mark(store, task_id)          # the owner picked it up again: it reports back like an ask

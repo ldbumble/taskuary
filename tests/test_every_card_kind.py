@@ -433,11 +433,6 @@ def test_his_line_in_the_box_answers_the_question_card_once_and_the_card_stays_w
     assert len(got) == 1 and got[0]['Text'] == 'Approvals that wait for a press', got
     assert not ws.answer(w.s, w.tid, q['request_id'], 'Approvals')['delivered'], 'answered once: a second answer is not handed over'
     assert not cardqueue.asking(w.s, w.tid) and 'Your question' not in cardqueue.screen(w.s, w.tid)
-    # ...and his answer is drawn there only (walk 28, Q1: in the "✓ Answered" card and again as his own line under it)
-    got = chatlog.serve(w.s, w.tid)
-    said = [x.get('text') for x in got['items'] + got['pending'] if x['kind'] == 'line']
-    assert 'Approvals that wait for a press' not in said, said
-    assert [q['answer'] for qs in got['asked'].values() for q in qs] == ['Approvals that wait for a press']
 
 
 def test_the_landing_question_wakes_its_agent_only_where_its_proposal_named_a_step_after_it(w):

@@ -1,0 +1,200 @@
+# The agent design: the framework every change is built and judged by
+
+Written 2026-11-29 from the owner's rulings. This is the framework for anyone, human or agent, building Taskuary.
+The rules it rests on are in [CLAUDE.md](../CLAUDE.md): the owner's rules 1-6 and the locked basic interactions. Where this
+document and the locked interactions ever differ, the locked interactions win, and this document is fixed.
+
+## 1. What the app is for
+
+**AI agents that do the owner's work. He approves what leaves.**
+
+Mail, chats, tickets, invites and reports arrive. Each one that needs work goes to its task's agent as it arrives. The agent
+does as much of the job as it can by itself: it reads, researches, drafts, builds the sheet, fills the form. Where the next
+step is his, it hands him **one card he can press**: Send, Pay, Post, Merge. Nothing leaves his computer until he presses.
+
+In the owner's words: **"job of agent is to be helpful and do as much as possible."**
+
+What success looks like:
+
+- **He is never dropped.** Something is always moving, waiting on him with a button lit, or said done. No dead end.
+- **The agent tells the truth.** It never says something was done that was not. What he is shown as done is what happened.
+- **The agent always tries to help.** It goes as far as it can. It bothers him only for a yes or a fact only he has.
+- **It works on any AI.** His own Claude or Codex CLI, an API key, a local model, or an organisation's gateway (HIPAA AI).
+  The same task gives the same experience on every road.
+- **It feels fast.** A press answers at once. Nothing he does waits on a model where stored facts already answer.
+- **It is safe by construction.** What an agent may touch, and what waits for his press, is code, not a prompt.
+
+The bar is production: someone who has never seen the app can be handed it, on HIPAA AI, and it works across a range of
+real tasks.
+
+## Design rules (the owner's, above everything below)
+
+1. **Code is centralized, solid and robust.** One road per job, one function per fact, shared by every surface and
+   every AI. A second path that decides the same thing is a bug waiting to drift.
+2. **Nothing is hard-coded for agents.** No rules per scenario in prompts, no word lists or keyword tables deciding
+   meaning, no special case per provider, sender, site or task kind. The only things hard-coded are security: what an
+   agent may touch and which acts wait for his press.
+3. **Let the agent shine through.** Give it the right context and tools, tell it the truth, and get out of its way. The
+   code never tells it how to do its job. When it chooses wrong, fix what it was given (the tool's shape, the context,
+   an untruthful answer), never by adding instructions or forcing its hand in code.
+4. **UX is the sign of design.** Bad UX is bad design 99% of the time. Something confusing, duplicated, oddly worded,
+   flickering, slow or untrue on the screen is traced to the design that produced it and fixed there, never patched
+   where it shows.
+5. **Fix generally, at the source.** A fix handles the shape, not the example, works on every road, and deletes more than
+   it adds. Rebuild a piece cleanly (as the tools were rebuilt) rather than layer patches on it.
+6. **Never trade speed or features for anything.** Security, fixes and features keep the app fast (counted, never timed)
+   and keep everything he uses working. A change that would narrow either is asked first.
+7. **Truth and help, always.** The agent and the app never claim what did not happen, never leave him at a dead end, and
+   always go as far as they can to help.
+
+## 2. The six pillars
+
+"The agent design is really not that hard. It's instructions, tools, and then hard-coded security, and then the action
+cards and visual cards. A few pieces all together." (the owner, 2026-11-29)
+
+Every flaw is traced to the pillar it broke and fixed there, generally, for every road. **Bad UX is bad design 99% of
+the time.** A wrong agent choice is first a flaw in what it was given (a tool's shape, missing context, an answer that
+did not tell the truth), not a reason to add an instruction.
+
+### Pillar 1: Instructions (flexible, never a rulebook)
+
+An agent gets three things:
+
+1. **Context, as facts.** Who the owner is (SOUL.md, JOB.md), his memory, the task's material and history, and what his
+   screen shows.
+2. **Tools.** See pillar 3.
+3. **One sentence of its job.** Do what is asked. A step that needs his yes, or something only he can give, is an action
+   card. Otherwise do not bother him.
+
+The agent decides how to do the work and how a turn ends. **The code never tells an agent how to do its job.**
+
+- Meaning is a model's to read: is this a question, is it urgent, is it done, who is a person. No word lists, keyword
+  tuples or regexes judge meaning. A regex may parse structure: a header, a command's grammar, a marker the app wrote.
+- A fix never adds a sentence to what an agent is told, and never adds a special case. If a prompt grows, something
+  else in it should go.
+
+### Pillar 2: Memory
+
+- What he said, and what his own actions confirmed. Short conclusions, never statistics or a log.
+- Learned by itself. No manual confirm of an inferred line: his actions confirm it.
+- Read where it helps: by the task's agent, the Assistant and the Advisor, as context.
+- Each profile's memory stays inside that profile's wall.
+
+### Pillar 3: Tools that work
+
+Tools come in three layers, **the same on every road**: his own CLIs over MCP and an AI card's harness alike.
+
+1. **Feeding.**
+   - One catalogue. Every road gets the same small core up front: show, propose, ask_owner, end_turn, tick, browser,
+     search/read, and find_tools.
+   - Each description says what the tool does, in a few lines, never how to behave. A long description means the shape
+     is wrong.
+   - The core's size has a test cap.
+2. **Discovery.**
+   - `find_tools` is the one door: tools, connected systems, skills, routines.
+   - What it finds is callable at once on every road. There is no two-hop wrapper, and no re-reading instructions turn
+     after turn.
+3. **Results.** Every tool answers in one shape:
+   - **done:** what Taskuary itself recorded happened. Facts from its records, never an echo of the claim.
+   - **not done:** what did not happen, and why.
+   - **next:** the way on. No tool answers without saying what to do next.
+
+Further rules for tools:
+
+- **Design tools so the natural call is right.** Ask what call an agent would naturally make for the job, and make that
+  call produce the right result. Example: a post takes a list of `networks` and becomes one tabbed card. Read the
+  agents' own logs for wrong calls, retries and refusals: they point at design flaws.
+- **The browser is a real tool**: open, read, fill, click, upload. Each act answers with what the page actually holds
+  afterwards, so a field that did not take is in its answer. No driving a browser program through a shell.
+- **What the owner is shown as done is built from records.** The agent's own words stay its own and are never
+  rewritten. But no ✓, "sent" or "posted" appears unless the act's outcome confirmed it.
+- **Failures are said truly.** The real cause comes from Taskuary's own record (for an AI card, the relay's record of
+  each call), never a harness's generic words.
+  - A temporary failure (rate limit, 5xx, timeout) is retried on the one retry road every AI uses.
+  - A permanent one (a budget used up, a refused request) is said once, plainly, with the way past.
+
+### Pillar 4: Hard-coded security (the only rules in code)
+
+Two things are exact, in code, with tests:
+
+- **What an agent may touch.** Files outside its task, other processes, other profiles' mail, calendars and sign-ins,
+  secrets, his signature. The walls sit on the store's reads, not on individual doors.
+- **Which acts wait for his press.** Every write, send, payment, post, push, delete or schedule on any connector is a
+  card. The executor's line in `scopes.ACTIONS` says what is a write; one not listed is a write.
+
+Security also has rules about how it is built:
+
+- **It never slows the app or destroys features.** No new per-row read on a hot road; the per-press statement counts are
+  tested. No network or model call on a press. A fix that would narrow something he uses is asked first.
+- **A remembered yes is the exact act he pressed**, never "the same kind of act on the same target".
+- **An unreachable gate never counts as a yes.** Gates fail closed.
+- **Security is checked by red-team rounds.** Each one re-checks the previous round's fixes, then attacks what changed.
+
+### Pillar 5: Action cards
+
+The locked basic interactions in CLAUDE.md are the contract: raise, press, wake, question, hand-off, the turn's end,
+restart, bulk, every write waits, cards stay, and his edit is what goes. In short:
+
+- The agent supplies the content. Taskuary builds **one valid card** and picks its road (connected, or the browser).
+- **Approve or Send does exactly what was shown, once.** It says what came of it on the card, never as a chat line.
+- **His edit is what goes.** Nothing ever writes over what he typed.
+- **Nothing in the chat disappears, hides or moves by itself.** Nothing of the agent's is drawn after a card that waits.
+- **One thing is asked at a time.** A question stands until he answers it, and his answer reaches the agent once.
+- **A failed press stays on its card** with the way past it, and its agent is woken once with what failed.
+
+### Pillar 6: Visual cards
+
+- A view shows what words cannot: a table, a chart, tiles, who is free when, a checklist, a choice he can press.
+- **Never repeated in prose.** A turn's answer is what the agent said or what it showed, never both.
+- A view shown again under its `id` is redrawn in place, once.
+- A view of only words shows nothing, and is refused.
+
+## 3. The flow, end to end
+
+1. **Arrival.** A message is sorted by a model: what it is, whose it is, which task it joins.
+   - The same thread, or a burst from one person, joins its task.
+   - An FYI is filed.
+   - A stranger's mail waits for Trust.
+   - No duplicates.
+2. **The agent works.** Its brain is whichever AI road is chosen. Its context and tools are as above, and it goes as far
+   as it can.
+3. **It needs him.** It asks one card or one question, saying what it will do after the press.
+4. **His press.** Exactly what was shown runs, once. The card says what came of it. The agent is woken only if the card
+   carries its next step or the act failed.
+5. **The turn ends** in exactly one state: needs him, done, or working. The rail, the task header and the phone all read
+   the same state from one function.
+
+The Assistant and the Advisor speak on the rail and act when he asks. Inside a task, only the task's agent recommends.
+
+## 4. Build rules (how every change is made)
+
+- **One road per job.** Find the function that already does it and make it serve. Two paths deciding the same thing
+  drift, and the drift is the bug.
+- **Robust means it handles the shape, not the example.** No special case per provider, sender, host or task kind.
+- **A fix deletes more than it adds**, and removes the dead code it leaves.
+- **The same fact reads the same everywhere**: the rail, the task, the phone, and what the agent is told.
+- **No model call where stored facts already answer.** A rule that is the same every run is code, not a prompt.
+- **Every fix lands with a test** in the nearest existing test file. The test fails on the old code and reproduces the
+  live shape, timing and order included.
+- **What changes what the owner sees or presses** beyond these rules is asked first, in plain words. Big changes wait
+  for his morning.
+- **Privacy.** The repository is public. Never commit the owner's data: use the stand-ins in CLAUDE.md.
+
+## 5. How it is verified
+
+- **Walks.** Real CLIs and real AI roads, against stand-in sites and invented people. Every scenario is taken to its real
+  end and judged at the production bar. Each turn must pass these checks:
+  - nothing drawn after a waiting card
+  - nothing said twice
+  - no odd wording (ids, paths, raw data)
+  - arrivals on the right task or FYI
+  - views not restated in prose
+  - no dead end, flicker or jump
+
+  After the walk, an outside user-judge who sees only the screens asks "would a normal user understand and trust this?"
+- **Security rounds.** A red team against every boundary, assuming the agent is compromised. Each round re-checks the
+  previous one.
+- **Speed.** Every press is counted, never timed (`tests/processing/test_presses_count_statements.py`). A count over
+  its bound is a regression.
+- **The loop.** Walk, then trace each flaw to its pillar, then fix it generally at the source, then release, then walk
+  again, until it is production-ready.

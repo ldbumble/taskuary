@@ -62,6 +62,8 @@ rules below.
 
 The owner, 2026-11-29: "The agent design is really not that hard ... a few pieces all together to make
 sure user is never dropped and it all works well and agent says truthful and always tries to help."
+The full framework - the app's goal, each pillar, the flow, build and verification rules - is
+[docs/AGENT-DESIGN.md](docs/AGENT-DESIGN.md); every agent building here reads it first.
 Every flaw found is traced to the pillar it broke, and fixed there - generally, for every road (his own
 Claude and Codex CLIs and an AI card alike), never as a special case. Bad UX is bad design 99% of the time.
 

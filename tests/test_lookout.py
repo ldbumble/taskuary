@@ -858,3 +858,27 @@ def test_the_posts_second_look_reads_the_looks_ideas_too_and_one_it_holds_is_nev
     assert not i['MessageId'] and i['Status'] == 'dismissed' and i['DecidedBy'] == 'advisor' and not out.get('message_id')
     assert {'key': i['Key'], 'why': 'the owner would already know it'} in out['reviewed']['held']
     assert any(h['title'] == i['Text'] for h in lookout.held(s)), 'the next look reads why it was held'
+
+
+def test_it_reads_his_work_first_hand_with_what_came_with_it_and_which_tasks_an_agent_is_on(monkeypatch):
+    """The owner's 10-day read (2026-11-29): the digest and the end-of-day checkup were read as parts of his work - Taskuary retelling his own
+    mail - while a report on one of his systems is his work; a mail's line said nothing of its attachments ("the quotes are missing"); a task
+    its agent was working on was pitched as an idea. What it reads is first-hand, with what came with it and who is on it."""
+    from taskuary import funnel
+    s, ids = world()
+    f = Factory(s)
+    digest = f.message(channel='report', subject='Morning digest', body='Gail is still waiting on the ledger sync', sent_at=ago(hours=3))
+    errors = f.message(channel='report', subject='Process Error Check', body='3 failed exports overnight', sent_at=ago(hours=2))
+    s.add_report_run(1, {'type': 'digest', 'title': 'Morning digest', 'message_id': digest})
+    s.add_report_run(2, {'type': 'mssql', 'title': 'Process Error Check', 'message_id': errors})
+    got = {m['MessageId'] for m in lookout._rows(s, lookout.DAYS)}
+    assert digest not in got and errors in got, 'a retelling of his own mail is not his work; a report on his system is'
+    assert digest not in {m['MessageId'] for m in lookout._all(s)}
+    quote = f.message(from_email=PAULA, from_name='Paula Vance', subject='Quotes for the new scanners', body='Both quotes attached', sent_at=ago(hours=1))
+    s.add_attachment({'MessageId': quote, 'Name': 'quote-a.pdf'}); s.add_attachment({'MessageId': quote, 'Name': 'quote-b.pdf'})
+    line = next(lookout._line(m) for m in lookout._rows(s, lookout.DAYS) if m['MessageId'] == quote)
+    assert '(+2 attachments)' in line, line
+    tid = s.create_task({'Title': 'Renew the Payworth contract', 'Status': 'open'}, 'owner')
+    monkeypatch.setattr(funnel, 'working_tids', lambda store, *a, **k: {tid})
+    lines, _ = lookout.tasks(s)
+    assert any('Renew the Payworth contract - its agent is working on it now' in l for l in lines), lines

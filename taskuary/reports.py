@@ -1507,6 +1507,10 @@ def source_label(sub: dict, i: int) -> str:
 # cut copy, the work handed back with no Trust in sight. The instruction is his typed line and the report is data he set up; an outsider's
 # words inside its rows stay fenced as data by the source fence, as for any own-system read of mail.
 OWN_DATA = ('taskuary_data', 'dashboard', 'evening_inbox')
+# ...and OF THOSE, THE ONES THAT RETELL HIS OWN MAIL AND TASKS (the owner's 10-day Advisor read, 2026-11-29: the digest, the end-of-day checkup and
+# the at-a-glance dashboard were read as "parts of his work" - the Advisor pitched fixes to Taskuary and trusted a digest's "still open" over the
+# task the owner had closed). A second-hand copy of facts read first-hand elsewhere; a report on one of his systems is first-hand
+RETELLS_THE_HUB = ('digest', 'evening_inbox', 'taskuary', 'taskuary_data', 'dashboard')
 
 def own_default(t) -> bool:
     from .connectorcatalog import by_type, own_groups

@@ -203,12 +203,20 @@ def due(store, look: bool = False) -> bool: return not why_not(store, look)
 
 
 # ── WHAT IT READS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# WHAT IT READS IS FIRST-HAND (2026-11-29): a report that retells his own mail and tasks (reports.RETELLS_THE_HUB) is never read as his work -
+# the mail and tasks it retells are read themselves; a report on one of his own systems is
+def _first_hand() -> str:
+    from .reports import RETELLS_THE_HUB
+    return "MessageId NOT IN (SELECT MessageId FROM report_run WHERE MessageId IS NOT NULL AND Type IN (" + ','.join(f"'{t}'" for t in RETELLS_THE_HUB) + "))"
+
+
 def _rows(store, days):
     from . import workstreams as W
     ps = W.personal(store)
     rows = store._rows("SELECT MessageId, TaskId, ConversationId, Channel, SourceName, Subject, FromName, FromEmail, RecipientsJson, Direction, "
-                       "Status, SentAt, Workstream, substr(BodyText, 1, 400) BodyText FROM message WHERE SentAt>=? AND IFNULL(Channel,'') <> 'assistant' "
-                       "ORDER BY SentAt", (_ago(days=days),))
+                       "Status, SentAt, Workstream, substr(BodyText, 1, 400) BodyText, "
+                       "(SELECT COUNT(*) FROM attachment a WHERE a.MessageId=message.MessageId) Attached FROM message WHERE SentAt>=? AND IFNULL(Channel,'') <> 'assistant' "
+                       f"AND {_first_hand()} ORDER BY SentAt", (_ago(days=days),))
     return [m for m in rows if not (m.get('Workstream') and m['Workstream'] in ps)]       # nothing personal is read, so nothing personal is raised
 
 
@@ -261,10 +269,14 @@ def tasks(store) -> tuple:
                        "COALESCE(ClosedAt, UpdatedAt, CreatedAt)>=? ORDER BY At DESC", (since,))
     live = store._rows("SELECT TaskId, Title, Kind, Status, CreatedAt, UpdatedAt FROM task WHERE Status NOT IN ('done','dropped') ORDER BY TaskId DESC LIMIT ?", (TASKS_SHOWN,))
     kinds, ids = Counter(t.get('Kind') or 'task' for t in done), {f"task{t['TaskId']}" for t in done[:TASKS_SHOWN] + live}
+    # ...AND WHICH OF THEM AN AGENT IS ON (walk 27: an idea about a task its agent was already working, within fifteen minutes) - a fact of his day
+    from .funnel import working_tids
+    try: busy = working_tids(store)
+    except Exception: busy = set()
     return ([f"Closed in the window: {len(done)} ({', '.join(f'{k} {n}' for k, n in kinds.most_common())})"]
             + [f"- task{t['TaskId']} closed {str(t['At'])[:10]}: {_one(t['Title'], 100)}" for t in done[:TASKS_SHOWN]]
             + ([f"Open now: {len(live)}"] + [f"- task{t['TaskId']} {t.get('Status')} since {str(t['CreatedAt'])[:10]}, last moved {str(t.get('UpdatedAt') or t['CreatedAt'])[:10]}: "
-                                       f"{_one(t['Title'], 100)}" for t in live] if live else [])), ids
+                                       f"{_one(t['Title'], 100)}" + (' - its agent is working on it now' if t['TaskId'] in busy else '') for t in live] if live else [])), ids
 
 
 def _verdicts(store, every: bool = False) -> dict:
@@ -312,7 +324,9 @@ def _line(m) -> str:
     "One message for the light pass: its id, day, who wrote whom, the subject and its first words."
     who = (f"the owner wrote to {', '.join(_to(m)[:3]) or 'someone'}" if (m.get('Direction') or 'in') == 'out'
            else f"from {(m.get('FromName') or m.get('FromEmail') or '?')[:40]}")
-    return f"- msg{m['MessageId']} {str(m['SentAt'])[:16]} {who} [{m.get('Channel') or 'message'}]: \"{_one(m.get('Subject'), 90)}\" - {_one(m.get('BodyText'), GIST)}"
+    # ...and WHAT CAME WITH IT (walk 27: "the quotes are missing" of a mail whose quotes were attached - the line showed its first words alone)
+    att = f" (+{n} attachment{'s' * (n > 1)})" if (n := int(m.get('Attached') or 0)) else ''
+    return f"- msg{m['MessageId']} {str(m['SentAt'])[:16]} {who} [{m.get('Channel') or 'message'}]: \"{_one(m.get('Subject'), 90)}\"{att} - {_one(m.get('BodyText'), GIST)}"
 
 
 def _to(m) -> list:
@@ -698,7 +712,7 @@ def _all(store, days: int = DAYS) -> list:
     from . import workstreams as W
     ps = W.personal(store)
     rows = store._rows("SELECT MessageId, Channel, SourceName, Subject, FromName, FromEmail, RecipientsJson, Direction, SentAt, Workstream, BodyText "
-                       "FROM message WHERE SentAt>=? AND IFNULL(Channel,'') <> 'assistant' ORDER BY SentAt", (_ago(days=days),))
+                       f"FROM message WHERE SentAt>=? AND IFNULL(Channel,'') <> 'assistant' AND {_first_hand()} ORDER BY SentAt", (_ago(days=days),))
     return [m for m in rows if not (m.get('Workstream') and m['Workstream'] in ps)]
 
 

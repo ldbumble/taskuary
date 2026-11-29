@@ -484,6 +484,12 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
     return answered(_hands(store, tid, sid, name, a))
 
 
+# A CONTROL IS ITS @REF, HOWEVER IT WAS GIVEN (walk 31, C: "let me review it before you submit" - the agent clicked Submit with `wait` as `e7`, and
+# the gate names a control and holds a waiting click only by an @ref, so the click ran and every box read "a box"): the page lists `ref=e7`, so
+# a bare e7 is the natural spelling, and it reaches agent-browser and the gate as the @e7 they read
+def ref(x) -> str: return f"@{x}" if (x := str(x or '').strip().lstrip('@')) else ''
+
+
 def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     "One act of this task's browser, by its old function's name (browser_open ... browser_screenshot) - the `browser` tool's road (browse)."
     from . import browserview as bv, browsergate as bg
@@ -517,11 +523,11 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
         return _look(sid, {})
     if name == 'browser_look': return _look(sid, a)
     if name == 'browser_tab': return _act(store, tid, sid, ['tab', 'new', _url(a.get('url'))])
-    if name == 'browser_click': return _act(store, tid, sid, ['click', str(a.get('ref') or '')])
-    if name == 'browser_fill': return _act(store, tid, sid, ['fill', str(a.get('ref') or ''), str(a.get('text') or '')])
+    if name == 'browser_click': return _act(store, tid, sid, ['click', ref(a.get('ref'))])
+    if name == 'browser_fill': return _act(store, tid, sid, ['fill', ref(a.get('ref')), str(a.get('text') or '')])
     if name == 'browser_press': return _act(store, tid, sid, ['press', str(a.get('key') or '')])
-    if name == 'browser_select': return _act(store, tid, sid, ['select', str(a.get('ref') or ''), str(a.get('option') or '')])
-    if name == 'browser_upload': return _act(store, tid, sid, ['upload', str(a.get('ref') or ''), *map(str, a.get('files') or [])])
+    if name == 'browser_select': return _act(store, tid, sid, ['select', ref(a.get('ref')), str(a.get('option') or '')])
+    if name == 'browser_upload': return _act(store, tid, sid, ['upload', ref(a.get('ref')), *map(str, a.get('files') or [])])
     if name == 'browser_signup':
         from . import signin
         return signin.signup(store, tid, sid)[1]

@@ -1601,6 +1601,23 @@ class TheBrowserTool(unittest.TestCase):
         p = json.loads(rv['DraftText'])
         self.assertEqual((p['action'], p['what'], p['args']), ('browser_act', 'click the "Submit registration" button on vendor.example', ['click', '@e8']))
 
+    def test_a_click_set_up_for_his_press_by_its_bare_ref_is_held_through_the_tool_and_never_run(self):
+        """Walk 31, C: "let me review it before you submit" - the agent clicked Submit with `wait` as `e7`, the ref as the page lists it; the
+        gate reads only @refs, so the waiting click ran and the form went in unseen. Through the tool, a bare ref is the control it names."""
+        from taskuary import agenttools, browsergate as bg, browserview, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Register Harbor Catering on the supplier portal', 'Kind': 'general'}, 'owner'); ran = []
+        pg = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example', 'elements': self.SNAP, 'fields': []}
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(bg, 'page', lambda sid: pg), \
+             mock.patch.object(bg, 'judge', side_effect=AssertionError('no verdict is asked')), mock.patch.object(bg, '_run', lambda *a, **k: ran.append(a) or (0, '✓ Done')), \
+             mock.patch.object(browserview, 'ended_on', lambda *a, **k: None), mock.patch.object(bg, '_held_at', lambda sid: ('', pg['url'])), \
+             mock.patch.object(bv, 'installed', lambda: True), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': True, 'url': pg['url']}):
+            said = agenttools.call(s, tid, 'browser', {'act': 'click', 'ref': 'e8', 'wait': True}, {})
+        self.assertFalse([a for a in ran if a[1][:1] == ['click']], 'the click never ran')
+        [rv] = s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Status='pending'", (tid,))
+        p = json.loads(rv['DraftText'])
+        self.assertEqual((p['what'], p['args']), ('click the "Submit registration" button on vendor.example', ['click', '@e8']))
+        self.assertIn(agenttools.NOT_DONE, said)
+
     def test_a_key_held_for_his_press_is_worded_by_the_control_it_lands_in_never_the_drivers_command(self):
         # walk 29, C: a card read "Agent-browser press Enter - Taskuary couldn't tell in time what it does"
         from taskuary import browsergate as bg

@@ -335,6 +335,9 @@ const OWN = {
   calendar: () => ({ kind: "data", summary: "Looked at your calendar" }),
   listsystems: () => ({ kind: "data", summary: "Looked at your connected systems" }),
   runsystem: (a) => ({ kind: "data", summary: a.type ? `Looked up data in ${clip(a.type, 30)}` : "Looked up data in a connected system" }),
+  // ...THE BROWSER TOOL reads as the same step its acts read as on the page (browserStep): one wording for a page act, whichever road drove it
+  browser: (a) => a.act === "signup" ? { kind: "page", summary: "Signed up on the page", browser: true }
+    : browserStep([{ read: "snapshot" }[a.act] || a.act || "snapshot", ...(a.act === "open" ? [a.url || ""] : [])]),
   // ...THE ONE REVIEW TOOL by its kind (agenttools propose); its old names, in a kept session's steps, read as their kind
   proposereply: (a) => OWN.propose({ ...a, kind: "reply" }),
   proposeemail: (a) => OWN.propose({ ...a, kind: "email" }),

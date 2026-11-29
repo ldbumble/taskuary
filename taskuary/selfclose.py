@@ -276,16 +276,21 @@ _MARK_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?DONE\s*\]\]\s*:?\s*(.*)', re.I)
 # ...ONE DUTY LINE (the owner's rule 8, 2026-11-11: the agent talks like a person helping - "no repeating what the card says"): it was told
 # to say what it set up and for whom, and said that over a card that says it - then "it waits for your Send", "nothing has been sent". What
 # the card shows is never said; the agent adds only what the card cannot
-CARD_SAID = ('It stands as its card, with its own button: the card shows what it is, to whom, its words, the file it '
-             'carries, what it replaced, that it waits and that nothing went. What stands on his screen is told you at the head of every turn; '
+CARD_SAID = ('It stands as its card, with its own button: the card shows what it is, to whom, its words, what it replaced, that it '
+             'waits and that nothing went. What stands on his screen is told you at the head of every turn; '
              'many of one act (25 emails, 40 issues to close) are one card, in one call with `items`.')
+# ...AND THE FILES IT CARRIES ARE SAID FROM THE CARD, NEVER CLAIMED (walk 30, C: told "the card shows ... the file it carries", an agent whose
+# letter said "the signed slip attached" raised it with no file at all, and nothing it heard said so)
+def carries(files) -> str:
+    names = [str(f.get('name') or '') for f in files or [] if isinstance(f, dict) and f.get('name')]
+    return f"It carries {', '.join(names)}." if names else 'It carries no file.'
 # ...AND A ROUTINE'S OWN EMAIL IS NO CARD (slots.routine_sends, the owner 2026-11-17: "routines should send on their own too"): it went at
 # once, and its agent was told the card "shows ... that it waits and that nothing went" - so it said nothing went (the tools stress round)
-def card_said(out: dict) -> str:
-    "How a draft that stood is spoken of, on every road (the draft tools, `taskuary --draft`): sent at once, failed to go, or its card."
+def card_said(out: dict, files=()) -> str:
+    "How a draft that stood is spoken of, on every road (the draft tools, `taskuary --draft`): sent at once, failed to go, or its card - with the files it carries."
     if out.get('sent'): return "It went at once - a routine's email to what its owner saved into it is sent without a press, so there is no card."
-    if out.get('send_error'): return f"It did not go ({out['send_error']}), so it stands for the owner's Send. {CARD_SAID}"
-    return CARD_SAID
+    if out.get('send_error'): return f"It did not go ({out['send_error']}), so it stands for the owner's Send. {CARD_SAID} {carries(files)}"
+    return f'{CARD_SAID} {carries(files)}'
 # ...AND A STEP TASKUARY HELD IS A CARD TOO (the real-CLI walks, 2026-11-12: "The delete of old-export.csv is waiting for your approval",
 # over the card that says so; "still waiting for your Approve" the turn after): every hold's answer to its agent ends on this one tail
 # ...THE ONE WAY AN AGENT ASKS HIS YES (the owner, 2026-11-23: "Ask them to approve by using action cards. That's it." - 26 orders to stop, end

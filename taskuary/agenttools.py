@@ -358,6 +358,13 @@ CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'tick', 'browser', 'hand_ove
 # request, after what went before, so the cached prefix stays. A found tool is called by its own name - no wrapper, nothing read again
 FOUND = {}                                      # task -> the tools find_tools named on it
 def found_on(tid) -> set: return FOUND.get(str(tid), set())
+# ...AND WHAT THE TASK'S OWN MATERIAL CALLS FOR IS LISTED WITH IT (walk 30, C: a permission slip came as a PDF, sign_form was never found, and
+# the letter said "the signed slip attached" with nothing on it): a PDF on its mail is a form sign_form fills, listed as the mail is read
+MATERIAL = {'.pdf': 'sign_form'}
+def material(tid, names) -> None:
+    "Lists on task `tid` the tools its mail's files call for, by their kind (MATERIAL)."
+    got = {t for n in names for x, t in MATERIAL.items() if str(n or '').lower().endswith(x)}
+    if got and str(tid or '').isdigit(): FOUND.setdefault(str(tid), set()).update(got)
 def instructions(name: str, how: bool = False) -> str:
     "One tool as find_tools answers it: its description and parameters - with `how`, its how-to too, where one is kept under its name (guides)."
     from . import guides
@@ -1163,7 +1170,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         if isinstance(out, dict) and out.get('ok') and (rid := out.get('review_id')) in {r['rid'] for r in was}:
             out = {**out, 'filled': 'This is the reply that waited for your words - it now holds this letter and is the card that stands. '
                                     'Nothing was replaced: withdraw nothing.'}
-        return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place")), {}))
+        return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"), files), {}))
     if k == 'email':
         was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
@@ -1178,7 +1185,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
                                        a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
                                        **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
         out = whyd(store, out, a)
-        return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"))), {}))
+        return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
     if k == 'post' and not post_type(a.get('network')):
         raise ValueError(refusal(f"there is no post card for {echo(a.get('network'))!r}", f"give `networks` from {', '.join(NETWORKS)}; "
                                  "anywhere else, put it up in your browser - its final Post waits for his press"))
@@ -1375,10 +1382,10 @@ def seen_by(store, o):
     return {**o, 'shown': f"{o.get('shown') or ''} Each of its {n} recipients in To and Cc will see the others' addresses.".strip()} if n > 1 else o
 
 
-def said_once(o):
+def said_once(o, files=()):
     "A draft that stands, with how it is spoken of (selfclose.card_said): the owner sees it as a card - its words are never said again."
     from .selfclose import card_said
-    return {**o, 'shown': o.get('says') or card_said(o)} if isinstance(o, dict) and o.get('ok') else o
+    return {**o, 'shown': o.get('says') or card_said(o, files)} if isinstance(o, dict) and o.get('ok') else o
 
 
 def replaced(store, doors, tid: int, was: list, out, old, why: str):

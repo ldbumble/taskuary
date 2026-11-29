@@ -1149,6 +1149,29 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='Three tools, compared.', media='tools-compared.png')
         self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
 
+    def test_a_mail_bringing_a_pdf_lists_sign_form_and_a_letter_hears_which_files_its_card_carries(self):
+        """Walk 30, C: a school's permission slip came as a PDF; sign_form was never found, and the reply said "the signed slip attached" with
+        no file on it - while propose answered "the card shows ... the file it carries". The PDF on the task's mail lists sign_form on the
+        task, and a letter's answer says the files its card carries, from the card - none is "It carries no file"."""
+        from taskuary import general
+        mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'slip1', 'ConversationId': 'conv-slip', 'Channel': 'email', 'FromName': 'Gail Moreno',
+                                  'FromEmail': 'gail@northwind.example', 'Subject': 'Field trip permission slip', 'BodyText': 'Please sign and return.',
+                                  'SentAt': '2026-11-29 09:00:00', 'Status': 'routed'})
+        self.s.add_attachment({'MessageId': mid, 'ExternalId': 'a1', 'Name': 'field-trip-slip.pdf', 'ContentType': 'application/pdf'})
+        from taskuary import origin, outputs
+        origin.raise_to(self.s, self.tid, 'trusted', 'owner')
+        self.assertNotIn('sign_form', [t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']])
+        general.prompt_parts(self.s, self.tid)
+        self.assertIn('sign_form', [t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']], 'the task material lists it')
+        said, err = tool(self.tid, 'propose', kind='email', to='gail@northwind.example', subject='Re: Field trip permission slip',
+                         text='Hi Gail, the signed slip is attached. Alex')
+        self.assertFalse(err, said); shown = json.loads(said)['shown']
+        self.assertIn('It carries no file.', shown); self.assertNotIn('the file it carries', shown)
+        f = outputs.folder(self.tid); f.mkdir(parents=True, exist_ok=True); (f / 'slip-signed.pdf').write_bytes(b'%PDF-1.4 signed')
+        said, err = tool(self.tid, 'propose', kind='email', to='paula@northwind.example', subject='Slip', text='Signed slip attached. Alex',
+                         attach=[str(f / 'slip-signed.pdf')])
+        self.assertFalse(err, said); self.assertIn('It carries slip-signed.pdf.', json.loads(said)['shown'])
+
     SKILL_MD = ('---\nname: renewal-uplift\ndescription: Answer a vendor asking for a renewal uplift. Use when a renewal notice names a price rise.\n---\n'
                 '# Renewal uplift\n\nCompare the uplift with last year, then answer with the number we accept.\n')
 

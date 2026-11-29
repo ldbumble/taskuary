@@ -220,12 +220,31 @@ def test_a_card_session_is_listed_the_core_and_calls_what_find_tools_names_by_it
     assert call('find_tools', {'query': 'remind'})['result']['isError'] is False and told
     assert 'remind' in {t['name'] for t in agenttools.listing(agenttools.CODING_TOOLS, tid=5)}
     assert call('remind', {'when': 'tomorrow 9am'})['result']['isError'] is False and ran == [('remind', {'when': 'tomorrow 9am'})]
-    assert 'error' in call('use_tool', {'name': 'remind', 'arguments': '{"when": "tomorrow 9am"}'}), 'no wrapper'
+    no = call('use_tool', {'name': 'remind', 'arguments': '{"when": "tomorrow 9am"}'})['result']        # ...no wrapper, said with the way on
+    assert no['isError'] and 'find_tools' in no['content'][0]['text'] and ran == [('remind', {'when': 'tomorrow 9am'})]
     # ...and a saved session's old wrapper step still reads as the tool it ran
     c = {'raw': {'server': 'taskuary', 'tool': 'use_tool', 'arguments': {'name': 'propose', 'arguments': {'action': 'pay', 'why': 'due'}}}}
     assert agents.ACPSteps._call(c) == ('mcp__taskuary__propose', {'action': 'pay', 'why': 'due'})
     # ...and every Codex is started listening for it (agenttools.codex_args - the card's harness and his own CLI alike)
     assert 'features.mcp_tool_list_changed=true' in agenttools.codex_args(5)
+
+
+def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_its_own_refusal_is_taskuarys(here):
+    """Walk 28, A1: the card's model called `mcp__taskuary__calendar`, Codex answered its own bare "unsupported call", and the agent told the
+    owner his calendar was not connected. The model's answer reaches Codex with the name as Taskuary lists it - even split across chunks -
+    and a refusal Codex wrote goes back to the model as Taskuary's own: not done, and find_tools next."""
+    import json
+    from taskuary import agenttools
+    sse = b'data: {"type":"response.output_item.done","item":{"type":"function_call","name":"mcp__taskuary__cal'
+    rest = b'endar","arguments":"{\\"name\\":\\"mcp__taskuary__x\\"}"}}\n\ndata: {"name": "mcp__other__thing"}\n'
+    got = b''.join(relay.named(iter([sse, rest])))
+    assert b'"name":"calendar"' in got and b'mcp__other__thing' in got and b'\\"name\\":\\"mcp__taskuary__x\\"' in got, got
+    body = json.dumps({'model': 'm', 'input': [{'type': 'function_call', 'call_id': 'c1', 'name': 'calendar', 'arguments': '{}'},
+                                               {'type': 'function_call_output', 'call_id': 'c1', 'output': 'unsupported call: mcp__taskuary__calendar'}]})
+    out, n, model = relay.masked(body.encode(), {})
+    said = json.loads(out)['input'][1]['output']
+    assert n and model == 'm' and said.startswith(agenttools.NOT_DONE) and f'{agenttools.NEXT_STEP}find_tools' in said and 'unsupported' not in said
+    assert relay.masked(b'{"input": [{"type": "message", "content": "hi"}]}', {})[1] == 0         # ...anything else goes as its own bytes
 
 
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):

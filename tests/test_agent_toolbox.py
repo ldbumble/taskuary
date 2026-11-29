@@ -63,6 +63,21 @@ class TheServer(unittest.TestCase):
             else: self.assertTrue(text.startswith((agenttools.DONE, agenttools.NOT_DONE)), (name, text))
         self.assertLess(len(skipped), 6, skipped)                   # ...walked: all but the few this task is not offered
 
+    def test_a_tool_is_one_name_however_spelt_and_no_tool_is_said_with_the_way_on(self):
+        """Walk 28, A1: a found tool called as `mcp__taskuary__calendar` was refused raw, and the agent told the owner his calendar was not
+        connected. Every spelling of a Taskuary tool is that tool on every door; a name that is none is answered not done, next find_tools."""
+        for spelt in ('mcp__taskuary__find_tools', 'tools.mcp__taskuary__find_tools', 'taskuary.find_tools', 'functions.find_tools'):
+            text, err = tool(self.tid, spelt, query='person')
+            self.assertFalse(err, (spelt, text)); self.assertIn('person:', text)
+        self.assertEqual(agenttools.bare('mcp__other__not_ours'), 'mcp__other__not_ours')
+        text, err = tool(self.tid, 'mcp__taskuary__no_such_tool')
+        self.assertTrue(err and text.startswith(agenttools.NOT_DONE) and f'\n{agenttools.NEXT_STEP}find_tools' in text, text)
+        self.assertEqual(agenttools.aliased('mcp__taskuary__propose_reply', {})[0], 'propose')      # ...an old name, prefixed, too
+        self.assertEqual(agenttools.LATE, ('end_turn', 'check_back'))
+        trace = [{'type': 'tool_call', 'name': 'taskuary_end_turn', 'detail': {'args': {'about': 'x'}}}]
+        with mock.patch.object(agenttools, '_call') as made: agenttools.made_late(self.s, self.tid, trace, set())
+        self.assertEqual(made.call_args[0][2], 'end_turn')
+
     def test_it_speaks_mcp_and_lists_its_tools_with_their_marks(self):
         r = rpc(self.tid, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't'}}).json()
         self.assertEqual(r['result']['serverInfo']['name'], 'taskuary')
@@ -234,7 +249,7 @@ class TheServer(unittest.TestCase):
         self.assertEqual({t['name'] for t in r.json()['result']['tools']}, set(agenttools.STRANGER_TOOLS))
         for name in ('search_tasks', 'search_messages', 'propose_reply', 'my_task'):
             r = rpc(theirs, 'tools/call', {'name': name, 'arguments': {'words': 'renewal'}}, headers=st).json()
-            self.assertIn('unknown tool', r['error']['message'])
+            self.assertTrue(r['result']['isError'] and 'no tool named' in r['result']['content'][0]['text'], r)
         # ...with no day, on a task with no reminder, nothing is "taken off": it says what to give
         r = rpc(theirs, 'tools/call', {'name': 'remind', 'arguments': {}}, headers=st).json()['result']
         self.assertTrue(r['isError'], r); self.assertIn('`when` was not given', str(r)); self.assertFalse(self.s.get_task(theirs).get('RemindAt'))

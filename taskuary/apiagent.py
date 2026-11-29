@@ -438,11 +438,8 @@ def _await(f, stop):
     return box['out']
 
 
-# ...A NAME THAT IS NO TOOL OF THIS TURN says where its tools are, as the MCP server's refusal does (agenttools.rpc): "no tool named merge_pr"
-# alone left the model to guess again or give up
-def no_tool(name) -> str:
-    from .agenttools import echo, refusal
-    return refusal(f"there is no tool named {echo(name)} on this task", see=('find_tools', 'names the ones you have, by what they do'), door='tool')
+# ...A NAME THAT IS NO TOOL OF THIS TURN says where its tools are, as the MCP server's refusal does - one refusal for every door
+from .agenttools import no_tool  # noqa: E402
 
 
 def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:

@@ -8,7 +8,7 @@ with its body scrubbed by the one mask (redact.scrub_body) and hands the answer 
 It is no open proxy: it answers this computer alone (the route), a caller holding the card's own relay token (token) - which is what the
 harness is handed in place of the card's key, so the key never enters the CLI's process at all - and it sends only to the address the
 card's own calls go to (llm.endpoint), with the key from the store. A body it cannot read (compressed, not text) is refused, never sent."""
-import asyncio, hashlib, hmac, json, secrets, threading, time, types
+import asyncio, hashlib, hmac, json, re, secrets, threading, time, types
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
@@ -68,9 +68,41 @@ def masked(body: bytes, headers) -> tuple:
     hits, model = [], ''
     try:
         o = json.loads(text); model = str(o.get('model') or '') if isinstance(o, dict) else ''
-        out = json.dumps(redact.scrub_body(o, hits), ensure_ascii=False, separators=(',', ':'))
+        out = json.dumps(redact.scrub_body(_refusals(o, hits), hits), ensure_ascii=False, separators=(',', ':'))
     except ValueError: out = redact.scrub(text); hits += [''] * (out != text)
     return (out.encode('utf-8'), len(hits), model) if hits else (body, 0, model)       # nothing to take out: the caller's own bytes go
+
+
+# A TOOL'S ANSWER IS TASKUARY'S, NEVER THE HARNESS'S (walk 28, A1): a name the card's Codex had not listed came back to its model as Codex's own
+# bare "unsupported call: mcp__taskuary__calendar", with no way on, and the agent told the owner his calendar was not connected. What a request
+# carries as that answer goes on as Taskuary's one refusal (agenttools.no_tool); and a name the model spelt with the server's prefix reaches
+# the harness as Taskuary lists it (named)
+UNSUPPORTED = 'unsupported call: '
+def _refusals(o, hits: list):
+    "Request `o` with each harness refusal of a tool name in its input answered as Taskuary answers one - `hits` told of each."
+    items = o.get('input') if isinstance(o, dict) else None
+    if not isinstance(items, list): return o
+    from .agenttools import no_tool
+    def one(x):
+        if not (isinstance(x, dict) and x.get('type') == 'function_call_output' and str(x.get('output') or '').startswith(UNSUPPORTED)): return x
+        hits.append('output')
+        return {**x, 'output': no_tool(str(x['output'])[len(UNSUPPORTED):].strip())}
+    return {**o, 'input': [one(x) for x in items]}
+
+
+_NAMED = re.compile(rb'("name"\s*:\s*")((?:[\w-]+\.)?(?:mcp__[\w-]+?__)\w+)(?=")')
+def named(chunks):
+    """A model's answer as it streams, with each call of a Taskuary tool by a prefixed name (`mcp__taskuary__calendar`) named as Taskuary lists it
+    (agenttools.bare) - line by line, so a name split across two chunks is still read whole. Every other byte goes as it came."""
+    from .agenttools import bare
+    fix = lambda m: m[1] + bare(m[2].decode()).encode()
+    held = b''
+    for c in chunks:
+        held += c
+        if b'\n' not in held: continue
+        whole, _, held = held.rpartition(b'\n')
+        yield _NAMED.sub(fix, whole + b'\n')
+    if held: yield _NAMED.sub(fix, held)
 
 
 # WHAT EACH CALL CAME BACK AS, KEPT HERE (walk 27, 2026-11-28): a harness says every refusal in its own words - Codex turns any 500 into "We're
@@ -160,7 +192,7 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
     if r.status_code < 400:
         _heard(store, cid, method, path, model, r.status_code, n=n)
-        return r.status_code, back, r.iter_content(chunk_size=None), r.close
+        return r.status_code, back, named(r.iter_content(chunk_size=None)), r.close
     # ...a refusal is read whole - an error is a few hundred bytes, never a stream - so its reason is kept, then handed back as the same bytes
     try: raw = r.content
     finally: r.close()

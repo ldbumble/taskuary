@@ -321,8 +321,19 @@ ALIAS = {'propose_reply': 'reply', 'propose_email': 'email', 'propose_post': 'po
 RENAMED, CARD_WAS = {'reply_not_needed': 'withdraw_draft'}, ('which', 'review')
 BROWSER_WAS = {f'browser_{k}': v for k, v in (('open', 'open'), ('look', 'read'), ('click', 'click'), ('fill', 'fill'), ('press', 'press'),
                                                ('signup', 'signup'), ('screenshot', 'screenshot'))}
+# ONE TOOL NAME, HOWEVER IT IS SPELT (walk 28, A1: a found tool called as `mcp__taskuary__calendar` was refused, and the agent told the owner
+# his calendar was not connected): a CLI names a server's tools with its prefix (`mcp__taskuary__x`, Codex's code mode `tools.mcp__taskuary__x`,
+# `taskuary.x`), and whatever the spelling, a name whose last part is one of Taskuary's tools is that tool - on every door (call, rpc, apiagent)
+_SPELT = re.compile(rf'(?:[\w-]+\.)?(?:mcp__.+?__|{SERVER}[._])(\w+)|[\w-]+\.(\w+)')
+def bare(name) -> str:
+    "`name` as Taskuary lists it: a namespaced spelling of one of its tools is that tool, anything else as given."
+    n = str(name or '')
+    if not (m := _SPELT.fullmatch(n)): return n
+    b = m[1] or m[2]
+    return b if b in TOOLS or b in ALIAS or b in BROWSER_WAS or b in RENAMED else n
 def aliased(name, args):
     "(the tool, its arguments) as an old name's call runs now - propose with its kind, the tool it is now, its card as `card` - else as given."
+    name = bare(name)
     if name in ALIAS: return 'propose', {**_arguments(args), 'kind': ALIAS[name]}
     if name in BROWSER_WAS:                     # ...and an API card's old browser_* functions, each the one browser's act
         a = _arguments(args)
@@ -475,7 +486,7 @@ def _arguments(a) -> dict:
 def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     """_call - and a card's tool says where its card stands in the task's line (cardqueue: one card at a time, in the order raised). `skip`:
     the tools this session is not offered (rpc's), which find_tools never names. Run behind the tool door (DOOR): a refusal names tools."""
-    if (m := LATE.fullmatch(name)): _HEARD.setdefault(int(tid), set()).add(m[1])
+    if (b := bare(name)) in LATE: _HEARD.setdefault(int(tid), set()).add(b)
     with door('tool'):
         n, a = aliased(name, args)
         try: out = _card_call(store, tid, n, a, doors, skip)
@@ -499,7 +510,7 @@ def refused_now(store, tid) -> str:
 # A STATE CALL THAT NEVER REACHED TASKUARY IS MADE AS ITS TURN IS FILED (walk 17, K4): the server restarted under a turn, its end_turn - the
 # check-back in it - failed twice with a connection error, and nothing set the check-back the agent had told the owner of. The call is in the
 # turn's own trace: one about this task alone that no door answered (heard) is made when the turn files, through the same tool
-LATE = re.compile(r"(?:mcp__taskuary__|taskuary[./_])?(end_turn|check_back)")
+LATE = ('end_turn', 'check_back')              # ...by its one name, however spelt (bare)
 _HEARD = {}                                     # task -> the LATE tools a door answered in its turn now running
 def heard(tid) -> set:
     "The LATE tools a door answered for task `tid` since the last ask - and forgotten, for the next turn."
@@ -510,13 +521,13 @@ def made_late(store, tid: int, trace, heard: set) -> str:
     from . import checkback
     doors, said = {'check_back': lambda t, when, what: checkback.set_check(store, t, when, what)}, []
     for e in trace or []:
-        if e.get('type') != 'tool_call' or not (m := LATE.fullmatch(str(e.get('name') or ''))) or m[1] in heard: continue
+        if e.get('type') != 'tool_call' or (n := bare(e.get('name'))) not in LATE or n in heard: continue
         a = (e.get('detail') or {}).get('args') or {}
         if not isinstance(a, dict): continue
         try:
-            if m[1] == 'end_turn': _call(store, tid, 'end_turn', {k: v for k, v in a.items() if k != 'check_back'}, doors)
-            if (cb := a.get('check_back') if m[1] == 'end_turn' else a): said.append(_end_check(store, tid, cb, doors).strip())
-        except Exception as x: logger.warning(f'task {tid}: its {m[1]} call, made late, did not go - {x}')
+            if n == 'end_turn': _call(store, tid, 'end_turn', {k: v for k, v in a.items() if k != 'check_back'}, doors)
+            if (cb := a.get('check_back') if n == 'end_turn' else a): said.append(_end_check(store, tid, cb, doors).strip())
+        except Exception as x: logger.warning(f'task {tid}: its {n} call, made late, did not go - {x}')
     return ' '.join(["Taskuary made the agent's call that did not reach it during the turn.", *said]) if said else ''
 
 
@@ -1437,7 +1448,9 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None) -> dict | None:
         if name not in skip:
             try: name, args = aliased(name, args)
             except ValueError: pass
-        if name not in TOOLS or name in skip: return err(-32602, f"unknown tool {name!r} - this task's tools are the ones tools/list names")
+        # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
+        if name not in TOOLS or name in skip:
+            with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name)}], 'isError': True})
         # ...EVERY CALL ON THE RECORD BY ITS SHAPE (shape): the one door every road's call of a Taskuary tool comes in at
         logger.info(f'tools: {name} called with {json.dumps(shape(args), ensure_ascii=False)[:1200]}')
         # ...EVERY ANSWER SCRUBBED, whatever tool made it (redact.scrub): what comes back here goes on to the agent's provider
@@ -1549,6 +1562,11 @@ def steps_of(said: str) -> tuple:
     other text is all what happened, a line in it that reads like a step and all."""
     head, sep, step = str(said).rpartition(f'\n{NEXT_STEP}')
     return (head, step) if sep and step in _STEPS else (str(said), '')
+
+
+def no_tool(name) -> str:
+    "A name that is no tool of this task, said by every door (rpc, apiagent, the card's relay): where its tools are."
+    return refusal(f"there is no tool named {echo(name)} on this task", see=('find_tools', 'names the ones you have, by what they do'), door='tool')
 
 
 def no_message(mid) -> str:

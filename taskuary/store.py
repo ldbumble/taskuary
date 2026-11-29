@@ -13,7 +13,7 @@ from .connectorcatalog import map_secrets, secret_keys         # the config fiel
 def _posts() -> set:
     from .connectorcatalog import cards
     return {c['type'] for c in cards() for a in c.get('actions') or [] if a.get('road') == 'run_tool'}
-from .kinds import SHOWN, shown as shown_agent   # the name a chip says for whoever works a task: Taskuary, never the profile
+from .kinds import SHOWN, is_owner, shown as shown_agent   # the name a chip says for whoever works a task: Taskuary, never the profile
 
 # WHO HELD THE STORE, AND FOR HOW LONG (2026-10-23): three freezes in a day left a log where unrelated requests all finished in
 # the same second after 20-150 s, and nothing said what they had waited on. The writer's lock now says it: a wait over
@@ -2762,7 +2762,7 @@ class SQLiteStore:
         already read its own words the owner's look wrote nothing and the task seemed untouched."""
         return {int(r['LocalId']) for r in self._rows(
             "SELECT DISTINCT m.LocalId FROM funnel_state f JOIN processing_member m ON f.Key='processing:'||m.ItemId "
-            "WHERE m.EntityKind='task' AND m.RetiredAt IS NULL AND f.By IN ('owner','you') "
+            "WHERE m.EntityKind='task' AND m.RetiredAt IS NULL AND f.By IN ('owner','you') "      # (kinds.OWNER_ACTORS)
             "AND f.At >= date('now','localtime')") if str(r['LocalId']).isdigit()}
     def list_tasks(self, status=None, active_only=False, q=None, also=(), shown=False):
         """Task rows, each carrying its latest review, run and handover note.
@@ -5441,7 +5441,7 @@ class SQLiteStore:
         elif line_id and task_id:
             from . import chatlog
             chatlog.filed(self, task_id, line_id, {'Body': body, 'ActorType': actor_type, 'CreatedAt': at, 'Files': fj})
-        elif actor_type == 'assistant_user' and actor in ('owner', 'you') and task_id:
+        elif actor_type == 'assistant_user' and is_owner(actor) and task_id:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
             chatlog.put(self, task_id, 'line', f'c:{cid}', {'at': at, **chatlog.his({'Body': body, 'Files': fj})}, src=f'comment:{cid}')
         return cid
@@ -5525,7 +5525,7 @@ class SQLiteStore:
         from . import events                     # ...a press of his on a task is a fact its agent hears (events.audited)
         events.audited(self, et, eid, action, actor, d)
         # ...HIS PRESS ON A TASK is a line of its chat from the moment he makes it (chatlog.pressed: the one hook for every press road)
-        if et == 'task' and eid and actor in ('owner', 'you'):
+        if et == 'task' and eid and is_owner(actor):
             from . import chatlog
             chatlog.pressed(self, int(eid), aid, action)
     # ── what went wrong, and what happened (lookups.py: errors.list, activity.list) ──

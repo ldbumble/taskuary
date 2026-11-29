@@ -4211,7 +4211,7 @@ def forward_item(store, item: dict, who: str, text: str, actor: str = 'owner') -
     if not item.get('tid'): raise ValueError('there is no task to hand on')
     tid, name = int(item['tid']), hit.get('Name') or hit['Email']
     said = f"{buttons.label('forward')}: {name} <{hit['Email']}>" + (f' - {text.strip()}' if str(text or '').strip() else '')
-    how = general.to_agent(store, tid, said, actor, frm='owner', wait=False)
+    how = general.to_agent(store, tid, said, actor, frm='owner', wait=False, built=True)
     return {'taskId': tid, 'asked': bool(how), 'to': name, 'email': hit['Email']}
 
 

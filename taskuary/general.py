@@ -3857,7 +3857,7 @@ def kept_held(ref: str, out) -> str:
     return f"Your note waits on {ref} - {out['held']}" if isinstance(out, dict) and out.get('held') else ''
 
 
-def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, **kw):
+def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, **kw):
     """THE ONE ROAD FOR A LINE THE OWNER TYPES TO A TASK'S AGENT, whatever agent takes it and whatever its session is doing - at work, at rest,
     idled out, ended, never started, closed, after a restart (the owner, 2026-11-10: "coding and general use the same code when it comes to
     interactions so there should be no difference ... it should happen right away"). In this order, before any process is started or woken:
@@ -3919,7 +3919,9 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     if rest: conversation.hear(store, tid, [line_id], standing=True)
     try: wid = wait_line(store, tid, text, files, line_id)
     except Exception: answered(tid, every=True); conversation.unhear(store, tid, [line_id]); raise
-    if text:
+    # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
+    # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
+    if text and not built:
         from . import workerstate as ws
         ws.line_answers(store, tid, text, actor)
     if not wait:

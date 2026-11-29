@@ -104,9 +104,7 @@ def _noise(row, view) -> bool:
     return bool(at and last and is_ours(last) and (processing_all._stamp(last.get('SentAt')) or at) >= at)
 
 
-# who acts for the owner: the page, the phone and the Assistant's acts write 'owner' (or 'you'). Never 'assistant' - that
-# is a regular agent's own name when it closes its work
-OWNER_ACTORS = ('owner', 'you')
+from .kinds import OWNER_ACTORS             # who acts for the owner - one list (kinds.is_owner)
 
 
 def finish_evidence(store, tid):

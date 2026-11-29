@@ -133,7 +133,7 @@ def wall(store, cwd: str = '', limit: int = 12) -> list:
     return store.notes(norm(cwd) if cwd else None, limit)
 
 
-OWNER_AGENTS = ('you', 'owner')      # the owner's own notes are durable guidance, not a run's coordination (PW-180)
+from .kinds import OWNER_ACTORS as OWNER_AGENTS      # the owner's own notes are durable guidance, not a run's coordination (PW-180)
 
 
 def _live_ids(store) -> tuple:

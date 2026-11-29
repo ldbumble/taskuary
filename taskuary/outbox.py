@@ -166,7 +166,7 @@ def compose(store, channel: str, to, about: str, subject: str = None, actor: str
     store.audit('task', tid, 'outbox', actor, detail={'channel': channel, 'to': to, 'cc': cc})
     said = (f'Email {to_text}' if channel == 'email' else f'Message {to_text} on {channel}') + (f", cc {', '.join(cc)}" if cc else '') \
         + (f', subject "{given}"' if given else '') + f': {told}'
-    try: how = general.to_agent(store, tid, said, actor, frm='owner', wait=False)
+    try: how = general.to_agent(store, tid, said, actor, frm='owner', wait=False, built=True)
     except (ValueError, RuntimeError) as e:
         logger.warning(f'outbox could not reach the agent on {task_ref(tid)} for {to_text}: {e}')
         store.add_comment(tid, 'router', 'agent', f'Could not start the agent ({_said(e)}) - start it from the task.'); how = ''

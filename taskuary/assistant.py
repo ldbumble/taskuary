@@ -318,7 +318,7 @@ def follow_up_on(store, ask_mid: int, actor: str = 'owner') -> dict:
         store.sent_onto_task(r['MessageId'], tid, f"your sent mail - what {task_ref(tid)} follows up on")
     who, subj = inbound.get('FromName') or inbound.get('FromEmail') or 'them', _short(inbound.get('Subject'), 60)
     said = f"Follow up with {who}" + (f' on "{subj}"' if subj else '')
-    general.to_agent(store, tid, said, actor, frm='owner', wait=False)
+    general.to_agent(store, tid, said, actor, frm='owner', wait=False, built=True)
     return {'taskId': tid, 'ref': task_ref(tid), 'said': said}
 
 

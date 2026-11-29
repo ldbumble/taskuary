@@ -12,6 +12,11 @@ TRIAGE = tuple(k for k, v in KIND.items() if v['triage'])    # what triage (or t
 
 
 ASSISTANT = _J['assistant']                                  # the Assistant's name wherever the owner reads it: Taskuary (kinds.json `assistant_`)
+# WHO ACTS FOR THE OWNER, ONE LIST FOR EVERY READER (red team round 7: a session signed `you`, which three modules read as him and the API's
+# deny list did not name - its reminder was drawn as his own press): the page, the phone and the Assistant's acts write 'owner' (or 'you').
+# Never 'assistant' - that is a regular agent's own name when it closes its work. A session's token never acts under one (server._session_actor)
+OWNER_ACTORS = ('owner', 'you')
+def is_owner(actor) -> bool: return str(actor or '').strip().lower() in OWNER_ACTORS
 SHOWN = _J['shown']                                          # who the owner sees at work (kinds.json `shown_`)
 
 

@@ -4427,7 +4427,7 @@ def _cal_ask(mid: int, act: str) -> dict:
     from . import calwrite, general
     if act not in ('propose', 'schedule'): raise HTTPException(422, f'not a calendar answer: {act}')
     tid = store.get_message(mid).get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
-    try: general.to_agent(store, tid, buttons.label('propose_time' if act == 'propose' else 'find_time'), ACTOR, frm='owner', wait=False)
+    try: general.to_agent(store, tid, buttons.label('propose_time' if act == 'propose' else 'find_time'), ACTOR, frm='owner', wait=False, built=True)
     except (ValueError, RuntimeError) as e: return _cal_refusal(e)
     return {'ok': True, 'taskId': tid, 'say': f'Asked the agent on {task_ref(tid)} - its card lands in the task.'}
 
@@ -4502,7 +4502,7 @@ def open_reply(mid: int, body: OpenReplyBody = None):
             store.set_review_envelope(rid, env)
         return {'reviewId': rid, 'taskId': tid, 'ref': task_ref(tid)}
     said = (body.instruction or '').strip() or buttons.label(body.verb if body.verb in ('reply', 'redraft') else 'reply')
-    try: how = general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False)
+    try: how = general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False, built=not (body.instruction or '').strip())
     except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
     text = f'Asked the agent on {task_ref(tid)} - its card lands in the task.'
     concierge.settle(store, body.line, text, True)
@@ -5260,7 +5260,7 @@ def handoff(task_id: int, body: HandoffBody):
         if not body.to: raise HTTPException(422, 'who is it going to?')
         from . import general
         said = f"{buttons.label('forward')}: {body.to} by {body.channel}" + (f' - {text}' if text else '')
-        try: how = general.to_agent(store, task_id, said, ACTOR, frm='owner', wait=False)
+        try: how = general.to_agent(store, task_id, said, ACTOR, frm='owner', wait=False, built=True)
         except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
         return {'asked': bool(how), 'taskId': task_id}
     try:
@@ -5916,7 +5916,7 @@ def task_email(task_id: int, body: TaskEmailBody):
         + (f", cc {', '.join(body.cc)}" if body.cc else '') + (f', from {body.mailbox}' if body.mailbox else '') \
         + (f', subject "{body.subject}"' if body.subject else '') + (f", with {', '.join(files)} attached" if files else '') \
         + (f': {body.about.strip()}' if body.about.strip() else '')
-    try: how = general.to_agent(store, task_id, said, ACTOR, frm='owner', wait=False)
+    try: how = general.to_agent(store, task_id, said, ACTOR, frm='owner', wait=False, built=True)
     except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
     return {'ok': True, 'taskId': task_id, 'asked': bool(how)}
 
@@ -5941,7 +5941,10 @@ class AgentDoneBody(BaseModel): task_id: int; summary: str = ''; agent: str = 'a
 # WHO ACTED IS THE TOKEN'S TO SAY, NEVER THE BODY'S (red team round 6: a session's call that named itself the owner filed its letter as his own -
 # none of an agent's checks ran on it, and it read "your email"). A session names its agent; a name Taskuary's own code or the owner acts
 # under is not one, and reads as plain 'agent'. The owner's own call says what it likes.
-NOT_A_SESSION = frozenset({ACTOR, 'human', 'routine', 'workflow', 'schedule', 'triage', 'system'})
+# ...WHO ACTED IS THE TOKEN'S, NEVER A NAME A SESSION SENDS (red team round 7: `agent: "you"` was drawn as his own press): no session acts as
+# the owner (kinds.OWNER_ACTORS - every reader asks kinds.is_owner) or as one of Taskuary's own roads
+from .kinds import OWNER_ACTORS
+NOT_A_SESSION = frozenset({ACTOR, *OWNER_ACTORS, 'web', 'human', 'routine', 'workflow', 'schedule', 'triage', 'system', 'router', 'promise', 'taskuary', 'ci'})
 def _session_actor(request: Request, claimed: str | None = None) -> str:
     if guard.scope_of(cfg['server'], request.headers) not in (guard.AGENT, guard.STRANGER): return claimed or ACTOR
     name = re.sub(r'[^a-zA-Z0-9_.-]+', '-', str(claimed or '')).strip('-')[:60]

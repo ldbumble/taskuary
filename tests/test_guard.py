@@ -350,6 +350,18 @@ class ProofTests(unittest.TestCase):
         self.assertEqual((r.json()['Agent'], r.json()['TaskId']), ('agent', mine))
         self.assertEqual(c.post('/api/board/notes', json={'body': 'Ship the pilot on Friday.'}).json()['Agent'], 'owner')
 
+    def test_a_session_never_acts_under_any_name_the_owner_or_taskuary_acts_under(self):
+        """Red team round 7: `agent: "you"` passed the session's deny list, which three readers take for him - its reminder was drawn in the
+        chat as his own press. Who acted is the token's: no name the owner or one of Taskuary's own roads acts under is a session's."""
+        from taskuary import kinds
+        srv = config.load()['server']
+        mine = server.store.create_task({'Title': 'Pilot plan', 'Kind': 'general'}, 't')
+        for name in ('you', 'You', 'owner', 'web', 'router', 'promise', 'taskuary'):
+            r = c.post('/api/agent/remind', json={'task_id': mine, 'agent': name, 'until': '2030-12-01'}, headers={**AGENT, guard.TASK_HDR: guard.task_proof(srv, mine)})
+            self.assertEqual(r.status_code, 200, r.text)
+        who = {a['Actor'] for a in server.store._rows("SELECT Actor FROM audit WHERE EntityType='task' AND EntityId IN (?,?)", (mine, str(mine)))}
+        self.assertFalse({w for w in who if kinds.is_owner(w) or w.lower() in ('web', 'router', 'promise', 'taskuary')}, who)
+
 
 if __name__ == '__main__':
     unittest.main()

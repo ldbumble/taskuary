@@ -1447,6 +1447,12 @@ def _serve(store, tid: int, level: str = None) -> dict:
     _stood(store, tid, was, out)
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
+    # ...HIS ANSWER LIVES ON THE QUESTIONS CARD IT ANSWERED (walk 28, Q1: drawn in the "✓ Answered" card and again as his own line): the line that
+    # answered it is drawn there only - recorded as its answer as it is kept (general.take_line -> workerstate.line_answers), so no read has it twice
+    on_card = {' '.join(str(q['answer']).split()) for qs in body['asked'].values() for q in qs if q.get('answer')}
+    if on_card:
+        mine = lambda x: x['kind'] == 'line' and ' '.join(str(x.get('text') or '').split())[:500] in on_card
+        body.update(items=[x for x in out if not mine(x)], pending=[x for x in body['pending'] if not mine(x)])
     return {'rev': hashlib.sha1(json.dumps(body, default=str).encode()).hexdigest()[:16], **body}
 
 

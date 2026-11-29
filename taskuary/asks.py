@@ -278,13 +278,15 @@ def watch_reply(store, rv: dict, body: str, now: datetime = None, llm=None, to: 
     # ...on every channel a reply leaves by (walk 20: a WhatsApp reply asking Gail to confirm set no wait, and the task read "agent done")
     if not tid or not (msg or to) or not str(body or '').strip(): return None
     via = door()                                # the door it was sent from - read here, on the asking thread
+    # ...a mail to several waits for any of them (waiton.is_them), never for the first one named (walk 28: "waiting for Buy's input")
+    who = ','.join(dict.fromkeys(parseaddr(str(a))[1] or str(a) for a in to or ()))
     def go():
         from . import sentjudge, waiton
         try:
-            v = sentjudge.judge_text(store, body, (msg or {}).get('Subject') or '', _who(msg, first=False) if msg else str(to[0]), llm)
+            v = sentjudge.judge_text(store, body, (msg or {}).get('Subject') or '', _who(msg, first=False) if msg else who, llm)
             if v and v['asks_them']:
                 if msg: _start_watch(store, tid, msg, now, via)
-                else: waiton.declare(store, tid, parseaddr(str(to[0]))[1] or str(to[0]), 'assistant')
+                else: waiton.declare(store, tid, who, 'assistant')
         except Exception as e: logger.warning(f'asks: the reply watch on {tid} was not judged - {e}')
     _background(go)
     return None

@@ -662,3 +662,25 @@ def test_words_given_beside_items_that_every_item_gives_again_are_answered_with_
     from taskuary import agenttools
     assert agenttools.shape({'kind': 'reply', 'text': 'Hi Erin - yes.', 'answers': 12, 'items': [{'text': 'x' * 400, 'to': ['erin@northwind.example']}]}) == {
         'kind': 'text(5)', 'text': 'text(14)', 'answers': 12, 'items': [{'text': 'text(400)', 'to': 'list(1)'}]}, "a call's shape names no word of his"
+
+
+def test_eight_emails_that_ask_wait_once_for_any_of_them_and_never_on_a_name_made_from_an_address():
+    """Walk 28, K1: "Send 8 emails" - a watch per row, judged 8 times in the background: the header read "waiting for Buy's input" (buy@...),
+    the rail "Kitchen's" and the store a third address. One wait for the set, judged once; whoever of them answers, the task hears it."""
+    from taskuary import asks, sentjudge, waiton
+    s, tid = world()
+    boxes = ('buy', 'kitchen', 'info', 'hello', 'orders', 'cafe', 'shop', 'desk')
+    mails = [{**m, 'to': f'{w}@dockside{i}.example'} for i, (m, w) in enumerate(zip(emails(8), boxes))]
+    with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=mails)
+    judged = []
+    with mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), \
+         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(asks, '_background', lambda f: f()), \
+         mock.patch.object(sentjudge, 'judge_text', lambda *a, **k: judged.append(a) or {'asks_them': True, 'promise': False, 'what': '', 'due': None}):
+        st, _ = press(s, out['batch'])
+    assert st['done'] == 8 and len(judged) == 1, ('one judgement for the set', len(judged))
+    t = s.get_task(tid)
+    assert sorted(t['WaitingOn'].split(',')) == sorted(m['to'] for m in mails), t['WaitingOn']
+    said = taskstate.said(taskstate.standing(s, tid))
+    assert not any(w.title() in said for w in boxes) and said.startswith(waiton.word('them', 'the 8 people it went to')), said
+    assert waiton.awaits(s, t, {'from_email': 'kitchen@dockside1.example'}) and not waiton.awaits(s, t, {'from_email': 'erin@northwind.example'})
+    assert waiton.name_of('buy@dockside0.example', s, tid) == 'buy@dockside0.example', 'never "Buy" made out of the address'

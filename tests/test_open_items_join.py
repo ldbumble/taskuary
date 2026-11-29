@@ -81,6 +81,7 @@ class WhatItWaitsOnTests(unittest.TestCase):
         from taskuary import waiton, workerstate as ws
         ws.record(self.s, self.tid, 'g1', 'turn_end', text='One thing first.', source='api')
         ws.record(self.s, self.tid, 'g1', 'input_needed', text='Is 25 seats or 250 the right count?', source='api')
+        self.s.set_setting('org_chart', json.dumps([{'email': 'gail@northwind.example', 'name': 'Gail Moreno', 'pinned': True}]), 't')   # ...her name, never her address's
         waiton.declare(self.s, self.tid, 'gail@northwind.example')
         line = next(l for l in context.open_items(self.s) if f'(tid {self.tid})' in l)
         self.assertIn("waiting for your input: the agent's question: Is 25 seats or 250 the right count?", line)

@@ -94,7 +94,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         st = {**state(store, key), 'key': key, 'tid': tid, 'total': len(todo), 'done': 0, 'failed': 0, 'left': 0, 'state': 'running', 'rows': {}, 'at': time.time(), 'boot': BOOT}
         _save(store, st)
     def go():
-        tok = verdicts.QUIET.set(True)
+        tok, sent = verdicts.QUIET.set(True), []
         try:
             for r in todo:
                 if state(store, key).get('state') == 'cancelling': break
@@ -105,7 +105,9 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                         st['rows'][str(rid)], st['left'] = 'left', st['left'] + 1
                     else:
                         now = store.get_review(rid) or r         # ...as it stands (its delivery state too), and only if it is what he pressed
-                        why = CHANGED if rid in stale or pressed(now) != shown[rid] else _went(verdicts.decide(store, now, YES, actor=actor))
+                        out = {} if rid in stale or pressed(now) != shown[rid] else verdicts.decide(store, now, YES, actor=actor)
+                        why = _went(out) if out else CHANGED
+                        if not why and now.get('Kind') != 'action': sent.append(now)
                         st['rows'][str(rid)] = why or 'ok'
                         st['done' if not why else 'failed'] += 1
                 except Exception as e:
@@ -115,6 +117,13 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                 _save(store, st)
         finally:
             verdicts.QUIET.reset(tok)
+            # ...ONE WAIT FOR THE SET, judged once off its words (walk 28, K1: a watch per row, 8 judgements, and the header, the rail and the
+            # store each named a different one of the 8): whoever of them answers, the task hears it
+            if sent:
+                from . import asks, outbound
+                to = lambda r: (lambda x: [x] if isinstance(x, str) else list(x or []))(outbound.review_envelope(store, store.get_review(r['ReviewId']) or r).get('to'))
+                try: asks.watch_reply(store, sent[0], sent[0].get('DraftText'), to=[a for r in sent for a in to(r)])
+                except Exception as e: logger.warning(f'batch {key}: the reply watch did not start - {e}')
             st['state'] = 'stopped' if state(store, key).get('state') == 'cancelling' else 'finished'
             _save(store, st)
             try: told(store, key, st, actor)

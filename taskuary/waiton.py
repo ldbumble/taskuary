@@ -32,7 +32,7 @@ def resolve(store, tid: int, who: str) -> str:
     an address to - else the name itself, which then matches by name only (a chat line often has no address)."""
     w = ' '.join(str(who or '').casefold().split())
     if not w: return ''
-    if '@' in w: return w.strip('<>')
+    if '@' in w: return ','.join(dict.fromkeys(a.strip(' <>') for a in w.split(',') if a.strip(' <>')))     # ...a mail to several: any of them
     hit = next((_addr(m) for m in reversed(store.list_messages(tid)) if _addr(m) and _named(w, _name(m))), '')
     return hit or w
 
@@ -44,13 +44,15 @@ def waiting(task: dict) -> str:
 
 
 def name_of(key: str, store=None, tid=None) -> str:
-    """The waited-on person as the rail names a holder: 'Erin Blake' from 'erin blake', or by the task's own message from them (person) -
-    else from erin.blake@northwind.example, or the chat a channel's id stands for, never the id itself."""
-    from .processing_unread import holder_name
+    """The waited-on person as the rail names a holder: 'Erin Blake' from 'erin blake', or by the task's own message from them (person), or by
+    the name the mail, the org chart or the directory knows the address by (calwrite.name_of) - else the address, or the chat a channel's id
+    stands for. NEVER A NAME MADE OUT OF AN ADDRESS (walk 28: "waiting for Buy's input" off buy@...); a wait on several is "the 8 people"."""
+    from .calwrite import name_of as known
     k = str(key or '')
     if '@' not in k and ':' not in k: return k.title()
+    if ',' in k: return f"the {len(k.split(','))} people it went to"
     m = next((m for m in reversed(store.list_messages(int(tid))) if _addr(m) == k), None) if store and tid else None
-    return person(m, store) or (holder_name('person:' + k) if ':' not in k else readable(k))
+    return person(m, store) or (known(store, k) if store and '@' in k else readable(k))
 
 
 # WHO SOMEBODY IS, BY NAME (the owner's live task, 2026-11-25: its header read "waiting for Whatsapp:133702382264527's input"): a chat's
@@ -126,7 +128,7 @@ SINCE = {'WaitingOn': 'WaitingSince', 'AskedWatch': 'AskedWatchAt'}      # ...fr
 def is_them(key: str, msg: dict) -> bool:
     """Is this message from the person the task waits on?"""
     if not key or not msg: return False
-    return _addr(msg) == key if '@' in key else _named(key, _name(msg))
+    return _addr(msg) in key.split(',') if '@' in key else _named(key, _name(msg))
 
 
 def awaits(store, t: dict, msg: dict) -> bool:
@@ -146,7 +148,7 @@ def declare(store, tid: int, who: str, agent: str = 'agent') -> dict:
     if me and key == me: return {'ok': False, 'why': 'that is the owner - ask them here, in the session, and stay at the prompt'}
     store._exec('UPDATE task SET WaitingOn=?, WaitingSince=?, WokeMid=NULL WHERE TaskId=?', (key, _now(), tid))
     if t.get('Status') != 'waiting': store.update_task(tid, {'Status': 'waiting'}, agent or 'agent')
-    store.add_comment(tid, agent or 'agent', 'agent', f'Waiting on {who.strip()} - it comes back when they answer.')
+    store.add_comment(tid, agent or 'agent', 'agent', f'Waiting on {name_of(key, store, tid)} - it comes back when they answer.')
     store.audit('task', tid, 'waiting_on', agent or 'agent', 'agent', {'who': key})
     return {'ok': True, 'waiting_on': key}
 

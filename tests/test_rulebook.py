@@ -238,6 +238,7 @@ def test_a_finished_agent_whose_turn_only_listed_a_step_for_him_reads_done_on_th
 def test_waiting_on_someone_is_named_late_after_three_working_days_and_chase_is_always_on_its_row(s):
     f = Factory(s)
     t = f.task(title='Vendor W-9', kind='task', status='waiting'); s._exec("UPDATE task SET WaitingOn='ray.colton@northwind.example' WHERE TaskId=?", (t,))
+    s.set_setting('org_chart', json.dumps([{'email': 'ray.colton@northwind.example', 'name': 'Ray Colton', 'pinned': True}]), 't')   # ...never made of the address
     it = {'key': f'task:{t}', 'kind': 'todo', 'lane': 'theirs', 'tid': t}
     f.message(task_id=t, subject='W-9?', direction='out', sent_at=at(d=1))
     assert rulebook.facts(s, it, _verbs('defer', 'chase'))['state'] == 'waiting'

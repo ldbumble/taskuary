@@ -217,6 +217,9 @@ def _chat(s, title):
 class StandingTests(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.s.set_setting('owner_email', 'alex@northwind.example', 't')
+        # ...her name is the org chart's (calwrite.name_of), never made out of her address (walk 28: "waiting for Buy's input")
+        import json
+        self.s.set_setting('org_chart', json.dumps([{'email': ERIN, 'name': 'Erin Blake', 'pinned': True}]), 't')
 
     def surfaces(self, tid) -> dict:
         "What every surface says of task `tid`, each through its own door"
@@ -245,7 +248,7 @@ class StandingTests(unittest.TestCase):
         self.assertEqual((theirs['key'], theirs['header'], theirs['rail'], theirs['phone']),
                          ('theirs', "waiting for Erin's input", ('theirs', "waiting for Erin's input"), "waiting for Erin's input"))
         for k in ('brief', 'advisor', 'assistant', 'triage'): self.assertIn("waiting for Erin's input: an answer from Erin", theirs[k], k)
-        self.assertEqual(theirs['may_close'], 'an answer from Erin')
+        self.assertEqual(theirs['may_close'], 'an answer from Erin Blake')
         for k in ('header', 'brief', 'advisor', 'phone'): self.assertNotIn('agent done', theirs[k], k)
         # ...nobody's: the agent is done for now, and nothing holds the close
         self.assertEqual((quiet['key'], quiet['header'], quiet['phone'], quiet['may_close']), ('agentdone', 'agent done', 'agent done', ''))
@@ -314,7 +317,7 @@ class StandingTests(unittest.TestCase):
         tid = _chat(s, 'Vendor spend'); waiton.declare(s, tid, ERIN, 'agent')
         checkback.set_check(s, tid, 'in 2 days', 'Erin sent the numbers')
         st = taskstate.standing(s, tid)
-        self.assertEqual((st['waits_on'], st['who'], bool(st['next'])), ('them', 'Erin', True))
+        self.assertEqual((st['waits_on'], st['who'], bool(st['next'])), ('them', 'Erin Blake', True))
         self.assertIn('checks back', taskstate.said(st))
         s._exec("UPDATE task SET WaitingSince='2026-01-01 09:00:00' WHERE TaskId=?", (tid,))
         def erin_writes(at, body):

@@ -427,7 +427,8 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
         except Exception as e: logger.warning(f'review {rid}: the outcome row was not written - {e}')
         # A reply that ASKED them something keeps watching for the answer, even once the task is marked done (asks.py) - and a new mail that
         # did waits for their input - whether it asked is the model's to read, off this thread: the button never waits on it
-        if rv.get('Kind') != 'action':
+        # ...a bulk card's set is watched ONCE, by its run (bulkcard.run): a watch per row was judged 8 times, and the last one written won
+        if rv.get('Kind') != 'action' and not rv.get('Batch'):
             from . import asks
             new = outgoing or anew or rv.get('Kind') == 'slot'
             try: asks.watch_reply(store, rv, attempted['body'], to=(_went_to(store, rv, attempted) or list(sent.get('to') or [])) if new else None)

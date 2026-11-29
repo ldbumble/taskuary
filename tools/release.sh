@@ -153,7 +153,8 @@ targeted() {
   git push -q -f origin "$SHA:refs/heads/$BR"
   local T0 TRUN=""; T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   gh workflow run ci-targeted.yml --ref "$BR" -f after="$AFTER" -f web="$WEBB" -f tests="$TESTS" -f node_tests="$NT"
-  for i in $(seq 1 40); do TRUN=$(gh run list --workflow ci-targeted.yml --commit "$SHA" --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"$T0\")][0].databaseId // empty"); [ -n "$TRUN" ] && break; sleep 5; done
+  # ...GitHub can take minutes to list a dispatched run under its commit (2026-11-29: 200 s was not enough, twice)
+  for i in $(seq 1 120); do TRUN=$(gh run list --workflow ci-targeted.yml --commit "$SHA" --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"$T0\")][0].databaseId // empty"); [ -n "$TRUN" ] && break; sleep 5; done
   [ -n "$TRUN" ] || die "no ci-targeted.yml run appeared for $SHA"
   echo "targeted run $TRUN"
   # a job GitHub never gave a runner tested nothing, so it is run again, twice at most (2026-11-24: macOS arm64 capacity - "the job

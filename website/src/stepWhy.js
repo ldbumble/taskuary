@@ -10,9 +10,11 @@ export const NEXT_STEP = marks.next_step;
 // line breaks may be the app's own mark (agents._result_text: " ⏎ ")
 const LINES = new RegExp(`\\r?\\n|${marks.line_mark.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 // ...and only its LAST line is the step: the tool writes no other (agenttools.steps_of quotes any line of other text that reads like one)
+// ...and its labels (agenttools.answer: "Done: ", "Not done: ") are the agent's to read, never his line's opening words
+const LABEL = new RegExp(`^(${[marks.not_done, marks.done].map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
 export const forOwner = (text, own = false) => {
   const s = String(text || ""), ls = s.split(LINES);
-  return own ? (ls.at(-1).trim().startsWith(NEXT_STEP) ? ls.slice(0, -1) : ls).join("\n").trim() : s;
+  return own ? (ls.at(-1).trim().startsWith(NEXT_STEP) ? ls.slice(0, -1) : ls).map((l) => l.replace(LABEL, "")).join("\n").trim() : s;
 };
 const BAD = /error|exception|denied|refused|not found|no such|cannot|can't|failed|invalid|timed out|permission/i;
 export const whyFailed = (detail, own = false) => {

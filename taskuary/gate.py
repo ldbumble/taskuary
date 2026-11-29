@@ -347,8 +347,6 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
 GATED = ('agent-browser', 'agent-desktop')
 MARK = '/api/agent/gate'
 WAIT = 150                      # a snapshot and one verdict (browsergate.JUDGE_WAIT), and a page launched for its first open
-OWN_WAIT = 300                  # ...and Taskuary's own verb: a verdict, the form sent, and a code the site emails waited for
-OWN_VERBS = ('signup',)         # done by the server in this session's browser, never by the real program (signin.signup)
 _DIR: dict = {}
 LAUNCHER = b'-m taskuary.gate'          # ...in every launcher folder() writes (the older `taskuary.gatecmd` ones too): how one is told from the real program
 
@@ -409,49 +407,32 @@ def asks(name: str, cmd: str) -> tuple:
     return act, act or bool(browsergate.opens(cmd))
 
 
-def _own(cmd: str) -> list:
-    "The arguments of Taskuary's own verb this agent-browser line asks for (OWN_VERBS), past agent-browser's options - [] for none."
-    from . import browsergate
-    for argv in browsergate._segments(cmd) or []:
-        a = browsergate._own_args(browsergate._head(argv) or [])
-        if a and a[0].lower() in OWN_VERBS: return a
-    return []
-def own(cmd: str) -> str: return a[0].lower() if (a := _own(cmd)) else ''
 
 
-# ...ITS USAGE ASKED IS NO ACT (walk 12: `agent-browser signup --help`, run while the agent read up on its tools, was taken for the sign-up
-# itself - the form judged, and a card "Submit your Proton Mail sign-up through checkout (it spends your money)" put to the owner)
-def usage(verb: str) -> str:
-    from .browserview import SIGNUP_LINE
-    return {'signup': f'Usage: agent-browser signup (no arguments). {SIGNUP_LINE.strip()}'}.get(verb, f'agent-browser {verb} is not a command')
+def shell_refused() -> str:
+    "What an agent's shell line of agent-browser is answered (main): the tool that drives this task's browser - one answer's shape (agenttools.answer)."
+    from .agenttools import answer
+    return answer(not_done="agent-browser is not run from a shell here - nothing was done; this task's browser is Taskuary's `browser` tool",
+                  next='call browser with the act (open, read, fill, click, press, upload, signup, screenshot) and its ref, fields or url')
 
 
-def run_own(store, tid: int, sid: str, verb: str, cmd: str = '') -> tuple:
-    "(done, what the command prints) of Taskuary's own verb - its usage where the line asks for help."
-    from . import browsergate, signin
-    if browsergate.helps(_own(cmd)[1:]): return True, usage(verb)
-    if verb == 'signup': return signin.signup(store, tid, sid)
-    return False, f'agent-browser {verb} is not a command'
-
-
-def ask(name: str, args: list, after: bool = False, rc: int = 0) -> str:
-    """'' runs the command; else why it was not run - asked of the server this session belongs to. `after`: the browser command has run
-    (exit code `rc`) - what the site did where it is no working page, and what the command did in his words (browsergate.after)."""
+def ask(name: str, args: list) -> str:
+    "'' runs the command; else why it was not run - asked of the server this session belongs to."
     cmd = shlex.join([name, *args])
     act, call = asks(name, cmd)
-    if not (name == 'agent-browser' if after else call): return ''
-    try: return str(post(cmd, after, rc=rc).get('why') or '')
+    if not call: return ''
+    try: return str(post(cmd).get('why') or '')
     except Exception as e:
-        if not act or after: return ''
+        if not act: return ''
         return (f'{NOT_RUN_SAID}: it could not be asked whether this press may run ({str(e)[:120]}), so nothing was done. Run it again to ask again.')
 
 
-def post(cmd: str, after: bool = False, wait: float = WAIT, rc: int = 0) -> dict:
+def post(cmd: str, wait: float = WAIT) -> dict:
     "The server's answer on one line of this session's (/api/agent/gate)."
     from . import config, hooks
     from .guard import TASK_ENV, TASK_HDR
     env, srv = os.environ, config.load()['server']
-    body = json.dumps({'task': env.get('TASKUARY_TASK') or '', 'sid': env.get('TASKUARY_SID') or '', 'cmd': cmd, 'cwd': os.getcwd(), **({'after': True, 'rc': rc} if after else {})}).encode()
+    body = json.dumps({'task': env.get('TASKUARY_TASK') or '', 'sid': env.get('TASKUARY_SID') or '', 'cmd': cmd, 'cwd': os.getcwd()}).encode()
     hdr = {'Content-Type': 'application/json', **({'X-Taskuary-Token': srv['token']} if srv.get('token') else {}),
            **({TASK_HDR: env[TASK_ENV]} if env.get(TASK_ENV) else {})}
     import urllib.request
@@ -466,24 +447,16 @@ def main(argv: list = None) -> int:
     for f in (sys.stdout, sys.stderr):
         try: f.reconfigure(encoding='utf-8', errors='replace')
         except (AttributeError, ValueError): pass
+    # THE BROWSER IS TASKUARY'S `browser` TOOL, never a shell's (the owner, 2026-11-29, after walk 27: PowerShell ate a bare @e10, agent-browser
+    # answered `fill "12-3456789"` "Done", and a form went without three of its fields): an agent's shell line is answered with the tool, run never
+    if name == 'agent-browser': print(shell_refused(), file=sys.stderr); return 1
     exe = real(name, gate)
     if not exe: print(f'{name} is not installed on this computer.', file=sys.stderr); return 127
-    if name == 'agent-browser' and (verb := own(shlex.join([name, *args]))):
-        try: r = post(shlex.join([name, *args]), wait=OWN_WAIT)
-        except Exception as e: print(f'Taskuary could not be reached ({str(e)[:120]}) - nothing was done. Run it again.', file=sys.stderr); return 1
-        print(r.get('said') or r.get('why') or f'{verb}: no answer'); return 0 if r.get('ok') else 1
     why = ask(name, args)
     if why: print(why, file=sys.stderr); return 1
-    from . import browserview, spawn
-    # ...its output handed on by name: started with no console, a real program behind a .cmd wrote nothing to handles it only inherited.
-    # ...and the real program alone is told the browser's DevTools port, never the agent's shell (browserview.env)
-    env = {**os.environ, **browserview.kept_cdp(os.environ.get('AGENT_BROWSER_SESSION') or '')} if name == 'agent-browser' else None
-    rc = spawn.run([exe, *args], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, **({'env': env} if env else {})).returncode
-    if (said := ask(name, args, after=True, rc=rc)): print(said, file=sys.stderr)
-    # ...AND A CALL THAT DID NOT DO WHAT IT WAS ASKED FAILS, whatever the real program's own code (walk 27: a fill that left its box empty
-    # exited 0 under "Done") - its DID line says it tried (browsergate.readback)
-    from .browsergate import failed
-    return rc or (1 if name == 'agent-browser' and failed(said) else 0)
+    from . import spawn
+    # ...its output handed on by name: started with no console, a real program behind a .cmd wrote nothing to handles it only inherited
+    return spawn.run([exe, *args], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr).returncode
 
 
 if __name__ == '__main__': sys.exit(main())

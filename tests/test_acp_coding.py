@@ -760,7 +760,7 @@ def test_a_coding_turns_end_turn_is_filed_as_a_chats_and_its_send_wakes_it_only_
     t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
     general.take_line(s, tid, 'Comment the totals function, then draft Ray the reply.', line_id='l-end')
     assert until(lambda: t.in_turn)                  # ...its prompt is at the agent: the call is made in its turn
-    assert agenttools.call(s, tid, 'end_turn', {'did': 'The reply to Ray waits for your Send.', **end}, {}).startswith('Kept')
+    assert agenttools.call(s, tid, 'end_turn', {'did': 'The reply to Ray waits for your Send.', **end}, {}).removeprefix(agenttools.DONE).startswith('Kept')
     assert idle(t, 1)
     filed = [json.loads(c['Body']) for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
     assert filed and filed[-1]['did'] == 'The reply to Ray waits for your Send.', 'its end_turn is the task\'s summary'

@@ -88,7 +88,7 @@ class SkillToolTests(unittest.TestCase):
         from taskuary import origin, terminal
         s = MemoryStore(); tid = owner_task(s, Tags='skill:bill')
         system = general._prompt(s, tid)[0]
-        listed = agenttools.call(s, tid, 'skills', {}, {})
+        listed = agenttools.call(s, tid, 'skills', {}, {}).removeprefix(agenttools.DONE)      # ...the tool's answer, in its one shape
         self.assertIn(skills.BRIEF_HEAD + '\n' + listed, system)
         self.assertIn('- bill: Post a card transaction as an AP bill. Use when a transaction line from the card feed\n', system)
         self.assertIn('\nTriage read this task as: bill', system)                 # said after the list, never inside it: the list is every task's
@@ -194,7 +194,7 @@ class SkillToolTests(unittest.TestCase):
         self.assertIn('- w9: Collect a vendor W-9. Use when a new vendor needs a W-9', listed); self.assertNotIn('bills under $500', listed)
         self.assertIn('bills under $500', call(name='bill'))
         skills.set_on('w9', False); self.assertNotIn('- w9:', call())
-        s.set_setting('playbooks_enabled', '0', 't'); self.assertEqual(call(), 'Skills are switched off.')
+        s.set_setting('playbooks_enabled', '0', 't'); self.assertEqual(call(), agenttools.DONE + 'Skills are switched off.')
 
     def test_end_turn_and_ask_owner_reach_the_turns_end_as_its_summary_and_question(self):
         s = MemoryStore(); tid = owner_task(s)

@@ -6555,22 +6555,13 @@ class AgentProposeBody(BaseModel):
 
 @app.post('/api/agent/gate')
 async def agent_gate(body: dict, request: Request):
-    """An agent's `agent-browser` or `agent-desktop` command asks before it runs (gate, on every AI's road): {'why': ''} runs it,
+    """An agent's `agent-desktop` command asks before it runs (gate; agent-browser is the `browser` tool): {'why': ''} runs it,
     else why it waits - a press that can't be undone is held on the session's OWN task for the owner. On the gate's threads, as the
     hooks are: a snapshot and a verdict take seconds - and one with no answer in time is not run (_judged)."""
     from . import gate
     tid = int(body.get('task') or 0) if str(body.get('task') or '').isdigit() else 0
     _own_task_only(request, tid)
-    from . import browsergate
     sid, cmd = str(body.get('sid') or ''), str(body.get('cmd') or '')
-    # ...TASKUARY'S OWN VERB (`agent-browser signup`): done here, its result the command's own output (gate.own)
-    if not body.get('after') and (own := gate.own(cmd)):
-        # ...a wait of minutes (a code a site emails): parked with the task's other waits, never on the threads that judge
-        ok, said = await _parked(tid, lambda: gate.run_own(store, tid, sid, own, cmd), lambda: (False, f'{PARK_MAX} waits of this task already stand. Run it again once one ends.'))
-        return {'why': '', 'own': True, 'ok': ok, 'said': said}
-    try: rc = int(body.get('rc') or 0)
-    except (TypeError, ValueError): rc = 1
-    if body.get('after'): return {'why': await _judged(lambda: browsergate.after(store, tid, sid, cmd, rc), gate.WAIT - 15, lambda why: '')}
     return {'why': await _judged(lambda: gate.judge(store, tid, sid, cmd, str(body.get('cwd') or '')), gate.WAIT - 15, gate.unjudged)}
 
 

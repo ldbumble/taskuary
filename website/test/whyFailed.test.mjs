@@ -8,6 +8,12 @@ test("a failed step opens on the line that says what went wrong", () => {
   assert.equal(whyFailed(""), "It stopped without saying why.");
 });
 
+// ...AND A TOOL'S ANSWER IN ITS ONE SHAPE (agenttools.answer, 2026-11-29): "Not done: " is the agent's label, never his Why line's first words
+test("a Taskuary tool's not-done line is his Why line without its label", () => {
+  assert.equal(whyFailed(`Not done: nothing was shown in his chat - elements.rows must be an object\n${NEXT_STEP}call show again`, true),
+    "Why: nothing was shown in his chat - elements.rows must be an object");
+});
+
 // A TOOL'S REFUSAL IS TWO LINES (the UI judge, 2026-11-18: "use_repo picks it (find_repos lists them)" was the owner's Why line): what happened,
 // for him; the agent's next step, tool names and all, on the line the Why line leaves out
 test("a refusal's next step is the agent's, never the owner's Why line", () => {

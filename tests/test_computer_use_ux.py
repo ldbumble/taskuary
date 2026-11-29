@@ -116,10 +116,6 @@ class TheGeneralAgentsBrowserIsHeld(unittest.TestCase):
 
 
 class TheBriefAndItsWords(unittest.TestCase):
-    def test_refs_are_quoted_for_powershell(self):
-        b = browserview.guide()
-        self.assertIn("agent-browser click '@e3'", b); self.assertIn('a bare @e3 expands to nothing, a quoted one does not', b)
-        self.assertNotIn('click @ref3', b)
 
     def test_a_browser_that_did_not_open_is_said_in_the_turn_and_to_the_agent(self):
         s = MemoryStore(); tid = browser_task(s)

@@ -39,7 +39,7 @@ def test_ask_stronger_with_nothing_stronger_says_so_and_the_tool_is_listed():
     out = askstronger.ask(s, tid, 'Which one?')
     assert not out['ok'] and 'no brain here has a stronger model' in out['says']
     assert 'ask_stronger' in {t['name'] for t in agenttools.listing()}
-    assert agenttools.call(s, tid, 'ask_stronger', {'question': 'q'}, {'ask_stronger': lambda t, q, c: {'ok': True, 'answer': 'A'}}) == 'A'
+    assert agenttools.call(s, tid, 'ask_stronger', {'question': 'q'}, {'ask_stronger': lambda t, q, c: {'ok': True, 'answer': 'A'}}) == agenttools.DONE + 'A'
     # ...and no answer is the tool's failure, with the way on - never handed back as if it were the stronger model's word
     import pytest
     with pytest.raises(ValueError, match='own judgement'):

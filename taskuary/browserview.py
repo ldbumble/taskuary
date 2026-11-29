@@ -1155,9 +1155,8 @@ def launch(sid: str, url: str) -> bool:
 # sandbox and died - "Auto-launch failed: CDP response channel closed" on every open, so no page ever opened on that AI. `taskuary
 # --browser <url>` reaches the server, which is outside the sandbox, and it opens the page by the same launch; the agent goes on with
 # agent-browser against the browser that is then up.
-ASK_LINE = ('Where `agent-browser open` cannot launch a browser from your shell, `taskuary --browser <url>` opens the page from Taskuary, and '
-            '`agent-browser` drives it after. ')
-OPEN_HOOK = 'run `agent-browser open <url>` and it opens for you'
+ASK_LINE = ''
+OPEN_HOOK = 'the `browser` tool opens one at its first open'
 def ask_open(sid: str, url: str) -> dict:
     "The agent asked for a page: launch the session's browser on it, or point the one already up at it. {url, launched} - ValueError says why not."
     u = (url or '').strip()
@@ -1544,8 +1543,7 @@ TURN_LINE = ('A CAPTCHA, an "I\'m not a robot" box, a puzzle or any other check 
 
 # ...each site in a tab of its own (the owner, 2026-11-15): the view beside the chat shows the tabs, and one tab walked from site to site
 # hid the others from him
-TABS_LINE = ('EACH SITE IN ITS OWN TAB of this one browser: `agent-browser tab new <url>` opens one, `agent-browser tab` lists them, '
-             '`agent-browser tab <id>` switches; the tab in front may be one the owner showed. ')
+TABS_LINE = 'EACH SITE IN ITS OWN TAB of this one browser (`browser` open with tab: true); the tab in front may be one the owner showed. '
 
 DOWNLOADS_LINE = 'A file the page downloads lands in {folder}; a file in your outputs folder is on the owner\'s task. '
 
@@ -1555,40 +1553,16 @@ DOWNLOADS_LINE = 'A file the page downloads lands in {folder}; a file in your ou
 # what is held for his press is the gate's to do (browsergate), and how to drive it is read once, when the work needs a page
 GUIDE_FACT = 'How to drive it, sign in, and hand the owner a step only they can do: the guide `browser` (the guide tool, or `taskuary --guide browser`).'
 def brief(open_now: bool = True) -> str:
-    """The browser as this turn's fact: open (`open_now` - drive its bound tab), or OFFERED - opened by the agent's first `agent-browser open`."""
+    """The browser as this turn's fact: open (`open_now` - drive its bound tab), or OFFERED - opened by the `browser` tool's first open."""
     # ...and nobody is said to be watching it (the owner, 2026-11-05: hidden unless they are needed on it; 2026-11-10: "i cant see the screen")
-    return (('A BROWSER IS OPEN for this task: drive its tab with `agent-browser` - already bound to this task; the owner sees it only when '
+    return (('A BROWSER IS OPEN for this task: the `browser` tool drives its tab; the owner sees it only when '
              'Taskuary shows it to them. ') if open_now else f'NO BROWSER IS OPEN for this task yet; Taskuary keeps one for it: {OPEN_HOOK}. ') + GUIDE_FACT
 def offer() -> str: return brief(open_now=False)
 def how() -> str:
     "How to drive the browser: the guide's text, read when the work needs a page (guides.py)."
-    return ('`agent-browser` drives the tab - already bound and restored; --session, --headed, profile listing or a Chrome launched '
-            'separately are not this tab. `agent-browser open <url>` navigates. Searching and reading PUBLIC pages needs no browser (your own web '
-            'search and fetch read them); a page behind a sign-in (a portal, an account) opens here - fetched from a shell it has no sign-in. '
+    return ('The `browser` tool drives this task\'s tab - already bound and restored. Searching and reading PUBLIC pages needs no '
+            'browser (your own web search and fetch read them); a page behind a sign-in (a portal, an account) opens here. '
             + ASK_LINE + OWN_ONLY + TABS_LINE + DOWNLOADS_LINE.format(folder=downloads()) +
-            # POWERSHELL CALLS A SUCCESS AN ERROR. agent-browser writes its progress to stderr
-            # ("[agent-browser] launched browser"), and Windows PowerShell 5.1 wraps any native
-            # command's stderr in a NativeCommandError and sets $? to false EVEN ON EXIT 0. A CLI
-            # shelling out through powershell.exe therefore reads a working `open` as a failure:
-            # on 2026-09-16 an agent gave up after three such "errors", told the owner "the browser
-            # connection failed", and left a daemon running with no page in it - which is exactly
-            # what the black pane was. Measured: exit code 0, "✓ Example Domain", $? false.
-            'ON WINDOWS, `agent-browser` writes its progress to stderr, and PowerShell 5.1 reports that as a '
-            'NativeCommandError with $? false even when the command returned 0 and worked: its exit code and output say '
-            'how it went, and a line like "[agent-browser] launched browser" IS the success. `agent-browser get url` says '
-            'where the browser is. '
-            # LOOK, and look CHEAPLY. The accessibility tree is what the browser already knows about
-            # its own page - every control's role, name and state, with a @ref to act on - and it is
-            # an order of magnitude smaller than the same page as pixels. An agent that screenshots
-            # its way through a login burns the context it needs for the job and still guesses at
-            # which box is the user id.
-            'LOOKING: `agent-browser snapshot -i -c` prints the page as an '
-            'accessibility tree - every interactive element with its role, its name and a @ref you '
-            # QUOTED: in PowerShell a bare @e3 is splatting and expands to nothing, so every live trace clicked twice (2026-10-25)
-            'can act on (`agent-browser click \'@e3\'`, `agent-browser type \'@e1\' "..."`) - in PowerShell a bare @e3 expands '
-            'to nothing, a quoted one does not. `agent-browser read` gives the page text, `agent-browser find role button '
-            '"Sign in" click` finds a control by what it IS; a screenshot costs far more and says less. '
-            '`agent-browser skills get core --full` lists every command. '
             'Taskuary itself is already running, with its own server. '
             'A password, a 2FA code or a card number is not an agent\'s to type or to ask for. '
             # THE SIGN-IN IS TASKUARY'S (signin.py): the agent only says WHERE. The server types it - from the owner's vault or
@@ -1612,7 +1586,7 @@ def how() -> str:
 # A SIGN-UP (signin.signup, design round 4, 2026-11-19): one command inside the turn - the marker that ended a turn per site took 25-35 minutes for
 # thirteen vendors, and a form the agent pressed itself lost its password. One line, read wherever the sign-in is told (the brief, the offer, the API
 # agent's brief)
-SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, run `agent-browser signup` - Taskuary makes a strong password, types it, keeps it "
+SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, call `browser` with act signup - Taskuary makes a strong password, types it, keeps it "
                "with the owner's saved sign-ins, sends the form and prints what the site answered; an account counts only where that says you are "
                "signed in. A code the site emails is typed by Taskuary. ")
 SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`, on its sign-in page in this browser, has Taskuary sign in with "
@@ -1634,4 +1608,4 @@ def hint() -> str:
     seed rides a tty line with a hard cap, and the CLI documents its own commands
     (`agent-browser skills get core`)."""
     if not installed(): return ''
-    return 'BROWSER: agent-browser is installed; Never type passwords or codes - a sign-in goes to hand_over with its site.'
+    return "BROWSER: Taskuary's `browser` tool; never type passwords or codes - a sign-in goes to hand_over with its site."

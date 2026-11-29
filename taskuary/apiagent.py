@@ -164,6 +164,61 @@ def _act(store, tid, sid, args: list) -> str:
     return out
 
 
+# ── THE BROWSER AS ONE TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27) ─────────────────────────────────────────
+# A CLI drove agent-browser from its shell: PowerShell ate a bare @e10, agent-browser answered `fill "12-3456789"` with "Done", and a form went
+# without three of its fields while the agent said it had sent them. agenttools' `browser` runs the acts this road already runs for an API
+# card (run_tool, _act - each judged by the one gate before it runs, browsergate.check), its controls and words given as data, and answers
+# in the one shape (agenttools.answer): what the page holds after each act - every field read back, the page after a press - as done, what did
+# not take as not done, and the way on
+def _tried(go) -> tuple:
+    "(what the act answered, '') - or ('', why it did not run): refused, held for his press, or failed."
+    from .gate import HELD_SAID, NOT_RUN_SAID
+    try: out = go()
+    except ValueError as e: return '', str(e).strip()
+    return ('', out) if str(out).startswith((HELD_SAID, NOT_RUN_SAID)) else (str(out), '')
+
+
+def _not_done(why: str) -> tuple:
+    "(not done, next) for an act that did not run - his press next where it is held for him, else the way past its refusal."
+    from .gate import HELD_SAID
+    from .browsergate import did_of
+    held = why.startswith(HELD_SAID)
+    return (did_of(why) or why) if not held else why, ('go on with the rest; his press runs it, and you are told what came of it' if held
+                                                       else 'what it names, then call browser again')
+
+
+def browse(store, tid: int, a: dict, sid: str = None) -> str:
+    "One `browser` call (agenttools): its act run on this task's browser session, answered as done / not done / next."
+    from . import browsergate as bg, workerstate as ws
+    from .agenttools import answer
+    sid = str(sid or getattr(ws._live(int(tid)), 'sid', None) or '')
+    if not sid: raise ValueError('no turn of this task is running, so it has no browser - nothing was done')
+    act = str(a.get('act') or '').strip().lower()
+    page = lambda: _tried(lambda: _look(sid, {}))[0]
+    if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
+        out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
+        if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
+        return answer(done={'open': 'Opened it. The page now:\n', 'read': '', 'signup': '', 'screenshot': ''}[act] + out)
+    if act == 'open':
+        out, why = _tried(lambda: _browser(store, tid, sid, 'browser_tab', a))
+        return answer(not_done=_not_done(why)[0], next=_not_done(why)[1]) if why else answer(done=f'{bg.did_of(out) or "Opened a new tab"}. The page now:\n{page()}')
+    if act == 'fill':
+        fs = [f for f in a.get('fields') or [] if isinstance(f, dict)]
+        if not fs: raise ValueError('`fields` holds no {ref, text} - nothing was typed')
+        took, missed = [], []
+        for f in fs:
+            out, why = _tried(lambda: _browser(store, tid, sid, 'browser_fill', {'ref': f.get('ref'), 'text': f.get('text')}))
+            (missed if why else took).append(f"{f.get('ref')}: {_not_done(why)[0] if why else bg.did_of(out) or 'typed'}")
+        return answer(done='; '.join(took), not_done='; '.join(missed), next='fill those again, or read the page to see what it holds' if missed else '')
+    if act in ('click', 'press', 'upload'):
+        go = (lambda: _browser(store, tid, sid, f'browser_{act}', a)) if act != 'upload' else \
+             (lambda: _browser(store, tid, sid, 'browser_upload', a))
+        out, why = _tried(go)
+        if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
+        return answer(done=f'{bg.did_of(out) or "Done"}. The page now:\n{page()}')
+    raise ValueError(f"act {act!r} is not one of open, read, fill, click, press, upload, signup, screenshot - nothing was done")
+
+
 def _look(sid, a: dict) -> str:
     "The page the browser is on, as browser_look answers: its address and its elements (all its text with `full`), from `from` on."
     from . import browsergate as bg
@@ -446,8 +501,16 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name.startswith('browser_') and (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
     if name == 'show':
         from . import agenttools
-        return agenttools.show_files(store, tid, a.get('files') or [])
-    if name in HANDS: return _hands(store, tid, sid, name, a)
+        return agenttools.answered(agenttools.show_files(store, tid, a.get('files') or []))
+    from .agenttools import answered          # ...every answer in the one shape, as a Taskuary tool's (agenttools.answer)
+    if name in HANDS: return answered(_hands(store, tid, sid, name, a))
+    return answered(_browser(store, tid, sid, name, a))
+
+
+def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
+    "One act of this task's browser (browser_open ... browser_screenshot) - the road run_tool and the `browser` tool (browse) both take."
+    from . import browserview as bv, browsergate as bg
+    if (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
     if not bv.installed():
         # NO BROWSER ON THIS COMPUTER YET: Taskuary fetches its own and the call waits for it, each step said in the turn (browserruntime)
         why = bv.set_up(SAY.get((tid, sid))) if bv.can_set_up() else 'the browser is not installed'
@@ -460,11 +523,13 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
         raise ValueError("this task's browser has no page open (none was opened yet, or it closed) - nothing was done; browser_open the address first")
     if name == 'browser_open':
         u = _url(a.get('url'))
-        if not bv.state(sid, fresh=True).get('open'):
+        started = not bv.state(sid, fresh=True).get('open')
+        if started:
             from . import gate                                                  # a magic link is judged like a click (browsergate.carries)
             if (held := gate.check(store, tid, sid, shlex.join([bg.EXE, 'open', u]), run=True)): return gate.reason(held) or bg.HELD
             if not bv.start(sid, u): raise ValueError(f'the browser did not start: {bv.failed_why(sid)} - nothing was opened. Call browser_open again to try once more')
-        else:
+        # ...AND A START THAT FOUND ITS BROWSER UP ALREADY WENT NOWHERE (the render, 2026-11-29: "opened" over the page it was on): it is opened there
+        if not (started and bg._same_page(bg.address(sid), u)):
             # ...A PAGE THAT CAME BUT NEVER FINISHED (an image or a tracker on it still loading) is open all the same: agent-browser's
             # "Timed out ... waiting for load state" over a page whose text was there read as a failed open (the browser-read round,
             # 2026-11-18). On that address, the agent gets the page and the line; anywhere else, the failure
@@ -474,12 +539,14 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
                 return f'(It had not finished loading - {str(e).strip()} - this is what has arrived.)\n' + _look(sid, {})
         return _look(sid, {})
     if name == 'browser_look': return _look(sid, a)
+    if name == 'browser_tab': return _act(store, tid, sid, ['tab', 'new', _url(a.get('url'))])
     if name == 'browser_click': return _act(store, tid, sid, ['click', str(a.get('ref') or '')])
     if name == 'browser_fill': return _act(store, tid, sid, ['fill', str(a.get('ref') or ''), str(a.get('text') or '')])
     if name == 'browser_press': return _act(store, tid, sid, ['press', str(a.get('key') or '')])
+    if name == 'browser_upload': return _act(store, tid, sid, ['upload', str(a.get('ref') or ''), *map(str, a.get('files') or [])])
     if name == 'browser_signup':
-        from . import gate
-        return gate.run_own(store, tid, sid, 'signup')[1]
+        from . import signin
+        return signin.signup(store, tid, sid)[1]
     if name == 'browser_screenshot':
         import time
         from . import outputs
@@ -506,7 +573,8 @@ def forget(tid: int, sid: str):
 def tools_for(tid: int, sid: str, browser: bool, stranger: bool = False, post=None, hands: bool = True) -> list:
     """What an API session is offered this turn: Taskuary's toolbox (the CLI's, gated as the CLI's), and the browser on the owner's own task
     where agent-browser is installed. `show` is the server's where its toolbox answered, else the local one."""
-    own = [t for t in taskuary_tools(tid, sid, stranger=stranger, post=post) if t['function']['name'] != 'web_search']      # its own (WEB)
+    # ...its own WEB, and its own BROWSER: the `browser` tool's road is these hands (browse -> _browser), offered here as they always were
+    own = [t for t in taskuary_tools(tid, sid, stranger=stranger, post=post) if t['function']['name'] not in ('web_search', 'browser')]
     TOOLBOX[(tid, sid)] = {t['function']['name'] for t in own}
     (STRANGERS.add if stranger else STRANGERS.discard)((tid, sid))
     # ...and a CLI's own hands where the owner gave them (general.full_hands: 'look things up only' reads, never writes or runs). A stranger's

@@ -191,7 +191,7 @@ class TheOffer(unittest.TestCase):
 
     def test_the_offer_names_only_taskuarys_browser_and_asks_for_a_plain_reason(self):
         b = browserview.brief(open_now=False)
-        self.assertIn('NO BROWSER IS OPEN', b); self.assertIn('agent-browser open <url>', b); self.assertIn('guide `browser`', b)
+        self.assertIn('NO BROWSER IS OPEN', b); self.assertIn('the `browser` tool opens one', b); self.assertIn('guide `browser`', b)
         g = browserview.guide()
         self.assertIn('is not one Taskuary can show to the owner', g)       # only Taskuary's browser, said as a fact (2026-11-27)
         self.assertIn('"held for the owner"', g); self.assertIn('Taskuary holds for their press', g)

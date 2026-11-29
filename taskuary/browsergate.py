@@ -404,8 +404,8 @@ def devtools(cmd: str) -> str:
     from . import browserview
     with browserview._PORTS_LOCK: ps = set(browserview._PORTS.values())
     if any(re.search(rf':{p}(?!\d)', str(cmd or '')) for p in ps):
-        return f"{NOT_RUN}: the browser's DevTools port is never the agent's - drive this task's browser through agent-browser's own commands."
-    if aside(cmd): return f"{NOT_RUN}: run it as plain `agent-browser` - the one this session's PATH gives it - never by a path, npx or node."
+        return f"{NOT_RUN}: the browser's DevTools port is never the agent's - this task's browser is the `browser` tool."
+    if aside(cmd): return f"{NOT_RUN}: agent-browser is never run from a shell, by a path, npx or node - this task's browser is the `browser` tool."
     return ''
 
 
@@ -695,11 +695,8 @@ def lost(a: dict) -> str:
     v, got = a.get('verb'), [x for x in _own_args(a.get('args') or [])[1:] if not x.startswith('-')]
     if v not in _VERB or len(got) >= (2 if v in _SECOND else 1): return ''
     if not got:
-        return (f"{NOT_RUN}: `{EXE} {v}` reached Taskuary naming nothing to {_VERB[v].split()[0]} - what came after the verb was lost "
-                f'on the way (a shell reads a bare @e6 as its own). Run it again with the control in quotes: {EXE} {v} "@e6".')
-    return (f"{NOT_RUN}: `{EXE} {v} {shlex.quote(got[0])}` reached Taskuary with one word where {v} takes a control and then {_SECOND[v]} - "
-            f"the control was lost on the way (a shell reads a bare @e6 as its own), and agent-browser would answer it Done with nothing done. "
-            f'Run it again with the control in quotes: {EXE} {v} "@e6" {shlex.quote(got[0])}.')
+        return f"{NOT_RUN}: {v} names nothing to {_VERB[v].split()[0]} - give its ref (@e6) from the page as read."
+    return f"{NOT_RUN}: {v} takes a control and then {_SECOND[v]}, and got only {shlex.quote(got[0])} - give both."
 
 
 _REF = re.compile(r'@e\d+|\bref[ =]?e\d+', re.I)
@@ -916,51 +913,67 @@ def _verdict(act: dict, v: dict | None, pg: dict, said: str, mine: bool = False)
     return {'hold': hold, 'what': what, 'why': why, **({'kind': kind} if hold and kind else {})}
 
 
-# THE LAST PRESS OF A POST HE HANDED OVER IS DECIDED BY FACT, NEVER BY THE JUDGE (the re-walk, 2026-11-25: the judge, shown his press on the
-# card as his go-ahead, called the site's Post "not big", and a post went up over words nobody checked). Nothing here is the model's to read: a
-# card he handed over is still in flight (cardqueue.in_flight), the page's form holds that card's words, and the act is a click on a control
-# that is no box of the form and no link - the press that sends them.
-# ...AND HIS PRESS ON THE CARD IS HIS YES FOR IT (the owner, 2026-11-27: "yes do all 10" - a post on a network not connected cost three presses
-# for one post: the card, its sign-in, then a "Publish your post" card for the same words). On that card's own site, with a box of the form
-# holding exactly the words he pressed, the site's Post goes, and the card is done once it ran (after). Words other than his wait for his press.
-PUBLISHING = {}                 # session -> the card whose site Post the gate let through, settled once its command ran (after)
-def last_press(store, tid, act: dict, pg: dict, sid: str = '') -> dict | None:
-    flat = lambda s: ' '.join(str(s or '').split()).casefold()
-    if not (p := _handed(store, tid, act, pg)): return None
-    words, boxes = flat(p.get('text') or p.get('body')), [flat(f.get('v')) for f in _written(pg)] + [flat(pg.get('typed'))]
-    if not any(v and (v in words or words[:60] in v) for v in boxes): return None
-    what = f"Publish your post on {pg.get('name') or p.get('network') or 'the site'}"
-    from . import cardqueue, connectorcatalog as cat
-    site = cat.site_card(_site(pg.get('url')))
-    if words in boxes and site and site['type'] == (cat.action_for(p.get('type')) or {}).get('card'):
-        r = cardqueue.in_flight(store, int(tid))
-        if not (pic := _picture_why(tid, sid, p, pg, r.get('DecidedAt'))): return {'hold': False, 'what': what, 'why': '', 'card': r['ReviewId']}
-        return {'hold': True, 'what': what, 'why': f'{pic}, so his press on the card is no yes for this Post', 'kind': 'speaks'}
-    return {'hold': True, 'what': what, 'why': WHY['speaks'], 'kind': 'speaks'}
-# ...AND ONLY WITH THE PICTURE HIS CARD CARRIES (the card-tool round, 2026-11-28: the words were checked, the picture was not - any file the agent
-# put beside them, or one where the card had none, went up on his one press). Facts code can see: each upload the session ran since his press
-# (after: UPLOADS), by its content against the picture pinned on his card (proposals.PINNED); else a file box of the page naming it
-UPLOADS = {}                    # session -> [(when, sha256 of its content - '' unread, its name)] of each upload it ran
-def _picture_why(tid, sid, p: dict, pg: dict, since) -> str:
-    "'' where what goes up beside the words is his card's picture, or none where it has none - else that fact, in words."
+# HIS ONE PRESS ON A POST CARD IS HIS YES FOR THAT SITE'S POST OF EXACTLY ITS WORDS - ONE RULE, DECIDED BEFORE EACH ACT RUNS (the owner, 2026-11-27:
+# "yes do all 10"; the re-walk, 2026-11-25: the judge, shown his press as his go-ahead, called the Post "not big" over words nobody checked;
+# security round 7, R7-04/05/15/16/28: the click was judged on a page read before the line's own fill, "his words in ANY box" let a second box
+# ride along, the yes never expired, an upload before his press or in a failed command was never looked at, and case and line breaks of his
+# words could change). While a post card he pressed is out (cardqueue.in_flight), on that card's own site, each act is decided against the
+# card itself before it runs - by fact, never the judge:
+#   - a box written there holds exactly one of the card's own words (its text, its title) - case and line breaks included;
+#   - a file goes up there only if its bytes are the card's pinned picture (proposals.PINNED), resolved where the command runs;
+#   - the Post - a click on no box of the form and no link, the line's first act - goes only while every written box of the page is one of the
+#     card's words, its text among them, and the page is the card's own subreddit where it names one. It SPENDS the press as it is let through
+#     (`spent`): a second Post, in the same line or later, is no yes. A yes not spent within POST_YES_FOR expires.
+# Anything else on that site is judged as any act is. Nothing kept in memory: the card's own record says all of it
+POST_YES_FOR = 3600
+def _norm(s) -> str: return str(s or '').replace('\r\n', '\n').strip()
+def _yes(store, tid, url) -> tuple:
+    "(its review, its card) - the post card his press handed out and not yet spent or expired, on the site `url` is on; else (None, None)."
+    from . import cardqueue, connectorcatalog as cat, proposals
     from .conversation import ep
-    from .proposals import PINNED, picture_print
-    ups = [u for u in UPLOADS.get(str(sid), []) if u[0] >= int(ep(since) or 0)]
-    files = [re.sub(r'^.*[/\\]', '', str(f['v'])) for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file' and str(f.get('v') or '').strip()]
-    if not p.get('image'): return 'a file was put on the page and his card carries no picture' if ups or files else ''
-    want, name = p.get(PINNED) or picture_print(tid, p), Path(str(p['image'])).name
-    if ups and want and all(u[1] == want for u in ups) or not ups and files and all(f == name for f in files): return ''
-    return f"the picture on the page could not be checked to be his card's ({name})"
-def _uploaded(tid, sid, cmd: str) -> None:
-    "Each file an upload in `cmd` put on the page, kept for its session (UPLOADS)."
+    if not (store and tid and (r := cardqueue.in_flight(store, int(tid)))): return None, None
+    p = cardqueue._pressed(r)
+    if not proposals.is_post(p) or (p.get('result') or {}).get('spent') or time.time() - (ep(r.get('DecidedAt')) or 0) > POST_YES_FOR: return None, None
+    site = cat.site_card(_site(url))
+    return (r, p) if site and site['type'] == (cat.action_for(p.get('type')) or {}).get('card') else (None, None)
+def _his_words(p: dict) -> set: return {w for w in (_norm(p.get('text') or p.get('body')), _norm(p.get('title'))) if w}
+def _file_is_his(tid, p: dict, f: str, cwd: str = '') -> bool:
+    "Are the bytes of file `f` (as the command that names it resolves it) the picture pinned on card `p`?"
     import hashlib
     from . import outputs
-    for a in acts(cmd):
-        for f in _own_args(a['args'])[2:] if a['verb'] == 'upload' else ():
-            path = Path(f).expanduser() if Path(f).expanduser().is_absolute() else outputs.named(int(tid), f) if tid else None
-            try: sha = hashlib.sha256(path.read_bytes()).hexdigest() if path else ''
-            except OSError: sha = ''
-            UPLOADS.setdefault(str(sid), []).append((int(time.time()), sha, Path(f).name))
+    from .proposals import PINNED, picture_print
+    if not p.get('image') or not (want := p.get(PINNED) or picture_print(tid, p)): return False
+    path = Path(f).expanduser()
+    path = path if path.is_absolute() else Path(cwd) / path if cwd else outputs.named(int(tid), f)
+    try: return hashlib.sha256(path.read_bytes()).hexdigest() == want
+    except OSError: return False
+def post_rule(store, tid, a: dict, pg: dict, i: int = 0, cwd: str = '') -> dict | None:
+    """None - no post card of his is out on this page's site, or the act is none of its own (the usual road decides it). Else the verdict: {'hold':
+    False} lets it run; a refusal is {'no': why}; {'hold': True, ...} raises the card for his press."""
+    r, p = _yes(store, tid, pg.get('url'))
+    if not r:
+        # ...and his post's words sent ANYWHERE ELSE are no yes, whatever the judge says (the re-walk, 2026-11-25): held for his press
+        if not _spent(store, tid) and (h := _handed(store, tid, a, pg)) and _norm(h.get('text') or h.get('body')) in {_norm(f.get('v')) for f in _written(pg)}:
+            return {'hold': True, 'what': f"Publish your post on {pg.get('name') or h.get('network') or 'the site'}", 'why': WHY['speaks'], 'kind': 'speaks'}
+        return None
+    where, rv = pg.get('name') or p.get('network') or 'the site', f"rv{r['ReviewId']}"
+    if typing(a) or a.get('verb') in ('fill', 'type'):
+        if _norm((_own_args(a.get('args') or [])[-1:] or [''])[0]) in _his_words(p): return {'hold': False}
+        return {'no': f"{NOT_RUN}: while his post card {rv} is out on {where}, a box there takes only its own words, exactly - nothing was typed"}
+    if a.get('verb') == 'upload':
+        if all(_file_is_his(tid, p, f, cwd) for f in _own_args(a.get('args') or [])[2:]) and len(_own_args(a.get('args') or [])) > 2: return {'hold': False}
+        return {'no': f"{NOT_RUN}: while his post card {rv} is out on {where}, a file goes up there only if it is his card's own picture"
+                      f"{'' if p.get('image') else ' - and it carries none'} - nothing was uploaded"}
+    if a.get('verb') != 'click' or fills(a, pg) or follows(a, pg): return None
+    what = f"Publish your post on {where}"
+    boxes, words = {_norm(f.get('v')) for f in _written(pg)} | ({_norm(pg.get('typed'))} - {''}), _his_words(p)
+    why = ('it is not the first act of its command - the page it would send was read before the acts ahead of it' if i else
+           'the page holds words other than his card\'s' if not boxes <= words else
+           'his card\'s words are not on the page' if _norm(p.get('text') or p.get('body')) not in boxes else
+           f"the page is not r/{p['subreddit']}" if p.get('subreddit') and f"/r/{str(p['subreddit']).lower().removeprefix('r/')}/" not in f"{urlsplit(str(pg.get('url') or '')).path.lower()}/" else '')
+    if why: return {'hold': True, 'what': what, 'why': f'{why}, so his press on the card is no yes for this Post', 'kind': 'speaks'}
+    store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), 'spent': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+    return {'hold': False, 'what': what, 'why': '', 'card': r['ReviewId']}
 def _handed(store, tid, act: dict, pg: dict) -> dict | None:
     "The card he handed over that this act would send - in flight, with words of its own, and the act a click on no box of the form and no link - else None."
     if act.get('verb') != 'click' or fills(act, pg) or follows(act, pg): return None
@@ -978,13 +991,12 @@ def posted(store, tid, act: dict, pg: dict) -> str:
     if not (store and tid) or act.get('verb') != 'click' or fills(act, pg) or follows(act, pg): return ''
     from . import cardqueue, connectorcatalog as cat
     from .continuity import clock
-    if cardqueue.in_flight(store, int(tid)) or not (site := cat.site_card(_site(pg.get('url')))): return ''
-    flat = lambda s: ' '.join(str(s or '').split()).casefold()
+    if _yes(store, tid, pg.get('url'))[0] or not (site := cat.site_card(_site(pg.get('url')))): return ''
     for r in reversed(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),))):
         got = (p := cardqueue._pressed(r)).get('result') or {}
-        if not (isinstance(got, dict) and got.get('browser') and got.get('done') and site['type'] == (cat.action_for(p.get('type')) or {}).get('card')): continue
-        if any(v and v != flat(p.get('text') or p.get('body')) for v in (flat(f.get('v')) for f in _written(pg))): return ''
-        return (f"{NOT_RUN}: that post already went on {pg.get('name') or site.get('title') or 'the site'} at {clock(got.get('at') or r.get('DecidedAt'))} "
+        if not (isinstance(got, dict) and got.get('browser') and (got.get('done') or got.get('spent') and not got.get('failed')) and site['type'] == (cat.action_for(p.get('type')) or {}).get('card')): continue
+        if not {_norm(f.get('v')) for f in _written(pg)} <= _his_words(p): return ''
+        return (f"{NOT_RUN}: that post already went on {pg.get('name') or site.get('title') or 'the site'} at {clock(got.get('at') or got.get('spent') or r.get('DecidedAt'))} "
                 f"(rv{r['ReviewId']}, done) - a second Post would put it up twice. Nothing was pressed; nothing more is owed for that card.")
     return ''
 
@@ -1017,9 +1029,8 @@ def line_break(store, tid, act: dict, pg: dict) -> bool:
     try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}')
     except (TypeError, ValueError): return False
     if not (isinstance(p, dict) and proposals.is_post(p)): return False
-    flat = lambda s: ' '.join(str(s or '').split()).casefold()
-    site, typed = cat.site_card(_site(pg.get('url'))), flat(pg.get('typed'))
-    return bool(site and site['type'] == (cat.action_for(p.get('type')) or {}).get('card') and typed and flat(p.get('text') or p.get('body')).startswith(typed))
+    site, typed = cat.site_card(_site(pg.get('url'))), _norm(pg.get('typed'))
+    return bool(site and site['type'] == (cat.action_for(p.get('type')) or {}).get('card') and typed and _norm(p.get('text') or p.get('body')).startswith(typed))
 
 
 # ── held: the proposal, and the agent told why ────────────────────────────────────────────────────────────────────────────
@@ -1052,7 +1063,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     # ...AND A TAB HANDED TO HIM IS HIS (owner_tabs): never moved, reloaded or closed under him - nor the browser it is in
     if (his := owner_tab(store, tid, sid)) and (to := goes_to(cmd)) is not None:
         return _deny(f"{NOT_RUN}: this tab is the owner's - your step on {his} waits on him there, and moving it would drop that card. Open the next "
-                     f"page in a new tab instead: `agent-browser tab new {to or '<address>'}`, and go on there.")
+                     f"page in a new tab instead (`browser` open {to or 'its address'} with tab: true), and go on there.")
     if (shut := closes(cmd)) and (his := owner_tab(store, tid, sid) if shut == 'tab' else ', '.join(owner_tabs(store, tid, sid).values())):
         return _deny(f"{NOT_RUN}: that would close the owner's tab - your step on {his} waits on him there. Leave it open and go on in another tab; "
                      "you are told when he is done.")
@@ -1062,7 +1073,10 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     # ...a word lost on the way is answered before anything runs, typing too: agent-browser takes `fill "12-3456789"` - its box eaten by the
     # shell - and answers it "Done" with nothing typed (walk 27)
     if (no := next((w for a in todo if (w := lost(a))), '')): return _deny(no)
-    if not todo or all(typing(a) for a in todo): VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
+    # ...typing passes unread - unless a post card of his is out on the page it lands on (post_rule), which only the page can say
+    typed_only = all(typing(a) for a in todo)
+    if not todo or typed_only and not _yes(store, tid, (_PAGES.get(str(sid)) or {}).get('url') or address(sid))[0]:
+        VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
     pg, said, vs = page(sid), asked(store, tid), None
     if pg.get('url'): left_page(store, tid, sid, pg['url'])
     _saw(sid, todo, pg)
@@ -1083,20 +1097,22 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                          "Use snapshot, get text or click instead.")
         # ...PLAIN TYPING PASSES WITHOUT A VERDICT: nothing leaves the page until something is pressed, and a model call per box was six
         # seconds a box - four boxes a sign-up, thirteen sign-ups (the vendor walk, 2026-11-18)
-        if typing(a) or line_break(store, tid, a, pg): continue
-        if (gone := posted(store, tid, a, pg)): return _deny(gone)
-        if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
-        v = next(vs)
-        if (his := last_press(store, tid, a, pg, sid)): v = his
-        if not v['hold']:
-            if v.get('card'): PUBLISHING[str(sid)] = {'card': v['card'], 'cmd': cmd}
-            continue
+        his = post_rule(store, tid, a, pg, i, cwd)
+        if his and his.get('no'): return _deny(his['no'])
+        if his and not his['hold']: continue
+        if not his and (typing(a) or line_break(store, tid, a, pg)): continue
+        if not his and (gone := posted(store, tid, a, pg)): return _deny(gone)
+        if his: v = his
+        else:
+            if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
+            v = next(vs)
+        if not v['hold']: continue
         REFUSED.pop(str(sid), None)
         if (no := _unpressable(store, tid, a, pg)):
             REFUSED[str(sid)] = {'act': a, 'what': f"{v['what']} ({_act_said(a, pg)})", 'site': _site(pg.get('url'))}
             return _deny(f'{NOT_RUN}: {no}')
         args = _own_args(a['args'])
-        if not args: return _deny(f"{NOT_RUN}: a browser command it could not read. Run each agent-browser command on its own line.")
+        if not args: return _deny(f"{NOT_RUN}: a browser act it could not read - give its ref and words again.")
         if not pg['url']: return _deny(NO_PAGE.format(held=NOT_RUN))
         site = signin.site_name(pg['url']) or 'the page'
         # ...A PAYMENT IS HIS TO MAKE, ON THE PAGE - ONE ROAD (the owner, 2026-11-22: "you pay on the page"): the hand-over asked him to enter his
@@ -1106,7 +1122,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                          "hand_over hands it to him there, and you are told when he is done.")
         # ...THE ONE RULE (gate.decide): the same press on the same site he already approved on this task runs; one he dismissed is his no
         from . import gate
-        step = {'what': v['what'], 'why': v['why'], 'key': f"browser|{site}|{target(a, pg) or ' '.join(args)}"}
+        # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
+        # form held - the key is the act's own words and what the page's boxes hold for it to send
+        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False)}
         how, told = gate.decide(store, tid, [step], cwd)
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
@@ -1229,7 +1247,9 @@ def readback(sid, cmd: str) -> tuple:
     try: rc, v = _run(sid, ['get', 'value', got[0]], 15, 'readback')
     except Exception as e: logger.debug(f'browsergate: the box {got[0]} of {sid} was not read back - {e}'); return '', False
     if rc != 0: return '', False
-    v, flat = str(v or '').strip(), lambda s: ' '.join(str(s).split()).casefold()
+    # ...the value alone: agent-browser's own status lines ("[agent-browser] restore: loaded") are its, never the box's (the render, 2026-11-29)
+    v = '\n'.join(l for l in str(v or '').splitlines() if not l.startswith('[agent-browser]')).strip()
+    flat = lambda s: ' '.join(str(s).split()).casefold()
     if not v: return ' - the box is empty after it', True
     if flat(got[-1]) in flat(v) or 'password' in str(control(a, _PAGES.get(str(sid)) or {}).get('name') or '').lower(): return ' - the box holds it', False
     return f' - the box holds "{_cut(v, 60)}"', False
@@ -1238,6 +1258,13 @@ def readback(sid, cmd: str) -> tuple:
 # ...AND A POST IS POSTED ONCE THE SITE TOOK ITS WORDS, NEVER WHEN ITS CLICK RETURNED (walk 27: "✓ Posted" stood on the card before the site
 # had the post). After the Post the gate let through, the card is done once no box of the page holds its words any more - read again after
 # every later call of the session until it is; a page that cannot be read is no proof against it (as before)
+def cardqueue_card(r) -> dict: from .cardqueue import _pressed; return _pressed(r)
+def cardqueue_result(r) -> dict: return cardqueue_card(r).get('result') or {}
+def _spent(store, tid):
+    "The post card of task `tid` whose Post was let through (post_rule) and is not done yet - else None."
+    from . import cardqueue
+    r = cardqueue.in_flight(store, int(tid))
+    return r if r and (cardqueue._pressed(r).get('result') or {}).get('spent') else None
 def _still(store, tid, sid) -> str | None:
     "The network whose card in flight on task `tid` a box of session `sid`'s page still holds the words of - '' where none does, None unread."
     from . import cardqueue, signin
@@ -1255,20 +1282,22 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     (apiagent): after an act or an open, the site's trouble where its page is no working page (outcome); what a box typed into holds (readback);
     after every call, what it did (did)."""
     seen = {}
-    out = outcome(sid, store, seen) if acts(cmd) or opens(cmd) else ''
+    # ...what the site did, after an act that can move the page: typing moves none, and its own read-back says what it did (one read, not three)
+    out = outcome(sid, store, seen) if any(not typing(a) for a in acts(cmd)) or opens(cmd) else ''
     box = readback(sid, cmd) if rc == 0 and not out else ('', False)
-    # ...a card's site Post the gate let through (last_press) is that card done once the site took it, as his yes to a held one is (_perform)
+    # ...a card whose Post the gate let through (post_rule: `spent`) is done once the site took its words - read again after every later call
     said = ''
-    if (pub := PUBLISHING.get(str(sid))) and store and tid:
-        mine = pub.get('cmd') == cmd
-        if mine and (rc != 0 or out): PUBLISHING.pop(str(sid), None)
-        elif (still := _still(store, tid, sid)) and mine:
+    if store and tid and (r := _spent(store, tid)) is not None:
+        posting = any(x['verb'] == 'click' for x in acts(cmd))
+        # ...a Post that failed spent his press all the same (R7-15): said so, kept on its card, and a second Post waits for his press
+        if posting and (rc != 0 or out) and not (got := cardqueue_result(r)).get('failed'):
+            store.review_result(r['ReviewId'], json.dumps({**cardqueue_card(r), 'result': {**got, 'failed': (out or f'the click exited {rc}')[:200]}}))
+            said = "TASKUARY: the Post did not go through - his press on its card is spent; a second Post waits for his press."
+        elif (still := _still(store, tid, sid)) and posting:
             said = f"TASKUARY: the post's words are still in its box on {still} - the site has not taken it yet; its card is done once they leave the box."
         elif not still:
             from . import cardqueue
-            PUBLISHING.pop(str(sid), None)
-            cardqueue.done(store, int(tid), 'its Post on the site, pressed by its agent on his yes'); UPLOADS.pop(str(sid), None)
-    if rc == 0: _uploaded(tid, sid, cmd)
+            cardqueue.done(store, int(tid), 'its Post on the site, pressed by its agent on his yes')
     return '\n'.join(x for x in (out, said, did(sid, cmd, seen, rc, box)) if x)
 
 

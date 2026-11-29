@@ -536,7 +536,7 @@ def test_a_failed_calls_note_is_cut_in_what_happened_never_across_its_next_step(
                 {'type': 'tool_result', 'name': 'c1', 'detail': {'tool_call_id': 'c1', 'result': kept, 'is_error': True}}])
             note = steps[1]['text']
             assert note.endswith(f'{agenttools.NEXT_STEP}work from what your brief already shows of this task'), (n, note[-80:])
-            assert note.startswith(what), n
+            assert note.removeprefix(agenttools.NOT_DONE).startswith(what), n
 
 
 def test_a_call_that_failed_reads_failed_with_its_words_never_completed():

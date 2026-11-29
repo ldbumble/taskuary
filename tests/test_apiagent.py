@@ -968,7 +968,7 @@ class TheHandsTests(unittest.TestCase):
         try:
             with mock.patch.object(self.s, 'list_connectors', return_value=cards), \
                  mock.patch.object(apiagent, 'call_taskuary', return_value='[1] Payworth') as ran:
-                self.assertEqual(self.run_('web_search', query='payroll vendors'), '[1] Payworth')
+                self.assertEqual(self.run_('web_search', query='payroll vendors'), 'Done: [1] Payworth')       # ...in the one shape (agenttools.answer)
             self.assertEqual(ran.call_args[0][2], 'run_system')
         finally: apiagent.BRAINS.pop((self.tid, 'sid-h'), None)
 
@@ -1086,7 +1086,7 @@ class EveryCardTests(unittest.TestCase):
         cards = [{'Type': 'tavily', 'Active': 1, 'HasSecret': 1, 'ConnectorId': 5}]
         try:
             with mock.patch.object(s, 'list_connectors', return_value=cards), mock.patch.object(apiagent, 'call_taskuary', return_value='[1] Payworth'):
-                self.assertEqual(apiagent.run_tool(s, 1, 'g', 'web_search', {'query': 'payroll'}), '[1] Payworth')
+                self.assertEqual(apiagent.run_tool(s, 1, 'g', 'web_search', {'query': 'payroll'}), 'Done: [1] Payworth')
             # ...and with neither, it reads a search engine's results page itself - never a failure handed to the agent (2026-11-20)
             seen = []
             with mock.patch.object(apiagent, '_hands', side_effect=lambda *x: seen.append(x[4]['url']) or 'PAGE results - Payworth pricing'):
@@ -1489,3 +1489,51 @@ def test_a_connected_system_is_found_by_its_own_name_on_every_road():
             assert 'run_system' in agenttools.call(s, tid, 'find_tools', {'query': asked}, {}), f"{asked}: a CLI's find_tools finds it too"
     with mock.patch.object(docsync, 'agent_systems', return_value=''):
         assert 'run_system' not in apiagent.find(tid, 'q', list(core), 'quickbooks', s), 'nothing connected by that name: no tool is named for it'
+
+
+class TheBrowserTool(unittest.TestCase):
+    """The owner, 2026-11-29, after walk 27: a supplier form went without its tax ID, address and email - three `agent-browser fill @eN ...` from
+    a shell lost their control to PowerShell and were answered "Done". The browser is one tool of Taskuary's on every road: its fields are data,
+    each answer says what the page holds after it - a field that did not take is not done - and a shell's agent-browser is answered with the
+    tool, run never. Invented people; nothing leaves the machine."""
+    SNAP = '- textbox "Legal business name" [ref=e9]\n- textbox "Tax ID (EIN)" [ref=e10]\n- button "Submit registration" [ref=e8]'
+
+    def run_(self, a, holds, after_click='- heading "Registration received" [ref=e19]'):
+        from taskuary import agenttools, browsergate as bg, gate, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Register Harbor Bakery on the supplier portal', 'Kind': 'general'}, 'owner')
+        ran = []
+        def run(sid, args, wait, tag, cwd=None):
+            ran.append(args)
+            if args[:2] == ['get', 'value']: return 0, holds.get(args[2], '')
+            if args[0] == 'snapshot': return 0, after_click if any(x[0] == 'click' for x in ran) else self.SNAP
+            if args[:2] == ['get', 'url']: return 0, 'https://portal.vendor.example/register'
+            return 0, '✓ Done'
+        bg._PAGES['run1'] = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example', 'elements': self.SNAP}
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(gate, 'judge', lambda *a, **k: ''), \
+             mock.patch.object(bg, '_run', run), mock.patch.object(bg, 'outcome', lambda *a, **k: ''), mock.patch.object(bv, 'installed', lambda: True), \
+             mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': True, 'url': 'https://portal.vendor.example/register'}):
+            return agenttools.call(s, tid, 'browser', a, {}), ran
+
+    def test_many_fills_in_one_call_each_read_back_and_one_that_did_not_take_is_not_done(self):
+        from taskuary import agenttools
+        said, ran = self.run_({'act': 'fill', 'fields': [{'ref': '@e9', 'text': 'Harbor Bakery LLC'}, {'ref': '@e10', 'text': '12-3456789'}]},
+                              {'@e9': 'Harbor Bakery LLC'})
+        self.assertIn(['fill', '@e9', 'Harbor Bakery LLC'], ran); self.assertIn(['fill', '@e10', '12-3456789'], ran)
+        done, not_done, nxt = said.split('\n')
+        self.assertEqual(done, f'{agenttools.DONE}@e9: Typed into the "Legal business name" textbox on vendor.example - the box holds it')
+        self.assertEqual(not_done, f'{agenttools.NOT_DONE}@e10: Tried to type into the "Tax ID (EIN)" textbox on vendor.example - the box is empty after it')
+        self.assertTrue(nxt.startswith(agenttools.NEXT_STEP), said)
+
+    def test_a_click_answers_with_the_page_after_it(self):
+        from taskuary import agenttools
+        said, _ = self.run_({'act': 'click', 'ref': '@e8'}, {})
+        self.assertTrue(said.startswith(f'{agenttools.DONE}Clicked the "Submit registration" button on vendor.example. The page now:'), said)
+        self.assertIn('Registration received', said)
+
+    def test_a_shell_line_of_agent_browser_is_answered_with_the_tool_and_never_run(self):
+        from taskuary import agenttools, gate, spawn
+        with mock.patch.object(spawn, 'run') as ran, mock.patch('sys.stderr') as err:
+            self.assertEqual(gate.main(['gate', 'agent-browser', 'fill', '@e10', '12-3456789']), 1)
+        ran.assert_not_called()
+        said = ''.join(str(c.args[0]) for c in err.write.call_args_list)
+        self.assertTrue(said.startswith(agenttools.NOT_DONE) and '`browser`' in said and f'\n{agenttools.NEXT_STEP}' in said, said)

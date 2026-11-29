@@ -477,7 +477,7 @@ class Asking(unittest.TestCase):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', fill=boom, watch=None)['auto'])
             self.wait_for(lambda: sess.said)
         self.assertIsNone(signin.pending(self.s, self.tid), 'nothing is handed to him')
-        self.assertIn('did not go in', sess.said[0]); self.assertIn('agent-browser signup', sess.said[0])
+        self.assertIn('did not go in', sess.said[0]); self.assertIn('`browser` with act signup', sess.said[0])
         # ...and a sign-in kept anew since (the agent reset it) is tried at once, never "asked again within minutes"
         typed = []
         signin.save(self.s, 'bank.example', USER, 'a-new-one-9!')

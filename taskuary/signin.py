@@ -667,8 +667,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True):
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} did not go in: {why}.')
         _continue(store, tid, rid, site, 'taskuary', words=(f'The saved sign-in for {site} did not go in', f'The saved sign-in for {site} did not go '
                   f"in: {why}. Find the way past it yourself first - the site's own password reset "
-                  f'(on its new-password form run `agent-browser '
-                  'signup`), a code it emails (Taskuary types it), or a sign-up that never finished. Only a step nobody but the owner can do is '
+                  f'(on its new-password form, `browser` with act signup), a code it emails (Taskuary types it), or a sign-up that never finished. Only a step nobody but the owner can do is '
                   'handed to them, with hand_over.'))
     except Exception as e:
         why = str(e) if isinstance(e, SignInError) else 'the browser could not be reached'
@@ -1487,7 +1486,7 @@ def signup_form(forms: list) -> int | None:
         v = {i: int(not forms[i].get(k)) if k == 'current' else int(forms[i].get(k) or 0) for i in c}
         if (top := max(v.values())): c = [i for i in c if v[i] == top]
     if len(c) > 1: raise SignInError('two forms on the page ask for a password and nothing shows which one makes the account - fill its own boxes '
-                                     '(its user name) first, then run `agent-browser signup` again')
+                                     '(its user name) first, then call `browser` with act signup again')
     return c[0] if c else None
 def scope(c) -> int | None:
     "Mark the form of the page `c` is on that the sign-up fills (signup_form) - PASSBOX, KEPT and send_new act inside it only."
@@ -1744,7 +1743,7 @@ def _dead_inbox(store, tid, site: str, addr: str) -> str:
     from . import selfclose
     boxes = sorted(owner_addresses(store))
     head = f'Nothing was sent: {addr} is an inbox an agent made that Taskuary does not read, so a code {site} emails there would reach nobody. '
-    if boxes: return head + f"The mailboxes Taskuary reads: {', '.join(boxes)} - put one in the form and run `agent-browser signup` again."
+    if boxes: return head + f"The mailboxes Taskuary reads: {', '.join(boxes)} - put one in the form and call `browser` with act signup again."
     q = selfclose.ask_mark('Which email address should the accounts I make use? Taskuary reads none of your mailboxes yet, so a code a site emails '
                            'could not come back by itself - connect your mailbox under Connections, or name an address you read.')
     if q not in [l for _k, l in selfclose._MARKS.get(int(tid), [])]: selfclose.keep_mark(tid, 'ask', q)
@@ -1845,7 +1844,7 @@ def signup(store, tid, sid) -> tuple[bool, str]:
     url = str(st.get('url') or '') if st.get('open') else ''
     site = site_of(url)
     if not site: return False, ('Nothing was typed: no page a password may go on is open in this browser (https, or this computer). Open the '
-                                "site's sign-up page, fill every box but the password, and run `agent-browser signup` again.")
+                                "site's sign-up page, fill every box but the password, and call `browser` with act signup again.")
     try: c = connect(sid)
     except SignInError as e: return False, f'Nothing was typed: {e}.'
     try:
@@ -1885,7 +1884,7 @@ def signup(store, tid, sid) -> tuple[bool, str]:
 
 def _no_box(site) -> str:
     return (f'Nothing was typed: this {site} page has no password box. Press its own button for the step before (a Next), then run '
-            '`agent-browser signup` on the page that asks for the password.')
+            '`browser` with act signup on the page that asks for the password.')
 
 
 def _make(store, tid, sid, site, c, fill=None, send=None, said: dict = None, who: dict = None) -> tuple[bool, str]:
@@ -1918,7 +1917,7 @@ def _make(store, tid, sid, site, c, fill=None, send=None, said: dict = None, who
         return False, (f'No account yet: {site} kept its sign-up form up' + (f' - it says "{got["why"]}"' if got.get('why') else
                        ' and shows no error Taskuary could read - look at the page for what it asks') + '. ' +
                        ('Nothing was kept. ' if drop or kept else "The password it was sent is kept with the owner's saved sign-ins, marked "
-                        'not signed in with yet. ') + 'Fix what it asks for and run `agent-browser signup` again; a box only the owner can fill is theirs.')
+                        'not signed in with yet. ') + 'Fix what it asks for and call `browser` with act signup again; a box only the owner can fill is theirs.')
     if (u := got.get('user')) and u != user and not kept: user = u; save(store, site, user, pw, by='taskuary', keep_old=True, task=tid)
     if not kept: _kept(prev, _raw(store, site))
     return True, _answered(store, tid, sid, site, c, user, kept)
@@ -2010,7 +2009,7 @@ def send_held(store, tid, sid, p) -> dict:
 # the sign-up on that form instead (browsergate), which makes, types and keeps a password of its own. ...ONLY THAT FORM (walk 11: the agent's
 # sign-in, typed into a site's sign-in form first, was answered by a sign-up run on it): a sign-in press is a sign-in, sealed and kept as one
 UNSAVED = 'no saved sign-in'
-TYPED_REFUSED = "Not pressed: a new account's password is made and typed by Taskuary, never by an agent, so it ran `agent-browser signup` on this form -"
+TYPED_REFUSED = "Not pressed: a new account's password is made and typed by Taskuary, never by an agent, so it ran the sign-up on this form -"
 
 
 def pressing(store, tid, sid, site, conn=None) -> str | None:

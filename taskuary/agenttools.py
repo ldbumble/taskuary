@@ -228,6 +228,16 @@ TOOLS = {
                          "names it (a card of many: its ids, 'rv1 + rv2'). "
                          "One his press handed you that you cannot do (no account, the site refused): keep it with `why` - his card says it.",
                   _S({'card': _STR, 'why': _STR}, ('card',)), ('GET', '/api/tasks/1')),
+    # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
+    # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
+    'browser': ('own', "This task's browser (the owner can watch it). act: open `url` (`tab`: true for a new tab) | read (its address and "
+                       "controls with refs; `full`: its text) | fill `fields` [{ref, text}] | click `ref` | press `key` | upload `ref`, `files` | "
+                       "signup (the form's password made and kept by Taskuary) | screenshot. Each answer says what the page holds after it; "
+                       "a press that spends his money, sends his details, speaks for him or deletes waits for his press.",
+                _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'click', 'press', 'upload', 'signup', 'screenshot']}, 'url': _STR,
+                    'tab': {'type': 'boolean'}, 'full': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR,
+                    'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
+                    'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code you cannot type, an \"I'm not a robot\" "
                          "check, paying, a fact only he knows. Taskuary signs in by itself where it keeps what is needed, else hands him "
                          "ONE card on that page; you are told when it is done. `what`: the step in a "
@@ -390,6 +400,7 @@ SHORT = {
     'withdraw_draft': 'Take back a reply, email or proposal you set up that has not gone out.',
     'keep_card': 'Bring back a card greyed by the newest input, as it was, under that input.',
     'hand_over': 'A page step only the owner can do (sign-in, paying): a card.',
+    'browser': "This task's browser: open, read, fill, click, press, upload, signup, screenshot - each answer says what the page holds.",
     'sign_form': "Fill and sign a PDF form with the owner's saved signature.",
     'answer_invite': "Answer this task's meeting invite: accept, decline or propose.",
     'set_up_meeting': "Set up a meeting for the owner's press, from who can make which times.",
@@ -515,9 +526,9 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     with door('tool'):
         n, a = aliased(name, args)
         try: out = _card_call(store, tid, n, a, doors, skip)
-        except ValueError as e: _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).split())); raise
+        except ValueError as e: _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split())); raise
         _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
-        return out
+        return answered(out)
 
 
 # WHAT A TURN'S END IS ANSWERED WITH IS TASKUARY'S RECORD OF ITS CALLS (walk 27, R1: `show` was refused twice, and the end_turn after it said
@@ -1041,6 +1052,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import repochoice
         return _out(repochoice.says_found(repochoice.find(store, str(a.get('query') or '')), repochoice.folders(store)))
     if name == 'withdraw_draft': return _j(doors['withdraw'](tid, str(a.get('why') or ''), str(a.get('card') or '')))
+    if name == 'browser':
+        from . import apiagent
+        return apiagent.browse(store, tid, a)
     if name == 'hand_over':
         from . import browserview
         return _j(browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or '')))
@@ -1499,6 +1513,34 @@ def rpc(msg: dict, run, skip=(), portable: bool = False) -> dict | None:
 from pathlib import Path as _Path
 _MARKS = json.loads((_Path(__file__).parent / 'nextstep.json').read_text(encoding='utf-8'))
 NEXT_STEP, LINE_MARK, SHOWN_BREAK = _MARKS['next_step'], _MARKS['line_mark'], _MARKS['shown_break']
+DONE, NOT_DONE = _MARKS['done'], _MARKS['not_done']
+
+
+# THE ONE SHAPE OF EVERY ANSWER A TASKUARY TOOL GIVES (the owner, 2026-11-29, after walk 27: an agent said it had done what it had not, on
+# answers that read "Done" or only the rule it broke): `done` - what Taskuary itself recorded happened; `not done` - what did not, and why;
+# `next` - the way on. Text answers carry them as labelled lines, the step last (the page reads it so: stepWhy.forOwner); a JSON answer keeps
+# its fields for its readers, the three beside them. Every tool's answer is made here (call -> answered, failed and refusal -> _said)
+def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None) -> str:
+    "One answer: `done`, `not done`, `next` - as keys beside `data`'s fields where the answer is data, else as labelled lines."
+    if data is not None:
+        return _j({**data, **{k: v for k, v in (('done', done), ('not_done', not_done), ('next', next)) if v and k not in data}})
+    lines = [x for x in (not_done and f'{NOT_DONE}{not_done}', next and f'{NEXT_STEP}{next}') if x]
+    if not done: return '\n'.join(lines)
+    # ...a view's or files' mark is read from where it stands to the end of the answer (viewSpec.specIn, filesOf): what carries one goes last
+    return '\n'.join([*lines, f'{DONE}{done}'] if any(m in done for m in _MARKED) else [f'{DONE}{done}', *lines])
+_MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
+def answered(out) -> str:
+    "A tool's answer in the one shape (answer): what it gave as done - its JSON fields kept, a failure in them as not done - unless it is so already."
+    out = out if isinstance(out, str) else _j(out)
+    if out.startswith((DONE, NOT_DONE, NEXT_STEP)): return out
+    try: got = json.loads(out) if out.lstrip()[:1] == '{' else None
+    except ValueError: got = None
+    if not isinstance(got, dict): return answer(done=out)
+    if {'done', 'not_done'} & got.keys(): return out
+    if got.get('ok') is False:
+        return answer(not_done=one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
+                      next=one_line(got.get('fix') or '') or 'go on with what does not hang on it', data=got)
+    return answer(done=one_line(got.get('says') or got.get('your_cards') or 'as its fields say'), data=got)
 # ...AND THE STEP IS ONE THE AGENT CAN TAKE THROUGH THE DOOR IT CAME IN BY (the truth judge, 2026-11-18): `taskuary --message ZZZ` from a shell
 # agent read "Next: search_messages lists them" - a tool it does not have. A thing an agent can do is named from ONE table, by its name on each
 # door: a tool caller's tool, a shell agent's `taskuary` command - None where that door has none, and the step then leaves it out. DOOR is the
@@ -1550,12 +1592,13 @@ def _said(what: str, step: str) -> str:
     "What happened (any line of it that reads like a next step is quoted: only refusal writes one), then the step this process wrote."
     # ...no text but refusal's can make a line the page honours as the step: other text's mark for a break is shown as one, never read as one
     what = re.sub(rf'(?m)^(\s*){re.escape(NEXT_STEP)}', rf'\1> {NEXT_STEP}', foreign(what))
-    if not step: return what
+    what = what.removeprefix(NOT_DONE)                 # ...said once, however many hands it passed through
+    if not step: return answer(not_done=what)
     step = one_line(step)                       # ...and the step is ONE line, whatever any call site put in it
     step = step if len(step) <= STEP_MAX else f'{step[:STEP_MAX]}…'
     _STEPS[step] = None; _STEPS.move_to_end(step)
     while len(_STEPS) > STEPS_KEPT: _STEPS.popitem(last=False)
-    return f'{what}\n{NEXT_STEP}{step}'
+    return answer(not_done=what, next=step)
 def steps_of(said: str) -> tuple:
     """(what happened, the next step) of a text this process may have written: its last line is the step only where refusal wrote it - any
     other text is all what happened, a line in it that reads like a step and all."""
@@ -1581,7 +1624,8 @@ def failed(name: str, e: Exception) -> str:
     # ...cut to 1000 characters in what happened, never in the next step - and the step only one refusal wrote (steps_of), else none
     said, step = steps_of(str(detail if detail is not None else e).strip())
     said = said.strip()[:1000]
-    return _said(said, step) if said else refusal('it did not work, and said nothing about why', 'try it once more')
+    # ...and never without the way on (no dead ends): a refusal that named none is answered with the plain one
+    return _said(said, step or f'fix what it names and call {name} again, or go on without it') if said else refusal('it did not work, and said nothing about why', 'try it once more')
 
 
 # ── wiring it into a session ───────────────────────────────────────────────────────────────────────────────────────────────────────

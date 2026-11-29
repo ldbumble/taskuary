@@ -197,8 +197,8 @@ class StateTests(unittest.TestCase):
         with mock.patch('shutil.which', return_value=None): self.assertEqual(bv.hint(), '')
         with mock.patch('shutil.which', return_value='/usr/bin/agent-browser'):
             h = bv.hint()
-            self.assertIn('agent-browser is installed', h)
-            self.assertIn('Never type passwords', h)               # the owner types them, in the pane
+            self.assertIn("Taskuary's `browser` tool", h)
+            self.assertIn('never type passwords', h)               # the owner types them, in the pane
             self.assertLess(len(h), 220)                           # the seed rides a capped tty line (test_terminal guards 1000)
 
     def test_close_is_a_no_op_without_the_tool_or_a_session(self):
@@ -297,7 +297,7 @@ class RelayTests(unittest.TestCase):
             self.assertTrue(bv.switch_tab('r1', 't3'))
             self.assertEqual(po.call_args.args[0], ['agent-browser', '--session', 'tq-r1', 'tab', 't3'])
             self.assertFalse(bv.switch_tab('r1', 't3; rm'))
-        self.assertIn('agent-browser tab new <url>', bv.guide())
+        self.assertIn('`browser` open with tab: true', bv.guide())
 
     def test_a_page_the_agent_went_to_after_the_view_closed_is_the_page_named(self):
         """The view was shown for a sign-in and closed; the agent then went to ANOTHER site, with no relay to hear it. The address the view

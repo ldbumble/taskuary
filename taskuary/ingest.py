@@ -2495,6 +2495,10 @@ def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bo
     """New work on a task with an agent: a live one hears it as its next turn (_pass_in), a stopped one carries its conversation
     on (carry_on_why). The turn is the owner's Continue without the press - the same session, told what came in since - and like
     every agent turn it sends nothing: a reply it writes waits for the owner's Send. True when the line went to an agent."""
+    # ...A MAIL UNDER THE AGENT'S STANDING QUESTION WAKES NOBODY (locked rule 4; walk 28, J1: each one woke it to say "I am still waiting on your
+    # answer to the question card", under its card): the question holds the turn, and the turn his answer starts hears what came in since
+    from . import taskstate
+    if taskstate.standing(store, tid).get('ask'): return True
     if (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
     if live_agent(store, tid) in task_kinds.AGENT: return _pass_in(store, tid, msg, mid, follow, actor)
     if (store.get_task(tid) or {}).get('Kind') == 'reply': return agent_on_reply(store, tid, msg, mid, follow, actor)

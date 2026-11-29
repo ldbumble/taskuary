@@ -69,6 +69,20 @@ class CarryOnTests(unittest.TestCase):
         self.assertTrue(any(a['Action'] == 'auto_continue' for a in s._rows('SELECT * FROM audit WHERE EntityId=?', (str(tid),))))
         self.assertIn(tid, general.OPENING); general.OPENING.discard(tid)
 
+    def test_new_mail_under_the_agents_standing_question_wakes_nobody(self):
+        """Walk 28 (J1): the agent asked him where to pull the numbers from, and two mails on the thread each woke it, to write "I am still
+        waiting on your answer to the question card" under its own card. The question holds the turn (locked rule 4): the mail lands, is drawn,
+        and the turn his answer starts hears it."""
+        from taskuary import workerstate as ws
+        s = store(); tid = finished_task(s)
+        s.update_task(tid, {'Status': 'open'}, 't'); s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:00'")
+        ws.record(s, tid, 'sid1', 'turn_end', text='One thing first.', source='api')
+        ws.record(s, tid, 'sid1', 'input_needed', text='Where should I pull the Q4 numbers from?', source='api')
+        out, spawned = ingested(s, mail(**AGAIN))
+        self.assertEqual((out['task_id'], spawned), (tid, []), 'kept on the task, nobody woken')
+        self.assertFalse(any(a['Action'] == 'auto_continue' for a in s._rows('SELECT * FROM audit WHERE EntityId=?', (str(tid),))))
+        self.assertIn(AGAIN['body'], continuity.news_block(s, tid), 'the turn his answer starts hears it')
+
     def test_a_reason_is_matched_by_its_code_so_its_words_can_change(self):
         # the roads that keep quiet compared the sentences themselves, in four lists over four files: one reworded sentence and a
         # switched-off line would have been said as "No agent started", a first agent never started. One table, matched by code

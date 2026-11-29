@@ -39,6 +39,13 @@ export function progressLine(items) {
 
 // A TICK SHOWN BEFORE THE SERVER ANSWERS (the task page, 2026-10-20): `ticks` is { id: done } for presses still in flight, drawn over
 // the list the server last sent; a press is settled - dropped - once its answer is in, unless a newer press on that box replaced it
+// ...AND A TO-DO HE ADDS IS ON THE LIST AT ONCE (the owner, 2026-11-29: "yes add a to-do line"): `added` are his words still on their way to the
+// server (task.checklist `add`, the road an agent's to-dos take), drawn at the end of the list until the list the server sends holds them
+export const withAdded = (items, added = []) => {
+  const have = new Set((items || []).map((i) => i.text));
+  return [...(items || []), ...[...new Set(added.map((a) => String(a || "").trim()).filter((a) => a && !have.has(a)))]
+    .map((text) => ({ id: `adding:${text}`, text, done: false, adding: true }))];
+};
 export const withTicks = (items, ticks = {}) => (items || []).map((i) => (i.id in ticks ? { ...i, done: ticks[i.id] } : i));
 export const settleTick = (ticks, id, done) => {
   if (ticks[id] !== done) return ticks;

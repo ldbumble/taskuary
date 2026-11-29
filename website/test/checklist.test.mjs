@@ -1,7 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { checklistMarkdown, parseChecklist, toggleItem, progressLine, settleTick, withTicks } from "../src/checklist.js";
+import { checklistMarkdown, parseChecklist, toggleItem, progressLine, settleTick, withAdded, withTicks } from "../src/checklist.js";
+
+// THE OWNER, 2026-11-29: "yes add a to-do line" - a task with no agent listed its to-dos with ticks and no way to add one. His line goes the
+// road an agent's to-dos take (task.checklist `add`); what he typed is on the list at once, and once only when the server's list holds it
+test("a to-do he adds is on the list at once, unticked at its end, and drawn once when the server has it", () => {
+  const items = [{ id: "a", text: "Call Ray about the bus", done: false }];
+  assert.deepEqual(withAdded(items, [" Book the room "]).map((i) => [i.text, i.done, !!i.adding]),
+    [["Call Ray about the bus", false, false], ["Book the room", false, true]]);
+  assert.deepEqual(withAdded([...items, { id: "b", text: "Book the room", done: false }], ["Book the room"]).map((i) => i.id), ["a", "b"]);
+  assert.deepEqual(withAdded(items, ["", "  "]), items, "nothing typed adds nothing");
+});
 
 // PW-075/PW-077: one list, GitHub task-list syntax, shared by the task page and the assistant card;
 // ticking boxes is progress on the list, never task completion.

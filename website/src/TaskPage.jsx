@@ -16,7 +16,7 @@ import { flushSync } from "react-dom";
 import { canSend, cannotStart, draftCanSend, useCapabilities } from "./capabilities.js";
 import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress,
-  Drawer, IconButton, Link, Menu, MenuItem, Popover, TextField, Tooltip, Typography, useMediaQuery,
+  Drawer, IconButton, InputBase, Link, Menu, MenuItem, Popover, TextField, Tooltip, Typography, useMediaQuery,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { RemindPicker } from "./RemindMe.jsx";
@@ -41,7 +41,7 @@ import { agentName } from "./agentWork.js";
 import { loadGeneral } from "./lazyGeneral.js";
 import { lazyView } from "./lazyView.jsx";
 import { FailWays, failOf } from "./failure.jsx";
-import { noteKey, noteOf, progressLine, saveNote, settleTick, withTicks } from "./checklist.js";
+import { noteKey, noteOf, progressLine, saveNote, settleTick, withAdded, withTicks } from "./checklist.js";
 import { clock, fmtDate } from "./dates.js";
 import { deliveryCc, deliveryFiles, deliveryMeta, replyContext, sentCardOf } from "./replyDelivery.js";
 import { sizeText } from "./replyFiles.js";
@@ -1418,7 +1418,18 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // what the To do list shows: the emails a task owes are the chat's cards, not boxes to tick here
   // ...AND ONLY THE WORK (the owner, 2026-11-09: one task reached 11 lines for 4 pieces of work): triage's asks and the agent's own to-dos. The
   // steps left on the owner - an agent's "press Send on the draft", a "connect a calendar" - are ONE quiet line under it, never boxes (`on_you`)
-  const todo = checklist.filter((i) => !i.out && !i.on_you);
+  // ...and his own, added on its last line (checklist.withAdded): on the list at once, by the road an agent's to-dos take (task.checklist add)
+  const [adding, setAdding] = useState([]), [newTodo, setNewTodo] = useState("");
+  useEffect(() => { setAdding([]); setNewTodo(""); }, [selected]);
+  const todo = withAdded(checklist.filter((i) => !i.out && !i.on_you), adding);
+  const addTodo = async () => {
+    const text = newTodo.trim(), tid = t.TaskId;
+    if (!text) return;
+    setNewTodo(""); setAdding((a) => [...a, text]);
+    try { await runOperation(api, "task.checklist", tid, { add: [text] }); await loadDetail(tid); }
+    catch (e) { setNewTodo(text); setErr(`That to-do wasn't added - ${opError(e, "Taskuary didn't answer")}. Press Enter again.`); }
+    setAdding((a) => a.filter((x) => x !== text));
+  };
   // ...and what is on him is its button or nothing (the owner, 2026-11-22; walk 5 found the "On you:" line still drawn here): no line
   const todoFrom = todoSources(todo, sources);
   // a to-do's "from" opens its message in Came from, the whole conversation drawn so the row is there to open
@@ -1436,6 +1447,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     catch (e) { setErr(`That note didn't save - ${opError(e, "Taskuary didn't answer")}. Write it again.`); }
   };
   const tickItem = (i) => {
+    if (i.adding) return;
     const tid = t.TaskId, done = !i.done, item = String(checklist.indexOf(i) + 1);
     setTicks((m) => ({ ...m, [i.id]: done }));
     const settle = () => setTicks((m) => settleTick(m, i.id, done));
@@ -1868,7 +1880,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                 {i.text}
               </Typography>
               {/* THE TO-DO'S NOTE (the owner, 2026-10-20): a quiet word on the row opens the field under it - the row itself still ticks */}
-              {noting !== i.id && !noteOf(i) && <Link component="button" type="button" underline="hover" data-tq-todo-note-add=""
+              {noting !== i.id && !noteOf(i) && !i.adding && <Link component="button" type="button" underline="hover" data-tq-todo-note-add=""
                 onClick={(e) => { e.stopPropagation(); setNoting(i.id); setNoteText(""); }}
                 sx={{ ml: "auto", fontSize: 11.5, color: FAINT, opacity: 0, "&:focus-visible": { opacity: 1 } }}>note</Link>}
             </Box>
@@ -1895,6 +1907,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         {todo.some((i) => i.done) && <Link component="button" type="button" underline="hover" data-tq-todo-done-fold="" aria-expanded={doneOpen}
           onClick={() => setDoneOpen((v) => !v)} sx={{ display: "block", fontSize: 12, color: FAINT, mt: 0.3, textAlign: "left" }}>
           {todo.filter((i) => i.done).length} done {doneOpen ? "▾" : "▸"}</Link>}
+        {/* ...AND HIS OWN, ON ITS LAST LINE (the owner, 2026-11-29: "yes add a to-do line"): Enter adds it, Escape clears it */}
+        <InputBase fullWidth value={newTodo} placeholder="Add a to-do" data-tq-todo-add="" inputProps={{ "aria-label": "Add a to-do" }}
+          onChange={(e) => setNewTodo(e.target.value)} onKeyDown={(e) => noteKey(e, { save: addTodo, cancel: () => setNewTodo("") })}
+          sx={{ fontSize: 13.5, mt: 0.4, pl: 3.25, color: INK, "& input::placeholder": { color: FAINT, opacity: 1 } }} />
       </Part>
     )}
   </>);

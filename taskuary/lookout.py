@@ -675,6 +675,7 @@ _DATE = re.compile(r'\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?|\b\d{1,2}:
                    r'\b\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b', re.I)
 _NUM = re.compile(r'(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.,])\d+(?:\.\d+)?')
 _REF = re.compile(r'\b((?:msg|task)\d+|mailbox)\b')
+_SPAN = re.compile(r'\b(\d+)[- ]days?\b', re.I)          # a number said as a span of days
 
 
 def _norm(s) -> str: return ' '.join(re.sub(r'[‘’]', "'", re.sub(r'[“”]', '"', str(s or ''))).lower().split())
@@ -839,11 +840,16 @@ def verify(store, d: dict, seen: dict, counts: dict, fams: list) -> tuple:
     # a number or date in what it quotes - never on a line read for what it may say about them (the real-model check, 2026-11-27)
     if _one(d.get('about_person'), 80) and not (held or any(numbers(q['quote']) or _DATE.search(q['quote']) for q in qs)):
         return None, 'it is about a person and rests on no count or date'
+    # ...AND THE LENGTH OF EVERY WINDOW IT READ OVER (2026-11-29: "944 failures in 30 days" and "chased it 2 days ago, 30 days of mail" were
+    # dropped as "the number 30 is not in what it cites" - the days the code read, or a search it ran, span is a fact this code set itself)
+    # ...stated AS a span of days ("in the last 30 days", "a 30-day window") - the same number as a count of anything else still needs its evidence
+    spans = {str(x) for x in (DAYS, SPEND_DAYS, REPEAT_DAYS, FIG_DAYS)} | {str(k[2]) for k in counts}
     backed = held | {str(len(refs))} | {n for r in refs for n in numbers(seen[r]) | _age(store, r)}
     st, why = stake(d.get('stake'), backed)
     if why: return None, why
     if d['family'] == 'money' and not st: return None, 'a money idea says what it saves or costs, as arithmetic on what it read'
-    if (loose := sorted(numbers(' '.join((x['title'], x['evidence'], x['why'], x['pitch']))) - backed - (st or {}).get('backs', set()))):
+    said_ = _SPAN.sub(lambda m: ' ' if m[1] in spans else m[0], ' '.join((x['title'], x['evidence'], x['why'], x['pitch'])))
+    if (loose := sorted(numbers(said_) - backed - (st or {}).get('backs', set()))):
         return None, f"the number {loose[0]} is not in what it cites"
     return x | {'family': d['family'], 'title': x['title'][:140], 'refs': refs, 'quotes': [q for q in qs if q['ref'] in refs],
                 **({'stake': {k: v for k, v in st.items() if k != 'backs'}} if st else {})}, None

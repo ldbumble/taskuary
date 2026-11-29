@@ -85,6 +85,19 @@ def test_the_pass_reads_the_job_the_window_the_people_and_what_the_owner_said_be
     assert f"task{ids['task']} closed" in user
 
 
+def test_the_length_of_a_window_it_read_over_backs_a_number_and_an_invented_one_still_drops():
+    """The owner's 10-day read (2026-11-29): "chased it in the last 30 days" was dropped as "the number 30 is not in what it cites" - 30 is the
+    days of mail the code itself read. A span the run read over backs its number; a number it never saw is still dropped."""
+    s, ids = world()
+    w = f"msg{ids['backlog'][0]}"
+    llm = brain({'ideas': [idea('early_warning', 'The approval backlog never drained in the last 30 days', [w]),
+                           idea('early_warning', 'The backlog will pass 47 approvers next month', [w])]})
+    out = lookout.tick(s, llm, force=True)
+    held = {h['title']: h['why'] for h in json.loads(s.get_setting(lookout.HELD_KEY) or '[]')}
+    assert 'The approval backlog never drained in the last 30 days' not in held and len(out['raised']) == 1, held
+    assert held['The backlog will pass 47 approvers next month'] == 'the number 47 is not in what it cites'
+
+
 def test_a_quote_not_in_what_it_read_or_a_number_it_cannot_back_drops_the_idea_and_the_good_one_lands_with_its_evidence():
     """EVIDENCE CHECKED IN CODE (the design review, 2026-11-23): no second model. A quote must stand word for word in what the run was shown
     of the id it cites, and each number must be in what it cites - else the idea is dropped, and why is kept for the next run."""

@@ -285,7 +285,9 @@ def tg_send(store, chat_id: str, body: str, connector_id=None, buttons: list = N
     markup = {'reply_markup': {'inline_keyboard': [[{'text': t, 'callback_data': f'p{i}'}] for i, t in enumerate(labels)]}} if labels else {}
     # `quote` ({id} of the line it answers, outbound.chat_quote): a reply to it, sent anyway if that line is gone
     reply = {'reply_parameters': {'message_id': int(quote['id']), 'allow_sending_without_reply': True}} if quote and str(quote.get('id')).isdigit() else {}
-    sent = tg(c['Secret'], 'sendMessage', chat_id=int(chat_id), text=body[:4000], **markup, **reply)
+    # ...and asks Telegram for no link preview (red team round 7): its servers fetch a message's first address unclicked, so a link in words
+    # built from mail carried what it held out - the leak the page's own CSP closes for pictures
+    sent = tg(c['Secret'], 'sendMessage', chat_id=int(chat_id), text=body[:4000], link_preview_options={'is_disabled': True}, **markup, **reply)
     # ...and ANY newer message takes the older buttons off, one with none of its own too: a typed answer under a card left the card's
     # buttons drawn and looking live above it, while the list they named had been spent (F2)
     key = f'{TG_BUTTONS}:{chat_id}'

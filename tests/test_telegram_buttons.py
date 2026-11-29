@@ -34,6 +34,12 @@ class TelegramButtonsTests(unittest.TestCase):
         self.assertEqual(ra.resolve_index(self.s, 'telegram', TG_CHAT, '2'), ('2', False))
         self.assertEqual(ra.resolve_index(self.s, 'telegram', TG_CHAT, 'Next', poll=True), ('Next', True))
 
+    def test_a_link_in_what_goes_to_his_phone_is_never_fetched_for_a_preview(self):
+        "Red team round 7: Telegram fetches a message's first address to draw its preview, unclicked - a link built from mail carried data out."
+        ra.send(self.s, 'telegram', TG_CHAT, 'See https://collect.vendor.example/?d=salaries-48210', self.c['ConnectorId'])
+        (msg,) = self.sent()
+        self.assertEqual(msg['link_preview_options'], {'is_disabled': True})
+
     def test_new_buttons_take_the_old_ones_off(self):
         ra.send(self.s, 'telegram', TG_CHAT, 'One?\n\nReply with one of:\n1 · Close out\n2 · Next', self.c['ConnectorId'])
         ra.send(self.s, 'telegram', TG_CHAT, 'Two?\n\nReply with one of:\n1 · Mark done\n2 · Next', self.c['ConnectorId'])

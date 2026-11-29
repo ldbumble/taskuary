@@ -314,40 +314,71 @@ def _state(spec, els) -> dict:
 # THE TOOL'S SCHEMA IS THE CATALOG (the HIPAA walk, 2026-11-21: five calls to draw one chart - root missing, `bar` as a type, `data` for props,
 # `x`/`y` for points - each refusal naming one rule): the element shape, the type names and every prop by name, from viewspec.json, so a
 # model fills it right the first time. One flat element (no anyOf: some providers refuse it); `check` still says what a type takes
-_KIND = {'str': {'type': 'string'}, 'md': {'type': 'string'}, 'verb': {'type': 'string'}, 'link': {'type': 'string'}, 'num': {'type': 'number'}, 'records': {'type': 'array', 'items': {'type': 'object'}},
-         'cols': {'type': 'array', 'items': {}}, 'rows': {'type': 'array', 'items': {'type': 'array'}}, 'strs': {'type': 'array', 'items': {'type': 'string'}},
-         'tiles': {'type': 'array', 'items': {'type': 'object'}},
-         'avail': {'type': 'array', 'items': {'type': 'object', 'properties': {'name': {'type': 'string'}, 'ranges': {'type': 'array', 'items': {
-             'type': 'object', 'properties': {'day': {'type': 'string'}, 'from': {'type': 'string'}, 'to': {'type': 'string'}}, 'required': ['day', 'from', 'to']}}}, 'required': ['name']}},
-         'checks': {'type': 'array', 'items': {'type': 'object'}},
-         'points': {'type': 'array', 'items': {'type': 'object', 'properties': {'label': {'type': 'string'}, 'value': {},
-                                                                                  'highlight': {'type': 'boolean'}}, 'required': ['label', 'value']}}}
+_KIND = {'str': {'type': 'string'}, 'md': {'type': 'string'}, 'verb': {'type': 'string'}, 'link': {'type': 'string'}, 'num': {'type': 'number'},
+         'bind': {'type': 'string'}, 'strs': {'type': 'array', 'items': {'type': 'string'}}}
 def _kind(k):
     k = k.rstrip('!')
     if '|' in k: ws = k.split('|'); return {'type': 'integer', 'enum': [int(w) for w in ws]} if all(w.isdigit() for w in ws) else {'type': 'string', 'enum': ws}
-    return _KIND.get(k, {})
+    return _KIND.get(k, {'type': 'array', 'items': {}})          # ...every other kind is a list, its items' shape said in words (_SAID)
+# ...AND EVERY CONTENT IS DECLARED WHERE A MODEL FILLS IT (walk 29, C: Gemini sent a table's props as null, DeepSeek `elements: {}` fifteen
+# times): a map of id -> element is `additionalProperties`, which the schema every provider takes leaves out (apiagent.portable) - so no model
+# was ever shown an element. The elements are a LIST, each its own id, type and contents side by side; `props` and the id map still read
+_SAID = {'items': 'words; stats: [{label, value}]; checklist: [{text, done}]',
+         'rows': 'records [{column: value}]; a chart reads x and y',
+         'points': '[{label, value}]', 'people': '[{name, ranges?: [{day, from, to}]}]'}
+# ...the contents each element is drawn from, declared one by one; the settings beside them (a format, a tone, a slider's min) are named by
+# type in the list's own description, which keeps the core's listing in its cap
+CONTENTS = ('title', 'text', 'label', 'columns', 'rows', 'items', 'points', 'options', 'people')
 def element_schema() -> dict:
-    "One element as the show tool's schema has it: {type, props, children}, every prop the catalog names (a name two types share takes either)."
+    "One element as the show tool's schema has it: {id, type, children} and its contents beside them."
     props = {}
     for spec in TYPES.values():
-        for p, k in spec.items(): props[p] = _kind(k) if p not in props or props[p] == _kind(k) else {}
-    return {'type': 'object', 'properties': {'type': {'type': 'string', 'enum': list(TYPES)}, 'props': {'type': 'object', 'properties': props},
-                                             'children': {'type': 'array', 'items': {'type': 'string'}}, 'on': {'type': 'object'}}, 'required': ['type']}
+        for p, k in spec.items(): props[p] = _kind(k) if p not in props or props[p] == _kind(k) else {'type': 'array', 'items': {}}
+    props = {p: {**props[p], **({'description': _SAID[p]} if p in _SAID else {})} for p in CONTENTS}
+    return {'type': 'object', 'properties': {'id': {'type': 'string'}, 'type': {'type': 'string', 'enum': list(TYPES)}, **props,
+                                             'children': {'type': 'array', 'items': {'type': 'string'}}},
+            'required': ['type']}
+def elements_schema() -> dict:
+    "The show tool's `elements`: a list, said with what each type takes."
+    by = {}
+    for t, spec in CAT['types'].items(): by.setdefault(', '.join(spec), []).append(t)
+    takes = '; '.join(f"{', '.join(ts)}: {ps}" for ps, ts in by.items() if ps)
+    return {'type': 'array', 'items': element_schema(), 'description': f'{takes}. Examples: find_tools `show`'}
+def _listed(els) -> dict:
+    "`elements` as the id map the checks read: a list's items by their own id (else their place), each one's contents as its props."
+    # ...an id map is read as it always was, also as the list of one a call's arguments make of it (agenttools.fit)
+    if isinstance(els, list) and len(els) == 1 and isinstance(els[0], dict) and 'type' not in els[0] and els[0] and all(isinstance(e, dict) for e in els[0].values()):
+        els = els[0]
+    if isinstance(els, list):
+        out = {}
+        for i, e in enumerate(els):
+            if not isinstance(e, dict): raise ValueError(f'elements[{i}] must be an object {{type, ...its contents}}')
+            k = str(e.get('id') or f'{e.get("type") or "e"}{i + 1}')
+            if k in out: raise ValueError(f'elements[{i}].id {k!r} is used twice - each element has its own')
+            out[k] = {x: v for x, v in e.items() if x != 'id'}
+        els = out
+    if not isinstance(els, dict): return els
+    def one(e):
+        if not isinstance(e, dict) or e.get('type') not in TYPES: return e
+        p = e.get('props') if isinstance(e.get('props'), dict) else {}
+        side = {k: v for k, v in e.items() if k in TYPES[e['type']] and k not in ('type', 'children', 'on')}
+        return {**{k: v for k, v in e.items() if k not in side and k != 'props'}, 'props': {**side, **p}}
+    return {k: one(e) for k, e in els.items()}
 # ...and one small view that passes, said with every refusal: the example is the rule a model copies - in the tool's own shape, which lists
 # no `root` (walk 27: an example carrying one the schema no longer has was copied into `elements`, refused twice, the table never drawn)
-EXAMPLE = {'elements': {'c': {'type': 'chart', 'props': {'kind': 'bar', 'title': 'Tickets by quarter',
-                                                                     'points': [{'label': 'Q1', 'value': 412}, {'label': 'Q2', 'value': 380}]}}}}
+EXAMPLE = {'elements': [{'type': 'chart', 'kind': 'bar', 'title': 'Tickets by quarter', 'points': [{'label': 'Q1', 'value': 412}, {'label': 'Q2', 'value': 380}]}]}
 # ...OF THE KIND THAT WAS REFUSED (walk 28, B4: a table refused was answered with a chart to copy, and the agent gave up on the view)
 EXAMPLES = {'chart': EXAMPLE,
-            'table': {'elements': {'t': {'type': 'table', 'props': {'title': 'Quotes', 'columns': ['Vendor', {'label': 'Price', 'format': 'currency'}],
-                                                                    'rows': [{'Vendor': 'Trainly', 'Price': 1200}, {'Vendor': 'Spendly', 'Price': 950}]}}}},
-            'stats': {'elements': {'s': {'type': 'stats', 'props': {'items': [{'label': 'Total', 'value': 22195, 'format': 'currency'}]}}}},
-            'list': {'elements': {'l': {'type': 'list', 'props': {'title': 'Next', 'items': ['Call Trainly', 'Book the room']}}}},
-            'checklist': {'elements': {'k': {'type': 'checklist', 'props': {'items': [{'text': 'Quotes in', 'done': True}, {'text': 'Pick one'}]}}}},
-            'choice': {'elements': {'q': {'type': 'choice', 'props': {'label': 'Which vendor?', 'options': ['Trainly', 'Spendly']}}}}}
+            'table': {'elements': [{'type': 'table', 'title': 'Quotes', 'columns': ['Vendor', {'label': 'Price', 'format': 'currency'}],
+                                    'rows': [{'Vendor': 'Trainly', 'Price': 1200}, {'Vendor': 'Spendly', 'Price': 950}]}]},
+            'stats': {'elements': [{'type': 'stats', 'items': [{'label': 'Total', 'value': 22195, 'format': 'currency'}]}]},
+            'list': {'elements': [{'type': 'list', 'title': 'Next', 'items': ['Call Trainly', 'Book the room']}]},
+            'checklist': {'elements': [{'type': 'checklist', 'items': [{'text': 'Quotes in', 'done': True}, {'text': 'Pick one'}]}]},
+            'choice': {'elements': [{'type': 'choice', 'label': 'Which vendor?', 'options': ['Trainly', 'Spendly']}]}}
 def example_for(spec, why: str) -> dict:
     "The passing view to show with a refusal: of the refused element's type where one is named and there is one of it, else a chart."
-    els = (spec or {}).get('elements') if isinstance(spec, dict) else None
+    try: els = _listed((spec or {}).get('elements') if isinstance(spec, dict) else None)
+    except ValueError: els = None
     els = els if isinstance(els, dict) else {}
     m = re.search(r'elements\.([^.\s]+)', str(why))
     t = (els.get(m[1]) or {}).get('type') if m and isinstance(els.get(m[1]), dict) else None
@@ -358,8 +389,8 @@ def example_for(spec, why: str) -> dict:
 def check(spec) -> dict:
     "The spec normalised, or a ValueError saying what to fix. Only what the root reaches is kept."
     if not isinstance(spec, dict): raise ValueError('the view must be an object {title?, elements}')
-    els, root = spec.get('elements'), spec.get('root')
-    if not isinstance(els, dict) or not els: raise ValueError('elements must be an object of id -> {type, props, children?}')
+    els, root = _listed(spec.get('elements')), spec.get('root')
+    if not isinstance(els, dict) or not els: raise ValueError('elements holds nothing to draw - give a list, each element {type, ...its contents}')
     if len(els) > CAPS['elements']: raise ValueError(f'{len(els)} elements - at most {CAPS["elements"]}')
     # ...A VIEW WITH NO ROOT STANDS ON ITS ONE TOP (walk 2, 2026-11-21: Claude left `root` out and was refused twice for one chart): the one
     # element no other names as a child is the root - several tops, or none, still ask for it

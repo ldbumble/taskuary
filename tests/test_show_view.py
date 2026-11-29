@@ -117,8 +117,8 @@ class WhoCanMakeWhichTimes(unittest.TestCase):
     def test_the_tool_takes_it_and_its_guide_says_what_it_draws(self):
         from taskuary import guides
         schema = agenttools.TOOLS['show'][2]['properties']
-        self.assertIn('availability', schema['elements']['additionalProperties']['properties']['type']['enum'])
-        self.assertEqual(schema['elements']['additionalProperties']['properties']['props']['properties']['people']['items']['required'], ['name'])
+        self.assertIn('availability', schema['elements']['items']['properties']['type']['enum'])
+        self.assertIn('{name, ranges?', schema['elements']['items']['properties']['people']['description'])
         self.assertIn('id', schema)
         viewspec.check(json.loads(guides.AVAILABILITY))            # the guide's own example is a spec that passes
         self.assertIn('availability {people', guides.SHOW_TYPES)
@@ -368,9 +368,9 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     from pathlib import Path
     from openpyxl import Workbook
     from taskuary import outputs
-    el = agenttools.TOOLS['show'][2]['properties']['elements']['additionalProperties']
+    el = agenttools.TOOLS['show'][2]['properties']['elements']['items']
     assert set(el['properties']['type']['enum']) >= {'chart', 'table', 'stats'}
-    assert el['properties']['props']['properties']['points']['items']['required'] == ['label', 'value']
+    assert el['properties']['points']['description'] == '[{label, value}]'
     try: viewspec.shown({'elements': {'c': {'type': 'bar', 'props': {'data': [1]}}}}); raise AssertionError('refused')
     except ValueError as e: assert 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1]))
     assert '`item` is its id' in agenttools.TOOLS['tick'][1] and 'tick' in agenttools.CORE
@@ -638,3 +638,21 @@ def test_a_table_takes_its_columns_as_names_key_and_label_or_label_and_a_refusal
         assert v['elements']['t']['props']['rows'] == [['Trainly', 1200], ['Spendly', 950]], cols
     try: viewspec.shown({'elements': {'t': {'type': 'table', 'props': {'columns': [{'field': 'vendor'}], 'rows': rows}}}}); assert False
     except ValueError as e: assert '"type":"table"' in str(e) and '"type":"chart"' not in str(e), str(e)
+
+
+def test_every_element_and_its_contents_reach_the_model_and_a_null_or_empty_view_answers_with_its_fix():
+    """Walk 29, C: Gemini sent a table's props as null, then [null]; DeepSeek sent `elements: {}` fifteen times and the turn failed. Their
+    schema never showed an element at all: an id map is `additionalProperties`, which the schema every provider is served leaves out. Now the
+    elements are a list, each one's contents declared beside its type - and what a model sends with nothing in it says exactly what is missing."""
+    from taskuary import apiagent
+    el = apiagent.portable(agenttools.TOOLS['show'][2])['properties']['elements']
+    assert el['type'] == 'array' and {'type', 'rows', 'columns', 'items', 'points'} <= set(el['items']['properties']), el
+    rows = [{'Vendor': 'Trainly', 'Price': 1200}]
+    v = viewspec.check({'elements': [{'type': 'table', 'title': 'Quotes', 'rows': rows}]})          # ...the shape the schema now lists
+    [t] = v['elements'].values()
+    assert t['props']['columns'] == ['Vendor', 'Price'] and t['props']['rows'] == [['Trainly', 1200]]
+    for bad, says in (({'elements': [{'type': 'table', 'props': None}]}, 'props needs rows'),
+                      ({'elements': [{'type': 'table', 'props': [None]}]}, 'props needs rows'),
+                      ({'elements': {}}, 'elements holds nothing to draw'), ({'elements': []}, 'elements holds nothing to draw')):
+        try: viewspec.shown(bad); raise AssertionError(bad)
+        except ValueError as e: assert says in str(e) and 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1])), str(e)

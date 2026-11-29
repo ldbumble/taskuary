@@ -111,9 +111,7 @@ TOOLS = {
                      "artifact a call. A view never sends, pays or closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or "
                      "an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, the view is redrawn in place'},
-                 'elements': {'type': 'object', 'additionalProperties': __import__('taskuary.viewspec', fromlist=['x']).element_schema(),
-                              'description': 'id -> {type, props, children?, on?}, type one of ' + ', '.join(__import__('taskuary.viewspec', fromlist=['x']).TYPES)
-                                             + '; records go in a table or chart as they are. Props and examples: find_tools `show`'},
+                 'elements': __import__('taskuary.viewspec', fromlist=['x']).elements_schema(),
                  'state': {'type': 'object', 'description': 'values controls move; a value may be {"$expr": "seats * 12"}'},
                  'files': {'type': 'array', 'description': 'full paths, or {path, title}'}}),
              ('GET', '/api/tasks/1')),
@@ -960,7 +958,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j(r), fence_it=True)
     if name == 'show':
         from . import viewspec
-        if not a.get('files') and not a.get('elements'): raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`elements`)')
+        if not a.get('files') and a.get('elements') is None: raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`elements`)')
         # ...the files first: the chat reads a view's spec from its mark to the end of the answer (viewSpec.specIn)
         said = [show_files(store, tid, a['files'])] if a.get('files') else []
         # ...and the files stand whatever the view: one refused beside them took the pictures down with it. Its why goes ahead of their rows,

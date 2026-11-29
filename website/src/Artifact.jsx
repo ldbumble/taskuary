@@ -4,7 +4,7 @@
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { lineAt, lineStep, shownTab } from "./cardLine.js";
+import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { PressedButton } from "./PassedCard.jsx";
@@ -79,9 +79,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
 // A SET RAISED IN ONE CALL IS ONE CARD WITH A TAB EACH (BulkCard.jsx, taskuary/cardqueue.py sets; the owner, 2026-11-26: the same post for X, for
 // Reddit and for LinkedIn): ONE frame - in its head the tab names, the one shown marked and a settled one ticked, and an arrow each side of the
 // count; under them each item as the card it is (`children`, one per tab, in its order), lying flat in that frame, side by side, the shown one
-// slid into view. One he said no to, or whose press failed, is crossed, never ticked (`no`). A press on an item is that item's alone AND NEVER
-// CHANGES THE ONE SHOWN (cardLine.lineAt): it stays, saying what the press did; he moves with the arrows or a tab's name. The height follows
-// the item shown, so nothing under it jumps
+// slid into view. One he said no to is crossed (`no`), one whose press failed marked "!" (`failed`), never ticked. A press on an item is that
+// item's alone; once it settles, the card moves on to the next that waits (cardLine.moveOn), the settled one a click away saying what came of it;
+// he moves with the arrows or a tab's name too. The height follows the item shown, so nothing under it jumps
 const SLIDE = 280, GAP = 24;
 const useLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 export function CardLine({ tabs, children }) {
@@ -96,6 +96,13 @@ export function CardLine({ tabs, children }) {
     ro?.observe(el); return () => ro?.disconnect();
   }, [at, panes.length]);
   const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
+  // ...and once his press settles the tab shown, on to the next that waits (cardLine.moveOn) - his own look at another tab meanwhile wins
+  const was = useRef(tabs), moving = useRef(null), marks = tabs.map((t) => `${t.key}:${t.done ? 1 : 0}`).join(",");
+  useEffect(() => {
+    const k = moveOn(was.current, tabs, tabs[at]?.key), from = tabs[at]?.key; was.current = tabs;
+    if (k) { clearTimeout(moving.current); moving.current = setTimeout(() => { if (shownTab(tabs) === from) setShown(shownTab(tabs, k)); }, MOVE_AFTER); }
+  }, [marks]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => clearTimeout(moving.current), []);
   const keys = (e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); go(lineStep(tabs, at, d)); } };
   // ...an arrow each side of the count: the card before, the card after - a look, never a press on the card shown
   const arrow = (d, name = d < 0 ? "Previous card" : "Next card") => <Box component="button" type="button" aria-label={name} title={name} data-tq-line-step={d} onClick={() => go(lineStep(tabs, at, d))}
@@ -108,11 +115,11 @@ export function CardLine({ tabs, children }) {
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}
             <Box component="button" type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
-              data-tq-tab-state={t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)} title={t.no ? `${t.name} - not done` : t.name}
+              data-tq-tab-state={t.failed ? "failed" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)} title={t.failed ? `${t.name} - it failed` : t.no ? `${t.name} - not done` : t.name}
               sx={{ ...FOCUS_RING, font: "inherit", fontSize: 12.5, lineHeight: 1.6, cursor: "pointer", bgcolor: "transparent", border: 0, px: 0.5, py: 0.125, minWidth: 0,
                 maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderBottom: "2px solid", borderRadius: 0,
                 borderColor: i === at ? ACCENT : "transparent", fontWeight: i === at ? 700 : 500, color: i === at ? INK : t.done ? FAINT : DIM,
-                transition: "color 160ms ease, border-color 160ms ease", "&:hover": { color: INK } }}>{t.no ? `✗ ${t.name}` : t.done ? `✓ ${t.name}` : t.name}</Box></React.Fragment>)}
+                transition: "color 160ms ease, border-color 160ms ease", "&:hover": { color: INK } }}>{t.failed ? `! ${t.name}` : t.no ? `✗ ${t.name}` : t.done ? `✓ ${t.name}` : t.name}</Box></React.Fragment>)}
         </Box>
         <Box sx={{ ml: "auto", pl: 1, flexShrink: 0, display: "flex", alignItems: "center", gap: 0.75 }}>{arrow(-1)}
           <Typography aria-live="polite" data-tq-card-queue="" component="span" sx={{ fontSize: 11.5, color: DIM, fontVariantNumeric: "tabular-nums" }}>{`${at + 1} of ${tabs.length}`}</Typography>

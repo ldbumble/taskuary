@@ -2,10 +2,8 @@
 // LinkedIn is one card with tabs - a routine change and a post are two cards, never tabs of one). `tabs`: [{key, name, done, no, front}], in
 // the order they were raised.
 
-// ...which tab it shows: THE ONE HE IS ON, AND A PRESS NEVER CHANGES IT (the owner, 2026-11-26: he approved one tab of two, the card slid on to
-// the other and what he had just approved "disappeared" - "cards or anything generated on chat never go away"). The pressed tab stays in view
-// saying what its press did; he moves by the arrows or a tab's name. `shown`: the key of the tab it shows - until it shows one, the card in
-// front, else the first that waits, else the last
+// ...which tab it shows: THE ONE HE IS ON (the owner, 2026-11-26: "cards or anything generated on chat never go away"), until his press on it
+// settles it (moveOn). `shown`: the key of the tab it shows - until it shows one, the card in front, else the first that waits, else the last
 export const lineAt = (tabs, shown = null) => {
   const i = shown == null ? -1 : tabs.findIndex((t) => t.key === shown);
   if (i >= 0) return i;
@@ -27,3 +25,15 @@ export const shownTab = (tabs, pick) => {
 // ...and the arrows beside "1 of 3" (the owner, 2026-11-26: "i should be able to click next if there are 3 in one card" - he pressed Dismiss on
 // two cards to reach the third): the tab before or after the one shown, round the ends - the arrow keys' step too. The only way the card shown changes
 export const lineStep = (tabs, at, d) => (tabs.length ? (at + d + tabs.length) % tabs.length : 0);
+
+// ...AND ONCE HIS PRESS SETTLES THE TAB HE IS ON, THE CARD MOVES TO THE NEXT THAT WAITS (the owner's written OK, 2026-11-29: "How else would a bulk
+// card work if it does not move to next tab?? ... if succeed it moves to next card"; his live app: he posted LinkedIn and saw nothing to press
+// next): posted, failed or dismissed, the tab keeps its mark in the row and its result where it stands, one click away; the last one settled
+// stays shown. `was`: the tabs as last drawn. -> the key to show now, or null to stay
+export const moveOn = (was, tabs, shown) => {
+  const before = (was || []).find((t) => t.key === shown), i = tabs.findIndex((t) => t.key === shown);
+  if (!before || before.done || i < 0 || !tabs[i].done) return null;
+  const next = [...tabs.slice(i + 1), ...tabs.slice(0, i)].find((t) => !t.done);
+  return next ? next.key : null;
+};
+export const MOVE_AFTER = 900;     // ms his press's result shows on the tab he pressed before the next comes in

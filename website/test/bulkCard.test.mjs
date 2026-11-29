@@ -185,6 +185,16 @@ test("a row open in its own card stays open once it is settled, and the page giv
 
 // The owner, 2026-11-26: the same post for three networks is ONE card with a tab each; one act to many is the list card, never tabs - which
 // it is, the server says (each row's `Tab`, taskuary/cardqueue.py sets), never a count
+test("a tab whose press failed reads failed: settled, with its own mark", () => {
+  const row = (id, Tab, extra = {}) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "k1", Tab, DraftText: "{}", ...extra });
+  const tabs = tabsOf([row(1, "LinkedIn", { Status: "superseded", ActError: "LinkedIn answered 500" }), row(2, "X"), row(3, "Reddit")], null);
+  assert.deepEqual(tabs.map((t) => [t.name, t.done, !!t.failed, t.front]), [["LinkedIn", true, true, false], ["X", false, false, true], ["Reddit", false, false, false]]);
+  // ...and one handed to its agent for the site is not done until it went up: the card stays on it, as the server's sets reads it
+  const via = (done) => row(2, "X", { Status: "approved", FinalText: JSON.stringify({ text: "x", result: { browser: true, ...(done ? { done: "posted" } : {}) } }) });
+  assert.deepEqual(tabsOf([row(1, "LinkedIn"), via(false)], null).map((t) => t.done), [false, false]);
+  assert.deepEqual(tabsOf([row(1, "LinkedIn"), via(true)], null).map((t) => t.done), [false, true]);
+});
+
 test("a set under tabs is read off its rows' own tab names; a list card has none", () => {
   const row = (id, Tab, Status = "pending") => ({ ReviewId: id, Kind: "action", Status, Batch: "k1", ...(Tab ? { Tab } : {}), DraftText: "{}" });
   assert.equal(tabsOf([row(1), row(2), row(3)], null), null, "one act to many: the list");

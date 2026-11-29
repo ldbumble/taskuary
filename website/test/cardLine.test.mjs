@@ -120,3 +120,25 @@ test("what he typed into a card is read back by the card drawn again, whatever i
   assert.match(src, /useState\(kept\?\.text \?\? String\(p\[tk\] \|\| ""\)\)/, "a post's card opens on what he typed");
   assert.match(src, /useState\(\(\) => heldOf\(r\)\?\.words \?\? \{\}\)/, "and a change's boxes");
 });
+
+// The owner's written OK, 2026-11-29: "How else would a bulk card work if it does not move to next tab?? ... if succeed it moves to next card"
+// - his live app: he posted the LinkedIn tab of three and saw nothing waiting to press next. Once his press settles the tab he is on - posted,
+// failed or dismissed - the card moves to the next that waits; every tab keeps its mark and stays a click away; the last settled stays shown
+test("once his press settles the tab shown the card moves to the next that waits, and stays on the last", async () => {
+  const { moveOn } = await import("../src/cardLine.js");
+  const k = (i) => String(41 + i);
+  assert.equal(moveOn(tabsOf(), tabsOf([0], 1), k(0)), k(1), "LinkedIn posted: on to the next");
+  assert.equal(moveOn(tabsOf([0]), tabsOf([0, 1], 2), k(1)), k(2), "the second settled: on to the third");
+  assert.equal(moveOn(tabsOf([1], 0), tabsOf([1, 2], 0), k(2)), k(0), "round the end to one he skipped");
+  assert.equal(moveOn(tabsOf([0, 1]), tabsOf([0, 1, 2], -1), k(2)), null, "the last settled: it stays, saying what came of it");
+  assert.equal(moveOn(tabsOf([0]), tabsOf([0, 1], 2), k(0)), null, "he is looking back at a settled tab: another's press never moves him");
+  assert.equal(moveOn(tabsOf(), tabsOf(), k(0)), null, "nothing settled: nothing moves");
+  assert.equal(moveOn(null, tabsOf([0], 1), k(0)), null, "first drawn already settled: lineAt opens it on the one that waits");
+});
+
+test("a tab whose press failed is marked so in the row, never ticked or crossed", async () => {
+  const { line } = await P, tabs = tabsOf([0], 1).map((t, i) => ({ ...t, key: `8${t.key}`, ...(i === 0 ? { failed: true, no: true } : {}) }));
+  const html = line(tabs, NETS.map(post));
+  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["! X", "LinkedIn", "Reddit"]);
+  assert.match(html, /data-tq-tab-state="failed"/);
+});

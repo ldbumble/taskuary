@@ -434,10 +434,6 @@ def _install_fresh_routes(app, store):
             from taskuary import ci, github
             github.comment_issue = lambda *a, **k: "https://github.example/northwind/ledger/issues/12#issuecomment-1"
             ci._conn = lambda *a, **k: {"Secret": "fixture-token"}
-        if body.get("refuses"):
-            from taskuary import reports
-            def refused(_cfg): raise RuntimeError("LinkedIn refused the post: the token has expired - sign in again on its card.")
-            reports.REGISTRY[body["refuses"]] = refused
         # ...`connect`: the network's card connected, its act landing on a stand-in that answers with where it went
         # ...several at once (a list): each post goes on its own network's card (browser/card-line.mjs)
         cids = {}
@@ -446,6 +442,11 @@ def _install_fresh_routes(app, store):
             c = store.get_connector_by_type(net)
             cids[net] = store.save_connector({"ConnectorId": c["ConnectorId"], "Active": 1, "Secret": "fixture-token", "Roles": "tool"}, "owner")
             reports.REGISTRY[f"{net}_post"] = lambda cfg: {"rows": [{"url": "https://social.example/alex/posts/1"}], "columns": ["url"]}
+        # ...after `connect`: a connected network whose press fails
+        if body.get("refuses"):
+            from taskuary import reports
+            def refused(_cfg): raise RuntimeError("LinkedIn refused the post: the token has expired - sign in again on its card.")
+            reports.REGISTRY[body["refuses"]] = refused
         # ...`stands_in`: a network never set up whose Test and post answer from a stand-in - its setup filled under the card passes for real
         if body.get("stands_in"):
             from taskuary import reports

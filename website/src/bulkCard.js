@@ -55,11 +55,14 @@ export const rowState = (r, run) => {
 export const rowOpens = (id, i, { open, sample = 2 }) => open.has(id) || (i < sample && !open.has(-id));
 // ...AND A SET UNDER TABS (taskuary/cardqueue.py sets - each of its rows carries its tab's name, `Tab`): [{key, name, done, no, front}] in the
 // order they were raised, the first that waits in front - null for the list card. `step`: the step held on one tab's browser road
-// (chatlog.advance, its `card` the tab's review) - that tab waits for his press again, however it read before
+// (chatlog.advance, its `card` the tab's review) - that tab waits for his press again, however it read before. And one his press HANDED to its
+// agent for the site is not done until it went (cardqueue.handed, as the server's `sets` reads it): the card stays on it till then
+const handed = (r) => { try { const g = JSON.parse(r.FinalText || "{}")?.result; return ["approved", "edited"].includes(r.Status) && !!g?.browser && !g?.done; } catch { return false; } };
 export const tabsOf = (rows, run, step = null) => {
   if (!(rows || []).length || !rows.every((r) => r.Tab)) return null;
-  const st = rows.map((r) => (step && step.card === r.ReviewId ? { waiting: true } : rowState(r, run))), front = st.findIndex((s) => s.waiting);
-  return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].waiting || st[i].done ? {} : { no: true }) }));
+  const st = rows.map((r) => ((step && step.card === r.ReviewId) || handed(r) ? { waiting: true } : rowState(r, run))), front = st.findIndex((s) => s.waiting);
+  return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].waiting || st[i].done ? {} : { no: true }),
+    ...(st[i].failed && !st[i].waiting ? { failed: true } : {}) }));
 };
 export const running = (run) => ["running", "cancelling"].includes(run?.state);
 // the bar: what of this run is over, of its total

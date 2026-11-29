@@ -117,13 +117,15 @@ _DATE = (rf'(?:\d{{4}}[-/.]\d{{1,2}}[-/.]\d{{1,2}}|\d{{1,2}}[-/.]\d{{1,2}}[-/.]\
 _DOB_LABEL = r'(?:d\.?o\.?b\.?|date[\s_-]*of[\s_-]*birth|birth[\s_-]*date|birthday|born(?:\s+on)?)'
 # between a label and its value: a colon, quotes (a JSON key - escaped, where the JSON is itself inside a string), a line's end, "is", "on",
 # "of" - a few characters, never a sentence away
-_GAP = r'(?:\\[nrt]|[\s"\':=#()\-–\\])*'
+_GAP = r'(?:\\[nrt]|[\s"\':=#()\-–—,|.\\])*'          # ...a comma, a bar or a dash as a table or a Word file writes it too (round 7)
+_DASH = '\\-\u2010-\u2015\u2212'                        # a hyphen as typed, and as Word, a PDF or a font sets it (en dash, minus sign)
 _SEP = rf'(?P<sep>{_GAP}(?:(?:is|was|on|of|date)\b{_GAP}){{0,2}})'
 _L = r'(?<![A-Za-z0-9])'           # a label's left edge: a field's name may lead up to it (patient_ssn, member_dob)
 _PII = [
     # the label first, so "SSN: 123456789" keeps its label and the shape below finds nothing left
-    _rule(rf'(?P<k>{_SSN_LABEL}){_SEP}\d{{3}}[\s.-]?\d{{2}}[\s.-]?\d{{4}}(?![\w-])', lambda m: m.group('k') + m.group('sep') + _ph('ssn'), _L, re.I),
-    _rule(r'\d{3}(?P<s>[- ])\d{2}(?P=s)\d{4}(?![\w-])', lambda m: _ph('ssn'), r'(?<![\w-])'),       # one separator, the same both times
+    _rule(rf'(?P<k>{_SSN_LABEL}){_SEP}\d{{3}}[\s.{_DASH}]?\d{{2}}[\s.{_DASH}]?\d{{4}}(?![\w-])', lambda m: m.group('k') + m.group('sep') + _ph('ssn'), _L, re.I),
+    # ...one separator, the same both times: a hyphen or any dash, a space (a no-break one too) or a dot
+    _rule(rf'\d{{3}}(?P<s>[   .{_DASH}])\d{{2}}(?P=s)\d{{4}}(?![\w-]|\.\d)', lambda m: _ph('ssn'), r'(?<![\w.-])'),
     _rule(rf'(?P<k>{_DOB_LABEL})(?![a-z]){_SEP}{_DATE}', lambda m: m.group('k') + m.group('sep') + _ph('date-of-birth'), _L, re.I),
 ]
 

@@ -136,6 +136,14 @@ class SsnAndDateOfBirthTests(unittest.TestCase):
                           ('{"ssn": "900123456"}', '{"ssn": "[redacted:ssn]"}')]:
             self.assertEqual(redact.scrub(raw), want)
 
+    def test_an_ssn_set_as_word_or_a_pdf_sets_it_and_a_label_a_comma_or_a_dash_away_are_taken(self):
+        "Red team round 7: an en dash, a no-break space or dots between its parts, and `SSN, ...` / `SSN - ...` / `Date of Birth. ...`, passed."
+        for raw in ('666–12–3456', '666 12 3456', '666.12.3456', 'SSN, 666123456', 'SSN — 666123456', 'SSN | 666123456'):
+            self.assertNotIn('3456', redact.scrub(raw), repr(raw))
+        self.assertEqual(redact.scrub('Date of Birth. 01/05/1990'), 'Date of Birth. [redacted:date-of-birth]')
+        for t in ('version 1.2.3', 'v2.10.2026', 'call 555-123-4567', '192.168.10.20', 'ref 666.12.3456.7'):
+            self.assertEqual(redact.scrub(t), t, t)
+
     def test_a_date_of_birth_goes_only_where_a_label_names_it(self):
         for raw, want in [('DOB: 01/02/1980', 'DOB: [redacted:date-of-birth]'), ('date of birth 1980-01-02', 'date of birth [redacted:date-of-birth]'),
                           ('Born on March 3, 1980', 'Born on [redacted:date-of-birth]'), ('birthday is 3rd of March', 'birthday is [redacted:date-of-birth]'),

@@ -638,7 +638,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if name == 'tick' and (args or {}).get('done', True) is not False and any(i['id'] == (it := str(args.get('item') or '').strip().strip('[]'))
                                                                              for i in store.task_checklist(int(tid))) \
             and (tied := card.tie(store, tid, it, _turn_began(store, tid))):
-        return _j({'ok': True, 'item': it, 'done': False, 'says': f"Not ticked yet: it ticks when his press on {', '.join(f'rv{r}' for r in tied)} goes; "
+        return _j({'ok': True, 'item': it, 'done': False, 'says': f"Not ticked yet: it ticks when his press on the card {_named_cards(store, tid, tied)} goes; "
                                                                   'his no leaves it open.'})
     raises = TOOLS[name][0] == 'propose'
     # A QUESTION TO HIM HOLDS THE TURN THERE (the owner's live task, 2026-11-25: "it asked a question, then underneath it created the post that was
@@ -697,6 +697,13 @@ def _names(card, r: dict) -> bool:
     "Does `card` - an id (rv12, 12) or who or what it was to - name unsent card `r` (verdicts.unsent's row)?"
     k = str(card).casefold().strip().removeprefix('rv')
     return r['rid'] == int(k) if k.isdigit() else bool(k) and (k in r['to'].casefold() or k in r['what'].casefold())
+def _named_cards(store, tid, rids) -> str:
+    """Cards `rids` as the agent knows them - by whom or what they are to - never by an id it would copy into his chat (walk 29, B: "(rv9)")."""
+    from . import verdicts
+    to = list(dict.fromkeys(str(u.get('to') or '') for u in verdicts.unsent(store, tid) if u['rid'] in rids and u.get('to')))
+    return f"to {', '.join(to)}" if to else 'you raised for it'
+
+
 def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     "The one unsent card `old` names (its id, or who or what it was to), withdrawn - never one of `stand`, the cards the call itself stands as."
     from . import verdicts
@@ -711,6 +718,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     old = args.get('replaces') if not any('replaces' in it for it in items) else None
     if len(items) > 500: raise ValueError(f'{len(items)} items is past what one card holds (500) - split them, or narrow the list')
     key, top = bulkcard.new_key(), (store._one('SELECT MAX(ReviewId) AS m FROM review') or {}).get('m') or 0
+    said_top = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
     refused, went, held, mine, says = [], [], [], [], []
     for i, it in enumerate(items):
         # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
@@ -739,6 +747,17 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     # A count decided it before (five or more), so the same three emails were one card or three by nothing the agent chose
     # ...AND A CARD AN ITEM RAISED AGAIN STANDS FOR IT (the same card raised twice is one card): counted as on his screen - only one this call
     # filed is new, and only new ones are batched
+    # ...A SET IS RAISED WHOLE OR NOT AT ALL (the owner's live task, 2026-11-29: X and Reddit refused for a picture that was not there, LinkedIn's
+    # card stood alone, and after his Post nothing was left of the other two): a refused item takes the set's new cards back before any is drawn
+    # - they stood only inside this call - and the agent is answered with each item's fix, to raise the whole set again
+    if refused and not went:
+        if new := [r for r in mine if r > top]:
+            marks = ','.join('?' * len(new))
+            store._exec(f"DELETE FROM review WHERE TaskId=? AND ReviewId IN ({marks})", (int(tid), *new))
+            store._exec("DELETE FROM comment WHERE TaskId=? AND CommentId>? AND ActorType='agent'", (int(tid), said_top))
+        return _j({'ok': False, 'why': f"nothing was raised - {len(refused)} of the {len(items)} in this set {'was' if len(refused) == 1 else 'were'} refused: "
+                                       + ' | '.join(one_line(x) for x in refused),
+                   'fix': f'fix each one named and call {name} again with the whole set: it stands as one card', 'refused': refused})
     stand = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending' AND ReviewId IN ({','.join('?' * len(mine))})",
                                                 (int(tid), *mine))] if mine else []
     mine = [r for r in stand if r > top]
@@ -1665,7 +1684,7 @@ def failed(name: str, e: Exception) -> str:
     said, step = steps_of(str(detail if detail is not None else e).strip())
     said = said.strip()[:1000]
     # ...and never without the way on (no dead ends): a refusal that named none is answered with the plain one
-    return _said(said, step or f'fix what it names and call {name} again, or go on without it') if said else refusal('it did not work, and said nothing about why', 'try it once more')
+    return _said(said, step or f'fix what it names and call {name} again') if said else refusal('it did not work, and said nothing about why', 'try it once more')
 
 
 # ── wiring it into a session ───────────────────────────────────────────────────────────────────────────────────────────────────────

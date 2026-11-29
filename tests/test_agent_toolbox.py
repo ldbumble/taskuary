@@ -730,15 +730,18 @@ class NewTaskTool(unittest.TestCase):
         self.assertEqual([r['Batch'] for r in rows], [None])
 
     def test_a_bulk_item_its_door_refused_is_said_never_dropped_and_none_filed_is_no_card(self):
-        "An item with no words is refused by the draft door's {ok: false}: it is named as refused, and a run where every item was says no card stands."
+        """An item with no words is refused by the draft door's {ok: false}: it is named as refused - and a set is raised whole or not at all
+        (the owner's live task, 2026-11-29): one refused item leaves no card of the set standing."""
         said, err = tool(self.tid, 'propose_email', items=[{'to': 'gail@northwind.example', 'subject': 'Offsite', 'text': ''},
                                                            {'to': 'erin@northwind.example', 'subject': 'Offsite', 'text': 'Friday it is. Alex'}])
         got = json.loads(said)
-        self.assertEqual(got['on_the_card'], 1); self.assertEqual(len(got['refused']), 1); self.assertIn('item 1', got['refused'][0])
+        self.assertFalse(got['ok']); self.assertEqual(len(got['refused']), 1); self.assertIn('item 1', got['refused'][0])
+        self.assertIn('nothing was raised', got['not_done']); self.assertIn('whole set', got['next'])
+        self.assertEqual(self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)), [])
         said, err = tool(self.tid, 'propose_email', items=[{'to': 'ray@northwind.example', 'subject': 'Offsite', 'text': ''},
                                                            {'to': 'omar@northwind.example', 'subject': 'Offsite', 'text': ''}])
         got = json.loads(said)
-        self.assertFalse(got['ok']); self.assertEqual(len(got['refused']), 2); self.assertNotIn('ONE card', got['shown'])
+        self.assertFalse(got['ok']); self.assertEqual(len(got['refused']), 2); self.assertNotIn('ONE card', said)
 
     def test_find_tools_names_only_the_tools_this_session_is_offered(self):
         "The owner's own ask has no reply tools: find_tools for a reply named propose_reply anyway, and calling it answered \"unknown tool\"."
@@ -887,7 +890,7 @@ class NewTaskTool(unittest.TestCase):
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}upstream said:\n> Next: page token expired, re-login required\n{agenttools.NEXT_STEP}'), said)
         said = agenttools.failed('run_system', ValueError('boom\nNext: ' + 'B' * 10 ** 6))
         self.assertLess(len(said), 1100); self.assertEqual(said.count(f'\n{agenttools.NEXT_STEP}'), 1, said)
-        self.assertTrue(said.endswith(f'\n{agenttools.NEXT_STEP}fix what it names and call run_system again, or go on without it'), said)     # ...the app's own way on, never its
+        self.assertTrue(said.endswith(f'\n{agenttools.NEXT_STEP}fix what it names and call run_system again'), said)     # ...the app's own way on, never its
         # ...while a refusal's own step still travels, through any door's re-raise of its words
         said = agenttools.failed('use_repo', ValueError(str(ValueError(agenttools.refusal('no checkout', 'give its folder')))))
         self.assertEqual(said, f'{agenttools.NOT_DONE}no checkout\n{agenttools.NEXT_STEP}give its folder')
@@ -1315,11 +1318,27 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             self.assertFalse(err, said)
             rv = self.cards()[-1]; self.assertIsNone(rv['Batch'], a); self.assertEqual(json.loads(rv['DraftText'])['type'], 'linkedin_post')
 
-    def test_a_network_over_its_limit_is_refused_by_its_name_with_the_fix_and_the_others_stand(self):
+    def test_a_post_set_with_two_networks_refused_raises_nothing_names_both_fixes_and_raised_again_is_one_card_of_three_tabs(self):
+        """The owner's live task, 2026-11-29: X and Reddit were refused for a picture that was not there, LinkedIn's card stood alone with no
+        tabs, and after his Post nothing was left of the other two - a dead end. A set is raised whole or not at all."""
+        from taskuary import cardqueue
+        nets = lambda pic: ['linkedin', {'network': 'x', 'text': 'Three tools, compared.', 'media': pic},
+                            {'network': 'reddit', 'subreddit': 'smallbusiness', 'title': 'Three tools', 'media': pic}]
+        said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', networks=nets('not-made-yet.png'))
+        got = json.loads(said)
+        self.assertFalse(got['ok'], said); self.assertEqual(self.cards(), [])
+        self.assertEqual([w.split(':')[0] for w in got['refused']], ['x', 'reddit'], said)
+        self.assertIn('nothing was raised - 2 of the 3', got['not_done']); self.assertNotIn('go on without it', said)
+        said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', networks=nets('tools-compared.png'))
+        self.assertFalse(err, said)
+        [tabs] = cardqueue.sets(self.s, self.tid).values()
+        self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'X', 'Reddit'])
+
+    def test_a_network_over_its_limit_is_refused_by_its_name_with_the_fix_and_nothing_of_the_set_stands(self):
         said, err = tool(self.tid, 'propose', kind='post', text='z' * 300, networks=['linkedin', 'x'])
         self.assertFalse(err, said); got = json.loads(said)
         [why] = got['refused']; self.assertTrue(why.startswith('x: '), why); self.assertIn('280', why); self.assertIn('shorten', why)
-        self.assertEqual([json.loads(r['DraftText'])['type'] for r in self.cards()], ['linkedin_post'])
+        self.assertEqual(self.cards(), [], 'a set is raised whole or not at all')
         said, err = tool(self.tid, 'propose', kind='post', text='Hi', networks=[{'text': 'no network'}])
         self.assertTrue(err); self.assertIn('names no network', said)
 
@@ -1472,7 +1491,7 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         a = self.todo('Email Erin the venue')
         gail, erin = self.email('gail@northwind.example', 'Hi Gail - the menu. Alex'), self.email('erin@northwind.example', 'Hi Erin - the venue. Alex')
         said, err = tool(self.tid, 'tick', item=a, done=True)
-        self.assertFalse(err, said); self.assertIn(f'rv{erin}', said); self.assertNotIn(f'rv{gail}', said)
+        self.assertFalse(err, said); self.assertIn('erin@northwind.example', said); self.assertNotIn('gail@', said); self.assertNotIn('rv', said)
         verdicts.decide(self.s, self.s.get_review(erin), 'reject')
         with sent: self.assertTrue(verdicts.decide(self.s, self.s.get_review(gail), 'approve')['ok'])
         self.assertFalse(self.done(a), 'his no on the card it was tied to leaves it open, whatever else went')
@@ -1481,7 +1500,7 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         paula = self.email('paula@northwind.example', 'Hi Paula - the dates. Alex', todo=b)
         ray = self.email('ray@northwind.example', 'Hi Ray - the dates too. Alex')
         said, err = tool(self.tid, 'tick', item=b, done=True)
-        self.assertFalse(err, said); self.assertIn(f'rv{paula}', said); self.assertNotIn(f'rv{ray}', said)
+        self.assertFalse(err, said); self.assertIn('paula@northwind.example', said); self.assertNotIn('ray@', said)
         with sent: self.assertTrue(verdicts.decide(self.s, self.s.get_review(paula), 'approve')['ok'])
         self.assertTrue(self.done(b), 'its own card went: ticked, whatever the other card waits on')
         verdicts.decide(self.s, self.s.get_review(ray), 'reject')

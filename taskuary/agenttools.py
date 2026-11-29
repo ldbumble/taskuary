@@ -287,6 +287,7 @@ TOOLS = {
                              "break_out take the fields find_tools `propose` names"},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
+                    'bcc': {'type': 'array', 'items': _STR, 'description': "email: they get it without seeing each other's address"},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers, on its channel'},
                     'only': {'type': 'boolean', 'description': 'reply: to its sender alone'},
                     'why_to': {'type': 'string', 'description': 'reply: who it goes to, and why'},
@@ -1099,7 +1100,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         slot = slots.of_review(store.get_review(old['rid'])) if old else str(a.get('slot') or '').strip()
         out = read_back(doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
                                        a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
-                                       **({'slot': slot} if slot else {}), **({'replaces': True} if old else {})), files)
+                                       **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
         out = whyd(store, out, a)
         return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place")), {}))
     if k == 'post' and not post_type(a.get('network')):
@@ -1171,7 +1172,7 @@ def routine_act(store, a: dict) -> dict:
 # each left the agent sure it had set something). Locked rule 1: it is ignored, never a refusal - the card stands, and the answer names it
 USES = {'skill': ('skill', 'name', 'slug', 'text', 'why'), 'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'deploy', 'why', 'title', 'text'),
         'setting': ('changes', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
-NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title'}}
+NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
 COMMON = ('kind', 'replaces', 'attach', 'items')
 def unused(k: str, a: dict):
     "What adds to a card call's answer the fields it was given and did not use - with why, where one is known."

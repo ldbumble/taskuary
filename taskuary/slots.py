@@ -182,10 +182,11 @@ def moves_said(store, tid: int, move: str, box: str) -> dict:
 
 
 def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str = '', agent: str = 'agent',
-          channel: str = 'email', name: str = '', cc=(), mailbox: str = '', guessed=(), sends: bool = True, carries=(), replaces: bool = False) -> dict:
+          channel: str = 'email', name: str = '', cc=(), mailbox: str = '', guessed=(), sends: bool = True, carries=(), replaces: bool = False, bcc=()) -> dict:
     """The agent that did the work writes one output itself - the slot named by id, else the open one to the same person nobody has
     written yet, else a slot it adds (said on the task: the owner sees the list grow); `replaces`: the slot's waiting letter is rewritten. Nothing is sent: the owner approves it. `cc`: who
-    else is copied - kept on the envelope, so the card shows what the agent said it did (it said "Gail on cc" and dropped her).
+    else is copied - kept on the envelope, so the card shows what the agent said it did (it said "Gail on cc" and dropped her); `bcc` the same,
+    each getting the mail without seeing anyone's address (the owner, 2026-11-29: "bcc them when they're outside the company").
     `mailbox`: the connected mailbox it leaves FROM - a + New task has no mail in to answer from, so "send it from my JOIN
     Gmail" fell to the first Outlook card, and the agent, with no way to say it, tried the Gmail card as a tool (TQ-1354).
     `guessed`: the addresses on it the agent guessed (no address on record) - the card says so, and the owner's Send is the check.
@@ -211,6 +212,10 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     if cc and channel != 'email': return {'ok': False, 'why': f'{channel} has no cc - only an email can copy somebody in'}
     if bad := [a for a in cc if not is_address(a)]: return {'ok': False, 'why': f"cc is a list of email addresses, one to an entry - {', '.join(bad)} is not one"}
     cc = [a.lower() for a in cc]
+    bcc = [a for a in (split(x)[1] for x in ([bcc] if isinstance(bcc, str) else bcc or [])) if a]
+    if bcc and channel != 'email': return {'ok': False, 'why': f'{channel} has no bcc - only an email can copy somebody in unseen'}
+    if bad := [a for a in bcc if not is_address(a)]: return {'ok': False, 'why': f"bcc is a list of email addresses, one to an entry - {', '.join(bad)} is not one"}
+    bcc = [a.lower() for a in bcc]
     if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return {'ok': False, 'why': 'that task is closed'}
     guessed = [a.lower() for a in (split(x)[1] for x in ([guessed] if isinstance(guessed, str) else guessed or [])) if a]
     # `to` IS A LIST (the card-tool design, 2026-11-27, the owner's OK): "email Erin and Gail the agenda" is ONE email to both - it was refused as
@@ -249,7 +254,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         # ...EVERY ADDRESS ON IT, called a guess or not (walk 5, 2026-11-22: the agent wrote "I guessed her address" in its answer and passed none as
         # guessed - gail.moreno@ stood on a Send card 20 seconds after Gail wrote from gail@): one his mail never saw, at a company it knows
         # - is refused where that PERSON writes from another address: their name is the address's own words (structure, never meaning)
-        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc]) if '@' in a and a not in guessed and a not in his]:
+        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
             known = at_domain(store, g.rpartition('@')[2])
             if g in {a.lower() for a, _ in known}: continue
             local = set(re.findall(r'[a-z]+', g.partition('@')[0]))
@@ -314,7 +319,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     move = move_to(store, tid, box) if box and agent != 'owner' else ''           # ...his other profile's: his press moves the task there
     if found and o['to'].lower() not in guessed: guessed.append(o['to'].lower())
     # ...an email's To holds addresses only: none found is an EMPTY To the card asks the owner to fill, never the name
-    deliver = json.dumps({'channel': kind, 'to': [] if missing else [a.strip() for a in str(o['to']).split(',') if a.strip()], 'cc': cc, 'subject': subj, 'slot': hit['id'], 'seen': seen(store, tid),
+    deliver = json.dumps({'channel': kind, 'to': [] if missing else [a.strip() for a in str(o['to']).split(',') if a.strip()], 'cc': cc, **({'bcc': bcc} if bcc else {}), 'subject': subj, 'slot': hit['id'], 'seen': seen(store, tid),
                           **({'mailbox': box} if box else {}), **({'move': move} if move else {}), **({'guessed': guessed} if guessed else {}),
                           **({'needs': missing} if missing else {})})
     # ...and one the owner has prompted past is old news (the owner, 2026-11-10: "The second you write ptompt on email action it should go gray and

@@ -23,6 +23,22 @@ def test_the_cc_the_agent_gives_is_on_the_envelope():
     assert out['ok'] and deliver(s, out['review_id'])['cc'] == [GAIL]
 
 
+def test_the_bcc_the_agent_gives_goes_out_exactly_at_his_send():
+    # the owner, 2026-11-29: "bcc them when they're outside the company" - the email card carried a BCC row, the agent's tool had no field
+    # for it, so a mail to eight customers went with all eight in To
+    from taskuary import outbound, verdicts
+    s = MemoryStore(); tid = own_task(s, 'general')
+    with mock.patch.object(server, 'store', s):
+        out = json.loads(call(tid, 'propose', kind='email', to=PAULA, subject='Spring menu', text='Hi all - the spring menu.',
+                              bcc=['Erin Blake <ERIN@vendor.example>', 'ray@vendor.example'])[0])
+    assert out['ok'] and deliver(s, out['review_id'])['bcc'] == ['erin@vendor.example', 'ray@vendor.example']
+    with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': [PAULA]}) as sent, \
+         mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.learning.learn_from'):
+        verdicts.decide(s, s.get_review(out['review_id']), 'approve')
+    assert sent.call_args.args[2] == [PAULA] and sent.call_args.kwargs['bcc'] == ['erin@vendor.example', 'ray@vendor.example']
+    assert slots.draft(s, tid, 'Hi', to=PAULA, subject='Q4', bcc=['Ray'])['ok'] is False
+
+
 def test_a_cc_that_is_no_address_is_refused_out_loud():
     s = MemoryStore(); tid = own_task(s, 'general')
     out = slots.draft(s, tid, 'Hi Paula', to=PAULA, subject='Q4', cc=['Gail'])

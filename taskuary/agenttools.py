@@ -278,7 +278,7 @@ TOOLS = {
     # agent asked for three posts found none of them and wrote prose. One door; its `kind` is the road the press takes (_review) - the card is
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
-    'propose': ('propose', "One card in this chat for the owner's press - the draft itself, its words his to edit; nothing runs until he "
+    'propose': ('propose', "One card in his chat for his press - the draft itself, his to edit; nothing runs until he "
                            "presses it. `kind` is what his press does: a reply, an email, a post, a skill, a routine, a git push, PR or merge, "
                            "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
@@ -296,7 +296,7 @@ TOOLS = {
                                  'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
                     'media': {'type': 'string', 'description': 'post: a picture or video in your task folder'}, 'link': _STR,
                     'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)}, 'deploy': _STR,
-                    'attach': _ATTACH, 'why': _STR, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
+                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE ONE DOOR TO THE REST (the owner, 2026-11-29: "from feeding them to agents, to discovery of them"): the tools beyond the core,
     # his connected systems, skills and routines, by a name or by words - a tool it names is listed from then on, so it is called directly
@@ -676,7 +676,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     # at his Send, waking the agent with nothing to do): a wait on other people reads wrong here at once
     if isinstance(got, dict) and got.get('ok') and str(then or '').strip():
         got = {**got, 'after_press': f"You are woken when he presses it (once every card of this task that waits is settled), to: {' '.join(str(then).split())}. "
-                                     f"What the press itself did - went, or failed and why - Taskuary tells you, a failure at once and with no after_press."}
+                                     f"What the press itself did - went, or failed and why - Taskuary tells you then; a failure wakes you even with no after_press."}
         out = _j(got)
     from . import cardqueue
     if not (line := cardqueue.screen(store, tid)): return out
@@ -781,7 +781,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
             else f'ONE card stands of the {k} items given: each wrote that same card, and its words are those of the last item - versions of one '
                  'thing for him to pick from go in `versions`.' if n == 1 and (k := len(items) - len(refused)) > 1
             else 'It stands as one card; the rest were refused.' if n == 1
-            else f'They stand as one card with a tab each, {n} of them: the owner sees and presses each, in any order; you hear how they went once the last is answered, or at once if a press fails.')
+            else f'They stand as one card with a tab each, {n} of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed or dismissed - you are woken once, if one failed or you gave after_press.')
     shown = ((f"{len(went)} of {len(items)} sent at once - a routine's email to what its owner saved into it goes without a press."
               + (f" Not sent: {'; '.join(held)}." if held else '') + (f" The {n} unsent stand for the owner's Send{' as ONE card' if bulk else ', one at a time'}." if n else '')) if went
              else card if n else 'Nothing was filed, so no card stands - fix what each item was refused for and call it again.')

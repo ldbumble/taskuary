@@ -1326,6 +1326,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             [tabs] = cardqueue.sets(self.s, self.tid).values()
             self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'X', 'Reddit'])
             self.assertIn('one card with a tab each, 3 of them', said)
+            # ...and says the one wake as it is (locked rule 3): a failed tab is heard once all are settled, never at once
+            self.assertIn('no press on one tab wakes you', said); self.assertNotIn('at once', said)
             out = verdicts.decide(self.s, rvs[0], 'approve', 'We compared three tools - his words.')
         self.assertTrue(out['ok'], out); self.assertEqual(ran, [('linkedin_post', 'We compared three tools - his words.')], 'that tab alone')
         self.assertEqual([self.s.get_review(r['ReviewId'])['Status'] for r in rvs[1:]], ['pending', 'pending'])
@@ -1334,6 +1336,17 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         got = {r['ReviewId']: next(l for l in lines if f"rv{r['ReviewId']}," in l) for r in rvs}
         self.assertIn('Done', got[rvs[0]['ReviewId']]); self.assertIn('Turned down by him', got[rvs[1]['ReviewId']])
         self.assertIn('Waiting for his press now', got[rvs[2]['ReviewId']])
+
+    def test_the_agents_note_on_a_post_is_a_field_it_is_told_of_and_rides_on_every_tab(self):
+        """Walk 31, C: a routine's posts carried figures nobody had given ("sold out by noon"), ready to press, and the agent's caution was
+        prose that folded away - `why`, the note its card draws over its words, had no description, so the agent never knew it was there."""
+        why = agenttools.listing(agenttools.CODING_TOOLS)
+        why = next(t for t in why if t['name'] == 'propose')['inputSchema']['properties']['why']
+        self.assertIn('on the card', why.get('description', ''))
+        said, err = tool(self.tid, 'propose', kind='post', text='Fresh rye on Saturday.', networks=['linkedin', 'x'],
+                         why='the sell-out time is a guess - nobody gave one')
+        self.assertFalse(err, said)
+        self.assertEqual([json.loads(r['DraftText']).get('why') for r in self.cards()], ['the sell-out time is a guess - nobody gave one'] * 2)
 
     def test_a_post_to_one_network_is_one_card_as_ever(self):
         for a in ({'networks': ['linkedin']}, {'networks': 'linkedin'}, {'network': 'linkedin'}):

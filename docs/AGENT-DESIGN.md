@@ -235,6 +235,31 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   - The three layers in pillar 3: feeding, discovery, results.
   - The browser becomes one real tool on every road.
 
+### The browser on sites he has not connected
+
+- "This is a hard one since it's just agent instructions and not mechanically blocked from doing things.. I think submit
+  form is okay unless user asks you to let them review first." (2026-11-29)
+  - Submitting a form on a site he has not connected is the agent's to do, as part of the work he asked for. The
+    browser's gate still holds the big acts: spending his money, sending his private details, speaking for him,
+    deleting, anything that cannot be undone, or when the gate is unsure.
+  - Where he asks to review first, the agent sets the submit up as a card. That is read from his words by the agent,
+    not by a rule in code.
+
+### Cards with many people or many versions
+
+- "Bulk cards one press of course." (2026-11-29)
+  - A bulk card has one press for every item. He can edit or drop a row before it, but no row has its own Send.
+- "Bcc them when they're outside the company or separate emails. Not hard coded. If agent not sure ask before showing the
+  action card." (2026-11-29)
+  - The email tool offers To, Cc and Bcc, and bulk items. The agent judges which one fits. When it is unsure, it asks
+    one question before raising the card. Nothing in code decides who is an outsider.
+- "Yes show them as visible choices the same as any card where there are choices.. not a action card yet just question
+  of which version of 3 tabs or version of action card. Whatever the agent thinks it better in this situation but make
+  sure it knows the choices what to do and can see the tools." (2026-11-29)
+  - A card's versions are drawn as visible choices, the same way every card with choices draws them.
+  - The agent picks the road: a question that asks which version, or one action card holding the versions. Both tools'
+    descriptions say plainly what each does, so the agent can see the choice.
+
 ### Truth and the AI roads
 
 - "Why is the agent saying something it did not do?" and "the HIPAA AI gateway issues ... unacceptable."

@@ -192,7 +192,11 @@ _SAID = re.compile(r"""(?i)(?P<k>\b(?:password|passwd|passcode|pwd|pin)\b(?:\s+(
 
 def shown(text) -> str:
     "`text` as it may be SHOWN - on a title, the rail, the phone: every credential scrub takes, and a password said in words."
-    return _SAID.sub(lambda m: m.group('k') + _ph('password'), secrets(text))
+    return _shown(str(text or ''))
+# ...the same text reads the same every time, so each is scrubbed once (2026-11-29: every rail build ran the rules over each Advisor idea's
+# whole prompt again - ~0.45 s of every press of Next on the owner's store)
+@functools.lru_cache(maxsize=1024)
+def _shown(text: str) -> str: return _SAID.sub(lambda m: m.group('k') + _ph('password'), secrets(text))
 
 
 def holds_placeholder(text) -> bool: return MARK in str(text or '')

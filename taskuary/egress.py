@@ -567,6 +567,15 @@ def leaves(cli: str, raw: dict) -> bool:
 INSIDE = 'inside'
 STAYS_IN = ("it reaches no site Taskuary can read, so it is not let out of the sandbox: run it again inside the sandbox, which may write this "
             "task's folders and has no network")
+# ...ONCE PER LINE (walk 30, C: the card's Codex had no Windows sandbox to run in, so "run it again inside" was asked again and refused again
+# until the agent gave up): the same line asked again in its session is one its sandbox did not run here, and goes on his card instead
+NOT_RUN_INSIDE = "which Codex's sandbox did not run on this computer when it was asked to run it inside"
+TOLD: dict = {}                     # session -> the lines it was answered STAYS_IN for
+def asked_again(sid, cmd: str) -> bool:
+    "Was this line answered STAYS_IN in this session already? Kept from now on."
+    seen = TOLD.setdefault(str(sid or ''), set())
+    if len(TOLD) > 500: TOLD.pop(next(iter(TOLD)))
+    return (k := ' '.join(str(cmd).split())) in seen or seen.add(k)
 
 
 def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash') -> list:

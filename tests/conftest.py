@@ -551,8 +551,8 @@ def no_verdict_left_over():
 @pytest.fixture(autouse=True)
 def no_found_tools_left_over():
     "What find_tools named is listed by task number from then on (agenttools.FOUND): one test's task 1 is the next one's too."
-    from taskuary import agenttools
-    agenttools.FOUND.clear(); yield
+    from taskuary import agenttools, egress
+    agenttools.FOUND.clear(); egress.TOLD.clear(); yield
 
 
 @pytest.fixture(autouse=True)

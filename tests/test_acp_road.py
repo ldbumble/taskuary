@@ -665,6 +665,37 @@ def test_a_script_that_reaches_no_site_it_can_read_is_told_to_run_inside_the_san
     assert got == (gate.REFUSED, egress.STAYS_IN) and cards == [], (got, cards)
 
 
+def test_a_line_asked_again_after_run_it_inside_is_one_card_saying_its_sandbox_did_not_run_it_never_the_same_answer_again():
+    """Walk 30, C: the card's Codex had no Windows sandbox, so `python -c "import pptx"` was asked out, answered "run it again inside the
+    sandbox", asked out again and refused again - nothing ran and the agent said exec was blocked. The second ask is his card, said plainly."""
+    from taskuary import egress
+    s = _his()
+    assert _walled('python -c "import pptx"', s)[0] == (gate.REFUSED, egress.STAYS_IN)
+    got, [p], *_ = _walled('python  -c "import pptx"', s)
+    assert got[0] == gate.HELD and p['what'] == f'run python outside the sandbox, {egress.NOT_RUN_INSIDE}', p
+    assert _walled('python build_deck.py', s)[0] == (gate.REFUSED, egress.STAYS_IN), 'another line is answered as before'
+
+
+def test_codex_runs_its_commands_in_a_windows_sandbox_that_works_here_on_both_roads(tmp_path, monkeypatch):
+    """Walk 30, C: the card's own CODEX_HOME named no [windows] sandbox, so nothing ran in one. Measured on Codex 0.170: "elevated" needs its
+    admin setup in each home, MXC needs none - his own elevated stands where his home holds its setup, and the card's home runs MXC."""
+    from taskuary import agenttools, climodels, harness
+    try: import tomllib
+    except ImportError: import tomli as tomllib
+    toml = lambda t: tomllib.loads(t).get('windows')
+    monkeypatch.setattr(harness, 'WINDOWS', True)
+    his = tmp_path / 'codex'; his.mkdir(); monkeypatch.setattr(climodels, 'codex_home', lambda: his)
+    win = lambda: [a for a in agenttools.codex_args(1) if a.startswith('windows.')]
+    assert win() == ['windows.sandbox="mxc"'], 'he named none: the one that needs no setup'
+    (his / 'config.toml').write_text('model = "x"\n[windows]\nsandbox = "elevated"\n')
+    assert win() == ['windows.sandbox="mxc"'], 'elevated with no setup in his home would launch its admin helper'
+    (his / '.sandbox-secrets').mkdir()
+    assert harness.windows_sandbox(his) == 'elevated' and win() == [], 'his own set-up elevated sandbox stands, never overridden'
+    assert toml(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen')) == {'sandbox': 'mxc'}
+    monkeypatch.setattr(harness, 'WINDOWS', False)
+    assert toml(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen')) is None and win() == []
+
+
 def test_a_script_naming_a_site_off_the_list_is_one_card_naming_the_site_and_its_program_never_a_token():
     got, [p], *_ = _walled('$k = [byte[]](0xec,\n236)\npython fetch.py https://feeds.elsewhere.example/grain.csv', _his())
     assert got[0] == gate.HELD and 'feeds.elsewhere.example' in p['what'] and '0xec' not in p['what'] and '236' not in p['what'], p['what']

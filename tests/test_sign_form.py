@@ -185,7 +185,7 @@ class TheCardShowsWhatGoes(Base):
         rid, files = self.raised()
         handsign.save(a_png(60, 14))                                        # he saved another signature since the card was raised
         with self.assertRaises(RuntimeError) as e: outbound.read_attachments(files)
-        self.assertIn('nothing was sent', str(e.exception)); self.assertIn('sign_form it again', str(e.exception))
+        self.assertIn('nothing was sent', str(e.exception)); self.assertIn('needs signing again', str(e.exception))
         self.assertEqual(c.get(f'/api/reviews/{rid}/attachment', params={'name': 'slip-signed.pdf'}).status_code, 409)   # ...and his card says so
         handsign.save(a_png())
         self.assertEqual(len(outbound.read_attachments(files)), 1)

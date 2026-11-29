@@ -64,7 +64,7 @@ def signed(data: bytes) -> bytes | None:
     RuntimeError, and nothing sent, where that copy or his signature changed after it was shown."""
     if not (d := _dues().get(_sha(data))): return None
     p = _form(_sha(data)); b = p.read_bytes() if p.is_file() else b''
-    again = 'so nothing was sent - sign_form it again and attach the new copy'
+    again = 'so nothing was sent - the form needs signing again'
     if _sha(b) != d.get('signed'): raise RuntimeError(f'the signed form changed after its card showed it, {again}')
     if _sha((load() or (b'',))[0]) != d.get('hand'): raise RuntimeError(f'the saved signature changed after this form was shown signed, {again}')
     return b

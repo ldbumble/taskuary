@@ -46,7 +46,7 @@ import { gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
 import { ReviewCard } from "./Artifact.jsx";
-import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields } from "./questionsCard.js";
+import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine } from "./questionsCard.js";
 const hint = btnHint;
 
 // What they wrote, above what we would say back. The queue used to show only the draft: you
@@ -529,7 +529,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // where they change - and the switch for the marks, where there is a before to mark against
     ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now })),
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
-    ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer) : []),
+    ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r))) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
     ...changeTexts.map((t) => ({ key: t.key, type: "change", label: t.label, was: t.was, value: words2[t.key] ?? t.now, marks: marksOn, editable: !(off || shut),
       onChange: (v) => setWords2((w) => ({ ...w, [t.key]: v })) })),
@@ -662,7 +662,8 @@ export function AskedCard({ qs, onAnswer = null }) {
     setGoing(true); setErr("");
     try { await onAnswer(line); } catch (e) { setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
   };
-  const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? (i, v) => setAnswers((a) => Object.assign([...a], { [i]: v })) : null);
+  // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
+  const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? (i, v) => setAnswers((a) => Object.assign([...a], { [i]: v })) : null, done);
   return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err}
     press={open ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", run: send, disabled: going || !line, spin: going }] : []}
     after={done ? { mark: "approved", label: "✓ Answered" } : null} />;

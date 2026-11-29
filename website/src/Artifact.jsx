@@ -200,8 +200,9 @@ const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
 // type his own answer in; once the card is pressed, what he answered, read-only where it stood
 export const Ask = ({ f }) => (
   <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
-    <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>{f.label}</Typography>
-    {!f.editable ? <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography> : <>
+    <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
+      {f.said && <Box component="span" data-tq-ask-said="" aria-label="Answered" sx={{ color: "var(--tq-ok, #3d7a4f)", mr: 0.5 }}>✓</Box>}{f.label}</Typography>
+    {f.said ? null : !f.editable ? <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography> : <>
       {(f.choices || []).length > 0 && <Picks label={f.label} choices={f.choices.map((c) => ({ value: c, label: c }))} value={f.value} attr="data-tq-ask-choice"
         onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
       <OneLine f={{ ...f, value: (f.choices || []).includes(f.value) ? "" : f.value }} data-tq-ask-line={f.key} placeholder={(f.choices || []).length ? "Or write your own" : "Your answer"}

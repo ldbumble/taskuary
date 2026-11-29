@@ -87,6 +87,16 @@ test("a question asked in words is the questions card, answered as one line, and
   assert.match(html, /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answer</, "nothing to send until he answers");
   const done = asked([{ ...ONE[0], open: false, answer: "Approvals that wait" }], null);
   assert.match(done, /data-tq-pressed="approved"[^>]*>✓ Answered</);
-  assert.deepEqual([...done.matchAll(/data-tq-ask-answer=""[^>]*>([^<]*)</g)].map((m) => m[1]), ["Approvals that wait"]);
+  // ...HIS WORDS ARE HIS LINE IN THE CHAT, NEVER DRAWN A SECOND TIME ON THE CARD (walk 28 Q1: in "✓ Answered" and again as his "You" line; a
+  // line that is taken away breaks locked rule 10, so the card is what stops repeating them): the question stays, ticked
+  assert.doesNotMatch(done, /data-tq-ask-answer=|Approvals that wait/, "the answer is not restated");
+  assert.deepEqual([...done.matchAll(/data-tq-ask-question="">.*?data-tq-ask-said=""[^>]*>✓<\/span>([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
   assert.doesNotMatch(done, /data-tq-ask-choice=|<textarea|data-tq-press=/, "nothing left to press or type");
+});
+
+test("a questions card answered by his line in the chat ticks its questions and does not repeat his words", async () => {
+  const { settled } = await page();
+  const was = JSON.parse(pressed.FinalText), html = settled({ ...pressed, FinalText: JSON.stringify({ ...was, result: { ...was.result, by_line: true } }) });
+  assert.match(html, /✓ Answered</); assert.doesNotMatch(html, /data-tq-ask-answer=/);
+  assert.equal((html.match(/data-tq-ask-said=/g) || []).length, P.questions.length);
 });

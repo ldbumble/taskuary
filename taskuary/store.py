@@ -919,6 +919,7 @@ PILE_BLIND_SETTINGS = (
     'assistant_active_at',       # welcome.ACTIVE_KEY - the owner's last press, written after every one (owner_presence)
     'landing:',                  # landing.KEY - a coding agent's edits and commits, written by its hook on every Edit (the task page's landing card
                                  # reads it; no rail card does) - each one emptied the pile while an agent worked (2026-11-09)
+    'ci_landed:',                # ci.KEY - where a task's work went and its CI's last look, written on every CI poll; no rail card reads it
 )
 
 # Settings whose key changed: (old, new), moved once as the store opens (Store.__init__) so an install keeps its value.
@@ -2061,6 +2062,22 @@ class SQLiteStore:
                     elif c.get('cron') != TWICE_A_DAY: logger.info(f"reports: {c.get('title') or 'an Advisor report'} (SourceId {r['SourceId']}) keeps the clock it was given - "
                                       f"{ {k: c[k] for k in ('cron', 'daily_at', 'every_minutes', 'on_startup') if c.get(k)} or 'none'}")
                 self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('advisor_twice_a_day', '1', 'migration')")
+            # WHERE A TASK'S WORK WENT IS TASKUARY'S OWN RECORD (ci.KEY), never a comment (red team round 7: an agent's answer reading
+            # `PULL REQUEST {...}` was the PR its close-out merged): the marks ci itself wrote - as 'ci' or the owner's press, ActorType
+            # 'agent', which no agent's or person's words are filed under - are read into it once
+            if not self.cx.execute("SELECT 1 FROM setting WHERE Name='ci_landed_moved'").fetchone():
+                from . import ci
+                recs = {}
+                for tid_, body in self.cx.execute("SELECT TaskId, Body FROM comment WHERE ActorType='agent' AND Actor IN ('ci','owner') AND "
+                                                  "(Body LIKE 'PULL REQUEST {%' OR Body LIKE 'PUSHED {%' OR Body LIKE 'CI FEEDBACK %') ORDER BY CommentId").fetchall():
+                    r, b = recs.setdefault(tid_, {}), str(body)
+                    if b.startswith(ci.CI_MARK): r.setdefault('fed', []).append(b.split('\n', 1)[0][len(ci.CI_MARK):].strip()); continue
+                    kind, mark = ('pr', ci.PR_MARK) if b.startswith(ci.PR_MARK) else ('push', ci.PUSH_MARK)
+                    try: r.update({kind: json.loads(b[len(mark):].strip()), 'kind': kind})
+                    except ValueError: pass
+                for tid_, r in recs.items():
+                    self.cx.execute("INSERT OR IGNORE INTO setting (Name, Value, UpdatedBy) VALUES (?, ?, 'migration')", (f'{ci.KEY}:{tid_}', json.dumps(r)))
+                self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('ci_landed_moved', '1', 'migration')")
             # THE TRIAGE LINE, once (the owner, 2026-10-16: "most reports should not go through triage"): every report triaged
             # every run before it existed, so each is given the line its own behaviour already says - a monitor keeps its condition,
             # a digest never (reports.triage_from). BEFORE the card pass below, which would write the default `never` into all of them

@@ -8,17 +8,18 @@ push / deploy' says only whether an agent may go without one). What this adds is
 after the agent stops typing, something watches what its work did to CI and hands the
 failure back with the failing check named.
 
-The PR lives on the task as a comment marker (PR_MARK) - no schema change, and the whole
-history of what was opened stays readable in the task itself.
+Where the work went lives in Taskuary's own record of the task (KEY), never in a comment: a comment is words anyone on the
+task can write - an agent's answer that read `PULL REQUEST {...}` was the PR its close-out merged (red team round 7).
 """
 import json, re
 from datetime import datetime
 from loguru import logger
 
-PR_MARK = 'PULL REQUEST'          # comment marker: 'PULL REQUEST {json}'
+KEY = 'ci_landed'                 # :<tid> -> {'pr': {...}, 'push': {...}, 'kind': the one that happened last, 'fed': [failures handed back]}
+PR_MARK = 'PULL REQUEST'          # the old comment marker, read once into KEY as the store opens ('ci_landed_moved')
 PRC_MARK = 'PR COMMENT'           # a human's comment on that PR, kept on the task's own thread
 PUSH_MARK = 'PUSHED'              # the same, for work landed straight on the default branch
-CI_MARK = 'CI FEEDBACK'           # what we have already handed back, so it goes back ONCE
+CI_MARK = 'CI FEEDBACK'           # the line a red build is handed back with
 BRANCH_SAFE = re.compile(r'[^a-zA-Z0-9._/-]+')
 TOKEN_URL = re.compile(r'https://[^@/]*@')     # never let a PAT reach a log line or a comment
 
@@ -37,35 +38,30 @@ def _cfg(store) -> dict:
     except ValueError: return {}
 
 
+def record(store, task_id: int) -> dict:
+    try: return json.loads(store.get_setting(f'{KEY}:{int(task_id)}') or '{}') or {}
+    except (TypeError, ValueError): return {}
+
+
+def _keep(store, task_id: int, r: dict): store.set_setting(f'{KEY}:{int(task_id)}', json.dumps(r), 'system')
+
+
 def pr_of(store, task_id: int):
-    """The pull request opened for this task, if any - read back off its comments."""
-    for c in reversed(store.list_comments(task_id)):
-        body = str(c.get('Body') or '')
-        if body.startswith(PR_MARK):
-            try: return json.loads(body[len(PR_MARK):].strip())
-            except ValueError: return None
-    return None
+    "The pull request opened for this task, if any."
+    return record(store, task_id).get('pr') or None
 
 
 def landing_of(store, task_id: int):
     """Where this task's work actually WENT - a pull request or a direct push, whichever
     happened last. Both are the same question to everything downstream (what commit do I
     check CI on?), so both answer it the same way: {kind, repo, sha, url, ...}."""
-    for c in reversed(store.list_comments(task_id)):
-        body = str(c.get('Body') or '')
-        for mark, kind in ((PR_MARK, 'pr'), (PUSH_MARK, 'push')):
-            if body.startswith(mark):
-                try: return {**json.loads(body[len(mark):].strip()), 'kind': kind}
-                except ValueError: return None
-    return None
+    r = record(store, task_id)
+    return {**r[r['kind']], 'kind': r['kind']} if r.get(r.get('kind') or '') else None
 
 
-def _save_pr(store, task_id: int, pr: dict, actor='ci'):
-    store.add_comment(task_id, actor, 'agent', f'{PR_MARK} {json.dumps(pr)}')
-
-
-def _save_push(store, task_id: int, info: dict, actor='ci'):
-    store.add_comment(task_id, actor, 'agent', f'{PUSH_MARK} {json.dumps(info)}')
+def _save(store, task_id: int, kind: str, info: dict): _keep(store, task_id, {**record(store, task_id), kind: info, 'kind': kind})
+def _save_pr(store, task_id: int, pr: dict, actor='ci'): _save(store, task_id, 'pr', pr)
+def _save_push(store, task_id: int, info: dict, actor='ci'): _save(store, task_id, 'push', info)
 
 
 def flow(store) -> str:
@@ -263,11 +259,7 @@ def land(store, task_id: int, actor='owner') -> dict:
 def _already_fed(store, task_id: int) -> set:
     """Which failures this task has already been told about - a red build must reach the
     agent once, not on every poll until it is fixed."""
-    out = set()
-    for c in store.list_comments(task_id):
-        b = str(c.get('Body') or '')
-        if b.startswith(CI_MARK): out.add(b.split('\n', 1)[0][len(CI_MARK):].strip())
-    return out
+    return set(record(store, task_id).get('fed') or ())
 
 
 def check_task(store, task_id: int, llm=None) -> dict:
@@ -302,6 +294,7 @@ def check_task(store, task_id: int, llm=None) -> dict:
     text = (f"CI is failing on {where}, commit {at['sha'][:7]}). "
             f"The failing checks are:\n{named}\n{tail}")
     store.add_comment(task_id, 'ci', 'agent', f'{CI_MARK} {key}\n{text}')
+    r = record(store, task_id); _keep(store, task_id, {**r, 'fed': [*(r.get('fed') or ()), key]})
     from . import origin
     try: handed = hub_term.say_to_task(store, task_id, {'FromName': 'CI', 'Channel': 'github', 'BodyText': text}, 'ci')
     except origin.Refusal: handed = False         # the task says why (terminal.stranger_now); it waits on the owner

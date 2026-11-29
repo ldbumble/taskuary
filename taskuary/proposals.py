@@ -711,8 +711,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     from . import card, cardqueue, trackers
     # ...its `then`, the agent's own step after the press, is the card's (card.carries_on) - never part of what is run or compared
     then, p = card.then_of(p), {k: v for k, v in p.items() if k != 'then'}
-    # ...a close-out its agent asks is what this task closes, read now and marked by Taskuary (closing) - never a pull request it names itself
-    if actor == 'agent' and p.get('action') in CLOSEOUT and not p.get('closeout'):
+    # ...a close-out is what this task closes, read now and marked by Taskuary (closing) - never a pull request its asker names itself,
+    # whoever files it (red team round 7: a mark in an answer was filed under 'assistant' or the CLI's name, and merged any repo's PR)
+    if p.get('action') in CLOSEOUT and not p.get('closeout'):
         try: p = closing(store, task_id, p)
         except ValueError as e:
             if refused is not None: refused.append(str(e))

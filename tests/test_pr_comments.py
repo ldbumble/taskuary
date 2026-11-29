@@ -18,9 +18,8 @@ def _armed():
     cid = s.get_connector_by_type('github')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'tok', 'Active': 1}, 't')
     tid = s.create_task({'Title': 'fix the importer', 'Kind': 'coding', 'Source': 'github'}, 'test')
-    s.add_comment(tid, 'ci', 'agent', f'{ci.PR_MARK} ' + json.dumps(
-        {'repo': REPO, 'number': NUM, 'url': f'https://github.com/{REPO}/pull/{NUM}',
-         'sha': 'abc1234def', 'branch': 'tq-12', 'state': 'open'}))
+    ci._save_pr(s, tid, {'repo': REPO, 'number': NUM, 'url': f'https://github.com/{REPO}/pull/{NUM}',
+                         'sha': 'abc1234def', 'branch': 'tq-12', 'state': 'open'})
     return s, tid
 
 

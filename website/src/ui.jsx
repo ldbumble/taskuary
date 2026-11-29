@@ -5,7 +5,7 @@ import { chatReady } from "./railStatus.js";
 import { isGeneralKind } from "./autostart.js";
 import { AGENT, NOT_SENT, READY } from "./taskLifecycle.js";
 import { WORD } from "./lanes.js";
-import { ago, agoMins, dur, durSince, plural } from "./timeWords.js";
+import { ago, agoMins, durSince, plural } from "./timeWords.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NO_CODING_TOOL } from "./capabilities.js";
 import { bareAddresses } from "./replyDelivery.js";
@@ -243,120 +243,6 @@ export const ActionChip = ({ action, reviewStatus, taskStatus, needsYou, categor
   return <Chip size="small" label={label}
     sx={{ bgcolor: decided ? (reviewStatus === "no_reply" ? "var(--tq-inset, #e9e3d8)" : "var(--tq-inset, #dfeade)") : c.bg,
       color: decided ? (reviewStatus === "no_reply" ? "var(--tq-warning, #867f74)" : "var(--tq-success, #47654a)") : c.fg, height: 19, fontSize: 10.5 }} />;
-};
-
-/* ── Proof of work: the evidence behind a task, so approving is a judgement and not an act
-   of faith. Everything here is measured (git, the session's own test output, the checks
-   API) - and what is MISSING is stated, because a thin card must never read as a clean
-   one. Fetches itself; renders nothing at all for a task with no evidence yet. ── */
-const PILL = { ok: { bg: "var(--tq-inset, #dfeade)", fg: "var(--tq-success, #47654a)" }, bad: { bg: "var(--tq-inset, #f0e2e4)", fg: "var(--tq-danger, #6b2733)" },
-  wait: { bg: "var(--tq-inset, #eae4d8)", fg: "var(--tq-link, #55697a)" }, none: { bg: "var(--tq-inset, #e9e3d8)", fg: "var(--tq-warning, #867f74)" } };
-const Pill = ({ tone = "none", children }) => (
-  <Box component="span" sx={{ ...PILL[tone], px: 0.85, py: 0.2, borderRadius: 99, fontSize: 10.5, fontWeight: 600 }}>
-    {children}
-  </Box>
-);
-
-export const ProofCard = ({ taskId, onOpenTask }) => {
-  const [p, setP] = useState(null);
-  const [busy, setBusy] = useState("");
-  const load = React.useCallback(() => {
-    if (!taskId) return;
-    api.get(`/api/tasks/${taskId}/proof`).then(({ data }) => setP(data)).catch(() => setP(null));
-  }, [taskId]);
-  useEffect(() => { load(); }, [load]);
-  if (!p) return null;
-  const t = p.tests || {}, ci = p.ci, ds = p.diffstat || {};
-  const act = async (path) => {
-    setBusy(path);
-    try { await api.post(`/api/tasks/${taskId}/${path}`); load(); }
-    catch (e) { setP({ ...p, error: e?.response?.data?.detail || "that did not work" }); }
-    setBusy("");
-  };
-  return (
-    <Box sx={{ bgcolor: PANEL2, border: `1px solid ${BORDER}`, borderRadius: 1.5, px: 1.25, py: 1 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mb: 0.5 }}>
-        <Pill tone={ds.files ? "ok" : "none"}>
-          {ds.files ? `${plural(ds.files, "file")} · +${ds.added} −${ds.removed}` : "no file changes"}
-        </Pill>
-        <Pill tone={!t.ran ? "none" : t.failed ? "bad" : "ok"}>
-          {!t.ran ? "no tests detected" : t.failed ? `${t.failed} failing / ${t.passed} passed` : `${t.passed} tests passed`}
-        </Pill>
-        {ci && (
-          <Pill tone={ci.checks?.state === "failure" ? "bad" : ci.checks?.state === "pending" ? "wait"
-            : ci.checks?.state === "success" ? "ok" : "none"}>
-            {`${ci.kind === "pr" ? `PR #${ci.number}` : `${ci.branch} @ ${ci.sha}`} · CI ${ci.checks?.state || "unchecked"}`}
-          </Pill>
-        )}
-        {p.seconds != null && <Pill>{dur(p.seconds)} elapsed</Pill>}
-        {p.attempts?.length > 1 && <Pill tone="wait">{p.attempts.length} attempts</Pill>}
-      </Box>
-      {t.ran && t.line && (
-        <Typography variant="caption" sx={{ ...mono, color: DIM, display: "block", fontSize: 10.5 }}>{t.line}</Typography>
-      )}
-      {p.files?.length > 0 && (
-        <Box sx={{ mt: 0.5, maxHeight: 132, overflowY: "auto" }}>
-          {p.files.slice(0, 24).map((f) => (
-            <Box key={f.path} sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>
-              <Typography variant="caption" sx={{ ...mono, color: INK, fontSize: 10.5, flex: 1, minWidth: 0 }} noWrap>{f.path}</Typography>
-              <Typography variant="caption" sx={{ ...mono, color: "var(--tq-success, #47654a)", fontSize: 10 }}>+{f.added}</Typography>
-              <Typography variant="caption" sx={{ ...mono, color: "var(--tq-danger, #6b2733)", fontSize: 10 }}>−{f.removed}</Typography>
-            </Box>
-          ))}
-        </Box>
-      )}
-      {ci?.checks?.failed?.length > 0 && (
-        <Box sx={{ mt: 0.5 }}>
-          {ci.checks.failed.map((f) => (
-            <Typography key={f.name} variant="caption" sx={{ color: "var(--tq-danger, #6b2733)", display: "block", fontSize: 10.5 }}>
-              ✗ {f.name}{f.summary ? ` — ${f.summary}` : ""}
-            </Typography>
-          ))}
-        </Box>
-      )}
-      {p.gaps?.length > 0 && (
-        <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.5 }}>
-          Not evidenced: {p.gaps.join(" · ")}
-        </Typography>
-      )}
-      <Box sx={{ display: "flex", gap: 1.25, mt: 0.75, alignItems: "center", flexWrap: "wrap" }}>
-        {ci ? (
-          <>
-            <Box component="a" href={ci.url} target="_blank" rel="noreferrer"
-              sx={{ fontSize: 11, fontWeight: 600, color: "var(--tq-link, #55697a)", textDecoration: "none" }}>
-              {ci.kind === "pr" ? "open PR ↗" : "the commit ↗"}
-            </Box>
-            <Box component="button" type="button" disabled={!!busy} onClick={() => act("ci")}
-              sx={{ border: 0, bgcolor: "transparent", p: 0, font: "inherit",
-                fontSize: 11, fontWeight: 600, color: busy ? FAINT : "var(--tq-link, #55697a)", cursor: "pointer" }}>
-              {busy === "ci" ? "Checking CI…" : "re-check CI"}
-            </Box>
-          </>
-        ) : (
-          // the button says what it will actually DO, per Settings → How finished work lands;
-          // the other road stays one click away rather than buried in Settings
-          <>
-            <Box component="span" onClick={() => !busy && act("land")}
-              title={p.flow === "direct" ? "pushes the commits already in the checkout straight onto the default branch"
-                : "opens a DRAFT pull request from this task's branch — it merges only when you approve it on the task"}
-              sx={{ fontSize: 11, fontWeight: 600, color: busy ? FAINT : "var(--tq-link, #55697a)", cursor: "pointer" }}>
-              {busy === "land" ? "landing…" : p.flow === "direct" ? "push straight to the branch" : "open a draft PR"}
-            </Box>
-            <Box component="span" onClick={() => !busy && act(`land?flow=${p.flow === "direct" ? "pr" : "direct"}`)}
-              title="just this once, the other way"
-              sx={{ fontSize: 11, color: busy ? FAINT : FAINT, cursor: "pointer", "&:hover": { color: "var(--tq-link, #55697a)" } }}>
-              {p.flow === "direct" ? "or a draft PR" : "or push direct"}
-            </Box>
-          </>
-        )}
-        {onOpenTask && (
-          <Box component="span" onClick={() => onOpenTask(taskId)}
-            sx={{ fontSize: 11, fontWeight: 600, color: "var(--tq-link, #55697a)", cursor: "pointer" }}>the whole session</Box>
-        )}
-      </Box>
-      {p.error && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)", display: "block", mt: 0.5 }}>{p.error}</Typography>}
-    </Box>
-  );
 };
 
 export const StatusDot = ({ ok, warn }) => (

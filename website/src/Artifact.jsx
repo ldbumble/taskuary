@@ -3,7 +3,7 @@
 // email, a reply, a post, a GitHub comment, a held step, sent or waiting - stand in this one raised frame (appTheme.css .tq-turn-frame).
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lineAt, lineStep, shownTab } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -37,10 +37,13 @@ export default function Artifact({ as = "div", label = null, press = null, wide 
 // old: the new text whole, marked where it changes against `was`), `ask` (one of the agent's questions: a pick and a line to answer in), `facts` (what it will be once pressed, a row each: `rows` [{label, now, was?}]).
 // `press`: [{id, label, tone: p | s | q | x, run, disabled, title, spin, hidden, attrs}] - p the press named by what it does, s the others, q a
 // quiet one (Dismiss), x a no in red. `after`: {mark, label, line, link: {href, text}} - what the press did. `items`: a bulk card's rows.
+// A CARD OPENED AS A ROW OF A BULK CARD HAS NO PRESS OF ITS OWN (the owner, 2026-11-29: "bulk cards one press of course"): its words stay his to
+// edit and its tick box is his drop, but the bulk card's one press does it - so any kind drawn inside one (BulkCard.jsx) draws no press row
+export const InBulk = React.createContext(false);
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [],
   lit = "", nowrap = false, tail = null, after = null, failed = "", under = null, items = null, barRef = null, onView = null, children, ...rest }) {
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
-  const anyLit = press.some((v) => v.id === lit && !v.hidden);
+  const anyLit = press.some((v) => v.id === lit && !v.hidden), bulk = useContext(InBulk);
   return (
     <Artifact data-tq-review-card={id} data-tq-review-kind={kind} data-tq-act-state={state} sx={{ px: 1.5, py: 1.25 }} {...rest}>
       {(title != null || face || choices.length > 0) && <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0 }}>
@@ -57,7 +60,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {files}
       {items && <Items items={items} />}
       {children}
-      {after ? <After a={after} /> : (press.length > 0 || tail) && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
+      {after ? <After a={after} /> : !bulk && (press.length > 0 || tail) && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap ? "nowrap" : "wrap", ...(nowrap ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
         {tail}
@@ -111,7 +114,7 @@ export function CardLine({ tabs, children }) {
           {arrow(1)}</Box>
       </Box>
       {/* ...each item lies flat in the one frame: no edge, no padding of its own (appTheme.css: a card inside a card) */}
-      <Box sx={{ overflow: "hidden", ...(h != null ? { height: h } : {}), ...ease, "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
+      <Box data-tq-line-clip="" sx={{ overflow: "hidden", ...(h != null ? { height: h } : {}), ...ease, "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: `${GAP}px`, transform: `translateX(calc(${-at} * (100% + ${GAP}px)))`, ...ease }}>
           {panes.map((p, i) => <Box key={tabs[i]?.key ?? i} ref={(el) => { refs.current[i] = el; }} role="tabpanel" data-tq-line-pane={tabs[i]?.key ?? i}
             {...(i === at ? {} : { inert: "", "aria-hidden": "true" })} sx={{ flex: "0 0 100%", minWidth: 0 }}>{p}</Box>)}

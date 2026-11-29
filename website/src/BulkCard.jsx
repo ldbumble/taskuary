@@ -4,7 +4,7 @@ import ReviewDecision, { ActReview } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
 import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "./bulkCard.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { CardLine, ReviewCard } from "./Artifact.jsx";
+import { CardLine, InBulk, ReviewCard } from "./Artifact.jsx";
 import { DIM, FAINT } from "./theme.jsx";
 import api from "./api";
 import { savedEdit } from "./heldEdits.js";
@@ -50,7 +50,7 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
     mark: s.done ? "✓" : s.failed ? "!" : "–", struck: skip.has(r.ReviewId), ...(s.waiting ? { checked: !skip.has(r.ReviewId), locked: live, onCheck: () => flip(setSkip, r.ReviewId) } : {}),
       open: shownRow(r, i), onOpen: () => flip(setOpen, shownRow(r, i) ? -r.ReviewId : r.ReviewId),
       // ...while the run is at work an open row is looked at, never pressed: the run does it
-      body: <div {...(live ? { inert: "" } : {})}>{own(r)}</div> }; });
+      body: <div {...(live ? { inert: "" } : {})}><InBulk.Provider value>{own(r)}</InBulk.Provider></div> }; });
   const tabs = tabsOf(rows, run, step);
   if (tabs) return <MovedPast on={past}><CardLine tabs={tabs}>{rows.map((r) => <div key={r.ReviewId}>{own(r)}</div>)}</CardLine></MovedPast>;
   const ran = live || ["finished", "stopped"].includes(run?.state);

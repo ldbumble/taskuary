@@ -86,7 +86,7 @@ const build = async () => {
     "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;",
     "@mui/material": "const C = (n) => n; export const Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
     "./api": "export default globalThis.__api;", "./theme.jsx": "export const DIM = '', FAINT = '';",
-    "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview';", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine';",
+    "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview';", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', InBulk = { Provider: 'InBulk' };",
     "./PassedCard.jsx": "export const MovedPast = ({ children }) => children;" };
   const out = await esb({ entryPoints: [fileURLToPath(new URL("../src/BulkCard.jsx", import.meta.url))], bundle: true, write: false, format: "esm",
     jsx: "automatic", logLevel: "silent", plugins: [{ name: "stubs", setup(b) {
@@ -178,7 +178,7 @@ test("a row open in its own card stays open once it is settled, and the page giv
   assert.equal(rowOpens(13, 2, { open: new Set([13]) }), true, "one he opened");
   assert.equal(rowOpens(11, 0, { open: new Set([-11]) }), false, "one he shut stays shut");
   assert.equal(rowOpens(11, 0, { open, live: true }), true, "and through the run: nothing folds at his press");
-  assert.match(src0, /body: <div \{\.\.\.\(live \? \{ inert: "" \} : \{\}\)\}>\{own\(r\)\}<\/div>/, "looked at while the run does it, never pressed");
+  assert.match(src0, /body: <div \{\.\.\.\(live \? \{ inert: "" \} : \{\}\)\}><InBulk\.Provider value>\{own\(r\)\}<\/InBulk\.Provider><\/div>/, "looked at while the run does it, never pressed");
   const src = (await import("node:fs")).readFileSync(fileURLToPath(new URL("../src/BulkCard.jsx", import.meta.url)), "utf8");
   assert.match(src, /onCheck: \(\) => flip\(setSkip, r\.ReviewId\) \} : \{\}\),\s*open: shownRow\(r, i\)/, "open, and its card, whether the row waits or is settled");
 });

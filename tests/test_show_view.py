@@ -621,8 +621,20 @@ def test_the_example_a_refusal_hands_back_is_in_the_tools_own_shape():
     import json
     from taskuary import agenttools, viewspec
     fields = set(agenttools.TOOLS['show'][2]['properties'])
-    for ex in (viewspec.EXAMPLE, json.loads(agenttools.SHOW_EXAMPLE)):
+    for ex in (*viewspec.EXAMPLES.values(), json.loads(agenttools.SHOW_EXAMPLE)):
         assert set(ex) <= fields, f'the example names {set(ex) - fields}, which the tool does not list'
         viewspec.check(ex)
     try: viewspec.shown({'elements': {}})
     except ValueError as e: assert '"root"' not in str(e), 'the refusal hands back a field the tool does not list'
+
+
+def test_a_table_takes_its_columns_as_names_key_and_label_or_label_and_a_refusal_hands_back_a_table():
+    """Walk 28, B4 (HIPAA AI): columns given as {key, label} were refused "has key - it takes label, format", and the example to copy was a
+    chart - the agent gave up and wrote a markdown table. Every natural column shape draws, and a table refused is answered with a table."""
+    rows = [{'vendor': 'Trainly', 'price': 1200}, {'vendor': 'Spendly', 'price': 950}]
+    for cols in ([{'key': 'vendor', 'label': 'Vendor'}, {'key': 'price', 'label': 'Price', 'format': 'currency'}], [{'label': 'vendor'}, {'label': 'price'}],
+                 ['vendor', 'price'], [{'key': 'vendor'}, {'key': 'price'}]):
+        v = viewspec.check({'elements': {'t': {'type': 'table', 'props': {'title': 'Quotes', 'columns': cols, 'rows': rows}}}})
+        assert v['elements']['t']['props']['rows'] == [['Trainly', 1200], ['Spendly', 950]], cols
+    try: viewspec.shown({'elements': {'t': {'type': 'table', 'props': {'columns': [{'field': 'vendor'}], 'rows': rows}}}}); assert False
+    except ValueError as e: assert '"type":"table"' in str(e) and '"type":"chart"' not in str(e), str(e)

@@ -161,13 +161,20 @@ def _tile(o, at, names=None):
     return out
 
 
-# a table's column is its name, or {label, format} when its numbers are money, plain counts or percents
+# a table's column is its name, or {label, format} when its numbers are money, plain counts or percents - and {key, label} names the record field
+# it reads (walk 28, B4: the natural {key, label} was refused "has key", and the agent wrote a markdown table instead)
 FORMAT, DIR = CAT['types']['chart']['format'], 'up|down|neutral'
 def _col(c, at):
     if not isinstance(c, dict): return _text(c, CAPS['short'], at)
-    o = _obj(c, at, ('label',), ('format',))
-    return {'label': _text(o['label'], CAPS['short'], f'{at}.label'), **({'format': _prop(FORMAT, o['format'], f'{at}.format', {})} if o.get('format') else {})}
-def labels(cols): return [c['label'] if isinstance(c, dict) else c for c in cols or []]
+    o = _obj(c, at, (), ('label', 'key', 'format'))
+    if not (name := o.get('label') or o.get('key')): raise ValueError(f'{at} needs label (or key)')
+    return {'label': _text(name, CAPS['short'], f'{at}.label'), **({'format': _prop(FORMAT, o['format'], f'{at}.format', {})} if o.get('format') else {})}
+def labels(cols): return [(c.get('label') or c.get('key')) if isinstance(c, dict) else c for c in cols or []]
+def _keyed(cols, rows):
+    "Record rows read by the columns' `key`s, as rows keyed by their labels - every other row and field as it came."
+    ks = {c['key']: c.get('label') or c['key'] for c in cols if isinstance(c, dict) and isinstance(c.get('key'), str)}
+    if not ks or not isinstance(rows, list): return rows
+    return [{ks.get(k, k): v for k, v in r.items()} if isinstance(r, dict) else r for r in rows]
 
 
 def _prop(kind, v, at, props, names=()):
@@ -261,6 +268,7 @@ def _element(eid, e, names=()):
     if (bad := set(props) - set(spec)): raise ValueError(f'{at}.props has {", ".join(sorted(bad))} - a {t} takes {", ".join(spec)}')
     if (miss := [k for k, kind in spec.items() if kind.endswith('!') and props.get(k) in (None, '', [])]): raise ValueError(f'{at}.props needs {", ".join(miss)}')
     # ...records stand as they come: a table's columns are their keys, a chart's points their label and number columns
+    if t == 'table' and isinstance(props.get('columns'), list): props = {**props, 'rows': _keyed(props['columns'], props.get('rows'))}
     if t == 'table' and not props.get('columns'):
         if not isinstance(props['rows'], list) or not all(isinstance(r, dict) for r in props['rows']): raise ValueError(f'{at}.props needs columns, or rows as records [{{column: value}}]')
         props = {**props, 'columns': columns_of(props['rows'])}
@@ -329,6 +337,22 @@ def element_schema() -> dict:
 # no `root` (walk 27: an example carrying one the schema no longer has was copied into `elements`, refused twice, the table never drawn)
 EXAMPLE = {'elements': {'c': {'type': 'chart', 'props': {'kind': 'bar', 'title': 'Tickets by quarter',
                                                                      'points': [{'label': 'Q1', 'value': 412}, {'label': 'Q2', 'value': 380}]}}}}
+# ...OF THE KIND THAT WAS REFUSED (walk 28, B4: a table refused was answered with a chart to copy, and the agent gave up on the view)
+EXAMPLES = {'chart': EXAMPLE,
+            'table': {'elements': {'t': {'type': 'table', 'props': {'title': 'Quotes', 'columns': ['Vendor', {'label': 'Price', 'format': 'currency'}],
+                                                                    'rows': [{'Vendor': 'Trainly', 'Price': 1200}, {'Vendor': 'Spendly', 'Price': 950}]}}}},
+            'stats': {'elements': {'s': {'type': 'stats', 'props': {'items': [{'label': 'Total', 'value': 22195, 'format': 'currency'}]}}}},
+            'list': {'elements': {'l': {'type': 'list', 'props': {'title': 'Next', 'items': ['Call Trainly', 'Book the room']}}}},
+            'checklist': {'elements': {'k': {'type': 'checklist', 'props': {'items': [{'text': 'Quotes in', 'done': True}, {'text': 'Pick one'}]}}}},
+            'choice': {'elements': {'q': {'type': 'choice', 'props': {'label': 'Which vendor?', 'options': ['Trainly', 'Spendly']}}}}}
+def example_for(spec, why: str) -> dict:
+    "The passing view to show with a refusal: of the refused element's type where one is named and there is one of it, else a chart."
+    els = (spec or {}).get('elements') if isinstance(spec, dict) else None
+    els = els if isinstance(els, dict) else {}
+    m = re.search(r'elements\.([^.\s]+)', str(why))
+    t = (els.get(m[1]) or {}).get('type') if m and isinstance(els.get(m[1]), dict) else None
+    t = t if t in EXAMPLES else next((e.get('type') for e in els.values() if isinstance(e, dict) and e.get('type') in EXAMPLES), 'chart')
+    return EXAMPLES[t]
 
 
 def check(spec) -> dict:
@@ -370,7 +394,7 @@ WORDS = ('text', 'note', 'grid')
 def shown(spec) -> str:
     "The tool's answer: a line for the model, and the checked spec on one line after MARK for the chat. A refusal carries one that passes."
     try: view = check(spec)
-    except ValueError as e: raise ValueError(f"{e}. A view that passes: {json.dumps(EXAMPLE, separators=(',', ':'))}") from e
+    except ValueError as e: raise ValueError(f"{e}. A view that passes: {json.dumps(example_for(spec, e), separators=(',', ':'))}") from e
     if all(e['type'] in WORDS for e in view['elements'].values()): raise ValueError('a view of only words shows nothing your answer does not - say them there')
     # ...a view he can answer is one of its own: its id names it to the answer road, so the same choice shown twice is two questions
     if asks(view): view['id'] = __import__('uuid').uuid4().hex[:12]

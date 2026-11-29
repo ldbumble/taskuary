@@ -50,8 +50,16 @@ LOOPBACK = os.environ.get("TASKUARY_FIXTURE_LOOPBACK") == "1"
 # the guard is put on, are let through - and nothing else of the outside world. Never set in CI.
 # ...`*`: a walk of the whole app (real-run.mjs), where an agent researches and signs up on the web as it would for the owner - never in CI
 _ALLOW = os.environ.get("TASKUARY_FIXTURE_ALLOW", "")
-ALLOW = {a[4][0] for h in _ALLOW.split(",") if h and h != "*" for a in socket.getaddrinfo(h, 443)}
-def _local(host) -> bool: return LOOPBACK and str(host) in ("127.0.0.1", "localhost", "::1") or str(host) in ALLOW or "*" in _ALLOW.split(",")
+def _resolve() -> set: return {a[4][0] for h in _ALLOW.split(",") if h and h != "*" for a in socket.getaddrinfo(h, 443)}
+ALLOW = _resolve()
+# ...looked up again when an address is not among them (walk 27: the gateway's DNS moved mid-walk, its new address was blocked, and six turns
+# failed as the harness's fault - read as the product's)
+def _allowed(host) -> bool:
+    if str(host) in ALLOW: return True
+    try: ALLOW.update(_resolve())
+    except OSError: return False
+    return str(host) in ALLOW
+def _local(host) -> bool: return LOOPBACK and str(host) in ("127.0.0.1", "localhost", "::1") or "*" in _ALLOW.split(",") or bool(_ALLOW) and _allowed(host)
 
 
 class NoOutboundSocket(socket.socket):

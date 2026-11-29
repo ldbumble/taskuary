@@ -117,7 +117,8 @@ class PeerTests(unittest.TestCase):
 
 class ToolTests(unittest.TestCase):
     def test_the_tools_are_listed_and_their_doors_are_the_agents(self):
-        names = {t['name'] for t in agenttools.listing()}
+        # ...reachable: the core is listed, every other tool is found by its name through the one door (find_tools, docs/AGENT-DESIGN.md pillar 3)
+        names = set(agenttools.TOOLS)
         self.assertTrue('note_peers' in names and 'propose_land' not in names, 'a landing is propose kind git')
         for n in ('note_peers',):
             m, path = agenttools.TOOLS[n][3]

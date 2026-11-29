@@ -49,7 +49,7 @@ def test_the_guide_is_a_tool_and_the_coding_tools_stay_with_coding():
     assert 'guide' in agenttools.TOOLS and agenttools.TOOLS['guide'][0] == 'read'
     assert 'TEACHING YOU A NUMBER' in agenttools.call(MemoryStore(), 1, 'guide', {'topic': 'number'}, {})
     names = {t['name'] for t in agenttools.listing(agenttools.CODING_TOOLS)}
-    assert not names & set(agenttools.CODING_TOOLS) and {'guide', 'show', 'propose'} <= names
+    assert not names & set(agenttools.CODING_TOOLS) and {'show', 'propose', 'find_tools'} <= names     # ...the guide is found, not listed
 
 
 
@@ -57,7 +57,9 @@ def test_the_guide_is_a_tool_and_the_coding_tools_stay_with_coding():
 def test_the_rarer_proposal_shapes_are_a_guide_away_not_in_every_tools_list():
     # the tool descriptions were shortened (2026-11-09): what a post, a GitHub issue or a tracker write takes is read when one is made
     d = agenttools.TOOLS['propose'][1]
-    assert '`propose` topic' in d and 'jira_move' not in d
+    assert 'jira_move' not in d
+    # ...and propose's how-to is what the one door answers for it by name (find_tools), as the guide's topic still does
+    assert 'jira_move' in agenttools.call(MemoryStore(), 1, 'find_tools', {'query': 'propose'}, {})
     got = agenttools.call(MemoryStore(), 1, 'guide', {'topic': 'propose'}, {})
     for want in ('github_issue', 'jira_move', 'monday_'): assert want in got, want
     assert 'linkedin_post' not in got, "a post is propose's own kind"

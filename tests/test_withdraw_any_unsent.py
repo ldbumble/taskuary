@@ -28,8 +28,11 @@ def waiting(s, tid): return [(r['Kind'], r['ReviewId']) for r in s._rows("SELECT
 def test_a_new_email_replaces_the_old_one_in_the_same_call():
     s = MemoryStore(); tid = own_task(s, 'general')
     with mock.patch.object(server, 'store', s):
+        # ...offered on the owner's own ask: found by its name through the one door (find_tools), then listed for the task
+        c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 0, 'method': 'tools/call',
+                                                              'params': {'name': 'find_tools', 'arguments': {'query': 'withdraw_draft'}}})
         assert 'withdraw_draft' in {t['name'] for t in c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={
-            'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).json()['result']['tools']}       # offered on the owner's own ask
+            'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).json()['result']['tools']}
         paula = json.loads(call(tid, 'propose_email', to='paula@northwind.example', subject='The tools table', text='Hi Paula - the table.')[0])
         gail = json.loads(call(tid, 'propose_email', to='gail@northwind.example', subject='The tools table', text='Hi Gail - the table.',
                                replaces=str(paula['review_id']))[0])

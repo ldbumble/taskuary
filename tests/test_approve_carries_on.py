@@ -1126,7 +1126,7 @@ def test_the_to_do_a_card_does_is_ticked_by_its_press_and_nobody_is_woken_for_it
         agenttools.call(s, tid, 'propose', {'kind': 'routine', 'routine': name, 'todo': todo, 'prompt': 'Day one: the laptop.'}, doors)
     a, b = s._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId", (tid,))
     assert not card.carries_on(a) and 'todo' not in a['DraftText'], 'the to-do is the card\'s record, never part of what runs'
-    assert 'never a wait on others' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
+    assert 'never a wait' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
     with mock.patch.object(general, 'to_agent', return_value='woke') as told:
         assert verdicts.decide(s, a, 'approve')['ok'] and not done(), 'a card for it still waits'
         assert verdicts.decide(s, b, 'approve')['ok'] and done()

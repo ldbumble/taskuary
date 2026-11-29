@@ -90,8 +90,13 @@ def test_an_automated_notice_has_nobody_to_reply_to_on_every_road():
 
 def test_the_reply_tools_are_not_offered_on_the_owners_own_ask():
     s = MemoryStore(); own, mailed = own_task(s), mailed_task(s)
-    names = lambda tid: {t['name'] for t in c.post(f'/api/mcp?task={tid}', headers=hdr(tid),
-                                                 json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).json()['result']['tools']}
+    # ...what a task's agent can reach: the core, and what the one door (find_tools) finds by its name - then listed for the task
+    def names(tid):
+        for n in ('withdraw_draft', 'reply_not_needed'):
+            c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 0, 'method': 'tools/call',
+                                                                  'params': {'name': 'find_tools', 'arguments': {'query': n}}})
+        return {t['name'] for t in c.post(f'/api/mcp?task={tid}', headers=hdr(tid),
+                                          json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).json()['result']['tools']}
     with mock.patch.object(server, 'store', s):
         assert 'reply_not_needed' not in names(own) | names(mailed) and 'withdraw_draft' in names(own) & names(mailed)     # one take-back tool on both
         r = c.post(f'/api/mcp?task={own}', headers=hdr(own), json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',

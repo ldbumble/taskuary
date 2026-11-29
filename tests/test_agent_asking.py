@@ -125,6 +125,7 @@ def test_every_worker_is_told_effort_in_proportion_and_a_missing_tool_is_no_stop
     with mock.patch.object(browserview, 'installed', return_value=False), mock.patch.object(browserview, 'can_set_up', return_value=True), \
          mock.patch.object(browserview, 'set_up', return_value='the download was refused'), \
          mock.patch.dict(apiagent.OFFERED, {}, clear=True), mock.patch.dict(apiagent.TOOLBOX, {}, clear=True):
-        try: apiagent.run_tool(None, 7, 's1', 'browser_open', {'url': 'https://trainly.example/signup'}); said = ''
+        # ...answered in the one shape every tool answers in (done / not done / next), or refused - either way it says nothing was done
+        try: said = str(apiagent.run_tool(None, 7, 's1', 'browser_open', {'url': 'https://trainly.example/signup'}))
         except ValueError as e: said = str(e)
     assert 'nothing was done in it' in said and 'asking again' not in said, said

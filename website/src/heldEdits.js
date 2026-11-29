@@ -18,6 +18,9 @@ export const seedEdit = (id, stored) => {
   if (e && typeof e === "object" && Object.values(e).some((v) => v != null)) { known.add(id); edits.set(id, e); }
   return heldEdit(id);
 };
+// ...AND WHAT A CARD SHOWS OF HIS EDIT, live or greyed (locked rule 11; walk 27: a mail that greyed his reply drew the agent's words over the
+// PS he had typed): every card reads it here, and a greyed one shows the words he left on it, not the ones it was filed with
+export const cardEdit = (r) => seedEdit(r?.ReviewId, r?.OwnerEdit);
 // his words on review `r`'s card where he has typed any - null for a card as filed. Every surface that sends a card reads it
 export const hisText = (r) => seedEdit(r?.ReviewId, r?.OwnerEdit)?.text ?? null;
 // ...`part`: the fields he changed ({text}, {cc}, {vals}, ...) - null takes one back; with none left, nothing is held. Every card drawn on the

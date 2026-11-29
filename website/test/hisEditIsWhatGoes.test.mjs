@@ -97,3 +97,10 @@ test("a failed card offers Try again only where the server says a second try cou
   assert.equal(triesAgain(row), true);
   assert.equal(row.post.text, HIS, "the failed card reads what he pressed");
 });
+
+test("a card greyed by a new mail still shows the words he typed, not the ones it was filed with (walk 27)", async () => {
+  const { cardEdit } = await import("../src/heldEdits.js");
+  const greyed = { ReviewId: 799, Status: "superseded", DraftText: FILED, OwnerEdit: JSON.stringify({ text: `${FILED}\n\nPS - the invoice is attached. Alex` }) };
+  assert.equal(cardEdit(greyed)?.text, `${FILED}\n\nPS - the invoice is attached. Alex`, "his PS, on the greyed card");
+  assert.equal(cardEdit({ ReviewId: 798, DraftText: FILED }), null, "a card he never typed into shows what it was filed with");
+});

@@ -4,7 +4,7 @@
 // action) renders through the same card: proposalPresentation() gives it its own title, its
 // destination and its own labels, and nothing is sent to a sender.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { seedEdit, holdEdit, onHeld, keepEdits, unsaved } from "./heldEdits.js";
+import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved } from "./heldEdits.js";
 import { Alert, Box, Button, Typography, Menu, MenuItem } from "@mui/material";
 import api from "./api";
 import ReplyFiles from "./ReplyFiles.jsx";
@@ -96,7 +96,7 @@ export const InvoiceLine = ({ meta }) => (
 // ...and ONE DRAFT IN TWO PLACES reads the same in both (the agent's draft, 2026-11-02: Close out and the pop-up over the terminal): an edit in
 // either is told to the other card on the same draft, so a Send from either sends what the owner last typed
 // ...kept by the card's review, wherever it is drawn (heldEdits.js: one store for every card that takes his words)
-const heldEdit = (r) => seedEdit(r?.ReviewId, r?.OwnerEdit);
+const heldEdit = cardEdit;
 const hold = (r, part) => holdEdit(r.ReviewId, part);
 // ...and on the server as he types (heldEdits.js): what is in a box is his there too, never written over
 keepEdits((id, edit) => api.post(`/api/reviews/${id}/held`, { edit }));
@@ -151,8 +151,8 @@ export default function ReviewDecision({ past = false, ...props }) {
     : <MovedPast on={past}><Decision {...props} review={r} past={past} toRow={!past && props.toRow} /></MovedPast>;
 }
 function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, toRow = false, simulated = false, onDrop = null, why = "", went = null, past = false }) {
-  // ...a card moved past shows the words it was filed with, never an edit held for the live card of the same review
-  const heldOf = (x) => (past ? null : heldEdit(x));
+  // ...a card moved past shows the words he left on it, as a live one does (heldEdits.cardEdit) - only its buttons are greyed
+  const heldOf = heldEdit;
   const [text, setTextNow] = useState(() => heldOf(r)?.text ?? null);   // the owner's edit; null means "the draft as filed"
   const setText = (v) => { hold(r, { text: v ?? null }); setTextNow(v); };
   const [cc, setCcNow] = useState(() => heldOf(r)?.cc ?? null);         // null means "the CC the draft was filed with"
@@ -698,8 +698,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const held = answered && !settled.mine ? "held" : "";
   const p = row?.post || {}, act = actionFor(p.type), st = stateOf(row, live), tk = textKey(act);
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
-  // tab come back to - the card reads them back, never the proposal's again. One moved past shows what it was filed with
-  const kept = past ? null : seedEdit(row?.ReviewId, row?.OwnerEdit);
+  // tab come back to - the card reads them back, never the proposal's again; one moved past too (heldEdits.cardEdit)
+  const kept = cardEdit(row);
   const [text, setTextNow] = useState(kept?.text ?? String(p[tk] || "")), [vals, setValsNow] = useState(() => kept?.vals ?? valuesOf(act, p)), [copied, setCopied] = useState(false);
   const setText = (v) => { if (!past) holdEdit(row.ReviewId, { text: v }); setTextNow(v); };
   // ...his picks and lines are kept as the press sends them too (`fields`: only what he moved), so a press from another screen sends them

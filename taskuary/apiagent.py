@@ -256,9 +256,13 @@ def taskuary_tools(tid: int, sid: str, stranger: bool = False, post=None) -> lis
 
 def call_taskuary(tid: int, sid: str, name: str, a: dict, stranger: bool = False, post=None) -> str:
     r = _mcp(tid, sid, 'tools/call', {'name': name, 'arguments': a}, stranger=stranger, post=post)
-    said = '\n'.join(str(c.get('text') or '') for c in r.get('content') or [] if isinstance(c, dict))
+    said = '\n'.join(str(c.get('text') or '') for c in r.get('content') or [] if isinstance(c, dict) and c.get('type', 'text') == 'text')
     if r.get('isError'): raise ValueError(said or f'{name} failed')
-    return said
+    # ...and the pictures its answer carries (agenttools.pictured: what a card shows), handed to the model as pictures after the step (turn)
+    from .agenttools import Pictured
+    o = Pictured(said); o.pictures = tuple((c.get('mimeType'), c.get('data')) for c in r.get('content') or []
+                                           if isinstance(c, dict) and c.get('type') == 'image' and c.get('data'))
+    return o
 
 
 # ── THE WORKING FOLDER, the CLI's: a general task's agent works where a general CLI does (llm.make_cli_llm: Taskuary's scratch folder),
@@ -731,7 +735,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
     mine = {'role': 'user', 'content': content}
     msgs, begun = [{'role': 'system', 'content': system}, *(history or []), mine], False
     load(tid, sid, tools, [(c.get('function') or {}).get('name') for m in history or [] for c in m.get('tool_calls') or []])   # what it used before
-    why, read, idle, seen = 'You are out of steps for this turn.', set(), 0, {}
+    why, read, idle, seen, shown = 'You are out of steps for this turn.', set(), 0, {}, []
     reads = {*READS.get((tid, sid), ()), *(t['function']['name'] for t in FILES)}
     budget, idle_n = _setting(store, 'agent_request_chars', REQUEST_CHARS), _setting(store, 'agent_idle_steps', IDLE_STEPS)
     stopped = lambda: cancel is not None and cancel.is_set()
@@ -765,7 +769,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
             if not calls and hears(True, m): continue
             if not calls: return said(m)
             msgs.append({'role': 'assistant', **{k: v for k, v in m.items() if v is not None}})          # as sent: a Gemini model's thought signature rides on it
-            new = False
+            new, pics = False, []
             for j, c in enumerate(calls):
                 f = c.get('function') or {}
                 name = str(f.get('name') or '')
@@ -791,12 +795,18 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                     if name not in reads and name != LOAD: seen.clear()
                 if trace: trace('tool_result', name, {'tool_call_id': cid, 'result': out, 'is_error': err})
                 msgs.append(ans := {'role': 'tool', 'tool_call_id': c.get('id') or name, 'content': _cut(out, CAP + 200)})   # ...a part's own line kept
+                pics += getattr(out, 'pictures', ())
                 if name in reads and not err and not again: seen[key] = (ans, ans['content'])
                 if again: continue                  # ...and it is nothing new read: going in circles is still counted (idle)
                 # PROGRESS IS SOMETHING NEW READ (the owner, 2026-11-10: "are we leaking tokens?"): a small model calling a search again
                 # with other words, or a page that failed again, is not working - a line no earlier answer of this turn held is
                 lines = {' '.join(l.split()) for l in str(out).splitlines() if l.strip()} if not err else set()
                 new, read = new or bool(lines - read), read | lines
+            # ...a tool message carries no picture on every provider, so the step's pictures follow its answers as one message of them
+            if pics:
+                shown.append({'role': 'user', 'content': [*({'type': 'image_url', 'image_url': {'url': f'data:{ct};base64,{llm.vision_safe(ct, b64)}'}}
+                                                            for ct, b64 in pics), {'type': 'text', 'text': 'The pictures your cards show, as the answers above say.'}]})
+                msgs.append(shown[-1])
             if hears(): new = True
             idle = 0 if new else idle + 1
             if idle >= idle_n:
@@ -810,7 +820,9 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
     finally:
         # ...kept once the model has answered at all: a turn stopped or failed part-way keeps what it did, so Continue goes on from there.
         # Its pictures are not carried (the model saw them; their bytes would ride on every later call)
-        if history is not None and begun: mine['content'] = user; _settle(msgs); history[:] = msgs[1:]
+        if history is not None and begun:
+            mine['content'] = user; _settle(msgs)
+            history[:] = [{'role': 'user', 'content': '(the pictures your cards showed were here)'} if any(m is x for x in shown) else m for m in msgs[1:]]
         # ...and what was this TURN's goes with it - its brain, its Stop switch, its way to say a step: a step still under way has read its own
         for d in (SAY, STOPS, BRAINS): d.pop((tid, sid), None)
         if ear: clipool.deaf(ear)

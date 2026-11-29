@@ -1097,6 +1097,24 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', text='Hi')
         self.assertTrue(err); self.assertIn('`kind` was not given', said)
 
+    def test_the_picture_on_a_post_card_comes_back_to_its_agent_as_an_image_on_every_tool_road(self):
+        # walk 28, B3: the post went up with a typo note on its picture - the agent had made it and never looked at it
+        import base64
+        from taskuary import apiagent
+        r = rpc(self.tid, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'post', 'networks': ['linkedin'], 'text': 'Three tools, compared.',
+                                                                          'media': 'tools-compared.png'}}).json()['result']
+        self.assertFalse(r['isError'], r)
+        self.assertEqual([x for x in r['content'] if x['type'] == 'image'], [{'type': 'image', 'data': base64.b64encode(self.PNG).decode(), 'mimeType': 'image/png'}])
+        self.assertIn('tools-compared.png', r['content'][0]['text'])
+        # ...the API loop's door takes it as the picture it is, never its bytes in the text
+        post = lambda u, json, headers, timeout: c.post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid), json=json)
+        said = apiagent.call_taskuary(self.tid, 's', 'propose', {'kind': 'post', 'networks': ['x'], 'text': 'Compared.', 'media': 'tools-compared.png'}, post=post)
+        self.assertEqual(said.pictures, (('image/png', base64.b64encode(self.PNG).decode()),)); self.assertNotIn(base64.b64encode(self.PNG).decode(), said)
+        # ...and a card with no picture carries none
+        r = rpc(self.tid, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'post', 'networks': ['reddit'], 'text': 'No picture.', 'subreddit': 'smallbusiness',
+                                                                          'title': 'Tools'}}).json()['result']
+        self.assertEqual([x['type'] for x in r['content']], ['text'])
+
     def test_a_posts_picture_or_video_is_given_as_media_and_the_names_it_had_are_still_taken(self):
         """Walk 25, 2026-11-26: LinkedIn's card carries a picture or a video, and its agent was told the field for it is `image` (propose's
         own was `picture`) - one went to the site with its video. The field is told and given as `media` on both doors; the card keeps it
@@ -1651,7 +1669,7 @@ def test_every_road_sees_both_ways_to_offer_versions_said_by_what_each_does():
         choices = road['ask_owner']['properties']['questions']['items']['properties']['choices']
         versions = road['propose']['properties']['versions']
         assert 'press' in choices.get('description', '') and 'nothing goes out' in choices['description']
-        assert 'sends only that one' in versions.get('description', '')
+        assert 'press sends only his pick' in versions.get('description', '')
 
 
 class FindToolsIsTheOneDoor(unittest.TestCase):

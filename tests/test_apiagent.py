@@ -53,6 +53,22 @@ class OneRoundTripTests(unittest.TestCase):
         self.assertEqual(heard[1][-1], {'role': 'tool', 'tool_call_id': 'c1', 'content': 'PAGE https://portal.example/\n- button "Denials" [ref=e3]'})
         self.assertEqual([e[0] for e in trace], ['tool_call', 'tool_result'])
 
+    def test_a_cards_picture_reaches_the_model_after_its_step_and_is_not_kept_in_the_conversation(self):
+        from taskuary.agenttools import Pictured
+        steps = iter([{'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'propose', 'arguments': '{}'}}]},
+                      {'role': 'assistant', 'content': 'The picture has a typo - fixing it.'}])
+        heard = []
+        class Brain:
+            def chat(self, msgs, tools, max_tokens, **kw): heard.append([dict(m) for m in msgs]); return next(steps)
+        out = Pictured('Done: the card stands. card.png comes with this answer as an image.'); out.pictures = (('image/png', 'iVBORw0KGgo='),)
+        history = []
+        with mock.patch.object(apiagent, 'run_tool', return_value=out):
+            apiagent.turn(Brain(), MemoryStore(), 1, 's', 'sys', 'post it', 500, history=history)
+        tool, pic = heard[1][-2], heard[1][-1]
+        self.assertEqual(tool['role'], 'tool'); self.assertEqual(pic['role'], 'user')
+        self.assertEqual(pic['content'][0], {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,iVBORw0KGgo='}})
+        self.assertNotIn('iVBORw0KGgo=', json.dumps(history), 'its bytes never ride on every later call')
+
     def test_his_line_sent_while_it_works_reaches_it_at_its_next_step(self):
         """Design round 3, 2026-11-18: "sign up yourself" waited 13 minutes behind a long turn. An API card's turn hears what was steered to its
         conversation (clipool.ear) between its tool calls, as his next message - made only as it goes in - and a line steered as it answers is

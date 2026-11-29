@@ -148,9 +148,9 @@ TOOLS = {
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend` is your suggested answer. It "
                          "stands until answered or withdrawn.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {
-                      'type': 'array', 'items': _STR, 'description': 'answers he picks with one press - several drafts among them; his pick comes back to you, nothing goes out'},
+                      'type': 'array', 'items': _STR, 'description': 'one press each; nothing goes out'},
                                                                                               'recommend': _STR}}},
-                      'withdraw': {'type': 'boolean'}, 'card': {'type': 'string', 'description': 'the card it is about (rv<id>), if any'}}), ('GET', '/api/tasks/1')),
+                      'withdraw': {'type': 'boolean'}, 'card': {'type': 'string', 'description': 'its card (rv<id>), if any'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
                   _S({'skill': _STR}), ('GET', '/api/tasks/1')),
@@ -284,11 +284,10 @@ TOOLS = {
                            "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
-                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "post: a tab a network; skill, routine, git, system, setting, "
-                             "break_out take the fields find_tools `propose` names"},
+                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "post: a tab a network; the other kinds' fields: find_tools `propose`"},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
-                    'bcc': {'type': 'array', 'items': _STR, 'description': "email: they get it without seeing each other's address"},
+                    'bcc': {'type': 'array', 'items': _STR, 'description': "unseen by the others"},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers, on its channel'},
                     'only': {'type': 'boolean', 'description': 'reply: to its sender alone'},
                     'why_to': {'type': 'string', 'description': 'reply: who it goes to, and why'},
@@ -491,10 +490,60 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if (b := bare(name)) in LATE: _HEARD.setdefault(int(tid), set()).add(b)
     with door('tool'):
         n, a = aliased(name, args)
+        was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
         try: out = _card_call(store, tid, n, a, doors, skip)
         except ValueError as e: _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split())); raise
         _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
-        return answered(out)
+        return answered(out) if was is None else pictured(store, tid, out, was)
+
+
+# THE PICTURE ON A CARD IS SEEN BY THE AGENT THAT RAISED IT (walk 28, B3: a post went up carrying a picture with a typo note on it, which the agent
+# had made and never looked at): the card's answer carries each picture the card shows as image content (MCP's `image`; the API loop hands it
+# to its model as a picture - apiagent.call_taskuary), and its text names what came with it and what could not
+class Pictured(str):
+    "A tool's answer, with the pictures [(mime, base64)] its card carries riding beside the text."
+    pictures = ()
+def _waiting(store, tid) -> dict:
+    "{review id: its words and envelope} of task `tid`'s cards that wait - what a card call raised or changed is what differs after it."
+    return {r['ReviewId']: (r.get('DraftText'), r.get('Deliver')) for r in
+            store._rows("SELECT ReviewId, DraftText, Deliver FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))}
+def card_pictures(store, tid, rids) -> tuple:
+    "([(mime, base64)], [what could not come]) - the pictures cards `rids` show: a post's `image`, an email's picture files."
+    import base64
+    from pathlib import Path
+    from . import outputs
+    from .acp import IMAGE_MAX, IMAGE_TYPES
+    files, out, not_sent = [], [], []
+    for rid in rids:
+        rv = store.get_review(int(rid)) or {}
+        try: p = json.loads(rv.get('DraftText') or '{}') if rv.get('Kind') == 'action' else {}
+        except ValueError: p = {}
+        if isinstance(p, dict) and p.get('image') and (f := outputs.named(int(tid), p['image'])): files.append(f)
+        try: env = json.loads(rv.get('Deliver') or '{}') or {}
+        except ValueError: env = {}
+        files += [Path(f['path']) for f in env.get('attachments') or [] if isinstance(f, dict) and f.get('path')]
+    for f in dict.fromkeys(files):
+        if f.suffix.lower() not in IMAGE_TYPES:
+            if f.suffix.lower() in ('.mp4', '.mov', '.webm'): not_sent.append(f'{f.name} (a video - only a picture comes with this answer)')
+            continue
+        try: data = f.read_bytes()
+        except OSError: continue
+        if len(data) > IMAGE_MAX: not_sent.append(f'{f.name} (over {IMAGE_MAX // 1048576} MB)'); continue
+        out.append((IMAGE_TYPES[f.suffix.lower()], base64.b64encode(data).decode('ascii'), f.name))
+    return out, not_sent
+def pictured(store, tid, out, was: dict) -> str:
+    "A card call's answer (answered), with the pictures of each card it raised or changed riding on it, and its text saying which."
+    now = _waiting(store, tid)
+    pics, not_sent = card_pictures(store, tid, [r for r, v in now.items() if was.get(r) != v])
+    if not (pics or not_sent): return answered(out)
+    said = ' '.join([*([f"{', '.join(n for *_, n in pics)}, as the card shows {'it' if len(pics) == 1 else 'them'}, "
+                        f"{'comes' if len(pics) == 1 else 'come'} with this answer as {'an image' if len(pics) == 1 else 'images'}."] if pics else []),
+                     *([f"Not with this answer: {', '.join(not_sent)}."] if not_sent else [])])
+    try: got = json.loads(out) if isinstance(out, str) else out
+    except ValueError: got = None
+    text = answered(_j({**got, 'picture': said}) if isinstance(got, dict) else f'{out} {said}')
+    o = Pictured(text); o.pictures = tuple((m, b) for m, b, _ in pics)
+    return o
 
 
 # WHAT A TURN'S END IS ANSWERED WITH IS TASKUARY'S RECORD OF ITS CALLS (walk 27, R1: `show` was refused twice, and the end_turn after it said
@@ -636,8 +685,7 @@ ITEMS = {'type': 'array', 'items': {'type': 'object'},
 # per checkout
 TOOLS['propose'][2]['properties']['items'] = ITEMS
 TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'type': 'object'},
-                                                 'description': "the card's words written several ways, [{label, text}]: he picks one on the card, "
-                                                                "may edit it, and his press sends only that one"}
+                                                 'description': "the card's words several ways, [{label, text}]: his press sends only his pick"}
 # ...and on every card a tool raises, the agent's own step after his press (card.raising): that press wakes it only where it names one
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex put `then: "mark to-do ... complete"` on every card, so every Send woke it to tick a
 # box and say it went): the press's record is Taskuary's - it ticks the to-do as the press goes (card.went), and nobody is woken for it
@@ -1460,7 +1508,8 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None) -> dict | None:
         # ...as the data it is where it is JSON (scrub_json): read decoded, a value's line starts where it starts and its key is its label
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
-        try: out = ok({'content': [{'type': 'text', 'text': scrub_json(run(name, args))}], 'isError': False})
+        try: said = run(name, args); out = ok({'content': [{'type': 'text', 'text': scrub_json(said)},
+                                                           *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': False})
         except Exception as e: out = ok({'content': [{'type': 'text', 'text': scrub(failed(name, e))}], 'isError': True})
         if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
         return out

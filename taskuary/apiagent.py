@@ -9,9 +9,9 @@ So the turn is a loop of the card's own chat-completions `tools` (llm.make_llm's
 it, the answer goes back - until it answers in words, as a CLI's turn does. Nothing counts its steps (the owner, 2026-11-04: an agent
 at work is never ended for running long - only finishing or Stop ends it); only steps that bring nothing new do (idle_steps). And Stop ends it AT
 ONCE, mid-call or mid-tool (_await). The tools are the CLI road's own, run by the server rather than a shell:
-- browser_open / browser_look / browser_click / browser_fill / browser_press / browser_screenshot - `agent-browser` in THIS task's
-  named session (browserview), so the pane shows it. Every act goes through browsergate.check first, exactly as a CLI's shell
-  command does through its hook: a press that can't be undone is held for the owner and the agent is told so.
+- browser - Taskuary's one browser tool (agenttools), its acts run here by `agent-browser` in THIS task's named session (browserview), so
+  the pane shows it. Every act goes through browsergate.check first, exactly as a CLI's shell command does through its hook: a press that
+  can't be undone is held for the owner and the agent is told so.
 - show - agenttools.show_files: a screenshot, a file, drawn in the chat (the frontend draws a `show` step's FILES_MARK rows).
 - SIGNING IN is hand_over with its site (browserview.hand_over -> signin.needs), mid-turn. A saved vault sign-in is typed by the server and the agent is woken
   "Signed in - continue"; with none, the owner's ask is the secure fill page, "Save to vault for next time" on it. The secret
@@ -22,39 +22,20 @@ import json, re, shlex
 from pathlib import Path
 from loguru import logger
 from .selfclose import SHOW_WHAT
-from .browserview import SIGNUP_LINE
 from . import gate as _gate
-from .agenttools import ALWAYS_LOAD
 
 IDLE_STEPS = 8                 # steps in a row whose answers held nothing the turn had not read already: going in circles, not working
 CAP = 12_000                  # one tool answer, as the model reads it
 WAIT = 45.0                    # one browser act
 
 _S = lambda props, need=(): {'type': 'object', 'properties': props, 'required': list(need)}
-_REF = {'type': 'string', 'description': 'the element ref from browser_look, like @e12'}
 FROM = {'from': {'type': 'integer', 'description': 'where to go on reading (the cut says)'}}
 def _fn(name, desc, params): return {'type': 'function', 'function': {'name': name, 'description': desc, 'parameters': params}}
 
-BROWSER = [
-    _fn('browser_open', "Open a web address in Taskuary's browser for this task (the owner watches it beside the chat). Answers with the page's "
-        'interactive elements.', _S({'url': {'type': 'string'}}, ['url'])),
-    _fn('browser_look', 'Read the page the browser is on: its address and interactive elements with refs (@e1 ...); full=true for all of '
-        'its text too (tables, messages).', _S({'full': {'type': 'boolean'}, **FROM})),
-    _fn('browser_click', 'Click an element by its ref.', _S({'ref': _REF}, ['ref'])),
-    _fn('browser_fill', 'Type text into a box by its ref (replaces what is there). Never a password: sign-ins are Taskuary\'s.',
-        _S({'ref': _REF, 'text': {'type': 'string'}}, ['ref', 'text'])),
-    _fn('browser_press', 'Press a key in the page, like Enter or Tab.', _S({'key': {'type': 'string'}}, ['key'])),
-    _fn('browser_signup', 'Send the sign-up form on this page, every box filled but the password: Taskuary makes, types and keeps the password '
-        'and answers what the site said.', _S({})),
-    _fn('browser_screenshot', 'Save a picture of the page; answers with its path, which `show` puts in the chat.', _S({})),
-]
 SHOW = _fn('show', f"Show the owner files in this chat - a screenshot, a file you made - by path. {SHOW_WHAT}",
            _S({'files': {'type': 'array', 'items': {'type': 'string'}}}, ['files']))
-
-BRIEF = ('YOUR TOOLS: Taskuary\'s browser for this task is driven by browser_open, browser_look, browser_click, browser_fill, browser_press '
-         'and browser_screenshot; `show` puts a picture or file in this chat. A password is not an agent\'s to type or to ask for: a sign-in '
-         'page is hand_over with its `site`. ' + SIGNUP_LINE.replace('run `agent-browser signup`', 'call browser_signup') + 'An act that can\'t be '
-         'undone (submit, pay, send, delete) may be HELD for the owner\'s press - the tool\'s answer says so.')
+# ...the browser's line, the one a CLI's session reads (browserview.HINT): its acts and their hold are the `browser` tool's own words
+BRIEF = __import__('taskuary.browserview', fromlist=['HINT']).HINT
 # ── PHASE 2: the rest of what a CLI's hands do (the owner, 2026-11-09: "make sure hipaa thing matches capabilities of claude cli") ──────
 # Files in the task's own outputs folder (the one folder the task page serves), read with Taskuary's own readers (attachtext); a page fetched
 # through the address guard every other fetch of an untrusted URL takes (webguard); a search on the owner's connected search card, run
@@ -78,7 +59,7 @@ WRITE = [
 WEB = [
     _fn('web_search', "Search the web - the AI's own search (OpenAI's, Google's, Anthropic's), else a connected search service - and read pages "
         'it finds, with their sources.', _S({'query': {'type': 'string', 'description': 'what to find out; a URL in it is read'}}, ['query'])),
-    _fn('web_fetch', 'Read one public web page or file by its address, as text (no sign-in, nothing clicked - browser_open is for that).',
+    _fn('web_fetch', 'Read one public web page or file by its address, as text (no sign-in, nothing clicked - the browser is for that).',
         _S({'url': {'type': 'string'}, **FROM}, ['url'])),
 ]
 # THE CALL IS THE ASK (a live turn, 2026-11-10): told its push "waits for the owner's Approve", one model never made the call - it wrote
@@ -88,34 +69,12 @@ ASK_BY_CALLING = ("Such a step's call is what puts the Approve button on the tas
 SHELL = [_fn('run_command', "Run a shell command in your working folder (PowerShell on Windows, bash elsewhere) - git, scripts, builds, "
              "tests. The same rules as a Claude Code session here. " + _gate.brief('shell') + ' ' + ASK_BY_CALLING,
              _S({'command': {'type': 'string'}, 'why': {'type': 'string', 'description': 'what it does, in a few plain words'}}, ['command', 'why']))]
-LOCAL = {t['function']['name'] for t in (*BROWSER, SHOW, *FILES, *WRITE, *WEB, *SHELL)}
-# ONE LINE A TOOL (the owner, 2026-11-15: "MCP-style tools with simple JSON ... All methods can be searched later"): as agenttools.SHORT for
-# Taskuary's own - the whole words of each are kept (FULL) and read with find_tools
-SHORT = {'browser_open': "Open a page in this task's browser.",
-         'browser_look': 'Read the page the browser is on: its elements with refs (@e1); full=true for its text.',
-         'browser_click': 'Click an element by its ref.', 'browser_fill': 'Type text into a box by its ref (never a password).',
-         'browser_press': 'Press a key in the page (Enter, Tab).', 'browser_signup': 'Send the sign-up form; Taskuary makes the password.', 'browser_screenshot': 'Save a picture of the page; answers with its path.',
-         'show': 'Show the owner files in this chat, by path.', 'files_list': 'List a folder (default: your working folder).',
-         'file_read': 'A file as text (also PDF, Word, Excel).',
-         'file_write': 'A new file, whole (docx/xlsx/pdf/pptx, charts too).',
-         'file_edit': 'Change one exact piece of a file; formulas and look kept.',
-         'web_search': 'Search the web.', 'web_fetch': 'Read one public web page or file by its address.',
-         'run_command': 'A shell command in your folder.'}
-FULL = {}
-def _short(tools: list):
-    "Each of `tools` (in place) listed by its line and lean parameters, its whole words kept in FULL."
-    from .agenttools import lean
-    for x in tools:
-        f = x['function']; FULL[f['name']] = f"{f['name']}: {f['description']}\nParameters: {json.dumps(f['parameters'], ensure_ascii=False)}"
-        f['description'], f['parameters'] = SHORT[f['name']], lean(f['parameters'])
-_short([*BROWSER, SHOW, *FILES, *WRITE, *WEB, *SHELL])
-HANDS = ('files_list', 'file_read', 'file_write', 'file_edit', 'web_fetch', 'web_search', 'run_command')
+LOCAL = {t['function']['name'] for t in (SHOW, *FILES, *WRITE, *WEB, *SHELL)}
 RUN_WAIT = 600                 # one command - a build, a test run
 SEARCHERS = ('brave_search', 'tavily', 'exa', 'serpapi', 'serper')
 
 
-TOOLS_BRIEF = ("YOUR TASKUARY TOOLS are functions you call, each listed by one line: find_tools with its name gives its whole instructions, "
-               "and finds the tools not listed.")
+TOOLS_BRIEF = "YOUR TASKUARY TOOLS are functions you call; find_tools finds the ones not listed."
 NO_BROWSER = 'THIS COMPUTER HAS NO BROWSER FOR AGENTS YET - the owner sets one up under {where}.'
 # ...and A CARD THAT TAKES NO TOOLS is told so in the one fact of what it can do (capabilities.fact 'none'): its own line here ended every
 # answer "connect an AI that can use tools ... or switch this task to one?" - on a computer with no other AI, and on asks no browser served
@@ -424,9 +383,9 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         from . import linkdocs
         u = _url(a.get('url'))
         d = linkdocs.classify(u)
-        if not d: raise ValueError(f'{u} is not a page or document that reads as text (a picture, a script) - browser_open it to see it')
+        if not d: raise ValueError(f'{u} is not a page or document that reads as text (a picture, a script) - open it in the browser to see it')
         got = linkdocs.read(store, d, auto=False, full=True)
-        if 'note' in got: raise ValueError(f"{u} was not read: {got['note']}. If it needs a sign-in or a click, browser_open it instead")
+        if 'note' in got: raise ValueError(f"{u} was not read: {got['note']}. If it needs a sign-in or a click, open it in the browser instead")
         head = ' - '.join(x for x in (f'PAGE {u}', str(got.get('title') or '').strip(), str(got.get('more') or '')) if x)
         return _part(head + chr(10) + str(got.get('text') or '').strip(), a)
     if name == 'web_search': return _search(store, tid, sid, str(a.get('query') or ''))
@@ -489,26 +448,28 @@ def no_tool(name) -> str:
 def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
     "One tool call, run by the server. Raises ValueError with words the model can act on."
     from . import browserview as bv, browsergate as bg
-    from .agenttools import aliased
+    from .agenttools import TOOLS, aliased
     name, a = aliased(name, a)              # ...a kept conversation's call by an old name of the one review tool runs as it
-    if (tid, sid) in OFFERED and name not in OFFERED[(tid, sid)]: raise ValueError(no_tool(name))
+    # ...and ANY TOOL OF TASKUARY'S BY ITS NAME, listed or not: its server answers for what this task may call
+    if (tid, sid) in OFFERED and name not in OFFERED[(tid, sid)] and name not in TOOLS: raise ValueError(no_tool(name))
     if SLIMMED in json.dumps(a, ensure_ascii=False, default=str):
         raise ValueError('an argument is the line that stands for text you sent on an earlier call, not the text - nothing was done; '
                          'send the full text itself (read the file again if you need it)')
+    if name == 'browser':                                               # ...its acts run here, gated as a CLI's (_browser)
+        if (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
+        return browse(store, tid, a, sid)
     if name not in LOCAL or (name == 'show' and TOOLBOX.get((tid, sid))):
-        if name not in (TOOLBOX.get((tid, sid)) or ()): raise ValueError(no_tool(name))
+        if not TOOLBOX.get((tid, sid)) or name not in TOOLS: raise ValueError(no_tool(name))
         return call_taskuary(tid, sid, name, a, stranger=(tid, sid) in STRANGERS)
-    if name.startswith('browser_') and (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
     if name == 'show':
         from . import agenttools
         return agenttools.answered(agenttools.show_files(store, tid, a.get('files') or []))
     from .agenttools import answered          # ...every answer in the one shape, as a Taskuary tool's (agenttools.answer)
-    if name in HANDS: return answered(_hands(store, tid, sid, name, a))
-    return answered(_browser(store, tid, sid, name, a))
+    return answered(_hands(store, tid, sid, name, a))
 
 
 def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
-    "One act of this task's browser (browser_open ... browser_screenshot) - the road run_tool and the `browser` tool (browse) both take."
+    "One act of this task's browser, by its old function's name (browser_open ... browser_screenshot) - the `browser` tool's road (browse)."
     from . import browserview as bv, browsergate as bg
     if (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
     if not bv.installed():
@@ -520,14 +481,14 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     # ...AND A LOOK OR A CLICK WITH NO PAGE OPEN SAYS SO: a DevTools connect error came back for a look, and for a click "Taskuary held this
     # for the owner ... Run `agent-browser get url`" - nothing was held, and an API agent has no such command (the browser-read round, 2026-11-18)
     if name != 'browser_open' and not bv.state(sid, fresh=True).get('open'):
-        raise ValueError("this task's browser has no page open (none was opened yet, or it closed) - nothing was done; browser_open the address first")
+        raise ValueError("this task's browser has no page open (none was opened yet, or it closed) - nothing was done; open the address first (act open)")
     if name == 'browser_open':
         u = _url(a.get('url'))
         started = not bv.state(sid, fresh=True).get('open')
         if started:
             from . import gate                                                  # a magic link is judged like a click (browsergate.carries)
             if (held := gate.check(store, tid, sid, shlex.join([bg.EXE, 'open', u]), run=True)): return gate.reason(held) or bg.HELD
-            if not bv.start(sid, u): raise ValueError(f'the browser did not start: {bv.failed_why(sid)} - nothing was opened. Call browser_open again to try once more')
+            if not bv.start(sid, u): raise ValueError(f'the browser did not start: {bv.failed_why(sid)} - nothing was opened. Open it again to try once more')
         # ...AND A START THAT FOUND ITS BROWSER UP ALREADY WENT NOWHERE (the render, 2026-11-29: "opened" over the page it was on): it is opened there
         if not (started and bg._same_page(bg.address(sid), u)):
             # ...A PAGE THAT CAME BUT NEVER FINISHED (an image or a tracker on it still loading) is open all the same: agent-browser's
@@ -571,40 +532,29 @@ def forget(tid: int, sid: str):
 
 
 def tools_for(tid: int, sid: str, browser: bool, stranger: bool = False, post=None, hands: bool = True) -> list:
-    """What an API session is offered this turn: Taskuary's toolbox (the CLI's, gated as the CLI's), and the browser on the owner's own task
-    where agent-browser is installed. `show` is the server's where its toolbox answered, else the local one."""
-    # ...its own WEB, and its own BROWSER: the `browser` tool's road is these hands (browse -> _browser), offered here as they always were
-    own = [t for t in taskuary_tools(tid, sid, stranger=stranger, post=post) if t['function']['name'] not in ('web_search', 'browser')]
+    """What an API session is offered this turn: Taskuary's core and what find_tools found on this task (its server's tools/list, gated as a
+    CLI's), the `browser` among them on the owner's own task where agent-browser is installed, and a CLI's own hands. `show` is the server's
+    where its toolbox answered, else the local one."""
+    own = [t for t in taskuary_tools(tid, sid, stranger=stranger, post=post) if t['function']['name'] != 'web_search' and (browser or t['function']['name'] != 'browser')]
     TOOLBOX[(tid, sid)] = {t['function']['name'] for t in own}
     (STRANGERS.add if stranger else STRANGERS.discard)((tid, sid))
     # ...and a CLI's own hands where the owner gave them (general.full_hands: 'look things up only' reads, never writes or runs). A stranger's
     # task gets none of them: its CLI runs read-only on its words alone (origin.launch_mode 'look')
-    mine = [] if stranger else [*(BROWSER if browser else []), *FILES, *WEB, *((WRITE + SHELL) if hands else [])]
-    out = [portable_tool(t) for t in [t for t in own if t['function']['name'] != LOAD] + mine + ([] if 'show' in TOOLBOX[(tid, sid)] else [SHOW])]
+    mine = [] if stranger else [*FILES, *WEB, *((WRITE + SHELL) if hands else [])]
+    out = [portable_tool(t) for t in own + mine + ([] if 'show' in TOOLBOX[(tid, sid)] else [SHOW])
+                                + ([] if LOAD in TOOLBOX[(tid, sid)] or not mine else [FIND])]
     OFFERED[(tid, sid)] = {t['function']['name'] for t in out}
-    later = [t for t in out if t['function']['name'] in LATER]
-    DEFERRED[(tid, sid)] = {t['function']['name']: t for t in later}
-    OFFERED[(tid, sid)].add(LOAD)
-    return [t for t in out if t['function']['name'] not in LATER] + [loader(later)]
+    DEFERRED[(tid, sid)] = {t['function']['name']: t for t in out if t['function']['name'] in LATER}
+    return [t for t in out if t['function']['name'] not in LATER]
 
 
-# TOOLS OFFERED AS THE WORK NEEDS THEM (the owner's standing rule, 2026-11-02: "model sees all, tools progressive"; 2026-11-10: "the ai limits as
-# much as possible to use ai"): the whole toolbox rode on every step of every turn. The tools a turn reaches for are offered (a line each,
-# SHORT); the rest are found by find_tools - by a name or by words - which answers with the whole words of what fits
-# and adds a named one's schema to the END of the list for the rest of the turn (never reordered: what goes before stays the same bytes for
-# the provider's cache). Named here is every tool a measured turn did not reach for; anything not named stays in the core. ...but never
-# file_write / file_edit (an invoice to fill, 2026-11-15): a model shown only their names said it had no way to make the file, and stopped.
-# ...and THE BROWSER'S OTHER HANDS COME WITH ITS FIRST PAGE (browser_open loads BROWSER_MORE): a page is only ever looked at and clicked after one is open
-LATER = frozenset({'read_attachment', 'search_knowledge', 'owner_memory', 'calendar', 'list_systems', 'run_system', 'remind', 'ask_stronger',
-                   'note_peers', 'note_lead', 'use_repo', 'find_repos', 'withdraw_draft', 'keep_card', 'sign_form', 'answer_invite', 'set_up_meeting', 'share',
-                   'search_tasks', 'person', 'past_figures', 'guide', 'todos', 'check_back', 'skills', 'routines', 'browser_look', 'browser_click', 'browser_fill', 'browser_press',
-                   'browser_screenshot', 'web_fetch', 'files_list', 'my_task', 'new_task'}) - set(ALWAYS_LOAD)
-BROWSER_MORE = ('browser_look', 'browser_click', 'browser_fill', 'browser_press', 'browser_signup', 'browser_screenshot', 'hand_over')
+# ITS OWN HANDS AS THE WORK NEEDS THEM (the owner's standing rule, 2026-11-02: "model sees all, tools progressive"): the two a measured turn
+# never reached for are found by find_tools, or called by their names, and added to the END of the list for the rest of the turn (never
+# reordered: what goes before stays the same bytes for the provider's cache) - Taskuary's own are its server's to list (agenttools.CORE)
+LATER = frozenset({'web_fetch', 'files_list'})
 LOAD = 'find_tools'
-DEFERRED = {}                  # (tid, sid) -> {name: schema} of the tools this turn named but has not loaded
-def loader(later: list) -> dict:
-    from .agenttools import SHORT as TOOL_LINES
-    return _fn(LOAD, TOOL_LINES[LOAD], _S({'query': {'type': 'string'}}, ['query']))
+FIND = _fn(LOAD, __import__('taskuary.agenttools', fromlist=['TOOLS']).TOOLS[LOAD][1], _S({'query': {'type': 'string'}}, ['query']))
+DEFERRED = {}                  # (tid, sid) -> {name: schema} of the tools this turn may call but has not loaded
 
 
 def load(tid: int, sid: str, tools: list, names) -> str:
@@ -615,14 +565,22 @@ def load(tid: int, sid: str, tools: list, names) -> str:
     return f"Loaded {', '.join(t['function']['name'] for t in new)}." if new else ''
 
 
-def find(tid: int, sid: str, tools: list, query, store=None) -> str:
-    "find_tools: the whole words of the tools this session has that `query` names or asks for - and those not yet offered, added (load)."
+def find(tid: int, sid: str, tools: list, query, store=None, post=None) -> str:
+    """find_tools on this road: Taskuary's own answer (agenttools.find, through the session's server, which lists what it names for this task
+    from then on) and this road's own hands that fit - each added to `tools` at once (load)."""
     from . import agenttools as at
-    mine = (OFFERED.get((tid, sid)) or {t['function']['name'] for t in tools}) - {LOAD}
-    words = {n: FULL.get(n) or (at.instructions(n) if n in at.TOOLS else n) for n in mine}
-    hits = at.found(query, words, store, tid)
-    if not hits: return f"No tool fits {str(query or '')!r} - find_tools takes a tool's name, or words for what it does."
-    return '\n\n'.join([*(words[n] for n in hits), load(tid, sid, tools, hits)]).strip()
+    said, box, named, have = '', TOOLBOX.get((tid, sid)) or set(), [], {t['function']['name'] for t in tools}
+    if LOAD in box:
+        said = call_taskuary(tid, sid, LOAD, {'query': query}, stranger=(tid, sid) in STRANGERS, post=post)
+        for t in taskuary_tools(tid, sid, stranger=(tid, sid) in STRANGERS, post=post):
+            if (n := t['function']['name']) in have: continue
+            DEFERRED.setdefault((tid, sid), {})[n] = portable_tool(t); box.add(n); OFFERED.setdefault((tid, sid), set()).add(n); named.append(n)
+    own = {n: t for n, t in (DEFERRED.get((tid, sid)) or {}).items() if n in LOCAL}
+    hands = at.found(query, {n: t['function']['description'] for n, t in own.items()}) if own else []
+    whole = lambda t: f"{t['function']['name']}: {t['function']['description']}\nParameters: {json.dumps(t['function']['parameters'], ensure_ascii=False)}"
+    loaded = load(tid, sid, tools, [*named, *hands])
+    return '\n\n'.join(x for x in [said, *(whole(own[n]) for n in hands), loaded] if x) or \
+        f"Nothing fits {str(query or '')!r} - find_tools takes a name, or words for what you need."
 
 
 BUDGET = 300_000               # the conversation KEPT, in characters (~75K tokens)
@@ -758,7 +716,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
     last answer came back, as chat text - and it opened the same pages and files again. Kept under BUDGET (_fit).
     `ear`: its conversation's key - what the owner says while it works reaches it at its next step (clipool.ear)."""
     from . import clipool, llm
-    tools = list(tools) if tools is not None else [*BROWSER, SHOW]
+    tools = list(tools) if tools is not None else [SHOW]
     BRAINS[(tid, sid)] = brain
     if trace: SAY[(tid, sid)] = lambda s: trace('progress', 'browser', s)
     STOPS[(tid, sid)] = cancel
@@ -815,7 +773,6 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                     from .agenttools import shape
                     logger.info(f'apiagent: task {tid} calls {name} {json.dumps(shape(a), ensure_ascii=False)[:1200]}')
                 if name in (DEFERRED.get((tid, sid)) or {}): load(tid, sid, tools, [name])       # called by the name it was given: loaded as it runs
-                if name == 'browser_open': load(tid, sid, tools, BROWSER_MORE)
                 key, again = (name, json.dumps(a, sort_keys=True, default=str)), False
                 if name in reads and key in seen: out, err, again = _again(msgs, *seen[key], name, tools, budget), False, True
                 else:

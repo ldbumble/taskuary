@@ -39,8 +39,7 @@ def _described(o, where):
 
 def _registries():
     for n, (_, d, s, _door) in agenttools.TOOLS.items(): yield f'tool {n}', d; yield from _described(s, f'tool {n}')
-    for n, d in agenttools.SHORT.items(): yield f'short {n}', d
-    for n, d in {**apiagent.SHORT, **apiagent.FULL}.items(): yield f'api {n}', d
+    for t in (apiagent.SHOW, *apiagent.FILES, *apiagent.WRITE, *apiagent.WEB, *apiagent.SHELL): yield f"api {t['function']['name']}", t['function']['description']
     for t in guides.GUIDES: yield f'guide {t}', guides.read(t)
 
 

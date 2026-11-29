@@ -126,9 +126,9 @@ class WhoCanMakeWhichTimes(unittest.TestCase):
     def test_the_line_every_road_lists_says_a_view_is_shown_again_under_its_id(self):
         """Walk 26, 2026-11-27: replies to "when can everyone meet?" came one by one and no agent on any road drew the view - the one line a
         session holds before it looks anything up named charts and tiles, and nothing of a view kept as one under its `id` (the lean list
-        drops a parameter's words, so `id` was a bare string). The line says it, on the list a CLI and a card's harness are each given."""
-        for line in (next(t['description'] for t in agenttools.listing(portable=p) if t['name'] == 'show') for p in (False, True)):
-            self.assertIn('`id`', line); self.assertIn('who is free when', line)
+        drops a parameter's words, so `id` was a bare string). The tool is listed whole now, its fields' own words too, on every road."""
+        show = next(t for t in agenttools.listing() if t['name'] == 'show')
+        self.assertIn('who can make which times', show['description']); self.assertIn('redrawn in place', show['inputSchema']['properties']['id']['description'])
 
 
 class TheNewBlocks(unittest.TestCase):
@@ -328,7 +328,7 @@ if __name__ == '__main__': unittest.main()
 def test_every_show_tool_carries_the_one_sentence_on_showing_what_it_makes():
     from taskuary import apiagent, selfclose
     assert selfclose.SHOW_WHAT in agenttools.TOOLS['show'][1], 'the tool a CLI session is handed'
-    assert selfclose.SHOW_WHAT in apiagent.FULL['show'], 'the tool an API brain is handed'
+    assert selfclose.SHOW_WHAT in apiagent.SHOW['function']['description'], 'the tool an API brain is handed'
     assert selfclose.SHOW_WHAT in agenttools.rpc({'id': 1, 'method': 'initialize'}, None)['result']['instructions'], 'what a CLI session is told'
     assert selfclose.SHOW_WHAT in selfclose.SHOW_LINE, 'the line a chat with no tool reads'
 
@@ -352,7 +352,8 @@ def test_a_query_saved_as_a_file_is_shown_as_text_by_its_bytes():
 
 def test_the_tools_one_example_is_a_good_spec_with_a_grid_tiles_a_chart_a_table_and_a_checklist():
     # ...read through the guide tool now (guides.py, 2026-11-09): the tool's description names it, and stays short
-    assert '`show` topic' in agenttools.TOOLS['show'][1] and agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'guide', {'topic': 'show'}, {})
+    assert 'find_tools `show`' in agenttools.TOOLS['show'][2]['properties']['elements']['description']
+    assert agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'guide', {'topic': 'show'}, {}) and agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'find_tools', {'query': 'show'}, {})
     v = viewspec.check(json.loads(agenttools.SHOW_EXAMPLE))
     assert sorted({e['type'] for e in v['elements'].values()}) == ['chart', 'checklist', 'grid', 'stats', 'table']
     assert len(v['elements']['kpi']['props']['items']) == 3
@@ -372,7 +373,7 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     assert el['properties']['props']['properties']['points']['items']['required'] == ['label', 'value']
     try: viewspec.shown({'elements': {'c': {'type': 'bar', 'props': {'data': [1]}}}}); raise AssertionError('refused')
     except ValueError as e: assert 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1]))
-    assert '`item` is its id' in agenttools.TOOLS['tick'][1] and '`item`' in agenttools.SHORT['tick'] and 'tick' in agenttools.ALWAYS_LOAD
+    assert '`item` is its id' in agenttools.TOOLS['tick'][1] and 'tick' in agenttools.CORE
     s = MemoryStore(); tid = s.create_task({'Title': 'Q4 spend forecast', 'Kind': 'general'}, 'owner')
     out = outputs.folder(tid); out.mkdir(parents=True, exist_ok=True)
     wb = Workbook(); ws = wb.active; ws.append(['Vendor', 'Q3', 'Q4']); ws.append(['Payworth', 1200, '=B2*1.1']); wb.save(out / 'forecast.xlsx')

@@ -487,7 +487,7 @@ def lookup(store, name: str = '') -> str:
     # read on every run beside these instructions, and how long it is - a fact of the routine, as its clock is
     def uses(v):
         n = len(skill_text(cfg, v))
-        return f'{v} - a skill of his, a page of its own ({n:,} characters, read by the skills tool) that every run reads beside the instructions below' if n else v
+        return f'{v} - a skill of his, a page of its own ({n:,} characters, read whole by find_tools with its name) that every run reads beside the instructions below' if n else v
     head = [f"{kind(src).upper()}: {cfg.get('title') or src.get('Address')} (#{src['SourceId']}){'' if src.get('Active', 1) else ' - switched off'}",
             *(f'{k.upper()}: {uses(v) if k == "Skill" and v else v or "none"}' for k, v in facts(store, src).items() if v or k != 'Done when')]
     if not is_workflow(src):

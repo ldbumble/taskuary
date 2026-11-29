@@ -22,14 +22,14 @@ class TheCardTakesToolsTests(unittest.TestCase):
     def test_an_openai_compatible_card_sends_the_tools_and_hands_back_the_call(self):
         sent = []
         msg = {'role': 'assistant', 'content': None,
-               'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'browser_look', 'arguments': '{}'}}]}
+               'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'file_read', 'arguments': '{}'}}]}
         def post(url, headers, body, timeout): sent.append(body); return _R({'choices': [{'message': msg}]})
         brain = llm.make_llm('hipaa_ai', {'base_url': 'https://gateway.example', 'model': 'hipaa-ai'}, 'k')
         self.assertTrue(apiagent.can(brain))
         with mock.patch.object(llm, 'post_retrying', side_effect=post), mock.patch.object(llm.aiusage, 'openai'):
-            got = brain.chat([{'role': 'user', 'content': 'look'}], apiagent.BROWSER)
-        self.assertEqual(got['tool_calls'][0]['function']['name'], 'browser_look')
-        self.assertEqual([t['function']['name'] for t in sent[0]['tools']][:2], ['browser_open', 'browser_look'])
+            got = brain.chat([{'role': 'user', 'content': 'look'}], apiagent.FILES)
+        self.assertEqual(got['tool_calls'][0]['function']['name'], 'file_read')
+        self.assertEqual([t['function']['name'] for t in sent[0]['tools']][:2], ['files_list', 'file_read'])
 
     def test_a_brain_with_no_chat_step_is_not_offered_tools(self):
         self.assertFalse(apiagent.can(lambda system, user, **kw: 'hi'))
@@ -259,7 +259,8 @@ class OneRoundTripTests(unittest.TestCase):
         are specified but schema properties are empty"). Every schema a turn is offered, its later tools too, is one Gemini takes."""
         from taskuary import agenttools
         def post(url, json=None, headers=None, timeout=None):
-            r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, lambda n, a: '', ()); return r
+            r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, lambda n, a: '', (), 1); return r
+        agenttools.FOUND['1'] = set(agenttools.TOOLS)              # ...every tool find_tools could name, listed
         tools = apiagent.tools_for(1, 'g', True, post=post) + list(apiagent.DEFERRED[(1, 'g')].values())
         def walk(x, name):
             if isinstance(x, list): return [walk(v, name) for v in x]
@@ -269,7 +270,7 @@ class OneRoundTripTests(unittest.TestCase):
             assert set(x.get('required') or ()) <= set(x.get('properties') or {}), (name, x)
             assert not {'additionalProperties', '$schema', 'default', 'title'} & set(x), (name, x)
             for k, v in x.items(): [walk(s, name) for s in v.values()] if k == 'properties' else walk(v, name)
-        assert {'propose', 'sign_form'} <= {t['function']['name'] for t in tools}
+        assert {'propose', 'sign_form', 'browser', 'files_list'} <= {t['function']['name'] for t in tools}
         for t in tools:
             assert t['function']['parameters']['type'] == 'object'; walk(t['function']['parameters'], t['function']['name'])
         # ...the server still holds a call to what one card needs: the schema the model reads is not the check
@@ -277,32 +278,34 @@ class OneRoundTripTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '`kind` was not given'): agenttools.call(MemoryStore(), 1, 'propose', {'subject': 'Q3'}, {})
 
     def test_tools_are_offered_as_the_work_needs_them_and_a_loaded_one_is_added_at_the_end(self):
-        """The owner's rule, "model sees all, tools progressive" (2026-11-10: "the ai limits as much as possible to use ai"): every schema rode
-        on every step. The core is offered, a line each; the rest are found with find_tools, which appends what it finds, so what went before is the
-        same bytes - and the whole list stays under TOOL_CHARS (the owner, 2026-11-15: "MCP-style tools with simple JSON")."""
+        """The owner's rule, "model sees all, tools progressive" (2026-11-10: "the ai limits as much as possible to use ai"), and Pillar 3 (the
+        owner, 2026-11-29: the same small core on every road, find_tools the one door): the core is offered whole beside the card's own hands;
+        find_tools - Taskuary's own, through the session's server - lists what it names for the task, and the turn appends it, so what went
+        before is the same bytes."""
         from taskuary import agenttools
+        run = lambda n, a: agenttools.find(None, 1, a.get('query')) if n == 'find_tools' else f'{n} answered'
         def post(url, json=None, headers=None, timeout=None):
-            r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, lambda n, a: f'{n} answered', ()); return r
-        whole = len(json.dumps(apiagent.tools_for(1, 'p', True, post=post) + list(apiagent.DEFERRED[(1, 'p')].values())))
+            r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, run, (), 1); return r
         core = apiagent.tools_for(1, 'p', True, post=post)
         names = [t['function']['name'] for t in core]
-        assert {'search_messages', 'read_message', 'propose', 'show', 'draw_image', 'file_write'} <= set(names) and 'calendar' not in names
-        assert names[-1] == 'find_tools' and len(json.dumps(core)) < whole * 0.5
-        # ...and ask_owner's several questions asked as one card (the owner, 2026-11-26) are a field of its own, +~230
-        # ...and what a view's `id` does - shown again, it is the one view redrawn - is on show's line (walk 26, 2026-11-27), +~115
-        TOOL_CHARS = 7_400                # what every call carries before a word of the job: was ~15,000 (23 tools at ~650 characters); end_turn and ask_owner ride in it since the prompt's protocols became tools, and every act that raises a card since walk 10 (2026-11-23)
-        # ...WITH ROOM UNDER IT (the tool budget, 2026-11-28: ~7,395 of 7,400 used - the next field had nowhere to go): made by better shapes,
-        # never a raised limit - an alias of a listed field, a default Taskuary fills and a kind's own fields are read, not listed
+        assert set(agenttools.CORE) <= set(names) and {'file_write', 'run_command'} <= set(names) and not {'calendar', 'files_list'} & set(names)
+        # ...what every call carries before a word of the job: the core whole (agenttools: test_every_road_starts_with_the_same_small_core)
+        # and the card's own hands, said whole as a CLI's own tools are - was 7,086 for 20 tools by a line each, read again on demand
+        TOOL_CHARS = 11_300
         assert len(json.dumps(core, separators=(',', ':'))) <= TOOL_CHARS - 300
-        said = apiagent.find(1, 'p', list(core), 'meeting calendar')
-        assert 'set_up_meeting:' in said and 'calendar:' in said, 'found by words, each with its whole instructions'
-        seen, steps = [], iter([{'tool_calls': [{'id': 'a', 'function': {'name': 'find_tools', 'arguments': '{"query": "calendar"}'}}]},
-                                {'tool_calls': [{'id': 'b', 'function': {'name': 'set_up_meeting', 'arguments': '{}'}}]}, {'content': 'Booked.'}])
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append([t['function']['name'] for t in tools]); return next(steps)
-        with mock.patch.object(apiagent, 'run_tool', return_value='done'):
-            self.assertEqual(apiagent.turn(Brain(), MemoryStore(), 1, 'p', 'sys', 'book it', 500, tools=core), 'Booked.')
-        assert seen[1] == names + ['calendar'] and seen[2] == names + ['calendar', 'set_up_meeting'], 'appended, never reordered'
+        with mock.patch('requests.post', side_effect=post):
+            tools = list(core); said = apiagent.find(1, 'p', tools, 'meeting calendar')
+            assert 'set_up_meeting:' in said and 'calendar:' in said, 'found by words, each with its whole instructions'
+            assert [t['function']['name'] for t in tools][:len(names)] == names and {'calendar', 'set_up_meeting'} <= {t['function']['name'] for t in tools}
+            agenttools.FOUND.clear(); apiagent.tools_for(1, 'p', True, post=post)
+            seen, steps = [], iter([{'tool_calls': [{'id': 'a', 'function': {'name': 'find_tools', 'arguments': '{"query": "calendar"}'}}]},
+                                    {'tool_calls': [{'id': 'b', 'function': {'name': 'files_list', 'arguments': '{}'}}]}, {'content': 'Booked.'}])
+            class Brain:
+                def chat(self, msgs, tools, max_tokens, **kw): seen.append([t['function']['name'] for t in tools]); return next(steps)
+            with mock.patch.object(apiagent, 'run_tool', return_value='done'):
+                self.assertEqual(apiagent.turn(Brain(), MemoryStore(), 1, 'p', 'sys', 'book it', 500, tools=list(core)), 'Booked.')
+        assert seen[0] == names and seen[1][:len(names)] == names and 'calendar' in seen[1], 'appended, never reordered'
+        assert seen[2][:len(seen[1])] == seen[1] and seen[2][-1] == 'files_list', 'one of its own hands, called by its name, loaded as it runs'
 
     def test_an_invoice_job_of_25_steps_stays_under_the_bound_on_every_call(self):
         """The gateway's own per-call log for an outside client (2026-11-15): one invoice job, 139 calls at 35-60K prompt tokens, 6.4M in all.
@@ -441,10 +444,10 @@ class TheSessionTests(unittest.TestCase):
         class Brain:
             def __call__(self, *a, **kw): raise AssertionError('not the plain road')
             def chat(self, msgs, tools, max_tokens, **kw): seen.append((msgs[0]['content'], tools)); return {'content': 'Opened it.'}
-        self._turn(Brain())
+        self._turn(Brain(), toolbox=('browser',))
         system, tools = seen[0]
         self.assertIn(apiagent.BRIEF, system)
-        self.assertIn('browser_open', [t['function']['name'] for t in tools])
+        self.assertIn('browser', [t['function']['name'] for t in tools])
 
     def test_a_card_with_the_toolbox_is_never_told_it_lacks_what_the_toolbox_holds(self):
         from taskuary import general, selfclose
@@ -546,11 +549,11 @@ class TheSessionTests(unittest.TestCase):
         seen = []
         class Brain:
             def chat(self, msgs, tools, max_tokens, **kw): seen.append((msgs[0]['content'], [t['function']['name'] for t in tools])); return {'content': 'ok'}
-        self._turn(Brain(), toolbox=('search_messages', 'propose', 'show'))
+        self._turn(Brain(), toolbox=('search_messages', 'propose', 'show', 'browser'))
         system, names = seen[0]
         self.assertIn(apiagent.TOOLS_BRIEF, system)
         self.assertEqual(names.count('show'), 1, "the server's show, never a second")
-        self.assertTrue({'search_messages', 'propose', 'browser_open'} <= set(names))
+        self.assertTrue({'search_messages', 'propose', 'browser'} <= set(names))
 
     def test_a_card_with_tools_is_told_the_owners_systems_and_mailboxes_as_a_cli_is(self):
         # design round 2, 2026-11-18: one prompt for every road - a CLI with hands is told the owner's connections and the mailboxes it sends
@@ -775,7 +778,8 @@ class TheToolboxTests(unittest.TestCase):
 
     def test_what_may_be_answered_again_from_the_turn_is_the_catalogues_own_read_only_closed_world_marks(self):
         from taskuary import agenttools
-        def post(url, json, headers, timeout): return _R({'jsonrpc': '2.0', 'id': 1, 'result': {'tools': agenttools.listing()}})
+        agenttools.FOUND['7'] = set(agenttools.TOOLS)
+        def post(url, json, headers, timeout): return _R({'jsonrpc': '2.0', 'id': 1, 'result': {'tools': agenttools.listing(tid=7)}})
         try:
             apiagent.taskuary_tools(7, 'r', post=post)
             reads = apiagent.READS[(7, 'r')]
@@ -809,8 +813,8 @@ class TheToolboxTests(unittest.TestCase):
         with mock.patch.object(apiagent, 'taskuary_tools', return_value=[apiagent._fn('remind', 'r', apiagent._S({}))]) as listed:
             names = [t['function']['name'] for t in apiagent.tools_for(11, 's', browser=True, stranger=True)]
         self.assertEqual(listed.call_args.kwargs['stranger'], True)
-        self.assertNotIn('browser_open', names)
-        with self.assertRaises(ValueError): apiagent.run_tool(MemoryStore(), 11, 's', 'browser_open', {'url': 'portal.example'})
+        self.assertNotIn('browser', names)
+        with self.assertRaises(ValueError): apiagent.run_tool(MemoryStore(), 11, 's', 'browser', {'act': 'open', 'url': 'portal.example'})
         apiagent.STRANGERS.discard((11, 's')); apiagent.TOOLBOX.pop((11, 's'), None)
 
 
@@ -1364,7 +1368,7 @@ class WebFetchReadsWhatItFetchesTests(unittest.TestCase):
 
     def test_a_page_that_wants_a_sign_in_says_how_to_go_on(self):
         with self.assertRaises(ValueError) as e: self.fetch('/portal')
-        self.assertIn('401', str(e.exception)); self.assertIn('browser_open', str(e.exception))
+        self.assertIn('401', str(e.exception)); self.assertIn('open it in the browser', str(e.exception))
 
 
 class TheRestOfALongAnswerTests(unittest.TestCase):
@@ -1387,7 +1391,7 @@ class TheRestOfALongAnswerTests(unittest.TestCase):
         import re
         parts = []
         for _ in range(20):
-            out = apiagent.run_tool(self.s, self.tid, 'sid-l', tool, a)
+            out = (apiagent._browser if tool.startswith('browser_') else apiagent.run_tool)(self.s, self.tid, 'sid-l', tool, a)
             parts.append(out)
             m = re.search(r'\bfrom=(\d+)', out.rsplit('\n', 1)[-1])
             if not m: return parts
@@ -1405,8 +1409,10 @@ class TheRestOfALongAnswerTests(unittest.TestCase):
         self.assertIn('THE LAST ONE', self.walk('file_read', path='runs.txt')[-1])
 
     def test_the_reading_tools_say_they_take_a_place_to_start(self):
-        for t in (*apiagent.BROWSER, *apiagent.FILES, *apiagent.WEB):
-            if t['function']['name'] in ('browser_look', 'file_read', 'web_fetch'):
+        from taskuary import agenttools
+        self.assertIn('from', agenttools.TOOLS['browser'][2]['properties'])
+        for t in (*apiagent.FILES, *apiagent.WEB):
+            if t['function']['name'] in ('file_read', 'web_fetch'):
                 self.assertIn('from', t['function']['parameters']['properties'], t['function']['name'])
 
 
@@ -1427,7 +1433,7 @@ class AnOpenThatNeverFinishedTests(unittest.TestCase):
                   mock.patch('taskuary.browsergate.address', side_effect=lambda sid, st=None: self.on)):
             p.start(); self.addCleanup(p.stop)
 
-    def open(self): return apiagent.run_tool(self.s, self.tid, 'sid-o', 'browser_open', {'url': 'https://portal.example/runs?page=2'})
+    def open(self): return apiagent._browser(self.s, self.tid, 'sid-o', 'browser_open', {'url': 'https://portal.example/runs?page=2'})
 
     def test_the_page_it_reached_is_read_and_said_unfinished(self):
         got = self.open()
@@ -1451,8 +1457,8 @@ class NoPageOpenTests(unittest.TestCase):
              mock.patch('taskuary.browsergate._run') as ran, mock.patch('taskuary.browsergate.check') as judged:
             for tool, a in (('browser_look', {}), ('browser_click', {'ref': '@e1'}), ('browser_fill', {'ref': '@e2', 'text': 'Northwind'}),
                             ('browser_press', {'key': 'Enter'}), ('browser_screenshot', {})):
-                with self.assertRaises(ValueError, msg=tool) as e: apiagent.run_tool(s, tid, 'sid-n', tool, a)
-                self.assertIn('browser_open', str(e.exception)); self.assertIn('nothing was done', str(e.exception))
+                with self.assertRaises(ValueError, msg=tool) as e: apiagent._browser(s, tid, 'sid-n', tool, a)
+                self.assertIn('act open', str(e.exception)); self.assertIn('nothing was done', str(e.exception))
         ran.assert_not_called(); judged.assert_not_called()
 
 
@@ -1476,18 +1482,20 @@ def test_a_connected_system_is_found_by_its_own_name_on_every_road():
     his systems by what list_systems answers too: on the API agent's road and on a CLI's, the same search."""
     from taskuary import agenttools, docsync
     SYSTEMS = 'YOUR SYSTEMS - QuickBooks Online (connector_id 4; tools: quickbooks_bill - create a bill, quickbooks_vendors)'
-    def post(url, json=None, headers=None, timeout=None):
-        r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, lambda n, a: f'{n} answered', ()); return r
     s = MemoryStore(); tid = s.create_task({'Title': 'A bill for Payworth', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    run = lambda n, a: agenttools.find(s, tid, a.get('query')) if n == 'find_tools' else f'{n} answered'
+    def post(url, json=None, headers=None, timeout=None):
+        r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, run, (), tid); return r
     core = apiagent.tools_for(tid, 'q', False, post=post)
     assert not {'list_systems', 'run_system'} & {t['function']['name'] for t in core}, 'offered as the work needs them'
-    with mock.patch.object(docsync, 'agent_systems', return_value=SYSTEMS):
+    with mock.patch.object(docsync, 'agent_systems', return_value=SYSTEMS), mock.patch('requests.post', side_effect=post):
         for asked in ('quickbooks', 'create a bill'):
             tools = list(core)
             said = apiagent.find(tid, 'q', tools, asked, s)
             assert 'run_system' in said and 'run_system' in {t['function']['name'] for t in tools}, f'{asked}: {said}'      # ...found, and loaded for the turn
             assert 'run_system' in agenttools.call(s, tid, 'find_tools', {'query': asked}, {}), f"{asked}: a CLI's find_tools finds it too"
-    with mock.patch.object(docsync, 'agent_systems', return_value=''):
+    agenttools.FOUND.clear()
+    with mock.patch.object(docsync, 'agent_systems', return_value=''), mock.patch('requests.post', side_effect=post):
         assert 'run_system' not in apiagent.find(tid, 'q', list(core), 'quickbooks', s), 'nothing connected by that name: no tool is named for it'
 
 

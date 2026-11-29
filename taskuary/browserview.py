@@ -1631,5 +1631,5 @@ def hint() -> str:
     in the pane, never by the agent (the transcript becomes the report). Short on purpose: the
     seed rides a tty line with a hard cap, and the CLI documents its own commands
     (`agent-browser skills get core`)."""
-    if not installed(): return ''
-    return "BROWSER: Taskuary's `browser` tool; never type passwords or codes - a sign-in goes to hand_over with its site."
+    return HINT if installed() else ''
+HINT = "BROWSER: Taskuary's `browser` tool; never type passwords or codes - a sign-in goes to hand_over with its site."

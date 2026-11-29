@@ -127,7 +127,7 @@ class TheSetUpTests(Base):
 
 class Brain:
     "A card that takes tools: it opens the portal, then answers."
-    def __init__(self): self.seen, self.steps = [], iter([{'tool_calls': [{'id': 'c1', 'function': {'name': 'browser_open', 'arguments': '{"url": "portal.example"}'}}]}])
+    def __init__(self): self.seen, self.steps = [], iter([{'tool_calls': [{'id': 'c1', 'function': {'name': 'browser', 'arguments': '{"act": "open", "url": "portal.example"}'}}]}])
     def chat(self, msgs, tools, max_tokens, **kw):
         self.seen.append((msgs[0]['content'], [t['function']['name'] for t in tools], msgs[-1]))
         return next(self.steps, {'content': 'Read it.'})
@@ -151,14 +151,14 @@ class TheCardAgentTests(unittest.TestCase):
              mock.patch.object(bv, 'set_up_soon', return_value='') as soon, mock.patch.object(bv, 'state', return_value={'open': False}), \
              mock.patch.object(bv, 'start', return_value=True) as start, mock.patch('taskuary.browsergate.check', return_value=None), \
              mock.patch('taskuary.browsergate._run', return_value=(0, '- heading "Denials"')), mock.patch('taskuary.browsergate.address', return_value='https://portal.example/'), \
-             mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
+             mock.patch.object(apiagent, 'taskuary_tools', return_value=[apiagent._fn('browser', 'b', apiagent._S({}))]):
             sess.send_prompt(ASK, echo=False)
         return sess, brain, SimpleNamespace(wait=wait, soon=soon, start=start)
 
     def test_it_is_handed_the_browser_and_never_told_to_send_the_owner_to_install_one(self):
         sess, brain, m = self.turn()
         system, names, _ = brain.seen[0]
-        self.assertIn(apiagent.BRIEF, system); self.assertIn('browser_open', names)
+        self.assertIn(apiagent.BRIEF, system); self.assertIn('browser', names)
         self.assertNotIn('NO BROWSER FOR AGENTS', system); self.assertNotIn('Set up the agent browser', system)
         m.soon.assert_called()                                                         # the download began with the turn, behind it
 

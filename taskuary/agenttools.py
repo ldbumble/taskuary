@@ -31,8 +31,7 @@ CAP = 12000                                         # one result; past it the ag
 
 _S = lambda props, need=(): {'type': 'object', 'properties': props, 'required': list(need)}
 _STR, _INT = {'type': 'string'}, {'type': 'integer'}
-_ATTACH = {'type': 'array', 'items': _STR, 'description': 'files to attach: one in your task folder by name (a form sign_form signed), or one '
-           'that came on this task\'s own mail by its id ("attachment 12"), carried as it came'}
+_ATTACH = {'type': 'array', 'items': _STR, 'description': 'files in your task folder, or "attachment 12" of this task\'s mail'}
 
 # name -> (cls, description, input schema, door). Descriptions say what the tool reads, where from, and what it never does.
 # the `show` tool's worked example, read through the guide tool (guides.py) instead of riding in every tools/list (2026-11-09)
@@ -107,23 +106,16 @@ TOOLS = {
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
-    'show': ('read', "Draws in this chat, inline in your turn: bar, line and pie charts, tables, number tiles, checklists, lists, steps and "
-                     "notes - and controls: a slider, toggle, select or date that moves a value of the view's `state` and the charts, tiles "
-                     "and cells worked out from it ({\"$expr\": \"seats * 12\"}) change on his screen as he moves it; a choice or a button "
-                     "whose pick comes back to you once, as his press. `elements` maps an id to {type, props, children?, on?}; `root` is drawn "
-                     "first (none: the element no other holds). Rows a Taskuary tool gave you as records ([{column: value}]) go into a table's or chart's `rows` as they are. "
-                     "An availability draws who can make which times - each person's ranges on one time axis, how many are free in "
-                     "each slot and the best slot, counted on the page from the ranges alone. Any view with an `id` shown again under that "
-                     "`id` is drawn once, where you just showed it, as it now is - no older copy stays above it. "
-                     "Types: grid, stats, chart, table, checklist, list, steps, text, note, badge, button, slider, toggle, select, date, "
-                     "choice, availability - their props and worked examples are the guide tool's `show` topic. A view never sends, pays or closes. "
-                     "A bad spec comes back saying what to fix. `files`: files you made, each its full path or {path, title} - a picture,"
-                     " a PDF, a page, or any file that is text - each is copied onto the task and drawn in this "
-                     "chat as it is, a picture as the picture; several in one call (versions of one thing) stand as one artifact, "
-                     f"separate calls as separate ones. {SHOW_WHAT} It is the one road onto the owner's screen: a viewer, a browser or an app opened on the computer is not"
-                     " on it, and its answer says what was shown.",
-             _S({'title': _STR, 'id': _STR, 'elements': {'type': 'object', 'additionalProperties': __import__('taskuary.viewspec', fromlist=['x']).element_schema()},
-                 'state': {'type': 'object'}, 'files': {'type': 'array', 'description': 'each a full path, or {path, title}'}}),
+    'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls (slider, toggle, "
+                     "select, date, choice, button) whose pick comes back to you once, as his press. `files` hands him files you made: one "
+                     "artifact a call. A view never sends, pays or closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or "
+                     "an app opened on the computer is not on it.",
+             _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, the view is redrawn in place'},
+                 'elements': {'type': 'object', 'additionalProperties': __import__('taskuary.viewspec', fromlist=['x']).element_schema(),
+                              'description': 'id -> {type, props, children?, on?}, type one of ' + ', '.join(__import__('taskuary.viewspec', fromlist=['x']).TYPES)
+                                             + '; records go in a table or chart as they are. Props and examples: find_tools `show`'},
+                 'state': {'type': 'object', 'description': 'values controls move; a value may be {"$expr": "seats * 12"}'},
+                 'files': {'type': 'array', 'description': 'full paths, or {path, title}'}}),
              ('GET', '/api/tasks/1')),
     # ...and A PICTURE, drawn by the owner's image model (images.pick: an image card, or an AI card whose models include one) - the one road to
     # images.run_image_generate an agent has; with nothing to draw with, its answer is his Connect card (the owner, 2026-11-25)
@@ -165,7 +157,7 @@ TOOLS = {
     'routines': ('read', "The owner's routines, reports and dashboards as they are saved: with no `routine`, the list - each with when it runs "
                          "and the skill it uses; with a `routine` (its title or number), that one whole: its goal, when it runs, whether it is "
                          "driven in the browser, its connections, the skill it uses, and its instructions. A routine holds what to do, when "
-                         "and with which connections; a skill it uses holds how the job is done well, and is read by the skills tool. Read-only.",
+                         "and with which connections; a skill it uses holds how the job is done well, and find_tools reads it by its name. Read-only.",
                  _S({'routine': _STR}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
     'check_back': ('own', "Be woken on this task later: at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
@@ -238,11 +230,11 @@ TOOLS = {
                     'tab': {'type': 'boolean'}, 'full': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR,
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
-    'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code you cannot type, an \"I'm not a robot\" "
-                         "check, paying, a fact only he knows. Taskuary signs in by itself where it keeps what is needed, else hands him "
-                         "ONE card on that page; you are told when it is done. `what`: the step in a "
-                         "few words, as the page shows it; `site`: the site's domain, for a sign-in.",
-                  _S({'what': _STR, 'site': _STR}, ('what',)), ('POST', '/api/agent/hand-over')),
+    'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, paying, a "
+                         "fact only he knows. Taskuary signs in itself where it keeps what is needed, else hands him ONE card on that page; you "
+                         "are told when it is done.",
+                  _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'}},
+                     ('what',)), ('POST', '/api/agent/hand-over')),
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
     # want me to send it out'"): signed with the picture the owner saved, which the agent never sees (handsign)
     'sign_form': ('own', "Fill and sign a PDF form with the owner's saved signature: `attachment` (an id on this task) or `file` (a "
@@ -286,42 +278,31 @@ TOOLS = {
     # agent asked for three posts found none of them and wrote prose. One door; its `kind` is the road the press takes (_review) - the card is
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
-    'propose': ('propose', "Anything for the owner's review and press: one card in this chat - the draft itself, its words his to edit - and nothing "
-                           "happens until he presses it. `kind` is what his press does:\n"
-                           "- reply: to a person on this task, on the channel of the message it answers (email, WhatsApp, Teams...). `to`: a "
-                           "name or address, else the newest message's sender. `answers`: the number of the message it replies to (THE MAIL "
-                           "ON THIS TASK). `only: true` to that mail's sender alone (with `cc`: and those), `cc` copied beside the thread's "
-                           "own, `why_to` one line on why - the card shows it. A new reply takes the old one's place.\n"
-                           "- email: `to` (a list: one email to all of them), `subject` (back to someone who mailed on this task, their "
-                           "subject with \"Re: \"), `text`; `cc`; `from` a connected mailbox (list_systems names them; one of his other "
-                           "profile's: his press moves this task there and sends) - else the one this task's mail came in on; `guessed` any "
-                           "address on it you guessed - the card says so.\n"
-                           "- post: `networks`, every network it goes to (" + ', '.join(NETWORKS) + "), each {network} or with its own "
-                           "`text`, `media`, `subreddit`, `title` (Reddit's); beside them `text`, `media` a picture or video file in your task folder, `link` - for "
-                           "each network that gives none. ONE card, a tab per network, each pressed by itself; "
-                           "on the press it goes up through the network's connection, else in the browser, his press the yes for the site's Post.\n"
-                           "- skill: `skill` its name, `text` the SKILL.md whole (frontmatter `name`, `description`; then how the job is done "
-                           "well). His own is drawn with the changes marked.\n"
-                           "- routine: `routine` its title (none: the one this task is a run of; a new title makes one), and what changes: "
-                           "`text` its instructions, or `script` (standard-library Python, rows on stdin, JSON rows out) with `reads`, or "
-                           "`flow` its steps; `skill` it uses, `browser`, `daily_at` | `cron` | `every_minutes`, `goal`, `done_when`, `rename`.\n"
-                           "- git: `how` push, pr, land, rebase, discard, comment, or merge / close the PR, issue or item this task opened or "
-                           "came from (`text`). `cwd`, `repo`: its checkout and its origin by default; `deploy`: the branch it deploys.\n"
-                           "- system: a write on his systems: `type`, `connector_id`, its fields (list_systems; the guide's `propose` topic).\n"
-                           "- setting: `changes` [{name, value}].\n"
-                           "- break_out: `title`, `summary`, `messages` [m-ids], `todos` [to-do ids] - a part of this task that is another job.\n"
-                           "`attach`: files that go with it. `why`: one line on why. Each call is a new card unless it `replaces` an unsent "
-                           "one (its id, or who it was to) - withdrawn in the same call.",
-                {'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': list(KINDS)}, 'text': _STR, 'to': {'type': 'array', 'items': _STR},
-                                                  'subject': _STR, 'cc': {'type': 'array', 'items': _STR}, 'answers': _INT, 'only': {'type': 'boolean'},
-                                                  'why_to': _STR, 'from': _STR, 'guessed': {'type': 'array', 'items': _STR},
-                                                  'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}}}, 'media': _STR, 'link': _STR,
-                                                  'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)}, 'deploy': _STR,
-                                                  'attach': _ATTACH, 'why': _STR, 'replaces': _STR},
+    'propose': ('propose', "One card in this chat for the owner's press - the draft itself, its words his to edit; nothing runs until he "
+                           "presses it. `kind` is what his press does: a reply, an email, a post, a skill, a routine, a git push, PR or merge, "
+                           "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
+                           "unsent one.",
+                {'type': 'object', 'properties': {
+                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "post: a tab a network; skill, routine, git, system, setting, "
+                             "break_out take the fields find_tools `propose` names"},
+                    'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
+                    'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
+                    'answers': {'type': 'integer', 'description': 'reply: the message it answers, on its channel'},
+                    'only': {'type': 'boolean', 'description': 'reply: to its sender alone'},
+                    'why_to': {'type': 'string', 'description': 'reply: who it goes to, and why'},
+                    'from': {'type': 'string', 'description': 'email: a connected mailbox'},
+                    'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
+                    'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
+                                 'description': 'post: each {network}, or with its own text, media, subreddit, title'},
+                    'media': {'type': 'string', 'description': 'post: a picture or video in your task folder'}, 'link': _STR,
+                    'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)}, 'deploy': _STR,
+                    'attach': _ATTACH, 'why': _STR, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
-    # ...and EVERY TOOL'S FULL INSTRUCTIONS, ON ASK (the owner, 2026-11-15: "MCP-style tools with simple JSON ... All methods can be searched
-    # later"): listed, a tool is its name, one line and its parameters (SHORT, lean); what it takes and its rules are read here
-    'find_tools': ('read', "A tool's full instructions by its name, or the tools that fit what you need by words. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/tasks/1')),
+    # ...and THE ONE DOOR TO THE REST (the owner, 2026-11-29: "from feeding them to agents, to discovery of them"): the tools beyond the core,
+    # his connected systems, skills and routines, by a name or by words - a tool it names is listed from then on, so it is called directly
+    'find_tools': ('read', "Finds what the listed tools do not carry, by a name or by words: Taskuary's other tools (each callable as soon as "
+                           "this names it), the owner's connected systems, skills (one whole by its name), routines and how-tos. Read-only.",
+                   _S({'query': _STR}, ('query',)), ('GET', '/api/tasks/1')),
 }
 # ...`reach`: a read of a system outside Taskuary (run_system) - its answer can change under the agent, and a save it runs is a write
 ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': {'readOnlyHint': True, 'openWorldHint': True},
@@ -338,9 +319,14 @@ STRANGER_TOOLS = ('remind', 'check_back')
 ALIAS = {'propose_reply': 'reply', 'propose_email': 'email', 'propose_post': 'post', 'propose_land': 'git'}
 # ...and the old take-back tool, and the card's old names (`which`, `review`), read as the one tool and its `card`
 RENAMED, CARD_WAS = {'reply_not_needed': 'withdraw_draft'}, ('which', 'review')
+BROWSER_WAS = {f'browser_{k}': v for k, v in (('open', 'open'), ('look', 'read'), ('click', 'click'), ('fill', 'fill'), ('press', 'press'),
+                                               ('signup', 'signup'), ('screenshot', 'screenshot'))}
 def aliased(name, args):
     "(the tool, its arguments) as an old name's call runs now - propose with its kind, the tool it is now, its card as `card` - else as given."
     if name in ALIAS: return 'propose', {**_arguments(args), 'kind': ALIAS[name]}
+    if name in BROWSER_WAS:                     # ...and an API card's old browser_* functions, each the one browser's act
+        a = _arguments(args)
+        return 'browser', {**a, 'act': BROWSER_WAS[name], **({'fields': [{'ref': a.get('ref'), 'text': a.get('text')}]} if name == 'browser_fill' else {})}
     name = RENAMED.get(name, name)
     if name in ('withdraw_draft', 'keep_card') and isinstance(args, dict) and 'card' not in args and (was := [args[k] for k in CARD_WAS if k in args]):
         args = {**{k: v for k, v in args.items() if k not in CARD_WAS}, 'card': was[0]}
@@ -348,76 +334,24 @@ def aliased(name, args):
 # ...and the tools only a coding agent has a use for are not offered on any other task (2026-11-09): a general agent called find_repos
 # for a WhatsApp bug report - and four tool schemas rode on every turn for nothing
 CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
-# ...AND THE FEW AN AGENT MUST KNOW FROM ITS FIRST TURN LOAD WITH IT (the owner, 2026-11-13: "i don't see the agents using the json renders"):
-# Claude Code defers an MCP server's tools - the model holds a bare name like `show` until it searches for it, and none of 8 sessions ever
-# did, so no view was drawn and every result came back as prose. These ride whole on every turn (Claude Code 2.1.285+, the per-tool
-# `anthropic/alwaysLoad`): the view, and the one that sets anything up for the owner's press
-# ...ON EVERY ROAD, ONE LIST (walk 10, 2026-11-23): an AI card's harness deferred propose and hand_over by a second table (apiagent.LATER),
-# so an agent asked to post saw no tool that posts and said "I cannot publish directly". Every act that raises a card for his press - and
-# the sign-up, the one way a password is typed - is here, and nothing here is ever deferred (apiagent.LATER is built without them)
-# ...and WHO A PERSON IS (walk 18, 2026-11-24): deferred, `person_tasks` was never once loaded, and an agent on one of a person's asks never
-# saw the two others the same mail answered - `person` now holds their tasks too and rides with the first turn
-ALWAYS_LOAD = ('show', 'propose','hand_over', 'browser_signup', 'remember', 'tick', 'end_turn', 'ask_owner', 'person')
-# ONE LINE A TOOL, FOR EVERY BRAIN (the owner, 2026-11-15: "They should be MCP-style tools with simple JSON: what they do and descriptions.
-# All methods can be searched later"): the whole description of every tool rode on every call - ~15,000 characters, ~650 a tool. A tool is
-# listed by its name, this line and its parameters' names and types (lean); its full words, rules and examples are find_tools' answer
-SHORT = {
-    'search_messages': "Search saved mail and chats (dates YYYY-MM-DD).",
-    'read_message': 'A saved message in full (id: m1073).',
-    'read_attachment': 'The text of one attachment on a saved message, by its id.',
-    'my_task': "This task's brief and to-dos with their ids.",
-    'search_tasks': "Search the owner's tasks, mail, chats and pull requests, and what earlier tasks settled.",
-    'person': "Who a name or address is: record, tasks, mail.",
-    'past_figures': "What the mail and record already hold in figures for a vendor or person: charges, prices, seat counts.",
-    'search_knowledge': "Search the owner's knowledge base (indexed folders, SharePoint).",
-    'owner_memory': "Look up the owner's memory: what they said, their people, what they confirmed.",
-    'remember': 'Keep what the owner tells you.',
-    'calendar': "The owner's busy times for the next N days.",
-    'list_systems': "The owner's other systems you may use, with their connector ids and tool types.",
-    'guide': "Read one of Taskuary's how-tos (browser, number, propose ...).",
-    'run_system': "Read one of the owner's systems: {type, connector_id, ...its fields}; a write is raised as its card.",
-    'web_search': "Search the web through this task's AI card.",
-    # ...and that A VIEW IS KEPT AS ONE UNDER ITS `id` is on the line (walk 26, 2026-11-27: replies came one by one and no road drew a view -
-    # lean drops a parameter's words, so `id` was a bare string and the line named only what is drawn once)
-    'show': 'Draws in this chat: charts, tables, tiles, checklists, who is free when, sliders, toggles, dates, choices whose pick '
-            'comes back to you; shown again under its `id`, a view is redrawn in place - or hands the owner `files` you made, one '
-            'artifact a call.',
-    'draw_image': "Draw a picture, a file of this task.",
-    'tick': "Tick or untick a to-do (`item`: its id).",
-    'todos': "Add, reword or merge this task's to-dos.",
-    # end_turn and ask_owner are listed with their whole words: the fields ARE how they are used
-    'skills': "How this company does each kind of job: the list, or one by `skill`.",
-    'routines': "The owner's routines and reports as saved: the list, or one by `routine`.",
-    'check_back': 'Be woken on this task later, at `when`, with `what` as your next turn.',
-    'remind': "Take the task off the owner's list until `when`.",
-    'ask_stronger': 'Ask a stronger model one hard question; `context` is all it sees.',
-    'new_task': 'Start a separate job the owner asked for as its own task, its agent working at once (no card).',
-    'note_peers': 'Leave a note for another coding agent (`to`: TQ-0123, repo or all).',
-    'note_lead': "Hand the Advisor something you noticed beyond this task (text, refs).",
-    'add_to_task': "Note and files to another task (TQ-0008); its agent hears it.",
-    'use_repo': "Pick the git checkout this task's work belongs in.",
-    'find_repos': 'The git checkouts you may work in, newest commit first.',
-    'withdraw_draft': 'Take back a reply, email or proposal you set up that has not gone out.',
-    'keep_card': 'Bring back a card greyed by the newest input, as it was, under that input.',
-    'hand_over': 'A page step only the owner can do (sign-in, paying): a card.',
-    'browser': "This task's browser: open, read, fill, click, press, upload, signup, screenshot - each answer says what the page holds.",
-    'sign_form': "Fill and sign a PDF form with the owner's saved signature.",
-    'answer_invite': "Answer this task's meeting invite: accept, decline or propose.",
-    'set_up_meeting': "Set up a meeting for the owner's press, from who can make which times.",
-    'share': "Share a report or dashboard of the owner's with a person.",
-    'propose': "One card he can edit, run only at his press: a reply, an email, a post to its `networks` (a tab each), a routine, a "
-               "GitHub push, PR or merge. `kind` says which; one act to many: `items`; versions to pick from: `versions`.",
-    'find_tools': "A tool's instructions by name, or tools by need.",
-}
-def lean(s):
-    "A schema as a list shows it: names, types, enums and what is required - no words, no examples (find_tools has them)."
-    if isinstance(s, list): return [lean(v) for v in s]
-    if not isinstance(s, dict): return s
-    return {k: ({p: lean(v) for p, v in s[k].items()} if k == 'properties' else lean(v)) for k, v in s.items() if k not in ('description', 'examples', 'default', 'title') and not (k == 'required' and not v)}
-def instructions(name: str) -> str:
-    "One tool's whole description and parameters, as find_tools answers it."
+# THE CORE, WHOLE, UP FRONT ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them"):
+# his own Claude and Codex over MCP, and an AI card's harness and loop, start with the same few - chosen by what walks 26-27's 105 sessions
+# called: end_turn (89% of them), propose (54%), search_messages (32%), ask_owner (21%), tick (18%), show (12%), hand_over (11%, named by the
+# browser's own answers) - and the browser, driven from a shell until it was a tool. Each is listed whole - its own description, its fields'
+# own words - since a line and bare field names had a third of the sessions read propose's or the browser's instructions again, turn after turn.
+# ...each LOADS WITH THE FIRST TURN (Claude Code's per-tool `anthropic/alwaysLoad`; the owner, 2026-11-13: deferred, `show` was never once
+# searched for in 8 sessions, and no view was drawn)
+CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'tick', 'browser', 'hand_over', 'search_messages', 'find_tools')
+# ...AND WHAT find_tools NAMES IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's tools again on its
+# notifications/tools/list_changed (server.mcp_rpc sends it with find_tools' answer), and Codex adds the new ones to that turn's very next
+# request, after what went before, so the cached prefix stays. A found tool is called by its own name - no wrapper, nothing read again
+FOUND = {}                                      # task -> the tools find_tools named on it
+def found_on(tid) -> set: return FOUND.get(str(tid), set())
+def instructions(name: str, how: bool = False) -> str:
+    "One tool as find_tools answers it: its description and parameters - with `how`, its how-to too, where one is kept under its name (guides)."
+    from . import guides
     c, d, s, _ = TOOLS[name]
-    return f'{name}: {d}\nParameters: {json.dumps(s, ensure_ascii=False)}'
+    return '\n'.join(x for x in (f'{name}: {d}\nParameters: {json.dumps(s, ensure_ascii=False)}', how and name in guides.GUIDES and guides.read(name)) if x)
 def shape(a, deep: int = 3):
     """A CALL'S ARGUMENTS BY THEIR SHAPE, for the server's log (walk 23, 2026-11-25: "two versions" became one card and what the agent had
     passed was in no log - the re-walk found that road's calls come in at this door, as every road's do): every key it gave, a number or a
@@ -440,25 +374,44 @@ def found(query, names: dict, store=None, tid=None) -> list:
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
     score = lambda n: sum((w in n) * 3 + (w in str(names[n]).lower()) for w in ws)
     return [n for n in sorted(names, key=lambda n: -score(n)) if score(n)][:4]
-# THE CORE UP FRONT, THE REST ON DEMAND, ON A CARD'S HARNESS TOO (the review, 2026-11-23): Claude Code and his own Codex defer an MCP server's
-# tools themselves, but an AI card's Codex (no tool search through a gateway) and OpenCode sent all ~40 schemas (~14k) on every call. There
-# the list is what apiagent offers up front (apiagent.LATER: one table for both roads) and use_tool runs any other one find_tools named
+def find(store, tid, query, skip=()) -> str:
+    """find_tools' answer: the tools that fit, each whole (its how-to too where `query` is its name) and listed on task `tid` from now on
+    (FOUND) - and his skills and routines that fit: one whole by its name, else their lines."""
+    q = str(query or '').strip()
+    hits = found(q, {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
+    FOUND.setdefault(str(tid), set()).update(n for n in hits if n not in CORE)
+    parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + _kept(store, tid, q, skip)
+    if parts: return '\n\n'.join(parts)
+    if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has, and find_tools finds one by words."
+    return (f"Nothing fits {q!r} - find_tools takes a name, or words for what you need. Work no tool of Taskuary's does (a file to make, a page "
+            "to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder.")
+def _kept(store, tid, q: str, skip=()) -> list:
+    "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
+    if store is None or not q: return []
+    from . import skills, workflows
+    ws, out = [w for w in re.findall(r'[a-z0-9_]+', q.lower()) if len(w) > 2], []
+    fits = lambda line: any(w in line.lower() for w in ws)
+    if 'skills' not in skip:
+        task = store.get_task(tid)
+        books = skills.offered(store, profile=skills.profile_of(store, task))
+        if any(b['slug'] == skills.key(q) for b in books): return [_out(skills.lookup(store, task, q))]
+        if (got := [skills.line(b) for b in books if fits(skills.line(b))]): out.append("HIS SKILLS (one whole: find_tools with its name):\n" + '\n'.join(got))
+    if 'routines' not in skip:
+        rows = [r for r in workflows.lookup(store, '').split('\n') if ' (#' in r]
+        if any(r.split(' (#')[0].strip().lower() == q.lower() for r in rows): return [*out, _out(workflows.lookup(store, q))]
+        if (got := [r for r in rows if fits(r)]): out.append("HIS ROUTINES AND REPORTS (one whole: find_tools with its title):\n" + '\n'.join(got))
+    return [_out(x) for x in out]
+def listing(skip=(), tid=None) -> list:
+    """tools/list: the core and what find_tools named on task `tid`, each whole in a schema every provider takes (apiagent.portable), and
+    whether it only reads - but those in `skip`. A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
+    from .apiagent import portable
+    have = {*CORE, *found_on(tid)} if 'find_tools' not in skip else set(TOOLS)
+    return [{'name': n, 'description': d, 'inputSchema': portable(s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
+            for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
+# ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them
 USE = 'use_tool'
-USE_TOOL = {'name': USE, 'description': "Run one of this task's Taskuary tools the list does not carry - find_tools names them and their parameters.",
-            'inputSchema': {'type': 'object', 'properties': {'name': _STR, 'arguments': {'type': 'string', 'description': 'its parameters as one JSON object'}},
-                            'required': ['name']}, 'annotations': ANNOTATIONS['own']}
-def deferred() -> frozenset:
-    from .apiagent import LATER
-    return LATER & set(TOOLS)
-def listing(skip=(), portable: bool = False) -> list:
-    """tools/list: every tool by its name, its line and its parameters, and whether it only reads - but those in `skip`. `portable` (a card's
-    harness): the core and use_tool, the rest found by find_tools."""
-    from .apiagent import portable as fit_all
-    later = deferred() if portable else ()
-    return [{'name': n, 'description': SHORT.get(n) or d, 'inputSchema': fit_all(lean(s)) if portable else lean(s), 'annotations': ANNOTATIONS[c], **({'_meta': {'anthropic/alwaysLoad': True}} if n in ALWAYS_LOAD else {})}
-            for n, (c, d, s, _) in TOOLS.items() if n not in skip and n not in later] + ([USE_TOOL] if later else [])
 def as_called(server, tool, args) -> tuple:
-    "(the tool, its arguments) a call made: use_tool's own, for every reader of a session's steps - the name it ran, never the wrapper."
+    "(the tool, its arguments) a call made: an old use_tool's own, for every reader of a session's steps - the name it ran, never the wrapper."
     if str(server) != SERVER or str(tool) != USE or not isinstance(args, dict): return tool, args
     try: inner = _arguments(args.get('arguments'))
     except ValueError: inner = {}
@@ -665,22 +618,20 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
 # then send them all out"): any card's tool takes `items` - each item that tool's own fields, over the ones given beside them - and files each
 # by its own door, as one call would; the rows share one Batch, which the line of cards and the chat hold as ONE card with one press
 ITEMS = {'type': 'array', 'items': {'type': 'object'},
-         'description': "one act for many people: a list of objects, each with this tool's own fields - fields "
-                        "beside `items` are shared by all. They stand as ONE card, done with one press; you hear how they went once. Unrelated "
-                        "acts are separate calls: one card each, one after another."}
+         'description': "one act for many: each item this tool's fields, those beside it shared - ONE card, one press"}
 # ...on the one review tool (an email, a post, a close, a SQL write, an API call) - an invite answers one meeting, the landing question is one
 # per checkout
 TOOLS['propose'][2]['properties']['items'] = ITEMS
 TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'type': 'object'},
-                                                 'description': "versions of one card's words, [{label, text}]: ONE card, he picks one and only that one goes"}
+                                                 'description': "one card's words several ways, [{label, text}]: he picks the one that goes"}
 # ...and on every card a tool raises, the agent's own step after his press (card.raising): that press wakes it only where it names one
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex put `then: "mark to-do ... complete"` on every card, so every Send woke it to tick a
 # box and say it went): the press's record is Taskuary's - it ticks the to-do as the press goes (card.went), and nobody is woken for it
 for _t in TOOLS.values():
     if _t[0] == 'propose':
         # ...NAMED FOR WHEN IT RUNS (the design audit, 2026-11-27: `then` read as "then, once they reply"): `then` is still read, for a saved session
-        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your own next act, woken at his press - never a wait on others (check_back)'}
-        _t[2]['properties']['todo'] = {'type': 'string', 'description': "the id of this task's to-do this card does, if one - Taskuary ticks it when his press has gone"}
+        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your own next act, woken at his press (never a wait: check_back)'}
+        _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does: ticked once his press has gone"}
 def _names(card, r: dict) -> bool:
     "Does `card` - an id (rv12, 12) or who or what it was to - name unsent card `r` (verdicts.unsent's row)?"
     k = str(card).casefold().strip().removeprefix('rv')
@@ -920,13 +871,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'guide':
         from . import guides
         return _out(guides.read(a.get('topic')))
-    if name == 'find_tools':
-        # ...only this session's own: on the owner's own ask "reply to the sender" found propose_reply, and calling it answered "unknown tool"
-        hits = found(a.get('query'), {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
-        if not hits and str(a.get('query') or '').strip().lower() in skip:
-            return f"{a['query'].strip()} is not offered on this task - tools/list names the ones it has, and find_tools finds one by words."
-        return '\n\n'.join(map(instructions, hits)) if hits else (f"No tool fits {a.get('query')!r} - find_tools takes a tool's name, or words for what it does. Work no tool of Taskuary's does (a file to make, "
-                                                   "a page to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder.")
+    if name == 'find_tools': return find(store, tid, a.get('query'), skip)
     if name == 'web_search':
         from . import apiagent, harness
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own
@@ -1469,29 +1414,26 @@ def proposal_of(args: dict) -> dict:
 PROTOCOLS = ('2025-06-18', '2025-03-26', '2024-11-05')
 
 
-def rpc(msg: dict, run, skip=(), portable: bool = False) -> dict | None:
+def rpc(msg: dict, run, skip=(), tid=None, told: list = None) -> dict | None:
     """One JSON-RPC message in, its answer out (None for a notification). `run(name, args)` executes a tool and returns text; `skip`: the
-    tools this session is not offered (CODING_TOOLS on a general task). `portable`: schemas every provider takes (an API card's model
-    behind its harness CLI - Gemini refused propose's top-level anyOf, "parameters schema should be of type OBJECT", and with it the turn)."""
+    tools this session is not offered (CODING_TOOLS on a general task). Every schema is one every provider takes (listing: an API card's model
+    behind its harness CLI - Gemini refused propose's top-level anyOf, "parameters schema should be of type OBJECT", and with it the turn).
+    `tid`: the task served. `told` gets the notifications that go out ahead of the answer: the list changed, where a call found tools."""
     mid, m, p = msg.get('id'), msg.get('method'), msg.get('params') or {}
     ok = lambda r: {'jsonrpc': '2.0', 'id': mid, 'result': r}
     err = lambda code, text: {'jsonrpc': '2.0', 'id': mid, 'error': {'code': code, 'message': text}}
     if mid is None: return None                                       # notifications/initialized and the like: nothing to answer
     if m == 'initialize':
         v = p.get('protocolVersion')
-        return ok({'protocolVersion': v if v in PROTOCOLS else PROTOCOLS[0], 'capabilities': {'tools': {'listChanged': False}},
+        return ok({'protocolVersion': v if v in PROTOCOLS else PROTOCOLS[0], 'capabilities': {'tools': {'listChanged': True}},
                    'serverInfo': {'name': SERVER, 'version': '1'},
                    'instructions': "Taskuary's tools reach the owner's saved mail, chats, tasks, people, calendar and documents. None "
-                                   "of them sends: to answer anyone, propose it and the owner presses Send. Each is listed by one line: find_tools "
-                                   "with a tool's name gives its whole instructions. "
+                                   "of them sends: to answer anyone, propose it and the owner presses Send. "
                                    + SHOW_WHAT})
     if m == 'ping': return ok({})
-    if m == 'tools/list': return ok({'tools': listing(skip, portable)})
+    if m == 'tools/list': return ok({'tools': listing(skip, tid)})
     if m == 'tools/call':
         name, args = p.get('name'), p.get('arguments') or {}
-        if portable and name == USE:
-            name, args = as_called(SERVER, USE, args)
-            if name == USE: return err(-32602, 'use_tool runs a tool by its `name` - find_tools names them')
         if name not in skip:
             try: name, args = aliased(name, args)
             except ValueError: pass
@@ -1501,8 +1443,11 @@ def rpc(msg: dict, run, skip=(), portable: bool = False) -> dict | None:
         # ...EVERY ANSWER SCRUBBED, whatever tool made it (redact.scrub): what comes back here goes on to the agent's provider
         # ...as the data it is where it is JSON (scrub_json): read decoded, a value's line starts where it starts and its key is its label
         from .redact import scrub, scrub_json
-        try: return ok({'content': [{'type': 'text', 'text': scrub_json(run(name, args))}], 'isError': False})
-        except Exception as e: return ok({'content': [{'type': 'text', 'text': scrub(failed(name, e))}], 'isError': True})
+        had = set(found_on(tid))
+        try: out = ok({'content': [{'type': 'text', 'text': scrub_json(run(name, args))}], 'isError': False})
+        except Exception as e: out = ok({'content': [{'type': 'text', 'text': scrub(failed(name, e))}], 'isError': True})
+        if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
+        return out
     return err(-32601, f'method {m!r} is not served here')
 
 
@@ -1668,7 +1613,10 @@ def codex_args(task_id) -> list:
     from . import guard, outputs
     from .agents import codex_roots
     hdrs = '{"X-Taskuary-Token"="%s","%s"="%s"}' % (guard.AGENT_ENV, guard.TASK_HDR, guard.TASK_ENV)
-    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}'],
+    # ...AND A TOOL find_tools NAMES IS LISTED AT ONCE (FOUND): Codex 0.170 lists a server's tools again on its list_changed only with this
+    # feature, still marked under development (proven 2026-11-29 on codex exec and on the card's codex-acp, against a stand-in endpoint)
+    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
+                        '-c', 'features.mcp_tool_list_changed=true', '-c', 'suppress_unstable_features_warning=true'],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

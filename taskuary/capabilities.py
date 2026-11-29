@@ -136,8 +136,8 @@ def fact(store, hands: str, pick: str = '', tools=()) -> str:
     # ...AND THE APP'S OWN ROADS WHERE THIS AGENT HAS NONE (design round 4, H5: an AI card told him "there is no button or setting you can press"
     # with the install of a CLI one page away, and "I cannot schedule this" in an app that runs routines): a road that is here is named
     cli = _safe(lambda: agents.cli_ready(store))
-    from .apiagent import LOCAL, SHORT
-    mine = [f'{n} ({SHORT[n].rstrip(".")})' for n in tools if n in LOCAL]
+    from .apiagent import LOCAL
+    mine = [n for n in tools if n in LOCAL]                 # ...by name: what each does is its own description, in the list it is offered
     out = [FACT_HEAD, f'- {HANDS.get(hands, HANDS["none"])}',
            *([f"- Your own hands here, as tools: {'; '.join(mine)}."] if mine else []),
            f"- Another AI could do this task: {', '.join(others)} - he picks it in the Agent menu on this task." if others else

@@ -426,7 +426,7 @@ def menu(books: list = None, store=None, msg: dict = None) -> str:
     return '\n'.join(line(b) for b in offered(store, books, profile_of(store, msg=msg)))
 
 
-BRIEF_HEAD = "THE OWNER'S SKILLS - how each kind of job is done here, by name; one read whole is the `skills` tool's answer:"
+BRIEF_HEAD = "THE OWNER'S SKILLS - how each kind of job is done here, by name; find_tools with one's name reads it whole:"
 def _listing(store, task: dict) -> str:
     books = offered(store, profile=profile_of(store, task))
     mine = of_task(task)

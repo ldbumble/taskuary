@@ -377,7 +377,7 @@ class ChangeTests(unittest.TestCase):
         own = self.s.create_task({'Title': 'Make the posts punchier', 'Kind': 'general', 'Status': 'open'}, 'o')
         read = agenttools.call(self.s, own, 'routines', {'name': 'Social posts'}, {})
         line = next(l for l in read.splitlines() if l.startswith('SKILL: '))
-        self.assertIn(f'SKILL: social-posts - a skill of his, a page of its own ({len(self.POSTS):,} characters, read by the skills tool) that every run reads', line)
+        self.assertIn(f'SKILL: social-posts - a skill of his, a page of its own ({len(self.POSTS):,} characters, read whole by find_tools with its name) that every run reads', line)
         self.assertIn('INSTRUCTIONS (30 characters):\nWrite a post for each network.', read)
         # ...and a routine with none says none, as before
         self.assertIn('SKILL: none', agenttools.call(self.s, own, 'routines', {'name': 'Weekly review'}, {}))

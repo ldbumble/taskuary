@@ -77,13 +77,20 @@ class TheServer(unittest.TestCase):
         self.assertIn('search_messages', tools); self.assertIn('propose', tools)
         self.assertTrue(tools['search_messages']['annotations']['readOnlyHint'])
         self.assertFalse(tools['propose']['annotations']['readOnlyHint'])
-        # ...each by ONE LINE and its parameters' names (the owner, 2026-11-15: "MCP-style tools with simple JSON"); its whole words are find_tools'
-        self.assertLess(len(tools['propose']['description']), 400); self.assertNotIn('description', json.dumps(tools['propose']['inputSchema']))
-        said = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'propose'}}).json()['result']['content'][0]['text']
-        self.assertIn('nothing happens until he presses it', said)
-        # ...and the view and the one review tool load with the session, never a bare name it must search for (2026-11-13: no view in 8 sessions)
-        self.assertEqual({n for n, t in tools.items() if (t.get('_meta') or {}).get('anthropic/alwaysLoad')}, {'show', 'propose', 'hand_over', 'remember', 'tick', 'end_turn', 'ask_owner', 'person'})
-        self.assertNotIn('_meta', tools['search_messages'])
+        # ...the core, each whole - its description, its fields' own words - loading with the session (2026-11-13: no view in 8 sessions)
+        self.assertEqual(set(tools), set(agenttools.CORE))
+        self.assertTrue(all(t['_meta']['anthropic/alwaysLoad'] for t in tools.values()))
+        self.assertIn('description', json.dumps(tools['propose']['inputSchema']))
+        # ...and what find_tools names is listed from then on, the list said changed ahead of its answer on the stream the client takes
+        sse = {**hdr(self.tid), 'accept': 'application/json, text/event-stream'}
+        r = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'person'}}, headers=sse)
+        self.assertTrue(r.headers['content-type'].startswith('text/event-stream'), r.text)
+        said = [json.loads(x[len('data: '):]) for x in r.text.split('\n') if x.startswith('data: ')]
+        self.assertEqual(said[0], {'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}); self.assertIn('person:', said[1]['result']['content'][0]['text'])
+        self.assertIn('person', {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']})
+        # ...once: named again it is listed already, and the answer is plain JSON
+        r = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'person'}}, headers=sse)
+        self.assertTrue(r.headers['content-type'].startswith('application/json'))
 
     def test_the_invoice_an_agent_made_rides_on_its_email_card(self):
         "Fill an invoice and mail it (2026-11-15): the .docx file_write made in the task folder is the email card's attachment, as made."
@@ -291,10 +298,9 @@ class TheServer(unittest.TestCase):
         self.assertTrue(err); self.assertIn('only what changes how future work is handled', text); self.assertEqual(self.s.get_doc('learned').count('\n- '), n)
         text, err = tool(self.tid, 'remember', note='Gail is back in April', about='Gail', subject='Gail is out until March')
         self.assertFalse(err, text); self.assertEqual(self.s.get_doc('learned').count('\n- '), n)
-        # ...said twice it is one line; and it is offered whole from the first turn, never a bare name to search for
+        # ...said twice it is one line
         text, err = tool(self.tid, 'remember', note='Erin left the company; send payroll questions to Gail now')
         self.assertFalse(err); self.assertEqual(self.s.get_doc('learned').count('Erin left the company'), 1)
-        self.assertIn('remember', agenttools.ALWAYS_LOAD)
         # ...never from a stranger's task, by either door
         theirs = self.s.create_task({'Title': 'Look at this', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
         self.assertNotIn('remember', agenttools.STRANGER_TOOLS)
@@ -475,9 +481,7 @@ class TheServer(unittest.TestCase):
         self.assertIn(task_ref(rays), text)
         text, _ = tool(self.tid, 'person', name='Nobody Atall')
         self.assertIn('try their address', text)
-        tools = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
-        self.assertNotIn('person_tasks', tools, 'one tool for who a person is')
-        self.assertTrue(tools['person']['_meta']['anthropic/alwaysLoad'])
+        self.assertNotIn('person_tasks', agenttools.TOOLS, 'one tool for who a person is')
         cfg = json.loads(Path(agenttools.claude_config(self.tid)).read_text(encoding='utf-8'))['mcpServers'][agenttools.SERVER]
         self.assertNotIn('alwaysLoad', cfg, "a server-wide alwaysLoad: false would defer every tool, the per-tool flag too")
 
@@ -732,7 +736,7 @@ class NewTaskTool(unittest.TestCase):
     def test_a_need_no_tool_meets_is_sent_on_to_the_session_s_own_tools_and_the_outputs_folder(self):
         said, err = tool(self.tid, 'find_tools', query='spreadsheet')
         self.assertFalse(err)
-        self.assertIn("No tool fits 'spreadsheet'", said); self.assertIn("session's own tools", said); self.assertIn('outputs folder', said)
+        self.assertIn("Nothing fits 'spreadsheet'", said); self.assertIn("session's own tools", said); self.assertIn('outputs folder', said)
 
     # ARGUMENTS AS A STRING (the same round): a client that sends a tool's arguments as the JSON text of the object answered a Python
     # message - "'str' object has no attribute 'get'" - and nothing said what to do
@@ -1019,8 +1023,9 @@ class NewTaskTool(unittest.TestCase):
 def test_an_agent_is_told_to_offer_to_keep_code_it_wrote_as_a_routine():
     """The owner, 2026-11-17: "if it generates code ... it should save it in taskuary deterministic scripts ... it should also offer you to
     save it for later". Asked to save the script it wrote, the agent left a .py in Downloads: save_routine sat only in propose's long words,
-    which an agent reads by name (find_tools). The tool's own line says it."""
-    assert 'routine' in agenttools.SHORT['propose']
+    which an agent reads by name (find_tools). The tool's own description says it, and its how-to has the fields."""
+    assert 'a routine' in agenttools.TOOLS['propose'][1] and 'routine' in agenttools.TOOLS['propose'][2]['properties']
+    assert '`script`' in agenttools.instructions('propose', how=True)
 
 
 class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
@@ -1049,17 +1054,14 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
 
     def test_one_review_tool_loads_with_the_first_turn_and_the_per_kind_tools_are_gone(self):
         listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
-        self.assertTrue(listed['propose']['_meta']['anthropic/alwaysLoad']); self.assertNotIn('propose', agenttools.deferred())
+        self.assertTrue(listed['propose']['_meta']['anthropic/alwaysLoad']); self.assertIn('propose', agenttools.CORE)
         self.assertFalse({'propose_post', 'propose_email', 'propose_reply'} & set(listed))
         self.assertEqual(set(listed['propose']['inputSchema']['properties']['kind']['enum']), set(agenttools.KINDS))
-        for k in ('a reply', 'an email', 'a post', 'GitHub'): self.assertIn(k, agenttools.SHORT['propose'])
-        # ...a post's networks are its own field on every road, the short listing too (the owner, 2026-11-27): one call, one card, a tab each
-        from taskuary import apiagent
-        self.assertIn('networks', listed['propose']['inputSchema']['properties']); self.assertNotIn('network', listed['propose']['inputSchema']['properties'])
-        self.assertIn('One card', agenttools.SHORT['propose']); self.assertIn('`networks` (a tab each)', agenttools.SHORT['propose']); self.assertIn('`networks`', listed['propose']['description']); self.assertIn('a tab per network', agenttools.instructions('propose'))
-        lean = agenttools.lean(agenttools.TOOLS['propose'][2])
-        self.assertEqual(lean['properties']['networks']['items']['properties']['network']['enum'], list(agenttools.NETWORKS))
-        self.assertIn('networks', apiagent.portable(lean)['properties'])
+        for k in ('a reply', 'an email', 'a post', 'git'): self.assertIn(k, listed['propose']['description'])
+        # ...a post's networks are its own field on every road (the owner, 2026-11-27): one call, one card, a tab each
+        p = listed['propose']['inputSchema']['properties']
+        self.assertIn('networks', p); self.assertNotIn('network', p); self.assertIn('One card', listed['propose']['description']); self.assertIn('a tab a network', p['kind']['description'])
+        self.assertEqual(p['networks']['items']['properties']['network']['enum'], list(agenttools.NETWORKS))
 
     def test_every_kind_is_one_card_waiting_for_his_press_and_nothing_goes_before_it(self):
         ran, SKILL = [], '# Renewals\nwhen: a renewal comes up\nCompare the uplift with last year.'
@@ -1082,8 +1084,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         from taskuary.proposals import post_of
         act = cat.action_for('linkedin_post')
         self.assertEqual([cat.given(f) for f in act['fields'] if f.get('agent')][:2], ['text', 'media'])
-        self.assertIn('`media` a picture or video', agenttools.TOOLS['propose'][1])
-        self.assertIn('media', agenttools.TOOLS['propose'][2]['properties'])
+        self.assertIn('a picture or video', agenttools.TOOLS['propose'][2]['properties']['media']['description'])
         for name in ('media', 'picture'):
             self.assertEqual(post_of({'network': 'linkedin', 'text': 'Day four.', name: 'close.mp4'})['image'], 'close.mp4', name)
         self.assertEqual(cat.keyed(act, {'type': 'linkedin_post', 'text': 'Day four.', 'media': 'close.mp4'}), {'type': 'linkedin_post', 'text': 'Day four.', 'image': 'close.mp4'})
@@ -1584,10 +1585,10 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertFalse(tool(self.tid, 'guide', name='browser')[1])
         said, err = tool(self.tid, 'find_tools', name='propose'); self.assertFalse(err, said); self.assertIn('propose:', said)
         self.assertFalse(tool(self.tid, 'routines', routine='Social posts')[1])
-        ls = self.listed()
-        self.assertEqual(set(ls['guide']['inputSchema']['properties']), {'topic'})
-        self.assertEqual(set(ls['find_tools']['inputSchema']['properties']), {'query'})
-        self.assertEqual(set(ls['routines']['inputSchema']['properties']), {'routine'})
+        ls = {n: agenttools.TOOLS[n][2] for n in ('guide', 'find_tools', 'routines')}
+        self.assertEqual(set(ls['guide']['properties']), {'topic'})
+        self.assertEqual(set(ls['find_tools']['properties']), {'query'})
+        self.assertEqual(set(ls['routines']['properties']), {'routine'})
 
     def test_a_field_the_card_does_not_use_is_named_in_its_answer(self):
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], subject='Calendar off')
@@ -1596,3 +1597,54 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_a_card_with_a_step_after_his_press_says_when_it_wakes(self):
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], after_press='tell Gail the calendar is off')
         self.assertFalse(err, said); self.assertIn('woken when he presses it', said)
+
+
+# THE CORE, SMALL AND WHOLE, ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them";
+# Pillar 3): his own CLIs over MCP and an AI card's harness share one listing, the card's own loop adds its hands beside it. A long
+# description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers
+CORE_CHARS, DESC_CHARS = 9_500, 450
+
+
+def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
+    from taskuary import apiagent
+    size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
+    mcp = agenttools.listing(agenttools.CODING_TOOLS)
+    assert [t['name'] for t in mcp] == [n for n in agenttools.TOOLS if n in agenttools.CORE]
+    assert size(mcp) <= CORE_CHARS, size(mcp)
+    for n in agenttools.CORE: assert len(agenttools.TOOLS[n][1]) <= DESC_CHARS, (n, len(agenttools.TOOLS[n][1]))
+    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in mcp]):
+        api = apiagent.tools_for(91, 'core', True)
+    ours = [t for t in api if t['function']['name'] in agenttools.CORE]
+    assert {t['function']['name'] for t in ours} == set(agenttools.CORE) and size(ours) <= CORE_CHARS
+    assert not {t['function']['name'] for t in api} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
+
+
+class FindToolsIsTheOneDoor(unittest.TestCase):
+    """The owner, 2026-11-29 (Pillar 3, discovery): find_tools finds tools, connected systems, skills and routines by need, and what it names
+    is called at once by its own name - no wrapper, nothing read again."""
+    def setUp(self):
+        self.s, self.tid, self.mid = world()
+        self.p = mock.patch.object(server, 'store', self.s); self.p.start()
+
+    def tearDown(self): self.p.stop()
+
+    def test_a_tool_it_names_is_listed_from_then_on_and_a_core_one_changes_nothing(self):
+        told = []
+        rpc_ = lambda m, p=None: agenttools.rpc({'jsonrpc': '2.0', 'id': 1, 'method': m, 'params': p or {}},
+                                                 lambda n, a: agenttools.find(self.s, self.tid, a.get('query')), (), self.tid, told)
+        rpc_('tools/call', {'name': 'find_tools', 'arguments': {'query': 'propose'}})
+        self.assertEqual(told, [], 'the core is listed already')
+        said = rpc_('tools/call', {'name': 'find_tools', 'arguments': {'query': 'calendar'}})['result']['content'][0]['text']
+        self.assertIn('calendar:', said); self.assertEqual(told, [{'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}])
+        self.assertIn('calendar', {t['name'] for t in rpc_('tools/list')['result']['tools']})
+        self.assertNotIn('calendar', {t['name'] for t in agenttools.listing(tid=self.tid + 1)}, 'only on its own task')
+
+    def test_its_name_reads_a_skill_whole_and_a_tool_with_its_how_to(self):
+        from taskuary import skills
+        skills.write('renewal-uplift', APostIsAKindOfTheOneReviewTool.SKILL_MD); self.addCleanup(lambda: (skills.delete('renewal-uplift'), skills.purge(now=10 ** 12)))
+        said, err = tool(self.tid, 'find_tools', query='renewal-uplift')
+        self.assertFalse(err, said); self.assertIn('Compare the uplift with last year', said)
+        said, _ = tool(self.tid, 'find_tools', query='renewal uplift price')
+        self.assertIn('- renewal-uplift:', said); self.assertNotIn('Compare the uplift', said)
+        said, _ = tool(self.tid, 'find_tools', query='propose')
+        self.assertIn('THE REST OF `propose`', said, "a tool asked by its name comes with its how-to")

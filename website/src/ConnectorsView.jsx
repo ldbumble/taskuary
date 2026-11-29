@@ -3063,6 +3063,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           </Typography>)}
         {/* another model answers this card's calls (brainroute.fell_line): the bell's own line, said where the card is */}
         {isAI && conn.FellBack && <Typography data-tq-fell-back="" variant="body2" sx={{ color: "var(--tq-warn, #7a5a1f)", flexBasis: "100%" }}>{conn.FellBack}</Typography>}
+        {/* what its access code has spent against its cap (llm.spend_line) - said where the card is, before a turn can fail on it */}
+        {isAI && conn.Spend && <Typography data-tq-spend="" variant="body2" sx={{ color: DIM, flexBasis: "100%" }}>{conn.Spend}</Typography>}
         {/* the last step of a setup should be the first sync - not a wait for the ten-minute clock */}
         {!isAI && <SyncNow conn={conn} mine={mine} sync={sync} reload={reload} />}
       </Box>

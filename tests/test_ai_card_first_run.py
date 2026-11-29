@@ -113,3 +113,22 @@ class AiCardFirstRunTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_an_ai_card_says_what_its_access_code_has_spent_and_the_list_never_waits_for_it(monkeypatch):
+    """The owner, 2026-11-29: "yes show spend on the card" - a walk's code ran into its cap with nothing on the card saying it was near. The
+    card's line is what the gateway's /key/info says of its own key; the card list reads it kept, and a stale one is read again behind it."""
+    import threading
+    from taskuary import llm
+    assert llm.spend_said({'spend': 62.04, 'max_budget': 80, 'budget_reset_at': '2026-12-29T00:00:00'}) == 'Spent $62.04 of $80.00 - resets 2026-12-29'
+    assert llm.spend_said({'spend': 25.9503}) == 'Spent $25.95' and llm.spend_said({}) == ''
+    started = []
+    monkeypatch.setattr(threading, 'Thread', lambda target, args, daemon: type('T', (), {'start': lambda s: started.append(args)})())
+    class S:
+        def get_connector(self, cid, with_secret=False): return {'ConnectorId': cid, 'Type': 'hipaa_ai', 'ConfigJson': '{}', 'Secret': 'k'}
+    llm._spend_cache.pop(901, None)
+    card = {'ConnectorId': 901, 'Type': 'hipaa_ai', 'Active': 1}
+    assert llm.spend_line(S(), card) == '' and len(started) == 1, 'first look: nothing kept yet, one read started behind it'
+    assert llm.spend_line(S(), card) == '' and len(started) == 1, 'a read in flight is not started again'
+    llm._spend_cache[901] = (llm.time.time(), 'Spent $60.00 of $80.00')
+    assert llm.spend_line(S(), card) == 'Spent $60.00 of $80.00' and len(started) == 1

@@ -16,6 +16,7 @@ import base64, contextvars, hashlib, json, mimetypes, re, requests
 from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
+import time
 from typing import NamedTuple
 
 from . import aiusage, redact
@@ -1162,6 +1163,43 @@ def audio_models(t, cfg: dict, key: str) -> list: return info_models(t, cfg, key
 
 
 MODELS_TTL, _models_cache = 600, {}      # a provider's list, per connector, for ten minutes - a cache, not a setting
+
+
+# WHAT THE CARD'S OWN ACCESS CODE HAS SPENT, ON ITS CARD (the owner, 2026-11-29: "yes show spend on the card" - a walk's code ran into its cap
+# and nothing on the card had said it was near): what a LiteLLM gateway's /key/info says of the key the card holds. Never read on a request
+# that waits: the card list reads what is kept, and a stale entry is read again behind it, at most once per MODELS_TTL
+_spend_cache: dict = {}
+
+
+def _cash(v) -> str: return f'${float(v):,.2f}'
+
+
+def spend_said(info: dict) -> str:
+    "One line for the card from a /key/info `info` - '' where it states no spend."
+    if not isinstance(info, dict) or info.get('spend') is None: return ''
+    cap, at = info.get('max_budget'), str(info.get('budget_reset_at') or '')[:10]
+    return f"Spent {_cash(info['spend'])}" + (f" of {_cash(cap)}" if cap else '') + (f" - resets {at}" if cap and at else '')
+
+
+def _read_spend(cid: int, t: str, cfg: dict, key: str):
+    try:
+        r = requests.get(f'{compat_base(t, cfg)}/key/info', headers={'Authorization': f'Bearer {key}'}, timeout=15, allow_redirects=False)
+        said = spend_said((_json(r) or {}).get('info')) if r.status_code == 200 else ''
+    except Exception: said = ''
+    _spend_cache[cid] = (time.time(), said)
+
+
+def spend_line(store, c: dict) -> str:
+    "The kept line for AI card `c` ('' until read, or where its endpoint keeps no spend); a stale one is read again on its own thread."
+    import threading
+    cid, hit = int(c['ConnectorId']), _spend_cache.get(int(c['ConnectorId']))
+    if c.get('Type') in OPENAI_COMPATIBLE and c.get('Active') and (hit is None or time.time() - hit[0] >= MODELS_TTL):
+        _spend_cache[cid] = (time.time(), hit[1] if hit else '')            # ...one read in flight at a time
+        full = store.get_connector(cid, with_secret=True) or {}
+        try: conf = json.loads(full.get('ConfigJson') or '{}')
+        except ValueError: conf = {}
+        if full.get('Secret'): threading.Thread(target=_read_spend, args=(cid, full['Type'], conf, full['Secret']), daemon=True).start()
+    return hit[1] if hit else ''
 
 
 def connector_models(store, cid: int) -> dict | None:

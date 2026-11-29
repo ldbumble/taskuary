@@ -213,6 +213,19 @@ class FiledNewsSurfacesTests(unittest.TestCase):
         again = self.chat('t3', 'and the printer works again', self.joins('Erin says the printer works'))
         self.assertEqual([r['mid'] for r in self.fyi()], [again['message_id']])           # the next one is news again
 
+    def test_next_on_a_line_filed_onto_a_closed_task_walks_past_it_as_on_any_fyi(self):
+        """The owner, 2026-11-29: an FYI row "<who> wrote on <task> (closed)", opened from the rail, and Next did nothing - the row stayed. The
+        row is closed-task news, not a closed task opened by name, so Next reads it and it leaves, as Next does on every FYI (railwalk rule 4)."""
+        from taskuary import railwalk
+        self.s.update_task(self.tid, {'Status': 'done'}, 'owner')
+        self.chat('t2', 'thanks, got it - all good on my side', self.joins('Erin confirms she has it'))
+        [row] = self.fyi()
+        with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+            self.assertEqual(railwalk.open(self.s, row['key'])['walk']['reads'], True)
+            railwalk.next(self.s, row['key'])
+        self.assertEqual(self.fyi(), [])
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')                    # walked past, not reopened
+
     def counted(self, llm):
         "-> (the llm, the list each call appends to): one triage call per message, never a second verdict after it joins"
         calls = []

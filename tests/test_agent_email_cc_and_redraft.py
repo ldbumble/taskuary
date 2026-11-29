@@ -39,6 +39,17 @@ def test_the_bcc_the_agent_gives_goes_out_exactly_at_his_send():
     assert slots.draft(s, tid, 'Hi', to=PAULA, subject='Q4', bcc=['Ray'])['ok'] is False
 
 
+def test_an_email_to_several_says_each_of_them_sees_the_others_and_one_in_bcc_does_not():
+    # walk 29, B: one letter to eight outside customers, all in To, `bcc` there and unused - its answer now says the plain fact of the envelope
+    s = MemoryStore(); tid = own_task(s, 'general')
+    to = [f'buyer{i}@shop{i}.example' for i in range(8)]
+    with mock.patch.object(server, 'store', s):
+        many = json.loads(call(tid, 'propose', kind='email', to=to, subject='Spring menu', text='Hi all - the spring menu.')[0])
+        hidden = json.loads(call(tid, 'propose', kind='email', to=PAULA, subject='Q4', text='Hi - Q4.', bcc=to)[0])
+    assert "Each of its 8 recipients in To and Cc will see the others' addresses." in many['shown'] and many['done'].endswith(many['shown'])
+    assert "see the others'" not in hidden['shown'], hidden
+
+
 def test_a_cc_that_is_no_address_is_refused_out_loud():
     s = MemoryStore(); tid = own_task(s, 'general')
     out = slots.draft(s, tid, 'Hi Paula', to=PAULA, subject='Q4', cc=['Gail'])

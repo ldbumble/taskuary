@@ -1157,7 +1157,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
                                        a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
                                        **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
         out = whyd(store, out, a)
-        return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place")), {}))
+        return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"))), {}))
     if k == 'post' and not post_type(a.get('network')):
         raise ValueError(refusal(f"there is no post card for {echo(a.get('network'))!r}", f"give `networks` from {', '.join(NETWORKS)}; "
                                  "anywhere else, put it up in your browser - its final Post waits for his press"))
@@ -1341,6 +1341,17 @@ def card_roads(store, o, a: dict):
 def whyd(store, out, a: dict):
     if isinstance(out, dict) and out.get('ok') and out.get('review_id'): store.set_review_why(out['review_id'], str(a.get('why') or ''))
     return out
+
+
+# ...AND WHO SEES WHOM ON IT, AS A FACT (walk 29, B: one letter to eight outside customers, all in To, with `bcc` there and unused): an email's
+# To and Cc are on the letter every one of them gets - the card's own envelope says how many that is; Bcc is nobody's to see
+def seen_by(store, o):
+    if not (isinstance(o, dict) and o.get('ok') and o.get('review_id')): return o
+    try: d = json.loads((store.get_review(o['review_id']) or {}).get('Deliver') or '{}') or {}
+    except (TypeError, ValueError): d = {}
+    from .slots import split
+    n = len({split(x)[1].casefold() for x in [*(d.get('to') or []), *(d.get('cc') or [])] if str(x).strip()})
+    return {**o, 'shown': f"{o.get('shown') or ''} Each of its {n} recipients in To and Cc will see the others' addresses.".strip()} if n > 1 else o
 
 
 def said_once(o):

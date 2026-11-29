@@ -151,9 +151,9 @@ targeted() {
   [ "$SHA" = "$BASE" ] && echo "(no new commit - rerunning the failed tests on $BASE)" || { git push -q origin HEAD:master || die "push refused - master moved; rebase and run again"; echo "pushed $SHA to master (its full ci.yml runs there, not waited on)"; }
   # a branch pinned to the sha: a dispatch on master would test whatever master is by then
   git push -q -f origin "$SHA:refs/heads/$BR"
-  local T0 TRUN=""; T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local T0 TRUN=""; T0=$(date -u -d "-90 seconds" +%Y-%m-%dT%H:%M:%SZ)
   gh workflow run ci-targeted.yml --ref "$BR" -f after="$AFTER" -f web="$WEBB" -f tests="$TESTS" -f node_tests="$NT"
-  # ...GitHub can take minutes to list a dispatched run under its commit (2026-11-29: 200 s was not enough, twice)
+  # ...from a little before the dispatch: this clock runs seconds ahead of GitHub's, and a run stamped before T0 was never found (2026-11-29)
   for i in $(seq 1 120); do TRUN=$(gh run list --workflow ci-targeted.yml --commit "$SHA" --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"$T0\")][0].databaseId // empty"); [ -n "$TRUN" ] && break; sleep 5; done
   [ -n "$TRUN" ] || die "no ci-targeted.yml run appeared for $SHA"
   echo "targeted run $TRUN"

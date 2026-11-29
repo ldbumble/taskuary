@@ -791,6 +791,11 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             p = cat.with_defaults(p, conf)
             if bad := next((f for f in act['fields'] if f['key'] in p and not cat.choice_ok(f, p[f['key']])), None):
                 ok, why = False, f"{bad['key']} must be one of: {', '.join(str(c['value']) for c in bad['choices'])}"
+            # ...AND A CARD WITH NOTHING IN IT IS NEVER SHOWN (walk 28, J1: a read reached for a bill and stood as "bill for  -  on
+            # QuickBooks"): what its act needs (cat.missing) is answered to the agent by name, and no card stands
+            elif miss := cat.missing(act, p):
+                ok, why = False, (f"a {act['tool'].replace('_', ' ')} card needs {', '.join(f'`{k}`' for k in miss)} and was given none, so no card "
+                                  f"was raised; give {'it' if len(miss) == 1 else 'them'} and call again - a read is the system's read, not this")
     if ok and p.get('action') == 'break_out':
         p, miss = break_out(store, task_id, p)
         if miss: ok, why = False, miss

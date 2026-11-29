@@ -141,6 +141,12 @@ class ReadsAndWrites(unittest.TestCase):
             self.assertIn('no vendor with id 99', no[0])
         with mock.patch.object(qb, 'token', side_effect=qb.QuickBooksError('QuickBooks refused the token (401)')):
             self.assertTrue(proposals.queue(s, tid, {**bill, 'memo': 'while the books are away'}), 'not reached is not refused')
+            # ...walk 28, J1: a read reached for a bill, and "bill for  -  on QuickBooks" stood with nothing in it. What its card says it does
+            # is what it needs: an empty one is answered to the agent by name, and never shown - books reached or not
+            empty = []
+            self.assertIsNone(proposals.queue(s, tid, {'action': 'run_tool', 'type': 'quickbooks_bill', 'memo': 'Q4 bills'}, refused=empty))
+            self.assertIn('`vendor`, `amount`', empty[0]); self.assertIn('no card was raised', empty[0])
+            self.assertEqual(cat.missing(act, {'vendor_id': 58, 'amount': 5}), [])
 
     def test_a_bill_already_posted_under_the_doc_number_is_not_posted_again(self):
         """A timeout after Intuit committed, then a re-approval, used to book the bill twice (audit 2026-09-02)."""

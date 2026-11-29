@@ -210,6 +210,11 @@ def head(act: dict, p: dict) -> str:
     "An act's card title in plain words ('Bill for Payworth - $200.00 on QuickBooks'), from its `head`; '' where it declares none."
     fs = {f['key']: f for f in (act or {}).get('fields') or []}
     return re.sub(r'\{(\w+)\}', lambda m: shown(fs.get(m[1]) or {'key': m[1]}, p, False), str((act or {}).get('head') or ''))
+def missing(act: dict, p: dict) -> list:
+    "The fields act `act` cannot be a card without that `p` leaves empty: each its title names (`head`) - what the card says it does."
+    named = set(re.findall(r'\{(\w+)\}', str((act or {}).get('head') or '')))
+    has = lambda f: any(str((p or {}).get(k) or '').strip() for k in (f['key'], f.get('id')) if k)      # ...by its name, or its id
+    return [f['key'] for f in (act or {}).get('fields') or [] if f['key'] in named and not has(f)]
 def choice_ok(f: dict, v) -> bool: return f.get('type') != 'choice' or str(v) in {str(c['value']) for c in f.get('choices') or []}
 
 

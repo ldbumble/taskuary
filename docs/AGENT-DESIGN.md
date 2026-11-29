@@ -198,3 +198,87 @@ The Assistant and the Advisor speak on the rail and act when he asks. Inside a t
   its bound is a regression.
 - **The loop.** Walk, then trace each flaw to its pillar, then fix it generally at the source, then release, then walk
   again, until it is production-ready.
+
+## 6. What the owner said (2026-11-28/29), and the rule each sets
+
+His words, as he said them (spelling tidied), grouped by where they apply. Each is a rule for every future change.
+
+### The bar
+
+- "This walk I need this to be solid. Meaning I want this bar to be production ready. I can give this to anyone using
+  HIPAA AI and it would work on a range of tasks: browser related, bulk ideas, research, items should join the right
+  tasks/FYIs, no duplicates, funny words, words appearing after a pending action card, AI using the visual tools without
+  duplicating the words."
+  - The production bar: a new user on HIPAA AI succeeds across a range of real tasks.
+  - The per-turn checks in section 5 come from this.
+- "The agent design is really not that hard. It's instructions, tools, and then hard-coded security, and then the action
+  cards and visual cards. A few pieces all together to make sure the user is never dropped and it all works well and the
+  agent says truthful and always tries to help."
+  - This is the six pillars.
+- "Update the pillars of a good assistant: flexible but robust instructions, memory, tools that work, and action cards
+  and visuals that are useful."
+
+### Design
+
+- "Code is centralized/solid/robust and not hard coded unless security. Let the agent shine through. Bad UX equals bad
+  design 99% of the time."
+  - Design rules 1-4.
+- "Fixes should be general, like we are doing now with the rebuilt tools, to make it clear."
+  - Design rule 5: rebuild a piece cleanly rather than patch it.
+- "Fix the design flaw at its core. Not acceptable." (on an agent claiming work it did not do)
+  - The fix is tool truth, not instructions: results from records, and ✓ only after the outcome.
+
+### Tools
+
+- "We need better tools: from feeding them to agents, to discovery of them, and then telling the agent back what
+  happened. This has to be designed correctly."
+  - The three layers in pillar 3: feeding, discovery, results.
+  - The browser becomes one real tool on every road.
+
+### Truth and the AI roads
+
+- "Why is the agent saying something it did not do?" and "the HIPAA AI gateway issues ... unacceptable."
+  - A failure is said from Taskuary's own record of the call, never a harness's generic words such as "high demand".
+  - Temporary failures are retried; permanent ones are said once, plainly.
+  - The agent is never told a thing happened that did not.
+- "Yes, show spend on the card."
+  - An AI card shows what its access code has spent against its cap, so a limit is never a surprise.
+
+### Speed
+
+- "All read, next still takes a beat too long. It used to be faster."
+- "Add a code test so it feels snappy always and does not regress."
+  - Every press is counted (statements, and work such as re-scrubbing text), never timed. A regression fails a test.
+- "Make sure security does not slow down the app or destroy features."
+  - Design rule 6.
+
+### Screens
+
+- "The items in tasks with no agent ... the left box on top should say clearly what this task is about, with to-dos. It's
+  just a bunch of things to look at and nothing stands out."
+  - A task's page leads with what it is about, from stored facts, with its to-dos in the same box.
+  - Every page leads with the one thing that matters.
+
+### The Advisor
+
+- "Recently suggestions have not been good. Not sure if the data coming into the advisor is good enough."
+  - The Advisor is judged by the owner's own scores (1-10).
+  - Weak ideas are traced to what it is fed: its own app's reports read as his work, stubs with no attachments, noise.
+    The fix goes there, not into its prompt.
+- "Actually good idea: memory can decide after enough time to make something FYI without AI."
+  - Stored facts (a sender whose mail never became work) file it with no model call.
+- "Yes, fix the incidental idea dropping."
+  - The Advisor's checker rejects invented numbers, not incidental ones it read over itself.
+
+### How the work runs
+
+- "Let's keep on iterating all night on the walk-throughs and security."
+  - The loop in section 5 runs continuously: walk, security round, general fixes, release, walk again.
+- "Big changes you can save for the morning if you have questions."
+  - Decide small things. Ask big ones once, in plain words, one at a time.
+- "Can you run Codex/Claude in parallel if it does not kill my machine?"
+  - Parallel roads are fine within the laptop's limits: two heavy jobs at most, none during a release, memory and CPU
+    watched.
+- "Can you build the agent design core document as an actual document ... so we can use this for all agents in the future
+  as the correct framework for building this."
+  - This document, which every agent reads first.

@@ -480,7 +480,10 @@ def main(argv: list = None) -> int:
     env = {**os.environ, **browserview.kept_cdp(os.environ.get('AGENT_BROWSER_SESSION') or '')} if name == 'agent-browser' else None
     rc = spawn.run([exe, *args], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, **({'env': env} if env else {})).returncode
     if (said := ask(name, args, after=True, rc=rc)): print(said, file=sys.stderr)
-    return rc
+    # ...AND A CALL THAT DID NOT DO WHAT IT WAS ASKED FAILS, whatever the real program's own code (walk 27: a fill that left its box empty
+    # exited 0 under "Done") - its DID line says it tried (browsergate.readback)
+    from .browsergate import failed
+    return rc or (1 if name == 'agent-browser' and failed(said) else 0)
 
 
 if __name__ == '__main__': sys.exit(main())

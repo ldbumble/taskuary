@@ -196,6 +196,20 @@ class TheTool(unittest.TestCase):
         text, err = tool(self.tid, 'show', **one('marquee', {}))
         self.assertTrue(err); self.assertIn("type 'marquee' is not one of", text)
 
+    def test_a_refused_view_says_nothing_was_shown_and_the_turns_end_is_answered_with_it(self):
+        """Walk 27, 2026-11-28 (R1): a comparison table was refused twice with only the rule it broke, and the agent's end_turn then said it had
+        "displayed a comparison table" - answered "Kept". A refusal says what did not happen; the end of the turn is answered with Taskuary's
+        record of what was refused and has not gone since. Its words stay the agent's own."""
+        bad = {'elements': {'root': 'quotes', 'rows': [['Trainly', '$4,200']]}}
+        text, err = tool(self.tid, 'show', **bad)
+        self.assertTrue(err); self.assertIn('Nothing was shown in his chat', text)
+        text, err = tool(self.tid, 'end_turn', did='Displayed a comparison table of the three quotes.')
+        self.assertFalse(err, text); self.assertIn("By Taskuary's record, refused in this turn and not done since: show (", text)
+        text, err = tool(self.tid, 'show', **one('table', {'columns': ['vendor', 'quote'], 'rows': [['Trainly', '$4,200']]}))
+        self.assertFalse(err, text)
+        text, err = tool(self.tid, 'end_turn', did='Showed the comparison table.')
+        self.assertFalse(err, text); self.assertNotIn('refused', text)
+
     def test_it_reads_nothing_of_the_owners_so_a_strangers_task_may_show_one(self):
         theirs = self.s.create_task({'Title': 'Look at this', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
         text, err = tool(theirs, 'show', **one('list', {'items': ['What the sender asked', 'By when', 'For whom']}))

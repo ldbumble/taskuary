@@ -682,6 +682,26 @@ WANT = wants(ITEM)
 # accessibility tree's own grammar (`- button "Pay $412.50" [ref=e12]`), not a word list - so the card can say which control it is.
 _VERB = {'click': 'click', 'dblclick': 'double-click', 'press': 'press', 'fill': 'type into', 'type': 'type into', 'check': 'tick',
          'uncheck': 'untick', 'select': 'choose in', 'upload': 'upload a file to', 'drag': 'drag', 'focus': 'focus'}
+# ...and the second word of the verbs that take two (`fill <control> <words>`), by agent-browser's grammar
+_SECOND = {'fill': 'the words', 'type': 'the words', 'select': 'the option', 'upload': 'the file', 'drag': 'where it goes'}
+
+
+# AN ACT THAT REACHES TASKUARY MISSING A WORD IS NEVER RUN (walk 26, 2026-11-27: `agent-browser click @e6` typed bare in PowerShell reached here as
+# `click` - the shell took @e6 as its own - and was held as "Post to X"; walk 27: `fill @e10 "12-3456789"` reached it as `fill "12-3456789"`, which
+# agent-browser 0.41 answers "Done", rc 0, with nothing typed - the tax ID, address and email never reached the form, and the agent said it had
+# registered them). Answered with the fix, never judged, never put to him, never run
+def lost(a: dict) -> str:
+    "Why act `a` is not run: a word its verb takes was lost on the way - '' when it has them all."
+    v, got = a.get('verb'), [x for x in _own_args(a.get('args') or [])[1:] if not x.startswith('-')]
+    if v not in _VERB or len(got) >= (2 if v in _SECOND else 1): return ''
+    if not got:
+        return (f"{NOT_RUN}: `{EXE} {v}` reached Taskuary naming nothing to {_VERB[v].split()[0]} - what came after the verb was lost "
+                f'on the way (a shell reads a bare @e6 as its own). Run it again with the control in quotes: {EXE} {v} "@e6".')
+    return (f"{NOT_RUN}: `{EXE} {v} {shlex.quote(got[0])}` reached Taskuary with one word where {v} takes a control and then {_SECOND[v]} - "
+            f"the control was lost on the way (a shell reads a bare @e6 as its own), and agent-browser would answer it Done with nothing done. "
+            f'Run it again with the control in quotes: {EXE} {v} "@e6" {shlex.quote(got[0])}.')
+
+
 _REF = re.compile(r'@e\d+|\bref[ =]?e\d+', re.I)
 _REF_LINE = r'^\s*-?\s*(?P<role>[\w-]+)\s*(?:"(?P<name>[^"]*)")?[^\n]*\bref=(?P<ref>{ref})\b'
 
@@ -949,6 +969,26 @@ def _handed(store, tid, act: dict, pg: dict) -> dict | None:
     try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}') or {}
     except (TypeError, ValueError): return None
     return p if isinstance(p, dict) and str(p.get('text') or p.get('body') or '').strip() else None
+# ...AND A POST THAT WENT IS NEVER RAISED AGAIN (walk 27, 2026-11-28: the site took the post; the agent's second click on its Post became a new
+# "Publish a post on X" card, whose press could only fail - or, on a real site, post twice). Facts of the record and the page, read by code: no
+# card of the task is in flight, one went by its Post on this very site (cardqueue.done), the act is a click on no box of the form and no link,
+# and no box of the page holds words other than that post's. Answered with when it went - no card, nothing pressed
+def posted(store, tid, act: dict, pg: dict) -> str:
+    "'' - else the answer to a Post click on a site the task's post already went to: which card, and when."
+    if not (store and tid) or act.get('verb') != 'click' or fills(act, pg) or follows(act, pg): return ''
+    from . import cardqueue, connectorcatalog as cat
+    from .continuity import clock
+    if cardqueue.in_flight(store, int(tid)) or not (site := cat.site_card(_site(pg.get('url')))): return ''
+    flat = lambda s: ' '.join(str(s or '').split()).casefold()
+    for r in reversed(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),))):
+        got = (p := cardqueue._pressed(r)).get('result') or {}
+        if not (isinstance(got, dict) and got.get('browser') and got.get('done') and site['type'] == (cat.action_for(p.get('type')) or {}).get('card')): continue
+        if any(v and v != flat(p.get('text') or p.get('body')) for v in (flat(f.get('v')) for f in _written(pg))): return ''
+        return (f"{NOT_RUN}: that post already went on {pg.get('name') or site.get('title') or 'the site'} at {clock(got.get('at') or r.get('DecidedAt'))} "
+                f"(rv{r['ReviewId']}, done) - a second Post would put it up twice. Nothing was pressed; nothing more is owed for that card.")
+    return ''
+
+
 def _written(pg: dict) -> list:
     "The boxes of the page's form that hold words (never a file's box, a tick or a password)."
     return [f for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') not in ('file', 'checkbox', 'radio', 'hidden', 'password') and str(f.get('v') or '').strip()]
@@ -1019,6 +1059,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     if (no := refused(cmd)): return _deny(f'{NOT_RUN}: {no}.')
     seen = VISITED.setdefault(str(sid), set()) | {_site((_PAGES.get(str(sid)) or {}).get('url'))}
     todo = acts(cmd, seen)
+    # ...a word lost on the way is answered before anything runs, typing too: agent-browser takes `fill "12-3456789"` - its box eaten by the
+    # shell - and answers it "Done" with nothing typed (walk 27)
+    if (no := next((w for a in todo if (w := lost(a))), '')): return _deny(no)
     if not todo or all(typing(a) for a in todo): VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
     pg, said, vs = page(sid), asked(store, tid), None
     if pg.get('url'): left_page(store, tid, sid, pg['url'])
@@ -1027,12 +1070,6 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if a['verb'] == 'batch':
             return _deny(f"{NOT_RUN}: a batch that reads its steps from its input shows none of them. Pass each step as its own quoted argument "
                          '(agent-browser batch "fill @e2 ..." "click @e5"), or run them one per line.')
-        # ...AND AN ACT THAT NAMES NOTHING TO ACT ON IS NO CARD (walk 26, 2026-11-27: `agent-browser click @e6` typed bare in PowerShell reached
-        # here as `click` - the shell took @e6 as its own - and was held as "Post to X"; two Approves ran a click on nothing, each answered
-        # "the page did not take it"): answered with the fix, never judged, never put to him
-        if a['verb'] in _VERB and _own_args(a['args']) == [a['verb']]:
-            return _deny(f"{NOT_RUN}: `{EXE} {a['verb']}` reached Taskuary naming nothing to {_VERB[a['verb']].split()[0]} - what came after the verb was lost "
-                         f'on the way (a shell reads a bare @e6 as its own). Run it again with the control in quotes: {EXE} {a["verb"]} "@e6".')
         if a.get('read'):           # a box's value is read only where the page shows it is no password box
             c = control(a, pg)
             if not c.get('role') or 'password' in f"{c.get('name')} {c.get('role')}".lower():
@@ -1047,11 +1084,12 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         # ...PLAIN TYPING PASSES WITHOUT A VERDICT: nothing leaves the page until something is pressed, and a model call per box was six
         # seconds a box - four boxes a sign-up, thirteen sign-ups (the vendor walk, 2026-11-18)
         if typing(a) or line_break(store, tid, a, pg): continue
+        if (gone := posted(store, tid, a, pg)): return _deny(gone)
         if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
         v = next(vs)
         if (his := last_press(store, tid, a, pg, sid)): v = his
         if not v['hold']:
-            if v.get('card'): PUBLISHING[str(sid)] = v['card']
+            if v.get('card'): PUBLISHING[str(sid)] = {'card': v['card'], 'cmd': cmd}
             continue
         REFUSED.pop(str(sid), None)
         if (no := _unpressable(store, tid, a, pg)):
@@ -1148,9 +1186,10 @@ def _saw(sid, todo: list, pg: dict) -> None:
     for a in todo: _SAW[(str(sid), tuple(_own_args(a.get('args') or [])))] = _act_said(a, pg)
 
 
-def did(sid, cmd: str, seen: dict = None, rc: int = 0) -> str:
+def did(sid, cmd: str, seen: dict = None, rc: int = 0, box: tuple = ('', False)) -> str:
     """The line a browser command's output ends with: what it did, in his words - the control it pressed by the page's own name for it, the page
-    an open landed on by its title, a look by what it looked at - and, where it failed, what it tried ('' for a line that is no browser call)."""
+    an open landed on by its title, a look by what it looked at - and, where it failed, what it tried ('' for a line that is no browser call).
+    `box`: (what the box it typed into holds now, in words; whether that is nothing - a typing that did not take, said as tried - readback)."""
     from . import browserview, signin
     a = next((h for argv in _segments(cmd) or [] if (h := _head(argv)) is not None), None)
     args, seen = _own_args(a or []), seen or {}
@@ -1169,20 +1208,68 @@ def did(sid, cmd: str, seen: dict = None, rc: int = 0) -> str:
         p = _GET.get(args[1].lower() if len(args) > 1 else '', 'read the page') if v == 'get' else _LOOK.get(v, '')
         if not p: return ''
         if 'page' in p: p += on
-    return DID + (_past(p) if not rc else f'Tried to {p}')
+    return DID + (_past(p) + box[0] if not rc and not box[1] else f'Tried to {p}{box[0]}')
+FAILED = re.compile(r'^TASKUARY-DID: Tried to ', re.M)
+def failed(output) -> bool:
+    "Does a browser call's output say it did not do what it was asked (its DID line, tried)?"
+    return bool(FAILED.search(str(output or '')))
+
+
+# ── WHAT THE BOX HOLDS AFTER IT WAS TYPED INTO, IN THE TYPING'S OWN ANSWER (walk 27, 2026-11-28: three fills answered "Done" and "Typed into a box"
+# put nothing in the form - the site took the registration without the tax ID, address and email, and the agent said it had sent them). "Done"
+# is agent-browser's word that it ran, not that the page holds the words: the box it named is read back (`get value`, agent-browser's own read),
+# and an empty one makes the typing a failure, said where the agent reads it and on his step row. What the box holds is said as it is - a
+# date the page wrote its own way is the page's, not a failure. A box the page calls a password is never read out.
+def readback(sid, cmd: str) -> tuple:
+    "(what the box a fill or type in `cmd` named holds now, in words; whether it holds nothing) - ('', False) for no such act or no reading."
+    a = next(iter(acts(cmd)), None)
+    if not a or a.get('verb') not in ('fill', 'type'): return '', False
+    got = [x for x in _own_args(a.get('args') or [])[1:] if not x.startswith('-')]
+    if len(got) < 2: return '', False
+    try: rc, v = _run(sid, ['get', 'value', got[0]], 15, 'readback')
+    except Exception as e: logger.debug(f'browsergate: the box {got[0]} of {sid} was not read back - {e}'); return '', False
+    if rc != 0: return '', False
+    v, flat = str(v or '').strip(), lambda s: ' '.join(str(s).split()).casefold()
+    if not v: return ' - the box is empty after it', True
+    if flat(got[-1]) in flat(v) or 'password' in str(control(a, _PAGES.get(str(sid)) or {}).get('name') or '').lower(): return ' - the box holds it', False
+    return f' - the box holds "{_cut(v, 60)}"', False
+
+
+# ...AND A POST IS POSTED ONCE THE SITE TOOK ITS WORDS, NEVER WHEN ITS CLICK RETURNED (walk 27: "✓ Posted" stood on the card before the site
+# had the post). After the Post the gate let through, the card is done once no box of the page holds its words any more - read again after
+# every later call of the session until it is; a page that cannot be read is no proof against it (as before)
+def _still(store, tid, sid) -> str | None:
+    "The network whose card in flight on task `tid` a box of session `sid`'s page still holds the words of - '' where none does, None unread."
+    from . import cardqueue, signin
+    if not (r := cardqueue.in_flight(store, int(tid))): return None
+    try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}') or {}
+    except (TypeError, ValueError): return None
+    flat = lambda s: ' '.join(str(s or '').split()).casefold()
+    if not (words := flat(p.get('text') or p.get('body'))) or not (form := signin.form_state(sid)): return None
+    boxes = [flat(f.get('v')) for f in _written({'fields': signin.form_fields(sid, form)})] + [flat(form.get('typed'))]
+    return (p.get('network') or 'the site') if any(v and (v in words or words[:60] in v) for v in boxes) else ''
 
 
 def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     """WHAT THE COMMAND DID AND WHAT THE SITE DID, as its own last lines - one road for a CLI's agent-browser (gate) and an AI card's browser
-    (apiagent): after an act or an open, the site's trouble where its page is no working page (outcome); after every call, what it did (did)."""
+    (apiagent): after an act or an open, the site's trouble where its page is no working page (outcome); what a box typed into holds (readback);
+    after every call, what it did (did)."""
     seen = {}
     out = outcome(sid, store, seen) if acts(cmd) or opens(cmd) else ''
-    # ...a card's site Post the gate let through (last_press) is that card done once it ran, as his yes to a held one is (_perform)
-    if PUBLISHING.pop(str(sid), None) and rc == 0 and not out and store and tid:
-        from . import cardqueue
-        cardqueue.done(store, int(tid), 'its Post on the site, pressed by its agent on his yes'); UPLOADS.pop(str(sid), None)
+    box = readback(sid, cmd) if rc == 0 and not out else ('', False)
+    # ...a card's site Post the gate let through (last_press) is that card done once the site took it, as his yes to a held one is (_perform)
+    said = ''
+    if (pub := PUBLISHING.get(str(sid))) and store and tid:
+        mine = pub.get('cmd') == cmd
+        if mine and (rc != 0 or out): PUBLISHING.pop(str(sid), None)
+        elif (still := _still(store, tid, sid)) and mine:
+            said = f"TASKUARY: the post's words are still in its box on {still} - the site has not taken it yet; its card is done once they leave the box."
+        elif not still:
+            from . import cardqueue
+            PUBLISHING.pop(str(sid), None)
+            cardqueue.done(store, int(tid), 'its Post on the site, pressed by its agent on his yes'); UPLOADS.pop(str(sid), None)
     if rc == 0: _uploaded(tid, sid, cmd)
-    return '\n'.join(x for x in (out, did(sid, cmd, seen, rc)) if x)
+    return '\n'.join(x for x in (out, said, did(sid, cmd, seen, rc, box)) if x)
 
 
 def did_of(output) -> str:

@@ -1276,6 +1276,70 @@ def test_his_press_on_the_post_card_is_his_yes_for_its_sites_post_with_exactly_h
     assert not cardqueue.handed(s.get_review(card)) and cardqueue.in_flight(s, tid) is None, 'the card is done once its Post ran'
 
 
+def test_a_fill_that_reached_the_page_without_its_box_or_whose_box_stayed_empty_says_so_in_its_own_answer():
+    """Walk 27, 2026-11-28: a supplier form behind a sign-in. In PowerShell `agent-browser fill @e10 "12-3456789"` reaches the program as
+    `fill "12-3456789"` - the shell eats the bare @e10 - and agent-browser 0.41 answers it "Done", exit 0, with nothing typed. Three fills went
+    so: the step rows read "Typed into a box", the site took the form without the tax ID, address and email, and the agent said it had
+    registered them. A call's answer is what the page holds: a fill missing its box is not run; a fill whose box is empty after it failed."""
+    s = MemoryStore(); tid = Factory(s).task('Register Harbor Bakery on the supplier portal')
+    bg._PAGES['run1'] = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example',
+                         'elements': '- textbox "Legal business name" [ref=e9]\n- textbox "Tax ID (EIN)" [ref=e10]\n- button "Submit registration" [ref=e8]'}
+    no = bg.check(s, tid, 'run1', 'agent-browser fill "12-3456789"', Brain({}))
+    assert no['hookSpecificOutput']['permissionDecision'] == 'deny', 'a fill that lost its box is never run - the program would answer it Done'
+    assert 'agent-browser fill "@e6" 12-3456789' in gate.reason(no), gate.reason(no)
+    assert bg.check(s, tid, 'run1', 'agent-browser fill "@e10" "12-3456789"', Brain({})) == {}
+    def after(holds):
+        with mock.patch.object(bg, 'outcome', lambda *a, **k: ''), mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, holds) if a[:2] == ['get', 'value'] else (0, '')):
+            return bg.after(s, tid, 'run1', 'agent-browser fill "@e10" "12-3456789"', 0)
+    out = after('')
+    assert out == 'TASKUARY-DID: Tried to type into the "Tax ID (EIN)" textbox on vendor.example - the box is empty after it' and bg.failed(out), out
+    out = after('12-3456789\n')
+    assert out == 'TASKUARY-DID: Typed into the "Tax ID (EIN)" textbox on vendor.example - the box holds it' and not bg.failed(out), out
+    # ...and on a CLI's road the call itself fails, whatever the real program's exit code
+    with mock.patch.object(gate, 'real', return_value='agent-browser'), mock.patch.object(gate, 'ask', lambda n, a, after=False, rc=0: after and 'TASKUARY-DID: Tried to type into a box - the box is empty after it' or ''), \
+         mock.patch('taskuary.spawn.run', return_value=SimpleNamespace(returncode=0)), mock.patch('sys.stderr'):
+        assert gate.main(['gate', 'agent-browser', 'fill', '@e10', '12-3456789']) == 1
+
+
+def test_a_post_is_done_once_the_site_took_its_words_and_a_second_post_for_it_is_answered_not_raised():
+    """Walk 27, 2026-11-28: his press on the X card was his yes for the site's Post. The card read "✓ Posted" as soon as the click returned,
+    before the site had the post; then the agent clicked Post again, and that click became a new "Publish a post on X" card whose press could only
+    fail. The card is done once no box of the page holds its words; a Post click after that, with no other words on the page, is answered with
+    when it went - no card, nothing pressed."""
+    from taskuary import cardqueue, connectorcatalog as cat, signin
+    site = 'https://' + cat.by_type('x')['hosts'][0]
+    s = MemoryStore(); tid = Factory(s).task('Post the new opening hours')
+    words = 'Harbor Bakery now opens at 6 am on weekdays.'
+    post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': words}
+    card = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
+    s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')            # ...he pressed Post via the browser
+    bg.PUBLISHING.clear()
+    snap = '- textbox "What is happening?!" [ref=e9]\n- button "Post" [ref=e11]'
+    speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Publish a post on X'}
+    held = lambda: [r for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))]
+    def click(box):
+        pg = {'url': site + '/home', 'open': True, 'elements': snap, 'name': 'X', 'fields': [{'k': 'text', 't': 'textarea', 'f': 0, 'v': box}] if box else []}
+        with mock.patch.object(bg, 'page', return_value=pg), verdict(speaks), mock.patch.object(bg, 'watch', None), \
+             mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, '')), mock.patch('taskuary.signin.acting', lambda *a, **k: None):
+            return bg.check(s, tid, 'run1', "agent-browser click '@e11'", Brain(None))
+    def after(cmd, box):
+        form = {'href': site + '/home', 'fields': [{'k': 'text', 't': 'textarea', 'f': 0, 'v': box}] if box else [], 'written': []}
+        with mock.patch.object(bg, 'outcome', lambda *a, **k: ''), mock.patch.object(signin, 'form_state', lambda sid: form):
+            return bg.after(s, tid, 'run1', cmd, 0)
+    assert click(words) == {} and held() == [], 'his words on its site: his press was the yes'
+    out = after("agent-browser click '@e11'", words)
+    assert cardqueue.handed(s.get_review(card)), 'the click returned, the site has not taken the words: not posted yet'
+    assert "the post's words are still in its box on X" in out, out
+    after('agent-browser snapshot -i', '')
+    got = json.loads(s.get_review(card)['FinalText'])['result']
+    assert not cardqueue.handed(s.get_review(card)) and got['done'] and got['at'], 'the words left the box: it went, and when is kept'
+    out = click('')
+    assert out['hookSpecificOutput']['permissionDecision'] == 'deny' and held() == [], 'a second Post for a post that went is no card'
+    assert 'that post already went on X at' in gate.reason(out) and f'rv{card}' in gate.reason(out), gate.reason(out)
+    out = click('A second, different post.')
+    assert out['hookSpecificOutput']['permissionDecision'] == 'deny' and held(), 'other words on the page are a new post: they wait for his press'
+
+
 def test_his_one_press_post_goes_only_with_the_picture_his_card_carries():
     """His press on the post card is his yes for the site's Post of exactly its words - and the check read only the words: the agent could put
     any picture beside them, or one where the card had none, and it went up on his one press. The picture is checked where code can see it -

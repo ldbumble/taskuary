@@ -512,7 +512,24 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     """_call - and a card's tool says where its card stands in the task's line (cardqueue: one card at a time, in the order raised). `skip`:
     the tools this session is not offered (rpc's), which find_tools never names. Run behind the tool door (DOOR): a refusal names tools."""
     if (m := LATE.fullmatch(name)): _HEARD.setdefault(int(tid), set()).add(m[1])
-    with door('tool'): return _card_call(store, tid, *aliased(name, args), doors, skip)
+    with door('tool'):
+        n, a = aliased(name, args)
+        try: out = _card_call(store, tid, n, a, doors, skip)
+        except ValueError as e: _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).split())); raise
+        _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
+        return out
+
+
+# WHAT A TURN'S END IS ANSWERED WITH IS TASKUARY'S RECORD OF ITS CALLS (walk 27, R1: `show` was refused twice, and the end_turn after it said
+# "displayed a comparison table" and was answered "Kept"): each of its tools refused in the turn now running and not done since, in the
+# refusal's own words. Facts for the agent's last words - what it says is still its own
+_REFUSED = {}                                   # (store, task) -> {tool: (when, its refusal)} - cleared for a tool by its next call that went
+def refused_now(store, tid) -> str:
+    "' ' + the calls of task `tid`'s turn now running that were refused and not done since - '' for none."
+    if store is None: return ''
+    began = _turn_began(store, tid)
+    got = [f'{n} ("{why[:200]}")' for n, (at, why) in (_REFUSED.get((id(store), str(tid))) or {}).items() if at >= began and n != 'end_turn']
+    return f" By Taskuary's record, refused in this turn and not done since: {'; '.join(got)}." if got else ''
 
 
 # A STATE CALL THAT NEVER REACHED TASKUARY IS MADE AS ITS TURN IS FILED (walk 17, K4): the server restarted under a turn, its end_turn - the
@@ -932,7 +949,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # which the chat reads to their last "]" (viewSpec.filesOf)
         try: view = viewspec.shown(a) if a.get('elements') else ''
         except ValueError as e:
-            if not said: raise
+            # ...A REFUSAL SAYS WHAT DID NOT HAPPEN (walk 27: refused twice with only the rule it broke, the agent told him it had shown the table)
+            if not said: raise ValueError(f'Nothing was shown in his chat - {e}') from e
             view, said = '', [f'The view was not drawn - {e}.', *said]
         said += [view] if view else []
         # ...and the view kept on the task (session_artifacts.view): the trace that carries it is the CLI's log, which does not last
@@ -964,7 +982,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
-        return 'Kept - it shows on the task when your answer is filed.' + left_open(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        return 'Kept - it shows on the task when your answer is filed.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
     if name == 'ask_owner':
         from . import selfclose, workerstate
         from . import cardqueue, proposals

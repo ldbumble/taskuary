@@ -159,7 +159,9 @@ def _act(store, tid, sid, args: list) -> str:
     rc, said = bg._run(sid, args, WAIT, 'api')
     # ...what it did, in his words, and what the site did - the one road a CLI's command takes after it ran (browsergate.after)
     if rc != 0: raise ValueError('\n'.join(x for x in (said.strip()[-400:] or f'agent-browser {args[0]} failed', bg.did(sid, cmd, rc=rc)) if x))
-    return '\n'.join(x for x in (said.strip() or 'Done.', bg.after(store, tid, sid, cmd)) if x)
+    out = '\n'.join(x for x in (said.strip() or 'Done.', bg.after(store, tid, sid, cmd)) if x)
+    if bg.failed(out): raise ValueError(out)          # ...one that did not do what it was asked is a failed call, as on a CLI's road (gate.main)
+    return out
 
 
 def _look(sid, a: dict) -> str:

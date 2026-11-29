@@ -59,9 +59,15 @@ class TheServer(unittest.TestCase):
             except ValueError: got = None
             if err:
                 self.assertTrue(text.startswith(agenttools.NOT_DONE) and f'\n{agenttools.NEXT_STEP}' in text, (name, text))
-            elif isinstance(got, dict): self.assertTrue({'done', 'not_done'} & got.keys(), (name, text))
+            elif isinstance(got, dict): self.assertTrue(next(iter(got)) in ('done', 'not_done') and isinstance(got[next(iter(got))], str), (name, text))
             else: self.assertTrue(text.startswith((agenttools.DONE, agenttools.NOT_DONE)), (name, text))
         self.assertLess(len(skipped), 6, skipped)                   # ...walked: all but the few this task is not offered
+        # ...walk 28: propose's card, hand_over and a tick held by a card came back `{"ok": true, ...}`, its done last or none - the three lead
+        for raw, said in (({'ok': True, 'review_id': 21, 'shown': 'It stands as its card.', 'your_cards': 'WHAT HIS SCREEN SHOWS'}, 'It stands as its card.'),
+                          ({'ok': True, 'says': 'Handed to the owner as one card.'}, 'Handed to the owner as one card.'),
+                          ({'ok': True, 'item': 'a1', 'done': False, 'says': 'Not ticked yet: it ticks when his press goes.'}, 'Not ticked yet: it ticks when his press goes.')):
+            got = json.loads(agenttools.answered(json.dumps(raw)))
+            self.assertEqual((next(iter(got)), got['done'], got['ok']), ('done', said, True), got)
 
     def test_a_tool_is_one_name_however_spelt_and_no_tool_is_said_with_the_way_on(self):
         """Walk 28, A1: a found tool called as `mcp__taskuary__calendar` was refused raw, and the agent told the owner his calendar was not

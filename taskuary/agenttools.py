@@ -1480,8 +1480,9 @@ DONE, NOT_DONE = _MARKS['done'], _MARKS['not_done']
 # its fields for its readers, the three beside them. Every tool's answer is made here (call -> answered, failed and refusal -> _said)
 def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None) -> str:
     "One answer: `done`, `not done`, `next` - as keys beside `data`'s fields where the answer is data, else as labelled lines."
-    if data is not None:
-        return _j({**data, **{k: v for k, v in (('done', done), ('not_done', not_done), ('next', next)) if v and k not in data}})
+    if data is not None:            # ...the three lead, the data's own fields after them (walk 28: `"ok": true` first, its done last or none)
+        said = {k: v for k, v in (('done', done), ('not_done', not_done), ('next', next)) if v}
+        return _j({**said, **{k: v for k, v in data.items() if k not in said}})
     lines = [x for x in (not_done and f'{NOT_DONE}{not_done}', next and f'{NEXT_STEP}{next}') if x]
     if not done: return '\n'.join(lines)
     # ...a view's or files' mark is read from where it stands to the end of the answer (viewSpec.specIn, filesOf): what carries one goes last
@@ -1494,11 +1495,13 @@ def answered(out) -> str:
     try: got = json.loads(out) if out.lstrip()[:1] == '{' else None
     except ValueError: got = None
     if not isinstance(got, dict): return answer(done=out)
-    if {'done', 'not_done'} & got.keys(): return out
+    if any(isinstance(got.get(k), str) for k in ('done', 'not_done')): return out       # ...a tick's `done` is its state, not this
     if got.get('ok') is False:
         return answer(not_done=one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
                       next=one_line(got.get('fix') or '') or 'go on with what does not hang on it', data=got)
-    return answer(done=one_line(got.get('says') or got.get('your_cards') or 'as its fields say'), data=got)
+    # ...what it says it did is its done - a card's, what it stands as (propose's `shown`), before the record of every card
+    k = next((k for k in ('says', 'shown', 'your_cards') if got.get(k)), '')
+    return answer(done=one_line(got[k]) if k else 'as its fields say', data=got)
 # ...AND THE STEP IS ONE THE AGENT CAN TAKE THROUGH THE DOOR IT CAME IN BY (the truth judge, 2026-11-18): `taskuary --message ZZZ` from a shell
 # agent read "Next: search_messages lists them" - a tool it does not have. A thing an agent can do is named from ONE table, by its name on each
 # door: a tool caller's tool, a shell agent's `taskuary` command - None where that door has none, and the step then leaves it out. DOOR is the

@@ -1318,7 +1318,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
     if a in ('land', 'open_pr', 'push_direct'):
         from . import ci
         fn = {'land': ci.land, 'open_pr': ci.open_for_task, 'push_direct': ci.push_direct}[a]
-        r = fn(store, tid, actor, **({'p': p} if a == 'open_pr' else {}))      # ...a pull request as its card showed it
+        r = fn(store, tid, actor, **({'p': p, 'review': rv.get('ReviewId')} if a == 'open_pr' else {}))      # ...a pull request as its card showed it
         out = {'pr': r.get('number'), 'branch': r.get('branch'), 'sha': (r.get('sha') or '')[:7],
                'url': r.get('url')}
         out = {k: v for k, v in out.items() if v}

@@ -124,6 +124,19 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         self.s.audit('task', self.tid, 'pushed_direct', 'owner', detail={'repo': 'northwind/ledger', 'base': 'main', 'sha': 'abc1234def', 'commits': 2})
         self.assertEqual(self.lines(), ['You opened draft pull request northwind/ledger#12.', 'You pushed 2 commits straight onto main (abc1234).'])
 
+    def test_a_pull_request_his_card_opened_is_said_by_that_card_never_again_as_a_line(self):
+        """Walk 28 (G1): "✓ Opened the pull request" on the card, then "You opened draft pull request northwind/ledger#7." under it. The PR his
+        card's press opened is that card's act: no line besides, and its agent hears it as the card's event, as any card's press."""
+        from taskuary import ci, github, landing
+        plan = {'repo': 'northwind/ledger', 'branch': 'fix-rounding', 'base': 'main', 'title': 'Fix rounding', 'cwd': '.'}
+        with mock.patch.object(landing, '_push_as_agent', return_value=(0, '', '')), mock.patch.object(ci, '_conn', return_value={'Secret': 'x'}), \
+             mock.patch.object(github, 'open_pr', return_value={'number': 7, 'url': 'https://github.example/northwind/ledger/pull/7'}), \
+             mock.patch.object(ci, '_save_pr'):
+            ci.push_and_open(self.s, self.tid, plan, 'body', 'owner', review=41)
+            self.assertEqual(self.lines(), [], 'said by its card only')
+            ci.push_and_open(self.s, self.tid, plan, 'body', 'owner')          # ...the task's own Publish, no card: its line, as before
+        self.assertEqual(self.lines(), ['You opened draft pull request northwind/ledger#7.'])
+
     def test_their_own_typed_line_and_a_close_out_that_went_are_no_line_of_their_own(self):
         from taskuary import waitroom
         with mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0, 'state': 'held'}): waitroom.add(self.s, self.tid, 'also check the Spendly export', 'owner')

@@ -166,7 +166,7 @@ def pr_why(plan: dict) -> str:
     return ''
 
 
-def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner') -> dict:
+def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner', review: int = None) -> dict:
     """THE ONE ROAD A PULL REQUEST GOES BY (his Approve on its card - open_for_task - and Open a PR on the work's card - landing._pr): the
     branch pushed as the agent's own push would go, then the draft opened through the GitHub card and kept on the task. A RuntimeError says
     what went and what did not."""
@@ -179,17 +179,18 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner') -> 
     except Exception as e: raise RuntimeError(f'{branch} was pushed, but no pull request was opened: {str(e)[:300]}') from e
     pr['repo'], pr['checks'], pr['checked_at'] = repo, None, None
     _save_pr(store, task_id, pr, actor)
-    store.audit('task', task_id, 'pr_opened', actor, detail={'repo': repo, 'number': pr['number']})
+    # ...one his card's press opened is said by that card, never again as a line (general.presses: a card's own act; walk 28, G1)
+    store.audit('task', task_id, 'pr_opened', actor, detail={'repo': repo, 'number': pr['number'], **({'review': review} if review else {})})
     logger.info(f'PR #{pr["number"]} opened for task {task_id} ({repo} {branch} -> {base})')
     return pr
 
 
-def open_for_task(store, task_id: int, actor='owner', p: dict = None) -> dict:
+def open_for_task(store, task_id: int, actor='owner', p: dict = None, review: int = None) -> dict:
     """Push this task's branch and open (or find) its draft PR. `p`: the proposal its card showed - what was shown is what is opened
     (pr_plan), the agent's own `body` its words. One that cannot go (pr_why) is refused with the fix, as it is at the raise."""
     plan = pr_plan(store, task_id, p)
     if (why := pr_why(plan)): raise RuntimeError(why)
-    return push_and_open(store, task_id, plan, pr_body(store, task_id, plan['repo'], p), actor)
+    return push_and_open(store, task_id, plan, pr_body(store, task_id, plan['repo'], p), actor, review)
 
 
 def pr_body(store, task_id: int, repo: str, p: dict = None) -> str:

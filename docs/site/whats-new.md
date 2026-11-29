@@ -2,6 +2,42 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.15 - 2026-11-29
+
+- Each text is scrubbed for showing once, not on every rail build
+- The show tool's refusal hands back a view in the tool's own shape
+- A card greyed by a new mail shows the words he typed on it
+- The Advisor's check backs a span of days the code itself read over
+- Came from opens on what the task is about, its to-dos in the same box
+- An AI card's failed turn is said from what its calls came back as, not Codex's words
+- Taskuary names each Codex session, so codex-acp asks no model of its own for a title
+- An AI card's Codex starts without its own goal tools
+- A comment's word put back after the failure-cause change
+- Write down the pillars of a good assistant the owner judges every fix by
+- An AI card says what its access code has spent against its cap
+- The agent design framework: the app's goal, design rules, six pillars, the flow, build and verify
+- The design framework carries every ruling the owner gave, in his words
+- A browser call answers with what the page holds; a post is done once the site took it
+- Every tool answers done / not done / next; the browser is a Taskuary tool
+- The browser tool's acts read on the steps line as the page acts they are
+- A held shell step's yes stands for the exact line he saw, not for any step of its kind on that target
+- Every close-out is what the task closes, whoever files it; where its work went is Taskuary's own record, never a comment
+- A credential is named by any word of its label, in any case and however its words are joined
+- His Trust covers the lines that were on the task when he pressed; the trust rules' reads are watched against TRUST_INPUTS
+- The profile wall stands on the reads behind past figures, the record, search and the browser's sign-ins
+- A pane of ours carries the shell gate itself, failing closed; a read of other programs' environments and a stop of Taskuary wait for his press
+- A bulk press is held to each row as its card drew it; Always approve covers the call he pressed, targets filled in
+- Who acted is the token's, one owner list for every reader; only words he typed answer what the agent asked him
+- An SSN set with an en dash, a no-break space or dots, and a label a comma or a dash away, are masked like the rest
+- A GraphQL comment ends where GraphQL ends a line, so a mutation behind a U+2028 is a write
+- What goes to his phone over Telegram asks for no link preview
+- A dmarc pass is for the From it is read for: split on a quoted semicolon no more, another header.from and two Froms are no pass
+- A networks entry is a post of its network, whatever kind it names
+- A link on a card is a web address, a mail address or the app's own - one safeHref for all of them
+- eval's words, a sourced file's variables, curl -b <file> and wget -i <file> are read as the sends they are
+- The Advisor reads his work first-hand, with what came with it and who is on it
+- Every road starts with the same small core, whole; find_tools lists what it names
+
 ## 0.4.6.14 - 2026-11-28
 
 - Keep a task's Trust hold until something a trust rule reads moves

@@ -604,14 +604,16 @@ def of_task(store, task) -> dict | None:
 
 
 def running(store, sid) -> dict | None:
-    """The previous run of this workflow while its worker still has it: a live session, a start on its way, or a queued start that
-    has not given up. One that is merely open - waiting on the owner's yes - is not running, so tomorrow's run still goes."""
+    """The previous run of this workflow while its worker still has it: a turn at work, a start on its way, or a queued start that
+    has not given up. One that is merely open - waiting on the owner's yes - is not running, so tomorrow's run still goes; nor is a chat's
+    session kept alive between turns (walk 30: Run now within 30 minutes said "this run is still working" of an agent at rest)."""
     from . import terminal
     from .agents import LIVE_STATUSES
     for t in store.dock_tasks(f'workflow:{sid}', limit=3):
         if t.get('Status') not in LIVE_STATUSES: continue
-        q = store.get_dispatch(t['TaskId'])
-        if at_work(t['TaskId']) or terminal.for_task(t['TaskId'], details=False) or (q and q.get('State') != 'failed'): return t
+        q, tid = store.get_dispatch(t['TaskId']), t['TaskId']
+        turn = any(x.task_id == tid and x.alive and getattr(x, 'busy', True) for x in list(terminal.SESSIONS.values()))  # ...a terminal's is its work
+        if at_work(tid) or turn or (q and q.get('State') != 'failed'): return t
     return None
 
 

@@ -138,6 +138,18 @@ class OneRoadTests(Harness):
         terminal.SESSIONS.clear(); self.tick(sid)
         self.assertEqual(len(self.s.dock_tasks(f'workflow:{sid}')), 2)
 
+    def test_a_run_whose_chat_rests_between_turns_does_not_hold_run_now_back(self):
+        """Walk 30: Run now within 30 minutes of the last run was refused "this run is still working" while its agent was at rest - the chat's
+        session kept alive between turns counted as running. Only a turn at work does."""
+        sid = workflow(self.s, replace_runs=False)
+        self.tick(sid)
+        tid = self.s.dock_tasks(f'workflow:{sid}')[0]['TaskId']
+        rest = FakeTerm('rest', tid, None); rest.busy = True
+        terminal.SESSIONS['rest'] = rest
+        self.assertEqual(workflows.running(self.s, sid)['TaskId'], tid, 'its turn at work holds the next back')
+        rest.busy = False
+        self.assertIsNone(workflows.running(self.s, sid), 'at rest between turns, it does not')
+
     def test_a_named_coding_profile_on_a_general_run_is_an_old_brain_pick_not_a_role(self):
         sid = workflow(self.s, agent='coding')                                                        # no cwd: the regular agent
         self.tick(sid)

@@ -17,8 +17,9 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, onCard, withAnswer, answerOf, folding, patchSteps, viewHomes, viewAt } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, onCard, withAnswer, answerOf, folding, patchSteps, viewHomes, viewAt } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
+import { LINE_MOVED } from "./cardLine.js";
 export { checkBackDue };
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -673,14 +674,19 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = true; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
+    // ...AND A CARD WITH TABS THAT MOVED ON, ITS HEAD IN VIEW (cardLine LINE_MOVED, chatStream.topInto): where his press left it off the view, its
+    // head is brought to the view's top and held there as the pane under it changes height - one move; where it is in view, nothing moves
+    const moved = (e) => { const at = topInto(v, e.target); if (at == null) return;
+      mine(); stick.current = false; folding = true; v.scrollTop = at; mark = { el: e.target, off: e.target.getBoundingClientRect().top - v.getBoundingClientRect().top };
+      setTimeout(() => { folding = false; }, 600); };
     const scrolled = () => { if (folding) was = v.scrollTop; else on(); };
-    el.addEventListener("click", fold, true);
+    el.addEventListener("click", fold, true); el.addEventListener(LINE_MOVED, moved);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);
     const off = [[v, "wheel", mine], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
     opening.current = true; place(); hold();
     const settle = setTimeout(() => { opening.current = false; }, OPEN_HOLD);
-    return () => { clearTimeout(free); clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    return () => { clearTimeout(free); clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); el.removeEventListener(LINE_MOVED, moved); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted

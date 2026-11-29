@@ -490,3 +490,18 @@ test("the card his press brings forward is scrolled into the view, and nothing a
   drawn = [card("4", 0, 100)];
   assert.equal(comeForward(root, seen), null, "the tab he moved to was drawn already");
 });
+
+// Walk 30, the owner's live bug: a three-network card, a long LinkedIn post with its picture; his Post at its foot, and once the card moved on to X
+// the view stayed at the foot of the pane - the tab row 152px above the view, X and Reddit out of sight. The head of a card that moves on is
+// brought to the view's top where it is off the view; where it is in view nothing moves (no jump); never past the end
+test("a card with tabs that moves on brings its head into the view only where it is off it", async () => {
+  const { topInto, LINE_HEAD } = await import("../src/chatStream.js");
+  const view = { scrollTop: 900, clientHeight: 600, scrollHeight: 3000, getBoundingClientRect: () => ({ top: 60 }) };
+  const head = (y) => ({ getBoundingClientRect: () => ({ top: 60 + y }) });
+  assert.equal(topInto(view, head(-152)), 900 - 152 - 16, "above the view: its top a little under the view's top");
+  assert.equal(topInto(view, head(0)), null, "at the view's top: nothing moves");
+  assert.equal(topInto(view, head(300)), null, "in the view: nothing moves");
+  assert.equal(topInto(view, head(600 - LINE_HEAD + 1)), 900 + 600 - LINE_HEAD + 1 - 16, "its row cut by the view's foot: brought up");
+  assert.equal(topInto({ ...view, scrollTop: 100 }, head(-152)), 0, "never above the chat's start");
+  assert.equal(topInto({ ...view, scrollHeight: 1200 }, head(1000)), 600, "never past the end");
+});

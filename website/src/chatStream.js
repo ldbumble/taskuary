@@ -355,6 +355,15 @@ export const revealAt = (view, el) => {
   const want = foot - top + 16 <= view.clientHeight ? foot + 8 - view.clientHeight : top - 8;
   return Math.round(Math.max(view.scrollTop, Math.min(end, want)));
 };
+// ...AND A CARD WITH TABS THAT MOVES ON TO THE NEXT TAB SHOWS ITS HEAD (walk 30, the owner's live bug: Post at the foot of a long LinkedIn pane
+// with a picture, and the view stayed there 50 s - the tab row above it, X and Reddit out of sight, nothing in view saying two more waited):
+// where the head is off the view, it is scrolled to its top, a little air above it; where any of it is in view, nothing moves. -> scrollTop, or null
+export const LINE_HEAD = 40;             // ...the tab row's height: a head with less than this in view is off it
+export const topInto = (view, el, gap = 16) => {
+  const v = view.getBoundingClientRect(), b = el.getBoundingClientRect();
+  if (b.top >= v.top && b.top + LINE_HEAD <= v.top + view.clientHeight) return null;
+  return Math.round(Math.max(0, Math.min(view.scrollHeight - view.clientHeight, view.scrollTop + b.top - v.top - gap)));
+};
 
 // THE CHAT'S OWN LIST ON THE PAGE (GeneralWorkspace): what is drawn is the server's list (conversation.items), with two things of the page's -
 // THE LIST ASKED LAST: the one this view last read, or one read ahead with its task as he came back to it (taskDetail.prefetchTask) - an older

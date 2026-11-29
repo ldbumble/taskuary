@@ -37,3 +37,6 @@ export const moveOn = (was, tabs, shown) => {
   return next ? next.key : null;
 };
 export const MOVE_AFTER = 900;     // ms his press's result shows on the tab he pressed before the next comes in
+// ...and the move is said to the chat around it (GeneralWorkspace, chatStream.topInto): the card's head - the tab row, the next tab's top - is
+// brought back into view where his press left it off-screen (walk 30: Post at the foot of a long LinkedIn pane, X and Reddit out of sight)
+export const LINE_MOVED = "tq-line-moved";

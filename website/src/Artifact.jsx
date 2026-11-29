@@ -4,7 +4,7 @@
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab } from "./cardLine.js";
+import { LINE_MOVED, lineAt, lineStep, moveOn, MOVE_AFTER, shownTab } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { PressedButton } from "./PassedCard.jsx";
@@ -97,10 +97,12 @@ export function CardLine({ tabs, children }) {
   }, [at, panes.length]);
   const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
   // ...and once his press settles the tab shown, on to the next that waits (cardLine.moveOn) - his own look at another tab meanwhile wins
-  const was = useRef(tabs), moving = useRef(null), marks = tabs.map((t) => `${t.key}:${t.done ? 1 : 0}`).join(",");
+  // ...its head said to the chat as it moves (LINE_MOVED), so a head his press left above the view comes back into it
+  const was = useRef(tabs), moving = useRef(null), head = useRef(null), marks = tabs.map((t) => `${t.key}:${t.done ? 1 : 0}`).join(",");
   useEffect(() => {
     const k = moveOn(was.current, tabs, tabs[at]?.key), from = tabs[at]?.key; was.current = tabs;
-    if (k) { clearTimeout(moving.current); moving.current = setTimeout(() => { if (shownTab(tabs) === from) setShown(shownTab(tabs, k)); }, MOVE_AFTER); }
+    if (k) { clearTimeout(moving.current); moving.current = setTimeout(() => { if (shownTab(tabs) !== from) return;
+      head.current?.dispatchEvent(new CustomEvent(LINE_MOVED, { bubbles: true })); setShown(shownTab(tabs, k)); }, MOVE_AFTER); }
   }, [marks]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => clearTimeout(moving.current), []);
   const keys = (e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); go(lineStep(tabs, at, d)); } };
@@ -111,7 +113,7 @@ export function CardLine({ tabs, children }) {
   const ease = { transition: `transform ${SLIDE}ms cubic-bezier(.2,.7,.2,1), height ${SLIDE}ms ease`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } };
   return (
     <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} sx={{ px: 1.5, py: 1.25 }}>
-      <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, pb: 0.75, mb: 1, minWidth: 0, borderBottom: `1px solid ${BORDER}` }}>
+      <Box ref={head} data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, pb: 0.75, mb: 1, minWidth: 0, borderBottom: `1px solid ${BORDER}` }}>
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}
             <Box component="button" type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}

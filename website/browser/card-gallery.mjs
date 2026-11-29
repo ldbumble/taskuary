@@ -112,6 +112,18 @@ const SHAPES = {
     return { ...t, press: [[/^Post via the browser$/, "handed", 3000],
       step("handover the sign-in", () => agent(t, "hand_over", { what: "sign in to X", site: "x.example" })), [/^I.m done$/, "done", 3500],
       step("held the site's Post", () => fx("browserhold", { taskId: t.taskId, what: "Press Post on x.example", site: "x.example" })), [/^Approve$/, "approved", 4000]] }; },
+  // ...ONE POST FOR THREE NETWORKS, ONE CALL (a routine's social posts, 2026-11-29): LinkedIn connected, X and Reddit not - one card, a tab each;
+  // LinkedIn's press posts it, and X and Reddit stay one tab away. And the same three as three calls: each comes forward as the one before settles
+  postset: async () => { const t = await task("Social posts for the idea", "Write posts about the idea for LinkedIn, X and Reddit."); await files(t, "expense-tools.png");
+    await agent(t, "propose", { kind: "post", why: "Expanded LinkedIn thought piece. The picture shows the three tools side by side.", picture: "expense-tools.png",
+      networks: [{ network: "linkedin", text: POST }, { network: "x", text: "Three expense tools, compared for a 40-person team." },
+        { network: "reddit", subreddit: "smallbusiness", title: "Which expense tool for a 40-person team?", text: "We are choosing between three. What mattered most to you?" }] });
+    await end(t, "The three posts are set up, a tab each."); return { ...t, press: [[/^Post to LinkedIn$/, "posted", 4000], ["tab:X", "x-tab", 1500]] }; },
+  postline: async () => { const t = await task("Social posts, one by one", "Write posts about the idea for LinkedIn, X and Reddit."); await files(t, "expense-tools.png");
+    await agent(t, "propose", { kind: "post", network: "linkedin", text: POST, picture: "expense-tools.png", why: "Expanded LinkedIn thought piece." });
+    await agent(t, "propose", { kind: "post", network: "x", text: "Three expense tools, compared for a 40-person team.", why: "The short one." });
+    await agent(t, "propose", { kind: "post", network: "reddit", subreddit: "smallbusiness", title: "Which expense tool for a 40-person team?", text: "We are choosing between three.", why: "For the subreddit." });
+    await end(t, "The three posts are set up."); return { ...t, press: [[/^Post to LinkedIn$/, "posted", 4000]] }; },
   reddit: async () => { const t = await task("Reddit post", "Ask r/smallbusiness which expense tool they use.");
     await agent(t, "propose", { kind: "post", network: "reddit", subreddit: "smallbusiness", title: "Which expense tool for a 40-person team?", text: "We are choosing between three. What mattered most to you?" });
     await end(t, "The Reddit post is set up."); return t; },
@@ -273,6 +285,7 @@ try {
   // one press of his: a tick box, a row of a group of files picked by its name, or the lit button whose words match
   const press = (re) => page.evaluate((src) => { const pg = document.querySelector("[data-tq-task-page]"); if (!pg) return "NO TASK PAGE";
     if (src === "tick") { const c = pg.querySelector("[data-tq-bulk-row] input[type=checkbox]"); if (!c) return "NO TICK BOX"; c.click(); return "ticked the first row's box"; }
+    if (src.startsWith("tab:")) { const b = [...pg.querySelectorAll("[data-tq-line-tab]")].find((x) => x.innerText.replace(/^[✓✗] /, "").trim() === src.slice(4)); if (!b) return "NO SUCH TAB"; b.click(); return `tab ${src.slice(4)}`; }
     if (src.startsWith("pick:")) { const r = [...pg.querySelectorAll("[data-tq-pick]")].find((x) => x.innerText.trim() === src.slice(5)); if (!r) return "NO SUCH ROW"; r.click(); return `picked ${src.slice(5)}`; }
     const b = [...pg.querySelectorAll(".tq-aui-viewport button, .tq-aui-viewport [role=button], [data-tq-browser-pane] button, button")].find((x) => new RegExp(src).test(x.innerText.trim()) && !x.disabled && x.getBoundingClientRect().width > 0);
     if (!b) return "NO SUCH BUTTON"; b.click(); return `pressed ${b.innerText.trim()}`; }, typeof re === "string" ? re : re.source);

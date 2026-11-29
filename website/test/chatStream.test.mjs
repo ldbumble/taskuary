@@ -457,3 +457,36 @@ test("the chat draws its list through that rule, and a turn's cards are its last
   assert.match(view, /const items = useMemo\(\(\) => waitsLast\(served\), \[served\]\)/);
   assert.ok(view.indexOf("data-tq-working=") < view.indexOf("<div data-tq-turn-cards"), "the working line stands above a card that waits, never under it");
 });
+
+// The owner's live routine, 2026-11-29 ("it did not move to the next card?? ... it deadended again???"): three posts raised one after another; his
+// Post on LinkedIn brought the X card forward under it, and the chat - holding the reply's top - left it under the fold. The card his press brings
+// forward is scrolled up to; a tab not shown, a row inside a card and a card already drawn never move the view
+test("the card his press brings forward is scrolled into the view, and nothing already drawn moves it", async () => {
+  const { comeForward, revealAt } = await import("../src/chatStream.js");
+  const view = { scrollTop: 14, clientHeight: 600, scrollHeight: 1500, getBoundingClientRect: () => ({ top: 60 }) };
+  const card = (k, top, h, { inert = false, inside = false } = {}) => ({ k, getAttribute: () => k, closest: (s) => (s === "[inert]" && inert ? {} : null),
+    parentElement: { closest: () => (inside ? {} : null) }, getBoundingClientRect: () => ({ top: 60 + top - view.scrollTop, bottom: 60 + top + h - view.scrollTop }) });
+  const li = card("1", 40, 820), seen = new Set();
+  let drawn = [li];
+  const root = { querySelectorAll: () => drawn };
+  assert.equal(comeForward(root, seen), li, "the first card drawn is new");
+  assert.equal(comeForward(root, seen), null, "and once drawn, never again");
+  // ...his Post on LinkedIn: it settles (no longer waiting), and the X card comes forward under it, below the fold
+  const x = card("2", 900, 360);
+  drawn = [x];
+  const got = comeForward(root, seen);
+  assert.equal(got, x, "the card that came forward");
+  assert.equal(revealAt(view, got), 900 + 360 + 8 - 600, "scrolled so its foot, and its press, stand at the view's foot");
+  const tall = card("3", 900, 900);
+  assert.equal(revealAt(view, tall), 892, "one taller than the view: its top at the view's top");
+  view.scrollTop = 1200;
+  assert.equal(revealAt(view, x), 1200, "never scrolled up");
+  view.scrollTop = 0; view.scrollHeight = 1000;
+  assert.equal(revealAt(view, tall), 400, "never past the end");
+  // ...a set's other tabs (inert panes) and rows inside a card are seen, never revealed; a tab he moves to is not "new"
+  drawn = [card("4", 0, 100, { inert: true }), card("5", 0, 100, { inside: true })];
+  assert.equal(comeForward(root, seen), null);
+  assert.ok(seen.has("4") && seen.has("5"));
+  drawn = [card("4", 0, 100)];
+  assert.equal(comeForward(root, seen), null, "the tab he moved to was drawn already");
+});

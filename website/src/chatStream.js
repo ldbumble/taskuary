@@ -332,6 +332,29 @@ export const endAt = (view, root) => {
   const top = openAt(view, root);
   return view.scrollTop > top + 1 ? end : top;
 };
+/* ...AND A CARD THAT COMES FORWARD IS BROUGHT INTO THE VIEW (the owner's live routine, 2026-11-29: "it did not move to the next card?? ... it
+   deadended again???" - three posts raised one after another, his Post on LinkedIn brought the X card forward under it, and the chat, holding the
+   reply's top, left it under the fold: nothing to press in sight). A card that waits for his press and was not drawn before, drawn just after
+   his press on a card (GeneralWorkspace: the next in line as the one he pressed settles), is scrolled up to - its foot at the view's foot, its
+   top where it is taller than the view - never further than the end and never up; the card he pressed keeps its place in the chat. Only one he can press: never a tab not shown (inert) nor a row inside another card.
+   `seen`: the cards drawn so far, by their key - every waiting card is added to it, shown or not, so a tab he moves to is never "new" */
+export const PRESSED_FOR = 15000;        // ...how long after his press on a card the card it brings forward is his to see, wherever he scrolled
+export const comeForward = (root, seen) => {
+  let out = null;
+  for (const c of root?.querySelectorAll?.('[data-tq-review-card][data-tq-act-state="waiting"]') || []) {
+    const k = c.getAttribute("data-tq-review-card");
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    if (!out && !c.closest("[inert]") && !c.parentElement?.closest("[data-tq-review-card]")) out = c;
+  }
+  return out;
+};
+export const revealAt = (view, el) => {
+  const end = Math.max(0, view.scrollHeight - view.clientHeight), b = el.getBoundingClientRect(), v = view.getBoundingClientRect();
+  const top = b.top - v.top + view.scrollTop, foot = b.bottom - v.top + view.scrollTop;
+  const want = foot - top + 16 <= view.clientHeight ? foot + 8 - view.clientHeight : top - 8;
+  return Math.round(Math.max(view.scrollTop, Math.min(end, want)));
+};
 
 // THE CHAT'S OWN LIST ON THE PAGE (GeneralWorkspace): what is drawn is the server's list (conversation.items), with two things of the page's -
 // THE LIST ASKED LAST: the one this view last read, or one read ahead with its task as he came back to it (taskDetail.prefetchTask) - an older

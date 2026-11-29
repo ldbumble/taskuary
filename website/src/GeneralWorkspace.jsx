@@ -17,7 +17,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, onCard, withAnswer, answerOf, folding, patchSteps, viewHomes, viewAt } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, onCard, withAnswer, answerOf, folding, patchSteps, viewHomes, viewAt } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 export { checkBackDue };
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
@@ -685,8 +685,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
   // ...to its end, or where that would carry the top of a reply at rest out of the view, to that top (chatStream.endAt)
+  // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
+  const seen = useRef(new Set()), pressAt = useRef(-Infinity);
   React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && !opening.current && v.scrollTop + v.clientHeight < v.scrollHeight) v.scrollTop = endAt(v, inner.current); };
-    pin(); queueMicrotask(pin); });
+    const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
+      if (v && c && !opening.current && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
+    pin(); queueMicrotask(() => { pin(); reveal(); }); });
   // WORDS ANOTHER DOOR HANDS THIS CHAT (`prompt`: an answer picked on the question's card): his next line, once
   const prompted = useRef(null);
   useEffect(() => {
@@ -741,7 +745,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       <ThreadPrimitive.Root className={chat ? "tq-aui-thread tq-aui-chat" : "tq-aui-thread"}>
         {/* ...`data-tq-follows-end`: this scroller keeps its own place - its end, or where he scrolled to - and nothing else moves it (inView.unclip) */}
         <ThreadPrimitive.Viewport ref={viewport} className="tq-aui-viewport" autoScroll={false} data-tq-follows-end="">
-          <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""}>
+          <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}
             {chat && !!list && !merged.items.length && reading}
             {!!list && !merged.items.length && !!empty && <div className="tq-aui-hint" style={{ margin: "8px 0 16px" }}>{empty}</div>}

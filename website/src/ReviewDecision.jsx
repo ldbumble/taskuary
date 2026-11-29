@@ -45,7 +45,7 @@ import { draftCanSend, useCapabilities } from "./capabilities.js";
 import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
-import { ReviewCard } from "./Artifact.jsx";
+import { CardWhy, ReviewCard } from "./Artifact.jsx";
 import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picksAnswer } from "./questionsCard.js";
 const hint = btnHint;
 
@@ -582,7 +582,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
             {proposal.fill && <> <FillLink tid={r.TaskId} />, then press I'm done.</>}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
-        {!proposal && !!cardWhy(r) && <Typography data-tq-card-why="" variant="body2" sx={{ color: INK, fontSize: 12.5, mb: 0.75 }}>{cardWhy(r)}</Typography>}
+        {!proposal && <CardWhy text={cardWhy(r)} />}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
         {/* !!: the task detail carries the raw row, where Stale is the NUMBER 0 - and React draws a 0 */}
         {!!r.Stale && !delivery.frozen && <Alert severity="warning" sx={{ mb: 1 }}>
@@ -803,7 +803,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press === "done" ? "Your step on the page, open beside this card" : "Waiting for your press - the next step of putting this up"}: {step.what}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
         // ...and its agent's why, what he needs to know to press: the card is all its turn shows (chatStream.runsOf `card`)
-        : !!cardWhy(row) && <Typography data-tq-card-why="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{cardWhy(row)}</Typography>}
+        : <CardWhy text={cardWhy(row)} />}
       tail={st.live && !gone && row?.connect && <Typography data-tq-not-connected="" sx={{ fontSize: 11.5, color: FAINT }}>{row.connect.says}{post
         ? " - Post via the browser has the agent put it up there, with these words: your press is its Post" : row.connect.waits ? ` - ${row.connect.waits}` : ""}</Typography>}
       under={<>{row?.connect && st.live && !gone && setupUnder(setupAt, () => setSetupAt(""), () => decide("approve"))}

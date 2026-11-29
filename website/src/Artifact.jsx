@@ -40,6 +40,11 @@ export default function Artifact({ as = "div", label = null, press = null, wide 
 // A CARD OPENED AS A ROW OF A BULK CARD HAS NO PRESS OF ITS OWN (the owner, 2026-11-29: "bulk cards one press of course"): its words stay his to
 // edit and its tick box is his drop, but the bulk card's one press does it - so any kind drawn inside one (BulkCard.jsx) draws no press row
 export const InBulk = React.createContext(false);
+// THE AGENT'S NOTE ON A CARD (reviewProposal.cardWhy: what he needs to know to press) IS NEVER READ AS THE CARD'S OWN WORDS (the owner's live
+// routine, 2026-11-29: "Expanded LinkedIn thought piece ... Background: <links>" stood over the post in the post's own type, and read as its
+// first lines): the agent's aside - smaller, quieter, set off by a rule at its side - over the words that go
+export const CardWhy = ({ text, sx = {} }) => (!text ? null :
+  <Typography data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: `2px solid ${BORDER}`, pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}>{text}</Typography>);
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [],
   lit = "", nowrap = false, tail = null, after = null, failed = "", under = null, items = null, barRef = null, onView = null, children, ...rest }) {
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");

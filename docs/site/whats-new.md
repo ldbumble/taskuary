@@ -2,6 +2,28 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.16 - 2026-11-29
+
+- One tool name, however spelt, on every road; an unknown name is answered with the way on
+- A tool's JSON answer leads with done / not done / next
+- A card with nothing in it is never raised
+- Every browser answer carries the page's words; the driver's own lines go
+- No task handle in what leaves the computer; its own PR is known by its record
+- An AI card whose gateway keeps its total from it shows what its calls cost
+- A file of this computer given to the browser is answered with the tool that draws it
+- A bulk send waits once for any of its people, and a wait never names a mailbox
+- A failed post keeps its own way past it on its card, and the task waits on him
+- A model switch under his question only switches the model
+- His answer is drawn on the questions card it answered, never again as his line
+- New mail under the agent's standing question wakes nobody
+- A pull request his card opened is said by that card, not again as a line
+- His mailbox answer is said by the greyed card and his agent, not a third line
+- A website's preview draws with its own stylesheet, and a text file folds
+- Browser-tool steps say what each did, and a post card names its network once
+- A picture the browser took, read back, is its look at the page
+- A reply its channel cannot send has its Copy on the card
+- Revert: his answer hidden as his line once its card holds it
+
 ## 0.4.6.15 - 2026-11-29
 
 - Each text is scrubbed for showing once, not on every rail build

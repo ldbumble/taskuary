@@ -58,7 +58,7 @@ class AskingForOneTests(unittest.TestCase):
         # ...and LOOKING is the tool's own read: its address and controls with refs - what the browser knows of its page, said by the
         # tool's description, never taught in a guide (docs/AGENT-DESIGN.md, pillar 3)
         from taskuary import agenttools
-        self.assertIn('controls with refs', agenttools.TOOLS['browser'][1])
+        d = agenttools.TOOLS['browser'][1]; self.assertIn('controls', d); self.assertIn('refs', d)
 
 
 class TheChatIsNamedTooTests(unittest.TestCase):

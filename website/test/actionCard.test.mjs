@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { POST_PICTURE, actionFor, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, isCardReview, pressable, shownOf, stateOf, textKey, valuesOf, wordsOf } from "../src/actionCard.js";
+import { POST_PICTURE, actionFor, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, isCardReview, postHead, pressable, shownOf, stateOf, textKey, valuesOf, wordsOf } from "../src/actionCard.js";
 import { turnFiles } from "../src/taskOutputs.js";
 
 const read = (name) => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
@@ -154,4 +154,13 @@ test("a declared write reads as labelled lines under a plain title", () => {
   assert.equal(shownOf(act.fields[1], { amount: "1,200.5" }), "$1,200.50");
   assert.ok(!hasBox(act) && pressable(act, p, "", {}), "no words of its own: its press is lit by its lines");
   assert.ok(hasBox(actionFor("jira_comment")) && !pressable(actionFor("jira_comment"), {}, "", {}));
+});
+
+// WALK 28: the X card's head read "X (Twitter) · X" (its card's own default name where a person belongs) and another "Your X (Twitter) account ·
+// X (Twitter)" (the catalogue's title where the post names its network) - the network is said once, by the name the post gives it
+test("a post card's head says who it goes out as, and its network once", () => {
+  assert.equal(postHead({ as: "Alex Doyle", network: "LinkedIn" }), "Alex Doyle · LinkedIn");
+  assert.equal(postHead({ as: "", network: "X" }), "Your X account");
+  const c = cardOf({ Kind: "action", ReviewId: 3, Status: "pending", DraftText: JSON.stringify({ action: "run_tool", type: "x_post", network: "X", text: "Open Monday" }) });
+  assert.equal(postHead(c), "Your X account");
 });

@@ -1191,6 +1191,16 @@ def _past(p: str) -> str:
     return t[:1].upper() + t[1:]
 
 
+def tool_said(a: dict) -> str:
+    """The browser TOOL's call (agenttools `browser`: {act, url, ...}) in the words a command's DID line says it - 'Typed into a box', 'Uploaded a
+    file', 'Opened x.com' - read off its own act, by the same tables."""
+    from . import signin
+    act, site = str(a.get('act') or '').lower(), signin.site_name(a.get('url')) if a.get('url') else ''
+    p = (f'open {site}' if site else 'open a page') if act == 'open' else 'signed up on the page' if act == 'signup' else \
+        _ACT.get(act) or _LOOK.get(act) or 'use the browser'
+    return _past(p)
+
+
 def _act_said(a: dict, pg: dict) -> str:
     "An act as what it pressed or typed into, by the control the page names (target), else by its verb - 'click the \"Post\" button on x.example'."
     from . import signin

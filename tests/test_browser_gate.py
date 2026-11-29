@@ -835,6 +835,16 @@ class WhatItDidInHisWords(unittest.TestCase):
         self.assertEqual(chatlog.tool_rows([chatlog.one_step(st)])[0]['line'], st['did'])
         self.assertEqual(bg.did_of('\n'.join(['TASKUARY-DID: Looked at the page'] * 4)), 'Looked at the page, then looked at the page, and 2 more')
 
+    def test_the_browser_tools_calls_read_as_what_each_did_on_every_surface(self):
+        """Walk 28 (HIPAA AI): typing, uploading and clicking through the browser TOOL all read "Looked at the page (5 times)" on the page and
+        "Opened fill" in the server's row - two readings of one call, neither true. Each is said once, from its own act, as a DID line says it."""
+        from taskuary import chatlog
+        calls = [{'act': 'open', 'url': 'https://x.com/home'}, {'act': 'read'}, {'act': 'fill', 'fields': [{'ref': 'e9', 'text': 'Closed Dec 25'}]},
+                 {'act': 'upload', 'ref': 'e10', 'files': ['post.png']}, {'act': 'click', 'ref': 'e12'}]
+        rows = chatlog.tool_rows([chatlog.one_step({'k': 'tool', 'name': 'mcp__taskuary__browser', 'args': a, 'text': a['act']}) for a in calls])
+        self.assertEqual([r['line'] for r in rows], ['Opened x.com', 'Read the page', 'Typed into a box', 'Uploaded a file', 'Clicked on the page'])
+        self.assertEqual([r['did'] for r in rows], [r['line'] for r in rows], 'the page reads the same words (chatStream: detail.did)')
+
 
 class WhatTheSiteDid(unittest.TestCase):
     """THE VENDOR WALKS, 2026-11-18 (the owner: "stuck sites should not happen. It should be able to figure out next steps or try another

@@ -237,5 +237,19 @@ class TheOwnersWords(unittest.TestCase):
         self.assertEqual(self.s.get_review(rid)['Status'], 'pending')
 
 
+def test_a_post_card_names_who_it_goes_out_as_never_its_network_again():
+    "Walk 28: the X card's head read \"X (Twitter) · X\" - the card's own default name stood where the person it posts as belongs."
+    from tests.contract.test_his_edit_is_what_goes_contract import World
+    w = World()
+    try:
+        rid = w.act(w.write('x_post'))
+        cid = json.loads(w.s.get_review(rid)['DraftText'])['connector_id']
+        for name, said in (('X (Twitter)', ''), ('x', ''), ('Harbor Bakery', 'Harbor Bakery')):
+            w.s.save_connector({'ConnectorId': cid, 'Name': name}, 'owner')
+            got = w.drawn(rid)
+            assert (got['as'], got['network']) == (said, 'X'), (name, got['as'], got['network'])
+    finally: w.close()
+
+
 if __name__ == '__main__':
     unittest.main()

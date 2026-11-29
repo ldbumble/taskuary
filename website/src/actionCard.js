@@ -18,9 +18,11 @@ export const cardOf = (review) => {
   const act = isCardProposal(p) ? actionFor(p.type) : null;
   // ...and its connection not made, as the review says it (server _review_connect): the chat's card and this one say Connect alike
   return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, Reason: review.Reason, ActError: review.ActError, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions,
-    post: p, network: act.title, as: "", connect: review.Status === "pending" ? review.Connect || null : null } : null;
+    post: p, network: p.network || act.title, as: "", connect: review.Status === "pending" ? review.Connect || null : null } : null;
 };
 
+// ...a post card's head: who it goes out as and where - the network said once (walk 28: "X (Twitter) · X", "Your X (Twitter) account · X (Twitter)")
+export const postHead = (row) => (row?.as ? `${row.as} · ${row?.network || "post"}` : `Your ${row?.network ? `${row.network} ` : ""}account`);
 // A POST'S PICTURE AS ITS FEED SHOWS IT (the owner, 2026-11-23: "the size it would look like on LinkedIn, the same size as the text"): the words'
 // whole width (the card's 12px each side), at its own shape once loaded - a feed's 1.91:1 held for it until then, so nothing jumps - and as tall
 // as a feed lets one stand, cropped past that as the feed crops it, rounded as it rounds. Every network's post card draws it so

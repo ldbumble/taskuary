@@ -685,6 +685,11 @@ def one_step(s: dict) -> dict:
     for x in ('file', 'edit', 'status', 'output', 'out', 'id', 'parent', 'did', 'why', 'title', 'tool_kind', 'paths'):
         if s.get(x) not in (None, '', {}): out[x] = s[x]
     if s.get('id'): out['call'] = str(s['id'])          # ...the agent's own id for it, kept beside the row's key: a permission asked names it
+    # ...AND THE BROWSER TOOL'S CALL IN THE GATE'S OWN WORDS (walk 28: every fill, upload and click read "Looked at the page (5 times)" on the page
+    # and "Opened fill" here - two readings of one call): what it did, from its own act, on every surface (the page takes `did`)
+    if 'did' not in out and str(out['name']).rsplit('__', 1)[-1] == 'browser' and a.get('act'):
+        from .browsergate import tool_said
+        out['did'] = tool_said(a)
     return out
 
 

@@ -229,6 +229,14 @@ class ACPClient:
         try: return self._opened(self.request('session/load', p), session_id)
         finally: self.on_update = outer
 
+    def rename(self, command: str, title: str) -> bool:
+        """The session named `title` by the adapter's own command (`command`, '{title}' in it), which it answers itself - no model is asked,
+        and nothing of it joins the conversation. Its updates are muted, as a replay's are. False where it was not taken."""
+        outer, self.on_update = self.on_update, None
+        try: self.request('session/prompt', {'sessionId': self.session_id, 'prompt': [{'type': 'text', 'text': command.format(title=title)}]}, timeout=30); return True
+        except (ACPAgentError, queue.Empty) as e: logger.info(f'acp: the session was not named - {e}'); return False
+        finally: self.on_update = outer
+
     def option(self, want) -> dict:
         "A session config option by its id or its category ('model', 'thought_level', 'mode'); {} when the agent offers none."
         return next((o for o in self.options if want in (o.get('id'), o.get('category'))), {})

@@ -93,8 +93,11 @@ ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', '
                        'env': {'CLAUDE_CODE_EXECUTABLE': '{cli}'}, 'mode': 'default'},
             # `unnamed_own`: codex-acp names every message of the model by its item id, and sends its OWN lines - Codex's warnings, a turn's
             # terminal error - as a chunk with no id (2.5.0: createWarningEvent, createErrorEvent). Those are kept out of the answer (acp.prompt)
+            # `rename`: its own command that names a session, answered by the adapter itself (2.5.0: `/rename <name>`; its _session/rename is
+            # only for a JetBrains client) - a session it has no name for is titled after its first turn by a model call of its own, on a model
+            # it names itself (TITLE_MODEL "gpt-5.6-luna"), which an AI card's gateway refuses (agents._acp_open)
             'codex': {'pkg': '@agentclientprotocol/codex-acp@2.5.0', 'bin': 'codex-acp',
-                      'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'unnamed_own': True}}
+                      'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'unnamed_own': True, 'rename': '/rename {title}'}}
 
 
 def name_of(cmd: str) -> str:

@@ -548,6 +548,24 @@ def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_a
     assert cfg['skills.bundled.enabled'] is False               # ...and Codex's bundled skills index rides no task of his (the review, 2026-11-23)
 
 
+def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_its_own_for_a_title():
+    """Walk 27: codex-acp titles a session it has no name for after its first turn, by a model call on a model it names itself (gpt-5.6-luna) -
+    an AI card's gateway refused each one, "Invalid model name", his first words sent with it. Named at its start by the adapter's own command,
+    which it answers itself, the adapter never asks - and the naming is no turn of the conversation: nothing of it reaches the trace."""
+    with mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else [f'/opt/bin/{c}']), \
+         mock.patch.object(agents.pathcache, 'which', return_value=None):
+        assert agents.acp_launch({'cmd': 'codex', 'args': []})['rename'] == clis.ADAPTERS['codex']['rename'] == '/rename {title}'
+        assert not agents.acp_launch({'cmd': 'claude', 'args': []})['rename']          # ...claude's adapter titles nothing by a model of its own
+    seen = []
+    launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': None, 'adapter': 'codex-acp', 'rename': clis.ADAPTERS['codex']['rename']}
+    c = agents._acp_open('codex', launch, HERE, {**os.environ, 'TASKUARY_TASK': '7'}, None, 60, lambda *a: None)
+    try:
+        c.on_update = seen.append
+        assert 'turn=2' in c.prompt('hello')[1], 'the naming came first, as a command of its own'
+        assert not any('rename' in json.dumps(u) for u in seen)
+    finally: c.close()
+
+
 def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
     """The owner's live app, 2026-11-22: "Codex did not start ... (session/new: Internal error)" after 40 s, at a busy minute; both his cards
     started in 0.9 s a moment later. Nothing ran on a failed start, so it is tried once more; only a second failure is his to see."""

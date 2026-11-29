@@ -1510,7 +1510,7 @@ def acp_launch(profile: dict) -> dict:
     elif family == 'codex':
         from .harness import OWNER_CLI_OFF, OFF_KEYS          # ...his own Codex starts with ChatGPT's apps and plugins off and no bundled skills - his -c keys after
         env['CODEX_CONFIG'] = json.dumps({**{f'features.{k}': False for k in OWNER_CLI_OFF}, **OFF_KEYS, **codex_acp_config(args)})
-    return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own'))}
+    return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')), 'rename': ad.get('rename', '')}
 
 
 def _long(cwd):
@@ -1658,6 +1658,10 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
             raise acp_mod.ACPStartError(f'session: {e}') from e
         if launch['mode'] and not client.set_option('mode', launch['mode']):
             logger.warning(f"acp: {name} has no '{launch['mode']}' mode - it runs in {client.option('mode').get('currentValue') or 'its own'}")
+        # ...AND NAMED BY TASKUARY, whose session it is (walk 27): a session codex-acp has no name for is titled after its first turn by a
+        # model call of its own on a model it names itself (gpt-5.6-luna) - one an AI card's gateway does not serve: a 400 "Invalid model
+        # name" beside every new conversation, his first words sent along with it. Named, the adapter never asks (clis.ADAPTERS `rename`)
+        if launch.get('rename'): client.rename(launch['rename'], f"Taskuary task {(env or {}).get('TASKUARY_TASK') or ''}".strip())
         done = time.time()
         logger.info(f"acp: {name} opened in {done - t0:.1f}s - spawn {at.get('spawn', t0) - t0:.1f}s, connect {at.get('connect', t0) - at.get('spawn', t0):.1f}s, "
                     f"session {done - at.get('connect', t0):.1f}s{' (resumed)' if resume else ''}")

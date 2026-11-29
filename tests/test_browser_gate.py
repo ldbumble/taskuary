@@ -844,6 +844,11 @@ class WhatItDidInHisWords(unittest.TestCase):
         rows = chatlog.tool_rows([chatlog.one_step({'k': 'tool', 'name': 'mcp__taskuary__browser', 'args': a, 'text': a['act']}) for a in calls])
         self.assertEqual([r['line'] for r in rows], ['Opened x.com', 'Read the page', 'Typed into a box', 'Uploaded a file', 'Clicked on the page'])
         self.assertEqual([r['did'] for r in rows], [r['line'] for r in rows], 'the page reads the same words (chatStream: detail.did)')
+        # ...and the picture it took, read back, is its look at the page - never "read page-052853.png" (walk 28, B2)
+        shot = chatlog.one_step({'k': 'tool', 'name': 'mcp__taskuary__browser', 'args': {'act': 'screenshot'}, 'output': r'Saved C:\out\TQ-0005\page-052853.png; show puts it in the chat.'})
+        read = chatlog.one_step({'k': 'tool', 'name': 'Read', 'args': {'file_path': r'C:\out\TQ-0005\page-052853.png'}})
+        other = chatlog.one_step({'k': 'tool', 'name': 'Read', 'args': {'file_path': r'C:\out\TQ-0005\menu.png'}})
+        self.assertEqual([r['line'] for r in chatlog.tool_rows([shot, read, other])], ['Took a picture of the page', 'Looked at the picture of the page', 'Read menu.png'])
 
 
 class WhatTheSiteDid(unittest.TestCase):

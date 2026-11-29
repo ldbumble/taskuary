@@ -907,8 +907,19 @@ def _capped(out: str) -> dict:
 
 def tool_rows(steps: list) -> list:
     """A turn's steps with each tool call as its one row (`line`, `outcome`, the output capped behind it) - one row per call, always: the same
-    call again is the page's to fold (agentSteps' "(3 times)", keyed by its first call), never a row taken out of the list under its key."""
-    return [s if s.get('k') != 'tool' else tool_row(s) for s in steps]
+    call again is the page's to fold (agentSteps' "(3 times)", keyed by its first call), never a row taken out of the list under its key.
+    ...AND A PICTURE THE BROWSER TOOK, READ BACK, IS ITS LOOK AT THE PAGE (walk 28: "read page-052853.png" - the file name of a working
+    screenshot as a step): a read of the file a browser call of this turn said it saved."""
+    import os, re
+    shots, out = set(), []
+    for s in steps:
+        if s.get('k') == 'tool' and str(s.get('name')).rsplit('__', 1)[-1] == 'browser':
+            shots |= {os.path.basename(p.replace('\\', '/')) for p in re.findall(r'saved(?: to)? (\S+?\.png)', str(s.get('output') or s.get('out') or ''), re.I)}
+        f = s.get('file') or (s.get('args') or {}).get('file_path') or (s.get('args') or {}).get('path') or ''
+        if s.get('k') == 'tool' and not s.get('did') and f and _verb(s.get('name')) == 'Read' and os.path.basename(str(f).replace('\\', '/')) in shots:
+            s = {**s, 'did': 'Looked at the picture of the page'}
+        out.append(s if s.get('k') != 'tool' else tool_row(s))
+    return out
 
 
 def tool_row(s: dict) -> dict:

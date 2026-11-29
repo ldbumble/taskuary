@@ -3362,7 +3362,8 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     """HAND THE TASK TO ANOTHER AI (the owner, 2026-11-18: "i need way to hand this to new AI agent instead of the one that blocked me"): the
     chosen AI must be one ready here; what works the task now is stopped - a chat's turn stopped and its session closed, a coding session paused
     with its handover filed - the press is his line in the chat, and Continue's own road then wakes the chosen AI on the saved conversation.
-    The CLI key a coding start takes, else None (a chat's session, opened here on the pick, carries it - and the task's later turns)."""
+    (the CLI key a coding start takes, else None - a chat's session, opened here on the pick, carries it and the task's later turns; whether
+    something was at work on it when he picked)."""
     from . import agents as hub_agents, general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
@@ -3370,12 +3371,14 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     o = _ready_ai(pick, coding)
     from . import workerstate as ws
     asked = [r for r in ws.status(store, task_id)['requests'] if ws.own_question(r)]     # ...its question goes on with the work (ws.carry)
+    at_work = False
     if (s := general.session_for(task_id)):
-        if s.busy and general.stop_turn(store, task_id):
+        if (at_work := bool(s.busy)) and general.stop_turn(store, task_id):
             end = time.time() + 5
             while s.busy and time.time() < end: time.sleep(0.05)
         hub_term.close(s.sid)
     elif (live := hub_term.session_for(task_id)) and live.alive:
+        at_work = True
         try: _pause_task(task_id)
         except HTTPException: hub_term.close(live.sid)       # nothing of it to save: it goes all the same
     store.audit('task', task_id, 'ai_switched', ACTOR, detail={'to': o['label'] + (f' ({model})' if model else ''), 'pick': pick, 'model': model or ''})
@@ -3387,7 +3390,7 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     if not brain:
         try: ws.carry(store, task_id, asked, general.start_session(store, task_id, model=model or None, pick=pick, actor=ACTOR).sid)
         except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
-    return brain
+    return brain, at_work
 
 
 @app.post('/api/tasks/{task_id}/continue-work')
@@ -3397,11 +3400,11 @@ def continue_work(task_id: int, body: ContinueBody = None):
     coding agent reopens its own CLI session by the id its CLI gave it, or - where there is none to reopen - a fresh
     one seeded with the handover. The owner's note, when there is one, is the first thing it hears."""
     from . import general as _g
-    brain = _take_ai(task_id, body.pick, body.model) if body and body.pick else None
-    # ...A SWITCH WHILE SOMETHING WAITS ON HIM ONLY SWITCHES (locked rule 4; walk 28, Q2: the new AI ran, searched again and asked a second
-    # question under the first): what stands is carried over (ws.carry), and his answer or press starts the next run, on the AI he picked
-    from . import taskstate
-    if body and body.pick and not (body.note or '').strip() and not body.images and taskstate.standing(store, task_id)['waits_on'] == 'you':
+    brain, at_work = _take_ai(task_id, body.pick, body.model) if body and body.pick else (None, False)
+    # ...A PICK WITH NO LINE ONLY SWITCHES, unless a turn was at work on it (locked rule 4; walk 28, Q2: the new AI ran, searched again and asked
+    # a second question under the first; walk 30, C: a done task ran a 2-minute turn re-checking three sites before he typed a word): what stands
+    # is carried over (ws.carry), and his next line, answer or press starts the next run, on the AI he picked. Work it stopped goes on, on it
+    if body and body.pick and not (body.note or '').strip() and not body.images and not at_work:
         return {'continued': False, 'switched': True, 'taskId': task_id}
     if (t := store.get_task(task_id)) and not _g.on_card(store, t) and (why := _brainless(not _g.handles(t))): raise HTTPException(422, why)
     from . import asks

@@ -184,6 +184,29 @@ class OneRoadTests(unittest.TestCase):
             new.send_prompt.assert_not_called()
             self.assertEqual([r['text'] for r in ws.status(s, tid)['requests'] if ws.own_question(r)], ['Which city?', 'How many nights?'])
 
+    def test_a_pick_with_no_line_on_a_task_at_rest_only_switches_in_every_state(self):
+        """Walk 30, C: picking DeepSeek on a finished task ran a 2-minute turn re-checking three sites before he typed a word - walk 28's "a switch
+        only switches" held only while a card waited. Done, at rest, or waiting on him: the pick is recorded, nothing runs, and his next line
+        starts on it. (At work, the turn it stopped goes on on the new AI: test_a_chat_at_work_is_stopped_and_handed_to_the_ai_he_picked.)"""
+        from taskuary import general, terminal, workerstate as ws
+        ready = [{'pick': 'cli:claude', 'label': 'Claude Code'}, {'pick': 'connector:7', 'label': 'HIPAA AI'}]
+        for status, asked in (('done', False), ('in_progress', False), ('in_progress', True)):
+            s = MemoryStore()
+            tid = s.create_task({'Title': 'Compare three bakery suppliers', 'Kind': 'general', 'Status': status}, 'o')
+            old, new = mock.Mock(alive=True, busy=False, sid='old', task_id=tid), mock.Mock(alive=True, busy=False, sid='new', task_id=tid)
+            if asked: ws.record(s, tid, 'old', 'input_needed', request_id='q:0123456789:0', text='Which supplier first?')
+            with mock.patch.object(server, 'store', s), mock.patch('taskuary.general.handles', return_value=True), \
+                 mock.patch('taskuary.general.provider_options', return_value=['x']), mock.patch('taskuary.general.brain_options', return_value=ready), \
+                 mock.patch('taskuary.general.session_for', side_effect=[old, new, new, new, new]), mock.patch.object(terminal, 'close'), \
+                 mock.patch('taskuary.general.start_session', return_value=new) as start, \
+                 mock.patch('taskuary.general.say_line', side_effect=AssertionError('no turn runs on a bare pick')), \
+                 mock.patch('threading.Thread', side_effect=lambda target, **k: mock.Mock(start=target)):
+                out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'connector:7', 'model': 'deepseek-v4'}).json()
+            self.assertEqual((out['continued'], out.get('switched')), (False, True), (status, asked))
+            self.assertEqual(start.call_args.kwargs['pick'], 'connector:7'); new.send_prompt.assert_not_called()
+            self.assertEqual(s.get_task(tid)['Status'], status, 'a done task stays done')
+            self.assertIn('You handed this to HIPAA AI (deepseek-v4).', [m['content'][0]['text'] for m in general.press_lines(s, tid)])
+
     def test_a_coding_task_handed_to_another_cli_starts_it_fresh_with_the_handover(self):
         from taskuary import agents, general
         s = MemoryStore()

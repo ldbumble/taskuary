@@ -256,6 +256,26 @@ def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_i
     assert relay.masked(b'{"input": [{"type": "message", "content": "hi"}]}', {})[1] == 0         # ...anything else goes as its own bytes
 
 
+def test_a_streamed_answer_with_no_cost_said_is_priced_from_its_own_usage_and_one_nothing_prices_is_said_so(monkeypatch):
+    """Walk 29, C: the card read "Spent $0.05" over 73 streamed calls - a stream carries no x-litellm-response-cost, so none was kept. Each is
+    priced from the token counts its own last event states and its model's price as the gateway publishes it (/model/info, read once); a call
+    nothing prices is kept as one, and the line never reads a part as the whole."""
+    s = MemoryStore(); cid = _card(s)
+    monkeypatch.setattr(relay.threading, 'Thread', lambda target, args, daemon: type('T', (), {'start': lambda self: target(*args)})())
+    reads = []
+    rows = [{'model_name': 'hydrogen', 'model_info': {'input_cost_per_token': 2e-06, 'cache_read_input_token_cost': 5e-07, 'output_cost_per_token': 1e-05}}]
+    monkeypatch.setattr(llm, '_model_rows', lambda t, cfg, key: reads.append(t) or rows)
+    llm._price_cache.pop(cid, None)
+    done = {'type': 'response.completed', 'response': {'usage': {'input_tokens': 10_000, 'input_tokens_details': {'cached_tokens': 8_000}, 'output_tokens': 500}}}
+    sse = [b'data: {"type":"response.output_text.delta","delta":"hi"}\n\n', b'data: ' + json.dumps(done).encode()[:40], json.dumps(done).encode()[40:] + b'\n\n']
+    for _ in range(2): assert b''.join(relay.metered(s, cid, 'hydrogen', iter(sse))) == b''.join(sse)      # ...every byte goes as it came
+    assert reads == ['hipaa_ai'], 'the price list is read once'
+    assert llm.counted(s, cid).startswith('Spent $0.03 here since ')         # 2 x (2000*2e-6 + 8000*5e-7 + 500*1e-5) = 2 x 0.013
+    # ...a model the gateway gives no price for is a call said as unpriced, beside what was
+    list(relay.metered(s, cid, 'neon', iter(sse)))
+    assert llm.counted(s, cid).startswith('Spent over $0.03 here since ') and llm.counted(s, cid).endswith('1 call came with no price')
+
+
 def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
     # walk 28, C: the card's agent ran `ls -la`, PowerShell refused it on three tasks - Codex's exec_command named no shell
     from unittest import mock
@@ -390,13 +410,13 @@ def test_a_key_the_gateway_tells_no_total_shows_what_its_calls_were_said_to_cost
     s = MemoryStore(); cid = _card(s)
     paid = _Said(200, b'data: ok\n\n'); paid.headers = {**paid.headers, 'x-litellm-response-cost': '0.125'}
     for _ in range(2): _call(s, cid, paid)
-    _call(s, cid, _Said(200, b'data: ok\n\n'))                                           # ...a call that said no cost adds nothing
+    _call(s, cid, _Said(200, b'data: ok\n\n'))                     # ...a call that said no cost and no usage is one with no price (walk 29)
     s._exec("INSERT INTO brainroute (At, Job, Pick, Cost) VALUES (?, 'triage', ?, 0.01)", (time.strftime('%Y-%m-%d %H:%M:%S'), f'connector:{cid}'))
     refused = type('R', (), {'status_code': 403, 'text': '{"error": {"message": "Virtual key is not allowed to call this route"}}',
                              'json': lambda self: {'error': {}}})()
     monkeypatch.setattr(llm.requests, 'get', lambda *a, **k: refused)
     llm._read_spend(cid, 'hipaa_ai', {'base_url': 'https://gateway.example/v1'}, KEY, s)
-    assert llm._spend_cache[cid][1] == f"Spent $0.26 here since {time.strftime('%Y-%m-%d')}", llm._spend_cache[cid]
+    assert llm._spend_cache[cid][1] == f"Spent over $0.26 here since {time.strftime('%Y-%m-%d')} - 1 call came with no price", llm._spend_cache[cid]
 
 
 def test_a_used_up_budget_is_said_as_that_the_card_rests_on_it_and_its_next_call_is_not_sent(here):

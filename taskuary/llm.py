@@ -1149,13 +1149,50 @@ def list_models(t, cfg: dict, key: str) -> list:
 def info_models(t, cfg: dict, key: str, has) -> list:
     """The models an OpenAI-compatible endpoint serves whose own model list says `has(model_info)` (a LiteLLM gateway's /model/info) -
     never read off a model's name. [] for an endpoint that keeps no such list or answers nothing."""
+    return sorted({m['model_name'] for m in _model_rows(t, cfg, key) if m.get('model_name') and has(m.get('model_info') or {})})
+
+
+def _model_rows(t, cfg: dict, key: str) -> list:
+    "What an OpenAI-compatible endpoint's own model list says of each model (a LiteLLM gateway's /model/info) - [] where it keeps none."
     if t not in OPENAI_COMPATIBLE: return []
     try:
         r = requests.get(f'{compat_base(t, cfg)}/model/info', headers={'Authorization': f'Bearer {key}'} if key else {},
                          timeout=GATEWAY_WAIT if t == 'hipaa_ai' else 15, allow_redirects=False)
         rows = (_json(r) or {}).get('data') if r.status_code == 200 else None
     except Exception: return []
-    return sorted({m['model_name'] for m in rows or () if isinstance(m, dict) and m.get('model_name') and has(m.get('model_info') or {})})
+    return [m for m in rows or () if isinstance(m, dict)]
+
+
+# WHAT A MODEL COSTS, AS ITS GATEWAY PUBLISHES IT (walk 29: a streamed answer carries no x-litellm-response-cost, so 73 of a card's calls kept no
+# cost and its line read $0.05): each model's price per token from /model/info, read once per card per MODELS_TTL - never a model call
+_price_cache: dict = {}
+def prices(store, cid: int) -> dict:
+    "{model: (input, cached input, output) dollars per token} card `cid`'s endpoint publishes - {} where it publishes none."
+    import time
+    from .aiusage import _usd
+    hit = _price_cache.get(int(cid))
+    if hit and time.time() - hit[0] < MODELS_TTL: return hit[1]
+    full = store.get_connector(int(cid), with_secret=True) or {}
+    try: conf = json.loads(full.get('ConfigJson') or '{}')
+    except ValueError: conf = {}
+    out = {}
+    for m in _model_rows(full.get('Type'), conf, full.get('Secret') or '') if full else ():
+        i = m.get('model_info') or {}
+        p_in, p_out = _usd(i.get('input_cost_per_token')), _usd(i.get('output_cost_per_token'))
+        if m.get('model_name') and p_in is not None and p_out is not None:
+            out[m['model_name']] = (p_in, _usd(i.get('cache_read_input_token_cost')) or p_in, p_out)
+    _price_cache[int(cid)] = (time.time(), out)
+    return out
+
+
+def priced(store, cid: int, model: str, usage: dict):
+    """What one call of card `cid` cost, from its own token counts (a Responses or chat answer's `usage`) and its model's published price -
+    None where either is missing."""
+    if not isinstance(usage, dict) or not (p := prices(store, cid).get(str(model or ''))): return None
+    n = lambda *ks: next((int(v) for k in ks if isinstance(v := usage.get(k), (int, float))), 0)
+    det = usage.get('input_tokens_details') or usage.get('prompt_tokens_details') or {}
+    i, o, c = n('input_tokens', 'prompt_tokens'), n('output_tokens', 'completion_tokens'), int((det if isinstance(det, dict) else {}).get('cached_tokens') or 0)
+    return max(i - c, 0) * p[0] + min(c, i) * p[1] + o * p[2]
 
 
 def image_models(t, cfg: dict, key: str) -> list: return info_models(t, cfg, key, lambda i: i.get('mode') == 'image_generation')
@@ -1194,15 +1231,19 @@ def _read_spend(cid: int, t: str, cfg: dict, key: str, store=None):
     _spend_cache[cid] = (time.time(), said)
 
 
-SPENT = 'relay_spend:{}'                # setting: {"usd": what card N's relay calls were said to cost, "since": the first one's day}
+SPENT = 'relay_spend:{}'                # setting: {"usd": what card N's relay calls cost, "since": the first one's day, "unpriced": calls with no price}
 def counted(store, cid: int) -> str:
-    "'Spent $x here since <day>' - what card `cid`'s calls were said to cost, by Taskuary's own records - '' where none said a cost."
+    """'Spent $x here since <day>' - what card `cid`'s calls cost, by Taskuary's own records - '' where none said a cost. Calls nothing could
+    price are said as such, never left out of a total that then reads as all of it."""
     try: kept = json.loads(store.get_setting(SPENT.format(int(cid))) or '{}') or {}
     except ValueError: kept = {}
     row = store._one("SELECT SUM(Cost) AS usd, MIN(At) AS since FROM brainroute WHERE Cost IS NOT NULL AND Pick IN (?, ?)",
                      (f'connector:{int(cid)}', f'cli:card-{int(cid)}')) or {}
-    usd = float(kept.get('usd') or 0) + float(row.get('usd') or 0)
+    usd, blind = float(kept.get('usd') or 0) + float(row.get('usd') or 0), int(kept.get('unpriced') or 0)
     since = min(filter(None, (str(kept.get('since') or ''), str(row.get('since') or '')[:10])), default='')
+    calls = f"{blind} call{'' if blind == 1 else 's'}"
+    if blind and usd > 0: return f'Spent over {_cash(usd)} here since {since} - {calls} came with no price'
+    if blind: return f'{calls} here since {since} - the AI gives no price for them'
     return f'Spent {_cash(usd)} here since {since}' if usd > 0 else ''
 
 

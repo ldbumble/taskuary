@@ -112,9 +112,10 @@ def _refusals(o, hits: list):
 
 
 _NAMED = re.compile(rb'("name"\s*:\s*")((?:[\w-]+\.)?(?:mcp__[\w-]+?__)\w+)(?=")')
-def named(chunks):
+def named(chunks, seen=None):
     """A model's answer as it streams, with each call of a Taskuary tool by a prefixed name (`mcp__taskuary__calendar`) named as Taskuary lists it
-    (agenttools.bare) - line by line, so a name split across two chunks is still read whole. Every other byte goes as it came."""
+    (agenttools.bare) - line by line, so a name split across two chunks is still read whole. Every other byte goes as it came. `seen` is handed
+    each whole line as it came."""
     from .agenttools import bare
     fix = lambda m: m[1] + bare(m[2].decode()).encode()
     held = b''
@@ -122,8 +123,40 @@ def named(chunks):
         held += c
         if b'\n' not in held: continue
         whole, _, held = held.rpartition(b'\n')
+        if seen: seen(whole)
         yield _NAMED.sub(fix, whole + b'\n')
-    if held: yield _NAMED.sub(fix, held)
+    if held:
+        if seen: seen(held)
+        yield _NAMED.sub(fix, held)
+
+
+def usage_of(text: bytes):
+    """The token counts an answer states of itself - a stream's `response.completed` (or a chat stream's last chunk), or a whole answer's body
+    - None where it states none."""
+    got = None
+    for ln in bytes(text or b'').splitlines() or [b'']:
+        ln = ln.strip().removeprefix(b'data:').strip()
+        if b'"usage"' not in ln: continue
+        try: o = json.loads(ln)
+        except ValueError: continue
+        u = (o.get('response') or {}).get('usage') if isinstance(o.get('response'), dict) else o.get('usage')
+        if isinstance(u, dict): got = u
+    return got
+
+
+def metered(store, cid: int, model: str, chunks):
+    """`chunks` as they go, and when the answer has ended, what it cost kept on the card (_spent): priced from its own token counts and its
+    model's published price (llm.priced) - a call nothing prices is kept as one, never a wrong total."""
+    from . import llm
+    lines = []
+    def seen(b):
+        if b'"usage"' in b: lines.append(b)
+    def keep(usage):
+        try: _spent(store, cid, llm.priced(store, cid, model, usage))
+        except Exception as e: logger.debug(f'relay: card {cid} call not priced - {e}')
+    try: yield from named(chunks, seen)
+    finally:            # ...behind the answer's end, never before it: the price list may be read from the gateway first
+        threading.Thread(target=keep, args=(next(filter(None, (usage_of(b) for b in reversed(lines))), None),), daemon=True).start()
 
 
 # WHAT EACH CALL CAME BACK AS, KEPT HERE (walk 27, 2026-11-28): a harness says every refusal in its own words - Codex turns any 500 into "We're
@@ -162,18 +195,17 @@ def _heard(store, cid: int, method: str, path: str, model: str, status: int, err
     except Exception as e: logger.debug(f'relay: card {cid} rest not noted - {e}')
 
 
-def _spent(store, cid: int, headers):
-    """WHAT EACH CALL WAS SAID TO COST, ADDED UP PER CARD (walk 28: the gateway refuses /key/info to a virtual key, and the card showed no spend):
-    the gateway's own x-litellm-response-cost on its answer (aiusage reads the same header on a one-shot call), kept as the card's running
-    total (llm.counted reads it). Nothing is asked of anyone for it."""
-    from . import aiusage, llm
-    if not (usd := aiusage._usd((headers or {}).get('x-litellm-response-cost'))): return
+def _spent(store, cid: int, usd):
+    """WHAT EACH CALL COST, ADDED UP PER CARD (walk 28: the gateway refuses /key/info to a virtual key, and the card showed no spend): the
+    gateway's own x-litellm-response-cost on its answer (aiusage reads the same header on a one-shot call), else its price from its own
+    token counts (metered) - kept as the card's running total, and a call nothing priced (None) as one more unpriced (llm.counted reads it)."""
+    from . import llm
     try:
         with _LOCK:
             k = llm.SPENT.format(int(cid))
             kept = json.loads(store.get_setting(k) or '{}') or {}
-            store.set_setting(k, json.dumps({'usd': round(float(kept.get('usd') or 0) + usd, 6),
-                                             'since': kept.get('since') or time.strftime('%Y-%m-%d')}), 'system')
+            store.set_setting(k, json.dumps({'usd': round(float(kept.get('usd') or 0) + (usd or 0), 6), 'since': kept.get('since') or time.strftime('%Y-%m-%d'),
+                                             **({'unpriced': int(kept.get('unpriced') or 0) + (usd is None)} if usd is None or kept.get('unpriced') else {})}), 'system')
     except Exception as e: logger.debug(f'relay: card {cid} cost not kept - {e}')
 
 
@@ -227,8 +259,11 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
         return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e)
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
     if r.status_code < 400:
+        from . import aiusage
         _heard(store, cid, method, path, model, r.status_code, n=n)
-        _spent(store, cid, r.headers)
+        if (usd := aiusage._usd(r.headers.get('x-litellm-response-cost'))): _spent(store, cid, usd)
+        # ...a model's answer with no cost said on it is priced from what it says it used, once it has ended; any other call (a list) costs nothing
+        elif method == 'POST' and model: return r.status_code, back, metered(store, cid, model, r.iter_content(chunk_size=None)), r.close
         return r.status_code, back, named(r.iter_content(chunk_size=None)), r.close
     # ...a refusal is read whole - an error is a few hundred bytes, never a stream - so its reason is kept, then handed back as the same bytes
     try: raw = r.content

@@ -734,9 +734,9 @@ class NewTaskTool(unittest.TestCase):
     # WORK NO TOOL OF TASKUARY'S DOES (the any-job round, 2026-11-18): "make me a spreadsheet of the plans" asked find_tools, which answered
     # "No tool fits - name one" and stopped: the agent read it as "Taskuary cannot", when its own shell makes the file
     def test_a_need_no_tool_meets_is_sent_on_to_the_session_s_own_tools_and_the_outputs_folder(self):
-        said, err = tool(self.tid, 'find_tools', query='spreadsheet')
+        said, err = tool(self.tid, 'find_tools', query='zebra grooming')   # ...a need no tool and no skill meets (a skill is found by its name too)
         self.assertFalse(err)
-        self.assertIn("Nothing fits 'spreadsheet'", said); self.assertIn("session's own tools", said); self.assertIn('outputs folder', said)
+        self.assertIn("Nothing fits 'zebra grooming'", said); self.assertIn("session's own tools", said); self.assertIn('outputs folder', said)
 
     # ARGUMENTS AS A STRING (the same round): a client that sends a tool's arguments as the JSON text of the object answered a Python
     # message - "'str' object has no attribute 'get'" - and nothing said what to do

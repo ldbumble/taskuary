@@ -76,6 +76,17 @@ class TheCheck(unittest.TestCase):
         self.assertNotIn('\n', out)                   # a CLI's trace joins a result's lines: one line keeps the JSON whole
         self.assertEqual(json.loads(spec), viewspec.check(SPEC))
 
+    def test_the_answer_says_what_is_on_his_screen_now(self):
+        # Walk 30: comparisons restated their table and their recommendation in prose under the view - its answer said only "Shown in the
+        # owner's chat". It says what the view holds now, part by part: the fact that the words would repeat it
+        spec = {'title': 'Three quotes', 'root': 'g', 'elements': {'g': {'type': 'grid', 'props': {'cols': 1}, 'children': ['t', 'c', 'n']},
+                't': {'type': 'table', 'props': {'title': 'Quotes', 'columns': ['Vendor', {'label': 'Per seat', 'format': 'currency'}], 'rows': [['Trainly', 4], ['PhishGuard', 6], ['Spendly', 5]]}},
+                'c': {'type': 'chart', 'props': {'kind': 'bar', 'title': 'Per seat', 'points': [{'label': 'Trainly', 'value': 4}, {'label': 'PhishGuard', 'value': 6}]}},
+                'n': {'type': 'note', 'props': {'text': 'Trainly is the cheapest per seat and covers all 40 people.'}}}}
+        head = viewspec.shown(spec).split(viewspec.MARK)[0]
+        self.assertEqual(head, 'Shown in the owner\'s chat - on his screen now: a table "Quotes" of 3 rows (Vendor, Per seat); a bar chart "Per seat" of 2 points; '
+                               'a note: "Trainly is the cheapest per seat and covers all 40 people.". ')
+
 
 class WhoCanMakeWhichTimes(unittest.TestCase):
     "availability: the agent gives who and their ranges - the counts and the best slot are the page's (availability.js); a view's id names it"

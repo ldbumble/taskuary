@@ -431,7 +431,23 @@ def shown(spec) -> str:
     if asks(view): view['id'] = __import__('uuid').uuid4().hex[:12]
     # ...AND THE SPEC IS THE ANSWER'S LAST THING: every reader takes it from the mark to the end (viewSpec.specIn, session_artifacts.view). The
     # line on his pick stood after it, so a view he could answer - a choice, a button - read as no view and was never drawn (the card gallery)
-    return f"Shown in the owner's chat.{' His pick comes to you as his press.' if asks(view) else ''} {MARK}{json.dumps(view, ensure_ascii=False, separators=(',', ':'))}"
+    # ...AND SAYS WHAT IS ON HIS SCREEN NOW (walk 30: comparisons restated their table and their recommendation in prose under the view - the
+    # answer said only "Shown"): each part by its kind, its name and its size, a note's own words - the fact, never a rule
+    return (f"Shown in the owner's chat - on his screen now: {contents(view)}.{' His pick comes to you as his press.' if asks(view) else ''} "
+            f"{MARK}{json.dumps(view, ensure_ascii=False, separators=(',', ':'))}")
+def contents(view) -> str:
+    "What a checked view draws, in one line: 'a table \"Plans\" of 3 rows (Plan, Per month); a note: \"Go with Basic\"'."
+    def one(e):
+        t, p = e['type'], e.get('props') or {}
+        name = str(p.get('title') or p.get('label') or '').strip()
+        k = next((k for k in ('rows', 'points', 'items', 'options', 'people') if isinstance(p.get(k), list)), None)
+        n, noun = (len(p[k]), {'rows': 'row', 'points': 'point', 'items': 'item', 'options': 'option', 'people': 'person'}[k]) if k else (0, '')
+        cols = ', '.join(str(c.get('label') if isinstance(c, dict) else c) for c in p.get('columns') or [])
+        words = ' '.join(str(p.get('text') or '').split())
+        kind = f"{p['kind']} chart" if t == 'chart' and p.get('kind') else t
+        return (f"{'an' if kind[0] in 'aeiou' else 'a'} {kind}" + (f' "{name}"' if name else '') + (f" of {n} {'people' if noun == 'person' and n != 1 else noun + 's' * (n != 1)}" if n else '')
+                + (f' ({cols})' if cols else '') + (f': "{words[:160]}{"…" if len(words) > 160 else ""}"' if words else ''))
+    return '; '.join(one(e) for e in view['elements'].values() if e['type'] != 'grid')
 def asks(view) -> bool: return any(e['type'] == 'choice' or (e.get('on') or {}).get('press', {}).get('action') == 'answer' for e in view['elements'].values())
 
 

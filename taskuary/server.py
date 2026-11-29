@@ -2699,7 +2699,8 @@ def _assistant_payload(task_id: int, session=None):
         again, title = _proposals.retryable(store, r), (_cat.by_type(act['card']) or {}).get('title') or act['card']
         # ...WHO IT GOES OUT AS, never the network again (walk 28: "X (Twitter) · X" - the card's own default name stood where a person belongs)
         name = str((c or {}).get('Name') or '')
-        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'ActError', 'OwnerEdit', 'Versions')}, 'post': p,
+        # ...and what set it aside, where Taskuary did (DecideNote: the routine's next run) - his no is "dismissed", that is not (actionCard.stateOf)
+        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'ActError', 'OwnerEdit', 'Versions', 'DecideNote')}, 'post': p,
                       'ActRetry': 1 if again else None, 'after': at_turn(r.get('CreatedAt')),
                       'network': _proposals.POSTS.get(p['type']) or title,
                       'as': who or (name if name.casefold() not in (title.casefold(), str(act['card']).casefold()) else ''),

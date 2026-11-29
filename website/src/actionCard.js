@@ -17,7 +17,7 @@ export const cardOf = (review) => {
   try { p = JSON.parse(review.FinalText || review.DraftText || ""); } catch { return null; }
   const act = isCardProposal(p) ? actionFor(p.type) : null;
   // ...and its connection not made, as the review says it (server _review_connect): the chat's card and this one say Connect alike
-  return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, Reason: review.Reason, ActError: review.ActError, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions,
+  return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, Reason: review.Reason, ActError: review.ActError, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions, DecideNote: review.DecideNote,
     post: p, network: p.network || act.title, as: "", connect: review.Status === "pending" ? review.Connect || null : null } : null;
 };
 
@@ -87,8 +87,16 @@ export const stateOf = (row, live = true) => {
   if (s === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (s === "superseded" && row?.ActError) return { done: false, failed: true, said: "" };
-  return { done: false, said: s === "pending" ? w.undone : `${w.undone} · dismissed` };
+  // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30: a routine's next run greyed the last
+  // run's X post he had edited, and it read "Not posted · dismissed"); only his own no is "dismissed"
+  const aside = s === "superseded" && ASIDE[row?.DecideNote];
+  return { done: false, said: aside ? `${aside} - ${w.undone.toLowerCase()}` : s === "rejected" ? `${w.undone} · dismissed` : w.undone };
 };
+// ...what set a card aside, by the note Taskuary wrote on it (taskuary/proposals.py RUN_REPLACED, NOT_NEEDED)
+const ASIDE = { "replaced by the routine's next run": "Replaced by the routine's next run", "not needed - the agent finished without it": "Not needed - the agent finished without it" };
+// ...AND THE WORDS ITS BOX DRAWS: what went, once it went; else his - what he typed, kept by the review (heldEdits.cardEdit) - waiting, failed
+// or set aside alike (locked rule 11; walk 30: a routine's next run greyed his edited X post, and the card drew the agent's draft over his words)
+export const boxWords = (gone, text, shown, tk) => (gone ? shown[tk] : text);
 // the box's words: the act's one editable text field (a post's `text`, a tracker comment's `body`)
 export const textKey = (act) => (act?.fields || []).find((f) => f.type === "text" && f.edit)?.key || "text";
 // the press is lit while the box holds words - or where the act may go without them (`optional`) and the agent left none: Close issue with no

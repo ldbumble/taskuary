@@ -104,3 +104,23 @@ test("a card greyed by a new mail still shows the words he typed, not the ones i
   assert.equal(cardEdit(greyed)?.text, `${FILED}\n\nPS - the invoice is attached. Alex`, "his PS, on the greyed card");
   assert.equal(cardEdit({ ReviewId: 798, DraftText: FILED }), null, "a card he never typed into shows what it was filed with");
 });
+
+// Walk 30: a routine ran twice; the first run's X post, edited by him, was greyed by the second run (proposals.RUN_REPLACED) - and its card drew
+// the agent's draft and "✗ Not posted · dismissed". He dismissed nothing, and his words are what the card shows
+test("a post greyed by the routine's next run shows his edit and says what set it aside, never dismissed", async () => {
+  const { cardEdit } = await import("../src/heldEdits.js");
+  const { boxWords } = await import("../src/actionCard.js");
+  const act = actionFor("x_post"), tk = textKey(act), filed = { action: "run_tool", type: "x_post", connector_id: 4, text: FILED };
+  const row = cardOf({ ReviewId: 797, Kind: "action", Status: "superseded", DecideNote: "replaced by the routine's next run", DraftText: JSON.stringify(filed),
+    OwnerEdit: JSON.stringify({ text: HIS }) });
+  const st = stateOf(row), gone = !!st.done;
+  assert.equal(st.said, "Replaced by the routine's next run - not posted");
+  assert.equal(boxWords(gone, cardEdit(row)?.text ?? row.post[tk], row.post, tk), HIS, "his words, not the draft");
+  // ...his own no is still his no, and a card he never typed into shows its draft
+  assert.equal(stateOf({ ...row, Status: "rejected", DecideNote: null }).said, "Not posted · dismissed");
+  assert.equal(stateOf({ ...row, DecideNote: "not needed - the agent finished without it" }).said, "Not needed - the agent finished without it - not posted");
+  const plain = cardOf({ ReviewId: 796, Kind: "action", Status: "superseded", DecideNote: "replaced by the routine's next run", DraftText: JSON.stringify(filed) });
+  assert.equal(boxWords(false, cardEdit(plain)?.text ?? plain.post[tk], plain.post, tk), FILED);
+  // ...and once it went, the words that went
+  assert.equal(boxWords(true, HIS, { ...filed, text: "As it went." }, tk), "As it went.");
+});

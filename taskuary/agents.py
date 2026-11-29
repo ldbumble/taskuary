@@ -1503,14 +1503,20 @@ def acp_launch(profile: dict) -> dict:
     cli = (_resolve_cmd(name) or [name])[-1]
     env = {k: v.replace('{cli}', cli) for k, v in ad['env'].items()}
     args = _own_settings(profile, name, list(profile.get('args') or clis_mod.preset_args(name) or []))
-    meta = None
+    meta, dirs = None, []
     if family == 'claude':
         opts = claude_acp_options(args)
         if opts: meta = {'claudeCode': {'options': opts}}
     elif family == 'codex':
         from .harness import OWNER_CLI_OFF, OFF_KEYS          # ...his own Codex starts with ChatGPT's apps and plugins off and no bundled skills - his -c keys after
-        env['CODEX_CONFIG'] = json.dumps({**{f'features.{k}': False for k in OWNER_CLI_OFF}, **OFF_KEYS, **codex_acp_config(args)})
-    return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')), 'rename': ad.get('rename', '')}
+        cfg = codex_acp_config(args)
+        env['CODEX_CONFIG'] = json.dumps({**{f'features.{k}': False for k in OWNER_CLI_OFF}, **OFF_KEYS, **cfg})
+        # ...AND ITS WRITABLE ROOTS ARE THE SESSION'S OWN FOLDERS (the egress walk, 2026-11-29): codex-acp sends each turn its mode's sandbox
+        # with no writable roots but the session's additionalDirectories, so the -c key above never reached the sandbox - a script writing the
+        # task's outputs asked to leave it, and out of the sandbox that is a card. The same roots the argv road writes (codex_roots), handed in
+        dirs = [os.path.normpath(r) for r in (cfg.get(ROOTS) if isinstance(cfg.get(ROOTS), list) else []) if os.path.isabs(os.path.normpath(r))]
+    return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
+            'rename': ad.get('rename', ''), 'dirs': dirs}
 
 
 def _long(cwd):
@@ -1521,7 +1527,8 @@ def _long(cwd):
 
 def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
     "What a kept connection was opened with: a different command, folder, environment's names, options or mode is a new one (clipool._sig)."
-    return (tuple(launch['cmd']), str(cwd or ''), hash(tuple(sorted(env))), json.dumps(launch['meta'], sort_keys=True, default=str), launch['mode'])
+    return (tuple(launch['cmd']), str(cwd or ''), hash(tuple(sorted(env))), json.dumps(launch['meta'], sort_keys=True, default=str), launch['mode'],
+            tuple(launch.get('dirs') or ()))
 
 
 # ...A CONVERSATION THE CLI NO LONGER HAS IS STARTED AFRESH (the owner's coding task, 2026-11-16: after a restart cut its turn, his next line drew
@@ -1644,14 +1651,14 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         at['connect'] = time.time()
         try:
             if resume and (caps.get('loadSession') or client.can_resume()):
-                try: client.load_session(resume, cwd, meta=launch['meta'])
+                try: client.load_session(resume, cwd, meta=launch['meta'], dirs=launch.get('dirs'))
                 except acp_mod.ACPAgentError as e:
                     if not fresh_if_gone or _SIGNED_OUT.search(str(e)): raise
                     logger.info(f'acp: {name} could not reopen {resume} ({str(e)[:160]}) - a fresh conversation instead')
-                    client.new_session(cwd, meta=launch['meta']); client.fresh_from = resume      # the caller says it once (said_afresh)
+                    client.new_session(cwd, meta=launch['meta'], dirs=launch.get('dirs')); client.fresh_from = resume      # the caller says it once (said_afresh)
             else:
                 if resume: trace('progress', 'acp', f'{name} cannot reload a session; starting a fresh one')
-                client.new_session(cwd, meta=launch['meta'])
+                client.new_session(cwd, meta=launch['meta'], dirs=launch.get('dirs'))
         except acp_mod.ACPAgentError as e:
             # a CLI that is not signed in answers session/new in its own words: said as a sign-in, not as a broken app (2026-10-25)
             if f := failure_of(name, str(e), launch['cmd'][0]): raise f from e

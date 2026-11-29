@@ -690,6 +690,29 @@ def test_his_press_runs_that_exact_command_once_and_the_agent_hears_what_it_said
     assert len(told) == 1 and 'A1,4.50' in told[0]
 
 
+def test_a_codex_session_may_write_the_tasks_outputs_from_its_start_so_a_script_writing_there_never_asks_to_leave_the_sandbox(tmp_path):
+    """The egress walk, 2026-11-29: codex-acp sends each turn its mode's sandbox with no writable roots but the session's additionalDirectories,
+    so the task's outputs folder (the argv road's `-c` root) never reached the sandbox - `py make_deck.py $outDir` asked to leave it, and out of
+    the sandbox it is his card. Now the session opens with those roots; anywhere else outside the workspace is still the sandbox's to refuse."""
+    from taskuary import agenttools, browserview, outputs
+    args = agenttools.session_args(MemoryStore(), 'codex', 7)
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
+        launch = agents.acp_launch({'cmd': 'codex', 'args': args, 'acp_cmd': ['codex-acp']})
+    out, desk = os.path.normpath(str(outputs.folder(7))), os.path.normpath(str(Path.home() / 'Desktop'))
+    assert launch['dirs'] == [out, os.path.normpath(str(browserview.home()))] and desk not in launch['dirs']
+    sent = []
+    c = acp.ACPClient.__new__(acp.ACPClient); c.options = []
+    c.request = lambda method, p, timeout=None: sent.append((method, p)) or {'sessionId': 's1'}
+    c.new_session(str(tmp_path), meta=launch['meta'], dirs=launch['dirs'])
+    assert sent == [('session/new', {'cwd': str(tmp_path), 'mcpServers': [], 'additionalDirectories': launch['dirs']})]
+    # ...and the same roots on a reopened conversation, whose turns get them again
+    c.can_resume = lambda: True; c.load_session('s1', str(tmp_path), dirs=launch['dirs'])
+    assert sent[-1][0] == 'session/resume' and sent[-1][1]['additionalDirectories'] == launch['dirs']
+    # ...a claude session carries none of its own: its folders ride its options (--add-dir)
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['claude']):
+        assert agents.acp_launch({'cmd': 'claude', 'args': [], 'acp_cmd': ['claude-agent-acp']})['dirs'] == []
+
+
 def test_the_gate_reads_the_store_only_for_a_site_off_the_registries_and_once_warm_one_statement():
     from taskuary import egress
     s = _his(); egress.allowed(s)

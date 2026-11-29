@@ -214,16 +214,18 @@ class ACPClient:
         self.session_id, self.options = r.get('sessionId') or session_id, r.get('configOptions') or self.options
         return self.session_id
 
-    def new_session(self, cwd, mcp=None, meta=None) -> str:
+    def new_session(self, cwd, mcp=None, meta=None, dirs=None) -> str:
+        "`dirs`: folders the session works in beside `cwd` (the spec's additionalDirectories - codex-acp's writable roots of its sandbox)."
         r = self.request('session/new', {'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []),
-                                         **({'_meta': meta} if meta else {})}, timeout=120)
+                                         **({'additionalDirectories': list(dirs)} if dirs else {}), **({'_meta': meta} if meta else {})}, timeout=120)
         return self._opened(r)
 
-    def load_session(self, session_id, cwd, mcp=None, meta=None) -> str:
+    def load_session(self, session_id, cwd, mcp=None, meta=None, dirs=None) -> str:
         """Continue the agent's OWN conversation. session/resume where it is offered: the same conversation, nothing replayed.
         Else session/load, which replays the whole thread as session/update first - muted here, or every step of every earlier
         turn would be traced again as this turn's work."""
-        p = {'sessionId': session_id, 'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []), **({'_meta': meta} if meta else {})}
+        p = {'sessionId': session_id, 'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []),
+             **({'additionalDirectories': list(dirs)} if dirs else {}), **({'_meta': meta} if meta else {})}
         if self.can_resume(): return self._opened(self.request('session/resume', p, timeout=120), session_id)
         outer, self.on_update = self.on_update, None
         try: return self._opened(self.request('session/load', p), session_id)

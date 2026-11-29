@@ -293,3 +293,72 @@ def test_a_card_whose_harness_runs_here_takes_a_coding_level_and_says_so(here, m
     monkeypatch.setattr(harness, 'ON', False)                    # no harness can run here: the card has no shell for coding
     assert next(b for b in brainroute.brains(s) if b['pick'] == p)['coding'] is False
     assert 'has no shell' in brainroute._level(s, 'coding', 'strong', None, None, hands, None)[1]
+
+
+# THE RELAY KEEPS WHAT EACH CALL CAME BACK AS (walk 27): Codex says any 500 as "We're currently experiencing high demand", and the relay let an
+# exception of its own out as a bare 500 - so a call it never sent read as a busy gateway, and a used-up budget as an error
+class _Said:
+    "The card's endpoint answering one status with its own body."
+    def __init__(self, status, body=b''):
+        self.status_code, self.content, self.headers, self.closed = status, body, {'Content-Type': 'application/json'}, False
+    def iter_content(self, chunk_size=None): return iter([self.content])
+    def close(self): self.closed = True
+
+
+def _call(s, cid, answer, model='hydrogen'):
+    "(status, the bytes handed back) of one harness call through the relay, its endpoint answering `answer` - a _Said, or what it raises."
+    def endpoint(*a, **kw):
+        if isinstance(answer, BaseException): raise answer
+        return answer
+    with mock.patch('requests.request', endpoint):
+        st, _, it, close = relay.send(s, cid, 'POST', 'responses', '', {'authorization': 'Bearer x', 'content-type': 'application/json'},
+                                      json.dumps({'model': model, 'input': 'Book the visit.'}).encode())
+    try: return st, b''.join(it)
+    finally: close()
+
+
+def _down(e):
+    from taskuary import general
+    return general.provider_down(e)
+
+
+def test_the_relay_keeps_each_calls_status_its_model_and_the_endpoints_own_reason(here):
+    import time
+    from taskuary import failures
+    s = MemoryStore(); cid = _card(s); t0 = time.time()
+    assert _call(s, cid, _Said(200, b'data: ok\n\n')) == (200, b'data: ok\n\n') and relay.failure(cid, t0) is None
+    said = json.dumps({'error': {'message': '/responses: Invalid model name passed in model=gpt-x. Call `/v1/models` to view available models',
+                                 'type': 'invalid_request_error', 'code': '400'}}).encode()
+    assert _call(s, cid, _Said(400, said), model='gpt-x') == (400, said), 'the refusal goes back to the CLI as the very bytes it came as'
+    last = relay.heard(cid)[-1]
+    assert (last.model, last.status, last.path) == ('gpt-x', 400, 'responses')
+    assert failures.refused(relay.failure(cid, t0)).startswith('HIPAA AI refused the request - it said: /responses: Invalid model name passed in model=gpt-x')
+    assert _down(relay.failure(cid, t0)) == '', 'a refused request is said once, never tried again by itself'
+
+
+def test_a_used_up_budget_is_said_as_that_the_card_rests_on_it_and_its_next_call_is_not_sent(here):
+    import time
+    from taskuary import brainroute
+    s = MemoryStore(); cid = _card(s); t0 = time.time()
+    spent = json.dumps({'error': {'message': 'Budget has been exceeded! Key=Northwind (sk-...0001) Current cost: 60.0, Max budget: 60.0',
+                                  'type': 'budget_exceeded', 'param': None, 'code': '400'}}).encode()
+    assert _call(s, cid, _Said(422, spent))[0] == 422
+    e = relay.failure(cid, t0)
+    assert isinstance(e, llm.BudgetSpent) and str(e) == llm.BUDGET_LINE.format(name='HIPAA AI')
+    assert _down(e) == '', 'his to raise: never "high demand", never a try each hour'
+    assert brainroute.spent(s, f'connector:{cid}') == str(e), 'the card reads spent, as a one-shot call leaves it (llm._Cooling)'
+    st, back = _call(s, cid, AssertionError('a spent card is not asked'))
+    assert st == 422 and llm.BUDGET_LINE.format(name='HIPAA AI') in back.decode()
+
+
+def test_a_gateway_down_is_tried_again_and_the_relays_own_failure_is_never_a_bare_500(here):
+    import time, requests
+    from taskuary import general
+    s = MemoryStore(); cid = _card(s); t0 = time.time()
+    assert _call(s, cid, _Said(503, b'{"error": {"message": "upstream unavailable"}}'))[0] == 503
+    assert isinstance(relay.failure(cid, t0), llm.ProviderDown) and _down(relay.failure(cid, t0)) == general.DOWN[2]
+    # ...the walk's own shape: the socket under the call raised what no request library names - said in words, never let out as a 500
+    st, back = _call(s, cid, RuntimeError("blocked outbound socket connection to ('2001:db8::1', 443, 0, 0)"))
+    assert st == 502 and 'Taskuary could not send the call on' in json.loads(back)['error']['message']
+    assert isinstance(relay.failure(cid, t0), llm.ProviderDown) and _down(relay.failure(cid, t0)) == general.DOWN[2]
+    assert _call(s, cid, requests.ConnectionError('no route'))[0] == 502 and _down(relay.failure(cid, t0)) == general.DOWN[3]

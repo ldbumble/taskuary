@@ -138,3 +138,54 @@ def test_a_spent_monthly_budget_is_said_as_itself_and_not_tried_again_by_the_clo
     spent = llm.BudgetSpent(llm.BUDGET_LINE.format(name='HIPAA AI'))
     assert general.provider_down(spent) == ''
     assert general.provider_down(agents.RateLimited('slow down')) == general.DOWN[0]      # ...a limit that resets is still waited out
+
+
+class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
+    """Walk 27, road C: an AI card's agent runs on Codex through the relay, and Codex ends a turn in its own words - any 500 as "We're currently
+    experiencing high demand", which the chat showed as the reason. The turn is said from what its card's calls came back as (relay.failure):
+    a gateway that is down is tried again on the one road, a budget used up or a refused request is said once and not tried again."""
+    HIGH = 'We’re currently experiencing high demand, which may cause temporary errors.'
+
+    def turn(self, status, body):
+        import json
+        from taskuary import acp, harness, relay
+        s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors on price', kind='general', status='in_progress')
+        cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Secret': 'sk-card-0001', 'Active': 1,
+                                'ConfigJson': json.dumps({'base_url': 'https://gateway.example/v1', 'model': 'hydrogen'})}, 't')
+        class Said:
+            status_code, headers, content = status, {}, body
+            def close(self): pass
+        def codex(system, user, **kw):
+            "Codex on the card: its call goes through the relay, and the turn ends in Codex's own words for whatever came back."
+            with mock.patch('requests.request', lambda *a, **k: Said()):
+                relay.send(s, cid, 'POST', 'responses', '', {'content-type': 'application/json'}, b'{"model": "hydrogen", "input": "compare"}')
+            raise acp.ACPAgentError(self.HIGH)
+        with mock.patch.object(general, '_selected', return_value=(f'connector:{cid}', 'HIPAA AI (API)', 'hydrogen')):
+            sess = general.GeneralSession(s, tid)
+        terminal.SESSIONS[sess.sid] = sess
+        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None))
+        # ...its agent on the card's harness CLI (harness.road: `cli:card-<id>`), the CLI itself the brain below
+        from taskuary import cliinstall
+        with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
+             mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(acp.ACPAgentError):
+            self.assertEqual(sess.road(), f'cli:card-{cid}')
+            sess.send_prompt('compare them')
+        for _ in range(40):
+            if not sess.alive: break
+            time.sleep(0.05)
+        return s, tid, funnel.agent_story(s, tid)['line']
+
+    def test_a_gateway_that_is_down_is_tried_again_and_never_said_as_high_demand(self):
+        s, tid, line = self.turn(503, b'{"error": {"message": "upstream unavailable"}}')
+        self.assertTrue(line.startswith("The AI didn't answer - trying again at "), line)
+        self.assertTrue(taskstate.retrying(s, tid))
+
+    def test_a_used_up_budget_is_said_as_that_and_not_tried_again(self):
+        s, tid, line = self.turn(422, b'{"error": {"message": "Budget has been exceeded! Current cost: 60.0, Max budget: 60.0", "type": "budget_exceeded"}}')
+        self.assertIn("HIPAA AI's monthly budget is used up", line); self.assertNotIn('demand', line)
+        self.assertFalse(taskstate.retrying(s, tid))
+
+    def test_a_refused_request_is_said_in_the_gateways_words_and_not_tried_again(self):
+        s, tid, line = self.turn(400, b'{"error": {"message": "/responses: Invalid model name passed in model=gpt-x", "type": "invalid_request_error"}}')
+        self.assertIn('HIPAA AI refused the request - it said: /responses: Invalid model name passed in model=gpt-x', line)
+        self.assertNotIn('demand', line); self.assertFalse(taskstate.retrying(s, tid))

@@ -2535,6 +2535,12 @@ class GeneralSession:
         try: self.store.add_comment(self.task_id, sessionrecord.NOTE_ACTOR, ASSISTANT_TYPE, line)
         except Exception as e: logger.debug(f'task {self.task_id}: the AI it moved to was not said - {e}')
 
+    def _why(self, e, since: float):
+        "A failed turn's cause: on an AI card's harness CLI the relay's record of the card's last call since `since` (relay.failure), else `e`."
+        from . import harness, relay
+        cid = harness.card_id(self.road())
+        return (relay.failure(cid, since) if cid is not None else None) or e
+
     def _moved_off(self, e) -> str:
         """The line for a turn whose AI went off under it - its budget spent, out of reach (llm._Cooling rests it) - when another stands in: the
         turn is tried again at once on that one (queue_retry soon), once a round. '' otherwise."""
@@ -3250,8 +3256,11 @@ class GeneralSession:
             # on any road): a stopped first turn lost its id and the next opened a fresh conversation
             from . import continuity
             if (u := _unfinished(e)) and u.session_id and continuity.can_resume(self.store, self.road()): self.cli_sid = u.session_id; self._remember_session()
+            # ...AND WHY IT FAILED IS WHAT ITS AI'S CALL CAME BACK AS, not the harness's words for it (walk 27: Codex said "high demand" over a call
+            # the relay had failed to send, and over a budget used up): on an AI card's harness the relay's record of its last call (relay.failure)
+            cause = e if stopped or timed is not None else self._why(e, t0)
             # ...a turn that ran out of time says so in words, not as "Codex exit 1: timed out after 1500s." (2026-11-04)
-            said = timed_out_line(e) if timed is not None else (unreached_line(e, self.provider) or refused_line(e, self.provider) or str(e))
+            said = timed_out_line(e) if timed is not None else (unreached_line(cause, self.provider) or refused_line(cause, self.provider) or str(cause))
             # ...and A TURN TASKUARY STOPPED IS NOT A CLI THAT DIED (the real-CLI walk, 2026-11-11): its process is killed under it by the
             # close or the x, which reads as a death mid-turn (clipool.MID_TURN) - recorded in those words, the rail said "the agent
             # stopped: the agent stopped in the middle of its turn ... type to carry on" of a task its owner had just closed
@@ -3260,13 +3269,13 @@ class GeneralSession:
             # ...AN AI THAT COULD NOT ANSWER NOW is queued to try again (queue_retry) and said in its one line
             # ...and one whose AI went off under it (its budget, its address) is tried again at once where another AI stands in (_moved_off)
             quiet = stopped or timed is not None or is_dock(self.store.get_task(self.task_id))
-            moved = '' if quiet else self._moved_off(e)
-            down = moved or ('' if quiet else provider_down(e))
+            moved = '' if quiet else self._moved_off(cause)
+            down = moved or ('' if quiet else provider_down(cause))
             try:
                 if down:
                     # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
-                    q = None if moved else next((x for x in _chain(e) if isinstance(x, llm_mod.QuotaSpent)), None)
-                    said = queue_retry(self.store, self.task_id, e, str(q) if q else down, fresh=getattr(self, 'owned', False), soon=bool(moved))
+                    q = None if moved else next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), None)
+                    said = queue_retry(self.store, self.task_id, cause, str(q) if q else down, fresh=getattr(self, 'owned', False), soon=bool(moved))
                 else: let_go_retry(self.store, self.task_id)
             except Exception as skipped: logger.warning(f'task {self.task_id}: the try again was not queued - {skipped}')
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
@@ -3283,7 +3292,7 @@ class GeneralSession:
             # ...but a turn the OWNER stopped - Stop, or Stop and save closing the session under it - is stopped, never failed: its CLI
             # exits mid-turn, and read as a failure the start was put back in the queue and run again (the overnight run, 2026-11-03)
             # A TURN REFUSED FOR A STRANGER'S WORDS IS THE HOLD, NEVER A FAILURE (rules part 4; the recorded walk, 2026-11-10: a running head with
-            # nothing behind it, never saying why): said once on the task with its Trust presses (ingest.held_start - the queue's road and a
+            # nothing behind it, never saying cause): said once on the task with its Trust presses (ingest.held_start - the queue's road and a
             # coding line's), the session ended under it, no failed run counted
             from .ingest import held_start
             if not stopped and held_start(self.store, self.task_id, e):
@@ -3310,7 +3319,7 @@ class GeneralSession:
                 from . import workerstate as ws
                 ws.record(self.store, self.task_id, self.sid, 'stopped' if stopped else 'failed', text=said[:4000], source='api')
             except Exception as skipped: logger.debug(f'api worker event skipped: {skipped}')
-            logger.warning(f'assistant turn failed on task {self.task_id}: {e}')
+            logger.warning(f'assistant turn failed on task {self.task_id}: {cause}' + (f' (the harness said: {e})' if cause is not e else ''))
             # ITS CLI DIED PART-WAY THROUGH (clipool.MID_TURN): the turn was not sent again, as it may have done some of the work.
             # The session ends here, its conversation saved - so the task reads stopped and its row offers Continue, which picks the
             # saved conversation back up; a session left open over a dead process offered Stop and save on nothing (2026-10-21)

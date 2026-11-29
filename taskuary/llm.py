@@ -166,6 +166,24 @@ def refused(t: str, r, url: str, model: str) -> Exception:
     return e
 
 
+def refusal(t: str, r, url: str, model: str) -> Exception:
+    "What an endpoint's refused answer (status >= 400) is, typed: a spent budget (BudgetSpent), else refused's - read the same on every road."
+    return BudgetSpent(BUDGET_LINE.format(name=card_name(t))) if budget_spent(r) else refused(t, r, url, model)
+
+
+def rest(store, pick: str, e: Exception = None) -> None:
+    """What one call's outcome means for the card's rest (brainroute), on every road that calls it - a one-shot call (_Cooling) and the
+    harness's own calls through the relay: spent, over a limit with its time, out of reach, or - e None - answered, so any rest is over."""
+    from . import brainroute
+    from datetime import datetime, timedelta
+    if e is None: return brainroute.unspend(store, pick)
+    if isinstance(e, BudgetSpent): brainroute.spend(store, pick, str(e), e.until)
+    elif getattr(e, 'until', None): brainroute.cool(store, pick, e.until)
+    # ...and one whose address did not answer rests a few minutes too: the router hands its calls to the next ready AI meanwhile
+    elif isinstance(e, requests.ConnectionError):
+        brainroute.spend(store, pick, str(e), datetime.now() + timedelta(seconds=brainroute.UNREACHED_REST), brainroute.UNREACHED)
+
+
 def budget_said(text) -> str:
     "The spent-budget line inside an error however it was wrapped ('AI triage failed (...)'), else ''."
     m = re.search(r"[A-Za-z][\w .-]{0,40}?" + re.escape(BUDGET_LINE.split('{name}')[1]), str(text or ''))
@@ -740,15 +758,8 @@ class _Cooling:
         if (line := brainroute.spent(self._store, self._pick)): raise BudgetSpent(line)
         try:
             with hearing() as box: out = f(*a, **kw)
-        except Exception as e:
-            if isinstance(e, BudgetSpent): brainroute.spend(self._store, self._pick, str(e), e.until)
-            elif getattr(e, 'until', None): brainroute.cool(self._store, self._pick, e.until)
-            # ...and one whose address did not answer rests a few minutes too: the router hands its calls to the next ready AI meanwhile
-            elif isinstance(e, requests.ConnectionError):
-                from datetime import datetime, timedelta
-                brainroute.spend(self._store, self._pick, str(e), datetime.now() + timedelta(seconds=brainroute.UNREACHED_REST), brainroute.UNREACHED)
-            raise
-        brainroute.unspend(self._store, self._pick)
+        except Exception as e: rest(self._store, self._pick, e); raise
+        rest(self._store, self._pick)
         brainroute.heard(self._store, self._pick, box)
         from . import agents
         agents.answered(self._store, self._pick)

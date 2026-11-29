@@ -8,8 +8,10 @@ with its body scrubbed by the one mask (redact.scrub_body) and hands the answer 
 It is no open proxy: it answers this computer alone (the route), a caller holding the card's own relay token (token) - which is what the
 harness is handed in place of the card's key, so the key never enters the CLI's process at all - and it sends only to the address the
 card's own calls go to (llm.endpoint), with the key from the store. A body it cannot read (compressed, not text) is refused, never sent."""
-import asyncio, hashlib, hmac, json, secrets
+import asyncio, hashlib, hmac, json, secrets, threading, time, types
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple
 
 from loguru import logger
 
@@ -57,16 +59,54 @@ def signed(server: dict, cid, headers) -> bool:
 
 
 def masked(body: bytes, headers) -> tuple:
-    "(the body as it may leave, how many of its strings changed). ValueError where it cannot be read - it is then not sent."
-    if not body: return body, 0
+    "(the body as it may leave, how many of its strings changed, the model it asks for). ValueError where it cannot be read - it is then not sent."
+    if not body: return body, 0, ''
     if (enc := str((headers or {}).get('content-encoding') or '').strip().lower()) not in ('', 'identity'):
         raise ValueError(f'a body packed as {enc} cannot be read here - send it as it is')
     try: text = body.decode('utf-8')
     except UnicodeDecodeError: raise ValueError('a body that is not text cannot be read here') from None
-    hits = []
-    try: out = json.dumps(redact.scrub_body(json.loads(text), hits), ensure_ascii=False, separators=(',', ':'))
+    hits, model = [], ''
+    try:
+        o = json.loads(text); model = str(o.get('model') or '') if isinstance(o, dict) else ''
+        out = json.dumps(redact.scrub_body(o, hits), ensure_ascii=False, separators=(',', ':'))
     except ValueError: out = redact.scrub(text); hits += [''] * (out != text)
-    return (out.encode('utf-8'), len(hits)) if hits else (body, 0)       # nothing to take out: the caller's own bytes go
+    return (out.encode('utf-8'), len(hits), model) if hits else (body, 0, model)       # nothing to take out: the caller's own bytes go
+
+
+# WHAT EACH CALL CAME BACK AS, KEPT HERE (walk 27, 2026-11-28): a harness says every refusal in its own words - Codex turns any 500 into "We're
+# currently experiencing high demand" - so the owner read "high demand" over a call the relay itself had failed to send (an exception it did
+# not catch was a bare 500), and nothing said a budget used up. The relay is the one place that sees each call's real outcome: its status,
+# the model asked for, the endpoint's own reason typed as every road types it (llm.refusal). A failed turn is said from this (failure), and
+# the card rests on it as on a one-shot call (llm.rest)
+KEEP = 40                               # a card's last calls kept - a turn's own, with room
+_HEARD: dict = {}
+_LOCK = threading.Lock()
+
+
+class Call(NamedTuple):
+    at: float
+    path: str
+    model: str
+    status: int
+    error: Exception | None             # what the answer was, typed - None for one that answered
+
+
+def heard(cid) -> list: return list(_HEARD.get(int(cid)) or ())
+
+
+def failure(cid, since: float) -> Exception | None:
+    "Why card `cid`'s harness turn failed, by the relay's own record: the typed error of its last call since `since` - None where that answered."
+    calls = [c for c in heard(cid) if c.at >= since]
+    return calls[-1].error if calls else None
+
+
+def _heard(store, cid: int, method: str, path: str, model: str, status: int, error: Exception = None, n: int = 0):
+    with _LOCK: _HEARD.setdefault(int(cid), deque(maxlen=KEEP)).append(Call(time.time(), path, model, status, error))
+    why = f' - {" ".join(str(error).split())[:300]}' if error is not None else ''
+    (logger.warning if error is not None else logger.info)(f'relay: card {cid} {method} /{path} model={model or "-"} -> {status}, {n} masked{why}')
+    from . import llm
+    try: llm.rest(store, f'connector:{int(cid)}', error)
+    except Exception as e: logger.debug(f'relay: card {cid} rest not noted - {e}')
 
 
 def _said(status: int, line: str) -> tuple:
@@ -74,32 +114,59 @@ def _said(status: int, line: str) -> tuple:
     return status, {'content-type': 'application/json'}, iter([json.dumps({'error': {'message': line, 'type': 'taskuary_relay', 'code': status}}).encode()]), lambda: None
 
 
+def _refused(store, cid, method, path, model, status: int, line: str, error: Exception = None) -> tuple:
+    "A call the relay answers itself: kept as what it was, and said in the endpoint's shape."
+    if error is None: error = RuntimeError(line); error.status_code = status
+    _heard(store, cid, method, path, model, status, error)
+    return _said(status, line)
+
+
 def send(store, cid: int, method: str, path: str, query: str, headers, body: bytes) -> tuple:
     """(status, headers, the answer's bytes as they arrive, what closes it) of one request sent on to card `cid`'s own endpoint, masked.
-    The address and the key are the card's, read here - nothing the caller sent chooses where this goes."""
+    The address and the key are the card's, read here - nothing the caller sent chooses where this goes. Never a bare 500: whatever went
+    wrong is kept and answered in words."""
+    model = ''
+    try:
+        try: out, n, model = masked(body, headers)
+        except ValueError as e: return _refused(store, cid, method, path, model, 415, f'Taskuary did not send this: {e}.')
+        return _send(store, cid, method, path, query, headers, out, n, model)
+    except Exception as e:
+        logger.opt(exception=e).error(f'relay: card {cid} {method} /{path} failed in Taskuary - {type(e).__name__}: {e}')
+        from . import llm
+        line = f'Taskuary could not send the call on to the AI ({type(e).__name__}: {e})'
+        return _refused(store, cid, method, path, model, 502, line, llm.ProviderDown(line))
+
+
+def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     import requests
-    from . import harness
-    if harness._card(store, f'connector:{int(cid)}') is None: return _said(404, 'This AI card is off or has no key - turn it on under Connections.')
-    if '..' in path.split('/'): return _said(400, 'That address is not one this card answers.')
+    from . import brainroute, harness, llm
+    pick = f'connector:{int(cid)}'
+    if harness._card(store, pick) is None: return _refused(store, cid, method, path, model, 404, 'This AI card is off or has no key - turn it on under Connections.')
+    if '..' in path.split('/'): return _refused(store, cid, method, path, model, 400, 'That address is not one this card answers.')
     t, cfg, key = harness._cfg(store, cid)
     try: to, header, extra, _ = harness._provider(t, cfg)
-    except (RuntimeError, ValueError) as e: return _said(502, str(e))
-    try: out, n = masked(body, headers)
-    except ValueError as e:
-        logger.warning(f'relay: card {cid} {method} /{path} not sent - {e}')
-        return _said(415, f'Taskuary did not send this: {e}.')
+    except (RuntimeError, ValueError) as e: return _refused(store, cid, method, path, model, 502, str(e))
+    # ...A CARD RESTING ON ITS SPENT BUDGET IS NOT ASKED (llm._Cooling's rule, the harness's calls too): its line at once, nothing sent
+    if (line := brainroute.spent(store, pick)): return _refused(store, cid, method, path, model, 422, line, llm.BudgetSpent(line))
     h = {k: v for k, v in headers.items() if k.lower() not in _NOT_SENT and k.lower() != header.lower()}
     h.update(extra); h['Accept-Encoding'] = 'identity'                    # the answer comes as its own bytes, and goes back as them
     if header: h[header] = key
     elif key: h['Authorization'] = f'Bearer {key}'
-    try: r = requests.request(method, f'{to}/{path}' + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,
+    url = f'{to}/{path}'
+    try: r = requests.request(method, url + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,
                               timeout=WAIT, allow_redirects=False)        # ...a redirect would carry the key to another address
     except requests.RequestException as e:
-        logger.warning(f'relay: card {cid} {method} /{path} - its endpoint did not answer ({type(e).__name__})')
-        return _said(502, "This AI card's address did not answer. Check the address on its card, then try again.")
-    logger.info(f'relay: card {cid} {method} /{path} -> {r.status_code}, {n} masked')
-
-    return r.status_code, {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}, r.iter_content(chunk_size=None), r.close
+        return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e)
+    back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
+    if r.status_code < 400:
+        _heard(store, cid, method, path, model, r.status_code, n=n)
+        return r.status_code, back, r.iter_content(chunk_size=None), r.close
+    # ...a refusal is read whole - an error is a few hundred bytes, never a stream - so its reason is kept, then handed back as the same bytes
+    try: raw = r.content
+    finally: r.close()
+    got = types.SimpleNamespace(status_code=r.status_code, text=raw.decode('utf-8', 'replace'), headers=r.headers)
+    _heard(store, cid, method, path, model, r.status_code, llm.refusal(t, got, url, model or str(cfg.get('model') or '')), n)
+    return r.status_code, back, iter([raw]), lambda: None
 
 
 async def ask(*a) -> tuple:

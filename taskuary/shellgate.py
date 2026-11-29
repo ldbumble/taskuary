@@ -113,8 +113,8 @@ _SAVES = {'curl': ({'--output', '--output-dir', '--dump-header', '--cookie-jar',
 
 
 def _moving(t: str, taken: set) -> bool:
-    "Is word `t` filled in as the line runs - by a command, or by a variable the line set from one (`taken`)?"
-    return bool(_RUNS_IN.search(t)) or any((m[1] or m[2]).lower() in taken for m in _VARREF.finditer(t))
+    "Is word `t` filled in as the line runs - by a command, or by a variable the line set from one (`taken`; '*': a file it sourced set any)?"
+    return bool(_RUNS_IN.search(t)) or any('*' in taken or (m[1] or m[2]).lower() in taken for m in _VARREF.finditer(t))
 
 
 def _takes(argv: list, taken: set) -> None:
@@ -125,6 +125,7 @@ def _takes(argv: list, taken: set) -> None:
     # ...once taken, taken for the rest of the line: a later `x=plain` may sit behind a test that never runs it (`false && x=ok`)
     note = lambda n, moved: taken.add(n.lower()) if moved else None
     if a[0].lower() in ('read', 'mapfile', 'readarray'): [note(t, True) for t in a[1:] if re.fullmatch(r'[A-Za-z_]\w*', t)]
+    elif a[0] in ('source', '.') and len(a) > 1: taken.add('*')       # ...a file's lines set what they like (red team round 7: `source f; curl ..$X`)
     elif a[0].lower() in ('for', 'foreach') and len(a) > 3: note(a[1].lstrip('$('), any(_moving(t, taken) for t in a[3:]))
     elif (m := re.fullmatch(r'\$(?:env:)?([A-Za-z_]\w*)', a[0], re.I)) and a[1:2] == ['=']: note(m[1], len(a) != 3 or _moving(a[2], taken))
     else:
@@ -165,6 +166,9 @@ def _http_write(argv: list, own: bool = False, taken=frozenset(), fed: bool = Fa
             if k in ('--request', '--method'): meth = v if eq else nxt; i += not eq
             elif k.startswith(_BODY) or (tool in _PIE and k == '--form'): data = True
             elif k == '--header' and (v if eq else nxt).startswith('@'): data = True         # ...curl sends a file's lines as headers
+            # ...and a file's lines as cookies, wget a file's lines as the addresses it fetches (red team round 7) - a body from a file
+            elif (tool == 'curl' and k == '--cookie' and '=' not in (v if eq else nxt)) or (tool == 'wget' and k == '--input-file'): data = True
+        elif tool == 'wget' and re.fullmatch(r'-[A-Za-z]*i', t): data = True
         elif t.startswith('-') and len(t) > 1 and tool in _PS:
             k, col, v = t[1:].partition(':')
             k = k.lower()
@@ -172,7 +176,7 @@ def _http_write(argv: list, own: bool = False, taken=frozenset(), fed: bool = Fa
             elif len(k) > 1 and ('body'.startswith(k) or 'infile'.startswith(k)): data = True
         elif t.startswith('-') and len(t) > 1 and tool == 'curl':
             for j, c in enumerate(t[1:], 1):
-                if c in 'dFTK' or (c == 'H' and (t[j + 1:] or nxt).startswith('@')): data = True
+                if c in 'dFTK' or (c == 'H' and (t[j + 1:] or nxt).startswith('@')) or (c == 'b' and '=' not in (t[j + 1:] or nxt)): data = True
                 if c == 'X': meth = t[j + 1:] or nxt
                 if c in _CURL_VAL:
                     i += j == len(t) - 1; break
@@ -432,6 +436,7 @@ def _outward(cmd: str, own: bool = True, comments: bool = True) -> list:
                 out.append({'tool': EXE, 'kind': 'out', 'what': f'send data to {host} ({EXE})', 'why': OUT, 'command': ' '.join(whole)[:400], 'to': '?'})
             continue
         if tool in MOVES: moved = True
+        if tool == 'eval': out += _outward(' '.join(argv[1:]), own, comments); continue     # ...`eval "..."` runs its words as a line (round 7)
         if tool in ('bash', 'sh', 'powershell', 'pwsh', 'cmd'):                 # `bash -c "git push"`: the string is a command of its own
             for t in argv[1:]:
                 if ' ' in t.strip(): out += _outward(t, own, tool != 'cmd')

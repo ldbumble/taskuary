@@ -155,8 +155,12 @@ def browse(store, tid: int, a: dict, sid: str = None) -> str:
     from .agenttools import answer
     sid = str(sid or getattr(ws._live(int(tid)), 'sid', None) or '')
     if not sid: raise ValueError('no turn of this task is running, so it has no browser - nothing was done')
+    from . import browserview
     act = str(a.get('act') or '').strip().lower()
     page = lambda: _tried(lambda: _look(sid, {}))[0]
+    # ...A NEW TAB WITH NO BROWSER UP IS ITS FIRST PAGE (walk 29, A: `open` with tab: true, the natural first call, was refused "no page open ...
+    # open the address first" on four tasks)
+    if act == 'open' and a.get('tab') and not browserview.state(sid, fresh=True).get('open'): a = {k: v for k, v in a.items() if k != 'tab'}
     if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
         out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
@@ -172,13 +176,15 @@ def browse(store, tid: int, a: dict, sid: str = None) -> str:
             out, why = _tried(lambda: _browser(store, tid, sid, 'browser_fill', {'ref': f.get('ref'), 'text': f.get('text')}))
             (missed if why else took).append(f"{f.get('ref')}: {_not_done(why)[0] if why else bg.did_of(out) or 'typed'}")
         return answer(done='; '.join(took), not_done='; '.join(missed), next='fill those again, or read the page to see what it holds' if missed else '')
-    if act in ('click', 'press', 'upload'):
-        go = (lambda: _browser(store, tid, sid, f'browser_{act}', a)) if act != 'upload' else \
-             (lambda: _browser(store, tid, sid, 'browser_upload', a))
-        out, why = _tried(go)
+    if act in ('click', 'press', 'upload', 'select'):
+        # ...a click set up for his press (`wait`) is held as its card by the gate, whatever it is (browsergate.WAITS)
+        held = (str(sid), str(a.get('ref') or '').lstrip('@')) if act == 'click' and a.get('wait') is True else None
+        if held: bg.WAITS.add(held)
+        try: out, why = _tried(lambda: _browser(store, tid, sid, f'browser_{act}', a))
+        finally: bg.WAITS.discard(held)
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
         return answer(done=f'{bg.did_of(out) or "Done"}. The page now:\n{page()}')
-    raise ValueError(f"act {act!r} is not one of open, read, fill, click, press, upload, signup, screenshot - nothing was done")
+    raise ValueError(f"act {act!r} is not one of open, read, fill, select, click, press, upload, signup, screenshot - nothing was done")
 
 
 def _look(sid, a: dict) -> str:
@@ -514,6 +520,7 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name == 'browser_click': return _act(store, tid, sid, ['click', str(a.get('ref') or '')])
     if name == 'browser_fill': return _act(store, tid, sid, ['fill', str(a.get('ref') or ''), str(a.get('text') or '')])
     if name == 'browser_press': return _act(store, tid, sid, ['press', str(a.get('key') or '')])
+    if name == 'browser_select': return _act(store, tid, sid, ['select', str(a.get('ref') or ''), str(a.get('option') or '')])
     if name == 'browser_upload': return _act(store, tid, sid, ['upload', str(a.get('ref') or ''), *map(str, a.get('files') or [])])
     if name == 'browser_signup':
         from . import signin

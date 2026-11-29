@@ -307,7 +307,9 @@ class OneRoundTripTests(unittest.TestCase):
         assert set(agenttools.CORE) <= set(names) and {'file_write', 'run_command'} <= set(names) and not {'calendar', 'files_list'} & set(names)
         # ...what every call carries before a word of the job: the core whole (agenttools: test_every_road_starts_with_the_same_small_core)
         # and the card's own hands, said whole as a CLI's own tools are - was 7,086 for 20 tools by a line each, read again on demand
-        TOOL_CHARS = 11_300
+        # ...and show's elements, each with its contents, are in it now (walk 29): until then the id map they stood in was dropped on the way
+        # (apiagent.portable leaves additionalProperties out), so this counted a schema no model could fill
+        TOOL_CHARS = 12_300
         assert len(json.dumps(core, separators=(',', ':'))) <= TOOL_CHARS - 300
         with mock.patch('requests.post', side_effect=post):
             tools = list(core); said = apiagent.find(1, 'p', tools, 'meeting calendar')
@@ -1565,6 +1567,47 @@ class TheBrowserTool(unittest.TestCase):
              mock.patch.object(bv, 'unstick', lambda *a: False), mock.patch.object(bv, '_cli', lambda sid: {}), \
              mock.patch.object(spawn, 'output', lambda *a, **k: (0, '[agent-browser] restore: missing\n- heading "Hi" [ref=e1]')):
             self.assertEqual(bg._run('run1', ['snapshot', '-c'], 5, 'look'), (0, '- heading "Hi" [ref=e1]'))
+
+    def test_a_dropdown_is_picked_by_select_and_its_answer_is_the_page_after_it(self):
+        # walk 29, C: the portal's Payment terms stayed on Net 30 - the tool had no way to pick from a dropdown
+        from taskuary import agenttools
+        said, ran = self.run_({'act': 'select', 'ref': '@e11', 'option': 'Net 45'}, {})
+        self.assertIn(['select', '@e11', 'Net 45'], ran); self.assertTrue(said.startswith(agenttools.DONE), said)
+        self.assertIn('select', agenttools.TOOLS['browser'][2]['properties']['act']['enum'])
+
+    def test_the_first_open_in_a_new_tab_opens_the_browser_on_it(self):
+        # walk 29, A: `open` with tab: true as the first call was refused "no page open ... open the address first", on four tasks
+        from taskuary import agenttools, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Order flour', 'Kind': 'general'}, 'owner'); seen = []
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': False}), \
+             mock.patch.object(apiagent, '_browser', lambda st, t, sid, name, a: seen.append((name, a)) or 'PAGE https://mill.vendor.example'):
+            said = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://mill.vendor.example', 'tab': True}, {})
+        self.assertEqual(seen, [('browser_open', {'act': 'open', 'url': 'https://mill.vendor.example'})]); self.assertTrue(said.startswith(agenttools.DONE), said)
+
+    def test_a_click_set_up_for_his_press_is_its_card_named_by_the_control_and_never_run_or_judged(self):
+        """Walk 29, C and B: "let me review before you submit" got no card - the form was left on the page. A click with `wait` is held as the
+        browser's own card, worded by the control the page names; it does not run, and no model is asked about it."""
+        from taskuary import browsergate as bg, browserview, gate
+        s = MemoryStore(); tid = s.create_task({'Title': 'Register Harbor Bakery on the supplier portal', 'Kind': 'general'}, 'owner')
+        pg = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example', 'elements': self.SNAP, 'fields': []}
+        bg.WAITS.add(('run1', 'e8'))
+        try:
+            with mock.patch.object(bg, 'page', lambda sid: pg), mock.patch.object(bg, 'judge', side_effect=AssertionError('no verdict is asked')), \
+                 mock.patch.object(browserview, 'ended_on', lambda *a, **k: None), mock.patch.object(bg, '_held_at', lambda sid: ('', pg['url'])):
+                why = gate.reason(bg.check(s, tid, 'run1', 'agent-browser click @e8'))
+        finally: bg.WAITS.discard(('run1', 'e8'))
+        self.assertTrue(why.startswith(gate.HELD_SAID), why)
+        [rv] = s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Status='pending'", (tid,))
+        p = json.loads(rv['DraftText'])
+        self.assertEqual((p['action'], p['what'], p['args']), ('browser_act', 'click the "Submit registration" button on vendor.example', ['click', '@e8']))
+
+    def test_a_key_held_for_his_press_is_worded_by_the_control_it_lands_in_never_the_drivers_command(self):
+        # walk 29, C: a card read "Agent-browser press Enter - Taskuary couldn't tell in time what it does"
+        from taskuary import browsergate as bg
+        pg = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example',
+              'elements': '- combobox "Payment terms" [focused] [ref=e11]\n- button "Submit" [ref=e8]'}
+        self.assertEqual(bg.target({'verb': 'press', 'args': ['press', 'Enter']}, pg), 'press Enter in the "Payment terms" combobox on vendor.example')
+        self.assertEqual(bg.target({'verb': 'press', 'args': ['press', 'Enter']}, {**pg, 'elements': ''}), 'press Enter on vendor.example')
 
     def test_a_file_of_this_computer_is_answered_with_the_tool_that_draws_it(self):
         """Walk 28, S1: the agent opened the website it built by its path and read "only http(s) addresses open here" - then told the owner

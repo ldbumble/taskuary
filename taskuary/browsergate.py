@@ -720,6 +720,13 @@ def target(act: dict, pg: dict) -> str:
     host = pg.get('name') or signin.site_name(pg.get('url'))
     on, verb = (f' on {host}' if host else ''), _VERB.get(act.get('verb') or '', act.get('verb') or 'use')
     c = control(act, pg)
+    # ...A KEY IS PRESSED IN THE CONTROL THAT HAS THE FOCUS (walk 29: a card read "Agent-browser press Enter"): said by that control, as the page
+    # names it, else as a key on the page - never the driver's command
+    if not c and act.get('verb') == 'press' and (key := next((x for x in _own_args(act.get('args') or [])[1:] if not x.startswith('-')), '')):
+        m = re.search(r'^\s*-?\s*(?P<role>[\w-]+)\s*(?:"(?P<name>[^"]*)")?[^\n]*\[(?:focused|active)\][^\n]*\bref=(?P<ref>e\d+)', str(pg.get('elements') or ''), re.M)
+        role = m and (m['role'] if m['role'] in _CONTROLS else 'part of the page')
+        if m and m['name']: return f'press {key} in the "{_cut(m["name"])}" {role}{on}'
+        return f'press {key} in a {role}{on}' if m else f'press {key}{on or " on the page"}'
     if not c: return (f'{w}{on}' if (w := found(act, verb)) else '')
     if not c['role']: return f'{verb} an element the page no longer shows{on}'
     # ...by its text cut at a word, and its role only where it is a control a person names (walk 11: 'Clicked the "RevolutionaryMost
@@ -1047,6 +1054,10 @@ def _pending(store, tid: int, sid: str, args: list, url: str = ''):
     return None
 
 
+WAITS: set = set()                  # (sid, ref) of the click the agent is setting up for his press, while its call runs (apiagent.browse)
+WAITS_WHY = 'set up for you to look over first'
+
+
 def check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> dict:
     """_check, and A FAILURE ONCE THERE IS AN ACT IS A HOLD: a payment whose card could not be written - a busy store, a record that
     raised - ran with no card and no press."""
@@ -1106,6 +1117,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if not his and (typing(a) or line_break(store, tid, a, pg)): continue
         if not his and (gone := posted(store, tid, a, pg)): return _deny(gone)
         if his: v = his
+        # ...A CLICK THE AGENT SET UP FOR HIS PRESS (the `browser` tool's click with `wait`; walk 29: "let me review before you submit" had no road
+        # but to leave the form on the page) is that click's card, by what the control is - never judged, never run before his press
+        elif a['verb'] == 'click' and (str(sid), control(a, pg).get('ref')) in WAITS: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
         else:
             if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
             v = next(vs)

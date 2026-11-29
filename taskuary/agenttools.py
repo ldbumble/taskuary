@@ -112,7 +112,7 @@ TOOLS = {
                      "an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, the view is redrawn in place'},
                  'elements': __import__('taskuary.viewspec', fromlist=['x']).elements_schema(),
-                 'state': {'type': 'object', 'description': 'values controls move; a value may be {"$expr": "seats * 12"}'},
+                 'state': {'type': 'object', 'description': 'values controls move ({"$expr": "a * 2"})'},
                  'files': {'type': 'array', 'description': 'full paths, or {path, title}'}}),
              ('GET', '/api/tasks/1')),
     # ...and A PICTURE, drawn by the owner's image model (images.pick: an image card, or an AI card whose models include one) - the one road to
@@ -221,12 +221,12 @@ TOOLS = {
                   _S({'card': _STR, 'why': _STR}, ('card',)), ('GET', '/api/tasks/1')),
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
-    'browser': ('own', "This task's browser (the owner can watch it). act: open `url` (`tab`: true for a new tab) | read (its address, "
-                       "words and controls with refs) | fill `fields` [{ref, text}] | click `ref` | press `key` | upload `ref`, `files` | "
-                       "signup (the form's password made and kept by Taskuary) | screenshot. Each answer says what the page holds after it; "
-                       "a press that spends his money, sends his details, speaks for him or deletes waits for his press.",
-                _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'click', 'press', 'upload', 'signup', 'screenshot']}, 'url': _STR,
-                    'tab': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR,
+    'browser': ('own', "This task's browser, on his screen. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
+                       "fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait`: his press clicks it) | press `key` | "
+                       "upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it; a press "
+                       "that spends money, sends his details, speaks for him or deletes waits for his press.",
+                _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'select', 'click', 'press', 'upload', 'signup', 'screenshot']},
+                    'url': _STR, 'tab': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR, 'option': _STR, 'wait': {'type': 'boolean'},
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, paying, a "

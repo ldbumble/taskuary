@@ -324,7 +324,7 @@ def _kind(k):
 # times): a map of id -> element is `additionalProperties`, which the schema every provider takes leaves out (apiagent.portable) - so no model
 # was ever shown an element. The elements are a LIST, each its own id, type and contents side by side; `props` and the id map still read
 _SAID = {'items': 'words; stats: [{label, value}]; checklist: [{text, done}]',
-         'rows': 'records [{column: value}]; a chart reads x and y',
+         'rows': 'records [{column: value}]',
          'points': '[{label, value}]', 'people': '[{name, ranges?: [{day, from, to}]}]'}
 # ...the contents each element is drawn from, declared one by one; the settings beside them (a format, a tone, a slider's min) are named by
 # type in the list's own description, which keeps the core's listing in its cap

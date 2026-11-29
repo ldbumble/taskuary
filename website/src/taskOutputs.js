@@ -212,8 +212,9 @@ export const forTurn = (listed, versions, id) => {
 // `show` (`after`, outputs.hand) is drawn here, several as one artifact. A FILE ANOTHER TURN MADE IS DRAWN THERE, never under every answer that
 // names it (the walk, 2026-11-18): `by`
 export const turnFiles = ({ listed = [], id, words = "", did = "", tid, skip = [] } = {}) => {
-  const no = new Set([...(skip || [])].map(baseName)), by = new Map();
-  for (const r of (listed || []).filter((x) => x?.after != null && x.after === id)) by.set(r.path, r);      // ...what it handed over (show)
+  const no = new Set([...(skip || [])].map(baseName)), by = new Map(), handed = new Set();
+  // ...what it handed over (show) - drawn whatever card carries it after (round 29a: it vanished while its step said "Showed you"; locked rule 10)
+  for (const r of (listed || []).filter((x) => x?.after != null && x.after === id)) { by.set(r.path, r); handed.add(r.path); }
   // ...named by its path, or by its name alone in a code span (`tools.md`) - in the listing's order
   const said = `${words || ""}\n${did || ""}`, refs = outputRefs(said, tid, listed).files;
   const named = new Set([...refs, ...(listed || []).filter((r) => r?.path && said.includes(`\`${baseName(r.path)}\``)).map((r) => r.path)]);
@@ -224,7 +225,7 @@ export const turnFiles = ({ listed = [], id, words = "", did = "", tid, skip = [
   // ...a named file's earlier versions this turn made ride on it, as its history
   const fams = new Set([...by.values()].map((r) => family(r.name || r.path)));
   for (const r of listed || []) if (r?.by === id && fams.has(family(r.name || r.path)) && !by.has(r.path)) by.set(r.path, r);
-  return deliverables([...by.values()].filter((r) => !no.has(baseName(r.path || r.name)) && !r.missing)).made;
+  return deliverables([...by.values()].filter((r) => (handed.has(r.path) || !no.has(baseName(r.path || r.name))) && !r.missing)).made;
 };
 
 // ...AND WHAT ONE CALL HANDED IS ONE ARTIFACT: a turn's files by the `show` call that handed each (`call`, outputs.call_of), in the order they

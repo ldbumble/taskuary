@@ -154,8 +154,11 @@ test("a turn draws what it handed over - three workbooks one artifact - never th
   const worked = [out("valuation.png"), out("proceeds.png"), out("drafts.md"), out("charts.py")];
   const cards = carried([{ ReviewId: 1, post: { type: "x_post", image: "valuation.png" } }, { ReviewId: 2, post: { type: "reddit_post", image: "proceeds.png" } }]);
   assert.deepEqual(turnFiles({ listed: worked, id: "comment-9", words: "Queued two post cards.", tid: 17, skip: cards }), []);
-  // ...and a picture on a card is the card's even where the turn handed it over
-  assert.deepEqual(turnFiles({ listed: worked.map((r) => ({ ...r, after: "comment-9" })), id: "comment-9", tid: 17, skip: cards }).map((f) => f.name).sort(), ["charts.py", "drafts.md"]);
+  // ...BUT WHAT THE TURN HANDED OVER WITH `show` STAYS DRAWN (round 29a: a workbook show handed over, then attached to the reply card, vanished
+  // from the turn while its step still said "Showed you" - and nothing drawn ever disappears, locked rule 10): a card's carrying it skips only
+  // the files the turn did not hand over
+  assert.deepEqual(turnFiles({ listed: worked.map((r) => ({ ...r, after: "comment-9" })), id: "comment-9", tid: 17, skip: cards }).map((f) => f.name).sort(),
+    ["charts.py", "drafts.md", "proceeds.png", "valuation.png"]);
   // ...and no list of extensions, folders or names is left to decide it, on the page or the server
   const fs = await import("node:fs"), read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
   for (const src of [read("../src/taskOutputs.js"), read("../src/PublishedPages.jsx"), read("../../taskuary/outputs.py")]) assert.doesNotMatch(src, /WORK_EXT|SCRIPT_EXT|WORK_DIR|WORK_NAME|isWorking|is_working|working file/);

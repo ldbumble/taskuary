@@ -599,7 +599,8 @@ def _networks(a: dict) -> dict:
     if a.get('items') is not None: raise ValueError(refusal('a post takes its networks in `networks`, not `items`', 'give each network as an entry of `networks`'))
     keep = {k: a[k] for k in ('kind', 'after_press', 'then', 'todo', 'replaces') if k in a}
     shared = {k: v for k, v in a.items() if k not in (*keep, 'networks', 'network')}
-    return {**keep, 'kind': 'post', 'items': [{**shared, **e} for e in es]}
+    # ...each entry a post of its own network, never another kind (red team round 7: an entry's own `kind` made an email of it)
+    return {**keep, 'kind': 'post', 'items': [{**shared, **{k: v for k, v in e.items() if k != 'kind'}} for e in es]}
 
 
 def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:

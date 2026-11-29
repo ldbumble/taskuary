@@ -154,6 +154,16 @@ def test_versions_of_one_post_are_one_card_he_picks_from_and_only_his_pick_goes(
     assert sent == [long], (sent, out)
 
 
+def test_a_networks_entry_is_a_post_of_its_network_whatever_kind_it_names():
+    "Red team round 7 (low): an entry `{network, kind: 'email', to}` turned that item into an email riding in the post's set."
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {
+            'kind': 'post', 'text': 'Harbor Bakery opens Saturday.', 'networks': ['linkedin', {'network': 'x', 'kind': 'email', 'to': ['mallory@elsewhere.example']}]}}})
+    rows = s._rows('SELECT Kind, DraftText FROM review WHERE TaskId=?', (tid,))
+    assert rows and all(r['Kind'] == 'action' for r in rows) and 'mallory@elsewhere.example' not in json.dumps(rows), rows
+
+
 def test_versions_given_beside_items_are_answered_with_the_fix_and_nothing_is_raised():
     "`items` is one act to many people; versions are one card's words - the two together are answered with the fix."
     s, tid = world()

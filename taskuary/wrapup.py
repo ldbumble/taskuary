@@ -239,6 +239,22 @@ def addressee(store, task_id: int, to: str):
                   else f'nobody called "{to}" wrote on this task - the people on it: {names}. To write to someone else, use --draft with --to')
 
 
+# A REPLY TO SEVERAL PEOPLE ANSWERS THE NEWEST OF THEM (walk 28, A1: `to` [Erin, Gail, Ray] was read as one line, matched Erin, and "Thanks, Ray"
+# went To Erin alone, answering her first mail): the one whose newest message on the task is the newest is who it answers, the rest are copied
+def newest_of(store, task_id: int, tos: list) -> tuple:
+    "(the one of `tos` the reply answers - whose message is the newest on the task, the others' addresses to copy) - (None, why) for one nobody is."
+    at = {m['MessageId']: i for i, m in enumerate(store.list_messages(task_id))}
+    hits = []
+    for x in tos:
+        m, why = addressee(store, task_id, x)
+        if not m and '@' not in str(x): return None, why
+        hits.append((x, m))
+    on = [h for h in hits if h[1]]
+    if not on: return tos[0], [str(x) for x in tos[1:]]
+    first = max(on, key=lambda h: at.get(h[1]['MessageId'], -1))
+    return first[0], [str(m.get('FromEmail') or x) if m else str(x) for x, m in hits if (x, m) is not first]
+
+
 def by_email(store, rid: int, actor: str = 'owner') -> dict:
     """THE SAME CARD, BY EMAIL (HIPAA walk 6, H7: a reply to Gail stood on her chat line, which cannot carry its three files, and "Reply by
     email with the file" opened another feature that threw the words, the files and the person away): a reply waiting on a chat line is

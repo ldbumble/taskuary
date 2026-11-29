@@ -1130,8 +1130,14 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k == 'reply':
         who = {x: a[x] for x in ('answers', 'only', 'cc', 'why_to') if a.get(x) not in (None, '')}
         if str(a.get('from') or '').strip(): who['mailbox'] = str(a['from'])
+        to = [str(x) for x in a['to'] if str(x).strip()] if isinstance(a.get('to'), list) else [str(a.get('to') or '')]
+        if len(to) > 1:
+            from .wrapup import newest_of
+            first, more = newest_of(store, tid, to)
+            if first is None: raise ValueError(refusal(more, 'give `to` as the people on this task, by name or address'))
+            to, who['cc'] = [first], [*(who.get('cc') or []), *more]
         was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
-        out = doors['reply'](tid, str(a.get('text') or ''), str(a.get('to') or ''), files, **who)
+        out = doors['reply'](tid, str(a.get('text') or ''), to[0] if to else '', files, **who)
         out = whyd(store, read_back(json.loads(out.body) if hasattr(out, 'body') else out, files), a)
         # ...A CARD THAT WAITED FOR ITS WORDS IS FILLED, NOT REPLACED (walk 8, 2026-11-20): told nothing, the agent took the reply raised empty for
         # "the earlier draft" and withdrew it - its own new letter, the same card

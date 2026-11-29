@@ -38,6 +38,9 @@ export const shut = (html) => `<!doctype html><meta http-equiv="Content-Security
 // THE ADDRESS A PAGE ASKED TO OPEN, from its frame's message - "" for anything else: another window's message, no web address, or no press
 // of the owner's just now (the page can post whenever it likes; a link it holds opens on his click, in his browser, as a chat's link does),
 // and never this app's own address: a page's relative link resolves against it
+// ...AND A LINK ON A CARD IS A WEB ADDRESS, A MAIL ADDRESS OR ONE OF THIS APP'S OWN (red team round 7, defence in depth: six card links took
+// a server URL with no scheme check, and React only warns on javascript:) - anything else draws no link at all
+export const safeHref = (u) => { const s = String(u ?? "").trim(); return /^(https?:|mailto:)/i.test(s) || /^#|^\/(?!\/)/.test(s) ? s : undefined; };
 export const outsideLink = (e, frame, active = globalThis.navigator?.userActivation?.isActive, own = globalThis.location?.origin) => {
   const u = e?.source && e.source === frame && e.data && e.data.tqOpen;
   if (typeof u !== "string" || !/^https?:\/\//i.test(u) || active === false) return "";

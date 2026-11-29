@@ -16,6 +16,7 @@ import { plural } from "./timeWords.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { MovedPast, PressedButton } from "./PassedCard.jsx";
 import Artifact from "./Artifact.jsx";
+import { safeHref } from "./shownPages.js";
 import { ALERT_INK, BORDER, DIM, FAINT, INK, mono } from "./theme.jsx";
 
 const btn = { minHeight: 32, py: 0, px: 1.4, fontSize: 12.5, textTransform: "none" };
@@ -126,7 +127,7 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
         {/* ...the press it took, drawn pressed, and what came of it on the same line */}
         <PressedButton pressed={s.landed.how} label={w.done} />
         <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{said ? said.replace(url, "").replace(/[:\s]+$/, "") : w.doneLine}
-          {url && <> · <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
+          {url && <> · <a href={safeHref(url)} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
       </Box>}
       {err && <Typography role="alert" variant="body2" sx={{ mt: 0.7, color: ALERT_INK }}>{err}</Typography>}
     </Frame></MovedPast>

@@ -15,6 +15,7 @@ import { MdLine } from "./md.jsx";
 import { listCap } from "./bulkCard.js";
 import { changeMarks, hasChange, lengthSaid, wordDiff } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
+import { safeHref } from "./shownPages.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, children, ...rest }) {
   return (
@@ -135,7 +136,7 @@ const After = ({ a }) => (
   <Box data-tq-after="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}>
     <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />
     {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>
-      {a.line}{a.link && <>{a.line ? " · " : ""}<a href={a.link.href} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
+      {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
         {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
   </Box>
 );

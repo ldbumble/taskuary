@@ -124,6 +124,7 @@ import { announceRemoved, fromAnswer } from "./removed.js";
 import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
+import { safeHref } from "./shownPages.js";
 
 // ...through lazyView, fetched at the first idle moment and drawn synchronously once in (recorded 2026-11-12 on the built app: React.lazy
 // suspends on its first draw even with the chunk long loaded, so the first task ever opened stood its head over a spinner where the chat goes)
@@ -1792,7 +1793,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         {!!detail.links?.length && <Box data-tq-linked={detail.links.length} sx={{ mt: 0.9, minWidth: 0 }}>
                           <Typography sx={{ ...label, display: "block", mb: 0.25 }}>Linked · {detail.links.length}</Typography>
                           {detail.links.map((l) => (
-                            <Link key={l.id ?? l.url} href={l.url} target="_blank" rel="noopener" underline="hover" title={l.url}
+                            <Link key={l.id ?? l.url} href={safeHref(l.url)} target="_blank" rel="noopener" underline="hover" title={l.url}
                               sx={{ display: "block", fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.label || l.url}</Link>))}
                         </Box>}
   </>);

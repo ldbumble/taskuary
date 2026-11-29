@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Box, Button, Link, Typography } from "@mui/material";
 import api from "./api";
 import { Confirm } from "./ui.jsx";
+import { safeHref } from "./shownPages.js";
 import { ACCENT2, ALERT, ALERT_INK, BORDER, DIM, FAINT, INK, label } from "./theme.jsx";
 import { actions, circled, fixLine, isOpen, progress, stateWord } from "./batchItems.js";
 
@@ -43,7 +44,7 @@ export default function BatchItems({ taskId, items = [], onChanged, bare = false
             <Typography sx={{ color: FAINT, fontSize: 15, lineHeight: 1.4, textAlign: "center" }}>{circled(i.Place)}</Typography>
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="body2" sx={{ color: isOpen(i) ? INK : FAINT, fontWeight: 500, overflowWrap: "anywhere" }}>
-                {i.Link ? <Link href={i.Link} target="_blank" rel="noreferrer" underline="hover" color="inherit">{i.Title}</Link> : i.Title}
+                {i.Link ? <Link href={safeHref(i.Link)} target="_blank" rel="noreferrer" underline="hover" color="inherit">{i.Title}</Link> : i.Title}
               </Typography>
               {(i.Result || i.EndedWhy) && (
                 <Typography variant="body2" sx={{ color: DIM, mt: 0.2, lineHeight: 1.5, overflowWrap: "anywhere" }}>
@@ -63,7 +64,7 @@ export default function BatchItems({ taskId, items = [], onChanged, bare = false
               <Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
                 {actions(i).map((a) => (
                   <Button key={a.action} size="small" variant={a.primary ? "contained" : "outlined"} disableElevation
-                    disabled={!!busy} {...(a.href ? { href: a.href, target: "_blank", rel: "noreferrer" } : { onClick: () => go(i, a) })}
+                    disabled={!!busy} {...(a.href ? { href: safeHref(a.href), target: "_blank", rel: "noreferrer" } : { onClick: () => go(i, a) })}
                     sx={{ textTransform: "none", py: 0, minHeight: 26, fontSize: 12.5,
                       ...(a.primary ? { bgcolor: ALERT, "&:hover": { bgcolor: ALERT_INK } } : { color: INK, borderColor: BORDER }) }}>
                     {busy === `${i.Place}:${a.action}` ? "…" : a.label}

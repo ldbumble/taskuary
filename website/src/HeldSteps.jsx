@@ -12,6 +12,7 @@ import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { asLive, MovedPast, PressedButton } from "./PassedCard.jsx";
 import Artifact from "./Artifact.jsx";
+import { safeHref } from "./shownPages.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
@@ -62,7 +63,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           {/* ...the press it took, drawn pressed, and what came of it on the same line */}
           <PressedButton pressed={c.pressed} />
           <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{c.said}
-            {c.url && <> · <a href={c.url} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
+            {c.url && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
         </>}
       </Box>
       {/* ...the step that failed on an earlier press says so after a reload too (heldCard's error, read off the review) */}

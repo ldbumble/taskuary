@@ -9,6 +9,7 @@ import { outcomeOf, proposalPresentation, heldLead, proposalFrom, receiptOf } fr
 import Artifact, { Ask } from "./Artifact.jsx";
 import { answersOf, askFields } from "./questionsCard.js";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
+import { safeHref } from "./shownPages.js";
 
 export const PASSED_NOTE = "set aside when you moved on";
 export const isPassed = (r) => r?.Status === "superseded" && [PASSED_NOTE, "not needed - the agent finished without it"].includes(r?.DecideNote);
@@ -52,7 +53,7 @@ export default function PassedCard({ reviews }) {
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: "wrap" }}>
         <PressedButton pressed={o.mark} label={o.label} />
         {!!(o.line || o.url) && <Typography role="status" data-tq-passed-line="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{o.line}
-          {o.url && <>{o.line ? " · " : ""}<a href={o.url} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>}
+          {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>}
       </Box>
     </Artifact>
   );

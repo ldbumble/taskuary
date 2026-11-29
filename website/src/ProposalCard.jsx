@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api from "./api.js";
 import { describe, isLive, liveProposal, pickingRepo } from "./proposalCard.js";
 import { RepoPicker } from "./RepoPicker.jsx";
+import { safeHref } from "./shownPages.js";
 
 // The confirmation box (PW-123): what will happen, on what, with which parameters - and one specifically
 // labelled button that submits the structured proposal. Cancel leaves everything where it is. A card
@@ -90,7 +91,7 @@ export default function ProposalCard({ p: given, onConfirm, onCancel, onPreview 
           {peek.error ? (peek.pick ? peek.error : `Dry run: ${peek.error}`) : `Dry run - ${peek.headline || ""}\n${peek.summary || ""}`}
         </div>
       )}
-      {p.status === "done" && p.outcome?.link && <div style={{ marginTop: 6 }}><a href={p.outcome.link} style={{ fontSize: 12, color: "var(--tq-link, #55697a)" }}>Open it</a></div>}
+      {p.status === "done" && p.outcome?.link && <div style={{ marginTop: 6 }}><a href={safeHref(p.outcome.link)} style={{ fontSize: 12, color: "var(--tq-link, #55697a)" }}>Open it</a></div>}
       {askRepo ? (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontWeight: 600, fontSize: 12, color: "var(--tq-link, #41525f)" }}>Which repository should the coding agent use?</div>

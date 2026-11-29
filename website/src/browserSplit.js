@@ -237,6 +237,15 @@ export const pressable = (list) => new Set((list?.items || [])
   .flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []))
   .filter((c) => c.status === "pending" && c.review != null).flatMap((c) => [c.review, ...(c.step ? [c.step.review] : [])]));
 
+// WHERE THE PAGE OF HIS STEP IS, AS ITS CARD SAYS IT (the owner's live app, 2026-11-29: "not acceptable? did not open?" - the card said "The page
+// is open beside this card" over no page at all, its run and browser gone with a restart). `page`: {gone} the server's word that the step's page
+// has closed (browsergate.shown_ask), {on} whether the view is on his screen once it was read for this step (SessionPane; null until then).
+// Open only while neither says otherwise - else the card says so and offers Open the page (pagestep.open_page)
+export const pageOpen = (page) => !page || (!page.gone && page.on !== false);
+export const pageWhy = (fill, open) => (open ? { head: "The page is open beside this card - ", tail: fill ? "sign in there" : "do the step there, then press I'm done." }
+  : { head: "The page is not open on your screen - ", tail: fill ? " and sign in there" : ", then do the step there and press I'm done." });
+export const PAGE_SHOW = "tq-page-show";          // the card's Open the page: the view of the step unfolds and is read afresh (SessionPane)
+
 // ONE THING IN FRONT OF HIM AT A TIME (the owner's rule): his turn on the page, else the held step that waits for his Approve - never both
 export const pageBars = (turn, held = []) => (turn ? { turn, held: [] } : { turn: null, held });
 

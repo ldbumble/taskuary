@@ -32,6 +32,7 @@ import { failLine, landed, landedSend, press } from "./press.js";
 import { openAppLink } from "./appLinks.js";
 import { setupType } from "./connectSetup.js";
 import { howToOpen } from "./bugReportOpen.js";
+import { pageOpen, pageWhy, PAGE_SHOW } from "./browserSplit.js";
 // ...the connection's own setup under the card that needs it: the Connections page's code, loaded only when a Connect is pressed
 const ConnectSetup = React.lazy(() => import("./ConnectSetup.jsx"));
 const setupUnder = (href, onClose, onConnected) => href && <React.Suspense fallback={null}>
@@ -578,8 +579,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           setText(res.edits[r.ReviewId] ?? value); setCompare(res.compare); setInterrupt(null);
         }} />
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{proposal.context}</Typography>
-          : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.75 }}>{proposal.leadWhy}
-            {proposal.fill && <> <FillLink tid={r.TaskId} />, then press I'm done.</>}</Typography>
+          : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.75 }}>
+            {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} /> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
         {!proposal && <CardWhy text={cardWhy(r)} />}
@@ -673,6 +674,28 @@ export function AskedCard({ qs, onAnswer = null }) {
     press={open && picksAnswer(askedCard(qs)) ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", run: send, disabled: going || !line, spin: going }] : []} />;
 }
 
+// WHERE THE PAGE OF HIS STEP IS (browserSplit.pageOpen; the owner's live app, 2026-11-29: "The page is open beside this card" over no page): the
+// chat that draws the card says it - {gone, on, refresh} - and with no chat around it the card says what it always did
+export const PageCtx = React.createContext(null);
+// ...and where it is not on his screen, its one way there: the step's run and browser brought back on its page (pagestep.open_page), the view unfolded
+export function OpenPage({ tid }) {
+  const pg = React.useContext(PageCtx);
+  const [err, setErr] = useState(""), [going, setGoing] = useState(false);
+  const go = async (e) => {
+    e?.preventDefault?.(); if (going) return; setErr(""); setGoing(true);
+    try { await api.post(`/api/tasks/${tid}/page/open`, {}, { timeout: 0 }); window.dispatchEvent(new Event(PAGE_SHOW)); pg?.refresh?.(); }
+    catch (x) { setErr(x?.response?.data?.detail || x?.message || "The page did not open - try again"); }
+    setGoing(false);
+  };
+  return <><a href="#" onClick={go} data-tq-page-open="" aria-disabled={going || undefined}
+    style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2, fontWeight: 600 }}>{going ? "Opening the page…" : "Open the page"}</a>
+    {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> ({err})</span>}</>;
+}
+export function PageLine({ fill, tid }) {
+  const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open);
+  return <span data-tq-page-line={open ? "open" : "closed"}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>;
+}
+
 // THE WAY TO THE FILL PAGE, ON THE SIGN-IN'S OWN CARD (pagestep `fill`; the card gallery, 2026-11-25: it was a chat line over the card, the step
 // said twice): a one-time page where he types the sign-in, and Taskuary types it into the browser - the agent never sees it
 export function FillLink({ tid }) {
@@ -698,7 +721,7 @@ export function FillLink({ tid }) {
 // `step`: {review, what} - the step of that browser road held for him now (chatlog.advance): THIS card's next press, drawn here (walk 22,
 // 2026-11-25: the final Post was held and nothing anywhere could be pressed)
 export function ActReview({ row: was, tid, live = true, onChanged, past = false, step = null }) {
-  const given = past ? asLive(was) : was;
+  const given = past ? asLive(was) : was, page = React.useContext(PageCtx);
   // ...A PRESS ANSWERED IS THE CARD'S STATE AT ONCE (the card round, 2026-11-18): the status the server answered with stands over a row that still
   // says pending, until that row says it too - one answered elsewhere (`already`) holds greyed instead, its words not this card's to say
   const [settled, setSettled] = useState(null);
@@ -800,7 +823,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={stepRow ? "waiting" : gone ? "done" : st.live ? "waiting" : "not-done"} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
       fields={fields} press={stepRow || pressRow} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}
-      before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press === "done" ? "Your step on the page, open beside this card" : "Waiting for your press - the next step of putting this up"}: {step.what}
+      before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? "Waiting for your press - the next step of putting this up"
+          : pageOpen(page) ? "Your step on the page, open beside this card" : <>Your step on the page, not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}: {step.what}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
         // ...and its agent's why, what he needs to know to press: the card is all its turn shows (chatStream.runsOf `card`)
         : <CardWhy text={cardWhy(row)} />}

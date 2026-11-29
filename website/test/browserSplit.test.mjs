@@ -21,7 +21,9 @@ import {
   isTurn,
   askPlaceholder,
   wheelMessage,
+  pageOpen, pageWhy,
 } from "../src/browserSplit.js";
+import { proposalPresentation } from "../src/reviewProposal.js";
 
 test("the split stays between a third and four fifths, and defaults when unset", () => {
   assert.equal(clampRatio(0.58), 0.58);
@@ -288,4 +290,19 @@ test("the box says what waits on him: a sign-in, a step on the page, or a questi
   assert.equal(askPlaceholder({ ask: "signin", site: "bank.example" }), "Message the agent - never your password");
   assert.equal(askPlaceholder({ ask: "turn" }), "Your step is on the page - or tell the agent here…");
   assert.equal(askPlaceholder({ request_id: "q:1" }), "Answer the agent's question…");
+});
+
+// The owner's live app, 2026-11-29: "not acceptable? did not open?" - a step's card said "The page is open beside this card" over no page at
+// all (its run and browser gone with a restart). Its words follow where the page is, and where it is not, the card offers Open the page.
+test("a page step's card says the page is beside it only while it is, and offers Open the page where it is not", () => {
+  const card = proposalPresentation({ Kind: "action", DraftText: JSON.stringify({ action: "page_step", request: "yourturn:1", what: "Pay the $500 deposit", site: "camp.example" }) });
+  assert.equal(card.page, true, "its line is drawn as the page stands");
+  assert.ok(!/open beside this card/.test(card.leadWhy || ""), "never a fixed claim that the page is open");
+  const said = (page, fill = false) => { const w = pageWhy(fill, pageOpen(page)); return `${w.head}${pageOpen(page) ? "" : "[Open the page]"}${w.tail}`; };
+  assert.equal(said({ gone: false, on: true }), "The page is open beside this card - do the step there, then press I'm done.");
+  assert.equal(said({ gone: false, on: null }), "The page is open beside this card - do the step there, then press I'm done.", "while its view is read for the step");
+  assert.equal(said({ gone: true, on: null }), "The page is not open on your screen - [Open the page], then do the step there and press I'm done.");
+  assert.equal(said({ gone: false, on: false }), "The page is not open on your screen - [Open the page], then do the step there and press I'm done.", "folded or not drawn");
+  assert.equal(said({ gone: true }, true), "The page is not open on your screen - [Open the page] and sign in there");
+  assert.equal(said(null), "The page is open beside this card - do the step there, then press I'm done.", "no chat around it: as it always read");
 });

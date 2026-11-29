@@ -52,7 +52,7 @@ import { label as btn } from "./buttons.js";
 import { placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import ConnectAi from "./ConnectAi.jsx";
-import ReviewDecision, { ActReview, AskedCard } from "./ReviewDecision.jsx";
+import ReviewDecision, { ActReview, AskedCard, PageCtx } from "./ReviewDecision.jsx";
 import { withPicks } from "./questionsCard.js";
 import { askNote, heldActsLine, proposalFrom } from "./reviewProposal.js";
 import BriefLine from "./BriefLine.jsx";
@@ -829,6 +829,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // the browser view is on screen: what waits on it is drawn there (SessionPane.onView). Not set*-named: the scope check (scope.test)
   // reads this file's JSX apostrophes as strings and loses the declaration
   const [viewShown, viewShownIs] = useState(false);
+  // ...and whether the page of his step is on his screen, once read for it (SessionPane.onPage): its card says where it is (PageCtx)
+  const [pageOn, pageOnIs] = useState(null);
   // the whole window, where it stands
   const { full, toggle: toggleFull } = useFullScreen();
   const selectionRef = useRef({ connectorId: "", model: "" });
@@ -1075,6 +1077,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     <LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made ? "Taskuary" : AGENT_TURN}><ShownCtx.Provider value={placed.by}>
     <WorkCtx.Provider value={{ reviews, checklist: steps, acts: [...(data?.browserActs || []), ...(data?.skillDrafts || [])], next,
       cards: data?.cards || [], refresh }}>
+    <PageCtx.Provider value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
     {/* ...and each file in the turn that made it (placeMade): one no turn made, or a page no turn holds, is not drawn in the conversation */}
     <OutputsCtx.Provider value={{ tid: task.TaskId, listed: placeMade(data?.outputs, turnsNow), versions: data?.turnOutputs, views: viewHomes(turnsNow) }}>
     <LocalFiles.Provider value={{ tid: task.TaskId }}>
@@ -1101,6 +1104,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
           ? <div className="tq-aui-noai" data-tq-no-ai="">No AI is connected yet - what you type waits for one. <ConnectAi size="small" variant="text" /></div> : null} />
     </LocalFiles.Provider>
     </OutputsCtx.Provider>
+    </PageCtx.Provider>
     </WorkCtx.Provider>
     </ShownCtx.Provider></AgentNameCtx.Provider></ChatCtx.Provider></LevelCtx.Provider>
   );
@@ -1183,7 +1187,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
             the agent asked to be signed in, and with no chat session to name, no page was ever shown him) */}
         <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
           stack taskId={task.TaskId} held={pageBars(turn, viewActs).held} turn={turn} onDecided={decidedOnView}
-          onView={viewShownIs} quiet={chat} need={needNow}>{thread}</SessionPane>
+          onView={viewShownIs} onPage={pageOnIs} quiet={chat} need={needNow}>{thread}</SessionPane>
       </Box>
     </Box>
   );

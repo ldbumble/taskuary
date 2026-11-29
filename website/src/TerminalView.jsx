@@ -23,7 +23,7 @@ import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
 import { paneLayout, paneShare, ratioFromPointer, rememberFold, rememberRatio, savedFold, savedRatio, shortUrl, showsBrowser, isLocalPage, isBlankPage,
-  viewOnScreen, CHIP_BELOW } from "./browserSplit.js";
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -736,7 +736,7 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // - and then BESIDE the chat, as every pane is (paneLayout); no last frame, no kept view, no "closed" line: the agent's answer is in the chat.
 export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus = true,
                              canFull = false, yourTurn = false, idle = false, stack = false, taskId = null, held = [], turn = null,
-                             onDecided, onView, quiet = false, need = false }) => {
+                             onDecided, onView, onPage, quiet = false, need = false }) => {
   const slot = useRef(null);
   const [browser, setBrowser] = useState({ open: false, url: "" });
   const [width, setWidth] = useState(0);
@@ -819,6 +819,15 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   // ...told BEFORE the paint (a layout effect): told after it, the frame that first drew the view still drew his step in the chat too -
   // its words and its I'm done twice on one screen for a beat (recorded, the browser round 2026-11-14)
   React.useLayoutEffect(() => { onView?.(onScreen); }, [onScreen]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
+  // over no page (browserSplit.pageOpen; the owner's live app, 2026-11-29)
+  const pageAt = !sid || !(need || yourTurn) || readFor !== handed.current ? null : onScreen;
+  React.useLayoutEffect(() => { onPage?.(pageAt); }, [pageAt]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // ...and the card's Open the page (PAGE_SHOW): the view unfolded - a phone's chip opened - and read afresh, the page it brought back drawn at once
+  useEffect(() => {
+    const show = () => { setFolded(false); rememberFold(false, sid); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
+    window.addEventListener(PAGE_SHOW, show); return () => window.removeEventListener(PAGE_SHOW, show);
+  }, [sid]);
   const fold = (f) => { setFolded(f); rememberFold(f, sid); if (!f) setLocalOk(true); };
   // the handle: the pointer's place across the slot IS the split, remembered on release
   const startDrag = (e) => {

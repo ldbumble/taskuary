@@ -245,7 +245,8 @@ export const proposalPresentation = (review) => {
     context: "",
     // ...a sign-in the fill page can type says that way too, on this card alone (`fill`: ReviewDecision's FillLink)
     lead: upFirst(String(proposal.what || "A step on the page only you can do")), fill: !!proposal.fill,
-    leadWhy: proposal.fill ? "The page is open beside this card - sign in there" : "The page is open beside this card - do the step there, then press I'm done.",
+    // ...said as the page stands, on the card (ReviewDecision.PageLine): never "open beside this card" over no page
+    page: true,
     destinationLabel: "On",
     destination: proposal.site || "",
     approveLabel: "I'm done",

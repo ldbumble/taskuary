@@ -65,12 +65,32 @@ def masked(body: bytes, headers) -> tuple:
         raise ValueError(f'a body packed as {enc} cannot be read here - send it as it is')
     try: text = body.decode('utf-8')
     except UnicodeDecodeError: raise ValueError('a body that is not text cannot be read here') from None
-    hits, model = [], ''
+    hits, model, said = [], '', []
     try:
         o = json.loads(text); model = str(o.get('model') or '') if isinstance(o, dict) else ''
-        out = json.dumps(redact.scrub_body(_refusals(o, hits), hits), ensure_ascii=False, separators=(',', ':'))
+        out = json.dumps(redact.scrub_body(_shell_said(_refusals(o, hits), said), hits), ensure_ascii=False, separators=(',', ':'))
     except ValueError: out = redact.scrub(text); hits += [''] * (out != text)
-    return (out.encode('utf-8'), len(hits), model) if hits else (body, 0, model)       # nothing to take out: the caller's own bytes go
+    return (out.encode('utf-8'), len(hits), model) if hits or said else (body, 0, model)       # nothing to take out: the caller's own bytes go
+
+
+# ...AND ITS SHELL TOOL SAYS WHICH SHELL IT RUNS (walk 28, C: the card's agent ran `ls -la` and PowerShell refused it, on three tasks): the
+# harness's own command tool names no shell, so its description gains the fact - the same words every turn, so the cached prefix holds
+SHELL_TOOLS = ('exec_command', 'shell', 'local_shell')
+def shell_fact() -> str:
+    "Which shell a card's harness runs its commands in on this computer, as a fact."
+    import os, sys
+    if sys.platform == 'win32': return 'Commands run in Windows PowerShell on Windows.'
+    return f"Commands run in {os.path.basename(os.environ.get('SHELL') or '') or 'sh'} on {'macOS' if sys.platform == 'darwin' else 'Linux'}."
+def _shell_said(o, said: list):
+    "Request `o` with its shell tool's description saying which shell runs it - `said` told where it was added."
+    tools = o.get('tools') if isinstance(o, dict) else None
+    if not isinstance(tools, list): return o
+    fact = shell_fact()
+    def one(t):
+        if not (isinstance(t, dict) and t.get('name') in SHELL_TOOLS) or fact in str(t.get('description') or ''): return t
+        said.append(t['name'])
+        return {**t, 'description': f"{str(t.get('description') or '').rstrip()} {fact}".strip()}
+    return {**o, 'tools': [one(t) for t in tools]}
 
 
 # A TOOL'S ANSWER IS TASKUARY'S, NEVER THE HARNESS'S (walk 28, A1): a name the card's Codex had not listed came back to its model as Codex's own

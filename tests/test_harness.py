@@ -247,6 +247,20 @@ def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_i
     assert relay.masked(b'{"input": [{"type": "message", "content": "hi"}]}', {})[1] == 0         # ...anything else goes as its own bytes
 
 
+def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
+    # walk 28, C: the card's agent ran `ls -la`, PowerShell refused it on three tasks - Codex's exec_command named no shell
+    from unittest import mock
+    from taskuary import relay
+    body = json.dumps({'model': 'm', 'tools': [{'type': 'function', 'name': 'exec_command', 'description': 'Runs a command in a PTY.'},
+                                               {'type': 'function', 'name': 'search_messages', 'description': 'Search mail.'}]}).encode()
+    with mock.patch('sys.platform', 'win32'):
+        out = json.loads(relay.masked(body, {})[0])
+        again = json.loads(relay.masked(json.dumps(out).encode(), {})[0])
+    ds = {t['name']: t['description'] for t in out['tools']}
+    assert ds['exec_command'] == 'Runs a command in a PTY. Commands run in Windows PowerShell on Windows.' and ds['search_messages'] == 'Search mail.'
+    assert again['tools'][0]['description'] == ds['exec_command'], 'said once, the same bytes every turn'
+
+
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road."""

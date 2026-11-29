@@ -1,0 +1,129 @@
+"""A POST AND THEN NOTHING IS NEVER ACCEPTABLE (the owner, 2026-11-29: "before i edited the post and posted linkedin i saw three tabs, then i hit
+post and the other tabs were gone and no new post came below. That should never happen" - and "we should never have a post and then nothing").
+One invariant over every card that has siblings - a set under tabs, separate calls one after another, a list card - and every press outcome:
+after the press every sibling that waits is still in the page's read with its tab, still drawn (the set's one card, or the next card in view),
+and the task reads as waiting on him while any does. And a set is ONE action card for waking (the owner's written OK, 2026-11-29: "it should
+not wake agent when you hit post on one card ... you do not move on until all 3 are either posted or errored or dismissed"): no press on one
+tab wakes its agent, posted or failed; once every tab is settled it is woken once, where one failed or a step of its own follows.
+
+Through the real tools and routes (the contract world: a stand-in LinkedIn, X and Reddit never connected). Invented people only."""
+import json
+
+import pytest
+from unittest import mock
+
+from contract.test_cards_stay_contract import OWNER, World, c, drawn
+from taskuary import cardqueue, linkedin, terminal as term
+
+NETS = ('linkedin', 'x', 'reddit')
+MINE = 'My own words on the ledger portal.'
+
+
+@pytest.fixture
+def w(tmp_path):
+    world = World(tmp_path / 'taskuary.db')
+    with mock.patch.dict(term.SESSIONS, {}, clear=True): yield world
+    world.close()
+
+
+def a_set(w): return w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in NETS])
+
+
+def press(w, rid, verb='approve', text=None):
+    "His press as his page sends it, `text` his own words typed into the card first (kept as he typed: /held)."
+    p = json.loads(w.s.get_review(rid)['DraftText'])
+    if text: assert c.post(f'/api/reviews/{rid}/held', headers=OWNER, json={'edit': {'text': text}}).json()['ok']
+    body = {'verb': verb, **({'final_text': text or p.get('text'), 'shown': p} if verb == 'approve' else {})}
+    with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes():
+        return c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json=body).json()
+
+
+def browser(w, rid, text=None):
+    "Post via the browser on a tab whose network is not connected - handed to its agent, and the browser's own Post done."
+    p = json.loads(w.s.get_review(rid)['DraftText'])
+    with w.wakes(): out = c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': text or p['text']}).json()
+    assert out['ok'], out
+    cardqueue.done(w.s, w.tid, 'posted at https://social.example/alex/posts/1')
+    return out
+
+
+def restart(w):
+    "A restart between his edit and his press: nothing in memory carries over."
+    from taskuary import browsergate, general, selfclose
+    cardqueue._SEEN.clear(); general._WOKEN.clear(); selfclose._MARKS.clear(); browsergate.HANDS.clear()
+
+
+def fail(w): w.net.fail = True
+
+
+# what he does to the first tab he presses (LinkedIn, connected - X, Reddit by the browser), and what that tab is after it
+SHAPES = {
+    'post': (lambda w, ids: press(w, ids[0]), 'approved'),
+    'edit, then post': (lambda w, ids: press(w, ids[0], text=MINE), 'approved'),
+    'edit, restart, post': (lambda w, ids: (c.post(f'/api/reviews/{ids[0]}/held', headers=OWNER, json={'edit': {'text': MINE}}), restart(w), press(w, ids[0], text=MINE)), 'approved'),
+    'a post that fails': (lambda w, ids: (fail(w), press(w, ids[0], text=MINE)), 'failed'),
+    'dismiss': (lambda w, ids: press(w, ids[0], 'reject'), 'rejected'),
+    'edit X, post via the browser': (lambda w, ids: browser(w, ids[1], MINE), 'approved'),
+}
+
+
+def stands(w, ids, settled):
+    "THE INVARIANT: every tab still in the read with its name, the one card still drawn and waiting, the ones not pressed still his to press."
+    cardqueue._SEEN.clear()
+    d = c.get(f'/api/tasks/{w.tid}', headers=OWNER).json()
+    tabs = {r['ReviewId']: r.get('Tab') for r in d['reviews']}
+    assert [tabs.get(i) for i in ids] == ['LinkedIn', 'X', 'Reddit'], f'a tab went from the page: {tabs}'
+    got = w.read()                                   # ...World.read: nothing drawn before is gone, nothing under a card that waits
+    assert drawn(got) == [('card', ids[0], 'pending')], f'the set is not drawn as the one card that waits: {drawn(got)}'
+    [line] = got['queue']['sets'].values()
+    assert [t['rid'] for t in line] == ids and [t['done'] for t in line] == [i in settled for i in ids], line
+    waits = [i for i in ids if i not in settled]
+    assert all(w.s.get_review(i)['Status'] == 'pending' for i in waits), 'a tab he never pressed is no longer his to press'
+    assert not cardqueue.row_over(w.s, w.tid) and set(waits) <= {r['ReviewId'] for r in w.s.waiting_reviews()}, 'the task does not read as waiting on him'
+
+
+@pytest.mark.parametrize('shape', list(SHAPES))
+def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape):
+    ids = a_set(w); w.says('Three posts are set up below.')
+    stands(w, ids, set())
+    do, became = SHAPES[shape]
+    do(w, ids)
+    first = ids[1] if 'X' in shape else ids[0]
+    from taskuary.conversation import _card
+    assert _card(w.s.get_review(first))['status'] == became
+    stands(w, ids, {first})
+    # ...the browser road hands its post to the agent to put up - that is its job, not a wake to hear a press (proposals.via_browser)
+    assert len(w.woken) == ('browser' in shape), f'a press on one tab of three woke its agent: {w.woken}'
+    if shape.startswith('edit') and 'X' not in shape: assert w.net.posted == [MINE], 'his edit is what went'
+
+
+@pytest.mark.parametrize('shape', ['a post that fails', 'post'])
+def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_and_only_where_one_failed(w, shape):
+    ids = a_set(w); w.says('Three posts are set up below.')
+    SHAPES[shape][0](w, ids)
+    press(w, ids[1], 'reject')
+    assert w.woken == [], 'nothing wakes while a tab still waits'
+    press(w, ids[2], 'reject')
+    assert len(w.woken) == (1 if 'fails' in shape else 0), w.woken
+    cardqueue._SEEN.clear()
+    assert cardqueue.row_over(w.s, w.tid) and [r[:2] for r in drawn(w.read())] == [('card', ids[0])]
+
+
+def test_separate_cards_the_next_stands_in_view_after_each_outcome(w):
+    "Separate calls: the next card is drawn the moment the one before is settled - posted, failed or dismissed."
+    a, b, d = (w.post(text=f'Post {i}.') for i in (1, 2, 3)); w.says('Three posts.')
+    fail(w); press(w, a)
+    cardqueue._SEEN.clear()
+    assert drawn(w.read())[-1] == ('card', b, 'pending') and not cardqueue.row_over(w.s, w.tid)
+    w.net.fail = False; press(w, b, 'reject')
+    assert drawn(w.read())[-1] == ('card', d, 'pending') and not cardqueue.row_over(w.s, w.tid)
+
+
+def test_a_list_card_stays_with_every_row_and_its_run_is_heard_once(w):
+    "One act to many: a run that failed stays the one card with every row, and wakes its agent once for the run, never a row each."
+    ids = w.one_call([{'text': f'Ledger portal tip {i}.'} for i in (1, 2, 3)], network='linkedin'); w.says('Three tips.')
+    fail(w); st = w.run(w.s.get_review(ids[0])['Batch'])
+    assert st['failed'] == 3 and len(w.woken) == 1, (st, w.woken)
+    cardqueue._SEEN.clear()
+    assert [r[:2] for r in drawn(w.read())] == [('card', ids[0])]
+    assert {r['ReviewId'] for r in c.get(f'/api/tasks/{w.tid}', headers=OWNER).json()['reviews']} >= set(ids)

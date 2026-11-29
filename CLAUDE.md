@@ -199,7 +199,7 @@ product: fix the code, never the test.
 2. **Press.** Approve or Send executes exactly what was shown, once. A second press does nothing.
    A card changed after it was shown does not run. A press after the agent stopped still executes.
    A failed execution stays on its card, with the way past it, and its agent is woken once with what
-   failed and why. His no is told to the agent as his own. His one press on a letter that says it
+   failed and why - for a tab of a card with tabs, once every tab is settled (rule 3). His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** His press executes without waking the agent, at work or at rest, unless the card
    carries its `then` - the agent's own next act after the press, named `after_press` in its tools
@@ -208,7 +208,12 @@ product: fix the code, never the test.
    the card does, which the press ticks) wakes nobody. A press with no `then` that went wakes nobody,
    and answers the question the agent asked about that card; a bulk card's run is the same, once.
    His Dismiss never wakes the agent: his no is told to it, as his, at its next turn. A `then` starts
-   only when every card of that task that still waits is settled.
+   only when every card of that task that still waits is settled. A card with tabs is one action
+   card: no press on one of its tabs wakes the agent, posted or failed; once every tab is posted,
+   failed or dismissed it is woken once, where one failed or a `then` follows (the owner,
+   2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the
+   regular rule that it's one action card that you do not move on until all 3 are either posted or
+   errored or dismissed. action cards all have the same rule..").
 4. **Question.** The agent's question stands until he answers; no card is raised under it, in
    that turn or after, until he answers; his answer reaches the agent once.
 5. **Hand-off on a page.** A step handed to him shows that step; his "I'm done" wakes the agent
@@ -226,6 +231,8 @@ product: fix the code, never the test.
    `items` (one act to many people) is one card that does every item with one press, exactly as
    shown; one call with `versions` (one thing written several ways, on any card with words) is one
    card where he picks one, and only that one goes (the owner, 2026-11-27: "yes do all 10");
+   one call with `networks` (different acts, the same post for several networks) is one card with a
+   tab each, each done by its own press, the card moving on to the next tab that waits (rule 10);
    separate calls are separate cards, one after another. Files handed
    over in one call are one artifact holding all of them. A review card and a file artifact are
    drawn by the same component (`website/src/Artifact.jsx`).
@@ -244,8 +251,12 @@ product: fix the code, never the test.
    card until the approval card is denied or approved, then the agent moves on. Cards never just
    disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card raised
    in a turn is drawn once, when that turn ends, under all its words, and nothing of the agent's is
-   drawn after a card that waits; only his own line may come after it. A press never changes which
-   tab of a card is shown, and a pressed card shows its result where it stands. Nothing he greyed is
+   drawn after a card that waits; only his own line may come after it. A pressed card shows its
+   result where it stands. On a card with tabs, once his press settles the tab shown - posted, failed
+   or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
+   mark, a click away showing what came of it, and the last one settled stays shown (the owner,
+   2026-11-29: "yes of course. How else would a bulk card work if it does not move to next tab??";
+   his live app: he posted one tab of three and the others were gone, nothing below). Nothing he greyed is
    raised again by Taskuary: only the agent brings it back. Unrelated acts are separate cards; tabs
    are only for one call's set; a bulk act is one list card with its progress.
 11. **His edit is what goes** (the owner, 2026-11-26: "never even overwrite an edit of a text for any card from

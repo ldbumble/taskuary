@@ -1144,13 +1144,17 @@ def approved(store, tid: int, press: str, what: str, actor: str = 'owner', revie
 # errors out, at least hand back to agent so we are not left hanging"): an approved INSERT failed on its card, the task sat on "waiting on you",
 # and its agent heard of it only with the owner's next line. Woken as a yes that went wakes it (approved), its card's event saying what failed
 AGENT_TOLD = 'The agent was told and goes on from there.'
-def failed(store, tid: int, review: int, actor: str = 'owner') -> str:
-    "Hand task `tid`'s agent the press on `review` that failed: 'told', 'woke' or '' - said once, as `approved` marks it."
+def failed(store, tid: int, review: int, actor: str = 'owner', also=()) -> str:
+    """Hand task `tid`'s agent the press on `review` that failed: 'told', 'woke' or '' - said once, as `approved` marks it. `also`: the other
+    failed tabs of a set, held while a tab still waited (cardqueue.tabs_wait) - told in the same one wake."""
     r = store.get_review(int(review))
     if not r or not (failed_act(r) or r['Status'] == 'pending' and (r.get('ActError') or r.get('DeliveryState') in NOT_GONE)): return ''
-    got = to_agent(store, tid, '', actor, pressed=True, heard=lambda how: store.audit('review', int(review), TOLD, actor, 'system', {'task': int(tid), 'how': how, 'failed': True}))
+    rs = [r, *(x for x in also if x['ReviewId'] != r['ReviewId'])]
+    heard = lambda how: [store.audit('review', int(x['ReviewId']), TOLD, actor, 'system', {'task': int(tid), 'how': how, 'failed': True}) for x in rs]
+    got = to_agent(store, tid, '', actor, pressed=True, heard=heard)
     # ...and its card says so under the error, so the owner is not left wondering who moves next (an act's; a send's line is its own)
-    if got and r.get('ActError') and 'The agent was told' not in str(r['ActError']): store.review_act_failed(r['ReviewId'], f"{str(r['ActError'])[:250].rstrip('. ')}. {AGENT_TOLD}", r.get('DecidedBy') or actor)
+    for x in rs if got else ():
+        if x.get('ActError') and 'The agent was told' not in str(x['ActError']): store.review_act_failed(x['ReviewId'], f"{str(x['ActError'])[:250].rstrip('. ')}. {AGENT_TOLD}", x.get('DecidedBy') or actor)
     return got
 def last_turn_began(store, tid: int) -> str | None:
     """When the turn task `tid`'s agent last answered BEGAN - the owner's line or Taskuary's brief it answered, or its start on the worker record,

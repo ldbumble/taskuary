@@ -282,7 +282,7 @@ TOOLS = {
                            "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
-                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "post: a tab a network; the other kinds' fields: find_tools `propose`"},
+                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "each kind's fields: find_tools `propose`"},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
                     'bcc': {'type': 'array', 'items': _STR, 'description': "unseen by the others"},
@@ -292,7 +292,7 @@ TOOLS = {
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
-                                 'description': 'post: each {network}, or with its own text, media, subreddit, title'},
+                                 'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
                     'media': {'type': 'string', 'description': 'post: a picture or video in your task folder'}, 'link': _STR,
                     'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)}, 'deploy': _STR,
                     'attach': _ATTACH, 'why': _STR, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},

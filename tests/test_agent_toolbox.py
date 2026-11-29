@@ -1084,7 +1084,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         for k in ('a reply', 'an email', 'a post', 'git'): self.assertIn(k, listed['propose']['description'])
         # ...a post's networks are its own field on every road (the owner, 2026-11-27): one call, one card, a tab each
         p = listed['propose']['inputSchema']['properties']
-        self.assertIn('networks', p); self.assertNotIn('network', p); self.assertIn('One card', listed['propose']['description']); self.assertIn('a tab a network', p['kind']['description'])
+        self.assertIn('networks', p); self.assertNotIn('network', p); self.assertIn('One card', listed['propose']['description']); self.assertIn('a tab a network, each its own press', p['networks']['description'])
         self.assertEqual(p['networks']['items']['properties']['network']['enum'], list(agenttools.NETWORKS))
 
     def test_every_kind_is_one_card_waiting_for_his_press_and_nothing_goes_before_it(self):

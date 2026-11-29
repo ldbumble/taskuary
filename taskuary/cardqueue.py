@@ -374,6 +374,23 @@ def sets(store, tid: int) -> dict:
                  **({'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if is_set(rs)}
 
 
+# A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
+# the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
+# press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled
+def tabs_wait(store, rv: dict) -> bool:
+    "Is review `rv` a tab of a set (is_set) another tab of which still waits for his press, or is handed to its agent and not done?"
+    if not rv or not rv.get('Batch'): return False
+    rs = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],))
+    return is_set(rs) and any(r['ReviewId'] != rv['ReviewId'] and (r['Status'] == 'pending' or handed(r)) for r in rs)
+
+
+def unheard_failures(store, tid: int) -> list:
+    "The tabs of task `tid`'s sets whose press failed while another tab still waited, its agent not yet told (general.TOLD) - oldest first."
+    from .general import TOLD, failed_act
+    told = lambda r: store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or ''))
+    return [r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and failed_act(r) and not told(r)]
+
+
 def tab(store, r: dict) -> str:
     "A tab's name: the network its post goes to ('LinkedIn'), else what its act is by its own name or words ('Push')."
     from .proposals import POSTS

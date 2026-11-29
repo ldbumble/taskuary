@@ -256,6 +256,19 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
 
 - "Bulk cards one press of course." (2026-11-29)
   - A bulk card has one press for every item. He can edit or drop a row before it, but no row has its own Send.
+- "before i edited the post and posted linkedin i saw three tabs, then i hit post and the other tabs were gone and no new post
+  came below. That should never happen." "we should never have a post and then nothing.. that's not acceptable." Then, giving
+  his written OK to change the locked interactions: "yes of course. How else would a bulk card work if it does not move to next
+  tab?? ... if you have tabs in card then posts if it errors out it says it but does that wake the agent? then if succeed it moves
+  to next card.. it should not wake agent when you hit post on one card, because it's the same as the regular rule that it's one
+  action card that you do not move on until all 3 are either posted or errored or dismissed. action cards all have the same
+  rule.." (2026-11-29)
+  - A card with tabs moves on to the next tab that waits once his press settles the one shown - posted, failed or dismissed.
+    Every tab stays in the row with its mark (✓, !, ✗), a click away showing what came of it; the last settled stays shown.
+  - It is one action card for waking: no press on one tab wakes the agent, posted or failed. Once every tab is settled the
+    agent is woken once, where one failed or a `then` follows (locked rules 2, 3, 8, 10).
+  - Every sibling that waits - a tab, the next card in line, a list's row - stays drawn and reachable after any press, and the
+    task reads as waiting on him while one does (tests/test_set_siblings_stay.py).
 - "Bcc them when they're outside the company or separate emails. Not hard coded. If agent not sure ask before showing the
   action card." (2026-11-29)
   - The email tool offers To, Cc and Bcc, and bulk items. The agent judges which one fits. When it is unsure, it asks

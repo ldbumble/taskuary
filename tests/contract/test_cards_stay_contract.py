@@ -237,8 +237,9 @@ def test_a_pressed_card_stays_where_it_stood_saying_what_came_of_it(w):
 
 def test_a_tab_he_pressed_is_still_a_tab_of_the_same_card_with_what_came_of_it(w):
     """He approved one tab of a card and it "disappeared" - the card had slid on. The server's half: the pressed item is still a tab of the same
-    card, settled, crossed where he said no; the card's one row stays where it stood and waits while any tab does. (That a press never changes
-    the tab SHOWN is the page's own state: website/test/cardLine.test.mjs pins cardLine.lineAt.)"""
+    card, settled, crossed where he said no; the card's one row stays where it stood and waits while any tab does. (That the card then moves on
+    to the next tab that waits - the owner's written OK, 2026-11-29 - is the page's own state: website/test/cardLine.test.mjs pins
+    cardLine.moveOn.)"""
     ids = a_set(w); w.says('Three posts are set up.')
     before = rows(w.read())
     assert w.press(ids[1], 'reject')['ok'] and w.press(ids[0])['ok']
@@ -342,6 +343,23 @@ def test_a_press_that_fails_wakes_the_agent_once(w):
     a = w.post(); w.says('The post is set up.')
     w.net.fail = True
     assert not w.press(a)['ok'] and len(w.woken) == 1 and 'failed' in w.told()
+
+
+def test_a_card_with_tabs_is_one_card_for_waking_heard_once_when_every_tab_is_settled(w):
+    """The owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the regular rule that
+    it's one action card that you do not move on until all 3 are either posted or errored or dismissed." A failed tab wakes nobody while another
+    waits, nor does a posted one; once the last is settled the agent is woken once, told every tab's fate - and a set that all went wakes nobody."""
+    ids = a_set(w); w.says('Three posts are set up.')
+    w.net.fail = True
+    assert not w.press(ids[0])['ok'] and w.woken == [], 'a failed tab of three woke the agent'
+    w.net.fail = False
+    assert w.press(ids[1], 'reject')['ok'] and w.woken == []
+    assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled: woken once, for the one that failed'
+    told = w.told()
+    assert 'failed' in told and told.count('he turned it down') == 2, told
+    more = w.one_call([{'network': n, 'text': f'The ledger portal has a new export ({n}).'} for n in NETS]); w.says('Three more.'); w.woken.clear()
+    assert w.press(more[0])['ok'] and w.press(more[1], 'reject')['ok'] and w.press(more[2], 'reject')['ok']
+    assert w.woken == [], 'a set settled with nothing failed and nothing to follow wakes nobody'
 
 
 def test_nothing_of_taskuarys_own_wakes_the_agent_while_a_card_waits(w):

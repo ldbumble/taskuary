@@ -853,16 +853,14 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j({'task': t.get('Title'), 'summary': t.get('Summary'), 'status': t.get('Status'), 'done_when': t.get('DoneWhen'),
                         'checklist': items, **({'files': files_of(t)} if files_of(t) else {}), **({'on_record': rec} if rec else {})}), fence_it=True)
     if name == 'search_tasks':
-        from . import search, workstreams
-        # ...of its own profile's work alone: a task by the one check of a task (workstreams.sees), a message by the one of a mail read (mailsearch.mine)
-        ok = mailsearch.reader(store, tid)
-        its = lambda h: workstreams.sees(store, tid, h['tid']) if h.get('tid') else ok(store.get_message(h['mid']) or {}) if h.get('mid') else True
-        got = {'hits': [h for h in search.everything(store, a.get('words', '')).get('hits', []) if its(h)]}
+        from . import search
+        # ...of its own profile's work alone (search.walled)
+        got = search.everything(store, a.get('words', ''), reader=tid)
         # ...and the endings of earlier tasks on those words (search.outcomes): what one already settled is not asked of the owner again
-        done = search.says_outcomes([h for h in search.outcomes(store, a.get('words', ''), skip=tid) if its(h)])
+        done = search.says_outcomes(list(filter(search.walled(store, tid), search.outcomes(store, a.get('words', ''), skip=tid))))
         # ...and what EXISTS on those words (ledger.find): an account a task made, a mail that went, an address he gave
         from . import ledger
-        if rec := ledger.find(store, str(a.get('words') or '').split()): done = '\n'.join(x for x in (done, 'ON RECORD:\n' + '\n'.join(f'- {x}' for x in rec)) if x)
+        if rec := ledger.find(store, str(a.get('words') or '').split(), reader=tid): done = '\n'.join(x for x in (done, 'ON RECORD:\n' + '\n'.join(f'- {x}' for x in rec)) if x)
         # ...AND NOTHING FOUND SAYS WHY AND WHAT NEXT (walk 8, 2026-11-20: "the pack" found nothing - "the" is in no title - beside the open board pack)
         if not got.get('hits') and not done:
             return f"Nothing has every word of {str(a.get('words') or '')!r} - each word must match. Search again with fewer or other words (a name, a key word)."
@@ -876,7 +874,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if not who: return f"nobody in the owner's mail matches {echo(a.get('name'))} - try their address"
         if 'candidates' in who: return 'several people match - ask again with one of: ' + ', '.join(who['candidates'])
         # ...what the record holds on them (ledger.person): mail Taskuary sent them from any task, the address he gave, his promises
-        rec, ts, hits = ledger.person(store, who['address']), people.tasks_of(store, who['address'], skip=tid), mailsearch.search(store, who['address'], limit=8, tid=tid)
+        rec, ts, hits = ledger.person(store, who['address'], reader=tid), people.tasks_of(store, who['address'], skip=tid), mailsearch.search(store, who['address'], limit=8, tid=tid)
         # ...AND EVERY OTHER TASK THEY ARE ON, IN THE SAME ANSWER (walk 18, 2026-11-24): a second tool for them was never loaded, so an agent
         # answering one of a person's asks did not see that the same mail answered two more
         task = lambda t: f"- {t['ref']} {t['title']}" + (f" (asked as \"{t['asked']}\")" if t['asked'] and t['asked'] != t['title'] else '') + \
@@ -886,7 +884,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                     + "\nTheir figures (charges, prices, counts): past_figures.\n\n" + mailsearch.says(hits), fence_it=True)
     if name == 'past_figures':
         from . import lookout
-        return _out(lookout.figures(store, str(a.get('who') or '')), fence_it=True)
+        return _out(lookout.figures(store, str(a.get('who') or ''), reader=tid), fence_it=True)
     if name == 'search_knowledge':
         from . import knowledge
         hits = knowledge.search(store, a.get('text', ''))

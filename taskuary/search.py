@@ -437,7 +437,22 @@ def _chat(store, words, skip) -> tuple:
     return out, len(best)
 
 
-def everything(store, q: str) -> dict:
+def walled(store, reader):
+    """hit -> may the agent on task `reader` be shown it: a task by the one check of a task (workstreams.sees), a message by the one of a
+    mail read (mailsearch.reader) - its own profile's work alone. No reader: the owner's own search, every hit."""
+    from . import mailsearch, workstreams
+    if not reader: return lambda h: True
+    ok = mailsearch.reader(store, reader)
+    return lambda h: workstreams.sees(store, reader, h['tid']) if h.get('tid') else ok(store.get_message(h['mid']) or {}) if h.get('mid') else True
+
+
+def everything(store, q: str, reader=None) -> dict:
+    "The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled)."
+    got = _everything(store, q)
+    return {**got, 'hits': list(filter(walled(store, reader), got['hits']))} if reader else got
+
+
+def _everything(store, q: str) -> dict:
     toks = str(q or '').split()
     # a task's status is asked for by name - `status:open` - and never matched as a word (store._search_where `shown`)
     status = next((_fold(t[7:]) for t in toks if _fold(t).startswith('status:') and len(t) > 7), '')

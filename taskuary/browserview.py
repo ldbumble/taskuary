@@ -1033,17 +1033,41 @@ def _live_cookies(sid: str) -> list:
         finally: c.close()
     except Exception as e: logger.debug(f'the cookies of the browser {sid} were not read: {e}'); return []
 
-def seed(sid: str) -> int:
-    "Seed `sid`'s restore state from the kept states and the live browsers of other sessions, once. How many cookies it starts with."
+# ...OF ITS OWN PROFILE ALONE (red team round 7: a Harbor task's first browser started signed in to Northwind's payroll): a sign-in is the
+# account it was made with, so a session's cookies are its task's profile's - kept beside the states (PROFILES), since a closed session's
+# task is gone from memory. A new browser takes those of its own profile and of no profile (an untagged account serves every one); a state
+# kept before this (no profile written) only while there is one profile - the wall's own rule (workstreams.shown)
+PROFILES = 'profiles-of-taskuary.json'
+def _profiles() -> dict:
+    try: return json.loads((home() / 'sessions' / PROFILES).read_text(encoding='utf-8')) or {}
+    except (OSError, ValueError): return {}
+
+def _hat(store, sid: str) -> str:
+    from . import terminal as hub_term, workstreams
+    tid = getattr(hub_term.get(sid), 'task_id', None)
+    return workstreams.of_task(store, int(tid)) if tid and store is not None else ''
+
+def seed(sid: str, store=None) -> int:
+    "Seed `sid`'s restore state from the kept states and the live browsers of other sessions of its profile, once. How many cookies it starts with."
+    from . import workstreams
+    if store is None:
+        from . import server
+        store = server.store
+    mine, kept, walled = _hat(store, sid), _profiles(), bool(workstreams.shown(store))
+    with _KEEP_LOCK:
+        d = home() / 'sessions'; d.mkdir(parents=True, exist_ok=True)
+        (d / PROFILES).write_text(json.dumps({**kept, session_name(sid): mine}), encoding='utf-8')
+    ours = lambda ws: not walled or (ws is not None and ws in ('', mine))
     own = _own_state(sid)
     if own.exists(): return 0
     jar = {}
     key = lambda c: (c.get('name'), c.get('domain'), c.get('path'))
     for p in sorted(_kept_state(), key=lambda p: p.stat().st_mtime):          # the newest kept wins
+        if not ours(kept.get(p.stem[len(RESTORE_KEY) + 1:])): continue
         try: jar.update({key(c): c for c in (json.loads(p.read_text(encoding='utf-8')) or {}).get('cookies') or []})
         except (OSError, ValueError, AttributeError): continue
     for other in [x for x in _listed() if x != str(sid)]:
-        if state(other, fresh=True).get('open'): jar.update({key(c): c for c in _live_cookies(other)})
+        if ours(_hat(store, other)) and state(other, fresh=True).get('open'): jar.update({key(c): c for c in _live_cookies(other)})
     if not jar: return 0
     own.parent.mkdir(parents=True, exist_ok=True)
     own.write_text(json.dumps({'cookies': list(jar.values()), 'origins': []}), encoding='utf-8')

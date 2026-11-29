@@ -387,11 +387,17 @@ _OWN_READS = ((re.compile(r'^/api/tasks/(\d+)(/.*)?$'), 'task'), (re.compile(r'^
               # ...and a task's drafts and cards (red team round 6: a reply's files, its close-out and a bulk card's run answered any session)
               (re.compile(r'^/api/reviews/batch/([^/]+)$'), 'batch'), (re.compile(r'^/api/reviews/(\d+)(/.*)?$'), 'review'))
 AGENT_SCOPE_WHY = "a session reads its own task - its messages, files and agents' screens - never another task's or your own panes"
+# ...AND THE OWNER'S VIEWS OF ALL HIS WORK ARE HIS (red team round 7: the Timeline, the search box, the rail and the skills' examples handed any
+# session every profile's mail): a session searches with its own tools, walled to its profile (search_tasks, taskuary --search)
+_OWNER_VIEWS = re.compile(r'^/api/(?:feed|search|funnel/pile|skills/examples)/?$')
+OWNER_VIEW_WHY = ("this is the owner's own view of all his work - search with your tools instead (search_tasks, read_message, "
+                  "`taskuary --search`), which read this task's own profile")
 
 def agent_read_denied(server: dict, headers, method: str, path: str, owner_of, dock=None) -> str:
     "'' when an agent-scope session may make this read, else why not. `owner_of(kind, id)`: the task a message, file or pane is on."
     if (method or '').upper() not in READS or (str(dock or '').isdigit() and owns_task(server, headers, int(dock))): return ''
     if path in ('/api/terminals', '/api/terminals/'): return AGENT_SCOPE_WHY
+    if _OWNER_VIEWS.match(path or ''): return OWNER_VIEW_WHY
     # ...a session that proves no task (a pane the owner opened, or one that dropped its proof) reads no task's parts (the red team, T7)
     for p, kind in _OWN_READS:
         if m := p.match(path or ''):

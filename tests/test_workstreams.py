@@ -430,6 +430,29 @@ def test_an_agents_own_tools_read_no_other_profiles_mail_thread_or_file(two, tmp
     assert W.may_use(two, dock, NW_BOX) and W.may_use(two, dock, HB_BOX)
 
 
+def test_an_agents_figures_record_and_the_owners_views_read_no_other_profiles_mail(two):
+    """Red team round 7: past_figures, the ON RECORD lines and the owner's own views (the Timeline, the search box, the rail, the skills'
+    examples) read every profile - a Harbor task's agent read Northwind's salaries. The wall is on those reads; each profile's own still reads."""
+    from fastapi.testclient import TestClient
+    from taskuary import agenttools, config, guard, ledger, server
+    f, hb, nw, mine, theirs = _both(two)
+    two._exec('UPDATE message SET TaskId=?, SentAt=? WHERE MessageId=?', (nw, '2026-11-20 09:00:00', theirs))
+    two._exec("UPDATE message SET BodyText='Salaries for November total 48210 across 7 staff.', SentAt='2026-11-20 09:00:00' WHERE MessageId=?", (theirs,))
+    ledger.write(two, 'address', GAIL, 'salary bands 2027', act='mailed', task=nw)
+    assert '48210' not in agenttools.call(two, hb, 'past_figures', {'who': 'gail'}, {})
+    assert '48210' in agenttools.call(two, nw, 'past_figures', {'who': 'gail'}, {})
+    for name, args in (('search_tasks', {'words': 'salary bands'}), ('person', {'name': GAIL})):
+        assert 'salary bands 2027' not in agenttools.call(two, hb, name, args, {}), name
+        assert 'salary bands 2027' in agenttools.call(two, nw, name, args, {}), name
+    srv = config.load()['server']
+    with mock.patch.object(server, 'store', two):
+        c = TestClient(server.app)
+        for path in ('/api/feed', '/api/search?q=payroll', '/api/funnel/pile', '/api/skills/examples'):
+            r = c.get(path, headers={'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, hb)})
+            assert r.status_code == 403 and 'search with your tools' in r.text and 'Salaries' not in r.text, path
+        assert c.get('/api/search?q=payroll', headers={'X-Taskuary-Token': srv['token']}).status_code == 200      # his own view, as ever
+
+
 def test_an_agents_calendar_tool_reads_only_its_own_profiles_calendars(two):
     "Round 6: the calendar tool an agent calls read every calendar the cards reach - the shell's door alone handed it the task."
     from datetime import timedelta

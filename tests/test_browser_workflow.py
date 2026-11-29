@@ -350,6 +350,27 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
             self.assertEqual(got, {'sess': 'live', 'pref': 'dark'})
             self.assertEqual(browserview.seed('run-b'), 0)                 # once: a restarted session keeps its own
 
+    def test_a_new_browser_starts_signed_in_with_its_own_profiles_sign_ins_alone(self):
+        """Red team round 7: a Harbor task's first browser was seeded with every session's cookies - Northwind's payroll sign-in among
+        them, and reading a site needs no card. A browser takes the sign-ins of its own profile and of none; the other profile's stay theirs."""
+        import json
+        from taskuary import workstreams as W
+        s = MemoryStore(); W.save(s, [{'name': 'Northwind'}, {'name': 'Harbor Bakery'}])
+        nw, hb, free = (s.create_task({'Title': n}, 'owner') for n in ('Close', 'Rota', 'Notes'))
+        W.set_task(s, nw, 'northwind', 'owner'); W.set_task(s, hb, 'harbor-bakery', 'owner')
+        sessions = self.dir / 'sessions'; sessions.mkdir()
+        cookie = lambda n, d: {'name': n, 'value': 'x', 'domain': d, 'path': '/'}
+        tasks = {'run-nw': nw, 'run-free': free, 'run-hb': hb, 'run-nw2': nw}
+        with mock.patch.object(terminal, 'get', side_effect=lambda sid: mock.Mock(task_id=tasks.get(sid))), \
+             mock.patch.object(browserview, 'state', return_value={'open': False}):
+            for sid, c in (('run-nw', cookie('SESSION', 'payroll.northwind.example')), ('run-free', cookie('pref', 'news.example'))):
+                browserview.seed(sid, s)
+                (sessions / f'taskuary-tq-{sid}.json').write_text(json.dumps({'cookies': [c]}))          # ...as agent-browser keeps it at close
+            self.assertEqual(browserview.seed('run-hb', s), 1)
+            got = [c['domain'] for c in json.loads((sessions / 'taskuary-tq-run-hb.json').read_text())['cookies']]
+            self.assertEqual(got, ['news.example'])
+            self.assertEqual(browserview.seed('run-nw2', s), 2)                       # Northwind's own: still signed in, and the shared one
+
     def test_a_sign_in_is_kept_on_disk_while_the_browser_is_still_open(self):
         """The owner's live sign-in, 2026-11-15: the code typed, "remember this device" ticked, and the task's restore state still the one
         written at its launch ten minutes on - kept only when a browser closes, so a crash lost the remembered device and the next task asked a

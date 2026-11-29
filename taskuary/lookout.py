@@ -432,16 +432,17 @@ def _every_days(ms) -> int | None: return sorted(g)[len(g) // 2] if (g := _gaps(
 def _payee(m) -> str: return _one(m.get('FromName') or (m.get('FromEmail') or '?').split('@')[-1], 40)
 
 
-def charges(store, days: int = SPEND_DAYS) -> dict:
+def charges(store, days: int = SPEND_DAYS, reader=None) -> dict:
     """{payee: [(message, amount)]} oldest first - every message to the owner that states an amount, at the largest amount it states (a
-    total is never under its parts), by who sent it. Read off the database with one filter; nothing personal, none of the Advisor's own."""
-    from . import workstreams as W
-    ps, out = W.personal(store), defaultdict(list)
+    total is never under its parts), by who sent it. Read off the database with one filter; nothing personal, none of the Advisor's own.
+    `reader`: the task whose agent reads them - mail it may not read is not counted (mailsearch.reader; red team round 7)."""
+    from . import mailsearch, workstreams as W
+    ps, out, ok = W.personal(store), defaultdict(list), mailsearch.reader(store, reader)
     like = ' OR '.join(f"(IFNULL(Subject,'') || ' ' || IFNULL(BodyText,'')) LIKE '%{c}%'" for c in ('$', '€', '£', 'USD', 'EUR', 'GBP'))
-    for m in store._rows("SELECT MessageId, Subject, FromName, FromEmail, Direction, Status, SentAt, Workstream, SourceName, Channel, "
+    for m in store._rows("SELECT MessageId, TaskId, Subject, FromName, FromEmail, Direction, Status, SentAt, Workstream, SourceName, Channel, "
                          f"substr(BodyText, 1, 3000) BodyText FROM message WHERE SentAt>=? AND IFNULL(Channel,'') <> 'assistant' AND ({like}) "
                          "ORDER BY SentAt", (_ago(days=days),)):
-        if (m.get('Direction') or 'in') == 'out' or (m.get('Workstream') and m['Workstream'] in ps): continue
+        if (m.get('Direction') or 'in') == 'out' or (m.get('Workstream') and m['Workstream'] in ps) or not ok(m): continue
         if (xs := amounts(f"{m.get('Subject') or ''} {m.get('BodyText') or ''}")): out[_payee(m)].append((m, max(xs)))
     return dict(out)
 
@@ -478,10 +479,10 @@ def _signal(cs) -> bool:
     return len(cs) > 1 and (cs[-1][1] != cs[-2][1] or bool(_twice(cs)))
 
 
-def spend(store, q: str = '', days: int = SPEND_DAYS, rows: list = None) -> list:
+def spend(store, q: str = '', days: int = SPEND_DAYS, rows: list = None, reader=None) -> list:
     "The spend table: payees with a pointer first, then by what they took; `q` keeps the payees whose name, address or subjects hold every word of it."
     ws, out = _norm(q).split(), []
-    for who, cs in sorted(charges(store, days).items(), key=lambda kv: (not _signal(kv[1]), -sum(v for _, v in kv[1]))):
+    for who, cs in sorted(charges(store, days, reader).items(), key=lambda kv: (not _signal(kv[1]), -sum(v for _, v in kv[1]))):
         if ws and not all(w in _norm(' '.join([who, cs[-1][0].get('FromEmail') or ''] + [m.get('Subject') or '' for m, _ in cs])) for w in ws): continue
         out += payee_lines(store, who, cs, rows)
         if len(out) > SPEND_ROWS * 4: break
@@ -495,30 +496,30 @@ FIG_DAYS, FIG_MSGS, FIG_EACH = 365, 15, 3
 _CLAUSE = re.compile(r'(?<=[.!?;])\s+|\n+')
 
 
-def stated(store, q: str, days: int = FIG_DAYS) -> list:
+def stated(store, q: str, days: int = FIG_DAYS, reader=None) -> list:
     """The figures the mail from or to `q` states - a seat count, a price, a total, a date - each sentence that holds a number, with its
     message id and date, newest first. A number is structure; what it counts is the reader's. Nothing personal, none of the Advisor's own."""
-    from . import workstreams as W
-    ws, ps = _norm(q).split(), W.personal(store)
+    from . import mailsearch, workstreams as W
+    ws, ps, ok = _norm(q).split(), W.personal(store), mailsearch.reader(store, reader)
     if not ws: return []
     hay = "lower(IFNULL(FromName,'') || ' ' || IFNULL(FromEmail,'') || ' ' || IFNULL(RecipientsJson,'') || ' ' || IFNULL(Subject,'')) LIKE ?"
     out = []
-    for m in store._rows("SELECT MessageId, Subject, FromName, FromEmail, Direction, SentAt, Workstream, substr(BodyText, 1, 6000) BodyText FROM message "
+    for m in store._rows("SELECT MessageId, TaskId, Channel, SourceName, Subject, FromName, FromEmail, Direction, SentAt, Workstream, substr(BodyText, 1, 6000) BodyText FROM message "
                          f"WHERE SentAt>=? AND IFNULL(Channel,'') <> 'assistant' AND {' AND '.join([hay] * len(ws))} ORDER BY SentAt DESC LIMIT ?",
                          (_ago(days=days), *[f'%{w}%' for w in ws], FIG_MSGS)):
-        if m.get('Workstream') and m['Workstream'] in ps: continue
+        if (m.get('Workstream') and m['Workstream'] in ps) or not ok(m): continue
         cs = [c for c in (_one(x, 160) for x in _CLAUSE.split(f"{m.get('Subject') or ''}\n{m.get('BodyText') or ''}")) if re.search(r'\d', c)][:FIG_EACH]
         who = 'the owner' if (m.get('Direction') or 'in') == 'out' else _payee(m)
         out += [f"- msg{m['MessageId']} {str(m['SentAt'])[:10]} {who}: {c}" for c in cs]
     return out
 
 
-def figures(store, who: str, days: int = FIG_DAYS) -> str:
+def figures(store, who: str, days: int = FIG_DAYS, reader=None) -> str:
     "What the app knows of `who` in figures: its charges (spend), the figures its mail states (stated) and what the record holds (ledger.find)."
     from . import ledger
     q = _one(who, 80)
     rows = []
-    money, said, rec = spend(store, q, days, rows), stated(store, q, days), ledger.find(store, q.split())
+    money, said, rec = spend(store, q, days, rows, reader), stated(store, q, days, reader), ledger.find(store, q.split(), reader=reader)
     if not (money or said or rec): return f'Nothing in {days} days of saved mail or the record states a figure for "{q}" - try their address, or another name for them.'
     return '\n\n'.join(x for x in (f'CHARGES ({days} days, counted from the amounts their mail states):\n' + '\n'.join(money) if money else '',
                                    'EACH CHARGE, AS ROWS:\n' + json.dumps(rows, ensure_ascii=False) if rows else '',

@@ -47,8 +47,10 @@ def write(store, kind, subject, value='', act='', ref='', task=None, thread=None
     return bool(cur.rowcount)
 
 
-def rows(store, kind=None, subject=None, task=None, thread=None, since=None, act=None, limit=400) -> list:
-    "The rows that match, newest first. `task`/`thread`/`subject` may each be one value or several."
+def rows(store, kind=None, subject=None, task=None, thread=None, since=None, act=None, limit=400, reader=None) -> list:
+    """The rows that match, newest first. `task`/`thread`/`subject` may each be one value or several. `reader`: the task whose agent reads
+    them - a row of another profile's task is not its to see (workstreams.sees, red team round 7: ON RECORD read every profile)."""
+    if reader: return seen_by(store, reader, rows(store, kind, subject, task, thread, since, act, limit))
     _table(store)
     where, args = [], []
     def any_of(col, v):
@@ -251,21 +253,27 @@ def _act(what) -> str:
     return act_words(what) or 'an act'
 
 
-def person(store, address: str, limit=8) -> list:
+def seen_by(store, reader, rs: list) -> list:
+    "Of ledger rows `rs`, those the agent on task `reader` may see: none of another profile's task (workstreams.sees); all where no reader."
+    from .workstreams import sees
+    return [r for r in rs if not reader or not r.get('TaskId') or sees(store, reader, r['TaskId'])]
+
+
+def person(store, address: str, limit=8, reader=None) -> list:
     "What the record holds on one person: the mail that went to them, from which task, the addresses he gave for them, his promises to them."
     a = str(address or '').strip().lower()
     out = []
-    for r in rows(store, ('address', 'promise'), subject=a, limit=limit * 3):
+    for r in rows(store, ('address', 'promise'), subject=a, limit=limit * 3, reader=reader):
         on = f" on {task_ref(r['TaskId'])}" if r.get('TaskId') else ''
         out.append(f"he gave this address{on}: {r['Value']}" if r['Act'] == 'given' else f"he promised them{on}: {r['Value']}" if r['Kind'] == 'promise'
                    else f"mailed{on} ({r['At']}): \"{r['Value'] or '(no subject)'}\"")
     return list(dict.fromkeys(out))[:limit]
 
 
-def find(store, words, limit=12) -> list:
-    "Rows whose subject or value holds every word - for an agent's search of what exists."
+def find(store, words, limit=12, reader=None) -> list:
+    "Rows whose subject or value holds every word - for an agent's search of what exists (`reader`: its task, seen_by)."
     ws = [w.lower() for w in words if w]
     if not ws: return []
-    hits = [r for r in rows(store, limit=2000) if all(w in f"{r['Subject']} {r['Value']}".lower() for w in ws)]
+    hits = seen_by(store, reader, [r for r in rows(store, limit=2000) if all(w in f"{r['Subject']} {r['Value']}".lower() for w in ws)])
     return [f"{r['Kind']}: {r['Subject']}" + (f" - {r['Value']}" if r['Value'] and r['Value'] != r['Subject'] else '')
             + (f" ({task_ref(r['TaskId'])})" if r.get('TaskId') else '') for r in hits[:limit]]

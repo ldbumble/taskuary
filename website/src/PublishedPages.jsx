@@ -14,7 +14,7 @@ import { label as btn } from "./buttons.js";
 import { copyText } from "./CopyCorner.jsx";
 import { Md } from "./md.jsx";
 import { useOverlay } from "./overlays.js";
-import { csvRows, fitSvg, outsideLink, SANDBOX, shut } from "./shownPages.js";
+import { csvRows, fitSvg, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
 import { deliverables, MEDIA_H, mediaFit } from "./taskOutputs.js";
 import "./publishedPages.css";
 import Artifact from "./Artifact.jsx";
@@ -128,7 +128,7 @@ function MediaPlayer({ page }) {
 }
 
 export function Preview({ page }) {
-  const [body, setBody] = useState(null), [err, setErr] = useState(""), [big, setBig] = useState(false);
+  const [body, setBody] = useState(null), [err, setErr] = useState(""), [big, setBig] = useState(false), [all, setAll] = useState(false);
   const sheet = page.preview === "sheet", pdf = isPdf(page), doc = page.preview === "document";
   const picture = isPicture(page) || pdf, text = isText(page);
   // ...and a file of a kind with no preview (a zip, a .pptx) says so: read as text it drew its raw bytes over the chat
@@ -139,8 +139,13 @@ export function Preview({ page }) {
     api.get(page.url, picture ? { responseType: "blob" } : { responseType: "text", transformResponse: (x) => x })
       .then((r) => {
         if (!live) return;
-        if (picture) { url = URL.createObjectURL(pdf ? new Blob([r.data], { type: "application/pdf" }) : r.data); setBody(url); }
-        else setBody(String(r.data ?? ""));
+        if (picture) { url = URL.createObjectURL(pdf ? new Blob([r.data], { type: "application/pdf" }) : r.data); return setBody(url); }
+        const html = String(r.data ?? ""), hrefs = !text && isHtml(page) ? sheetsOf(html) : [];
+        if (!hrefs.length) return setBody(html);
+        // ...its stylesheets, read from its own folder beside it (sheetsOf): one that cannot be read leaves its link, as the page had it
+        const at = (h) => { const u = new URL(h, new URL(page.url, window.location.href)); return u.pathname + u.search; };
+        return Promise.all(hrefs.map((h) => api.get(at(h), { responseType: "text", transformResponse: (x) => x }).then((s) => [h, String(s.data ?? "")], () => [h, null])))
+          .then((got) => { if (live) setBody(withSheets(html, Object.fromEntries(got))); });
       })
       // ...and why, in the server's words: a file moved or deleted says so, never only "could not be read"
       .catch(async (e) => {
@@ -161,7 +166,13 @@ export function Preview({ page }) {
   // ...and a press on it opens it larger, to zoom (PictureView)
   if (picture) return <div className="tq-published-picture"><img src={body} alt={page.name} onClick={() => setBig(true)} data-tq-zoomable=""
     style={{ cursor: "zoom-in", ...mediaFit(page)?.media }} /><PictureDialog file={big ? page : null} onClose={() => setBig(false)} /></div>;
-  if (text) return <pre className="tq-published-text">{body.length > 200000 ? `${body.slice(0, 200000)}\n…` : body}</pre>;
+  // ...A TEXT FILE FOLDS AS A VIEW DOES (walk 28, S1: a whole styles.css printed into the chat): its first lines, the rest one press away
+  if (text) {
+    const shown = all ? body.slice(0, 200000) : folded(body), cut = shown.length < body.length;
+    return <><pre className="tq-published-text">{shown}{cut && "\n…"}</pre>
+      {folded(body) !== body && <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+        {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>}</>;
+  }
   if (page.preview === "table" || /csv/.test(type(page))) {
     const [head, ...rows] = csvRows(body);
     return (

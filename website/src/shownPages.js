@@ -46,6 +46,20 @@ export const outsideLink = (e, frame, active = globalThis.navigator?.userActivat
   if (typeof u !== "string" || !/^https?:\/\//i.test(u) || active === false) return "";
   try { return new URL(u).origin === own ? "" : u; } catch { return ""; }
 };
+// A PAGE'S OWN STYLESHEETS, FROM ITS FOLDER (walk 28, S1: a website the agent built drew as blue links in Times - its styles.css, beside it, is a
+// request the page's no-network policy refuses): each stylesheet it links by a path inside its own folder is read by the app and goes in as
+// the page's own <style>, which the policy keeps; an address elsewhere is left to the policy as before
+const SHEET = /<link\b[^>]*\brel\s*=\s*["']?stylesheet["']?[^>]*>/gi, HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+const inFolder = (h) => !!h && !/^[a-z][a-z0-9+.-]*:|^\/|^#|(^|\/)\.\.(\/|$)/i.test(h);
+export const sheetsOf = (html) => [...new Set((String(html || "").match(SHEET) || []).map((l) => { const m = HREF.exec(l) || []; return m[1] ?? m[2] ?? m[3]; }).filter(inFolder))];
+export const withSheets = (html, sheets) => String(html || "").replace(SHEET, (l) => {
+  const m = HREF.exec(l) || [], h = m[1] ?? m[2] ?? m[3];
+  return inFolder(h) && typeof sheets?.[h] === "string" ? `<style>${sheets[h].replace(/<\/style/gi, "<\\/style")}</style>` : l;
+});
+// ...and a text file's first lines, as a view folds: the whole of it one press away (PublishedPages.Preview)
+export const FOLD_LINES = 12;
+export const lineCount = (t) => String(t || "").replace(/\n$/, "").split("\n").length;
+export const folded = (t, n = FOLD_LINES) => { const s = String(t || ""); return lineCount(s) <= n ? s : s.split("\n").slice(0, n).join("\n"); };
 // A WIDE PICTURE FITS ITS FRAME (the stress test, 2026-11-02): an SVG goes through the page frame (PublishedPages.isPicture) and drew at its
 // own width - 1600 across a 600 frame scrolled sideways. Shrunk to the frame's width, its height following; a fixed width and height with no
 // viewBox would only crop, so they become its viewBox. The file's own prolog (<?xml ?>, its DOCTYPE) is dropped for the page's

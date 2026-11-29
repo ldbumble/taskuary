@@ -2,6 +2,30 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.17 - 2026-11-29
+
+- The design doc records the owner's rulings on form submits, bulk presses, Bcc and versions
+- An agent's email takes bcc, and his Send delivers it exactly
+- Both ways to offer versions say what each does, on every road
+- A card's picture comes back to the agent that raised it, as an image
+- A card's answer says Taskuary reports what the press did
+- A reply to several people answers the newest of them and copies the rest
+- A table takes its columns as names, {key, label} or {label}, and a refusal hands back its own kind
+- The card harness's shell tool says which shell runs its commands
+- A bulk card has one press: a row opened to review draws no Send of its own
+- A card line's clip can no longer be scrolled, so a tab is never drawn cut off at its top
+- A card's versions are visible choices, drawn by the questions card's own buttons
+- An answered questions card ticks its questions and no longer restates his answer
+- A thread keeps its task's title unless the work owed changes
+- A system is trusted as "this sender", and the held and sorted lines read like a person wrote them
+- A skill card folds the header its change leaves as it was, a press away
+- A task's to-do list ends in an "Add a to-do" line
+- A file the turn handed over with show stays drawn when a card carries it after
+- An invite's grid bands and names the time the invite books, not the stretch around it
+- A command let out of Codex's sandbox reaches only the sites on his allowlist
+- Say what the network wall is on each road
+- A Codex session over ACP may write the task's outputs from its start
+
 ## 0.4.6.16 - 2026-11-29
 
 - One tool name, however spelt, on every road; an unknown name is answered with the way on

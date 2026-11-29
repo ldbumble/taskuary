@@ -212,9 +212,22 @@ class AJoinWidensTheTitle(unittest.TestCase):
         self.assertEqual(self.join()['task_id'], self.tid)
         self.assertEqual(self.s.get_task(self.tid)['Title'], self.first)
 
-    def test_refines_still_says_the_ask_as_it_now_stands(self):
+    def test_refines_says_the_whole_ask_as_it_now_stands_never_the_lines_own_part(self):
+        # walk 28 J1: one thread retitled three times - each small change ("split software out", "include December") took the line's own
+        # title ("Split software from services in Q4 vendor spend"), and the task's subject went with it. The task's title is triage's one
+        # answer for it, `task_title`; the line's own `title` stays the line's
         self.join(refines=True, task_title='Budget app line fixes')
-        self.assertEqual(self.s.get_task(self.tid)['Title'], 'Fix the rates line rounding')
+        self.assertEqual(self.s.get_task(self.tid)['Title'], 'Budget app line fixes')
+        # ...(an older document that answers no task_title gets the line's, as before: test_separate_asks_split JoinDoesNotRetitle)
+
+    def test_a_join_whose_task_title_is_the_title_it_has_leaves_it_and_says_nothing(self):
+        self.join(refines=True, task_title=self.first)
+        self.assertEqual(self.s.get_task(self.tid)['Title'], self.first)
+        self.assertFalse(any(c['Body'].startswith(('Now about', 'Now covers')) for c in self.s.list_comments(self.tid)))
+
+    def test_the_guide_asks_for_the_title_as_it_stands_and_keeps_the_one_it_has(self):
+        self.assertIn('word for word', triage.TASK_TITLE)
+        self.assertNotIn('null otherwise, and when `refines` is true', triage.TASK_TITLE)
 
 
 if __name__ == '__main__':

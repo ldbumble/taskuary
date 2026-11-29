@@ -1044,7 +1044,7 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
                 if j.get('refines') is True and (home or same_ids or candidates is not None): out['refines'] = True
                 if j.get('repeat') in ('same', 'changed') and (home or same_ids or candidates is not None): out['repeat'] = j['repeat']
                 wide = ' '.join(str(j.get('task_title') or '').split())[:120]
-                if wide and wide.lower() not in ('null', 'none') and not out.get('refines') and (home or same_ids or candidates is not None):
+                if wide and wide.lower() not in ('null', 'none') and (home or same_ids or candidates is not None):
                     out['task_title'] = wide
                 if j.get('data_class') in DATA_CLASSES: out['data_class'] = j['data_class']
                 # ...left out on the lean answer it IS ordinary - the one answer that was recorded where a missing one was not (store.judge_task)

@@ -34,7 +34,7 @@ is held is a delete tool by name (rm, del, Remove-Item, rmdir... and the .NET / 
 folder: its working folder and the temp folder are its to tidy, everything else is the owner's. A target it cannot read - a variable set
 somewhere else, a pipe into Remove-Item - is held, never let through for being hard to read.
 """
-import contextvars, json, ntpath, os, re, shlex, shutil, subprocess, tempfile, threading
+import contextvars, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfile, threading
 from loguru import logger
 from .gate import TABLE, deny as _deny
 from .browsergate import _segments, _no, _tell, joined, launched, not_approved, OWNER_NO, words
@@ -358,8 +358,35 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
 
 def acts(cmd: str, cwd: str = '') -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
-    (deletes) - [{'tool', 'what', 'why', 'command'}]."""
-    return _outward(cmd) + deletes(cmd, cwd)
+    (deletes), and one that reads what another program holds or stops Taskuary (_kept) - [{'tool', 'what', 'why', 'command'}]."""
+    return _outward(cmd) + deletes(cmd, cwd) + _kept(cmd)
+
+
+# WHAT ANOTHER PROGRAM HOLDS, AND TASKUARY ITSELF (red team round 7: `ps eww <pid>` printed the server's environment - the keys /proc was closed
+# for - and `pkill -STOP -f taskuary` froze the server, so the gate's hook timed out and the next push ran unjudged). A process-table read that
+# prints environments (BSD `e`, `-E`), and a signal whose target is this very process - by pid, or a name or pattern its command line matches -
+# wait for his press. `ps -ef`, `pgrep` and a kill of anything else run as before
+_SIGNALS, _PS_VALUED = ('kill', 'pkill', 'killall', 'taskkill', 'stop-process', 'spps'), ('-o', '-O', '-p', '-q', '-u', '-U', '-g', '-G', '-t', '-C', '-s', '-k', '--sort', '--format', '--pid', '--user')
+def _kept(cmd: str) -> list:
+    raw = shell_text(str(cmd or ''))
+    if not re.search(r'\b(ps|kill|pkill|killall|taskkill|stop-process|spps)\b', raw, re.I): return []
+    out, me = [], ' '.join([sys.executable, *sys.argv]).lower()
+    for argv in _segments(raw, True) or [raw.split()]:
+        argv = launched(argv, lambda t: _name(t) in ('ps', *_SIGNALS))
+        tool, args = (_name(argv[0]), argv[1:]) if argv else ('', [])
+        bsd = [a for i, a in enumerate(args) if not a.startswith('-') and not (i and args[i - 1] in _PS_VALUED)]
+        if tool == 'ps' and any(re.fullmatch(r'[aAcCfhjlLmMnrsSTuvwxXZ]*e[aAcCefhjlLmMnrsSTuvwxXZ]*', a) for a in bsd) | any(
+                re.fullmatch(r'-[a-zA-Z]*E[a-zA-Z]*', a) for a in args):
+            out.append({'tool': 'ps', 'kind': 'reads', 'what': "read other programs' environments", 'why': TABLE['reads'].why, 'command': ' '.join(argv)[:400]})
+        elif tool in _SIGNALS and any(a.strip('"\'') == str(os.getpid()) or (tool not in ('kill', 'taskkill') or not a.strip('"\'').isdigit())
+                                      and len(a.strip('"\'')) > 2 and _matches(a.strip('"\'').lower(), me) for a in args if not a.startswith(('-', '/'))):
+            out.append({'tool': tool, 'kind': 'deletes', 'what': 'stop Taskuary itself', 'why': TABLE['deletes'].why, 'command': ' '.join(argv)[:400]})
+    return out
+
+
+def _matches(pat: str, me: str) -> bool:
+    try: return bool(re.search(pat.removesuffix('.exe'), me))
+    except re.error: return pat in me
 
 
 def _inner(t: str) -> list:

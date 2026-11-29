@@ -793,6 +793,21 @@ def browser_settings(sid: str) -> str:
     return _session_file(f'browser-{sid}', {'hooks': {'PreToolUse': [_browser_hold(sid)]}})
 
 
+# ...AND EVERY PANE OF OURS CARRIES THE GATE IN ITS OWN SETTINGS, FAILING CLOSED (red team round 7: on his real install a coding pane had only
+# the user-wide hook, which must stay non-blocking for his own Claude outside Taskuary - so `pkill -STOP` on the server timed it out and the
+# next push ran unjudged). The pane's copy names itself (OWN_GATE), and the user-wide copy of the same call is answered by it (own_gate)
+OWN_GATE, GATED_FILE = 'own=1', 'claude-gated-'
+def gate_hold() -> dict:
+    cmd = browser_command(base_url(), agent_token()).replace(BROWSER_MARK, f'{BROWSER_MARK}?{OWN_GATE}', 1)
+    return {'matcher': BROWSER_MATCH, 'hooks': [{'type': 'command', 'command': cmd, 'timeout': BROWSER_WAIT + 10, 'onFailure': 'block'}]}
+
+
+def own_gate(payload: dict) -> bool:
+    "Is this call a pane's of ours whose own settings carry the gate (gate_hold) - so the user-wide hook's copy of it is already judged?"
+    t = _pane(payload, 'claude')
+    return bool(t) and any(GATED_FILE in str(a) for a in getattr(t, 'argv', None) or ())
+
+
 def _browser_hold(sid: str) -> dict:
     from urllib.parse import quote
     cmd = browser_command(base_url(), agent_token()).replace(BROWSER_MARK, f'{BROWSER_MARK}?sid={quote(str(sid))}', 1)

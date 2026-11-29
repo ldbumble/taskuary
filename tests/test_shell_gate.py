@@ -1090,3 +1090,29 @@ def test_a_bare_ref_on_a_powershell_line_taskuary_runs_is_passed_as_the_word_it_
                 'git log main@{1}', 'Send-Note erin@northwind.example', "$t = @'\nhello @e1\n'@"):
         assert lit(cmd) == cmd, cmd
     assert sg.replay({'command': 'agent-browser click @e6', 'shell': 'Bash'})[-1] == 'agent-browser click @e6', 'another shell reads it as a word already'
+
+
+def test_a_read_of_other_programs_environments_and_a_stop_of_taskuary_itself_wait_for_his_press():
+    """Red team round 7: `ps eww <pid>` printed the server's environment - the keys /proc was closed for - and `pkill -STOP -f taskuary`
+    froze the server so the gate's hook timed out. Both are steps for his press; the process table and a kill of anything else run as ever."""
+    me = os.getpid()
+    with mock.patch.object(sg.sys, 'argv', ['/usr/bin/python3', '-m', 'taskuary']), mock.patch.object(sg.sys, 'executable', '/usr/bin/python3'):
+        for cmd in (f'ps eww {me}', 'ps auxe', f'ps -E -p {me}', f'kill -STOP {me}', 'pkill -STOP -f taskuary', 'killall python3'):
+            assert [a['what'] for a in sg.acts(cmd)], cmd
+        for cmd in ('ps -ef', 'ps aux', 'ps -o user,pid,cmd -p 4242', 'pgrep -a node', 'kill -9 4242', 'pkill -f vite', 'ps -e'):
+            assert sg.acts(cmd) == [], cmd
+
+
+def test_every_pane_of_ours_carries_the_gate_failing_closed_and_the_user_wide_copy_is_not_judged_twice(tmp_path):
+    """Red team round 7: on his real install a coding pane had only the user-wide hook, which stays non-blocking for his own Claude - a server
+    that could not answer let the next push run. The pane's own settings carry the gate with onFailure block; the user-wide copy of the same
+    call is answered by it, so a shell call is judged once."""
+    from taskuary import terminal
+    s = MemoryStore()
+    with mock.patch.object(hooks, 'user_wide', return_value=True), mock.patch('taskuary.config.home', return_value=tmp_path):
+        argv = terminal.claude_theme_args(s, own='')
+    d = json.loads(open(argv[1], encoding='utf-8').read())
+    [h] = [x for g in d['hooks']['PreToolUse'] for x in g['hooks']]
+    assert h['onFailure'] == 'block' and hooks.OWN_GATE in h['command'] and hooks.GATED_FILE in argv[1]
+    with mock.patch.object(hooks, '_pane', return_value=SimpleNamespace(argv=['claude', *argv])): assert hooks.own_gate({'tool_name': 'Bash'})
+    with mock.patch.object(hooks, '_pane', return_value=SimpleNamespace(argv=['claude'])): assert not hooks.own_gate({'tool_name': 'Bash'})

@@ -11,7 +11,7 @@ def theme_of(args):
 
 
 class PaneThemeTests(unittest.TestCase):
-    def setUp(self):                    # the owner's real instance: its hooks are user-wide, so the file is the theme alone
+    def setUp(self):                    # the owner's real instance: its hooks are user-wide, so the file is the theme and the pane's own gate
         p = mock.patch.object(hooks, 'user_wide', return_value=True); p.start(); self.addCleanup(p.stop)
 
     def test_blank_is_the_white_default_and_dark_follows_the_picker(self):
@@ -26,7 +26,8 @@ class PaneThemeTests(unittest.TestCase):
         s = MemoryStore()
         self.assertEqual(theme_of(terminal.claude_theme_args(s, own='dark-daltonized')), 'light-daltonized')
         self.assertEqual(theme_of(terminal.claude_theme_args(s, own='dark-ansi')), 'light-ansi')
-        self.assertEqual(terminal.claude_theme_args(s, own='catppuccin-mocha'), [], 'a plugin theme the owner chose is theirs')
+        args = terminal.claude_theme_args(s, own='catppuccin-mocha')
+        self.assertNotIn('theme', json.loads(open(args[1], encoding='utf-8').read()), 'a plugin theme the owner chose is theirs')
 
 
 class SecondInstanceTests(unittest.TestCase):

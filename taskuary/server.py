@@ -5638,13 +5638,15 @@ def cli_hook_reason(payload: dict):
 
 
 @app.post('/api/hooks/claude/browser')
-async def cli_hook_browser(payload: dict, sid: str = '', task: str = ''):
+async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: str = ''):
     """Before one of our sessions runs a shell command (hooks.browser -> browsergate.check): a browser act that can't be undone is
     refused and held on the task for the owner's press. On the gate's own threads (_GATE_POOL) - a snapshot and a model verdict take
     seconds, and on anyio's shared forty they would queue behind every other sync route. A judging that fails or does not answer in
     time holds a step of one of our sessions (_judged, hooks.unjudged) - it never lets it through."""
     from . import hooks
     payload = payload if isinstance(payload, dict) else {}
+    # ...the user-wide copy of a call a pane's own gate judges (hooks.gate_hold): judged once, by the copy that fails closed
+    if not (sid or task or own) and hooks.own_gate(payload): return {}
     return await _judged(lambda: hooks.browser(payload, sid=sid, task=task),       # sid: a general chat's own hook (hooks.browser_settings)
                          hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
 

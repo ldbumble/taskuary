@@ -35,7 +35,7 @@ import { laneMeta } from "./funnelPile.js";
 import { age, ago, plural } from "./timeWords.js";
 import { SECTION, WORD, ideaWord } from "./lanes.js";
 import { kindLabel, AGENT_SHOWN } from "./kinds.js";
-import { askReply, OWN_REPLY, ownReply } from "./replyDraft.js";
+import { askReply, OWN_REPLY, openOwnReply, ownReply } from "./replyDraft.js";
 import { agentRuns } from "./taskFilter.js";
 import { progressLine } from "./checklist.js";
 import { RepoPicker } from "./RepoPicker.jsx";
@@ -50,7 +50,7 @@ import { connError, openBugReport } from "./bugReportOpen.js";
 import { dayLabel, fmtTime } from "./dates.js";
 import { useShare } from "./Share.jsx";
 import ItemSections, { ItemLay, ItemPart, startItem } from "./ItemSections.jsx";
-import { arrivalHand, arrivalMoves, handToItem, whoName } from "./itemHand.js";
+import { arrivalHand, arrivalMoves, cardCovers, handToItem, ownReplies, whoName } from "./itemHand.js";
 import TaskPage from "./TaskPage.jsx";   // what Taskuary made is drawn by the one task page (useMade)
 import { TYPE_LABELS } from "./reportWords.js";
 import { SECTIONS as STEPS } from "./taskLayout.js";   // a task's sections, by name (ItemSections)
@@ -1068,11 +1068,13 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
   // open on the message - who, when, their own words - and Agent and Close out the slim tabs; its moves stay the row's
   // ...ONE ROW FOR ITS WHOLE EMAIL THREAD opens on every mail it speaks for, oldest first (processing_unread.fold_fyi_threads, trust audit P2)
   const thread = [...(card.thread_items || []), card];
+  // ...its row's Reply rides the pane beside Send to agent and opens his OwnReply here (cardCovers `replyHere`; the owner, 2026-11-29: "i still
+  // don't see send reply on fyi's")
   if (table != null && card.kind === "fyi") return (
     <FyiSections card={card} table={table} items={thread} err={err}
       msgs={<>{thread.map((it) => <FyiMessage key={it.key || it.mid} item={it}>{it.mid && <FullText mid={it.mid} revision={it === card ? card.presentation_revision : undefined} />}</FyiMessage>)}</>}
       foot={<Foot openTask={onOpenTask} close={card} onDone={onDone}
-        covers={[...(own || mineAlone ? (suggestedKind === "coding" ? ["coding_agent", "coder"] : ["regular_agent"]) : ["reply"]), ...(mineAlone ? ["reply", "not_ours"] : [])]}
+        covers={cardCovers({ agentish: own || mineAlone, coding: suggestedKind === "coding", mineAlone, replyHere: true })}
         where={<Where card={card} onOpenTask={onOpenTask} onTimeline={onTimeline} />} />} />
   );
   return (
@@ -1090,7 +1092,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
             : "writes one for you to approve here - nothing is sent."} />
       ) : card.kind === "fyi" && <><DangerNote danger={card.danger} aim={card.danger_aim} /><div className="tq-card-note">{sortedSays(card).note || "Nothing to decide - it only wants you to know."}</div></>}
       <Foot openTask={onOpenTask} close={card} onDone={onDone}
-        covers={[...(own || mineAlone ? (suggestedKind === "coding" ? ["coding_agent", "coder"] : ["regular_agent"]) : ["reply"]), ...(mineAlone ? ["reply", "not_ours"] : [])]}
+        covers={cardCovers({ agentish: own || mineAlone, coding: suggestedKind === "coding", mineAlone })}
         where={<Where card={card} onOpenTask={onOpenTask} onTimeline={onTimeline} />} />
       {askOpen && <AgentAsk coding={suggestedKind === "coding"} what={card.mid ? "It gets the message and its attachments." : "It gets the task and its messages."}
         onClose={() => setAskOpen(false)} onStart={handOver} />}
@@ -1388,6 +1390,8 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
   const ask = (i) => { if (!(table != null && handToItem(card.key, arrivalHand(i, items, movedTo, onAgent)))) setAsking(i.key); };
   const actsOf = (i) => (<>
             <div className="tq-card-actions tq-fyi-acts">
+              {ownReplies(i, movedTo[i.key]) && <Button size="small" variant="outlined" onClick={() => openOwnReply(i.key)} title={btnHint("reply", "own")} sx={quiet}
+                data-tq-own-reply={i.key}>{btn("reply")}</Button>}
               {arrivalMoves(i).map((v) => <Button key={v} size="small" variant="outlined" disabled={!!noAi} onClick={() => ask(i)} title={noAi || btnHint(v)} sx={quiet}>{btn(v)}</Button>)}
             </div>
           {asking === i.key && (
@@ -1404,12 +1408,14 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
   // the one pressed opened whole with its own moves under it, as on the card; Agent and Close out the slim tabs, All read, next the row's
   if (table != null) return (
     <FyiSections card={card} table={table} items={items} foot={foot} next={{ label: btn("next", "batch"), title: btnHint("next", "batch") }}
-      msgs={items.map((i) => (
-        <FyiMessage key={i.key} item={i} open={open === i.key} onHead={() => setOpen((o) => (o === i.key ? null : i.key))} moved={movedTo[i.key]} onRef={onOpenRef}>
+      msgs={items.map((i) => (<React.Fragment key={i.key}>
+        <FyiMessage item={i} open={open === i.key} onHead={() => setOpen((o) => (o === i.key ? null : i.key))} moved={movedTo[i.key]} onRef={onOpenRef}>
           {i.mid ? <FullText mid={i.mid} revision={i.presentation_revision || card.presentation_revision} /> : gistFor(i) && <div className="tq-card-full">{gistFor(i)}</div>}
           {/* ...a line made a task belongs to the task now: its moves are the task's, its link the way there (the owner, 2026-11-03) */}
           {open === i.key && !movedTo[i.key] && actsOf(i)}
-        </FyiMessage>))} />
+        </FyiMessage>
+        {/* ...his own reply to that one line, under it - kept while the line folds, so what he typed stays his (locked rule 11) */}
+        {ownReplies(i, movedTo[i.key]) && <OwnReply card={i} />}</React.Fragment>))} />
   );
   return (
     <CardShell card={card} kicker={`${items.length} fyi`}
@@ -1438,6 +1444,7 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
               take (PW-151) - never on the handful, never marking its siblings; and an entry already filed under a
               task is never offered to be made one (the owner, 2026-10-01) */}
           {open === i.key && !movedTo[i.key] && actsOf(i)}
+          {ownReplies(i, movedTo[i.key]) && <OwnReply card={i} />}
         </div>
       ))}
       </div>

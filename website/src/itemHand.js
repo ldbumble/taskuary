@@ -11,6 +11,13 @@ export const takeHands = (key, f) => { HANDS.set(key, f); return () => { if (HAN
 export const whoName = (w) => String(w || "someone").replace(/\s*<[^>]*>/g, "") || "someone";
 export const AGENT = "regular_agent";
 export const arrivalMoves = (i, moved = null) => (i?.mid && !i.tid && !moved ? [AGENT] : []);
+// ...and REPLY BESIDE IT where a person wrote it (the owner, 2026-11-27, option A; 2026-11-29: "on each fyi next to send to agent"): his own box,
+// no agent - only where somebody reads a reply (the server's `replies`, wrapup.reads_reply_row) and never on what triage read as a trick (`danger`)
+// THE ROW WORDS A MESSAGE'S CARD DRAWS ITSELF, so the row leaves them out (Foot `covers`): its agent hand-off where the work is his own, else its
+// Reply - save where the row's Reply opens HIS box on the card (`replyHere`: an FYI's OwnReply), so covering it hid the FYI's one Reply
+export const cardCovers = ({ agentish = false, coding = false, mineAlone = false, replyHere = false } = {}) =>
+  [...(agentish ? (coding ? ["coding_agent", "coder"] : [AGENT]) : replyHere ? [] : ["reply"]), ...(mineAlone ? ["reply", "not_ours"] : [])];
+export const ownReplies =(i, moved = null) => arrivalMoves(i, moved).length > 0 && !!i.replies && !i.danger;
 export const arrivalHand = (i, items, movedTo, onAgent) => ({ verb: AGENT,
   items: [i, ...items.filter((x) => x.key !== i.key)].filter((x) => arrivalMoves(x, movedTo[x.key]).length).map((x) => ({ key: x.key, title: `${whoName(x.who)}: ${x.title || ""}` })),
   start: async (o) => {

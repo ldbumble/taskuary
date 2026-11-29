@@ -26,7 +26,9 @@ function byDay(ranges) {
 //     rows: [{name, replied, days: {day: [[from, to]]}}], best: {day, label, from, to, n, who, out} | null}
 // A day's `segs` are its stretches where the same people are free, each with its count. THE BEST SLOT fits the most people for `minutes`
 // together; between equals the longer shared stretch, then the earlier. `out`: who answered and cannot make it.
-export function overlap(people, minutes = 30) {
+// `booked` {day, from, to}: the time an invite beside the grid holds (gridView) - then that is the slot it bands and names, with who is free all
+// of it, never the longer stretch around it (round 29a: the invite read 3:00-4:00, its grid's "Best time" 3-4:30)
+export function overlap(people, minutes = 30, booked = null) {
   const rows = (people || []).map((p) => ({ name: p.name, replied: Array.isArray(p.ranges), days: byDay(p.ranges) }));
   let days = [...new Set(rows.flatMap((r) => Object.keys(r.days)))];
   if (days.every((d) => ISO.test(d))) days.sort();
@@ -50,6 +52,10 @@ export function overlap(people, minutes = 30) {
     }
     return { day, label: dayLabel(day), segs };
   });
+  if (booked && ISO.test(booked.day) && booked.from < booked.to) {
+    const who = rows.filter((r) => free(r, booked.day, booked.from, booked.to)).map((r) => r.name);
+    best = { day: booked.day, label: dayLabel(booked.day), from: booked.from, to: booked.to, n: who.length, who, booked: true };
+  }
   if (best) best.out = rows.filter((r) => r.replied && !best.who.includes(r.name)).map((r) => r.name);
   return { days, lo, hi, total: rows.length, waiting: rows.filter((r) => !r.replied).map((r) => r.name), rows, best };
 }
@@ -62,6 +68,10 @@ export function ticksOf(lo, hi, n = 1) {
 }
 
 // AN INVITE SET UP FROM WHO CAN MAKE WHICH TIMES DRAWS THAT GRID (taskuary/calwrite.py from_people; the design audit, 2026-11-27): the
-// availability view itself over the people and ranges the agent gave - its best slot, banded, is the one the invite holds (calwrite.best_slot)
+// availability view itself over the people and ranges the agent gave. Beside its invite the slot it bands is the invite's own (`bookedOf`: its
+// start and end, "YYYY-MM-DD HH:MM", handed to the view beside its spec - ViewSpec Booked; the show catalog is not widened), one road for the
+// time: what the card books is what the grid names
+export const bookedOf = (at) => { const s = /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})/.exec(String(at?.start || "")), e = /[ T](\d{1,2}:\d{2})/.exec(String(at?.end || ""));
+  return s && e ? { day: s[1], from: minsOf(s[2]), to: minsOf(e[1]) } : null; };
 export const gridView = (grid) => (Array.isArray(grid?.people) && grid.people.length
   ? { root: "a", elements: { a: { type: "availability", props: { people: grid.people, minutes: grid.minutes || 30 } } } } : null);

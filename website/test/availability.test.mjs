@@ -2,7 +2,7 @@
 // the page draws only a spec the catalog allows, and a view shown again under its `id` is one view under the newest line. Invented people.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dayLabel, gridView, minsOf, overlap, rangeLabel, ticksOf, timeLabel } from "../src/availability.js";
+import { bookedOf, dayLabel, gridView, minsOf, overlap, rangeLabel, ticksOf, timeLabel } from "../src/availability.js";
 import { MARK, normalise } from "../src/viewSpec.js";
 import { viewAt, viewHomes } from "../src/chatStream.js";
 
@@ -32,6 +32,20 @@ test("an invite set up from who can make which times draws that grid, a spec the
   assert.deepEqual(spec.elements.a.props, { people: TEAM, minutes: 60 });
   assert.ok(normalise(spec), "the view the card draws is a view the page accepts");
   assert.equal(gridView({ people: [] }), null); assert.equal(gridView(undefined), null);
+});
+
+// ROUND 29A: the invite read Wed 3:00-4:00 PM and its grid "Best time 3-4:30 · 3 of 3" - the grid named the whole shared stretch, the invite
+// booked its first hour. Beside an invite the grid bands and names the time the invite holds, with who is free all of it
+test("beside an invite the grid names the invite's own time, never the longer stretch around it", () => {
+  const booked = bookedOf({ start: `${TUE} 15:00`, end: `${TUE} 16:00` });
+  assert.deepEqual(booked, { day: TUE, from: 900, to: 960 });
+  const b = overlap(TEAM, 60, booked).best;
+  assert.deepEqual([b.day, b.from, b.to, b.n, b.booked], [TUE, 900, 960, 4, true]);
+  assert.deepEqual(b.out, ["Paula Vance"]);
+  // ...an hour the stretch runs past is named as the hour, not the stretch
+  const long = overlap(TEAM, 30, { day: TUE, from: 900, to: 930 }).best; assert.deepEqual([long.from, long.to], [900, 930]);
+  assert.equal(bookedOf({ when: "Tue 3pm" }), null, "no start and end: the grid's own best");
+  assert.deepEqual(gridView({ minutes: 60, people: TEAM }).elements.a.props, { people: TEAM, minutes: 60 }, "the show catalog is not widened");
 });
 
 test("the best slot fits the most people, with its count, who fits and who does not", () => {

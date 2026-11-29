@@ -157,7 +157,7 @@ function Availability({ p: now, id }) {
   const [p, setP] = useState(from || now), kept = useRef(null);
   useEffect(() => { if (p === now) return undefined; let b = 0; const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setP(now)); });
     return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); }; }, [now]);
-  const o = useMemo(() => overlap(p.people, p.minutes), [p.people, p.minutes]), b = o.best;
+  const bk = useView().booked, o = useMemo(() => overlap(p.people, p.minutes, bk), [p.people, p.minutes, bk]), b = o.best;
   if (from && !kept.current) kept.current = new Set(o.rows.flatMap((r) => Object.entries(r.days).flatMap(([d, rs]) => rs.map((_, j) => `${r.name}:${d}:${j}`))));
   const stays = (k) => (kept.current?.has(k) ? " kept" : "");
   const nd = o.days.length || 1, span = o.hi - o.lo, di = Object.fromEntries(o.days.map((d, i) => [d.day, i]));
@@ -168,7 +168,7 @@ function Availability({ p: now, id }) {
   const band = b || was.current, said = (r) => Object.entries(r.days).map(([d, rs]) => `${o.days[di[d]].label} ${rs.map(([a, z]) => rangeLabel(a, z)).join(", ")}`).join("; ");
   return <div className="tq-avl" data-tq-availability="" data-best={b ? `${b.day} ${b.from}-${b.to} ${b.n}/${o.total}` : ""}>
     <div className="tq-avl-best" role="status">
-      <div><span className="lbl">{b ? "Best time" : "No shared time yet"}</span>
+      <div><span className="lbl">{b?.booked ? "The invite's time" : b ? "Best time" : "No shared time yet"}</span>
         <span className="when">{b ? `${b.label} · ${rangeLabel(b.from, b.to)}` : `${replied} of ${o.total} replied`}</span></div>
       {b && <div className="fit" aria-label={`${b.n} of ${o.total} can make it`}><b key={b.n} data-tq-avl-count="">{n}</b><span>of {o.total}<br />can make it</span></div>}
     </div>
@@ -289,19 +289,20 @@ class Guard extends React.Component {
 }
 
 // `taskId`: the task whose agent showed it - where his answers go. A view off a task draws its answer buttons greyed
-export default function ViewSpec({ spec, taskId, was = null }) {
+// `booked`: the slot an invite beside the view holds (availability.bookedOf) - its grid bands and names that time, not a longer stretch
+export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
   const [state, setState] = useState(() => ({ ...(spec?.state || {}) })), [picks, setPicks] = useState({});
   const answering = !!(spec && taskId && spec.id && asks(spec.elements));
   // ...what he answered already, so the view drawn again (a reload, the phone) shows his pick, never the buttons lit again
   useEffect(() => { if (!answering) return undefined;
     let on = true; api.get(`/api/tasks/${taskId}/view-answers`).then(({ data }) => on && setPicks((p) => ({ ...(data?.[spec.id] || {}), ...p }))).catch(() => {});
     return () => { on = false; }; }, [answering, taskId, spec?.id]);
-  const ctx = useMemo(() => ({ state, picks, was, set: (k, v) => setState((s) => ({ ...s, [k]: v })),
+  const ctx = useMemo(() => ({ state, picks, was, booked, set: (k, v) => setState((s) => ({ ...s, [k]: v })),
     answer: answering ? async (el, pick, asked) => {
       try { await api.post(`/api/tasks/${taskId}/view-answer`, { view: spec.id, el, pick, asked }); setPicks((p) => ({ ...p, [el]: pick })); }
       catch (e) { const d = String(e?.response?.data?.detail || "");      // ...answered already (a second tab): the first pick is what stands
         if (e?.response?.status === 409) setPicks((p) => ({ ...p, [el]: d.replace(/^answered already:\s*/, "") })); else throw e; }
-    } : null }), [state, picks, was, answering, taskId, spec?.id]);
+    } : null }), [state, picks, was, booked, answering, taskId, spec?.id]);
   if (!spec) return null;
   return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
     {spec.title && <h3 className="tq-view-title">{spec.title}</h3>}

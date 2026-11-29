@@ -42,7 +42,7 @@ const connectRun = (href, setAt) => () => (setupType(href) ? setAt((x) => (x ? "
 const OPENS_UNDER = { "data-tq-opens-under": "" };
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { draftCanSend, useCapabilities } from "./capabilities.js";
-import { gridView } from "./availability.js";
+import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
 import { ReviewCard } from "./Artifact.jsx";
@@ -512,7 +512,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       { key: "who", type: "read", label: meta.act === "schedule" ? "Invites" : "Tells", value: meta.act === "schedule" ? (meta.to || []).join(", ") || "them" : (meta.to || [])[0] || "the organizer",
         note: [meta.act === "propose" && meta.was ? `instead of ${meta.was}` : "", meta.link ? `with a ${meta.link} link, made when it is sent` : ""].filter(Boolean).join(" · ") },
       ...(meta.clash ? [{ key: "clash", type: "read", label: "Clashes", value: `This ${meta.clash}.` }] : []),
-      ...(newMeeting && gridView(meta.grid) ? [{ key: "times", type: "view", node: <React.Suspense fallback={null}><ViewSpec spec={gridView(meta.grid)} /></React.Suspense> }] : [])]
+      ...(newMeeting && gridView(meta.grid) ? [{ key: "times", type: "view", node: <React.Suspense fallback={null}><ViewSpec spec={gridView(meta.grid)} booked={bookedOf(meta)} /></React.Suspense> }] : [])]
     // ...WHICH MAILBOX IT LEAVES FROM, where he has two (outbound.shown_from; walk 25: the agent said "goes from" one, the card said none)
     : email ? [...(r.From ? [{ key: "from", type: "read", label: "From", value: r.From }] : []),
       ...(r.Moves && !shut ? [{ key: "moves", type: "read", label: "Moves", value: `this task from ${r.Moves.from} to ${r.Moves.to}, as it sends` }] : []),

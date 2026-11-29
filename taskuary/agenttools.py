@@ -669,7 +669,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     # ...AND WHEN ITS STEP AFTER HIS PRESS WAKES IT, SAID AS IT STANDS (the design audit, 2026-11-27: `then: "When Gail and Ray reply ..."` ran
     # at his Send, waking the agent with nothing to do): a wait on other people reads wrong here at once
     if isinstance(got, dict) and got.get('ok') and str(then or '').strip():
-        got = {**got, 'after_press': f"You are woken when he presses it (once every card of this task that waits is settled), to: {' '.join(str(then).split())}"}
+        got = {**got, 'after_press': f"You are woken when he presses it (once every card of this task that waits is settled), to: {' '.join(str(then).split())}. "
+                                     f"What the press itself did - went, or failed and why - Taskuary tells you, a failure at once and with no after_press."}
         out = _j(got)
     from . import cardqueue
     if not (line := cardqueue.screen(store, tid)): return out
@@ -692,8 +693,8 @@ TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'typ
 for _t in TOOLS.values():
     if _t[0] == 'propose':
         # ...NAMED FOR WHEN IT RUNS (the design audit, 2026-11-27: `then` read as "then, once they reply"): `then` is still read, for a saved session
-        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your own next act, woken at his press (never a wait: check_back)'}
-        _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does: ticked once his press has gone"}
+        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press (a wait: check_back); Taskuary reports what the press did'}
+        _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does; his press ticks it"}
 def _names(card, r: dict) -> bool:
     "Does `card` - an id (rv12, 12) or who or what it was to - name unsent card `r` (verdicts.unsent's row)?"
     k = str(card).casefold().strip().removeprefix('rv')

@@ -1126,11 +1126,21 @@ def test_the_to_do_a_card_does_is_ticked_by_its_press_and_nobody_is_woken_for_it
         agenttools.call(s, tid, 'propose', {'kind': 'routine', 'routine': name, 'todo': todo, 'prompt': 'Day one: the laptop.'}, doors)
     a, b = s._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId", (tid,))
     assert not card.carries_on(a) and 'todo' not in a['DraftText'], 'the to-do is the card\'s record, never part of what runs'
-    assert 'never a wait' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
+    assert 'a wait: check_back' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
     with mock.patch.object(general, 'to_agent', return_value='woke') as told:
         assert verdicts.decide(s, a, 'approve')['ok'] and not done(), 'a card for it still waits'
         assert verdicts.decide(s, b, 'approve')['ok'] and done()
     assert not told.called, 'no next step of its own: the press woke nobody'
+
+
+def test_the_card_answer_says_taskuary_reports_what_the_press_did_so_no_after_press_is_needed_to_check_it():
+    # walk 28, G1 (Codex): after_press "Verify the pull request actually opened" woke it after a press Taskuary had confirmed (locked rule 3).
+    # Its tools never said the press's own outcome comes back without it: the description and the card's answer say so now
+    s = MemoryStore(); tid = Factory(s).task('Write the onboarding skill')
+    doors = {'propose': lambda t, p: {'ok': bool(q := proposals.queue(s, t, p)), 'review': q and q['reviewId']}}
+    got = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'routine', 'routine': 'Onboarding', 'prompt': 'Day one.', 'after_press': 'tell Erin'}, doors))
+    assert 'tell Erin' in got['after_press'] and 'Taskuary tells you' in got['after_press'] and 'failed' in got['after_press']
+    assert 'Taskuary reports what the press did' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
 
 
 def test_a_landing_wakes_its_agent_only_where_its_proposal_named_a_step_after_it():

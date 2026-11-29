@@ -17,6 +17,17 @@ def test_dmarc_pass_and_fail():
     assert mailauth.verdict([AR('mx.northwind.example; dmarc=fail (p=reject dis=none) header.from=northwind.example'), RCV, FROM]) == 'fail'
     assert mailauth.verdict([AR('mx.northwind.example; dmarc=quarantine header.from=northwind.example'), RCV, FROM]) == 'fail'
 
+def test_a_quoted_semicolon_a_pass_for_another_domain_and_two_froms_are_no_pass():
+    """Red team round 7: the receiver's own honest stamp echoing a sender's quoted `"x;dmarc=pass"@...` read as a pass; a dmarc pass for
+    another header.from counted for this From; and with two From headers the first won whichever the receiver judged."""
+    quoted = 'mx.northwind.example; spf=pass smtp.mailfrom="x;dmarc=pass"@attacker.example; dkim=none; dmarc=fail header.from=northwind.example'
+    assert mailauth.verdict([AR(quoted), RCV, FROM]) == 'fail'
+    assert mailauth.verdict([AR('mx.northwind.example; dmarc=pass header.from=attacker.example'), RCV, FROM]) == 'none'
+    two = [AR('mx.northwind.example; dmarc=pass header.from=northwind.example'), RCV, FROM, ('From', 'Mallory <m@attacker.example>')]
+    assert mailauth.verdict(two) == 'none'
+    assert mailauth.verdict([AR('mx.northwind.example; dmarc=pass'), RCV, FROM]) == 'pass'        # ...a pass that names no header.from, as before
+
+
 def test_aligned_dkim_pass_is_a_pass_and_an_unaligned_one_is_not():
     assert mailauth.verdict([AR('mx.northwind.example; dkim=pass header.d=northwind.example; dmarc=none'), RCV, FROM]) == 'pass'
     assert mailauth.verdict([AR('mx.northwind.example; dkim=pass header.d=mail.northwind.example'), RCV, FROM]) == 'pass'

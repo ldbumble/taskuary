@@ -48,7 +48,9 @@ def _uncomment(s: str) -> str:
 
 def parse(value: str, arc: bool = False) -> tuple:
     "(authserv-id, [(method, result, {prop: value})]) for one Authentication-Results value."
-    segs = [x.strip() for x in _uncomment(value).split(';')]
+    # ...split where RFC 8601 does: on a `;` outside a quoted string (red team round 7: the receiver's own honest stamp echoing a sender's
+    # quoted `smtp.mailfrom="x;dmarc=pass"@...` read as a dmarc pass)
+    segs = [x.strip() for x in re.findall(r'(?:"(?:\\.|[^"\\])*"?|[^;"])+', _uncomment(value))]
     if arc and segs and re.fullmatch(r'i\s*=\s*\d+', segs[0], re.I): segs = segs[1:]
     sid = ''
     if segs and '=' not in segs[0]: sid = segs.pop(0).split()[0].lower() if segs[0].split() else ''
@@ -98,6 +100,9 @@ def verdict(headers, internal: bool = False) -> str:
     """'pass', 'fail' or 'none' for a mail's raw headers (see the module docstring for what counts). `internal`: a Graph read, where
     Exchange itself wrote the headers - its nameless top result and its X-MS-Exchange-Organization-AuthAs are its word."""
     hs = _pairs(headers)
+    # ...ONE FROM, AND A DMARC PASS FOR IT (red team round 7): with two From headers the receiver may have judged the other one; a dmarc
+    # result that names another header.from than the From read here is that domain's pass, not this one's
+    if sum(k == 'from' for k, _ in hs) > 1: return 'none'
     frm = email.utils.parseaddr(next((v for k, v in hs if k == 'from'), ''))[1]
     dom = frm.rsplit('@', 1)[-1].strip().lower() if '@' in frm else ''
     ars = [parse(v) for k, v in hs if k == 'authentication-results']
@@ -106,7 +111,7 @@ def verdict(headers, internal: bool = False) -> str:
     trusted = _stamp(own, rcv, 'authentication-results') + arc + (ars[0][1] if internal and ars and not ars[0][0] else [])
     every = [r for _, rs in ars for r in rs] + arc
     if internal and any(k == 'x-ms-exchange-organization-authas' and v.strip().lower() == 'internal' for k, v in hs): return 'pass'
-    if any(m == 'dmarc' and v == 'pass' for m, v, _ in trusted): return 'pass'
+    if any(m == 'dmarc' and v == 'pass' and p.get('header.from', dom) == dom for m, v, p in trusted): return 'pass'
     if any(m == 'dkim' and v == 'pass' and _aligned(p.get('header.d', ''), dom) for m, v, p in trusted): return 'pass'
     # Exchange's composite verdict outranks its raw DMARC: reason 130 is an ARC rescue of forwarded or list mail
     if any(m == 'compauth' and v == 'pass' for m, v, _ in trusted): return 'none'

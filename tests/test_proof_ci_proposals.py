@@ -569,7 +569,7 @@ class ProposalTests(unittest.TestCase):
             rid = proposals.collect(s, tid, 'TASKUARY-PROPOSE {"action": "open_pr", "title": "Keep cents in totals", "body": "Rounds to two places."}')[0]['reviewId']
             pr = json.loads(s.get_review(rid)['DraftText'])['pr']
             self.assertEqual((pr['repo'], pr['branch'], pr['base']), ('northwind/ledger', 'fix-rounding', 'master'))
-            self.assertTrue(pr['title'].endswith('] Keep cents in totals'), pr['title'])
+            self.assertEqual(pr['title'], 'Keep cents in totals')   # ...no task handle in what leaves the computer
             with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), \
                  mock.patch.object(github, 'open_pr', return_value={'number': 9, 'url': 'u'}) as op:
                 verdicts.decide(s, s.get_review(rid), 'approve')

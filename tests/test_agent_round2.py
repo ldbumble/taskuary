@@ -339,6 +339,7 @@ class CheckBackTests(unittest.TestCase):
         from taskuary import rulebook
         s = MemoryStore(); tid = owner_task(s, 'Vendor W-9', Status='waiting')
         s._exec("UPDATE task SET WaitingOn='ray.colton@northwind.example' WHERE TaskId=?", (tid,))
+        s.set_setting('org_chart', json.dumps([{'email': 'ray.colton@northwind.example', 'name': 'Ray Colton', 'pinned': True}]), 't')   # ...never made of the address
         s.add_message({'TaskId': tid, 'Direction': 'out', 'Subject': 'W-9?', 'Body': 'Could you send the W-9?', 'Channel': 'email',
                        'SentAt': f'{datetime.now() - timedelta(days=7):%Y-%m-%d %H:%M:%S}', 'Status': 'routed'})
         it = {'key': f'task:{tid}', 'kind': 'todo', 'lane': 'theirs', 'tid': tid}
@@ -361,6 +362,7 @@ class CheckBackTests(unittest.TestCase):
         def late_task(title):
             tid = owner_task(s, title, Status='waiting')
             s._exec("UPDATE task SET WaitingOn='ray.colton@northwind.example' WHERE TaskId=?", (tid,))
+            s.set_setting('org_chart', json.dumps([{'email': 'ray.colton@northwind.example', 'name': 'Ray Colton', 'pinned': True}]), 't')   # ...never made of the address
             s.add_message({'TaskId': tid, 'Direction': 'out', 'Subject': 'W-9?', 'Body': 'Could you send the W-9?', 'Channel': 'email',
                            'SentAt': f'{datetime.now() - timedelta(days=7):%Y-%m-%d %H:%M:%S}', 'Status': 'routed'})
             return tid, {'key': f'task:{tid}', 'kind': 'todo', 'lane': 'theirs', 'tid': tid}

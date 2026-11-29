@@ -164,7 +164,7 @@ def _shown_title(fields: dict) -> dict:
 
 
 TASK_COLS = ('Title', 'Summary', 'Kind', 'Status', 'Priority', 'Assignee', 'Source', 'SourceRef', 'Tags', 'RemindAt', 'AskedVia', 'DueAt',
-             'DoneWhen', 'ParentId', 'OriginBase', 'TrustedThrough', 'Origin', 'OriginWhy', 'WatchedAt', 'WatchBack', 'ThreadJson',
+             'DoneWhen', 'ParentId', 'OriginBase', 'TrustedThrough', 'JoinedLate', 'Origin', 'OriginWhy', 'WatchedAt', 'WatchBack', 'ThreadJson',
              'CheckBackAt', 'CheckBackWhat', 'Files')
 # ATTACHMENTS ARE A FIELD (the design loop, 2026-11-20): what the owner attached to a line of his (comment.Files), to the ask that made a task
 # (task.Files) or to a note kept for a coding agent (waitroom.Files) is a JSON list of paths beside his words - never a block at the end of them,
@@ -902,7 +902,11 @@ TRUST_INPUTS = (
     ('message', '-Brief, TriageTitle, MeetJson, RankValue, RankWhy'), ('review', 'MessageId, Status'), ('sender_trust', ''),
     ('idea', 'Key, ActionJson'), ('memory_line', ''), ('doc', ''), ('agent', ''), ('project_link', ''), ('setting', 'blind'),
     ('source', 'Channel, Address, Owner, ConnectorId, Active, ConfigJson'), ('connector', 'Type, ConfigJson, Active, Roles, Scope'),
-    ('task', 'OriginBase, TrustedThrough, Source, SourceRef, Kind'),
+    ('task', 'OriginBase, TrustedThrough, JoinedLate, Source, SourceRef, Kind'),
+    # ...a teammate chat bound to the task (origin.teammate_bound), the line triage joined as its work (origin._joined_as_work), a mail's
+    # files where its row does not list them (senders.outsider) - missing here, an unbind left a full-power task's `quiet` stale (round 7);
+    # tests/test_origin.py watches every judgement's reads so this list cannot drift again
+    ('agentchannel', ''), ('route', 'MessageId, VerdictJson'), ('attachment', ''),
 )
 PROCESSING_DIRTY_SETTINGS = (
     'feed_days', 'funnel_hours', 'funnel_mutes', 'owner_email', 'team_domains', 'processing_membership_rules',
@@ -1409,6 +1413,13 @@ class SQLiteStore:
             for col in ('WaitingOn', 'WaitingSince', 'WokeMid'):
                 if col not in tcols: self.cx.execute(f'ALTER TABLE task ADD COLUMN {col} TEXT')
             if 'TrustedThrough' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN TrustedThrough INTEGER')
+            # ...and the lines older than that mark that joined the task AFTER it (senders.since, red team round 7: a stranger's older mail
+            # folded into a trusted task read as vouched) - written as it joins, by every road that moves a line, so none can skip it
+            if 'JoinedLate' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN JoinedLate TEXT')
+            self.cx.execute('''CREATE TRIGGER IF NOT EXISTS task_joined_late AFTER UPDATE OF TaskId ON message
+                WHEN NEW.TaskId IS NOT NULL AND NEW.TaskId IS NOT OLD.TaskId
+                BEGIN UPDATE task SET JoinedLate = IFNULL(JoinedLate, '') || ',' || NEW.MessageId
+                      WHERE TaskId = NEW.TaskId AND IFNULL(TrustedThrough, 0) >= NEW.MessageId; END''')
             # triage's newest reading of the conversation (triage.thread_of), its mid 0 already the mail's own id
             if 'ThreadJson' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN ThreadJson TEXT')
             # an email slot an agent addressed as "Name <address>" handed the provider the whole string (TQ-0957): the
@@ -6488,9 +6499,16 @@ class SQLiteStore:
         get_setting answers each name from its first read. A build reads one moment; a write it makes itself is read fresh after."""
         was = getattr(_HELD, 'settings', None)
         if was is not None and was[0] is self: yield; return
-        _HELD.settings = (self, {})
+        # ...and the trust generation it opened on (held_gen): a hold judged on these settings is stamped with it, so a write another
+        # thread makes meanwhile leaves that verdict stale, never kept as current (red team round 7: an Untrust during a build was lost)
+        g = self._one("SELECT Gen FROM change_gen WHERE Tbl='trust'")
+        _HELD.settings = (self, {('gen', 'trust'): (g or {}).get('Gen')})
         try: yield
         finally: _HELD.settings = was
+    def held_gen(self, now):
+        "The trust generation a held build opened on (held_settings) - `now`, the one just read, where nothing is held or it wrote since."
+        held = getattr(_HELD, 'settings', None)
+        return held[1].get(('gen', 'trust'), now) if held is not None and held[0] is self else now
     def get_settings(self):
         return {r['Name']: (BLANK_DEFAULTS[r['Name']] if r['Name'] in BLANK_DEFAULTS and not str(r['Value'] or '').strip() else r['Value'])
                 for r in self._rows('SELECT * FROM setting')}

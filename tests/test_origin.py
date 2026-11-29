@@ -1,6 +1,29 @@
 """Where a task's words came from decides how much an agent working it may do. Worst wins; only the owner raises it."""
+import sqlite3, pytest
 from taskuary import origin
-from taskuary.store import MemoryStore
+from taskuary.store import MemoryStore, TRUST_INPUTS
+
+# A STORED HOLD IS JUDGED AGAIN ONLY WHEN A TABLE THE TRUST RULES READ IS WRITTEN (store.TRUST_INPUTS): a table they read and the list
+# missed served a stale hold (red team round 7: an unbound teammate chat kept `quiet: []`). So every judgement in this suite - and in the
+# senders' suites that import this - is watched, and each table it reads must be on the list. What judging itself keeps and stamps is not
+# an input: the stored hold, the generation, the comment it says a lift with.
+NOT_INPUTS = {'origin_hold', 'change_gen', 'comment', 'chatlog', 'audit', 'sqlite_master', 'json_each'}
+@pytest.fixture(autouse=True)
+def trust_reads_are_trust_inputs(monkeypatch):
+    seen, depth, real = set(), [0], origin._judged
+    def read(a, t, c, db, trig):
+        if a == sqlite3.SQLITE_READ and not trig: seen.add(t)          # ...a trigger's own bookkeeping is no rule's input
+        return sqlite3.SQLITE_OK
+    def judged(store, tid, closed=False):
+        if not depth[0]: store.cx.set_authorizer(read)
+        depth[0] += 1
+        try: return real(store, tid, closed)
+        finally:
+            depth[0] -= 1
+            if not depth[0]: store.cx.set_authorizer(lambda *a: sqlite3.SQLITE_OK)       # (None lifts it only from Python 3.11)
+    monkeypatch.setattr(origin, '_judged', judged)
+    yield
+    assert not (miss := seen - {t for t, _ in TRUST_INPUTS} - NOT_INPUTS), f'the trust rules read {sorted(miss)} - add them to store.TRUST_INPUTS'
 
 
 def _store():
@@ -54,6 +77,21 @@ def test_only_the_owner_raises_it_and_a_later_stranger_lowers_it_again():
     assert s._rows("SELECT * FROM audit WHERE EntityType='task' AND EntityId=? AND Action='origin_raised'", (t,))
     _mail(s, t, 'other@vendor.example')
     assert origin.of_task(s, t)[0] == 'stranger'
+
+def test_an_older_strangers_line_that_joins_a_trusted_task_after_his_press_is_held():
+    """Red team round 7: his Trust was kept as an id watermark, so a stranger's older mail folded into the task afterwards (a Fold,
+    triage's related mail, an idea's sources) counted as vouched - never held, handed to the full-power agent. His press covers what was there."""
+    s = _store()
+    held = s.create_task({'Title': 'b', 'Kind': 'general', 'Source': 'email'}, 'router')
+    old = _mail(s, held, 'mallory@vendor.example')                                     # the stranger wrote first
+    t = s.create_task({'Title': 'a', 'Kind': 'general', 'Source': 'email'}, 'router')
+    _mail(s, t, 'someone@vendor.example'); origin.raise_to(s, t, 'trusted', 'owner')
+    assert origin.of_task(s, t)[0] == 'trusted' and not origin.hold(s, t)
+    s.arrive(old, t, 'routed', decided=True)                                            # ...and is folded in after his press
+    assert origin.of_task(s, t)[0] == 'stranger' and origin.hold(s, t) and old in origin.withheld(s, t)
+    assert old not in {m['MessageId'] for m in origin.heard(s, t, s.list_messages(t))}
+    origin.raise_to(s, t, 'trusted', 'owner')                                           # his Trust now covers it
+    assert origin.of_task(s, t)[0] == 'trusted' and not origin.hold(s, t)
 
 def test_the_card_reads_the_cache_of_task_detail():
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')

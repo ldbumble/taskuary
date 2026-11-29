@@ -6,6 +6,7 @@ Trust this task). Everyone else in a room is a stranger."""
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import messengers, origin, senders, server
+from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.store import MemoryStore
 
 def _store(**cfg):

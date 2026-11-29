@@ -143,19 +143,19 @@ def _judge(store, tid: int, msgs, memo: dict, seen: dict) -> tuple:
     "(origin, why, task row), read only: of_task's, and an idea's that cites this task (ref_origin). None: a cycle (idea_rests_on)."
     t, msgs = store.get_task(tid) or {}, store.list_messages(tid) if msgs is None else msgs
     if (b := _base(store, tid, t, msgs, memo, seen)) is None: return None
-    (o, why), through, base = b, int(t.get('TrustedThrough') or 0), b
+    (o, why), past, base = b, senders.since(t), b
     # ...every task page reads this, so a long group chat is judged per PERSON (memo), and its first stranger ends it: nothing is worse
     # (the owner, 2026-11-01: a 1,500-line chat held its page behind a spinner while each line asked again)
-    def scan(o, why, after):
+    def scan(o, why, past):
         for m in msgs:
             if o == 'stranger': break
-            if m['MessageId'] <= after: continue
+            if not past(m): continue
             if (r := of_message(store, m, memo, seen)) and worse(r[0], o) != o: o, why = r
         return o, why
-    o, why = scan(o, why, through)
+    o, why = scan(o, why, past)
     # ...and lifted by someone trusted who wrote on it since (lifted): judged again from their line on, as if they had started it
-    if o == 'stranger' and base[0] != 'stranger' and (l := lifted(store, msgs, through, memo, seen)):
-        o, why = scan('trusted', l[1], l[0]); t = {**t, '_lifted': (l[0], l[2])}
+    if o == 'stranger' and base[0] != 'stranger' and (l := lifted(store, msgs, past, memo, seen)):
+        o, why = scan('trusted', l[1], senders.since(t, l[0])); t = {**t, '_lifted': (l[0], l[2])}
     if o != 'stranger' and (b := teammate_bound(store, tid)): o, why = 'stranger', b
     return o, why, t
 
@@ -182,9 +182,9 @@ def _joined_as_work(store, msgs) -> set:
         try: v[r['MessageId']] = (json.loads(r['VerdictJson']) or {}).get('same_problem') is True
         except (ValueError, TypeError, AttributeError): v[r['MessageId']] = False
     return {k for k, ok in v.items() if ok}
-def lifted(store, msgs, through: int = 0, memo: dict = None, seen: dict = None):
-    "(message id, why, who) of the newest line on the task past `through` from someone trusted, with no Danger on any line up to it - else None."
-    later, work = [m for m in msgs if m['MessageId'] > through], None
+def lifted(store, msgs, past=None, memo: dict = None, seen: dict = None):
+    "(message id, why, who) of the newest line on the task `past` the vouch (senders.since) from someone trusted, with no Danger on any line up to it - else None."
+    later, work = [m for m in msgs if not past or past(m)], None
     for i in range(len(later) - 1, -1, -1):
         m = later[i]
         if _own(m) or (m.get('Channel') or '') in NO_LIFT or own_system(store, m): continue     # ...a machine of his vouches for nobody
@@ -336,8 +336,9 @@ def raise_to(store, tid: int, to: str, actor: str):
     "The owner's say-so: everything on the task so far counts as `to`. A later message is judged on its own."
     if to not in ('trusted', 'owner'): raise ValueError(f'cannot raise a task to {to!r}')
     ms = store.list_messages(tid); last = max((m['MessageId'] for m in ms), default=0)
-    senders.vouch(store, ms, int((store.get_task(tid) or {}).get('TrustedThrough') or 0))          # a chat sender the owner vouched for here is trusted on their next task too
-    store.update_task(tid, {'TrustedThrough': last, 'OriginBase': 'owner' if 'owner' in (to, (store.get_task(tid) or {}).get('OriginBase')) else to}, actor)
+    senders.vouch(store, ms, senders.since(store.get_task(tid) or {}))          # a chat sender the owner vouched for here is trusted on their next task too
+    # ...every line on it now is what he vouched for: none joined late any more (senders.since)
+    store.update_task(tid, {'TrustedThrough': last, 'JoinedLate': None, 'OriginBase': 'owner' if 'owner' in (to, (store.get_task(tid) or {}).get('OriginBase')) else to}, actor)
     store.audit('task', tid, 'origin_raised', actor, detail={'to': to, 'through': last})
     of_task(store, tid)
 
@@ -392,7 +393,7 @@ def hold(store, tid) -> dict | None:
 # ...and the rules it was judged BY: a stored hold outlives an update, so a change to who counts as trusted (the mail-proof rule, 2026-11-24)
 # moves this and every task is judged again on its next read
 RULES = 7
-_SIG = """SELECT t.Status, t.TrustedThrough, t.OriginBase, t.Tags, (SELECT COUNT(*) FROM message WHERE TaskId=t.TaskId) n,
+_SIG = """SELECT t.Status, t.TrustedThrough, t.JoinedLate, t.OriginBase, t.Tags, (SELECT COUNT(*) FROM message WHERE TaskId=t.TaskId) n,
     (SELECT MAX(MessageId) FROM message WHERE TaskId=t.TaskId) m, (SELECT Gen FROM change_gen WHERE Tbl='trust') g,
     h.Sig, h.HoldJson FROM task t LEFT JOIN origin_hold h ON h.TaskId=t.TaskId WHERE t.TaskId=?"""
 def _judged(store, tid, closed: bool = False) -> dict | None:
@@ -400,7 +401,7 @@ def _judged(store, tid, closed: bool = False) -> dict | None:
     it is current, else judged and kept. No rule reads a task's status, so a closed task's judgment is kept like an open one's (a closed
     task's chat read its hold afresh on every read, ~150 statements each)."""
     if not tid or not (r := store._one(_SIG, (int(tid),))) or (r['Status'] in ('done', 'dropped') and not closed): return None
-    sig = json.dumps([RULES, r['n'], r['m'], r['TrustedThrough'], r['OriginBase'], r['g'], senders.start_held(r)])
+    sig = json.dumps([RULES, r['n'], r['m'], r['TrustedThrough'], r['JoinedLate'], r['OriginBase'], store.held_gen(r['g']), senders.start_held(r)])
     if r['Sig'] == sig:
         try: return json.loads(r['HoldJson'])
         except (TypeError, ValueError): pass
@@ -432,8 +433,8 @@ def _quiet(store, tid: int, t: dict, msgs=None) -> list:
     "The untrusted senders' notices on a task that runs at his full power: none where it does not. `msgs`: its messages when already read."
     msgs = store.list_messages(tid) if msgs is None else msgs
     if of_task(store, tid, msgs)[0] != 'stranger' or not his_own(store, tid, msgs) or teammate_bound(store, tid): return []
-    through, memo, seen = int(t.get('TrustedThrough') or 0), _memo(store), {}
-    return [m['MessageId'] for m in msgs if m['MessageId'] > through and not _own(m) and (m.get('Channel') or '') not in OURS
+    past, memo, seen = senders.since(t), _memo(store), {}
+    return [m['MessageId'] for m in msgs if past(m) and not _own(m) and (m.get('Channel') or '') not in OURS
             and not senders.can_hold(m) and (r := of_message(store, m, memo, seen)) and r[0] == 'stranger']
 def heard(store, tid, msgs) -> list:
     "`msgs` of task `tid` less what is withheld from its agent."
@@ -454,12 +455,12 @@ def _hold(store, tid: int, t: dict, msgs=None) -> dict | None:
     msgs = store.list_messages(tid) if msgs is None else msgs
     if of_task(store, tid, msgs)[0] != 'stranger': return None
     # ...a machine's mail too, where this task's own start was held for its sender (senders.can_hold): the reason and its Trust, never a blank task
-    through, memo, seen, held = int(t.get('TrustedThrough') or 0), _memo(store), {}, senders.start_held(t)
-    said = {m['MessageId']: r[1] for m in msgs if m['MessageId'] > through and not _own(m) and (m.get('Channel') or '') not in OURS
+    past, memo, seen, held = senders.since(t), _memo(store), {}, senders.start_held(t)
+    said = {m['MessageId']: r[1] for m in msgs if past(m) and not _own(m) and (m.get('Channel') or '') not in OURS
             and senders.can_hold(m, held) and (r := of_message(store, m, memo, seen)) and r[0] == 'stranger'}
     mids = list(said)
     if not mids or not (offer := senders.trust_offer(store, int(tid), msgs)): return None      # Taskuary's own words, a teammate chat: no sender to trust
-    m = senders.whom(store, msgs, through, memo, held) or {}
+    m = senders.whom(store, msgs, past, memo, held) or {}
     from .waiton import person
     who = ' '.join((person(m, store) or str(m.get('FromEmail') or 'this sender')).split())     # ...mid-sentence: "You have not trusted this sender yet"
     # ...WITH THE ADDRESS BESIDE THE NAME (the readiness review, 2026-11-14): a display name is the sender's to choose, and a stranger
@@ -491,7 +492,7 @@ def his_own(store, tid, msgs=None) -> bool:
     if b != NO_BASE: return True                                                # ...his guide chat, his ask to the assistant, a trusted report
     # ...else the mail that made it says: a stranger's mail started it, or it came from someone trusted (or him)
     first = min(msgs, key=lambda m: m['MessageId'], default=None)
-    return not first or first['MessageId'] <= int(t.get('TrustedThrough') or 0) or of_message(store, first, memo)[0] != 'stranger'
+    return not first or not senders.since(t)(first) or of_message(store, first, memo)[0] != 'stranger'
 
 def keeps_him(store, tid) -> dict | None:
     "The hold when it keeps his own line too (a task a stranger's mail started), else None - what every road his line takes asks."

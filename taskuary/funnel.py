@@ -733,7 +733,7 @@ def idle_state(store, tid, st=None) -> dict:
         # task's TrustedThrough, not a remembered person, and the box went on asking for the press it had just had
         if str(msg.get('Channel') or '') != 'github' and 'no agent starts on' in said:
             from . import origin, senders
-            if msg['MessageId'] <= int(t.get('TrustedThrough') or 0) or origin.of_message(store, msg)[0] == 'trusted':
+            if not senders.since(t)(msg) or origin.of_message(store, msg)[0] == 'trusted':
                 origin.of_task(store, tid); lifted = True; continue
             # THE HOLD OFFERS ITS WAY OUT (the owner, 2026-10-26: "we should have button on untrusted user to either trust user or trust
             # domain and then we won't have issue again"): the box that says why nothing started carries the two presses, worded for

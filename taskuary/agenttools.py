@@ -1440,12 +1440,13 @@ UNVOUCHED = ("this message is from someone the owner has not vouched for, and th
 
 def unvouched(store, tid: int, args: dict) -> bool:
     """Whether the message a read_message call names is on THIS task, from someone the owner has not vouched for since they last trusted it
-    (origin.of_message, past the task's TrustedThrough)."""
+    (origin.of_message, past the task's vouch - senders.since)."""
     from . import mailsearch, origin
+    from .senders import since as senders_since
     try: m = store.get_message(mailsearch.message_id((args or {}).get('id')))
     except (ValueError, TypeError): return False
     if not m or str(m.get('TaskId') or '') != str(tid): return False
-    if int(m['MessageId']) <= int((store.get_task(int(tid)) or {}).get('TrustedThrough') or 0): return False
+    if not senders_since(store.get_task(int(tid)) or {})(m): return False
     return origin.of_message(store, m)[0] == 'stranger'
 
 

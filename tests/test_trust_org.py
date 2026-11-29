@@ -8,6 +8,7 @@ from unittest import mock
 import pytest
 
 from taskuary import origin, senders
+from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.store import MemoryStore
 
 
@@ -45,3 +46,17 @@ def test_a_teams_sender_from_another_tenant_is_placed_by_the_chat_s_members():
         other = _task(s, **{**line, 'FromEmail': 'teams:bbbb-2', 'MailMetaJson': json.dumps({'tenant': 'tenant-sister'})})
         assert origin.of_task(s, other)[0] == 'trusted'
     assert ask.call_count == asked
+
+
+def test_his_untrust_during_a_build_is_not_lost_under_the_settings_it_read_first():
+    """Red team round 7: a build holds the settings it read first (held_settings); a hold judged on them was stamped with the generation read
+    later, so his Untrust pressed from another thread mid-build left the task unheld after it - until some other trust write."""
+    import threading
+    s = MemoryStore()
+    t1, t2 = (_task(s, Channel='email', FromEmail=f'{w}@partner.example', MailMetaJson='{"auth": "pass"}') for w in ('gail', 'omar'))
+    senders.trust_org(s, t1, 'owner')
+    with s.held_settings():
+        assert not origin.hold(s, t1) and senders.trusted_orgs(s)              # ...the build reads trusted_orgs once
+        (w := threading.Thread(target=lambda: s.set_setting('trusted_orgs', '[]', 'owner'))).start(); w.join()
+        origin.hold(s, t2)                                                      # judged on what the build read
+    assert origin.hold(s, t2)                                                   # after it, his Untrust stands

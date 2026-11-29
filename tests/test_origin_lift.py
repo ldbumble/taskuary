@@ -3,6 +3,7 @@ an outsider opened left it in stranger mode - no tools, no earlier mail - for th
 past a line triage read as an attack, and a stranger who writes after it lowers it again. Invented people."""
 
 from taskuary import general, origin
+from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from test_origin import _mail, _store
 
 

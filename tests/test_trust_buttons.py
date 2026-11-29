@@ -11,6 +11,7 @@ from unittest import mock
 import pytest
 
 from taskuary import channels, funnel, origin, senders
+from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.funnel import AUTO_OFF
 from taskuary.store import MemoryStore
 

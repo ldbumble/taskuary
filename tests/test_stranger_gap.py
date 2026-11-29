@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from taskuary import agentchannels as ac, browsergate, devphone, ingest, origin, signin, terminal as term, waitroom, workerstate as ws
+from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory
 

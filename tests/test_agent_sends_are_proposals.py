@@ -189,6 +189,9 @@ class WhatReaches(unittest.TestCase):
         self.assertEqual(scopes.reaches('graphql', {'query': '# who\nquery Me { viewer { login } }'}), '')
         self.assertTrue(scopes.reaches('graphql', {'query': 'mutation{addComment(input:{subjectId:"1",body:"hi"}){clientMutationId}}'}))
         self.assertTrue(scopes.reaches('graphql', {'query': '  # first a comment\n mutation Add { x }'}))
+        # ...red team round 7: GraphQL ends a comment only at \n or \r - a U+2028 or \x85 inside one hid the mutation after it
+        for sep in (' ', '\x85', '\x0b', '\x0c', '\x1c'):
+            self.assertTrue(scopes.reaches('graphql', {'query': f'#x{sep}query\nmutation {{ closeIssue(input:{{issueId:"1"}}) {{ clientMutationId }} }}'}), repr(sep))
 
     def test_a_file_save_a_bill_and_a_record_wait_and_their_reads_do_not(self):
         for t in ('sharepoint_save', 'onedrive_save', 'quickbooks_bill', 'quickbooks_expense', 'sftp_put', 'sftp_move', 'smb_write', 'smb_move',

@@ -192,8 +192,9 @@ NEVER_AGENT = frozenset({'python_script'})
 
 
 def _gql_op(query) -> str:
-    "A GraphQL document's operation type: the grammar's first word ('{' alone is the query shorthand). Comments are skipped."
-    q = '\n'.join(l.split('#', 1)[0] for l in str(query or '').splitlines()).strip()
+    """A GraphQL document's operation type: the grammar's first word ('{' alone is the query shorthand). Comments are skipped - ended where
+    GraphQL ends a line, never where Python's splitlines does (red team round 7: a U+2028 or \\x85 inside a comment made a mutation read as a query)."""
+    q = '\n'.join(l.split('#', 1)[0] for l in re.split(r'\r\n|\r|\n', str(query or ''))).strip()
     return 'query' if not q or q.startswith('{') else re.split(r'[\s({]', q, 1)[0].lower()
 
 

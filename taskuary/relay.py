@@ -141,6 +141,21 @@ def _heard(store, cid: int, method: str, path: str, model: str, status: int, err
     except Exception as e: logger.debug(f'relay: card {cid} rest not noted - {e}')
 
 
+def _spent(store, cid: int, headers):
+    """WHAT EACH CALL WAS SAID TO COST, ADDED UP PER CARD (walk 28: the gateway refuses /key/info to a virtual key, and the card showed no spend):
+    the gateway's own x-litellm-response-cost on its answer (aiusage reads the same header on a one-shot call), kept as the card's running
+    total (llm.counted reads it). Nothing is asked of anyone for it."""
+    from . import aiusage, llm
+    if not (usd := aiusage._usd((headers or {}).get('x-litellm-response-cost'))): return
+    try:
+        with _LOCK:
+            k = llm.SPENT.format(int(cid))
+            kept = json.loads(store.get_setting(k) or '{}') or {}
+            store.set_setting(k, json.dumps({'usd': round(float(kept.get('usd') or 0) + usd, 6),
+                                             'since': kept.get('since') or time.strftime('%Y-%m-%d')}), 'system')
+    except Exception as e: logger.debug(f'relay: card {cid} cost not kept - {e}')
+
+
 def _said(status: int, line: str) -> tuple:
     "A refusal in the shape both CLIs read an endpoint's own error in."
     return status, {'content-type': 'application/json'}, iter([json.dumps({'error': {'message': line, 'type': 'taskuary_relay', 'code': status}}).encode()]), lambda: None
@@ -192,6 +207,7 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
     if r.status_code < 400:
         _heard(store, cid, method, path, model, r.status_code, n=n)
+        _spent(store, cid, r.headers)
         return r.status_code, back, named(r.iter_content(chunk_size=None)), r.close
     # ...a refusal is read whole - an error is a few hundred bytes, never a stream - so its reason is kept, then handed back as the same bytes
     try: raw = r.content

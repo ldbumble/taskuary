@@ -1181,12 +1181,29 @@ def spend_said(info: dict) -> str:
     return f"Spent {_cash(info['spend'])}" + (f" of {_cash(cap)}" if cap else '') + (f" - resets {at}" if cap and at else '')
 
 
-def _read_spend(cid: int, t: str, cfg: dict, key: str):
+def _read_spend(cid: int, t: str, cfg: dict, key: str, store=None):
     try:
         r = requests.get(f'{compat_base(t, cfg)}/key/info', headers={'Authorization': f'Bearer {key}'}, timeout=15, allow_redirects=False)
         said = spend_said((_json(r) or {}).get('info')) if r.status_code == 200 else ''
     except Exception: said = ''
+    # ...A GATEWAY THAT KEEPS ITS KEY'S TOTAL FROM IT (walk 28: /key/info is 403 to a virtual key, so the card said nothing and a cap could
+    # still surprise him): what its own answers said each call cost, as Taskuary kept it - the relay's calls and the card's one-shot ones
+    if not said and store is not None:
+        try: said = counted(store, cid)
+        except Exception: said = ''
     _spend_cache[cid] = (time.time(), said)
+
+
+SPENT = 'relay_spend:{}'                # setting: {"usd": what card N's relay calls were said to cost, "since": the first one's day}
+def counted(store, cid: int) -> str:
+    "'Spent $x here since <day>' - what card `cid`'s calls were said to cost, by Taskuary's own records - '' where none said a cost."
+    try: kept = json.loads(store.get_setting(SPENT.format(int(cid))) or '{}') or {}
+    except ValueError: kept = {}
+    row = store._one("SELECT SUM(Cost) AS usd, MIN(At) AS since FROM brainroute WHERE Cost IS NOT NULL AND Pick IN (?, ?)",
+                     (f'connector:{int(cid)}', f'cli:card-{int(cid)}')) or {}
+    usd = float(kept.get('usd') or 0) + float(row.get('usd') or 0)
+    since = min(filter(None, (str(kept.get('since') or ''), str(row.get('since') or '')[:10])), default='')
+    return f'Spent {_cash(usd)} here since {since}' if usd > 0 else ''
 
 
 def spend_line(store, c: dict) -> str:
@@ -1198,7 +1215,7 @@ def spend_line(store, c: dict) -> str:
         full = store.get_connector(cid, with_secret=True) or {}
         try: conf = json.loads(full.get('ConfigJson') or '{}')
         except ValueError: conf = {}
-        if full.get('Secret'): threading.Thread(target=_read_spend, args=(cid, full['Type'], conf, full['Secret']), daemon=True).start()
+        if full.get('Secret'): threading.Thread(target=_read_spend, args=(cid, full['Type'], conf, full['Secret'], store), daemon=True).start()
     return hit[1] if hit else ''
 
 

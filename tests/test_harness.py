@@ -358,6 +358,24 @@ def test_the_relay_keeps_each_calls_status_its_model_and_the_endpoints_own_reaso
     assert _down(relay.failure(cid, t0)) == '', 'a refused request is said once, never tried again by itself'
 
 
+def test_a_key_the_gateway_tells_no_total_shows_what_its_calls_were_said_to_cost(here, monkeypatch):
+    """Walk 28: the gateway answers /key/info 403 to a virtual key, so the card showed no spend and a cap could still surprise him. The card
+    then reads what each call's own answer said it cost (x-litellm-response-cost) - the relay's harness calls and the one-shot ones, as
+    Taskuary kept them. No call is made for it."""
+    import time
+    from taskuary import llm
+    s = MemoryStore(); cid = _card(s)
+    paid = _Said(200, b'data: ok\n\n'); paid.headers = {**paid.headers, 'x-litellm-response-cost': '0.125'}
+    for _ in range(2): _call(s, cid, paid)
+    _call(s, cid, _Said(200, b'data: ok\n\n'))                                           # ...a call that said no cost adds nothing
+    s._exec("INSERT INTO brainroute (At, Job, Pick, Cost) VALUES (?, 'triage', ?, 0.01)", (time.strftime('%Y-%m-%d %H:%M:%S'), f'connector:{cid}'))
+    refused = type('R', (), {'status_code': 403, 'text': '{"error": {"message": "Virtual key is not allowed to call this route"}}',
+                             'json': lambda self: {'error': {}}})()
+    monkeypatch.setattr(llm.requests, 'get', lambda *a, **k: refused)
+    llm._read_spend(cid, 'hipaa_ai', {'base_url': 'https://gateway.example/v1'}, KEY, s)
+    assert llm._spend_cache[cid][1] == f"Spent $0.26 here since {time.strftime('%Y-%m-%d')}", llm._spend_cache[cid]
+
+
 def test_a_used_up_budget_is_said_as_that_the_card_rests_on_it_and_its_next_call_is_not_sent(here):
     import time
     from taskuary import brainroute

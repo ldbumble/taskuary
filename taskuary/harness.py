@@ -175,7 +175,10 @@ CLOSED_FEATURES = {'apps': False, 'plugins': False, 'remote_plugin': False, 'ima
                    # ...and what a card's agent has no use for here (the HIPAA walk, 2026-11-23: ~4.9k of multi-agent tools on every task):
                    # its own sub-agents, and its own browser and computer tools - Taskuary's browser is the one it drives, held where it runs
                    'multi_agent': False, 'multi_agent_v2': False, 'browser_use': False, 'browser_use_external': False, 'in_app_browser': False,
-                   'computer_use': False}
+                   'computer_use': False,
+                   # ...and its own goal list (get/create/update_goal: ~3.3k of tool schema on every call, walk 27): the task's to-dos are
+                   # Taskuary's one list (agenttools `todos`)
+                   'goals': False}
 # ...AND CODEX'S OWN BUNDLED SKILLS (imagegen, openai-docs, skill-creator, skill-installer: ~2.2k of skill index on every turn of every task, the
 # review of 2026-11-23) - Codex's work in its own home, none of it a task's. For every Codex Taskuary starts, as OWNER_CLI_OFF; his own skills stay
 OFF_KEYS = {'skills.bundled.enabled': False}

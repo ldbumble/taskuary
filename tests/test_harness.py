@@ -53,6 +53,7 @@ def test_an_api_cards_agent_launches_codex_on_the_cards_provider_with_the_key_in
     assert c['analytics']['enabled'] is False and c['feedback']['enabled'] is False and c['otel']['exporter'] == 'none'
     assert c['check_for_update_on_startup'] is False and c['web_search'] == 'disabled' and c['forced_login_method'] == 'api'
     assert not any(c['features'][k] for k in ('apps', 'plugins', 'remote_plugin', 'image_generation', 'in_app_updates'))
+    assert c['features']['goals'] is False, "Codex's own goal tools ride every call beside the task's to-dos (walk 27)"
     assert harness.KEY_ENV in c['shell_environment_policy']['exclude']
 
 

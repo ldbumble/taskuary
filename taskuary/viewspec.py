@@ -325,14 +325,15 @@ def element_schema() -> dict:
         for p, k in spec.items(): props[p] = _kind(k) if p not in props or props[p] == _kind(k) else {}
     return {'type': 'object', 'properties': {'type': {'type': 'string', 'enum': list(TYPES)}, 'props': {'type': 'object', 'properties': props},
                                              'children': {'type': 'array', 'items': {'type': 'string'}}, 'on': {'type': 'object'}}, 'required': ['type']}
-# ...and one small view that passes, said with every refusal: the example is the rule a model copies
-EXAMPLE = {'root': 'c', 'elements': {'c': {'type': 'chart', 'props': {'kind': 'bar', 'title': 'Tickets by quarter',
+# ...and one small view that passes, said with every refusal: the example is the rule a model copies - in the tool's own shape, which lists
+# no `root` (walk 27: an example carrying one the schema no longer has was copied into `elements`, refused twice, the table never drawn)
+EXAMPLE = {'elements': {'c': {'type': 'chart', 'props': {'kind': 'bar', 'title': 'Tickets by quarter',
                                                                      'points': [{'label': 'Q1', 'value': 412}, {'label': 'Q2', 'value': 380}]}}}}
 
 
 def check(spec) -> dict:
     "The spec normalised, or a ValueError saying what to fix. Only what the root reaches is kept."
-    if not isinstance(spec, dict): raise ValueError('the view must be an object {title?, root, elements}')
+    if not isinstance(spec, dict): raise ValueError('the view must be an object {title?, elements}')
     els, root = spec.get('elements'), spec.get('root')
     if not isinstance(els, dict) or not els: raise ValueError('elements must be an object of id -> {type, props, children?}')
     if len(els) > CAPS['elements']: raise ValueError(f'{len(els)} elements - at most {CAPS["elements"]}')

@@ -36,7 +36,7 @@ _ATTACH = {'type': 'array', 'items': _STR, 'description': 'files to attach: one 
 
 # name -> (cls, description, input schema, door). Descriptions say what the tool reads, where from, and what it never does.
 # the `show` tool's worked example, read through the guide tool (guides.py) instead of riding in every tools/list (2026-11-09)
-SHOW_EXAMPLE = ('{"title":"Expense tools for 40 people","root":"top","elements":{"top":{"type":"grid","props":{"cols":1},"children":["kpi","row","todo"]},'
+SHOW_EXAMPLE = ('{"title":"Expense tools for 40 people","elements":{"top":{"type":"grid","props":{"cols":1},"children":["kpi","row","todo"]},'
              '"kpi":{"type":"stats","props":{"items":[{"label":"Cheapest","value":0,"format":"currency","note":"Spendly Free"},'
              '{"label":"Cheapest paid","value":200,"format":"currency","note":"Payworth Basic"},{"label":"Top tier","value":540,"format":"currency",'
              '"trend":{"dir":"up","text":"+$340 vs Basic"}}]}},"row":{"type":"grid","props":{"cols":2},"children":["c","t"]},'
@@ -925,7 +925,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j(r), fence_it=True)
     if name == 'show':
         from . import viewspec
-        if not a.get('files') and not a.get('elements'): raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`root` and `elements`)')
+        if not a.get('files') and not a.get('elements'): raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`elements`)')
         # ...the files first: the chat reads a view's spec from its mark to the end of the answer (viewSpec.specIn)
         said = [show_files(store, tid, a['files'])] if a.get('files') else []
         # ...and the files stand whatever the view: one refused beside them took the pictures down with it. Its why goes ahead of their rows,

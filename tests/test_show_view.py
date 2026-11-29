@@ -598,3 +598,16 @@ def test_each_show_call_is_a_hand_over_of_its_own():
         (outputs.turns_folder(tid) / 'handed.json').write_text('["chart.md", "numbers.md"]', encoding='utf-8')
         assert outputs.calls(tid) == [['chart.md', 'numbers.md']] and outputs.handed(tid) == ['chart.md', 'numbers.md']
     finally: shutil.rmtree(out, ignore_errors=True); shutil.rmtree(outputs.turns_folder(tid), ignore_errors=True)
+
+
+def test_the_example_a_refusal_hands_back_is_in_the_tools_own_shape():
+    """Walk 27: `root` left the show tool's schema, its refusal's example kept one, and the agent copied it into `elements` - refused twice,
+    the table never drawn. What the agent is shown to copy carries only fields the tool lists, and passes as it stands."""
+    import json
+    from taskuary import agenttools, viewspec
+    fields = set(agenttools.TOOLS['show'][2]['properties'])
+    for ex in (viewspec.EXAMPLE, json.loads(agenttools.SHOW_EXAMPLE)):
+        assert set(ex) <= fields, f'the example names {set(ex) - fields}, which the tool does not list'
+        viewspec.check(ex)
+    try: viewspec.shown({'elements': {}})
+    except ValueError as e: assert '"root"' not in str(e), 'the refusal hands back a field the tool does not list'

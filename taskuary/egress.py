@@ -79,7 +79,10 @@ def allowed(store) -> frozenset:
 
 # ── WHICH HOSTS A COMMAND REACHES, by each program's own grammar ────────────────────────────────────────────────────────────────
 class Blind(Exception):
-    "A part of the line whose hosts the gate cannot read - `args[0]`: what it is, in the owner's words."
+    """A part of the line whose hosts the gate cannot read - `args[0]`: what it is, in the owner's words; `net`: it is a network client's (an
+    HTTP client, git, a package manager, a socket, a proxy setting), `prog` that client's name. Any other is a program the sandbox's own wall
+    keeps off the network."""
+    def __init__(self, what: str = '', net: bool = False, prog: str = ''): super().__init__(what); self.net, self.prog = net, prog
 
 
 def host_of(u: str) -> str:
@@ -147,13 +150,20 @@ _HERE_EXPANDS = {False: re.compile(r'<<-?\s*([A-Za-z_][\w.-]*)[^\n]*\n(.*?)\n\s*
 
 
 def reaches(cmd: str, cwd: str = '', shell: str = 'Bash') -> tuple:
-    """(the hosts a shell line reaches, '' - or what the gate could not read of it, in his words). A program's hosts by its own grammar: an
-    HTTP client's addresses, git's remotes (read from the checkout), gh's API, a package manager's registry, the index and lockfile it is
-    pointed at; a program known to reach nothing reaches nothing; any other is not read."""
+    """(the hosts a shell line reaches, '' - or what the gate could not read of it, in his words, the network client that was - '' for
+    none). A program's hosts by its own grammar: an HTTP client's addresses, git's remotes (read from the checkout), gh's API, a package
+    manager's registry, the index and lockfile it is pointed at; a program known to reach nothing reaches nothing; any other is not read."""
     got = set()
     try: _line(str(cmd or ''), cwd or None, _name(shell) in ('powershell', 'pwsh'), got, set(), 0)
-    except Blind as e: return got, str(e.args[0] if e.args else 'a step it cannot read')
-    return got, ''
+    except Blind as e: return got, str(e.args[0] if e.args else 'a step it cannot read'), (e.prog or program(cmd, shell)) if e.net else ''
+    return got, '', ''
+
+
+def program(cmd: str, shell: str = 'Bash') -> str:
+    "The program a line starts with, by its own name - else its shell's (a line that opens on a value or a keyword): what a hold on it is called."
+    w = (str(cmd or '').strip().split() or [''])[0]
+    if (m := re.fullmatch(r'&?\s*["\']?([A-Za-z]:)?([\w.\\/ -]*[\\/])?([A-Za-z][\w.-]*)["\']?', w)) and (n := _name(m[3])) not in _WORDS: return n
+    return 'PowerShell' if _name(shell) in ('powershell', 'pwsh') else 'the shell'
 
 
 def _plain(s: str, esc: bool) -> str:
@@ -180,11 +190,11 @@ def _line(text: str, here, ps: bool, got: set, funcs: set, depth: int):
     text = shell_text(text.replace('\r\n', '\n'))
     if ps: text = re.sub(r'<#.*?#>', ' ', text, flags=re.S)
     text = re.sub(r'\$\{(\w+(?::\w+)?)\}', r'$\1', text)
-    if re.search(r'/dev/(tcp|udp)/', text): raise Blind('a raw network socket')
-    if _ENVSET.search(text): raise Blind('a proxy, registry or address setting it makes on the line')
+    if re.search(r'/dev/(tcp|udp)/', text): raise Blind('a raw network socket', True)
+    if _ENVSET.search(text): raise Blind('a proxy, registry or address setting it makes on the line', True)
     for m in _UNC.finditer(text):
         if m[1] not in ('?', '.', ''): got.add(host_of(m[1]))
-        elif not m[1] and re.search(r'''['"](\\\\|//)['"]''', text): raise Blind('a network path it builds as it runs')
+        elif not m[1] and re.search(r'''['"](\\\\|//)['"]''', text): raise Blind('a network path it builds as it runs', True)
     if ps:
         bare = re.sub(r'\[[0-9a-f:]*:[0-9a-f:]*\]', '', re.sub(r'\]\s*::', ']', text), flags=re.I)
         if '::' in bare or _PS_RUNS.search(text): raise Blind('PowerShell code that makes or runs what the gate cannot read')
@@ -217,7 +227,7 @@ def _line(text: str, here, ps: bool, got: set, funcs: set, depth: int):
 
 def _safe_type(t: str):
     t = re.sub(r'\[.*$', '', str(t or '').lower().replace('`', '')).removeprefix('system.')
-    if t not in _SAFE_TYPES: raise Blind(f'the .NET type {t}')
+    if t not in _SAFE_TYPES: raise Blind(f'the .NET type {t}', t.startswith('net.'), 'PowerShell')
 
 
 def _seg(argv: list, called: bool, here, ps: bool, got: set, funcs: set, depth: int):
@@ -253,16 +263,18 @@ def _seg(argv: list, called: bool, here, ps: bool, got: set, funcs: set, depth: 
         _line(_uq(' '.join(a[k + 2:])) if name == 'cmd' else ' '.join(args[k + 1:]), here, name in ('powershell', 'pwsh'), got, funcs, depth + 1)
         return here
     if name in _OWN: return here
-    if name == 'git': _git(args, here, got); return here
-    if name == 'gh': _gh(args, got); return here
-    if name in _HTTP: got.update(_http(name, args)); return here
-    if name in ('pip', 'pip3'): _pip(args, here, got); return here
     if name in ('python', 'python3', 'py') and args[:1] == ['-m'] and args[1:2]:
-        if args[1] in ('pip', 'pip3'): _pip(args[2:], here, got); return here
         if args[1] == 'taskuary': return here
-        raise Blind(f'python -m {args[1]}')
-    if name == 'uv': _uv(args, here, got); return here
-    if name in ('npm', 'pnpm', 'yarn'): _npm(name, args, here, got); return here
+        if args[1] not in ('pip', 'pip3'): raise Blind(f'python -m {args[1]}')
+    try:                                                             # ...what the gate cannot read of a network client's line is network
+        if name == 'git': _git(args, here, got); return here
+        if name == 'gh': _gh(args, got); return here
+        if name in _HTTP: got.update(_http(name, args)); return here
+        if name in ('pip', 'pip3'): _pip(args, here, got); return here
+        if name in ('python', 'python3', 'py') and args[:1] == ['-m']: _pip(args[2:], here, got); return here
+        if name == 'uv': _uv(args, here, got); return here
+        if name in ('npm', 'pnpm', 'yarn'): _npm(name, args, here, got); return here
+    except Blind as e: raise Blind(e.args[0], True, e.prog or name) from None
     if name in _LOCAL or name in funcs:
         if any(_REMOTE_OPT.match(x) for x in args): raise Blind(f'{name} on another computer')
         if name == 'find' and (k := next((i for i, x in enumerate(args) if x in ('-exec', '-execdir', '-ok', '-okdir')), None)) is not None:
@@ -549,18 +561,34 @@ def leaves(cli: str, raw: dict) -> bool:
     return True
 
 
+# ...A LINE THAT REACHES NO SITE IT CAN READ STAYS IN (walk 29: a deck's `python build_deck.py` and a PowerShell fallback were held as cards -
+# "Run python outside the sandbox", "Run 0xec, outside the sandbox" - and the work stopped on them): a program no network client's grammar
+# names reaches nothing the sandbox lets it, so the ask to leave is answered, never put to him - it runs inside, as A's Codex ran it
+INSIDE = 'inside'
+STAYS_IN = ("it reaches no site Taskuary can read, so it is not let out of the sandbox: run it again inside the sandbox, which may write this "
+            "task's folders and has no network")
+
+
 def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash') -> list:
     """The step a command let out of the sandbox waits on - [] where every host it reaches is allowed, else one step for the shell_act
-    card (shellgate.check): the sites off the list it reaches, or that it reaches what the gate cannot read."""
+    card (shellgate.check), worded once from its program: the sites off the list it reaches, or a network client the gate cannot read.
+    A line that reaches no site the gate can read - a script, an interpreter, a program it does not know - is one INSIDE step: the ask is
+    answered (STAYS_IN), and it goes on a card only beside a step of its own that does."""
     if not cmd or not leaves(cli, raw): return []
-    got, why = reaches(cmd, cwd, shell)
+    got, why, net = reaches(cmd, cwd, shell)
     if (raw or {}).get('url'):
         try: got.add(host_of(raw['url']))
-        except Blind as e: why = why or e.args[0]
+        except Blind as e: why, net = why or e.args[0], net or program(cmd, shell)
+    off = sorted(h for h in got if not loop(h) and h not in REGISTRIES)
+    off = [h for h in off if h not in allowed(store)] if off else []
+    if why and not net:                                               # ...what it names on the line is all that can be read of it
+        named = sorted(h for h in {_h(m) for m in _URLS.findall(str(cmd))} if h and not loop(h) and h not in REGISTRIES and h not in allowed(store))
+        off = sorted({*off, *named})
     from .gate import TABLE
-    if why: what = f'run {why} outside the sandbox, where Taskuary cannot read which sites it reaches'
-    else:
-        off = sorted(h for h in got if not loop(h) and h not in REGISTRIES)
-        if not (off := [h for h in off if h not in allowed(store)] if off else []): return []
-        what = f"reach {', '.join(off[:4])}{' and more' if len(off) > 4 else ''} from outside the sandbox"
+    sites = f"{', '.join(off[:4])}{' and more' if len(off) > 4 else ''}"
+    if net: what = f'run {net} outside the sandbox, where Taskuary cannot read which sites it reaches'
+    elif why and off: what = f'run {program(cmd, shell)}, which names {sites}, from outside the sandbox'
+    elif why: return [{'tool': 'sandbox', 'kind': INSIDE, 'what': f'run {program(cmd, shell)} outside the sandbox', 'command': str(cmd)[:400]}]
+    elif off: what = f'reach {sites} from outside the sandbox'
+    else: return []
     return [{'tool': 'sandbox', 'kind': 'out', 'what': what, 'why': TABLE['out'].why, 'command': str(cmd)[:400]}]

@@ -2189,11 +2189,12 @@ def cli_has_flag(name: str, flag: str) -> bool:
 
 ROOTS = 'sandbox_workspace_write.writable_roots'
 def codex_roots(args: list, *dirs) -> list:
-    "`args` with `dirs` among Codex's writable roots: one `-c` key holding them all (a second would replace the first), each once."
+    """`args` with `dirs` among Codex's writable roots: one `-c` key holding them all (a second would replace the first), each once - by its
+    long name (_long: the sandbox refuses a folder by its 8.3 short name, as it does a cwd)."""
     args, kv = list(args), f'{ROOTS}='
     i = next((n for n, a in enumerate(args) if str(a).startswith(kv) and n and args[n - 1] in ('-c', '--config')), -1)
     had = _toml_value(str(args[i])[len(kv):]) if i >= 0 else []
-    roots = list(dict.fromkeys([*(had if isinstance(had, list) else []), *(Path(d).as_posix() for d in dirs)]))
+    roots = list(dict.fromkeys([*(had if isinstance(had, list) else []), *(Path(_long(str(d))).as_posix() for d in dirs)]))
     val = f"{kv}[{','.join(repr(r) for r in roots)}]"
     if i >= 0: args[i] = val
     else: args += ['-c', val]

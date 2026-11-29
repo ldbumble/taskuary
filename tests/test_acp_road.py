@@ -647,12 +647,29 @@ def test_a_get_carrying_data_to_a_site_off_the_list_is_held(cmd):
     assert got[0] == gate.HELD and 'collect.elsewhere.example' in p['what']
 
 
-@pytest.mark.parametrize('cmd,said', [('python sync.py', 'python'), ('node -e "fetch(1)"', 'node'), ('$u = "https://x.vendor.example"; Invoke-RestMethod $u', 'builds'),
-                                      ('(New-Object Net.WebClient).DownloadString("https://api.vendor.example")', 'net.webclient'),
-                                      ('& $tool --sync', 'variable'), ('npx some-tool', 'some-tool')])
-def test_a_line_whose_sites_cannot_be_read_is_held_and_says_so(cmd, said):
+@pytest.mark.parametrize('cmd,said', [('$u = "https://x.vendor.example"; Invoke-RestMethod $u', 'run invoke-restmethod outside'),
+                                      ('(New-Object Net.WebClient).DownloadString("https://api.vendor.example")', 'run PowerShell outside'),
+                                      ('curl.exe -x http://proxy.vendor.example https://api.vendor.example', 'run curl outside')])
+def test_a_network_client_whose_sites_cannot_be_read_is_one_card_named_by_its_program(cmd, said):
     got, [p], *_ = _walled(cmd, _his())
     assert got[0] == gate.HELD and 'cannot read which sites it reaches' in p['what'] and said in p['what'], p['what']
+
+
+# ...AND A LINE THAT REACHES NO SITE IT CAN READ RUNS INSIDE (walk 29: `python build_deck.py` was "Run python outside the sandbox", a PowerShell
+# fallback "Run 0xec, outside the sandbox" - and the work stopped on cards): the ask is answered, nothing is put to him
+@pytest.mark.parametrize('cmd', ['python build_deck.py', 'python -c "import pptx; print(pptx.__file__)"', 'node -e "fetch(1)"', '& $tool --sync', 'npx some-tool',
+                                 'Add-Type -AssemblyName System.Drawing\n$bmp = New-Object System.Drawing.Bitmap 21,21\n$b = [byte[]](0xec,\n236, 0x1f)\n$bmp.Save("qr.png")'])
+def test_a_script_that_reaches_no_site_it_can_read_is_told_to_run_inside_the_sandbox_and_raises_no_card(cmd):
+    from taskuary import egress
+    got, cards, *_ = _walled(cmd, _his())
+    assert got == (gate.REFUSED, egress.STAYS_IN) and cards == [], (got, cards)
+
+
+def test_a_script_naming_a_site_off_the_list_is_one_card_naming_the_site_and_its_program_never_a_token():
+    got, [p], *_ = _walled('$k = [byte[]](0xec,\n236)\npython fetch.py https://feeds.elsewhere.example/grain.csv', _his())
+    assert got[0] == gate.HELD and 'feeds.elsewhere.example' in p['what'] and '0xec' not in p['what'] and '236' not in p['what'], p['what']
+    got, [p], *_ = _walled('python fetch.py https://feeds.elsewhere.example/grain.csv', _his())
+    assert p['what'] == 'run python, which names feeds.elsewhere.example, from outside the sandbox', p['what']
 
 
 def test_a_line_that_reaches_no_site_and_an_ask_for_folders_alone_run_as_before():
@@ -667,7 +684,8 @@ def test_a_line_that_reaches_no_site_and_an_ask_for_folders_alone_run_as_before(
     assert _walled('git commit -m "x"')[0] == (gate.ALLOWED, '')
     folders = {'fileSystem': {'entries': [{'path': {'type': 'path', 'path': 'C:\\Users\\alex\\Desktop'}, 'access': 'write'}]}}
     assert _walled('python sync.py', additionalPermissions=folders)[0] == (gate.ALLOWED, '')
-    assert _walled('python sync.py', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.HELD
+    assert _walled('python sync.py', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.REFUSED
+    assert _walled('curl.exe https://files.elsewhere.example', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.HELD
 
 
 def test_claude_s_own_road_is_unchanged():
@@ -723,3 +741,15 @@ def test_the_gate_reads_the_store_only_for_a_site_off_the_registries_and_once_wa
         egress.held(s, 'codex', {}, 'curl.exe -s https://api.vendor.example/rest/items', HERE, 'PowerShell')
         assert len(reads) == 1, reads
     finally: s.cx.set_trace_callback(None)
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason="8.3 short names are Windows'")
+def test_a_writable_root_named_by_its_short_name_reaches_codex_by_its_long_one(tmp_path):
+    """Walk 29, C: the task's outputs folder sat under the user's 8.3 short name (UNUSSB~1 style), and Codex's Windows sandbox refuses a folder
+    so named - the script that wrote there asked to leave the sandbox. Each root goes by its long name, as the cwd already did (agents._long)."""
+    import ctypes
+    d = tmp_path / 'a folder with a long name'; d.mkdir()
+    buf = ctypes.create_unicode_buffer(1024); ctypes.windll.kernel32.GetShortPathNameW(str(d), buf, 1024)
+    if buf.value.lower() == str(d).lower(): pytest.skip('this volume keeps no short names')
+    [root] = agents._toml_value(agents.codex_roots([], buf.value)[-1].split('=', 1)[1])
+    assert os.path.normcase(root) == os.path.normcase(Path(os.path.realpath(d)).as_posix()) and '~' not in root

@@ -300,7 +300,13 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     reads, never = readgate.judge(store, tid, paths, cwd, w) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
     if never: return REFUSED, never
     away = egress.held(store, ctx.get('cli') or '', raw, t['command'], cwd, t['shell'])
-    todo = (shellgate.acts(t['command'], cwd) if t['command'] else []) + reads + away
+    acts = (shellgate.acts(t['command'], cwd) if t['command'] else []) + reads
+    # ...a line that reaches no site it can read is answered, never his card: it runs inside the sandbox (egress.INSIDE) - unless a step of its
+    # own is a card already, whose press runs the line outside, so the card says so
+    if away and away[0]['kind'] == egress.INSIDE:
+        if not acts: return REFUSED, egress.STAYS_IN
+        away = [{**away[0], 'kind': 'out', 'why': TABLE['out'].why, 'what': f"{away[0]['what']}, where Taskuary cannot read which sites it reaches"}]
+    todo = acts + away
     if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit(): return REFUSED, '; '.join(dict.fromkeys(a['what'] for a in todo)) + ' - it waits for the owner'
     how, said = decide(store, int(tid), todo, cwd)

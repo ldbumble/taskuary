@@ -290,7 +290,10 @@ def test_an_agent_session_reads_its_own_tasks_drafts_and_cards_and_not_its_neigh
     t, mid = _task(frm='erin@northwind.example'); u, mid2 = _task(frm='gail@northwind.example')
     mine = s.add_review({'TaskId': t, 'MessageId': mid, 'Kind': 'reply', 'DraftText': 'Thursday works for me.', 'Status': 'pending'})
     theirs = s.add_review({'TaskId': u, 'MessageId': mid2, 'Kind': 'reply', 'DraftText': 'The offer stands at the figure we discussed.', 'Status': 'pending'})
-    s.cx.execute("UPDATE review SET Batch=? WHERE ReviewId=?", ('ab12', mine)); s.cx.execute("UPDATE review SET Batch=? WHERE ReviewId=?", ('cd34', theirs)); s.cx.commit()
+    # ...under the store's own lock, as every writer takes it: a chat worker an earlier test left running held it on this connection,
+    # and the bare write hung the shard to its time limit (CI, 2026-11-29)
+    with s.lock:
+        s.cx.execute("UPDATE review SET Batch=? WHERE ReviewId=?", ('ab12', mine)); s.cx.execute("UPDATE review SET Batch=? WHERE ReviewId=?", ('cd34', theirs)); s.cx.commit()
     ids = lambda h: {r['ReviewId'] for r in c.get('/api/reviews', headers=h).json()['data']} & {mine, theirs}
     assert ids(AGENT(t)) == {mine} and ids(AGENT(u)) == {theirs}
     assert ids(AGENT()) == set(), 'a session that proves no task reads no task\'s drafts'

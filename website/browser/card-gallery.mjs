@@ -81,6 +81,15 @@ const SHAPES = {
   reply: async () => { const t = await task("Erin asks for the plans", "Answer Erin.", { mail: "Hi Alex, could you send me the vendor plans before Friday? Thanks, Erin" });
     await agent(t, "propose", { kind: "reply", text: "Hi Erin,\n\nYes - the three plans are below, and I would go with Payworth Basic.\n\nAlex" });
     await end(t, "The reply to Erin is set up."); return t; },
+  // ...a form signed with his saved signature (handsign): the file on its card opens SIGNED, the bytes his Send carries (the owner, 2026-11-29)
+  signform: async () => { const t = await task("Sign the offsite budget", "Sign the budget and send it back to Erin.", { mail: "Hi Alex, could you sign page 2 of the budget and send it back? Erin" });
+    await fx("handsign", {}); await files(t, "offsite-budget.pdf");
+    await agent(t, "sign_form", { file: "offsite-budget.pdf", sign: { page: 2, box: [300, 90, 240, 50] }, date: true });
+    await agent(t, "propose", { kind: "reply", text: "Hi Erin,\n\nSigned - it is attached.\n\nAlex", attach: ["offsite-budget-signed.pdf"] });
+    await end(t, "The budget is signed on page 2; the reply to Erin carries it.");
+    return { ...t, press: [[(page) => page.click("[data-tq-reply-file='offsite-budget-signed.pdf']").then(() => "opened the file on the card"), "opened", 4000],
+      [async (page) => { const f = await (await page.$(".MuiDialog-container iframe"))?.boundingBox(); if (!f) return "NO VIEWER";
+        await page.mouse.click(f.x + f.width / 2, f.y + f.height / 2); await page.keyboard.press("End"); return "its last page, where it signs"; }, "page2", 2500]] }; },
   // ...one letter written two ways is ONE card with a Version pick (agenttools._many, review.Versions): the second picked, the box follows
   replyversions: async () => { const t = await task("Erin asks to move the review", "Answer Erin.", { mail: "Hi Alex, could we move the vendor review to Thursday 2pm? Erin" });
     await agent(t, "propose", { kind: "reply", versions: [{ label: "Yes", text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },

@@ -117,6 +117,16 @@ def install(app, store):
         for n in body["names"]: make(f / n)
         return {"paths": [str(f / n) for n in body["names"]]}
 
+    @app.post("/api/fixture/gallery/handsign")
+    def gallery_handsign(body: dict = Body(None)):
+        "His signature, as Settings -> Your signature keeps it (handsign.save): a stroke of ink on nothing, for a form sign_form signs."
+        import io
+        from PIL import Image, ImageDraw
+        from taskuary import handsign
+        im = Image.new("RGBA", (360, 110), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+        d.line([(12, 80), (60, 20), (90, 85), (140, 30), (175, 75), (230, 40), (300, 70), (345, 35)], fill=(25, 35, 110, 255), width=5, joint="curve")
+        b = io.BytesIO(); im.save(b, "PNG"); return handsign.save(b.getvalue())
+
     @app.post("/api/fixture/gallery/end")
     def gallery_end(body: dict = Body(...)):
         """The agent's turn ends with `text`: each question it asked by its tool is filed as his open question, as the turn's one reader files

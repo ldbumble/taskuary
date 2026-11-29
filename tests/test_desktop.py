@@ -200,11 +200,20 @@ def test_an_agents_launcher_run_by_the_app_runs_its_command_and_never_starts_the
     from unittest import mock
     script = str(pathlib.Path(desktop.__file__).resolve())
     class Started(Exception): pass
+    # ...counted on THIS thread alone: the patch is process-wide, and a thread an earlier test left running in the same worker opened
+    # connections of its own while it stood (CI, 2026-11-29: (2, 4) where the launcher had asked nothing)
+    import threading
+    me, mine = threading.get_ident(), []
+    def probe(*a, **k):
+        if threading.get_ident() == me: mine.append(a); raise Started('the running app was asked')
+        raise ConnectionRefusedError('no network in this test')
+
     def run(*argv):
-        with mock.patch.object(sys, 'argv', [script, *argv]), mock.patch('taskuary.logs.setup', side_effect=Started('the app started')),                 mock.patch.object(http.client, 'HTTPConnection', side_effect=Started('the running app was asked')) as asked:
+        mine.clear()
+        with mock.patch.object(sys, 'argv', [script, *argv]), mock.patch('taskuary.logs.setup', side_effect=Started('the app started')),                 mock.patch.object(http.client, 'HTTPConnection', side_effect=probe) as asked:
             try: runpy.run_path(script, run_name='__main__')
-            except SystemExit as e: return e.code, asked.call_count
-        return None, asked.call_count
+            except SystemExit as e: return e.code, len(mine)
+        return None, len(mine)
     assert run('-m', 'taskuary.cli', '--version') == (0, 0)
     assert capsys.readouterr().out.startswith('taskuary ')
     assert run('-m', 'http.server') == (2, 0)            # ...and nothing but the launchers' own modules

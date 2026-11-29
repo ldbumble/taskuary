@@ -207,6 +207,18 @@ class Holding(unittest.TestCase):
         with mock.patch.object(sg.os.path, 'isdir', return_value=False):
             self.assertRaisesRegex(RuntimeError, 'folder it was held in is gone', sg.perform, self.s, self.tid, json.loads(rv['DraftText']))
 
+    def test_a_step_held_after_his_press_failed_is_a_new_card_never_a_row_of_the_failed_one(self):
+        # Walk 30: his press failed, the agent - woken on it, no line of his between - held another command in its stead, and it was stacked
+        # on the failed card (two steps of one name) above its words "I queued it as a new action card". A pressed card keeps its result where
+        # it stands; what is held after the press is the next card (cardqueue._units, heldGroups on the page: one rule)
+        from taskuary import cardqueue
+        self.held('curl -X POST https://hooks.vendor.example/notify -d "{}"'); [rv] = self.pending()
+        calls, run = self.ran(1, 'Invoke-WebRequest : Cannot process command because of one or more missing mandatory parameters: Uri.')
+        with mock.patch.object(sg.os.path, 'isdir', self.held_dir), run: self.assertFalse(verdicts.decide(self.s, rv, 'approve')['ok'])
+        self.held('curl.exe -X POST https://hooks.vendor.example/notify -d "{}"'); [again] = self.pending()
+        self.assertEqual(json.loads(again['DraftText'])['turn'], json.loads(rv['DraftText'])['turn'], 'the same line of his: the old key alone would join them')
+        self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[again['ReviewId']]], 'the card that waits is the new step alone')
+
     # the owner, 2026-11-09: a held run declined in the agent's chat stood on as "Approve runs: ..." after the agent had asked something else
     # ...and the owner, 2026-11-10: "once youa re passed it, it should stay where it is with buttons grayed out" - the conversation moving on
     # passed every card of the task, whichever session held it

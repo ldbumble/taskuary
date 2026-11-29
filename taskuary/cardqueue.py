@@ -147,7 +147,11 @@ def _units(store, tid: int, past: set) -> list:
         # ...a settled one by what it was while it waited: its run tells how many came together ("2 of 3")
         if r['Status'] != 'pending' and not r.get('DecidedAt'): continue
         if not in_line(r if r['Status'] == 'pending' else {**r, 'Status': 'pending', 'DecideNote': None}): continue
-        if (k := _turn(r)) in by: u = by[k]
+        # ...and a step held after his press on its turn's card is the next card, never a row of the one he pressed (walk 30: a failed press,
+        # the agent's step in its stead stacked on the failed card - heldGroups on the page, the same rule). A set's rows (its Batch) are raised
+        # together in one call, before any press
+        k = _turn(r)
+        if k in by and (k.startswith('b:') or not any(x['Status'] != 'pending' and x.get('DecidedAt') and ep(x['DecidedAt']) <= ep(r['CreatedAt']) for x in by[k]['rows'])): u = by[k]
         else: u = by[k] = {'rids': [], 'rows': [], 'at': ep(r['CreatedAt'])}; out.append(u)
         u['rids'].append(r['ReviewId']); u['rows'].append(r); of[r['ReviewId']] = (u, r)
     # ...A CLOSE-OUT IS PRESSED WITH THE REPLY IT CLOSES (ReviewDecision's `closeout`): one card with it, after it - alone only with no reply

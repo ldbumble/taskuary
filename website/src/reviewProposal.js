@@ -496,12 +496,16 @@ const isHeldStep = (r) => proposalFrom(r)?.action === "shell_act";
 export const failedAsk = (r) => r?.Kind === "action" && r.Status === "superseded" && !!r.ActError;
 export const decidedAsk = (r) => r?.Kind === "action" && (["approved", "edited", "rejected"].includes(r.Status) || failedAsk(r)) && !isHeldStep(r) && !closeoutOf(r);
 const turnKey = (r) => { const p = proposalFrom(r); return p?.turn == null ? `rv${r.ReviewId}` : `${r.TaskId}|${p.sid || ""}|${p.turn}|${p.where || p.cwd || ""}`; };
+// ...AND A STEP HELD AFTER HIS PRESS ON THAT CARD IS A NEW CARD (walk 30: his press failed, the agent held curl.exe in its stead, and it was
+// stacked on the failed card - two steps of one name over words saying "a new action card"): a card he pressed shows its result where it
+// stands, and what is held after it is the next card, in the turn that held it (taskuary/cardqueue.py _units: the same rule)
+const settledBy = (x, r) => x.Status !== "pending" && !!x.DecidedAt && String(x.DecidedAt) <= String(r.CreatedAt || "");
 export const heldGroups = (rows) => {
   const out = [], at = new Map();
   for (const r of rows || []) {
     if (!isHeldStep(r)) { out.push({ key: `rv${r.ReviewId}`, reviews: [r] }); continue; }
-    const k = turnKey(r);
-    if (at.has(k)) at.get(k).reviews.push(r); else { const g = { key: `held:${r.ReviewId}`, held: true, reviews: [r] }; at.set(k, g); out.push(g); }
+    const k = turnKey(r), g = at.get(k);
+    if (g && !g.reviews.some((x) => settledBy(x, r))) g.reviews.push(r); else { const n = { key: `held:${r.ReviewId}`, held: true, reviews: [r] }; at.set(k, n); out.push(n); }
   }
   return out;
 };
@@ -527,9 +531,8 @@ export const heldCard = (reviews) => {
     error: String(r.ActError || "") }));
   const waiting = steps.filter((s) => s.state === "waiting"), ran = steps.filter((s) => s.state === "ran");
   // ...the step a press failed on, in one sentence: the card's own "Step 2 failed:" leads it, never a second "The held step failed:" after it
-  // ...and a step that RAN after it - the agent's retry, joined to this card - is the outcome (walk 21: a post that went out read "Failed")
-  const after = steps.map((s) => s.state).lastIndexOf("ran");
-  const bad = steps.find((s, i) => s.state === "failed" && i > after) || waiting.find((s) => s.error), k = steps.indexOf(bad) + 1;
+  // ...the agent's retry after it is a card of its own (heldGroups), saying its own outcome (walk 21: one card read "Failed" over a post that went)
+  const bad = steps.find((s) => s.state === "failed") || waiting.find((s) => s.error), k = steps.indexOf(bad) + 1;
   // ...the one line that says what went wrong (stepWhy.whyFailed), never a program's traceback (the walk, 2026-11-22: "It failed: Read tq3 in Temp
   // failed: Traceback (most recent call last):") - its agent hears the whole of it (general.failed)
   const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";

@@ -122,6 +122,13 @@ Two things are exact, in code, with tests:
 - **Which acts wait for his press.** Every write, send, payment, post, push, delete or schedule on any connector is a
   card. The executor's line in `scopes.ACTIONS` says what is a write; one not listed is a write.
 
+**What the wall around the network is, per road** (2026-11-29). Codex and the AI card that runs on it: Codex's OS sandbox
+(`workspace-write`) blocks every socket, and a command it asks to run outside the sandbox goes only where every host it reaches is
+on the allowlist - his active connections' own addresses, the AI card's gateway as its connection names it, the package registries,
+Taskuary's loopback (`egress.py`). Any other host, or one the gate cannot read from the line (a variable, a script, an interpreter), is
+one shell_act card; the grammar's holds stay on top. Claude over ACP: the grammar gate only - its own sandbox is not on native Windows
+(unverified), and its WebFetch reaches any site, so an allowlist there would slow it without walling it. His own terminal CLIs: unchanged.
+
 Security also has rules about how it is built:
 
 - **It never slows the app or destroys features.** No new per-row read on a hot road; the per-press statement counts are

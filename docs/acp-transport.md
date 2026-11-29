@@ -172,6 +172,11 @@ never asks.
   as a proposal for the owner's Approve. So is an HTTP client that **writes** to a host off this machine
   (`curl -X POST`, `-d`, `-F`, `Invoke-RestMethod -Method Post`…), refused, by each tool's grammar. Taskuary's own API
   on localhost is the guard's to answer.
+- **A command Codex asks to run outside its sandbox** (its every shell ask in `workspace-write`) goes out only where every host it
+  reaches is on the allowlist (`egress.py`: his active connections' hosts, the AI card's gateway, the package registries, loopback);
+  another host, or one the line does not let the gate read, is held as the same card. codex-acp 2.5.0 does not say whether an
+  escalation is for the network or a folder (`rawInput` carries `command`, `cwd`, a `url` only from Codex's managed network, and
+  `additionalPermissions` for named ones): a line that reaches no host runs as before, and an ask for folders alone is not read.
 - **Everything else** — reads, edits in its folder, searches, a page fetched — is allowed, as the bypass allowed it.
 - The answer is always **allow once**, never "allow always": "don't ask again for commands that start with git" would
   stop the next call reaching us. A rule that raises refuses.

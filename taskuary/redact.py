@@ -61,6 +61,22 @@ def _run(rules, out: str) -> str:
 
 
 _W = r'\b'
+_EDGE = r'(?<![A-Za-z0-9])'        # a word's left edge where `_` joins words: GITHUB_TOKEN, OPENAI_API_KEY (\b never fires after a `_`)
+# A FIELD NAMES A CREDENTIAL BY A WORD ANYWHERE IN IT, whatever its case or how its words are joined (red team round 7: SecretAccessKey,
+# SessionToken, access_token, auth_token and GITHUB_TOKEN left whole - the rule asked a fixed list of lower-case names). A paging cursor
+# (NextToken, next_page_token, continuationToken) is the way to the next page, not a credential.
+_CRED_WORDS = {'secret', 'password', 'passwd', 'passphrase', 'token', 'apikey', 'credential', 'credentials', 'authorization'}
+_CRED_PAIRS = {('api', 'key'), ('access', 'key'), ('private', 'key'), ('app', 'key'), ('auth', 'key'), ('signing', 'key')}
+_CURSOR = {'next', 'page', 'continuation', 'cursor', 'pagination'}
+
+
+@functools.lru_cache(maxsize=4096)
+def _cred_name(name: str) -> bool:
+    w = [x.lower() for x in re.findall(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+', str(name))]
+    if _CURSOR & set(w): return False
+    return bool(_CRED_WORDS & set(w)) or any(p in _CRED_PAIRS for p in zip(w, w[1:]))
+
+
 # Ordered: the block and the URI rules run before the prefix rules so a key inside one is not
 # half-replaced, and the labelled-value rule runs last on whatever is still legible.
 _RULES = [
@@ -68,12 +84,12 @@ _RULES = [
     # keep the scheme, user and host: a checkout URL stays readable, the password does not
     _rule(r'(?P<head>[a-z][a-z0-9+.\-]*://[^\s:/@]+:)(?P<pw>[^\s/@]+)(?=@)', lambda m: m.group('head') + _ph('url-credentials')),
     _rule(r'(?P<k>password|pwd)\s*=\s*(?P<v>[^;\s]+)', lambda m: f"{m.group('k')}={_ph('password')}", _W, re.I),
-    # JSON object keys the connectors API used to return verbatim. The labelled-value rule below
-    # wants `client_secret: foo`, not `"client_secret": "foo"`.
-    _rule(r'(?P<k>"(?:client_secret|google_client_secret|google_refresh_token|refresh_token|'
-          r'api_key|app_key|secret_key|secret_access_key|private_key|access_key|password)"'
-          r'\s*:\s*")(?P<v>[^"]{6,})"', lambda m: m.group('k') + _ph('secret') + '"'),
-    _rule(r'AKIA[0-9A-Z]{12,}\b', lambda m: _ph('aws-key'), _W),
+    # a JSON object's key that names a credential (_cred_name). The labelled-value rule below wants `client_secret: foo`, not
+    # `"client_secret": "foo"`.
+    _rule(r'(?P<k>"(?P<n>[A-Za-z0-9_.\-]{2,80})"\s*:\s*")(?P<v>[^"]{6,})"',
+          lambda m: m.group('k') + _ph('secret') + '"' if _cred_name(m.group('n')) else m.group(0)),
+    _rule(r'(?P<b>(?i:bearer)\s+)[A-Za-z0-9._~+/\-]{16,}=*', lambda m: m.group('b') + _ph('secret'), _W),
+    _rule(r'A[KS]IA[0-9A-Z]{12,}\b', lambda m: _ph('aws-key'), _W),
     _rule(r'gh[pousr]_[A-Za-z0-9]{20,}\b', lambda m: _ph('github-token'), _W),
     _rule(r'xox[abpr]-[A-Za-z0-9-]{10,}', lambda m: _ph('slack-token'), _W),
     _rule(r'(?:sk|rk)-[A-Za-z0-9_\-]{16,}', lambda m: _ph('api-key'), _W),
@@ -83,7 +99,7 @@ _RULES = [
     # the only rule that judges an ORDINARY-looking value, and only because its line named it
     _rule(r"""(?P<k>(?:secret|token|passwd|password|api[_ -]?key|apikey|access[_ -]?key"""
           r"""|private[_ -]?key|client[_ -]?secret|refresh[_ -]?token)\b\s*[:=]\s*)"""
-          r"""(?P<q>["']?)(?P<v>[^\s"',;]{6,})""", lambda m: m.group('k') + m.group('q') + _ph('secret'), _W, re.I),
+          r"""(?P<q>["']?)(?P<v>[^\s"',;]{6,})""", lambda m: m.group('k') + m.group('q') + _ph('secret'), _EDGE, re.I),
 ]
 
 
@@ -132,13 +148,6 @@ _BYTES = {'image_url', 'source', 'file', 'input_audio', 'file_data', 'encrypted_
 KEYED = 256        # a value this short is also read beside its own key (_leaf): an SSN, a date - never a page of text twice
 
 
-@functools.lru_cache(maxsize=4096)
-def _names_secret(name: str) -> bool:
-    "Does a field of this name hold a credential, by the rule for one in JSON (\"client_secret\": ...)? Asked once a name."
-    import json
-    return MARK in secrets(json.dumps({name: 'x' * 8}))
-
-
 def _leaf(k, v):
     """One value of a JSON-shaped thing, under its key. A string is scrubbed - as the JSON it holds, where it holds some (scrub_json). And
     THE LABEL MAY BE THE KEY (round 5): {"ssn": "078051120"}, {"dob": "010590"} and {"client_secret": ...} left for a model whole, because a
@@ -148,7 +157,7 @@ def _leaf(k, v):
     out = scrub_json(v) if isinstance(v, str) else v
     if out != v or not k: return out
     name, s = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', str(k)), str(v)    # memberDob reads as member_dob does
-    if len(s) > KEYED: return _ph('secret') if _names_secret(name) else out
+    if len(s) > KEYED: return _ph('secret') if _cred_name(name) else out
     try: got = json.loads(scrub(json.dumps({name: s}, ensure_ascii=False)))[name]
     except (ValueError, KeyError, TypeError): return out
     return got if got != s else out

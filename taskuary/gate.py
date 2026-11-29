@@ -78,11 +78,12 @@ def reason(out: dict) -> str: return ((out or {}).get('hookSpecificOutput') or {
 
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', ask='', about: str = '', argv: list = None,
-          paths: list = None, run: bool = False, brain=None, write: bool = False) -> dict:
+          paths: list = None, run: bool = False, brain=None, write: bool = False, out: list = ()) -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason - or `ask`, a CLI's
     own prompt where the owner sits at it (shellgate.asks). Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
-        outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line);
+        outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line); `out`: the
+        sites a line let out of its sandbox reaches off the allowlist (egress.held), held on the same card;
       - `run`: where an `agent-browser` / `agent-desktop` command runs (the launcher, the API agent's browser): its press, judged on the page
         or the app it lands on - never before, when the line's earlier commands have not yet moved the page."""
     from . import agentdesktop, browsergate, readgate, shellgate
@@ -92,6 +93,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
     reads, never = readgate.judge(store, tid, paths, cwd, write) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(never)
+    reads = [*reads, *out]
     if not reads and not (cmd and shellgate.acts(cmd, cwd)): return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, ask, about=about, reads=reads, argv=argv)
 
@@ -285,10 +287,11 @@ def _paths(tc: dict, cwd: str):
 
 
 def tool_call(tc: dict, ctx: dict) -> tuple:
-    """(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid."""
+    """(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid. A line its CLI asks to run outside its sandbox goes out only
+    to the sites on the allowlist (egress.held); any other is one more step on its card."""
     t, store = tool_of(tc), ctx.get('store')
     if t['server']: return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'])
-    from . import browsergate, readgate, shellgate
+    from . import browsergate, egress, readgate, shellgate
     raw = _raw(tc)
     cwd, tid = str(raw.get('cwd') or ctx.get('cwd') or ''), ctx.get('task_id')
     paths, w = _paths(tc, cwd), _writes(tc)
@@ -296,7 +299,8 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
     reads, never = readgate.judge(store, tid, paths, cwd, w) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
     if never: return REFUSED, never
-    todo = (shellgate.acts(t['command'], cwd) if t['command'] else []) + reads
+    away = egress.held(store, ctx.get('cli') or '', raw, t['command'], cwd, t['shell'])
+    todo = (shellgate.acts(t['command'], cwd) if t['command'] else []) + reads + away
     if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit(): return REFUSED, '; '.join(dict.fromkeys(a['what'] for a in todo)) + ' - it waits for the owner'
     how, said = decide(store, int(tid), todo, cwd)
@@ -305,7 +309,8 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
         from . import landing
         # a push of the task's own work is the landing card's Push (landing.push_asked) - before any other button is drawn for it
         if t['command'] and (lands := landing.push_asked(store, int(tid), t['command'], cwd, str(raw.get('description') or ''))): return (CARD if lands[0] else REFUSED), lands[1]
-    out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'], paths=paths, write=w)
+    out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
+                paths=paths, write=w, out=away)
     if not out: return ALLOWED, 'a repo the owner trusts to act on its own' if how == 'trusted' else 'the owner approved the same earlier in this task'
     return HELD, reason(out)
 

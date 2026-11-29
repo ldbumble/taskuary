@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { countOf, listCap, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { countOf, drawnRow, listCap, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
 const mail = (id, to, extra = {}) => ({ ReviewId: id, Kind: "slot", Status: "pending", Batch: "b1", DraftText: "Hello - about Market St.",
@@ -13,6 +13,13 @@ test("a row says whom or what it goes to, its one line, and what to check", () =
   assert.deepEqual(rowOf(mail(1, "owner1@cedar.example")), { id: 1, target: "owner1@cedar.example", line: "Interest in 1 Market St", flags: [] });
   assert.deepEqual(rowOf(mail(2, "owner2@cedar.example", { guessed: ["owner2@cedar.example"] })).flags, ["address guessed"]);
   assert.deepEqual(rowOf(close(7)), { id: 7, target: "northwind/ledger#7", line: "Stale - closing.", flags: [] });
+});
+
+test("the one press carries each row as the card drew it, as one card's press carries its own", () => {
+  // red team round 7: a row rewritten after it was drawn went at his press (taskuary/bulkcard.unlike_drawn)
+  const m = drawnRow(mail(1, "owner1@cedar.example"));
+  assert.deepEqual(m, { card: { to: ["owner1@cedar.example"], cc: null, subject: "Interest in 1 Market St", mailbox: null, attachments: [] }, text: "Hello - about Market St." });
+  assert.deepEqual(drawnRow(close(7)), { card: JSON.parse(close(7).DraftText) });
 });
 
 test("the press says what it does, by the act's own words", () => {

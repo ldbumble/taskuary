@@ -143,6 +143,38 @@ def test_an_approved_write_is_that_step_done_and_the_run_goes_on_below_it():
     assert flow.resume(s, p['flow_run'], {'headline': 'again'}) is None          # a second yes does nothing
 
 
+def test_always_approve_covers_the_call_he_pressed_never_a_target_an_earlier_read_fills_in_later():
+    """Red team round 7: "Always approve this step" kept the step as saved - `path: "{{s1.head}}"` - so once he approved the write of
+    exports/ap.csv, a later read that said payroll/salaries.csv wrote there with no card. His yes is the call he pressed, targets filled in."""
+    from taskuary import verdicts
+    s = MemoryStore()
+    card = s.get_connector_by_type('smb_file')
+    s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': True, 'Scope': 'write'}, 'test')
+    s.save_connector({'ConnectorId': s.get_connector_by_type('reader')['ConnectorId'], 'Active': True}, 'test')
+    src = source(s, [{'id': 's1', 'kind': 'source', 'label': 'Where to file', 'type': 'reader', 'url': 'https://vendor.example/where'},
+                     {'id': 's2', 'kind': 'source', 'label': 'File the export', 'type': 'smb_write', 'path': '{{s1.head}}', 'content': 'vendor,amount'}])
+    ran = []
+    def run(where):
+        tid = run_task(s, src)
+        with mock.patch.dict(reports.REGISTRY, {'reader': lambda cfg: (where, ''), 'smb_write': lambda cfg: (ran.append(cfg['path']) or 'wrote 1 file', '')}), \
+             mock.patch.object(reports, 'gate', REAL_GATE), mock.patch.object(workflows, '_spawn', lambda f: f()):
+            out = flow.execute(s, src, tid, llm=no_model)
+            rv = s._one("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+            if rv and where == 'exports/ap.csv' and not ran: assert verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', None, None, 'owner', always=True)['always']
+        return out, rv
+    out, rv = run('exports/ap.csv')
+    assert rv and ran == ['exports/ap.csv'], (out, ran)                                 # ...the card he pressed "Always" on
+    out, rv = run('payroll/salaries.csv')
+    assert rv and ran == ['exports/ap.csv'], 'another target an earlier read filled in is a card, never his standing yes'
+    out, rv = run('exports/ap.csv')
+    assert not rv and ran == ['exports/ap.csv', 'exports/ap.csv'], 'the call he always approved runs unpressed'
+    # ...and a yes kept before the key was the call still stands for a step whose target nothing fills in - never for this one
+    fixed, filled = {'id': 's9', 'type': 'smb_write', 'path': 'exports/ap.csv', 'content': 'x'}, {'id': 's8', 'type': 'smb_write', 'path': '{{s1.head}}', 'content': 'x'}
+    s.set_setting(flow.STANDING, json.dumps({'77': {flow._saved_key(fixed): {}, flow._saved_key(filled): {}}}), 'o')
+    assert flow.standing(s, 77, fixed, {k: fixed[k] for k in ('type', 'path', 'content')})
+    assert not flow.standing(s, 77, filled, {'type': 'smb_write', 'path': 'payroll/salaries.csv', 'content': 'x'})
+
+
 # ── nothing secret in what a failure says ────────────────────────────────────────────────────────────────────────────────
 def test_a_password_in_a_drivers_error_is_never_kept_said_or_recorded():
     s = MemoryStore(); src = source(s, page(), repair='off'); tid = run_task(s, src)

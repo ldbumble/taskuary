@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
-import { countOf, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "./bulkCard.js";
+import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "./bulkCard.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { CardLine, ReviewCard } from "./Artifact.jsx";
 import { DIM, FAINT } from "./theme.jsx";
@@ -35,7 +35,9 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
     setBusy(true); setErr("");
     // ...each row goes as he left it: what he typed into one is on the server before the run reads it (heldEdits.js)
     try { await Promise.all(waiting.map(([r]) => savedEdit(r.ReviewId)));
-      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)) }); setRun(data); }
+      // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
+      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)),
+        shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) }); setRun(data); }
     catch (e) { setErr(e?.response?.data?.detail || "It did not start - try again"); }
     finally { setBusy(false); onChanged?.(); }
   };

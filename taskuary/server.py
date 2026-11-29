@@ -5492,12 +5492,12 @@ def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = N
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.
 # The owner's alone: no agent door (guard.AGENT_WRITES) lists it
-class BatchRunBody(BaseModel): skip: list[int] = []
+class BatchRunBody(BaseModel): skip: list[int] = []; shown: dict = {}      # shown: {row id: what the card drew of it} (bulkcard.unlike_drawn)
 
 @app.post('/api/reviews/batch/{key}/run')
 def batch_run(key: str, body: BatchRunBody):
     from . import bulkcard
-    try: return bulkcard.run(store, key, body.skip, ACTOR)
+    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown)
     except ValueError as e: raise HTTPException(409, str(e))
 
 @app.get('/api/reviews/batch/{key}')

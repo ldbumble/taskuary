@@ -3,6 +3,7 @@
 // apart from BulkCard.jsx so it is tested alone: a row in a line, the press's words, where the run stands.
 import { actionFor } from "./actionCard.js";
 import { proposalFrom } from "./reviewProposal.js";
+import { drawnEnvelope } from "./replyDelivery.js";
 import { plural } from "./timeWords.js";
 
 const env = (r) => { try { return JSON.parse(r?.Deliver || "{}") || {}; } catch { return {}; } };
@@ -18,6 +19,8 @@ export const rowOf = (r) => {
   // ...an act that names nobody goes to its system, by the name its card has (a post: "LinkedIn") - never the tool's own id
   return { id: r.ReviewId, target: target || actionFor(p.type)?.title || p.type || p.action || "", line: one(p.title || p.comment || p.body || p.text || p.what || r.Reason), flags: [] };
 };
+// a row as the card drew it, sent with the one press (taskuary/bulkcard.unlike_drawn): what one card's press sends as `shown`, and its words
+export const drawnRow = (r) => (r.Kind === "action" ? { card: proposalFrom(r) } : { card: drawnEnvelope(r), text: r.DraftText ?? "" });
 // the press, by the act's own words: "Send 24 emails", "Close 37 issues" (a catalogue press of verb and noun), else "Approve all 5"
 export const pressOf = (rows, n) => {
   const r = rows[0] || {};

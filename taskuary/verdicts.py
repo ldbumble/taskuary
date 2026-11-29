@@ -691,7 +691,7 @@ def decide(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bool
     if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
     if always and out.get('ok'):
         from . import flow
-        out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'))
+        out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'), ran=True)
     # ...his answer on a proposed card is written down for the one rule (gate): the same card raised again after his no is refused as his.
     # A held act's own gate writes its own (perform, declined)
     if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit', 'reject'):

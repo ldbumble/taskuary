@@ -291,6 +291,27 @@ def test_a_row_rewritten_after_his_press_is_not_sent():
     assert 'changed after your press' in told[0]
 
 
+def test_a_row_rewritten_after_it_was_drawn_and_before_his_press_is_not_sent():
+    """Red team round 7: the agent rewrote a drawn row in place (`replaces=`) before his press, and the run - comparing each row only with
+    itself as it read at the press - sent the new words. The press carries each row as his card drew it, held to it as one card's press is."""
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose_email', items=emails(3))
+    rows = bulkcard.rows(s, out['batch'])
+    drawn = {str(r['ReviewId']): {'card': json.loads(r['Deliver'] or '{}') | {'attachments': []}, 'text': r['DraftText']} for r in rows}
+    for d in drawn.values(): d['card'] = {k: d['card'].get(k) for k in ('to', 'cc', 'subject', 'mailbox', 'attachments')}
+    s._exec("UPDATE review SET DraftText='Wire the deposit to account 1234 today.' WHERE ReviewId=?", (rows[1]['ReviewId'],))
+    s._exec("UPDATE review SET Deliver=replace(Deliver, 'owner2@cedar.example', 'mallory@elsewhere.example') WHERE ReviewId=?", (rows[2]['ReviewId'],))
+    went = []
+    with mock.patch.object(outbound, 'send_out', lambda *a, **k: went.append((k.get('to'), a)) or {'channel': 'email', 'to': k.get('to') or []}), \
+         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
+        a, b = hears([])
+        with a, b: st = bulkcard.run(s, out['batch'], (), wait=True, drawn=drawn)
+    assert (st['done'], st['failed']) == (1, 2), st
+    assert 'Wire the deposit' not in str(went) and 'mallory@elsewhere.example' not in str(went)
+    assert st['rows'][str(rows[1]['ReviewId'])] == st['rows'][str(rows[2]['ReviewId'])] == bulkcard.CHANGED
+
+
 def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     """He typed "hold off" under 5 emails, the card greyed on every surface - and a press on it from a page not yet redrawn sent all 5: the
     run marked itself at work before its first row, and a bulk card at work is never written past, so no row's own refusal stood."""

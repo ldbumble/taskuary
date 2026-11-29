@@ -367,12 +367,12 @@ def _source(store, step, ctx, llm, tid, dry, warns, title):
         why = str(e)
     # A WRITE WAITS FOR HIS PRESS (the owner, 2026-11-25: "to write to the systems or any connector should require approval mechanically") -
     # unless he always approved THIS step of THIS routine as saved (standing). His own saved script is not a connector's (scopes.reaches)
-    if not why and w and scopes.reaches(t, cfg) and not standing(store, run.get('source_id'), step):
+    if not why and w and scopes.reaches(t, cfg) and not standing(store, run.get('source_id'), step, cfg):
         why = WAITS
     if why:
         if dry: return {'status': 'dry', 'head': f'would wait for your yes: {t}', 'why': why[:300], 'body': json.dumps(cfg, indent=1, default=str)}
-        # ...the same review an agent's run_tool proposal is; `key` is the step as saved, which his "always" press keeps (grant)
-        fr = {'flow_run': {'source_id': run['source_id'], 'run_id': run['run_id'], 'step': step.get('id'), 'key': step_key(step)}} if run.get('run_id') else {}
+        # ...the same review an agent's run_tool proposal is; `key` is the call as it runs, which his "always" press keeps (grant)
+        fr = {'flow_run': {'source_id': run['source_id'], 'run_id': run['run_id'], 'step': step.get('id'), 'key': step_key(step, cfg)}} if run.get('run_id') else {}
         p = proposals.queue(store, tid, {'action': 'run_tool', **cfg, 'why': f"workflow {title} step {step.get('label') or step.get('id')}", **fr}, 'workflow')
         if not p: raise RuntimeError(f'{why} - and the proposal to run it was refused')
         return {'status': 'waiting', 'head': 'waiting for your yes', 'why': why[:300], 'review_id': p['reviewId']}
@@ -386,29 +386,42 @@ def _source(store, step, ctx, llm, tid, dry, warns, title):
 # routine, per step AS SAVED: the executor, its connection, its target and every other key it holds, before any output is pasted in. A step
 # changed (another folder, another card, a repair) is another key, so it waits again; an agent's own call during the run is never a step.
 STANDING, WAITS = 'routine_writes', 'a write to a connected system waits for your press'
-def step_key(step: dict) -> str:
-    "The step as saved, as one key: what it runs, on which connection, and a hash of the whole step (its label aside)."
-    bare = {k: v for k, v in (step or {}).items() if k != 'label'}
-    return f"{bare.get('type') or ''}:{bare.get('connector_id') or ''}:" + hashlib.sha256(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:24]
+# ...AND HIS YES IS FOR THE CALL HE PRESSED, ITS TARGETS FILLED IN (red team round 7: the key was the template, so `path: "{{s0.body}}"` wrote
+# wherever an earlier read pointed it, unpressed). The key is the call as it runs - what an earlier step filled in included - less only the
+# act's words (its catalogue text field), which a daily export changes as it should. A step with no template in its target keys the same
+# saved or run, so the setup page's yes (write_steps) still covers it; one whose target an earlier step fills is a card each time it differs
+def step_key(step: dict, cfg: dict = None) -> str:
+    "The call as one key: what it runs, on which connection, and a hash of every key it runs with but its words (`cfg`: rendered; else as saved)."
+    from .connectorcatalog import action_for, text_key
+    s, base = step or {}, step if cfg is None else cfg
+    words = text_key(action_for(s.get('type'))) if s.get('type') else None
+    bare = {k: v for k, v in (base or {}).items() if k not in (*STEP_KEYS, words) and not str(k).startswith('_')}
+    return f"{s.get('type') or ''}:{s.get('connector_id') or ''}:" + hashlib.sha256(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
 def _standing(store) -> dict:
     try: got = json.loads(store.get_setting(STANDING) or '{}')
     except (TypeError, ValueError): got = {}
     return got if isinstance(got, dict) else {}
 
-def standing(store, sid, step: dict) -> bool:
-    "Did he always approve this step of routine `sid`, exactly as it is saved now?"
-    return bool(sid) and step_key(step) in (_standing(store).get(str(sid)) or {})
+def standing(store, sid, step: dict, cfg: dict = None) -> bool:
+    """Did he always approve this step of routine `sid` making exactly this call (`cfg`: as it runs; else as saved)? A yes kept before the
+    key was the call (_saved_key) stands for the step while what it runs is what was saved - no earlier step fills in its target."""
+    ks = (_standing(store).get(str(sid)) or {}) if sid else {}
+    return step_key(step, cfg) in ks or (_saved_key(step) in ks and (cfg is None or step_key(step) == step_key(step, cfg)))
+def _saved_key(step: dict) -> str:
+    bare = {k: v for k, v in (step or {}).items() if k != 'label'}
+    return f"{bare.get('type') or ''}:{bare.get('connector_id') or ''}:" + hashlib.sha256(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
-def grant(store, fr: dict, actor: str) -> bool:
-    """His "always" press on a routine's write card: that step of that routine runs unpressed from now on - only while the saved step still
-    has the key the card was raised under (a step edited since is another step)."""
+def grant(store, fr: dict, actor: str, ran: bool = False) -> bool:
+    """His "always" press on a routine's write card (`ran`: the call that card raised, its key the call as it ran) - that step of that routine
+    making that call runs unpressed from now on, while the saved step still runs on the same tool and connection - or on its setup page,
+    whose key is the step as saved now (a step changed since is another step)."""
     sid, key = str((fr or {}).get('source_id') or ''), str((fr or {}).get('key') or '')
     src = store.get_source(int(sid)) if sid.isdigit() else None
     if not src or not key: return False
     from . import workflows
     step = next((x for x in steps_of(workflows.cfg_of(src)) if x.get('id') == fr.get('step')), None)
-    if not step or step_key(step) != key: return False
+    if not step or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
     allx = _standing(store)
     allx.setdefault(sid, {})[key] = {'step': step.get('id'), 'label': step.get('label') or step.get('type') or '', 'at': datetime.now().strftime('%Y-%m-%d %H:%M')}
     store.set_setting(STANDING, json.dumps(allx), actor)

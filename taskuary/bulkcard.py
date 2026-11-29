@@ -62,9 +62,19 @@ def _went(out: dict) -> str:
     return ''
 
 
-def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False) -> dict:
+def unlike_drawn(store, r: dict, drawn: dict) -> bool:
+    """Is row `r` not the one his card drew (`drawn`: {card: what a single card's press sends as `shown`, text: its words as drawn})? The same
+    rule a single card's press is held to (proposals.unlike_shown), and a letter's words too - a bulk press carries no words of its own."""
+    from . import proposals
+    if not isinstance(drawn, dict): return False
+    if proposals.unlike_shown(r, drawn.get('card'), 'approve', store): return True
+    return r.get('Kind') != 'action' and 'text' in drawn and str(r.get('DraftText') or '') != str(drawn['text'] or '')
+
+
+def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None) -> dict:
     """His one press: every waiting row of bulk card `key` done by its own road, in order, in the background (`wait`: here, for a test);
-    the rows in `skip` closed as left out. -> the run's state as it starts."""
+    the rows in `skip` closed as left out. `drawn`: {row id: what his card drew of it} - a row unlike it waits as changed (red team round 7:
+    a row rewritten by `replaces` after it was drawn went at his press). -> the run's state as it starts."""
     from . import proposals, verdicts
     # ...ONE RUN AT A TIME, however many presses (a double click, the phone and the desk): checked and marked at work as one step - two runs each
     # found the other's row in hand, counted it failed, and its agent heard the run twice, half of it "failed"
@@ -79,6 +89,8 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False) -> d
         # ...HIS PRESS IS FOR THE ROWS AS THEY READ AT THE PRESS (locked rule 2, round 5): each was read again at its own turn, so its agent
         # could rewrite who a row not yet sent goes to, or what it says, after the press. A row that differs then is not done
         shown = {r['ReviewId']: pressed(r) for r in todo}
+        # ...and HIS PRESS IS FOR THE ROWS AS HIS CARD DREW THEM (red team round 7): one changed between the draw and the press is not his
+        stale = {r['ReviewId'] for r in todo if unlike_drawn(store, r, (drawn or {}).get(str(r['ReviewId'])))}
         st = {**state(store, key), 'key': key, 'tid': tid, 'total': len(todo), 'done': 0, 'failed': 0, 'left': 0, 'state': 'running', 'rows': {}, 'at': time.time(), 'boot': BOOT}
         _save(store, st)
     def go():
@@ -93,7 +105,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False) -> d
                         st['rows'][str(rid)], st['left'] = 'left', st['left'] + 1
                     else:
                         now = store.get_review(rid) or r         # ...as it stands (its delivery state too), and only if it is what he pressed
-                        why = CHANGED if pressed(now) != shown[rid] else _went(verdicts.decide(store, now, YES, actor=actor))
+                        why = CHANGED if rid in stale or pressed(now) != shown[rid] else _went(verdicts.decide(store, now, YES, actor=actor))
                         st['rows'][str(rid)] = why or 'ok'
                         st['done' if not why else 'failed'] += 1
                 except Exception as e:

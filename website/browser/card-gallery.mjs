@@ -164,7 +164,7 @@ const SHAPES = {
     await end(t, "The portal wants you signed in before I can download it."); return t; },
   question: async () => { const t = await task("Which plan to renew", "Renew the expense tool.");
     await agent(t, "ask_owner", { question: "Which plan should I renew? I would take Basic - the approval flow is the same.", choices: ["Basic - $200/mo", "Pro - $540/mo", "Let it lapse"] });
-    await end(t, "One thing I need from you before I renew."); return { ...t, press: [[/^Basic/, "answered"]] }; },
+    await end(t, "One thing I need from you before I renew."); return { ...t, press: [[/^Basic/, "picked"], [/^Send answer/, "answered", 2500]] }; },
   choice: async () => { const t = await task("Pick a plan in a view", "Show me the plans to pick from.");
     await agent(t, "show", { root: "c", elements: { c: { type: "choice", props: { label: "Which plan should I renew?", options: ["Basic - $200/mo", "Pro - $540/mo", "Let it lapse"] } } } });
     await end(t, "Pick one and I will renew it."); return { ...t, press: [[/^Pro/, "picked"]] }; },

@@ -685,10 +685,10 @@ export function MeetingCard({ card, table = null }) {
 // chat the prompt that asked and the run as the turn that answered, the box that starts the agent on it, the row its moves (taskMoves).
 // `own`: the item's own move (an idea's Connect, a failed run's Run it again), lit; Next is the walk's, as a task's is under CanvasItem.
 // `on`: it is on the table - off it, the card is drawn as a card and this registers nothing
-function useMade(on, card, { kind, label, title, input, source, turn, aside, share = null, own = [], said = "", wide = false, arrival = null }) {
-  const nav = React.useContext(CardNav), src = JSON.stringify(source || {}), came = JSON.stringify(arrival || null);
-  const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide, arrival: JSON.parse(came) }),
-    [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide, came]);   // eslint-disable-line react-hooks/exhaustive-deps
+function useMade(on, card, { kind, label, title, input, source, turn, aside, share = null, own = [], said = "", wide = false }) {
+  const nav = React.useContext(CardNav), src = JSON.stringify(source || {});
+  const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide }),
+    [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide]);   // eslint-disable-line react-hooks/exhaustive-deps
   const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", text: o.text, files: o.files, line: o.line }), [card.key, card.title]);
   useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: btn("next"), disabled: nav.busy, run: () => nav.onNext(), title: btnHint("next") }] : null,
     on && !!nav.row, nav.ref);
@@ -753,7 +753,6 @@ export function ReportCard({ card, onOpenTask, onTimeline, onDone, table = null 
   const routine = useRoutine(on && card, "report", "Edit this report");
   const made = useMade(on, card, { kind: "report", label: card.bad ? "Report failed" : "Report", title: `${name}${day ? ` · ${day}` : ""}${rest || ""}`, ...routine,
     aside: <><SourceMark item={card} size={13} />{card.when && ago(card.when)}</>, said: card.title, share: { owner: shareOwner, result: shareWhat, on: shareOn, opts: shareOpts },
-    arrival: { head: `From the report ${name}`, channel: "report", words: card.preview || card.summary || "" },
     own: card.bad ? (nav.also || []).filter((a) => a.verb === "rerun") : [],
     turn: <>{card.bad && <div className="tq-card-excerpt">The run failed — the cause is in the report.</div>}
       {card.brief_today && <TodayMeetingsStrip />}
@@ -805,7 +804,6 @@ export function DashboardCard({ card, onOpenTask, onDone, table = null }) {
   const routine = useRoutine(on && card, "dashboard", DASH.edit);
   const made = useMade(on, card, { kind: "dashboard", label: "Dashboard", title: `${name}${day ? ` · ${day}` : ""}${at ? ` · ${DASH.updated} ${at}` : ""}`, ...routine, wide: true,
     aside: <><SourceMark item={card} size={13} />{card.when && ago(card.when)}</>, said: card.title, share: { owner: shareOwner, result: shareWhat, on: shareOn, opts: shareOpts },
-    arrival: { head: `From the dashboard ${name}`, channel: "dashboard", words: card.preview || card.summary || "" },
     turn: drawn });
   if (on) return <MadePage made={made} height={table} />;
   return (
@@ -883,7 +881,6 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   // rests on, each mail and task it cites, its Came from (madeTask.ideaSource)
   const made = useMade(on, card, { kind: "idea", label: look ? `Advisor · ${ideaWord(card.idea_kind)}` : "Advisor", title: card.title,
     input: { head: `Automated · Advisor · ${ideaWord(card.idea_kind)}`, text: card.asked || "" }, source: ideaSource(card), own: own ? [own] : [], said: suggest || card.title,
-    arrival: { head: "From the Advisor", channel: "assistant", words: card.title },
     aside: <><SourceMark item={card} size={13} />{card.when && ago(card.when)}{card.workstream && <WorkstreamLabel slug={card.workstream} sx={{ ml: 0.75 }} />}</>,
     turn: <><ViewSpec spec={ideaView(card)} /><CardErr err={err} /></> });
   if (on) return <MadePage made={made} height={table} />;
@@ -1331,9 +1328,7 @@ function FyiSections({ card, table, items, msgs, foot, err, next }) {
   const nav = React.useContext(CardNav), n = items.length, batch = card.kind === "fyis";
   // ...A HANDFUL GETS THE SAME BOX A SINGLE ONE DOES, by the same road (the owner, 2026-11-06): its ask, under Came from
   const ask = useItemAsk(card, "fyi"), says = sortedSays(card);
-  // ...and one message as its task's chat will open with it (ItemSections `came`): his Send draws that task page from the press
-  const came = batch ? null : { who: whoName(card.who), channel: card.channel || "email", subject: shownSubject(card) || card.subject || "", words: card.preview || gistFor(card) || "" };
-  return <ItemSections kind={batch ? "fyis" : "fyi"} itemKey={card.key} label={says.label} height={table} about="from" lays={!batch} ask={ask} hands={batch} came={came}
+  return <ItemSections kind={batch ? "fyis" : "fyi"} itemKey={card.key} label={says.label} height={table} about="from" lays={!batch} ask={ask} hands={batch}
     title={batch ? plural(n, "message") : card.title}
     aside={<><SourceMark item={card} size={13} />{card.when && ago(card.when)}</>}
     sections={[

@@ -869,11 +869,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // ONE CHAT, WHATEVER THE SOURCE (chatStream.chatSource): a coding task's sessions, or the general agent's conversation - and how much of the
   // work it draws (chatDetail.js): this task's own choice, else its kind's default from Settings. Off a task's own chat (the Wall), as ever
   const source = chatSource(task, term), coding = source === "coding";
-  // ...AND FROM HIS LINE ON IT, THE CHAT ITS TASK OPENS WITH (round 36: the run's card stood over his line until the task page replaced it ~1 s
-  // later, his line jumping up): the item as what came in (madeTask `arrival`), his line and its agent starting under it - the task's own fills it
-  const [begun, setBegun] = useState(false);
-  const served = useConversation(task.TaskId, !made), madeList = made && begun && made.arrival ? { rev: `${made.list.rev}:begun`, pending: [], items: [made.arrival] } : made?.list;
-  const madeStart = made?.start, begin = useCallback((o) => { setBegun(true); return madeStart(o).catch((x) => { setBegun(false); throw x; }); }, [madeStart]);
+  const served = useConversation(task.TaskId, !made), madeList = made?.list;
   const conv = useMemo(() => (madeList ? { list: madeList, load: () => Promise.resolve(false) } : served), [madeList, served]);
   // ..."WORKING" IS ONE FACT ON THE WHOLE PAGE (the recorded walk, 2026-11-11: the chat stood finished under a header that still read "agent
   // working"): the moment the list's own word on it changes, the task's header and its row are read again
@@ -1108,7 +1104,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // the task's checklist where the page has not handed it in: the row carries it (store.list_tasks selects t.*)
   const steps = checklist || (() => { try { const a = JSON.parse(task?.Checklist || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
   const thread = (
-    <SkillNames.Provider value={skills}><LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made && !begun && !made.started ? "Taskuary" : AGENT_TURN}><ShownCtx.Provider value={placed.by}>
+    <SkillNames.Provider value={skills}><LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made ? "Taskuary" : AGENT_TURN}><ShownCtx.Provider value={placed.by}>
     <WorkCtx.Provider value={{ reviews, checklist: steps, acts: [...(data?.browserActs || []), ...(data?.skillDrafts || [])], next,
       cards: data?.cards || [], refresh }}>
     <PageCtx.Provider value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
@@ -1126,7 +1122,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
           ? <div className="tq-aui-ask" data-tq-chat-ask="">{readingOf(data?.thread || task?.ThreadJson).asking}</div> : null}
         came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} stopTries={chat ? stopTries : null} hold={conv.list?.hold || null} trustOnRow={trustOnRow} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}
-        road={road} cards={liveCards} landing={chat ? landing : null} turnCards={chat ? turnCards : null} start={madeStart ? begin : null}
+        road={road} cards={liveCards} landing={chat ? landing : null} turnCards={chat ? turnCards : null} start={made?.start || null}
         // ...THE BOX SAYS WHAT THE HEADER SAYS (the owner's live task, 2026-11-12: "Write to pick the session back up" under a turn at work - its
         // session was being opened again for his line): "working" is the list's one fact, whatever process is up yet
         placeholder={coding ? (closedTask && !convWorks ? "Write to pick it back up…" : cli || convWorks || !conv.list?.ran ? MESSAGE : "Write to pick the session back up…") : ""}

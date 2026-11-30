@@ -14,32 +14,15 @@ export const MADE_RUN = "made:run";
 
 // `input`: { head, text } - what asked for it, marked automated (head) with the whole prompt (text); `source`: { head, rows: [[label, value]] }
 // `wide`: drawn at the chat's whole width (a dashboard is looked at - the owner, 2026-11-23: "real estate is paramount")
-// `arrival`: the row its task will open with as what came in, once his words start one (startedList)
-export function madeTask({ key, kind, label, title, when = null, channel = "", input, source, wide = false, arrival = null }) {
+export function madeTask({ key, kind, label, title, when = null, channel = "", input, source, wide = false }) {
   const at = when || null;
-  return { key, kind, wide, source, arrival: arrival ? arrivalOf(key, arrival, at) : null,
+  return { key, kind, wide, source,
     detail: { made: kind, ref: label, task: { TaskId: key, Title: String(title || ""), Kind: "general", Status: "open", Source: channel, CreatedAt: at, Summary: "", Tags: "" },
       messages: [], comments: [], runs: [], reviews: [], routes: [], checklist: [], attachments: [], links: [], artifacts: [], earlier: [] },
     list: { rev: `made:${key}`, items: [
       { kind: "line", id: `${key}:ask`, auto: input?.head || "Automated", text: String(input?.text || ""), at },
       { kind: "turn", id: `${key}:run`, state: "done", at, cards: [{ id: `${key}:card`, review: MADE_RUN, status: "shown" }] }], pending: [] } };
 }
-
-// HIS WORDS ON AN ITEM START ITS TASK, DRAWN AS THAT TASK FROM THE PRESS (round 36: the item's view stood ~1.2 s after Send, then the task page
-// replaced it laid out another way - his line jumped up, the item's run card above it gone): the chat the task will open with - the item as what
-// came in (`arrival`, the row the server writes for it: conversation.started_by / a mail's own), his line, its agent starting - so the server's
-// answer fills the same page in place. `arrival`: { head, who, channel, subject, words }; `line`: { id, text, files, at } as his box drew it
-export const arrivalOf = (key, a, at = null) => ({ kind: "arrival", id: `${key}:came`, own: false, at, ...a, words: String(a?.words || "").trim() });
-export const startedList = (key, arrival, line) => ({ rev: `started:${key}:${line.id}`, pending: [], items: [...(arrival ? [arrival] : []),
-  { kind: "line", id: line.id, text: line.text, files: line.files || [], at: line.at },
-  { kind: "turn", id: `t:${line.id}:0`, state: "starting", steps: [], text: "", cards: [], started: +new Date(line.at || Date.now()) / 1000 }] });
-// ...and an item with no task page of its own until then (an FYI: ItemSections): the task page's record for it, from the press - its head and
-// Came from the item's, its chat started (startedList); a second line waits for the task to stand
-export const startedTask = ({ key, kind, label, title, when = null, arrival, line, source = null }) => {
-  const base = madeTask({ key, kind, label, title, when, input: null, source: source || { head: "What came in", rows: [] } });
-  return { ...base, started: true, list: startedList(key, arrival, line), came: label, moves: [], navRef: "",
-    start: () => Promise.reject(new Error("It is still starting - send that again in a moment.")) };
-};
 
 // A REPORT'S OR A DASHBOARD'S SOURCE: the routine behind it, as the Reports tab keeps it - its name, when it runs (the server's ScheduleWords),
 // its prompt, what it reads (each source's type, in the Reports tab's words), where its runs go - and the way to change it

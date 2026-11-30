@@ -35,9 +35,9 @@ def brief(road: str) -> str:
     if road == 'desktop':
         return (f'A PRESS THAT {_whys(("post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
                 'he presses it in the app, and you are told what happened. ')
-    return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'network_unlisted', 'dangerous_system'))} is "
-            "HELD for the owner's press: running it raises his action card - Taskuary's hold, never his no - and his press runs it; you are told "
-            "what happened.")
+    return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'network_unlisted', 'dangerous_system'))} "
+            "waits for the owner's press: running it raises his action card - Taskuary's hold, never his no - and the call waits there; his "
+            "Approve runs it and you get its result, his Dismiss is its answer.")
 
 
 def deny(why: str) -> dict:
@@ -47,10 +47,9 @@ def reason(out: dict) -> str: return ((out or {}).get('hookSpecificOutput') or {
 
 
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
-def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', ask='', about: str = '', argv: list = None,
-          paths: list = None, run: bool = False, brain=None, write: bool = False, out: list = (), replaces: bool = False) -> dict:
-    """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason - or `ask`, a CLI's
-    own prompt where the owner sits at it (shellgate.asks). Every road calls this:
+def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
+          paths: list = None, run: bool = False, brain=None, write: bool = False, out: list = (), replaces: bool = False, waits: bool = False) -> dict:
+    """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason. Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
         outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line); `out`: the
         sites a line let out of its sandbox reaches off the allowlist (egress.held), held on the same card;
@@ -64,7 +63,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(wall(never, NEVER_INSTEAD))
     if pp.decide([*reads, *out, *(shellgate.acts(cmd, cwd) if cmd else [])])[0] == pp.RUN: return {}
-    return shellgate.check(store, tid, sid, cmd, shell, cwd, ask, about=about, reads=[*reads, *out], argv=argv)
+    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out], argv=argv, waits=waits)
 
 
 def judge(store, tid: int, sid: str, cmd: str, cwd: str = '', brain=None) -> str:
@@ -274,8 +273,9 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
         # a push of the task's own work is the landing card's Push (landing.push_asked) - before any other button is drawn for it
         if t['command'] and (lands := landing.push_asked(store, int(tid), t['command'], cwd, str(raw.get('description') or ''))): return (CARD if lands[0] else REFUSED), lands[1]
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
-                paths=paths, write=w, out=away, replaces=over)
+                paths=paths, write=w, out=away, replaces=over, waits=bool(ctx.get('waits')))
     if not out: return ALLOWED, 'a repo the owner trusts to act on its own' if how == 'trusted' else 'the owner approved the same earlier in this task'
+    if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
     return HELD, reason(out)
 
 
@@ -283,12 +283,18 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     """The ACPClient `permit` callback for one turn: decide, answer with the matching option, and say it in the trace. `held` gets
     Taskuary's own words for each call it did not allow (id -> words). `told`: the turn's own list of what the agent is to hear of each no
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
-    from . import acp, readgate
+    from . import acp, presswait, readgate
     def permit(params):
-        tc = params.get('toolCall') or {}
-        answer, why = tool_call(tc, ctx)
+        tc, c = params.get('toolCall') or {}, {**ctx, 'waits': True}
+        answer, why = tool_call(tc, c)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
+        # ...HELD, IT WAITS AT THE CALL FOR HIS PRESS (presswait): his Approve lets this very call run, his Dismiss answers it with his no
+        if answer == HELD and (token := c.get('wait')):
+            if held is not None: held[iid] = why
+            logger.info(f"acp permission: {t['name'] or 'tool'} waits for his press")
+            if trace: trace('permission', t['name'] or str(tc.get('title') or 'tool'), {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
+            return acp.Later(lambda gone: _pressed(token, gone, params, iid, t, held, told, ctx, trace))
         # ...a file it was let write is its own work from now on: reading it back is never asked (readgate.wrote)
         if answer == ALLOWED and (t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS):
             readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
@@ -308,6 +314,27 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if trace: trace('permission', name, {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
         return out
     return permit
+
+
+def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
+    "The ACP answer to a call held for his press, once he pressed (or the turn ended first: refused, and the card stays deferred)."
+    from . import acp, presswait, readgate
+    got, said = presswait.wait(token, gone=gone)
+    if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': got or 'unanswered', 'why': said})
+    if got == presswait.APPROVED:
+        if held is not None: held.pop(iid, None)
+        tc = params.get('toolCall') or {}
+        if t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS:     # ...what it was let write is its own work (readgate.wrote)
+            readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
+        return acp.pick(params.get('options'), True)
+    if got == presswait.DISMISSED and said:
+        step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
+        if held is not None: held[iid] = said
+        if told is not None: told.append({'words': f'{step} was not run - {said}', 'tell': True})
+        elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
+            from .browsergate import _tell
+            _tell(ctx['store'], int(ctx['task_id']), f'{step} was not run - {said}')
+    return acp.pick(params.get('options'), False)
 
 
 # ── THE LAUNCHER (was gatecmd.py): every task session's `agent-browser` and `agent-desktop` is Taskuary's own ────────────

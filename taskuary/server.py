@@ -5742,8 +5742,24 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     payload = payload if isinstance(payload, dict) else {}
     # ...the user-wide copy of a call a pane's own gate judges (hooks.gate_hold): judged once, by the copy that fails closed
     if not (sid or task or own) and hooks.own_gate(payload): return {}
-    return await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
-                         hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
+    out = await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
+                        hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
+    # ...HELD, THE CALL WAITS HERE FOR HIS PRESS (presswait), parked on the permits' threads: his Approve lets it run, his Dismiss is its answer
+    if isinstance(out, dict) and out.get('wait'):
+        bare = {k: v for k, v in out.items() if k not in ('wait', 'task')}
+        return await _parked(int(out.get('task') or 0), partial(hooks.pressed, payload, out['wait'], out, sid, task), lambda: bare)
+    return out
+
+
+@app.post('/api/hooks/claude/safety')
+async def cli_hook_safety(payload: dict, sid: str = '', task: str = ''):
+    """Claude's own permission ask on a session of ours (hooks.safety): his card, and the call waits for his press on the permits' threads."""
+    from . import hooks
+    payload = payload if isinstance(payload, dict) else {}
+    t = hooks._pane(payload, 'claude') or hooks._general(payload, sid, task)
+    full = lambda: {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {
+        'behavior': 'deny', 'message': f'{PARK_MAX} asks of this task already wait for the owner, so this one is refused. Ask again once one is answered.'}}}
+    return await _parked(int(getattr(t, 'task_id', 0) or 0), partial(hooks.safety, payload, sid, task), full)
 
 
 @app.post('/api/hooks/claude/floor')

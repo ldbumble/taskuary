@@ -1539,9 +1539,9 @@ def set_viewport(sid: str, w: int, h: int) -> bool:
 # ...AND WHAT HE ASKED FOR IS HIS GO-AHEAD (the owner, 2026-11-17/18): the hold is for what he did not ask for, and for a big act - money, a
 # resource that lasts, a public post, a delete - which is always one card in the chat for his press (browsergate._verdict).
 # ...REVISED 2026-11-19 (the owner: "anything big like spending money or putting in private info should wait for user for now"): the hold is
-# the big step only - money, his own details, speaking for him, a delete - and a free sign-up with made-up details runs (browsergate.BIG)
+# the big step only - money is his to pay, speaking for him or a delete waits, and a sign-up runs (presspolicy)
 from .gate import brief as _brief
-HOLD_LINE = _brief('browser')         # ...written from the one table (gate.TABLE), never prose of its own
+HOLD_LINE = _brief('browser')         # ...written from the one rulebook (presspolicy), never prose of its own
 # ...and a browser that did not come up is said, not hidden: the agent got no brief and answered "no browser here" or sent the owner
 # looking for a connector that does not exist (the 2026-10-02 live check's gap #2, still open on 2026-10-25)
 FAILED_LINE = 'THE BROWSER DID NOT OPEN for this task ({why}).'

@@ -1154,7 +1154,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         # card and press Pay, and the gate then held the agent's own Pay on the empty form as an Approve card - two roads for one payment
         if pp.decide([pp.act(KIND.get(v.get('kind'), 'unknown'), v['what'])])[0] == pp.NEVER:
             return _deny(wall(f"{v['what']} - {pp.why('pay')}, on the page", pp.way_on('pay')))
-        # ...THE ONE RULE (gate.decide): the same press on the same site he already approved on this task runs; one he dismissed is his no
+        # ...THE STANDING ANSWER (presspolicy.answer): the same press on the same site he already approved on this task runs; one he dismissed is his no
         from . import gate
         # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
         # form held - the key is the act's own words and what the page's boxes hold for it to send

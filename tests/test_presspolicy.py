@@ -117,3 +117,31 @@ def test_the_browser_judge_only_classifies_and_paying_is_his_on_the_page():
     assert [pp.outcome(bg.kind_of(v(k))) for k in ('money', 'private', 'speaks', 'deletes')] == [pp.NEVER, pp.RUN, pp.PRESS, pp.PRESS]
     assert pp.outcome(bg.kind_of({'big': False, 'sure': True, 'irreversible': False})) == pp.RUN
     assert pp.outcome(bg.kind_of({})) == pp.PRESS, 'no verdict holds'
+
+
+# ── THE CLI'S OWN ASK IS HIS (measured 2026-11-30, tests/data/cli_safety_asks.json) ────────────────────────────────────────────────
+def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press(monkeypatch):
+    """Claude asks its PermissionRequest where nobody can answer in a headless run - measured: refused, a dead end. On a session of ours it
+    is his card, kind cli_safety_ask, and the call waits there: his Approve allows it, his Dismiss denies it as his no."""
+    import json, threading, time
+    from pathlib import Path
+    from types import SimpleNamespace
+    from taskuary import hooks, verdicts
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    asks = json.loads((Path(__file__).parent / 'data' / 'cli_safety_asks.json').read_text(encoding='utf-8'))['permission_request_hooks']
+    [bash] = [a for a in asks if a['tool_name'] == 'Bash' and 'rm -rf' in a['tool_input']['command']]
+    s = MemoryStore(); tid = Factory(s).task('Tidy the build folder')
+    t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
+    monkeypatch.setattr(hooks, '_pane', lambda *a: t); monkeypatch.setattr(hooks, '_asked_in_code', lambda t: False)
+    for verb, want in (('approve', 'allow'), ('reject', 'deny')):
+        def press():
+            end = time.time() + 10
+            while time.time() < end:
+                if (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))):
+                    assert pp.why('cli_safety_ask') in json.loads(rows[0]['DraftText'])['why']
+                    return verdicts.decide(s, rows[0], verb)
+                time.sleep(.05)
+        threading.Thread(target=press, daemon=True).start()
+        got = hooks.safety({'tool_name': 'Bash', 'tool_input': bash['tool_input'], 'session_id': 'c-1'})
+        assert got['hookSpecificOutput']['decision']['behavior'] == want, (verb, got)

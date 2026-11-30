@@ -452,6 +452,22 @@ def _live(store, tid: int):
 
 
 @_safe
+def paused(store, tid: int) -> None:
+    """A CALL THAT WAITS ON HIS PRESS ENDS ITS TURN'S PART AT THE CARD (presswait; the owner, 2026-11-30: "when it needs something it asks before
+    moving on. never type above a card"): the turn at work is over where it asked, so its card is drawn now, its last thing."""
+    if (t := _live(store, tid)): update(store, tid, t['Key'], state='done')
+
+
+@_safe
+def resumed(store, tid: int, sid: str = '') -> None:
+    "His press let the call run: the turn goes on as a turn of its own under the card - nothing it does next is drawn above it."
+    with store.lock:
+        last = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+    if not last or last['State'] in LIVE: return
+    put(store, tid, 'turn', f"{last['Key']}+p{time.time_ns()}", {'cont': last['Key'], 'started': time.time(), **({'sid': sid} if sid else {})}, state='working')
+
+
+@_safe
 def filed(store, tid: int, line_id: str, c: dict) -> None:
     "His line's row filed after it was heard: its words go into the place it took then."
     if (r := get(store, tid, line_id)) and r['kind'] == 'line' and not (r.get('text') or r.get('files')):

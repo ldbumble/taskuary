@@ -222,7 +222,7 @@ def what(act: dict, ctl: dict) -> str:
 
 
 # THE SAME QUESTION AS THE BROWSER'S (redesign R5, 2026-11-23): its own list - "change a setting, install, close unsaved work" - held what the owner's
-# rule lets run; one table (gate.TABLE) says what waits, and the same separate guard model reads the app's control as fenced data
+# rule lets run; one rulebook (presspolicy) says what waits, and the same separate guard model reads the app's control as fenced data
 def _system() -> str:
     from .browsergate import system
     return system('desktop', 'APP') + ' Also name "app": the app, as its window says it.'
@@ -302,7 +302,7 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
     for a, c, v in zip(todo, ctls, judge(store, todo, ctls, brain)):
         if not v['hold']: continue
         if not a['args']: return _deny(wall('a desktop command it could not read', 'Run each agent-desktop command on its own line.'))
-        # ...THE ONE RULE (gate.decide), as the browser's: the same press on the same control of the same app he already approved on this
+        # ...THE STANDING ANSWER (presspolicy.answer), as the browser's: the same press on the same control of the same app he already approved on this
         # task runs; one he dismissed since his last line is his no, never a second card
         from . import gate
         step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v)}

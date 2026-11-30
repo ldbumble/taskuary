@@ -168,10 +168,11 @@ def reason_command(base: str, token: str = '', home: str = None) -> str:
     return f'{curl} -s -f -m {ASK_WAIT + 30} -X POST "{base}{REASON_MARK}" -H "Content-Type: application/json"{token_arg(token, home)} --data-binary @-'
 
 
-def browser_command(base: str, token: str = '', home: str = None) -> str:
-    "The browser hook: like the ask hook, its stdout is the decision; a failure prints nothing and leaves the command to Claude."
+def browser_command(base: str, token: str = '', home: str = None, wait: int = None) -> str:
+    """The browser hook: like the ask hook, its stdout is the decision; a failure prints nothing and leaves the command to Claude. `wait`: how
+    long curl stays for the answer - a session of ours waits at the call for his press (PRESS_WAIT), the user-wide copy only for a verdict."""
     curl = 'curl.exe' if os.name == 'nt' else 'curl'
-    return f'{curl} -s -f -m {int(BROWSER_WAIT)} -X POST "{base}{BROWSER_MARK}" -H "Content-Type: application/json"{token_arg(token, home)} --data-binary @-'
+    return f'{curl} -s -f -m {int(wait or BROWSER_WAIT)} -X POST "{base}{BROWSER_MARK}" -H "Content-Type: application/json"{token_arg(token, home)} --data-binary @-'
 
 
 BROWSER_WAIT = 120                  # a snapshot and one light verdict; past this curl gives up
@@ -179,6 +180,10 @@ BROWSER_WAIT = 120                  # a snapshot and one light verdict; past thi
 # up - and Claude ran the command). The server answers before curl gives up (GATE_WAIT): a step of one of OUR sessions it could not judge in
 # time, or whose judging failed, is refused (unjudged) - and a hook that rides in a session's own settings blocks where it fails outright
 GATE_WAIT = BROWSER_WAIT - 15
+# ...AND A HELD CALL OF OURS WAITS AT THE CALL FOR HIS PRESS (presswait; the owner, 2026-11-30): as long as the permit hook does - he answers when
+# he answers - the judging itself still answering within GATE_WAIT
+PRESS_WAIT = 604800
+def _ours(cmd: str) -> dict: return {'type': 'command', 'command': cmd, 'timeout': PRESS_WAIT + 10, 'onFailure': 'block'}
 
 
 def spool_path(home: str = None) -> str:
@@ -211,10 +216,10 @@ def session_hooks(token: str = None, base: str = None) -> dict:
     base, token = base or base_url(), agent_token() if token is None else token
     ev = {'type': 'command', 'command': command(base, token, 'claude'), 'timeout': 5}
     d = {e: [{'hooks': [ev]}] for e in EVENTS}
+    d['PermissionRequest'] = d['PermissionRequest'] + [safety_hold(base, token)]
     d['PreToolUse'] = [{'matcher': 'AskUserQuestion', 'hooks': [{'type': 'command', 'command': ask_command(base, token), 'timeout': ASK_TIMEOUT}]},
                        {'matcher': REASON_MATCH, 'hooks': [{'type': 'command', 'command': reason_command(base, token), 'timeout': ASK_TIMEOUT}]},
-                       {'matcher': BROWSER_MATCH, 'hooks': [{'type': 'command', 'command': browser_command(base, token), 'timeout': BROWSER_WAIT + 10,
-                                                             'onFailure': 'block'}]}]      # ...a session of ours: its gate fails closed (GATE_WAIT)
+                       {'matcher': BROWSER_MATCH, 'hooks': [_ours(browser_command(base, token, wait=PRESS_WAIT))]}]  # ...ours: fails closed, waits for his press
     return d
 
 
@@ -800,8 +805,37 @@ def browser_settings(sid: str) -> str:
 # next push ran unjudged). The pane's copy names itself (OWN_GATE), and the user-wide copy of the same call is answered by it (own_gate)
 OWN_GATE, GATED_FILE = 'own=1', 'claude-gated-'
 def gate_hold() -> dict:
-    cmd = browser_command(base_url(), agent_token()).replace(BROWSER_MARK, f'{BROWSER_MARK}?{OWN_GATE}', 1)
-    return {'matcher': BROWSER_MATCH, 'hooks': [{'type': 'command', 'command': cmd, 'timeout': BROWSER_WAIT + 10, 'onFailure': 'block'}]}
+    cmd = browser_command(base_url(), agent_token(), wait=PRESS_WAIT).replace(BROWSER_MARK, f'{BROWSER_MARK}?{OWN_GATE}', 1)
+    return {'matcher': BROWSER_MATCH, 'hooks': [_ours(cmd)]}
+
+
+# THE CLI'S OWN ASK IS HIS CARD (the owner, 2026-11-30: its safety asks - Claude's even under --dangerously-skip-permissions - are always brought
+# to his card, never answered by Taskuary, never left hanging in a headless run): Claude's PermissionRequest on a session of ours files it as
+# one card, kind cli_safety_ask, and the call waits for his press (presswait). Over ACP the same ask comes as request_permission (gate.answerer)
+SAFETY_MARK = '/api/hooks/claude/safety'
+def safety_hold(base: str = None, token: str = None) -> dict:
+    cmd = browser_command(base or base_url(), agent_token() if token is None else token, wait=PRESS_WAIT).replace(BROWSER_MARK, SAFETY_MARK, 1)
+    return {'matcher': '*', 'hooks': [_ours(cmd)]}
+
+
+def safety(payload: dict, sid: str = '', task: str = '') -> dict:
+    """Claude's own permission ask on a session of ours, put to him as his card and waited on at the call: his Approve allows it, his Dismiss
+    denies it as his no. {} where it is not ours, or runs over ACP (its ask comes to gate.answerer) - Claude's own flow, as ever."""
+    from . import gate, presspolicy as pp, presswait, readgate, shellgate
+    if str(payload.get('tool_name') or '') == 'AskUserQuestion': return {}          # ...a question, answered as one (ask)
+    t = _pane(payload, 'claude') or _general(payload, sid, task)
+    st = getattr(t, 'store', None) if t else None
+    if not t or not st or _asked_in_code(t) or getattr(t, 'mode', 'full') == 'auto': return {}     # ...a stranger's: the permit door (permit)
+    tool, inp = str(payload.get('tool_name') or 'a tool'), payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
+    cmd, cwd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else '', str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
+    ps = readgate.tool_paths(inp, cwd=cwd) if not cmd else []
+    ask = pp.act('cli_safety_ask', f'{_describe(tool, inp)}'[:300], tool=tool, folder=str(ps[0]) if ps and ps[0] else '', where='')
+    out = shellgate.check(st, t.task_id, t.sid, cmd, tool if cmd else 'Bash', cwd, about=str(inp.get('description') or ''), reads=[ask], waits=True)
+    dec = lambda ok, why='': {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'} if ok else
+                                                     {'behavior': 'deny', 'message': why or gate.reason(out) or gate.HELD_SAID}}}
+    if not out.get('wait'): return dec(False)
+    got, said = presswait.wait(out['wait'], PRESS_WAIT - 30, gone=lambda: getattr(t, 'alive', True) is False)
+    return dec(True) if got == presswait.APPROVED else dec(False, said if got == presswait.DISMISSED else '')
 
 
 def own_gate(payload: dict) -> bool:
@@ -821,8 +855,8 @@ def carries_gate(argv) -> bool:
 
 def _browser_hold(sid: str) -> dict:
     from urllib.parse import quote
-    cmd = browser_command(base_url(), agent_token()).replace(BROWSER_MARK, f'{BROWSER_MARK}?sid={quote(str(sid))}', 1)
-    return {'matcher': BROWSER_MATCH, 'hooks': [{'type': 'command', 'command': cmd, 'timeout': BROWSER_WAIT + 10, 'onFailure': 'block'}]}
+    cmd = browser_command(base_url(), agent_token(), wait=PRESS_WAIT).replace(BROWSER_MARK, f'{BROWSER_MARK}?sid={quote(str(sid))}', 1)
+    return {'matcher': BROWSER_MATCH, 'hooks': [_ours(cmd)]}
 
 
 def _session_file(name: str, d: dict) -> str:
@@ -865,6 +899,8 @@ def general_settings(task_id, sid: str = '') -> str:
     q = f'?task={int(task_id)}' + (f'&sid={quote(str(sid))}' if sid else '')
     for h in d['hooks']['PreToolUse']:
         if h.get('matcher') == BROWSER_MATCH: h['hooks'] = [{**x, 'command': x['command'].replace(BROWSER_MARK, f'{BROWSER_MARK}{q}', 1)} for x in h['hooks']]
+    for h in d['hooks']['PermissionRequest']:          # ...and the CLI's own ask names its chat the same way (safety)
+        h['hooks'] = [{**x, 'command': x['command'].replace(SAFETY_MARK, f'{SAFETY_MARK}{q}', 1)} for x in h['hooks']]
     return _session_file(f'general-{task_id}' + (f'-{sid}' if sid else ''), d)
 
 
@@ -939,12 +975,25 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     w = tool in readgate.WRITE_TOOLS
     paths = readgate.tool_paths(inp, cwd=cwd) if w or tool in readgate.READ_TOOLS else None
     if paths and tool in readgate.LIST_TOOLS: paths = readgate.listed(paths)
-    # ...asked in the CLI's own prompt where the owner can answer it there, held for the task's Approve where nobody can (shellgate.asks)
     # ...A WRITE PASSES THE SAME GATE AS A READ (red team F2): a Write to Taskuary's config, its package or a startup folder ran unasked
-    out = gate.check(st, t.task_id, t.sid, cmd, cwd, tool, shellgate.asks(st, t), about=str(inp.get('description') or ''), paths=paths, write=w,
-                     replaces=tool in readgate.WHOLE_TOOLS)
+    out = gate.check(st, t.task_id, t.sid, cmd, cwd, tool, about=str(inp.get('description') or ''), paths=paths, write=w,
+                     replaces=tool in readgate.WHOLE_TOOLS, waits=True)
     if w and not out: readgate.wrote(t.task_id, paths)      # ...what it wrote is its own work: reading it back is never asked (readgate.wrote)
     return out
+
+
+def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = '') -> dict:
+    """A call of ours held for his press, waiting at the call (presswait) on the permits' threads: his Approve lets it run - the CLI runs it and
+    its turn goes on - his Dismiss is its answer, as his no. No press before the hook gives up, or the session gone: the held line, and the card
+    stays for his press to run the step later."""
+    from . import gate, presswait, readgate
+    t = _gated(payload, sid, task)
+    got, said = presswait.wait(token, PRESS_WAIT - 30, gone=lambda: t is not None and getattr(t, 'alive', True) is False)
+    if got == presswait.APPROVED:
+        if str(payload.get('tool_name') or '') in readgate.WRITE_TOOLS:        # ...what it was let write is its own work (readgate.wrote)
+            readgate.wrote(getattr(t, 'task_id', None), readgate.tool_paths(payload.get('tool_input') or {}, cwd=str(payload.get('cwd') or '')))
+        return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': 'the owner approved it on his card'}}
+    return gate.deny(said) if got == presswait.DISMISSED and said else {k: v for k, v in held.items() if k not in ('wait', 'task')}
 
 
 def _outside(tool: str):

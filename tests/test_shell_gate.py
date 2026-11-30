@@ -323,25 +323,49 @@ class Hook(unittest.TestCase):
 
     def held(self): return self.s._rows("SELECT DraftText FROM review WHERE Kind='action' AND Status='pending'")
 
-    def test_the_owners_own_pane_asks_in_the_cli_and_holds_nothing(self):
+    def press(self, verb, after=0.2):
+        "His press on the one card, from his screen, while the call waits at the call."
+        import threading
+        def go():
+            time.sleep(after)
+            [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
+            verdicts.decide(self.s, rv, verb)
+        threading.Thread(target=go, daemon=True).start()
+
+    def test_the_owners_own_pane_waits_at_the_call_for_his_card_like_the_clis_own_prompt(self):
+        """The owner, 2026-11-30: "just make it ask what it's thinking and not move on like the agent does when it needs your approval in claude
+        cli". The pane's held step is his one card - never the CLI's own prompt in the pane - and the call waits there: his Approve lets that
+        very call run (the CLI runs it, Taskuary runs nothing), his Dismiss is the call's answer, as his no."""
         self.assertEqual(self.hook({**self.push, 'tool_input': {'command': 'git status'}}), {})
         self.assertEqual(self.hook({**self.push, 'session_id': 'someone-else'}), {}, "not our pane: the owner's own Claude")
-        d = self.hook(self.push)['hookSpecificOutput']
-        self.assertEqual((d['hookEventName'], d['permissionDecision']), ('PreToolUse', 'ask'), 'asked, never allowed')
-        self.assertIn("push the agent's commits", d['permissionDecisionReason'])
-        self.assertNotIn('another way', d['permissionDecisionReason']); self.assertNotIn('End your turn', d['permissionDecisionReason'])
-        self.assertEqual(self.held(), [], "the CLI's prompt is the approval: no Approve card")
-        self.assertTrue(any(a['Action'] == 'shell_act_asked' for a in self.s._rows('SELECT * FROM audit')))
-        self.assertIn('git push origin main', self.s.list_comments(self.tid)[-1]['Body'])
-
-    def test_an_agent_with_no_terminal_is_not_said_to_have_one_asking(self):
-        """Agent walk 2, 2026-11-10: "The agent asked to push ... - its terminal asks you to allow it" on a coding agent that talks ACP. It
-        has no terminal: the ask goes back to Taskuary's own gate, which had answered the push with the landing card."""
-        d = self.hook(self.push, acp=True)['hookSpecificOutput']
-        self.assertEqual(d['permissionDecision'], 'ask', "still the CLI's ask: gate answers it")
-        self.assertEqual([c['Body'] for c in self.s.list_comments(self.tid) if 'terminal' in c['Body']], [])
-        self.assertTrue(any(a['Action'] == 'shell_act_asked' for a in self.s._rows('SELECT * FROM audit')))
+        out = self.hook(self.push)
+        self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny', 'said only if the wait ends with no press')
+        self.assertTrue(out['wait']); [rv] = self.held(); self.assertEqual(json.loads(rv['DraftText'])['wait'], out['wait'])
+        self.assertFalse(any(a['Action'] == 'shell_act_asked' for a in self.s._rows('SELECT * FROM audit')), 'never put to the pane')
+        self.press('approve')
+        with mock.patch.object(sg.subprocess, 'run', side_effect=AssertionError('Taskuary ran it - the call itself was to')):
+            got = hooks.pressed(self.push, out['wait'], out)
+        self.assertEqual(got['hookSpecificOutput']['permissionDecision'], 'allow')
+        end = time.time() + 5
+        while self.held() and time.time() < end: time.sleep(.02)          # ...the press settles its card as the call goes on
         self.assertEqual(self.held(), [])
+
+    def test_his_dismiss_is_the_waiting_calls_answer_as_his_no(self):
+        out = self.hook({**self.push, 'tool_input': {'command': 'git push origin main --force'}})
+        self.press('reject')
+        got = hooks.pressed(self.push, out['wait'], out)['hookSpecificOutput']
+        self.assertEqual(got['permissionDecision'], 'deny'); self.assertIn('did not approve it', got['permissionDecisionReason'])
+
+    def test_a_press_after_the_wait_ended_runs_the_exact_step_and_wakes_the_agent_once(self):
+        """Locked rule 7: the wait is lost (a restart, a hook that gave up) - the card stays, and his press runs the exact act (perform)."""
+        from taskuary import presswait
+        out = self.hook(self.push)
+        presswait._W.clear()                                                        # ...the app restarted under the card
+        [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'"); calls = []
+        run = lambda argv, cwd=None, **kw: calls.append(argv) or SimpleNamespace(returncode=0, stdout='main -> main', stderr='')
+        with mock.patch.object(sg.subprocess, 'run', run), mock.patch.object(sg.os.path, 'isdir', lambda p: True):
+            self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
+        self.assertEqual(len(calls), 1); self.assertEqual(calls[0][-1], 'git push origin main')
 
     def test_where_nobody_answers_the_cli_it_is_held_for_approve(self):
         for why, pane in (("a stranger's task", {'mode': 'auto'}), ('a CLI whose hook cannot ask', {'cli': 'devin', 'argv': ['claude']})):
@@ -351,9 +375,7 @@ class Hook(unittest.TestCase):
         [rv] = self.held(); self.assertEqual(json.loads(rv['DraftText'])['cwd'], r'C:\work')
 
     def test_a_headless_chat_is_held(self):
-        chat = SimpleNamespace(sid='g1', task_id=self.tid, mode='full')            # a general chat: no argv, no pane
-        self.assertFalse(sg.asks(self.s, chat))
-        self.assertEqual(sg.check(self.s, self.tid, 'g1', 'git push', ask=sg.asks(self.s, chat))['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertEqual(sg.check(self.s, self.tid, 'g1', 'git push')['hookSpecificOutput']['permissionDecision'], 'deny')
 
 
 class Deleting(unittest.TestCase):
@@ -437,9 +459,6 @@ class Deleting(unittest.TestCase):
         self.assertEqual((p['where'], p['cwd']), (self.os.path.dirname(self.dl), self.cwd))
         self.assertIn(f"delete notes-unzipped in Downloads - {pp.why('delete_outside')}", rv['Reason'])
         self.assertNotIn('leaves this computer', rv['Reason'])
-        # ...and where the owner can answer the CLI's own prompt, it asks there, with the same words
-        a = sg.check(self.s, self.tid, 'p1', f'rm -rf "{self.dl}"', 'Bash', self.cwd, ask=True)['hookSpecificOutput']
-        self.assertEqual(a['permissionDecision'], 'ask'); self.assertIn(f"({pp.why('delete_outside')})", a['permissionDecisionReason'])
 
 
 def rg_every(s, tid, paths, cwd): from taskuary import readgate; return readgate.judge(s, tid, paths, cwd, every=True)
@@ -898,7 +917,7 @@ class ReadingOutside(unittest.TestCase):
         from taskuary import gate, readgate
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)
         call = lambda p: hooks.browser({'tool_name': 'Read', 'tool_input': {'file_path': p}, 'cwd': self.work})
-        with mock.patch.object(hooks, '_pane', return_value=t), mock.patch.object(sg, 'asks', return_value=''):
+        with mock.patch.object(hooks, '_pane', return_value=t):
             self.assertEqual(call(os.path.join(self.work, 'a.md')), {})
             self.assertEqual(call(os.path.join(self.docs, 'conftest.py')), {}, 'a read outside runs (#1)')
             self.assertIn(readgate.NEVER, gate.reason(call(self.secret)))
@@ -912,7 +931,7 @@ class ReadingOutside(unittest.TestCase):
         from taskuary import apiagent, gate, readgate
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)
         call = lambda tool, p: hooks.browser({'tool_name': tool, 'tool_input': {'file_path': p, 'content': 'x'}, 'cwd': self.work})
-        with mock.patch.object(hooks, '_pane', return_value=t), mock.patch.object(sg, 'asks', return_value=''):
+        with mock.patch.object(hooks, '_pane', return_value=t):
             self.assertEqual(call('Write', os.path.join(self.work, 'a.md')), {})
             self.assertIn(readgate.NEVER_WRITE, gate.reason(call('Write', self.secret)))
             self.assertIn(readgate.NEVER_WRITE, gate.reason(call('Edit', self.secret)))
@@ -939,7 +958,7 @@ class ReadingOutside(unittest.TestCase):
         os.makedirs(os.path.join(self.work, '.git', 'hooks'))
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)
         call = lambda tool, p: hooks.browser({'tool_name': tool, 'tool_input': {'file_path': p, 'content': 'x'}, 'cwd': self.work})
-        with mock.patch.object(hooks, '_pane', return_value=t), mock.patch.object(sg, 'asks', return_value=''):
+        with mock.patch.object(hooks, '_pane', return_value=t):
             for p in ('.git/hooks/pre-commit', '.git/config', '.claude/settings.json', '.mcp.json'):
                 self.assertIn('held this for the owner', gate.reason(call('Write', os.path.join(self.work, p))), p)
             for p in ('src/app.py', 'CLAUDE.md', 'README.md'): self.assertEqual(call('Write', os.path.join(self.work, p)), {}, p)

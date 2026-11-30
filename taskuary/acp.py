@@ -64,6 +64,12 @@ def asked_update(params: dict) -> dict:
     return {**{k: v for k, v in tc.items() if k != 'status'}, 'sessionUpdate': 'tool_call_update', '_meta': meta}
 
 
+class Later:
+    """A permission the owner answers on his card (presswait): run(gone) waits for his press - `gone()` true ends the wait, the session or
+    its turn being over - and returns the outcome to send."""
+    def __init__(self, run): self.run = run
+
+
 def pick(options: list, allow: bool) -> dict:
     "The outcome for a permission request: the first option of the wanted kind, in ALLOW_KINDS/REJECT_KINDS order."
     kinds = ALLOW_KINDS if allow else REJECT_KINDS
@@ -82,6 +88,7 @@ class ACPClient:
         self._caps, self._meta, self._write_lock, self.options, self.last_turn = {}, {}, threading.Lock(), [], {}
         self.unnamed_own = False         # a chunk with no message id is the adapter's own line, not the model's (clis.ADAPTERS `unnamed_own`)
         self.state = {}                  # the session's own state as it says it: commands, mode, usage (SESSION_STATE)
+        self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
         try:
             self.p = spawn.popen([cmd] + list(args or []), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
@@ -130,10 +137,22 @@ class ACPClient:
         except Exception as e: logger.debug(f'acp: update handler raised - {e}')
 
     def _asked(self, m):
-        """Answer the agent's own request. Silence here is a hang, so every branch replies."""
+        """Answer the agent's own request. Silence here is a hang, so every branch replies. A permission the owner answers on his card (Later)
+        is answered off this thread once he has pressed - the reader goes on reading meanwhile."""
         method, mid = m.get('method'), m.get('id')
         if method == 'session/request_permission':
-            self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': self._permit(m.get('params') or {})}})
+            out = self._permit(m.get('params') or {})
+            if isinstance(out, Later):
+                n0 = self.cancels
+                def answer():
+                    try: got = out.run(lambda: not self.alive() or self.cancels != n0)
+                    except Exception as e:
+                        logger.warning(f'acp: the wait for his press raised, so the call is refused - {e}'); got = pick((m.get('params') or {}).get('options'), False)
+                    if self.alive():
+                        try: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': got}})
+                        except Exception as e: logger.debug(f'acp: the answer after his press was not sent - {e}')
+                threading.Thread(target=answer, daemon=True, name='acp-press').start()
+            else: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': out}})
         else:
             # fs/* and anything else we never advertised. Refusing explicitly beats a hang, and
             # names the capability in the log rather than leaving a silent stall to diagnose.
@@ -309,6 +328,7 @@ class ACPClient:
         return r.get('stopReason'), f'{last}\n\n{more}' if more else last
 
     def cancel(self):
+        self.cancels += 1                # ...a call that waited for his press is over with the turn (Later)
         if not (self._alive and self.session_id): return
         try: self._send({'jsonrpc': '2.0', 'method': 'session/cancel', 'params': {'sessionId': self.session_id}})
         except Exception as e: logger.debug(f'acp: could not cancel - {e}')

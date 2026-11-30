@@ -4,7 +4,7 @@ A client on an API card alone - no CLI on the machine - asked its agent to sign 
 told "logging in cannot be done from here - paste the claim information" (2026-11-09). The browser road was there; the API brain had
 no way onto it.
 """
-import json, unittest
+import json, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -958,13 +958,32 @@ class TheHandsTests(unittest.TestCase):
         killed.assert_called_once()
 
 
-    def test_a_command_the_cli_would_hold_is_held_by_the_same_gate_and_never_run(self):
+    def press(self, verb):
+        "His press on the held card while the call waits at the call (presswait)."
+        def go():
+            end = time.time() + 20
+            while time.time() < end:
+                if (rows := self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))):
+                    from taskuary import verdicts
+                    return verdicts.decide(self.s, rows[0], verb)
+                time.sleep(.05)
+        threading.Thread(target=go, daemon=True).start()
+
+    def test_a_command_the_cli_would_hold_waits_at_the_call_and_his_no_is_its_answer(self):
+        self.press('reject')
         with mock.patch('taskuary.spawn.popen') as ran:
             said = self.run_('run_command', command='git push origin main', why='publish the fix')
         ran.assert_not_called()
-        self.assertIn('held this for the owner', said)
+        self.assertIn('did not approve it', said)
         held = self.s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action'", (self.tid,))
         self.assertEqual(json.loads(held[0]['DraftText'])['command'], 'git push origin main')
+
+    def test_his_approve_lets_the_waiting_command_run_in_the_agents_own_call(self):
+        self.press('approve')
+        with mock.patch('taskuary.spawn.popen', side_effect=RuntimeError('ran in its call')) as ran, \
+             mock.patch('taskuary.shellgate.subprocess.run', side_effect=AssertionError('Taskuary ran it itself')):
+            with self.assertRaisesRegex(RuntimeError, 'ran in its call'): self.run_('run_command', command='git push origin main', why='publish the fix')
+        ran.assert_called_once()
 
     def test_the_cli_hook_and_the_api_agent_share_one_decision(self):
         from taskuary import hooks

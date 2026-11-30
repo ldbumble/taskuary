@@ -42,7 +42,6 @@ from .browsergate import _segments, _no, _tell, joined, launched, not_approved, 
 
 from .gate import HELD_SAID as HELD          # ...one wording for every road's hold (gate.py)
 _FILING = threading.Lock()
-ASKS = {'claude'}       # the CLIs whose PreToolUse hook can answer `ask` with their own prompt (measured: Claude 2.1.312 honours it)
 # each tool's own words for a step that goes out, as (what it does, in the owner's words): its subcommand, or (subcommand, action)
 GIT = {'push': 'push the agent\'s commits out of this computer'}
 # ...AND EACH ONE'S KIND IN THE OWNER'S RULEBOOK (presspolicy, 2026-11-30): a merge, a release or a run ships; an opened pull request, an issue or a
@@ -581,18 +580,6 @@ def _pending(store, tid: int, sid: str, cmd: str, reads: list = ()):
     return None
 
 
-def asks(store, t) -> str:
-    """WHERE the owner answers this session's own permission prompt - '' where nobody can. Only a CLI pane of ours (argv: a terminal, not a
-    headless chat), started 'full' (a stranger's task runs 'auto' and its permit door is the owner's), whose CLI's hook answers `ask`, on a
-    task that is not a workflow's run (nobody sits at a scheduled run's pane). Everything else is held for the task's Approve.
-    'terminal': the CLI's own prompt in its pane. 'chat': the same CLI over ACP has no terminal - its ask comes back to Taskuary's own
-    gate (gate.answerer), which draws the landing card or the Approve card itself."""
-    if not getattr(t, 'argv', None) or getattr(t, 'mode', 'full') != 'full': return ''
-    from . import clis, terminal
-    if clis._base(getattr(t, 'cli', '') or t.argv[0]) not in ASKS or (store.get_task(t.task_id) or {}).get('Source') == 'workflow': return ''
-    return 'chat' if terminal.is_acp(t) else 'terminal'
-
-
 # A TRUSTED REPO'S OWN STEPS GO THROUGH (the owner, 2026-11-05, a coding agent's push and deploy promote stopped by the ask: "i thought for
 # trusted things we don't need this??"). The repo the command runs in, by its origin, and the GitHub card that reaches it - by that repo's own
 # source row, never the default card's trust - grant what its Authority covers: `write` a push (a deploy branch too - the owner: "same as a
@@ -675,13 +662,15 @@ def trusted(store, cwd: str, todo: list) -> str:
     return repo if all(a.get('what') in ok and same(a.get('to', '?')) for a in todo) else ''
 
 
-def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', ask: bool | str = False, about: str = '', reads: list = (),
-          argv: list = None) -> dict:
-    """The hook's answer for one shell command: {} lets it run; `ask` (asks) hands it to the CLI's own prompt (never an allow); else a
-    refusal holds it and puts the step on the task. ONE step holds the whole command - the line is the agent's, and half of it is not what it asked.
+def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),
+          argv: list = None, waits: bool = False) -> dict:
+    """The hook's answer for one shell command: {} lets it run; else it is his one card - never the CLI's own prompt in a pane (the owner,
+    2026-11-30: every ask is his card, on every road) - and a refusal says so where the call cannot wait (`waits`). ONE step holds the whole command - the line is the agent's, and half of it is not what it asked.
     `about`: the agent's own words for the call (a CLI's shell tool takes a `description`) - the card leads with them (the owner, 2026-11-09)
     `reads`: what it reads outside its work (readgate.judge) - held on the same card; Approve also lets the task read those folders.
-    `argv`: the call as the brain's own tool made it, where it gave a list (Codex) - replayed as it is on Approve (replay)."""
+    `argv`: the call as the brain's own tool made it, where it gave a list (Codex) - replayed as it is on Approve (replay).
+    `waits`: the road that made the call holds it at the call for his press (presswait) - the answer then carries the card's `wait` token,
+    and its refusal is what the call is told only if the wait ends with no press (the card stays; his press runs it then)."""
     o, todo = pp.decide((acts(cmd, cwd) if cmd else []) + list(reads or []))
     if o == pp.RUN: return {}
     from . import gate
@@ -695,22 +684,18 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         return {}
     if how == 'dismissed': return _deny(said)
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
-    if ask:
-        store.audit('task', tid, 'shell_act_asked', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
-        # ...said only where a terminal does ask (agent walk 2, 2026-11-10: the line stood on a task whose agent has no terminal, over a
-        # push its own gate had already answered with the landing card)
-        if ask != 'chat': store.add_comment_once(tid, 'taskuary', 'agent', f"The agent asked to {what}" + (f": `{str(cmd)[:300]}`" if cmd else '') + " - its terminal asks you to allow it.")
-        return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask',
-                                       'permissionDecisionReason': f'Taskuary asks you first: {what} ({why}).'}}
     from . import landing
     if cmd and (lands := landing.push_asked(store, tid, cmd, cwd, about)): return _deny(lands[1])      # the landing card's own button, never a second card
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
+    from . import presswait
     with _FILING:
-        if not _pending(store, tid, sid, cmd, folders):
+        if (old := _pending(store, tid, sid, cmd, folders)): token = json.loads(old.get('DraftText') or '{}').get('wait') or ''
+        else:
             from . import proposals
-            proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), 'turn': turn_of(store, tid), 'command': str(cmd)[:4000], 'shell': shell, 'cwd': cwd or '',
+            token = presswait.new() if waits else ''
+            proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd)[:4000], 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)), 'why': why,
@@ -722,7 +707,25 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     from .selfclose import CARD_TAIL
     then = ('Taskuary runs this exact command in the same folder and tells you what happened' if cmd else
             'the folder is yours to read for the rest of this task and you are told to go on')
-    return _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
+    out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
+    if not (waits and presswait.live(token)): return out
+    from . import chatlog
+    chatlog.paused(store, tid)                    # ...the call waits on his card: the card is the turn's last thing, drawn now
+    _waits_on_him(store, tid, sid, token, what)  # ...and the task waits on him while it does
+    return {**out, 'wait': token, 'task': int(tid)}
+
+
+def _run_sid(tid, sid) -> str:
+    from . import workerstate as ws
+    return str(getattr(ws._live(int(tid)), 'sid', '') or sid or '')
+def _waits_on_him(store, tid, sid, token, what) -> None:
+    from . import workerstate as ws
+    try: ws.record(store, int(tid), _run_sid(tid, sid), 'approval_needed', request_id=f'held:{token}', text=str(what or '')[:600], source='api')
+    except Exception as e: logger.debug(f'shellgate: the wait on task {tid} was not recorded - {e}')
+def _answered(store, tid, p: dict, said: str) -> None:
+    from . import workerstate as ws
+    try: ws.record(store, int(tid), _run_sid(tid, p.get('sid')), 'answered', request_id=f"held:{p.get('wait')}", text=said, source='owner')
+    except Exception as e: logger.debug(f'shellgate: his answer on task {tid} was not recorded - {e}')
 
 
 def turn_of(store, tid) -> int:
@@ -882,8 +885,16 @@ _FAILED_LINE = re.compile(r'^\s*(?:error|fatal):|^\s*! \[(?:rejected|remote reje
 def perform(store, tid: int, p: dict, run=None) -> dict:
     """The owner's yes: run the held command, as it was, in the folder it was held in. `run`: the runner (tests stand one in)."""
     cmd, cwd = str(p.get('command') or ''), str(p.get('cwd') or '')
-    from . import readgate
+    from . import gate, presswait, readgate
     readgate.grant(store, tid, p.get('reads'))
+    # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears
+    if presswait.release(p.get('wait'), presswait.APPROVED):
+        from . import chatlog
+        _answered(store, tid, p, 'approved')
+        chatlog.resumed(store, tid, str(p.get('sid') or ''))        # ...its turn goes on under the card
+        gate.remember(store, tid, p.get('keys'), 'approved')
+        store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
+        return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
     if not cmd and p.get('reads'):
         v = 'write' if str(p.get('what') or '').startswith('write') else 'read'        # ...what his yes let it do, as the card said it (readgate._said, settings)
         said = f"The owner let you {v} {', '.join(p['reads'])} for the rest of this task."
@@ -893,7 +904,6 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         return {'performed': p.get('what') or 'a read', 'said': ''}
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
-    from . import gate
     gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this exact step (a push: to this repo and branch) stands for the task
     rc, said = run_(p, cwd) if run is None else run(replay(p), cwd)
     # ...A STEP IS AS IT ENDED, NOT AS ITS LAST PIPE DID (the Claude walk, 2026-11-19: a push piped through `| tail` exited 0 and its card read
@@ -938,7 +948,8 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
     left = [r['ReviewId'] for r in rvs[len(done) + (1 if failed else 0):]]
     if refused and not done: return {'ok': False, **({'busy': busy} if busy else {'already': True}), 'send_error': refused, 'done': [], 'failed': None, 'left': left}
     ran = '; '.join(told) or 'nothing ran'
-    if verb != 'approve': _no(store, tid, f"The owner dismissed {plural(len(done), 'held step')}: {ran} - NOT done. {OWNER_NO}")
+    if verb != 'approve':
+        if told: _no(store, tid, f"The owner dismissed {plural(len(told), 'held step')}: {ran} - NOT done. {OWNER_NO}")     # ...a call that waited heard it
     elif failed:
         # ...A STEP THAT FAILED IS OVER, AND THE AGENT'S (the owner, 2026-11-10: "no idea what this is. it's broken"): the card read "1 of 2 ran -
         # the rest wait" with Approve still lit under the failure, and the agent - told they still waited - worked the failure while the owner's
@@ -949,7 +960,7 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
                           f"failed: {failed['error'][:300]}" + (f"\n\nWhat it printed:\n{raw}\n\n" if (raw := _printed(store, tid)) else '. ') + "Nothing on that card waits on the owner now - the steps after it were not run; "
                           "a step run again is held as a new card for their press.",
               wake=True)
-    else: _tell(store, tid, f"The owner approved {plural(len(done), 'held step')} together and Taskuary ran them in order: {ran}.", wake=True)
+    elif told: _tell(store, tid, f"The owner approved {plural(len(told), 'held step')} together and Taskuary ran them in order: {ran}.", wake=True)
     return {'ok': not (failed or refused), 'done': done, 'failed': failed, 'left': left, **({'send_error': refused} if refused else {})}
 
 
@@ -961,7 +972,10 @@ def _printed(store, tid: int) -> str:
 
 
 def declined(store, tid: int, p: dict) -> None:
-    from . import gate
+    from . import gate, presswait
     gate.remember(store, tid, p.get('keys'), 'dismissed')
+    # ...his no answers the call that waits for it, as his - and nothing else is said
+    if presswait.release(p.get('wait'), presswait.DISMISSED, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")):
+        return _answered(store, tid, p, 'dismissed')
     if (told := _batch.get()) is not None: return told.append(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")
     _no(store, tid, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)"))

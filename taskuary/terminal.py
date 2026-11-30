@@ -990,7 +990,7 @@ def claude_theme_args(store, own: str = None) -> list:
     # ...and an instance that may not write the user-wide hooks (a demo, a second home: hooks.user_wide) hands this session
     # its own in the same file - Claude takes one --settings, and its hooks ADD to the user's; on his real install the pane carries the
     # gate itself, failing closed (hooks.gate_hold) - the user-wide one stays his own Claude's, which must run with Taskuary down
-    d['hooks'] = hooks.session_hooks() if not hooks.user_wide() else {'PreToolUse': [hooks.gate_hold()]}
+    d['hooks'] = hooks.session_hooks() if not hooks.user_wide() else {'PreToolUse': [hooks.gate_hold()], 'PermissionRequest': [hooks.safety_hold()]}
     f = config.home() / (f"claude-session-{d.get('theme') or 'own'}.json" if not hooks.user_wide() else f"{hooks.GATED_FILE}{d.get('theme') or 'own'}.json")
     try:
         if not f.exists() or f.read_text(encoding='utf-8') != json.dumps(d): f.write_text(json.dumps(d), encoding='utf-8')

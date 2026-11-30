@@ -425,7 +425,8 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         cwd, ps = workdir(store, tid), [str(_path(store, tid, x)) for x in (a.get('path'), a.get('save_as')) if x]
         held, never = readgate.judge(store, tid, ps, cwd, write=True, replaces=name == 'file_write')
         if never: raise ValueError(never)
-        if held: return gate.reason(gate.check(store, tid, sid, cwd=cwd, paths=ps, write=True, replaces=name == 'file_write')) or gate.HELD_SAID
+        if held and (no := _pressed(tid, sid, gate.check(store, tid, sid, cwd=cwd, paths=ps, write=True, replaces=name == 'file_write', waits=True))):
+            return no
         # A WORD OR EXCEL FILE IS MADE, NOT SPELLED OUT (officefiles): written as text it was a file no one could open, and the agent went on
         # to build one by hand in PowerShell - a script of output a step, for as long as it took. A PDF and a deck the same (design round 5)
         from . import officefiles as of
@@ -458,8 +459,8 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         cmd, why = str(a.get('command') or '').strip(), ' '.join(str(a.get('why') or '').split())[:300]
         if not cmd: raise ValueError('no command given')
         cwd, shell = workdir(store, tid), 'PowerShell' if os.name == 'nt' else 'Bash'
-        held = gate.check(store, tid, sid, cmd, cwd, shell, about=why)
-        if held: return gate.reason(held) or f'{gate.HELD_SAID}.'
+        held = gate.check(store, tid, sid, cmd, cwd, shell, about=why, waits=True)
+        if held and (no := _pressed(tid, sid, held)): return no
         import subprocess, time
         # ...its own process group off Windows, so the whole of it can be ended (_kill)
         p = spawn.popen(shellgate._argv(shell, cmd), cwd=cwd, env=env_of(store, tid, sid), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -474,6 +475,16 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         said = (shellgate.text(out) + shellgate.text(errs)).strip()
         return _cut(f'exit {p.returncode} in {cwd}' + chr(10) + (said or '(no output)'))
     raise ValueError(no_tool(name))
+
+
+def _pressed(tid, sid, held: dict) -> str:
+    "A call held for his press waits here, inline, for it (presswait): '' - he approved, the call runs on; else what the call is answered."
+    from . import gate, presswait
+    if not held: return ''
+    if not held.get('wait'): return gate.reason(held) or f'{gate.HELD_SAID}.'
+    stop = STOPS.get((tid, sid))
+    got, said = presswait.wait(held['wait'], gone=lambda: stop is not None and stop.is_set())
+    return '' if got == presswait.APPROVED else said if got == presswait.DISMISSED and said else gate.reason(held) or f'{gate.HELD_SAID}.'
 
 
 def _kill(p):

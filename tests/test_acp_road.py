@@ -27,6 +27,23 @@ def run(prof, prompt='go', env=None, store=None, task_id=None):
     return out, ev
 
 
+class pressing:
+    """His press on the task's held card, from his screen, while the call waits at the call (presswait): `verb` 'approve' or 'reject'."""
+    def __init__(self, s, tid, verb): self.s, self.tid, self.verb, self.pressed = s, tid, verb, []
+    def __enter__(self):
+        import time
+        def go():
+            end = time.time() + 30
+            while time.time() < end and not self.pressed:
+                rows = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
+                if rows:
+                    from taskuary import verdicts
+                    self.pressed.append(verdicts.decide(self.s, rows[0], self.verb)); return
+                time.sleep(.05)
+        self.t = threading.Thread(target=go, daemon=True); self.t.start(); return self
+    def __exit__(self, *a): self.t.join(5)
+
+
 # ── the permission answer is Taskuary's ────────────────────────────────────────────────────────────────────────────────────
 def test_a_plain_call_is_allowed_once_never_always():
     """allow_always would stop the next such call reaching us at all - Codex's offers 'don't ask again for commands that start with git'."""
@@ -40,15 +57,31 @@ def test_a_plain_call_is_allowed_once_never_always():
 def test_a_push_is_held_for_the_owner_and_the_step_reads_held_not_failed():
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    with mock.patch.object(shellgate, 'trusted', return_value=''):
+    with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main'}, store=s, task_id=tid)
     assert 'denied' in out[0]
     perm = next(d for k, _n, d in ev if k == 'permission')
     assert perm['answer'] == gate.HELD and 'push' in perm['why']
+    assert [d['answer'] for k, _n, d in ev if k == 'permission'][-1] == 'dismissed', 'the call waited for his press, and had his no'
     res = next(d for k, _n, d in ev if k == 'tool_result')
-    assert res['is_error'] and res['result'].startswith(shellgate.HELD)          # agentSteps reads this as "held"
+    assert res['is_error'] and 'did not approve it' in res['result']          # ...said as his own no
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
-               for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # the owner's Approve card
+               for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # the owner's card
+
+
+def test_his_approve_lets_the_waiting_call_itself_run_and_its_turn_go_on():
+    """The owner, 2026-11-30: a held step PAUSES AT THE CALL like Claude CLI's permission prompt - the card at once, the call waiting, his Approve
+    runs that call and the turn continues with its result. Taskuary runs nothing itself."""
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Ship the budget fix', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(shellgate.subprocess, 'run', side_effect=AssertionError('ran by Taskuary')), \
+         pressing(s, tid, 'approve') as p:
+        out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main'}, store=s, task_id=tid)
+    assert p.pressed and p.pressed[0]['ok'], p.pressed
+    assert out[0].startswith('granted'), out
+    assert [d['answer'] for k, _n, d in ev if k == 'permission'] == [gate.HELD, 'approved']
+    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
+    assert rv['Status'] == 'approved'
 
 
 def test_a_no_that_ends_the_agents_turn_is_heard_in_the_same_conversation_and_the_work_goes_on():
@@ -56,12 +89,12 @@ def test_a_no_that_ends_the_agents_turn_is_heard_in_the_same_conversation_and_th
     again over the live Approve card, the agent never told it was held. The same conversation goes on, told what the step's answer says."""
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    with mock.patch.object(shellgate, 'trusted', return_value=''):
+    with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
     said, sid = out[0], out[1]
     assert sid == 'sess_fake_1' and 'turn=2' in said and 'git push origin main' in said      # the same conversation went on, told of the step
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
-               for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its Approve card stands
+               for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
 
 
 def test_a_general_runs_own_updates_are_its_chat_rows_and_its_trace_draws_none_again():
@@ -90,10 +123,17 @@ def test_a_held_step_is_the_tasks_one_action_card_at_once_on_every_agent_kind(ki
     held step is the same card at once: it stands until he presses it, and nothing times out into a no he never saw."""
     s = MemoryStore()
     tid = s.create_task({'Title': 'Tidy the exports folder', 'Kind': kind, 'Status': 'open'}, 'owner')
-    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(agents, 'developer_mode', return_value=True):
+    seen = []
+    def look():                      # ...what stands while the call waits: the one card, pending
+        import time
+        end = time.time() + 30
+        while time.time() < end and not seen:
+            seen.extend(s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))); time.sleep(.05)
+    threading.Thread(target=look, daemon=True).start()
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(agents, 'developer_mode', return_value=True), pressing(s, tid, 'reject'):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main'}, store=s, task_id=tid)
     assert next(d for k, _n, d in ev if k == 'permission')['answer'] == gate.HELD
-    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
+    [rv] = seen
     assert rv['Status'] == 'pending' and json.loads(rv['DraftText'])['action'] == 'shell_act' and 'git push origin main' in rv['DraftText']
     assert not hasattr(gate, 'owner_asks') and not hasattr(gate, 'put_to_owner')
 
@@ -131,8 +171,11 @@ def test_the_automatic_rules_still_answer_first_and_never_reach_the_owner():
     # ...an outside HTTP write is no automatic refusal (the north-star audit, 2026-11-10): it is the owner's card, as a push is
     cmd = 'curl -X POST https://hooks.vendor.example/notify -d "{}"'
     with mock.patch.object(shellgate, 'trusted', return_value=''):
-        assert gate.answerer({'store': s, 'task_id': tid, 'cwd': HERE, 'sid': 'run1'})({'toolCall': {'toolCallId': 'c', 'kind': 'execute', 'rawInput': {'command': cmd}},
-            'options': [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]}) == {'outcome': 'selected', 'optionId': 'n'}
+        later = gate.answerer({'store': s, 'task_id': tid, 'cwd': HERE, 'sid': 'run1'})({'toolCall': {'toolCallId': 'c', 'kind': 'execute', 'rawInput': {'command': cmd}},
+            'options': [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]})
+    assert isinstance(later, acp.Later), 'it waits at the call for his press'
+    assert len(s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))) == 1
+    assert later.run(lambda: True) == {'outcome': 'selected', 'optionId': 'n'}, 'a turn over before his press: refused, the card stays'
     assert len(s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))) == 1
 
 

@@ -1526,9 +1526,14 @@ def _long(cwd):
 
 
 def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
-    "What a kept connection was opened with: a different command, folder, environment's names, options or mode is a new one (clipool._sig)."
+    """What a kept connection was opened with: a different command, folder, environment's names, options or mode is a new one (clipool._sig).
+    ...AND THE TOOLS ITS TASK HAD FOUND (his live log, 2026-11-30: a resumed Codex conversation never listed Taskuary's tools again on their
+    list_changed - six turns of run_system, read_attachment and my_task found by find_tools and answered "is not a function"): the next turn
+    after a find opens it again, and the opening lists them (agenttools.found_on)."""
+    from .agenttools import found_on
+    tid = str((env or {}).get('TASKUARY_TASK') or '')
     return (tuple(launch['cmd']), str(cwd or ''), hash(tuple(sorted(env))), json.dumps(launch['meta'], sort_keys=True, default=str), launch['mode'],
-            tuple(launch.get('dirs') or ()))
+            tuple(launch.get('dirs') or ()), tuple(sorted(found_on(tid))) if tid.isdigit() else ())
 
 
 # ...A CONVERSATION THE CLI NO LONGER HAS IS STARTED AFRESH (the owner's coding task, 2026-11-16: after a restart cut its turn, his next line drew
@@ -1729,6 +1734,19 @@ def _acp_gears(client, profile: dict, name: str, trace):
 
 STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/cancel before its process is closed
 NO_GOES_ON = 8                   # turns one prompt may go on for after a no of ours ended its turn (run_acp) - a loop of nos ends, as Cancelled
+# A STEP THE SANDBOX FAILED IS SAID AS THE SANDBOX'S, NEVER THE SERVER'S (his live log, 2026-11-30: asked for SQL on his company database, his
+# Codex agent ran sqlcmd with Windows sign-in; inside Codex's Windows sandbox - its own restricted token, no sign-in of his and no network - it
+# answered "SSL Provider: No credentials are available in the security package", and the agent told him it could not connect, to a server he
+# reads every day). Windows' own words for a sign-in with no credentials (SEC_E_NO_CREDENTIALS, 0x8009030E) are a message format, read as
+# structure. The agent hears what happened and the ways on, as it hears a no of ours (NO_GOES_ON): run outside the sandbox - his one card at
+# the gate (gate.tool_call) - or the connected system, read through run_system
+NO_CREDS = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E', re.I)
+def sandbox_fact(u: dict) -> str:
+    "What an ACP update says when a command it reports met the sandbox's missing Windows sign-in - '' for any other."
+    if not (m := NO_CREDS.search(json.dumps(u, ensure_ascii=False, default=str))): return ''
+    return (f"That command ran inside Codex's Windows sandbox, which carries none of the owner's Windows sign-in and no network: \"{m[0]}\" "
+            "is the sandbox's answer, not the server's - nothing was asked of the server. The same command asked to run outside the sandbox "
+            "is his one card; a system connected to Taskuary is read with run_system (find_tools names it, its fields and a call).")
 def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, extra_env: dict = None, store=None):
     """One headless turn over ACP. Returns (result, session_id, diff) - run_cli's own contract, so
     nothing upstream can tell which road a run took.
@@ -1771,6 +1789,19 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         if callable(raw) and (u := acp_mod.asked_update(params)): raw(u)
         return gate(params)
     client.on_update, client.permit = (lambda u: (raw(u), steps(u))) if callable(raw) else steps, permit
+    # ...and a command Codex's Windows sandbox failed for want of his sign-in is said so INTO the turn at work (its steering), else at its next
+    # turn by the one road (sandbox_fact) - off the reader's thread, which the steer's own answer comes in on
+    if _cli_name(name) == 'codex' and os.name == 'nt':
+        def heard(u, seen=client.on_update, once=[]):
+            seen(u)
+            if once or not (fact := sandbox_fact(u)): return
+            once.append(fact)
+            def say():
+                try: got = client.steer(fact) if client.can_steer() else ''
+                except Exception as e: got = str(e)
+                if got != 'injected': told.append({'words': fact, 'tell': True})
+            threading.Thread(target=say, daemon=True, name='acp-sandbox-fact').start()
+        client.on_update = heard
     with _CLI_CHILDREN_LOCK: _CLI_CHILDREN.add(client.p)
     over = threading.Event()             # this turn has ended, however it ended
     if cancel is not None:

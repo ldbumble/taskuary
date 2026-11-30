@@ -807,3 +807,27 @@ def test_a_writable_root_named_by_its_short_name_reaches_codex_by_its_long_one(t
     if buf.value.lower() == str(d).lower(): pytest.skip('this volume keeps no short names')
     [root] = agents._toml_value(agents.codex_roots([], buf.value)[-1].split('=', 1)[1])
     assert os.path.normcase(root) == os.path.normcase(Path(os.path.realpath(d)).as_posix()) and '~' not in root
+
+
+def test_a_command_the_windows_sandbox_failed_for_want_of_his_sign_in_is_said_as_the_sandboxs_with_the_ways_on():
+    """His live log, 2026-11-30: sqlcmd with Windows sign-in, run inside Codex's Windows sandbox, answered "SSL Provider: No credentials are
+    available in the security package", and the agent told him it could not connect to a server he reads every day. The update that carries
+    Windows' own words is told as the sandbox's, never the server's, with the two ways on; any other failure is not."""
+    out = ('Sqlcmd: Error: Microsoft ODBC Driver 17 for SQL Server : SSL Provider: No credentials are available in the security package\r\n'
+           'Sqlcmd: Error: Client unable to establish connection.')
+    fact = agents.sandbox_fact({'toolCallId': 'c1', 'status': 'completed', 'rawOutput': {'output': out, 'exit_code': 1}})
+    assert "Codex's Windows sandbox" in fact and 'No credentials are available in the security package' in fact
+    assert 'not the server' in fact and 'his one card' in fact and 'run_system' in fact
+    assert agents.sandbox_fact({'rawOutput': {'output': 'Login failed for user alex.', 'exit_code': 1}}) == ''
+
+
+def test_a_kept_conversation_opens_again_once_its_task_found_more_tools():
+    """His live log, 2026-11-30: a resumed Codex conversation never listed the tools find_tools named on its list_changed, so run_system,
+    my_task and read_attachment answered "is not a function" for six turns. What the task found is part of what its connection was opened
+    with, so the next turn after a find opens it again - and the opening lists them."""
+    from taskuary import agenttools
+    launch, env = {'cmd': ['codex-acp'], 'meta': None, 'mode': '', 'dirs': ()}, {'TASKUARY_TASK': '41'}
+    before = agents._acp_sig(launch, HERE, env)
+    assert agents._acp_sig(launch, HERE, env) == before, 'nothing found: the open one still fits'
+    agenttools.note_found(41, ['run_system'])
+    assert agents._acp_sig(launch, HERE, env) != before

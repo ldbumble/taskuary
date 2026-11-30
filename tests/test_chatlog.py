@@ -1241,6 +1241,21 @@ def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_t
     assert where() == was and chatlog.live_card(s, tid)['review'] == mail
 
 
+def test_an_email_card_raised_blank_and_written_in_the_same_turn_carries_its_words():
+    """Walk 33 (HIPAA AI, 2026-11-30): the agent's email was raised blank and its words written a beat later, in the same turn; the card's row
+    kept the blank it was raised with, so the log said a card waited that held nothing. A card's row reads its review as it is now. Invented mail."""
+    from taskuary import conversation
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'Origin': 'agent', 'DraftText': ''})
+    chatlog.advance(s, tid)
+    assert chatlog.get(s, tid, f'r:{rid}') and not chatlog.get(s, tid, f'r:{rid}').get('was'), 'raised blank: its row stands, empty'
+    assert s.update_review_draft(rid, 'Hi Gail, the October close is attached.', 'run-1')
+    chatlog.advance(s, tid)
+    row = chatlog.get(s, tid, f'r:{rid}')
+    assert (row['state'], (row.get('was') or {}).get('text')) == ('pending', 'Hi Gail, the October close is attached.'), row
+
+
 def test_a_card_he_pressed_is_never_the_box_while_the_cards_worker_is_behind():
     """macOS CI, 2026-11-27: read before the cards worker had put his press into the log, the approved card was still the one box every
     surface draws. Invented posts."""

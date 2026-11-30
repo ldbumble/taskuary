@@ -460,6 +460,27 @@ class ThePageOfAStepIsThere(unittest.TestCase):
         with mock.patch.object(bg, '_tell') as told: out = ws.answer(self.s, self.tid, self.rid, '', press=True)
         self.assertEqual(out['state'], 'delivered'); self.assertIn("pressed I'm done", told.call_args[0][2])
 
+    def test_a_restart_while_its_page_is_watched_settles_nothing_and_open_brings_it_back(self):
+        # walk 32 (locked rule 7): "Review and submit" handed over, the app restarted, and its own browser shutting was read by the step's watch
+        # as "the browser was closed before it was done" - the step answered, its card greyed, the agent stopped, no Open the page
+        from taskuary import pagestep, proposals
+        class Conn:
+            def __init__(s, test): s.test = test
+            def js(s, _):
+                if not s.test.up['open']: raise ConnectionError('the browser is gone')
+                s.test.restart(); return {'href': self.CAMP, 'title': 'Review', 'there': False, 'marks': ['i:amount']}
+            def close(s): pass
+        self.assertFalse(bg.watch(self.s, self.tid, 'run1', self.rid, conn=Conn(self), every=0, until=2), 'the watch closes nothing')
+        self.assertIn(self.rid, [r['RequestId'] for r in ws.open_requests(ws.events(self.s, self.tid))], 'the step stands')
+        pagestep.sync(self.s, self.tid)
+        self.assertIsNotNone(pagestep.card_of(self.s, self.tid, self.rid), 'and its card waits, never greyed')
+        self.assertTrue(self.asking()['gone'], 'saying its page is gone')
+        def start(sid, url): self.up = {'open': True, 'url': url}; return True
+        with mock.patch.object(general, 'start_session', side_effect=self.back), mock.patch.object(browserview, 'start', side_effect=start), \
+             mock.patch.object(browserview, 'active_tab', return_value='T9'):
+            self.assertTrue(pagestep.open_page(self.s, self.tid, watch=None)['ok'])
+        self.assertNotIn('gone', self.asking(), 'Open the page puts it beside its card again')
+
     def test_a_sign_in_card_whose_page_went_says_so_too(self):
         from taskuary import signin
         ws.answer(self.s, self.tid, self.rid, '', press=True)

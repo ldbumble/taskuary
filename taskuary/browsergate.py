@@ -1697,8 +1697,8 @@ def watch_turn(store, tid: int, sid: str, rid: str, what: str, site: str, watch=
 
 
 def watch(store, tid: int, sid: str, rid: str, conn=None, every: float = PRESS_EVERY, until: float = PRESS_FOR) -> bool:
-    """While the hand-over is open: the page moved past the step, the owner did it - the agent hears what the page shows; the browser
-    closed under it, it was not done. True when it closed the hand-over. Out of time it stays open. `conn`: the DevTools connection (tests stand one in)."""
+    """While the hand-over is open: the page moved past the step, the owner did it - the agent hears what the page shows. True when it closed
+    the hand-over. Out of time, or the browser closed under it, it stays open. `conn`: the DevTools connection (tests stand one in)."""
     from . import browserview, signin
     name = ''
     try: c = conn or signin.connect(sid)
@@ -1711,7 +1711,9 @@ def watch(store, tid: int, sid: str, rid: str, conn=None, every: float = PRESS_E
             time.sleep(every)
             now = _look(c, name)
             if now is None:
-                if not browserview.state(sid, fresh=True).get('open'): return not_pressed(store, tid, rid, 'the browser was closed before it was done')
+                # ...A BROWSER THAT CLOSED SETTLES NOTHING (walk 32, locked rule 7: a restart shuts the app's own browser, and the step he was asked
+                # to review was answered "not done" and greyed): his card stands, says its page is gone, and Open the page brings it back (shown_ask)
+                if not browserview.state(sid, fresh=True).get('open'): return False
                 if gone(sid, rid): return tab_gone(store, tid, rid)
                 continue
             steady = steady + 1 if past(start, now) else 0

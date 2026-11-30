@@ -766,6 +766,19 @@ def unstick(sid: str, since: float = None, every: bool = False) -> bool:
     return stopped
 
 
+PAGE_JS = "({url: location.href, text: (document.title ? document.title + '\\n' : '') + ((document.body && document.body.innerText) || '')})"
+def page_now(sid: str) -> dict:
+    """{url, text} of the page session `sid` works in, as its own Chrome holds it now - over its DevTools port, never through agent-browser,
+    which is what hangs on a page still loading - or {} when it does not answer."""
+    from . import signin
+    try:
+        c = signin.connect(sid)
+        try: got = c.js(PAGE_JS) or {}
+        finally: c.close()
+    except Exception as e: logger.debug(f'browser {sid}: the page could not be read over DevTools - {e}'); return {}
+    return {'url': str(got.get('url') or ''), 'text': str(got.get('text') or '').strip()} if isinstance(got, dict) and got.get('url') else {}
+
+
 def began(sid: str) -> bool:
     "A browser command that can move session `sid`'s page is about to run: a load the one before it left stuck is stopped first."
     stopped = unstick(sid)

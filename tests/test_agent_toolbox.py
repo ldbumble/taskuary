@@ -1778,3 +1778,53 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         self.assertIn('- renewal-uplift:', said); self.assertNotIn('Compare the uplift', said)
         said, _ = tool(self.tid, 'find_tools', query='propose')
         self.assertIn('THE REST OF `propose`', said, "a tool asked by its name comes with its how-to")
+
+
+class EveryCallIsCheckedAndAnswersInTime(TheServer):
+    """The owner, 2026-11-29: "i thought we fixed this" - the tools answer in one shape, but no door checked a call's input or bounded its time:
+    the owner's own Claude called `browser {"url": ...}` with no act and the step never finished. At the one door every road's call passes
+    (agenttools.call), a call is checked against its own tool's schema and answered at once with what is wrong and the tool's whole usage, and
+    every call answers within its deadline. The bad shapes are the ones models sent."""
+    BAD = [('browser', {}, '`act` was not given'), ('browser', {'act': 'jump', 'url': 'https://video.example'}, "`act` 'jump' is not one of open, read"),
+           ('browser', {'act': 'fill', 'fields': [{'ref': 'e1'}]}, 'entry 1 of `fields` has no `text`'), ('tick', {}, '`item` was not given'),
+           ('mcp__taskuary__tick', {}, '`item` was not given'), ('hand_over', {}, '`what` was not given'), ('find_tools', {}, '`query` was not given'),
+           ('end_turn', {'did': 'Read it', 'nothing_left': {'yes': 1}}, '`nothing_left` is a yes/no'), ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
+           ('ask_owner', {'questions': ['What is the plate number?']}, 'each of `questions` is an object')]
+
+    def test_every_bad_shape_is_answered_at_once_with_what_is_wrong_and_all_the_tool_takes(self):
+        import time
+        for name, args, why in self.BAD:
+            t0 = time.monotonic(); said, err = tool(self.tid, name, **args)
+            self.assertLess(time.monotonic() - t0, 2, name)
+            self.assertTrue(err and said.startswith(agenttools.NOT_DONE), (name, said))
+            self.assertIn(why, said); self.assertIn('Its fields:', said, 'the usage rides on the refusal')
+            self.assertEqual(said.count(agenttools.NEXT_STEP), 1, said)
+        said, _ = tool(self.tid, 'browser')
+        self.assertIn('`act` is one of open, read, fill', said)          # ...the values it takes, in its next step
+        r = rpc(self.tid, 'tools/call', {'name': 'tick', 'arguments': None}).json()['result']
+        self.assertIn('`item` was not given', r['content'][0]['text'])   # ...null arguments are none given
+
+    def test_a_tool_that_reads_its_own_shapes_answers_them_itself(self):
+        for name in ('show', 'propose'):
+            said, err = tool(self.tid, name)
+            self.assertTrue(err and said.startswith(agenttools.NOT_DONE), (name, said))
+
+    def test_help_answers_with_the_usage_and_does_nothing(self):
+        said, err = tool(self.tid, 'browser', help=True)
+        self.assertFalse(err, said); self.assertTrue(said.startswith(agenttools.DONE), said)
+        self.assertIn('act (needed): open/read/fill/select/click/press/upload/signup/screenshot', said)
+
+    def test_a_read_past_its_deadline_is_dropped_and_a_write_is_said_still_running(self):
+        import time
+        from taskuary import mailsearch
+        slow = lambda *a, **k: time.sleep(4) or []
+        with mock.patch.object(mailsearch, 'search', slow), mock.patch.dict(agenttools.DEADLINE, {'search_messages': 1.0}):
+            t0 = time.monotonic(); said, _ = tool(self.tid, 'search_messages', words='MSO')
+        self.assertLess(time.monotonic() - t0, 3)
+        self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}search_messages did not answer after 1 s, so its answer was dropped'), said)
+        real = agenttools._card_call
+        late = lambda store, tid, n, a, doors, skip=(): time.sleep(4) if n == 'tick' else real(store, tid, n, a, doors, skip)
+        with mock.patch.object(agenttools, '_card_call', late), mock.patch.dict(agenttools.DEADLINE, {'tick': 1.0}):
+            said, _ = tool(self.tid, 'tick', item='1')
+        self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
+        self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)

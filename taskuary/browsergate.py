@@ -565,6 +565,15 @@ def page_error(sid: str, seen: dict = None) -> str:
 
 # ── the page it would act on, and the model's verdict ─────────────────────────────────────────────────────────────────────
 LATE = 'the browser did not answer in time'
+# ...AN ACT ANSWERED LATE DOES NO MORE (apiagent.browse): its thread runs on, and each driver call it would still make is refused - never a
+# command of the act before slipped in among the agent's next ones
+import contextvars as _cv
+GONE = _cv.ContextVar('browser_act_gone', default=None)
+def abandoned(ev, go):
+    "go(), its driver calls refused once `ev` is set."
+    t = GONE.set(ev)
+    try: return go()
+    finally: GONE.reset(t)
 
 
 def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
@@ -574,6 +583,7 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     from . import browserview, spawn
     exe = browserview.program()
     if not exe: raise RuntimeError('agent-browser is not installed')
+    if (g := GONE.get()) is not None and g.is_set(): raise RuntimeError(f'{LATE} - its answer was already given')
     t0 = time.time()
     _ = browserview.began(sid) if args and (args[0] not in LOOKS or args[0] in NAVS) else browserview.unstick(sid)
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,

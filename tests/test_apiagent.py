@@ -1643,3 +1643,63 @@ class TheBrowserTool(unittest.TestCase):
         ran.assert_not_called()
         said = ''.join(str(c.args[0]) for c in err.write.call_args_list)
         self.assertTrue(said.startswith(agenttools.NOT_DONE) and '`browser`' in said and f'\n{agenttools.NEXT_STEP}' in said, said)
+
+
+class ABrowserThatHangsNeverHoldsTheTurn(unittest.TestCase):
+    """Another owner's machine, 2026-11-29: "what about the MSO" - the agent called the browser with a video search's address and no `act`, the
+    step read "opened youtube.com", and nothing came for five minutes until he pressed Stop. Every look at the page answers within its bound:
+    what the page holds, still loading, said as the fact it is - or not done, the browser closed, with the way on - and the act answered late
+    sends nothing more to the browser. The browser is a stand-in that never answers; nothing leaves the machine."""
+    URL = 'https://www.youtube.example/results?search_query=MSO+explained'
+
+    def call(self, a, hang, peek=None, up=True):
+        import threading, time
+        from taskuary import agenttools, browsergate as bg, gate, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'What about the MSO', 'Kind': 'general'}, 'owner')
+        release, ran, closed = threading.Event(), [], []
+        def run(sid, args, wait, tag, cwd=None):
+            if (g := bg.GONE.get()) is not None and g.is_set(): ran.append(('refused', args)); raise RuntimeError(bg.LATE)
+            ran.append(('ran', args))
+            if args[0] == 'open' and hang: release.wait(10)
+            return 0, '✓ Done'
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='hang1')), mock.patch.object(gate, 'judge', lambda *a, **k: ''), \
+             mock.patch.object(gate, 'check', lambda *a, **k: ''), mock.patch.object(bg, '_run', run), mock.patch.object(bg, 'after', lambda *a, **k: ''), \
+             mock.patch.object(bg, 'address', lambda sid, st=None: 'about:blank'), mock.patch.object(bv, 'installed', lambda: True), \
+             mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': up, 'url': 'about:blank'}), mock.patch.object(bv, 'start', lambda sid, u: True), \
+             mock.patch.object(bv, 'unstick', lambda sid, **k: True), mock.patch.object(bv, 'page_now', lambda sid: peek or {}), \
+             mock.patch.object(bv, 'close', lambda sid, tid=None: closed.append(sid)), mock.patch.object(apiagent, 'PAGE_WAIT', 0.6), \
+             mock.patch.object(apiagent, 'LAUNCH', 0.4):
+            t0 = time.monotonic(); said = agenttools.call(s, tid, 'browser', a, {}); took = time.monotonic() - t0
+            release.set(); time.sleep(0.3)
+        return said, took, ran, closed
+
+    def test_an_open_onto_a_browser_that_never_answers_is_not_done_within_its_bound_and_the_browser_is_closed(self):
+        from taskuary import agenttools
+        said, took, ran, closed = self.call({'act': 'open', 'url': self.URL}, hang=True)
+        self.assertLess(took, 3, said)
+        self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}the browser did not answer for 1 s'), said)
+        self.assertIn(f'\n{agenttools.NEXT_STEP}open the address again', said)
+        self.assertEqual(closed, ['hang1'])
+        # ...and the act answered late sends the browser nothing more: its next driver call is refused, never run among the agent's next ones
+        self.assertEqual([r for r in ran if r[0] == 'ran'], [('ran', ['open', self.URL])], ran)
+
+    def test_a_page_still_loading_answers_with_what_has_arrived_said_as_still_loading(self):
+        from taskuary import agenttools
+        said, took, _, closed = self.call({'act': 'open', 'url': self.URL}, hang=True,
+                                          peek={'url': self.URL, 'text': 'MSO explained\nBefore you continue\nAccept all\nReject all'})
+        self.assertLess(took, 3, said)
+        self.assertTrue(said.startswith(f'{agenttools.DONE}Opened it, but the page was still loading after 1 s'), said)
+        self.assertIn(f'PAGE {self.URL}\nMSO explained\nBefore you continue', said)
+        self.assertEqual(closed, [])
+
+    def test_a_cold_open_gets_the_launch_on_top_of_its_bound(self):
+        said, took, _, _ = self.call({'act': 'open', 'url': self.URL}, hang=True, up=False)
+        self.assertGreater(took, 0.9); self.assertIn('did not answer for 1 s', said)        # 0.6 + 0.4
+
+    def test_the_live_call_with_an_address_and_no_act_is_an_open_and_says_so(self):
+        "The exact call: `mcp__taskuary__browser {\"url\": ...}` - prefixed, no act. An address alone is an open, said in its answer."
+        from taskuary import agenttools
+        said, _, ran, _ = self.call({'url': self.URL}, hang=False)
+        self.assertIn(('ran', ['open', self.URL]), ran)
+        self.assertTrue(said.startswith(agenttools.DONE), said)
+        self.assertIn('no `act` was given - a `url` alone is act open', said)

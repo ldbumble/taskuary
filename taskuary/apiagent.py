@@ -133,34 +133,79 @@ def _tried(go) -> tuple:
     "(what the act answered, '') - or ('', why it did not run): refused, held for his press, or failed."
     from .gate import HELD_SAID, NOT_RUN_SAID
     try: out = go()
-    except ValueError as e: return '', str(e).strip()
+    # ...and a driver that did not answer in time (browsergate.LATE) is a failure said as one, never a raw error out of the one shape
+    except (ValueError, RuntimeError, OSError) as e: return '', str(e).strip()
     return ('', out) if str(out).startswith((HELD_SAID, NOT_RUN_SAID)) else (str(out), '')
 
 
 def _not_done(why: str) -> tuple:
     "(not done, next) for an act that did not run - his press next where it is held for him, else the way past its refusal."
     from .gate import HELD_SAID
-    from .browsergate import did_of
+    from .browsergate import DID, did_of
     from .agenttools import NOT_DONE, steps_of
     held = why.startswith(HELD_SAID)
     said, step = steps_of(why)                       # ...a refusal that names its own way on keeps it
     if step: return said.removeprefix(NOT_DONE).strip(), step
-    return (did_of(why) or why) if not held else why, ('go on with the rest; his press runs it, and you are told what came of it' if held
+    # ...WHAT IT TRIED AND WHY IT DID NOT TAKE (a site that never answers, 2026-11-29: "Not done: Tried to open 127.0.0.1", and no reason): the
+    # driver's own words beside its DID line, never dropped for it
+    because = ' '.join(x.strip().lstrip('✗').strip() for x in why.splitlines() if x.strip() and not x.startswith((DID, '✓')))
+    return (' - '.join(x for x in (did_of(why), because) if x) or why) if not held else why, ('go on with the rest; his press runs it, and you are told what came of it' if held
                                                        else 'what it names, then call browser again')
 
 
 def browse(store, tid: int, a: dict, sid: str = None) -> str:
     "One `browser` call (agenttools): its act run on this task's browser session, answered as done / not done / next."
-    from . import browsergate as bg, workerstate as ws
-    from .agenttools import answer
+    from . import browserview, workerstate as ws
     sid = str(sid or getattr(ws._live(int(tid)), 'sid', None) or '')
     if not sid: raise ValueError('no turn of this task is running, so it has no browser - nothing was done')
-    from . import browserview
-    act = str(a.get('act') or '').strip().lower()
-    page = lambda: _tried(lambda: _look(sid, {}))[0]
+    act, up = str(a.get('act') or '').strip().lower(), browserview.state(sid, fresh=True).get('open')
     # ...A NEW TAB WITH NO BROWSER UP IS ITS FIRST PAGE (walk 29, A: `open` with tab: true, the natural first call, was refused "no page open ...
     # open the address first" on four tasks)
-    if act == 'open' and a.get('tab') and not browserview.state(sid, fresh=True).get('open'): a = {k: v for k, v in a.items() if k != 'tab'}
+    if act == 'open' and a.get('tab') and not up: a = {k: v for k, v in a.items() if k != 'tab'}
+    if act not in LOOKS: return _acted(store, tid, sid, act, a)
+    import threading
+    from . import browsergate as bg
+    from .agenttools import within
+    secs, gone = PAGE_WAIT + (0 if up else LAUNCH), threading.Event()
+    # ...and one answered late does no more: its next driver call is refused (browsergate.GONE), never a command into the act after it
+    if (got := within(lambda: bg.abandoned(gone, lambda: _acted(store, tid, sid, act, a)), secs)) is not None: return got
+    gone.set(); return _late(sid, act, secs)
+
+
+# A LOOK AT THE PAGE THAT DOES NOT ANSWER NEVER HOLDS THE TURN (another owner's machine, 2026-11-29: "1 step - opened youtube.com", then nothing
+# for five minutes until he pressed Stop). Each driver call has its own bound, but an open is a chain of them - the launch, the open, the
+# page's settle, its read, each first stopping a load left stuck over DevTools - and on a browser that answers nothing they add up to
+# minutes. An act that only looks (LOOKS) answers within PAGE_WAIT once its browser is up, LAUNCH more while it starts: past that, what the
+# page holds is read over DevTools and said with "still loading" as the fact it is; a browser that answers nothing even there is closed - its
+# driver and its Chrome - and the act is not done, with why and the way on. Never a press: one cut short would run on behind the answer
+# that said it did not
+LOOKS = ('open', 'read', 'screenshot')
+PAGE_WAIT = 30.0
+LAUNCH = __import__('taskuary.browserview', fromlist=['LAUNCH_WAIT']).LAUNCH_WAIT * 1.6      # Chrome's start, then the helper's attach (ATTACH)
+PEEK = 6.0                     # the look over DevTools at what arrived, and the stop of its load, each
+
+
+def _late(sid: str, act: str, secs: float) -> str:
+    "The answer of a look that had none within `secs`: what has arrived, still loading - or not done, the browser closed."
+    import threading
+    from . import browserview as bv
+    from .agenttools import answer, within
+    within(lambda: bv.unstick(sid, every=True), PEEK)
+    got = within(lambda: bv.page_now(sid), PEEK) or {}
+    logger.info(f'browser {sid}: a {act} had no answer in {secs:.0f}s - ' + ('what had arrived was read' if got else 'the browser was closed'))
+    if got:
+        return answer(done=f"{'Opened it' if act == 'open' else 'Looked at it'}, but the page was still loading after {secs:.0f} s, so Taskuary "
+                           f"stopped its load - this is what had arrived:\nPAGE {got['url']}\n{_part(got['text'] or '(no words on it yet)', {})}",
+                      next='go on with what is there, or read it again in a moment for more')
+    threading.Thread(target=bv.close, args=(sid,), daemon=True, name='browser-close').start()
+    return answer(not_done=f'the browser did not answer for {secs:.0f} s - not even to say which page it is on - so Taskuary closed it',
+                  next='open the address again (a fresh browser starts), or get what you need another way')
+
+
+def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
+    from . import browsergate as bg
+    from .agenttools import answer
+    page = lambda: _tried(lambda: _look(sid, {}))[0]
     if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
         out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
@@ -473,7 +518,11 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
                          'send the full text itself (read the file again if you need it)')
     if name == 'browser':                                               # ...its acts run here, gated as a CLI's (_browser)
         if (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
-        return browse(store, tid, a, sid)
+        # ...BY THE ONE DOOR EVERY ROAD'S CALL TAKES (agenttools.call): its schema checked, its deadline kept - for this session's browser
+        from . import agenttools
+        was = agenttools.SID.set(str(sid))
+        try: return agenttools.call(store, tid, 'browser', a, {})
+        finally: agenttools.SID.reset(was)
     if name not in LOCAL or (name == 'show' and TOOLBOX.get((tid, sid))):
         if not TOOLBOX.get((tid, sid)) or name not in TOOLS: raise ValueError(no_tool(name))
         return call_taskuary(tid, sid, name, a, stranger=(tid, sid) in STRANGERS)
@@ -508,9 +557,15 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
         u = _url(a.get('url'))
         started = not bv.state(sid, fresh=True).get('open')
         if started:
+            from urllib.parse import urlsplit
             from . import gate                                                  # a magic link is judged like a click (browsergate.carries)
-            if (held := gate.check(store, tid, sid, shlex.join([bg.EXE, 'open', u]), run=True)): return gate.reason(held) or bg.HELD
-            if not bv.start(sid, u): raise ValueError(f'the browser did not start: {bv.failed_why(sid)} - nothing was opened. Open it again to try once more')
+            # ...AND AN ADDRESS THAT HANDS A SITE DATA STARTS ON THE SITE'S OWN PAGE (a video search as the first open, 2026-11-29: "could not read
+            # which page your browser is on ... nothing was done" - its query is judged as a click is, and a browser not up has no page to judge
+            # it on): the browser comes up there, and the address itself is opened by the gate's road below, judged on that page
+            p = urlsplit(u)
+            first = f'{p.scheme}://{p.netloc}/' if p.netloc and (bg.sends(u, ()) or bg.carries(u)) else u
+            if first == u and (held := gate.check(store, tid, sid, shlex.join([bg.EXE, 'open', u]), run=True)): return gate.reason(held) or bg.HELD
+            if not bv.start(sid, first): raise ValueError(f'the browser did not start: {bv.failed_why(sid)} - nothing was opened. Open it again to try once more')
         # ...AND A START THAT FOUND ITS BROWSER UP ALREADY WENT NOWHERE (the render, 2026-11-29: "opened" over the page it was on): it is opened there
         if not (started and bg._same_page(bg.address(sid), u)):
             # ...A PAGE THAT CAME BUT NEVER FINISHED (an image or a tracker on it still loading) is open all the same: agent-browser's

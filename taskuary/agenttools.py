@@ -495,11 +495,46 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if (b := bare(name)) in LATE: _HEARD.setdefault(int(tid), set()).add(b)
     with door('tool'):
         n, a = aliased(name, args)
+        # ...and a call that asks how (`help`) is answered with that, doing nothing (usage)
+        if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
+            return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
         was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
-        try: out = _card_call(store, tid, n, a, doors, skip)
+        try:
+            if (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
         except ValueError as e: _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split())); raise
         _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
         return answered(out) if was is None else pictured(store, tid, out, was)
+
+
+# EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
+# it should say what it's struggling with"). Each tool has a deadline - generous, past what its own work is bounded by (the browser's look:
+# apiagent.PAGE_WAIT) - and past it the call is answered: a read's answer is dropped, it changes nothing; anything else is still running and
+# NOT stopped, since what it does may yet land - so it is said as running, never as not done, and the way to see what came of it
+import contextvars as _cv
+SID = _cv.ContextVar('tool_sid', default='')     # ...the session a call runs for, where its road names it (an AI card's loop: apiagent.run_tool)
+DEADLINE_ANY = 120.0
+DEADLINE = {'browser': 150.0, 'ask_stronger': 360.0, 'run_system': 300.0, 'set_up_meeting': 180.0}
+def within(go, secs: float):
+    "go()'s answer, or None when it has none within `secs` - it runs on, on a thread of its own (this context copied), its answer dropped."
+    import contextvars, threading
+    box = {}
+    def run():
+        try: box['out'] = go()
+        except BaseException as e: box['err'] = e
+    t = threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name='tool-call'); t.start(); t.join(secs)
+    if t.is_alive(): return None
+    if 'err' in box: raise box['err']
+    return box['out']
+def late(name: str, a: dict, secs: float) -> str:
+    "The answer of a call that had none within `secs`, by what kind of call it is."
+    what = f"{name}{f' ' + str(a.get('act')) if isinstance(a, dict) and a.get('act') else ''}"
+    logger.warning(f'tools: {what} had no answer in {secs:.0f}s')
+    if TOOLS.get(name, ('',))[0] == 'read':
+        return answer(not_done=f'{what} did not answer after {secs:.0f} s, so its answer was dropped - it changed nothing',
+                      next='call it again asking for less, or get what you need another way')
+    return answer(not_done=f'{what} has not answered after {secs:.0f} s - it is still running and was not stopped, since what it does may still land',
+                  next="don't do it again; read the page in a moment to see what it did" if name == 'browser'
+                  else "don't call it again; my_task shows the task's cards and what came of them")
 
 
 # THE PICTURE ON A CARD IS SEEN BY THE AGENT THAT RAISED IT (walk 28, B3: a post went up carrying a picture with a typo note on it, which the agent
@@ -804,22 +839,66 @@ def fit(name: str, args) -> dict:
         if v is None: continue
         if t == 'array' and not isinstance(v, (list, tuple)): a[k] = [v] if v != '' else []
         elif t == 'integer' and isinstance(v, int) and not isinstance(v, bool) and abs(v) > INT_MAX:
-            raise ValueError(refusal(f"`{k}` is a number - {echo(v)!r} is too big to be one", f"call {name} again with the number"))
+            raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", f"call {name} again with the number"))
         elif t == 'integer' and (isinstance(v, bool) or not isinstance(v, int)):
             if isinstance(v, float) and v.is_integer() and abs(v) <= INT_MAX: a[k] = int(v); continue
             m = re.fullmatch(r'\s*-?\d+\s*', str(v)) or _NUM.fullmatch(str(v))
-            if not m: raise ValueError(refusal(f"`{k}` is a number - {echo(v)!r} is not one", f"call {name} again with the number"
+            if not m: raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", f"call {name} again with the number"
                                                + (f" ({p['description']})" if (p or {}).get('description') else '')))
             digits = m[1] if m.re is _NUM else m[0]
             # ...a number too big to be one is said so, never Python's own limit text (a 5000-digit attachment id)
             sig = digits.strip().lstrip('-').lstrip('0')          # ...its significant digits: leading zeros make no number longer
-            if len(sig) > 19 or (sig and int(sig) > INT_MAX): raise ValueError(refusal(f"`{k}` is a number - {echo(v)!r} is too big to be one", f"call {name} again with the number"))
+            if len(sig) > 19 or (sig and int(sig) > INT_MAX): raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", f"call {name} again with the number"))
             a[k] = int(digits)
+    # ...A FIELD WITH ONE OBVIOUS MEANING, MISSING, IS THAT MEANING (the owner's own Claude, 2026-11-29: `browser {"url": ...}` with no act): said
+    # in the answer as what was taken (IMPLIED), never a refusal of a call whose intent its shape already says
+    for k, (v, by) in IMPLIED.get(name, {}).items():
+        if a.get(k) in (None, '') and a.get(by) not in (None, ''): a[k], a[TOOK] = v, f'no `{k}` was given - a `{by}` alone is {k} {v}'
     need = s.get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))
     if miss := [k for k in need if a.get(k) is None]:
-        raise ValueError(refusal(f"{', '.join(f'`{k}`' for k in miss)} {'was' if len(miss) == 1 else 'were'} not given",
-                                 f"call {name} again with {'it' if len(miss) == 1 else 'them'}", see=('find_tools', f'{name} has its whole instructions')))
+        raise ValueError(wrong(name, f"{', '.join(f'`{k}`' for k in miss)} {'was' if len(miss) == 1 else 'were'} not given",
+                               f"call {name} again with {'it' if len(miss) == 1 else 'them'}{_allowed(s, miss)}"))
+    # ...AND A VALUE THE SCHEMA CANNOT TAKE IS ANSWERED AT ONCE, NAMED, WITH WHAT IT TAKES (the owner, 2026-11-29: "i thought we fixed this"): a
+    # word outside a field's list, text where a yes/no or an object goes, an entry of a list missing what each entry needs - its own schema's
+    for k, p in (s.get('properties') or {}).items() if name not in OWN_CHECKS else ():
+        if (bad := _off(k, a.get(k), p or {})): raise ValueError(wrong(name, bad, f'call {name} again with that fixed'))
     return a
+# ...AND A CALL THAT IS WRONG IS HANDED THE TOOL'S WHOLE USAGE (the owner, 2026-11-29: "Why can't it say what it can do with progressive
+# disclosure?"): what it does and every field it takes - from the one schema the call was checked against, so the two never drift
+def usage(name: str) -> str:
+    "What tool `name` does and takes, in a line: its description, then each field - needed or not, its kind, the values it is one of."
+    _, d, s, _ = TOOLS[name]
+    need, ps = set(s.get('required') or ()), s.get('properties') or {}
+    kind = lambda p: '/'.join(map(str, p['enum'])) if p.get('enum') else {'array': 'list', 'object': 'object', 'boolean': 'yes/no', 'integer': 'number'}.get(p.get('type'), 'text')
+    return f"{d} Its fields: " + '; '.join(f"{k}{' (needed)' if k in need else ''}: {kind(p or {})}" for k, p in ps.items()) + '.'
+def wrong(name: str, what: str, step: str) -> str:
+    "The refusal of a call to `name` whose shape is wrong: what is wrong, then all it takes (usage), and the step."
+    return _said(f'{what}. {name} - {usage(name)}', step)
+IMPLIED = {'browser': {'act': ('open', 'url')}}
+# ...but a tool that reads its own shapes past its schema - an old kind's call, a view's entry whose kind its fields say - answers them itself,
+# in its own exact words (propose, show): their schema lists what to send, not all they take
+OWN_CHECKS = frozenset({'propose', 'show'})
+TOOK = '_implied'             # ...what fit took for a missing field (IMPLIED), for the answer to say
+_TYPES = {'string': str, 'boolean': bool, 'object': dict, 'array': (list, tuple)}
+def _allowed(s: dict, keys) -> str:
+    "' - `act` is one of open, read, ...' for each of `keys` the schema lists values for, else ''."
+    return ''.join(f" - `{k}` is one of {', '.join(map(str, e))}" for k in keys if (e := ((s.get('properties') or {}).get(k) or {}).get('enum')))
+def _off(k: str, v, p: dict) -> str:
+    "Why value `v` of field `k` is none its schema `p` takes - '' when it takes it (or it was not given)."
+    t = p.get('type')
+    if v is None or not isinstance(t, str) or t not in _TYPES: return ''      # ...a field of several kinds is its tool's to read
+    if t == 'boolean' and str(v).lower() in ('true', 'false'): return ''
+    if t == 'string' and isinstance(v, (int, float)) and not isinstance(v, bool): return ''
+    if not isinstance(v, _TYPES[t]) or (t != 'boolean' and isinstance(v, bool)):
+        return f"`{k}` is {'a yes/no (true or false)' if t == 'boolean' else 'an object {...}' if t == 'object' else 'a list [...]' if t == 'array' else 'text'} - {echo(v)!r} is not"
+    if p.get('enum') and v not in p['enum'] and str(v) not in p['enum']: return f"`{k}` {echo(v)!r} is not one of {', '.join(map(str, p['enum']))}"
+    it = p.get('items') or {}
+    for i, x in enumerate(v if t == 'array' else ()):
+        if it.get('type') == 'object' and not isinstance(x, dict): return f"each of `{k}` is an object {{...}} - entry {i + 1} is {echo(x)!r}"
+        if it.get('type') == 'object' and (miss := [n for n in it.get('required') or () if x.get(n) in (None, '')]):
+            return f"entry {i + 1} of `{k}` has no {', '.join(f'`{n}`' for n in miss)} - each needs {', '.join(f'`{n}`' for n in it['required'])}"
+        if (why := _off(f'{k}[{i + 1}]', x, it)) and it.get('type') != 'object': return why
+    return ''
 
 
 def _searched(one, q: str) -> str:
@@ -1086,7 +1165,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'withdraw_draft': return _j(doors['withdraw'](tid, str(a.get('why') or ''), str(a.get('card') or '')))
     if name == 'browser':
         from . import apiagent
-        return apiagent.browse(store, tid, a)
+        out = apiagent.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, SID.get() or None)
+        return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview
         return _j(browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or '')))

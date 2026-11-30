@@ -328,6 +328,13 @@ test("a markdown table the turn's view already holds is folded into its steps, i
   const cost = { root: "t", elements: { t: { type: "table", props: { columns: ["Vendor", "Total"], rows: [["Trainly", 8060]] } } } };
   assert.equal(foldShown([{ type: "view", id: "v", spec: cost }], "| Vendor | Total |\n|---|---|\n| Trainly | $8,060 |").answer, "", "a figure is its number");
   assert.deepEqual(foldShown([{ type: "said", id: "m1", text: table }], table), { parts: [{ type: "said", id: "m1", text: table }], answer: table }, "no view: as said");
+  // ...and its heading goes with it (walk 33, Neon: the table folded, its heading left standing alone over the next section)
+  for (const h of ["### The week", "**The week**"]) {
+    const got = foldShown(shown, `Here it is.\n\n${h}\n\n${table}\n\n### Notes\nMonday is warmest.`);
+    assert.equal(got.answer, "Here it is.\n\n### Notes\nMonday is warmest.", h);
+    assert.equal(got.parts.at(-1).text, `${h}\n\n${table}`, h);
+  }
+  assert.equal(foldShown(shown, `The week is mild:\n\n${table}`).answer, "The week is mild:", "a sentence over it is prose, and stands");
 });
 
 // ...AND WHAT HE NEEDS TO PRESS IS ON THE CARD: the agent's why for it, wherever its kind keeps it

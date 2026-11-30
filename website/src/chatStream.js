@@ -163,6 +163,7 @@ export const answerOf = (t, parts) => {
 // ...AND A TABLE IN ITS WORDS THAT ITS VIEW ALREADY HOLDS IS A ROW OF ITS FOLD (walk 32: a view drawn, then the same rows again as a markdown
 // table under it): read by the table's grammar and the view's own cells, never by what the words mean - a table whose every row, its head
 // among them, is at least half cells the view holds. Kept in the fold, never deleted. -> {parts, answer}
+const MD_HEAD = /^\s*(#{1,6}\s+\S.*|\*\*[^*]+\*\*:?)\s*$/;
 const MD_ROW = /^\s*\|.*\|\s*$/, MD_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?$/;
 // ...a figure is its number, however it is written ("$8,060" in the words, 8060 with its format in the view)
 const cellOf = (x) => { const s = String(x ?? "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().toLowerCase(), n = s.replace(/[$€£,%\s]/g, "");
@@ -175,7 +176,13 @@ export const tablesOut = (text, held) => {
     if (!(MD_ROW.test(lines[i]) && MD_RULE.test(lines[i + 1] || ""))) { keep.push(lines[i]); i += 1; continue; }
     let j = i + 2; while (j < lines.length && MD_ROW.test(lines[j])) j += 1;
     const rows = [lines[i], ...lines.slice(i + 2, j)].map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map(cellOf).filter(Boolean));
-    if (rows.every((cs) => cs.filter((c) => held.has(c)).length * 2 >= cs.length)) tables.push(lines.slice(i, j).join("\n")); else keep.push(...lines.slice(i, j));
+    if (rows.every((cs) => cs.filter((c) => held.has(c)).length * 2 >= cs.length)) {
+      // ...and the heading line directly over it is its title, folded with it (walk 33, Neon: "3-Year Cost and Terms Breakdown" stood alone)
+      let k = keep.length; while (k > 0 && !keep[k - 1].trim()) k -= 1;
+      const head = k > 0 && MD_HEAD.test(keep[k - 1]) ? [keep[k - 1], ""] : [];
+      if (head.length) keep.length = k - 1;
+      tables.push([...head, ...lines.slice(i, j)].join("\n"));
+    } else keep.push(...lines.slice(i, j));
     i = j;
   }
   return [keep.join("\n").replace(/\n{3,}/g, "\n\n").trim(), tables];

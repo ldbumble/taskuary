@@ -239,10 +239,12 @@ def test_next_says_what_it_read(world):
 
 
 
-def test_next_at_the_bottom_goes_to_the_row_above_its_sender_wrote_again_on(world):
-    """The walk passed T1; its sender wrote again (a +N on the row - a reply never moves it); the owner opened a row far below and pressed
-    Next down to the bottom. The walk ended with that mail waiting above it (2026-11-18): Next at the bottom goes to the row with news,
-    once - seen there, the bottom is the end again. Rows above with nothing new stay where they are (W36)."""
+def test_next_on_the_last_fyi_ends_the_walk_with_news_above(world):
+    """The owner, 2026-11-30: Next on his one FYI went back to the task he had open. He had opened T1 and walked on; its sender wrote again
+    (a +N on its row - a reply never moves it); he opened the last FYI by its row and pressed its Next. Next went up to T1 - the bottom
+    sent the walk to the first row with news (2026-11-18). Next is the row below, and at the bottom the walk's end (rules 2 and 6): the FYI
+    is read, nothing above is put up, and T1 keeps its +N on the rail for him to see."""
+    from taskuary import railwalk
     from taskuary.testing import Factory
     s, src = world
     w = Walk(s, src)
@@ -254,12 +256,13 @@ def test_next_at_the_bottom_goes_to_the_row_above_its_sender_wrote_again_on(worl
     f.route(mid, src['T1']['tid'], 'attach', 'a follow-up')
     walkworld.reconcile(s)
     assert next(r for r in walkworld.rows(s) if walkworld.matches(r, src['T1'])).get('new_n'), 'the reply is not a +N on T1'
-    w.do('open R3')
-    for _ in range(20):
-        out = w.do('next')
-        if out.get('item') is None or out['item'].get('tid') == src['T1']['tid']: break
-    assert (out.get('item') or {}).get('tid') == src['T1']['tid'], f'Next at the bottom ended with the new mail on T1 waiting above: {out.get("item")}'
-    assert w.do('next-to-end').get('item') is None, 'past the news, the bottom is the end'
+    fyi = w.key('F7')
+    assert w.do('open F7')['item']['key'] == fyi, 'the last FYI opened by its row is itself'
+    assert railwalk.peek(s)['below'] is None, 'the page drew a row above as the one below the last FYI'
+    out = w.do('next')
+    assert out.get('item') is None and out.get('over'), f'Next on the last FYI went to {(out.get("item") or {}).get("key")}, not the walk\'s end'
+    assert fyi in out['read'], 'Next on the last FYI did not read it'
+    assert next(r for r in walkworld.rows(s) if walkworld.matches(r, src['T1'])).get('new_n'), 'the walk cleared the +N on a row it never put up'
 
 
 

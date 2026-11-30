@@ -92,7 +92,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
     reads, never = readgate.judge(store, tid, paths, cwd, write) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
-    if never: return deny(never)
+    if never: return deny(wall(never, NEVER_INSTEAD))
     reads = [*reads, *out]
     if not reads and not (cmd and shellgate.acts(cmd, cwd)): return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, ask, about=about, reads=reads, argv=argv)
@@ -107,7 +107,7 @@ def judge(store, tid: int, sid: str, cmd: str, cwd: str = '', brain=None) -> str
         # that was never there, and failed in its words, not why
         try: browserview.began(sid); browserview.FAILED.pop(str(sid), None); browserview.on_demand(sid, cmd)
         except Exception as e: logger.warning(f'the browser for {sid} did not start on its first page - {e}')
-        if (why := browserview.FAILED.get(str(sid))): return f'{NOT_RUN_SAID}: the browser did not start - {why}. Run it again to try once more.'
+        if (why := browserview.FAILED.get(str(sid))): return wall(f'the browser did not start - {why}', 'Run it again to try once more.')
     out = check(store, tid, sid, cmd, cwd, run=True, brain=brain)
     return (reason(out) or HELD_SAID) if out else ''
 
@@ -116,9 +116,24 @@ HELD_SAID = 'Taskuary held this for the owner'
 # ...AND A REFUSAL THAT RAISES NO CARD SAYS SO (walk 13: a click refused as a payment was told "held this for the owner" - the agent said
 # "Taskuary held that click as a payment ... please don't press it" over no card, and the step read "waits for your yes"): only a card held
 NOT_RUN_SAID = 'Taskuary did not run this, and no card was raised for it'
+
+
+# ── THE THREE ANSWERS A GATE GIVES (the owner, 2026-11-30: "we can't have these design flaws. why are there dead ends?" - a script asked out
+# of Codex's sandbox was refused, and the agent ended on "I couldn't verify" with nothing for him to press) ─────────────────────────────
+# Every step a gate answers is one of three: (a) it runs; (b) it is his one card - anything his yes could allow, the default (TABLE press
+# True: shellgate.check, browsergate's and agentdesktop's held press, proposals.queue); (c) a wall no yes moves - Taskuary's own data and
+# sign-ins, another profile's, a stranger's task, a page's password, a step that cannot be read as asked. (c) is said by wall() alone, and
+# wall() will not write a no without the way on: a no that ends there is a dead end (tests/test_no_dead_end_gates.py finds every one).
+def wall(why: str, instead: str) -> str:
+    "(c): what the agent is told of a step no yes of his could let run - why, and what it can do instead."
+    if not str(instead or '').strip(): raise ValueError(f'a no with no way on is a dead end: {why}')
+    return f"{NOT_RUN_SAID}: {str(why).strip().rstrip('. ')}. {str(instead).strip()}"
+NEVER_INSTEAD = "Go on with the task from what it holds; what only the owner has is one question to him in the task."
+
+
 def unjudged(why: str = '') -> str:
     "What a step is told when the gate had no answer for it (hooks.GATE_WAIT): it did not run - a gate that cannot answer holds."
-    return f"{NOT_RUN_SAID}: Taskuary could not judge it{f' ({why})' if why else ''}, so nothing was done. Run it again."
+    return wall(f"Taskuary could not judge it{f' ({why})' if why else ''}, so nothing was done", 'Run it again.')
 
 
 # ── THE ONE RULE every held step meets (was actrule.py) ──────────────────────────────────────────────────────────────────
@@ -259,16 +274,18 @@ def tool_of(tc: dict) -> dict:
 
 def _mcp(store, cli: str, server: str, tool: str) -> tuple:
     if server == OWN_SERVER: return ALLOWED, "Taskuary's own tool - it never sends"
-    if store is None: return REFUSED, 'the send filter could not be read, so an outside tool waits'
+    # ...an outside tool that sends is (b): the same act is his card through Taskuary's own tools; one not judged is (c), with that road
+    other = "Do it with Taskuary's own tools (find_tools names them): a step that sends or writes is the owner's card there."
+    if store is None: return REFUSED, wall('the send filter could not be read, so an outside tool waits', other)
     from . import sendfilter
     bare = sendfilter._bare
     for s in sendfilter.verdicts(store, cli):
         if bare(s['server']) != bare(server) and s['server'] != server: continue
-        if s['blocked']: return REFUSED, f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})"
+        if s['blocked']: return REFUSED, wall(f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})", other)
         t = next((t for t in s['tools'] if t['name'] == tool), None)
-        if not t: return REFUSED, f'{server}/{tool} has not been judged yet'
-        return (REFUSED, f"{server}/{tool} sends - sending goes through Taskuary's propose tools") if t['blocked'] else (ALLOWED, 'it does not send')
-    return REFUSED, f'{server} is not a server the send filter knows'
+        if not t: return REFUSED, wall(f'{server}/{tool} has not been judged yet', other)
+        return (REFUSED, wall(f'{server}/{tool} sends', other)) if t['blocked'] else (ALLOWED, 'it does not send')
+    return REFUSED, wall(f'{server} is not a server the send filter knows', other)
 
 
 def _raw(tc: dict) -> dict: return tc.get('rawInput') if isinstance(tc.get('rawInput'), dict) else {}
@@ -298,11 +315,13 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if not t['command'] and paths is None: return ALLOWED, ''          # ...a press in the browser or on the desktop is held where it runs
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
     reads, never = readgate.judge(store, tid, paths, cwd, w) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
-    if never: return REFUSED, never
+    if never: return REFUSED, wall(never, NEVER_INSTEAD)
     away = egress.held(store, ctx.get('cli') or '', raw, t['command'], cwd, t['shell'])
     todo = (shellgate.acts(t['command'], cwd) if t['command'] else []) + reads + away
     if not todo: return ALLOWED, ''
-    if store is None or not str(tid or '').isdigit(): return REFUSED, '; '.join(dict.fromkeys(a['what'] for a in todo)) + ' - it waits for the owner'
+    if store is None or not str(tid or '').isdigit():
+        return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
+                             "put his card on", 'Run it from a task, where it is his one card.')
     how, said = decide(store, int(tid), todo, cwd)
     if how == 'dismissed': return REFUSED, said
     if not how:
@@ -431,7 +450,7 @@ def ask(name: str, args: list) -> str:
     try: return str(post(cmd).get('why') or '')
     except Exception as e:
         if not act: return ''
-        return (f'{NOT_RUN_SAID}: it could not be asked whether this press may run ({str(e)[:120]}), so nothing was done. Run it again to ask again.')
+        return wall(f'it could not be asked whether this press may run ({str(e)[:120]}), so nothing was done', 'Run it again to ask again.')
 
 
 def post(cmd: str, wait: float = WAIT) -> dict:

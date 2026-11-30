@@ -585,8 +585,9 @@ def push_asked(store, tid: int, cmd: str, cwd: str = '', about: str = '') -> tup
     button = HOW['deploy' if deploy else how]
     if any(not _push_of(a) and not _moves(a) for a in segs):   # the commit in the same line has not run: nothing to put on the card yet
         ask = f"propose (kind git, how {how}{f', deploy {deploy}' if deploy else ''})"
-        return False, (f"Taskuary did not run this line: a push from this task's checkout is the owner's {button} button, never a shell step. Run "
-                       f"the rest of it without the push, then call {ask} - they get the button, and Taskuary tells you when it went.")
+        from .gate import wall
+        return False, wall(f"a push from this task's checkout is the owner's {button} button, never a shell step",
+                           f"Run the rest of the line without the push, then call {ask} - they get the button, and Taskuary tells you when it went.")
     # ...a passed question is still the owner's press: the agent's own push raises it again, never runs (proposals.move_on)
     if not (s['owed'] or s.get('passed')): return None
     try:

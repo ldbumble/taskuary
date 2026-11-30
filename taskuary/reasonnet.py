@@ -507,13 +507,13 @@ def pre_tool(store, tid: int, sid: str, tool: str, inp: dict, wait: float = None
     cfg = active(store)
     if not cfg: return {}
     inp = inp if isinstance(inp, dict) else {}
-    deny = lambda why: {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
+    from .gate import deny, wall
     if tool == 'send_message':
         to = str(inp.get('to') or '')
         if not is_trusted(to, cfg['trusted'], me()):
             store.add_comment(tid, ACTOR, 'agent', f"The agent tried to message {to or 'someone'} over Reason Network - not on your trusted list, so it was stopped.")
-            return deny(f"{to or 'That address'} is not on the owner's trusted list for Reason Network, so nothing was sent. Ask the owner "
-                        "(they add people on the Reason Network card in Taskuary); never message a group.")
+            return deny(wall(f"{to or 'That address'} is not on the owner's trusted list for Reason Network, so nothing was sent",
+                             "Ask the owner (they add people on the Reason Network card in Taskuary); never message a group."))
         store.add_comment(tid, ACTOR, 'agent', f"The agent messaged {to}'s agent over Reason Network: " + _words(inp.get('message'), 2000)
                           + ('\nWith files: ' + '; '.join(str(f)[:200] for f in inp['files'][:10]) if isinstance(inp.get('files'), list) and inp['files'] else ''))
         return {}

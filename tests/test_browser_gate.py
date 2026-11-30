@@ -1474,6 +1474,6 @@ def test_a_click_that_names_no_control_is_never_put_to_him_the_agent_is_told_the
                     if (p := json.loads(r['DraftText'])).get('action') == 'browser_act']
     said = click('agent-browser click')
     assert held() == [], 'a click on nothing is never his to approve'
-    assert 'click names nothing to click' in said and 'give its ref' in said, said
+    assert 'click names nothing to click' in said and 'Give its ref' in said, said
     click('agent-browser click "@e6"')
     assert [p['args'] for p in held()] == [['click', '@e6']], 'named, the same press is held as ever'

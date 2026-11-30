@@ -98,9 +98,8 @@ def _under(p, roots): return any(p == r or p.startswith(r.rstrip('/') + '/') for
 def _above(p, roots): return any(r == p or r.startswith(p.rstrip('/') + '/') for r in roots)   # a protected root lies inside p
 
 def _deny(why: str) -> dict:
-    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                                   'permissionDecisionReason': f"{why} - a stranger's task may not touch it. Nothing ran; go on with the task "
-                                                               "in its own folder"}}
+    from .gate import deny, wall
+    return deny(wall(f"{why} - a stranger's task may not touch it", 'Nothing ran; go on with the task in its own folder.'))
 
 def _port() -> str:
     from . import config

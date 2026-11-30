@@ -39,7 +39,7 @@ VALUED = frozenset('--session --agent-id --trace --screenshot --wait-for --wait-
                    '--timeout --arg --env --cwd --surface --root --max-depth'.split())
 TYPES = frozenset('set-value type'.split())     # what passes when no AI is connected to judge: typing into a box
 JUDGE_WAIT = 45.0
-from .gate import HELD_SAID as HELD, NOT_RUN_SAID as NOT_RUN          # ...one wording for every road's hold (gate.py)
+from .gate import HELD_SAID as HELD, wall          # ...one wording for every road's hold, and its one no (gate.py)
 
 
 # ── is it here, and is it on ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -283,24 +283,25 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
     from . import origin
     todo = acts(cmd)
     if not todo: return {}
-    if not installed(): return _deny('Agent Desktop is not installed on this computer, so nothing was done.')
+    if not installed(): return _deny(wall('Agent Desktop is not installed on this computer, so nothing was done',
+                                          'Go on another way - the `browser` tool, a shell, a file - or say what needs his desktop.'))
     try: stranger = origin.of_task(store, tid)[0] == 'stranger'
     except Exception: stranger = True                                  # unreadable is not a vouch
-    if stranger: return _deny('This task carries a message from someone the owner has not vouched for, so it does not drive the '
-                              "owner's desktop. Say what you would have done instead.")
+    if stranger: return _deny(wall("this task carries a message from someone the owner has not vouched for, so it does not drive the owner's desktop",
+                                   'Say what you would have done instead.'))
     # ...OFF, OR THIS TASK NOT MARKED: ONE CARD, "Let this task use your desktop" (the owner, 2026-11-25: "it should find a way around it") -
     # his press marks the task (and switches the card on): only a marked task gets the desktop still (the owner, 2026-10-31)
     if not on(store) or not wanted(store.get_task(tid)):
         from . import proposals
         from .selfclose import CARD_TAIL
         q = proposals.queue(store, tid, {'action': 'use_desktop', 'why': ' '.join(a['verb'] for a in todo)[:120]}, 'taskuary', refused=(miss := []))
-        if not q: return _deny(f'{NOT_RUN}: this task does not use the owner\'s desktop - {miss[0] if miss else "it was not put to him"}. '
-                               'Say what you would have done instead.')
-        return _deny(f"{NOT_RUN}: this task does not use the owner's desktop yet. Letting it: {CARD_TAIL}")
+        if not q: return _deny(wall(f"this task does not use the owner's desktop - {miss[0] if miss else 'it was not put to him'}",
+                                    'Say what you would have done instead.'))
+        return _deny(f"{HELD}: letting this task use the owner's desktop. {CARD_TAIL}")
     ctls = [control(a) for a in todo]
     for a, c, v in zip(todo, ctls, judge(store, todo, ctls, brain)):
         if not v['hold']: continue
-        if not a['args']: return _deny(f'{NOT_RUN}: a desktop command it could not read. Run each agent-desktop command on its own line.')
+        if not a['args']: return _deny(wall('a desktop command it could not read', 'Run each agent-desktop command on its own line.'))
         # ...THE ONE RULE (gate.decide), as the browser's: the same press on the same control of the same app he already approved on this
         # task runs; one he dismissed since his last line is his no, never a second card
         from . import gate

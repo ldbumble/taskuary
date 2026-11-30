@@ -1605,8 +1605,12 @@ def _start_on_item(start, p: dict, where) -> dict:
         from . import general
         general.to_agent(store, tid, body.instruction, ACTOR, frm='owner', files=body.files or None)
         out = {'taskId': tid, 'ref': task_ref(tid), 'existing': True}
-    for m in (p.get('also') or []) if out.get('taskId') else []:
-        if (x := store.get_message(int(m))) and not x.get('TaskId'): store.arrive(int(m), out['taskId'], 'routed')
+    put = [int(m) for m in (p.get('also') or []) if out.get('taskId') and (x := store.get_message(int(m))) and not x.get('TaskId')
+           and store.arrive(int(m), out['taskId'], 'routed')]
+    # ...his to hand over: his press vouches for them as it does for the item (senders.hand_over), so none is kept from the agent as a stranger's
+    if put:
+        from .senders import hand_over
+        hand_over(store, out['taskId'], put, ACTOR)
     return out
 
 def _run_kind(op: dict, background: BackgroundTasks):

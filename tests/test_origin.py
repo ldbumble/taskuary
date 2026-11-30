@@ -98,6 +98,25 @@ def test_the_card_reads_the_cache_of_task_detail():
     _mail(s, t, 'someone@vendor.example'); origin.of_task(s, t)
     assert s.get_task(t)['Origin'] == 'stranger'
 
+def test_the_lines_his_press_puts_on_a_start_reach_its_agent_and_vouch_nothing_else(monkeypatch):
+    """Walk 34: four FYIs on one box and "One line each" - the item reached the agent, the other three were kept from it as "sender not
+    verified". What he hands over on his own start is his: those lines are vouched as the item is - not their senders, not another line."""
+    from taskuary import server
+    s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'general', 'Source': 'email', 'OriginBase': 'owner'}, 'owner')
+    fyi = lambda i: s.add_message({'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromEmail': f'news{i}@vendor.example',
+                                   'Subject': f'Weekly {i}', 'BodyText': 'y', 'Status': 'filed', 'MailMetaJson': '{"auth": "pass"}'})
+    first = fyi(0); s.arrive(first, t, 'routed', decided=True); s.update_task(t, {'TrustedThrough': first}, 'owner')
+    two = [fyi(1), fyi(2)]
+    between = _mail(s, t, 'mallory@vendor.example')                                     # a stranger's line on the task, not handed by him
+    also = [*two, fyi(3)]
+    monkeypatch.setattr(server, 'store', s)
+    server._start_on_item(lambda body: {'taskId': t}, {'also': also}, lambda: t)
+    assert all(s.get_message(m)['TaskId'] == t for m in also)
+    assert not set(also) & origin.withheld(s, t), 'a line he put on his own start was kept from its agent'
+    assert between in origin.withheld(s, t), "his press vouched for a stranger's line he never handed over"
+    later = _mail(s, t, 'news1@vendor.example')                                         # ...nor their sender's next line
+    assert later in origin.withheld(s, t)
+
 def test_reading_the_origin_does_not_touch_the_task_s_update_stamp():
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')
     _mail(s, t, 'someone@vendor.example'); was = s.get_task(t)

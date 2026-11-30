@@ -598,6 +598,16 @@ def since(t: dict, through: int | None = None):
     n, late = int(t.get('TrustedThrough') or 0) if through is None else int(through), joined_late(t)
     return lambda m: int(m.get('MessageId') or 0) > n or int(m.get('MessageId') or 0) in late
 def joined_late(t: dict) -> set: return {int(x) for x in str(t.get('JoinedLate') or '').split(',') if x.strip().isdigit()}
+# ...AND THE LINES HIS OWN PRESS PUT ON A TASK ARE COVERED BY IT, AS THE ITEM IT STARTED ON IS (walk 34: four FYIs on one box, "One line each" -
+# three reached the agent as "Not passed - sender not verified"). Those lines only: never their senders (a later line from them is judged on
+# its own), nor any other line on the task (each between the old mark and the new is written down as joined late, unvouched as it was)
+def hand_over(store, tid: int, mids, actor: str):
+    "Vouch for lines `mids` that the owner's press put on task `tid`, and for nothing else on it."
+    mids = {int(m) for m in mids or ()}
+    if not mids or not (t := store.get_task(int(tid))): return
+    was = int(t.get('TrustedThrough') or 0); to = max(was, *mids)
+    late = (joined_late(t) | {int(m['MessageId']) for m in store.list_messages(int(tid)) if was < int(m['MessageId']) <= to}) - mids
+    store.update_task(int(tid), {'TrustedThrough': to, 'JoinedLate': ','.join(map(str, sorted(late))) or None}, actor)
 
 
 def whom(store, rows, past=None, memo: dict = None, held: bool = False) -> dict | None:

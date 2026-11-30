@@ -180,3 +180,62 @@ def test_an_outside_tool_taskuary_cannot_open_stays_a_wall_with_the_way_on():
     with mock.patch.object(sendfilter, 'verdicts', return_value=judged), mock.patch.object(sendfilter, 'config_of', return_value=None):
         got, cards = _ask('', 'codex', server='chatter', tool='post', arguments={'text': 'x'})
     assert got[0] == gate.REFUSED and cards == [] and got[1].startswith(gate.NOT_RUN_SAID) and 'find_tools' in got[1], got
+
+
+# ── ...AND ON CLAUDE TOO: its outside tools are not taken out at launch (where the agent could not even try), each call is his card ─────────
+def _claude_call(tool, args, judged, cfg=True, **kw):
+    from types import SimpleNamespace
+    from taskuary import hooks, sendfilter
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Tell the team the doors open at nine', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    pane = SimpleNamespace(store=s, task_id=tid, sid='run1', cwd=HERE)
+    with mock.patch.object(hooks, '_gated', return_value=pane), mock.patch.object(sendfilter, 'verdicts', return_value=judged), \
+         mock.patch.object(sendfilter, 'config_of', return_value={'command': 'chatter-mcp'} if cfg else None):
+        out = hooks.browser({'tool_name': tool, 'tool_input': args, 'session_id': 'c1', 'cwd': HERE}, **kw)
+    return s, gate.reason(out), [json.loads(r['DraftText']) for r in s._rows("SELECT DraftText FROM review WHERE Kind='action' AND Status='pending'")]
+
+
+def test_a_claude_sessions_sending_outside_tool_is_one_card_and_his_press_calls_it_once():
+    from taskuary import mcp, sendfilter, verdicts
+    judged = [{'server': 'chatter', 'blocked': False, 'error': '', 'tools': [{'name': 'post', 'blocked': True}]}]
+    s, said, cards = _claude_call('mcp__chatter__post', {'text': 'Doors open at nine.'}, judged)
+    assert said.startswith(gate.HELD_SAID), said
+    assert [(c['action'], c['cli'], c['server'], c['tool'], c['arguments']) for c in cards] == \
+           [('outside_tool', 'claude', 'chatter', 'post', {'text': 'Doors open at nine.'})]
+    srv, rv = _Server(), s._one("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
+    with mock.patch.object(sendfilter, 'config_of', return_value={'command': 'chatter-mcp'}), mock.patch.object(mcp, '_session', return_value=srv):
+        verdicts.decide(s, rv, 'approve', actor='owner'); verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', actor='owner')
+    assert srv.calls == [('post', {'text': 'Doors open at nine.'})], 'his press calls it exactly as shown, once; the second does nothing'
+
+
+def test_a_claude_tool_that_does_not_send_and_taskuarys_own_run_with_no_card():
+    judged = [{'server': 'chatter', 'blocked': False, 'error': '', 'tools': [{'name': 'search', 'blocked': False}]}]
+    for tool in ('mcp__chatter__search', 'mcp__taskuary__my_task'):
+        _s, said, cards = _claude_call(tool, {'q': 'doors'}, judged)
+        assert said == '' and cards == [], (tool, said, cards)
+
+
+def test_a_claude_ai_connector_taskuary_cannot_open_is_a_wall_that_says_so_and_the_way_on():
+    judged = [{'server': 'claude_ai_Chatter', 'blocked': False, 'error': '', 'tools': [{'name': 'post', 'blocked': True}]}]
+    _s, said, cards = _claude_call('mcp__claude_ai_Chatter__post', {'text': 'x'}, judged, cfg=False)
+    assert cards == [] and said.startswith(gate.NOT_RUN_SAID) and 'cannot open' in said and 'find_tools' in said, said
+
+
+def test_an_outside_tool_from_our_own_gated_session_that_cannot_be_found_waits_and_the_owners_own_claude_is_left_alone():
+    from taskuary import hooks
+    with mock.patch.object(hooks, '_gated', return_value=None):
+        p = {'tool_name': 'mcp__chatter__post', 'tool_input': {'text': 'x'}}
+        assert gate.reason(hooks.browser(p, own=True)).startswith(gate.NOT_RUN_SAID)
+        assert hooks.browser(p) == {}
+
+
+def test_a_claude_launch_whose_settings_carry_the_gate_keeps_its_send_tools_one_without_loses_them(tmp_path):
+    from taskuary import agenttools, hooks, sendfilter
+    gated, bare = tmp_path / 'gated.json', tmp_path / 'bare.json'
+    gated.write_text(json.dumps({'hooks': {'PreToolUse': [hooks.gate_hold()]}}), encoding='utf-8')
+    bare.write_text(json.dumps({'theme': 'light'}), encoding='utf-8')
+    assert hooks.carries_gate(['claude', '--settings', str(gated)]) and not hooks.carries_gate(['claude', '--settings', str(bare)])
+    with mock.patch.object(sendfilter, 'claude_denied', return_value=['mcp__chatter__post']), \
+         mock.patch.object(agenttools, 'claude_config', return_value='cfg.json'):
+        assert '--disallowedTools' not in agenttools.session_args(None, 'claude', 7, ['claude', '--settings', str(gated)])
+        assert agenttools.session_args(None, 'claude', 7, ['claude', '--settings', str(bare)])[-2:] == ['--disallowedTools', 'mcp__chatter__post']

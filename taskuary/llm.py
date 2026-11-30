@@ -504,18 +504,15 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     if extra_args:
         from .clis import preset_args
         prof['args'] = list(prof.get('args') or preset_args(prof['cmd']) or ['-p']) + list(extra_args)
-    # a trusted run with hands gets Taskuary's own tools and loses the owner's send tools, as a pane does (agenttools.session_args)
-    if task_id and not no_hands and stranger_mode not in ('auto', 'look'):
-        from .clis import preset_args
-        from . import agenttools
-        args = list(prof.get('args') or preset_args(prof['cmd']) or ['-p'])
-        prof['args'] = agenttools.insert(['', *args], agenttools.session_args(store, hub_agents.cli_of(prof, agent_name), task_id, args))[1:]
     # ...and a general chat with a browser gets the browser hold as its own hook (hooks.browser_settings): only Claude's hook can refuse
     # a call (browsergate.HOLDS), and a stranger's run already carries its one --settings file
     # ...and A GENERAL TASK'S CLAUDE READS NONE OF THE OWNER'S OWN SETUP (hooks.general_settings): no user settings, plugins or MCP
     # servers but Taskuary's, their own CLAUDE.md left out. A coding task keeps it all - it works in their code, as they would
     trusted = task_id and not no_hands and stranger_mode not in ('auto', 'look')
     cli = hub_agents.cli_of(prof, agent_name)
+    if trusted:
+        from .clis import preset_args
+        prof['args'] = list(prof.get('args') or preset_args(prof['cmd']) or ['-p'])
     if trusted and cli == 'claude' and _general(store, task_id) and hub_agents.cli_has_flag(prof['cmd'], '--setting-sources'):
         from . import hooks
         if (f := hooks.general_settings(task_id, hold_sid or '')):
@@ -523,6 +520,12 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     elif hold_sid and trusted and cli in HOLDS_CLI:
         from . import hooks
         if (f := hooks.browser_settings(hold_sid)): prof['args'] = list(prof.get('args') or []) + ['--settings', f]
+    # a trusted run with hands gets Taskuary's own tools, and the owner's send tools are his cards where its settings above carry the gate - else
+    # they are left out, as a pane's are (agenttools.session_args)
+    if trusted:
+        from . import agenttools
+        args = prof['args']
+        prof['args'] = agenttools.insert(['', *args], agenttools.session_args(store, cli, task_id, args))[1:]
     # WHICH GEAR this job rides. Session work - coding and general alike - takes the MAIN model;
     # the light gear is for the one-message jobs (triage, drafts, summaries, the digest). A
     # general worker session used to fall through to light whenever no main model was set, so

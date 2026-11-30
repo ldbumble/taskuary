@@ -5709,7 +5709,7 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     payload = payload if isinstance(payload, dict) else {}
     # ...the user-wide copy of a call a pane's own gate judges (hooks.gate_hold): judged once, by the copy that fails closed
     if not (sid or task or own) and hooks.own_gate(payload): return {}
-    return await _judged(lambda: hooks.browser(payload, sid=sid, task=task),       # sid: a general chat's own hook (hooks.browser_settings)
+    return await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
                          hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
 
 

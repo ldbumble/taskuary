@@ -5,6 +5,8 @@ An agent session loads every MCP server the owner set up for their own CLI - a m
 those expose is reading and filing, and the agents keep all of it. A tool that puts words in front of another person (sends a mail,
 posts in a chat, comments on a Jira or GitHub issue) is left out of the session by name: Claude's --disallowedTools, Codex's
 per-server disabled_tools. The agent sends through Taskuary's propose tools instead (agenttools), which only ever light a button.
+A Claude session whose own settings carry the gate (hooks.carries_gate) keeps them all instead: each call of one is his outside_tool card
+(hooks.browser -> gate._mcp), as an ACP session's is, and his press calls it once (call).
 
 WHICH TOOLS SEND is decided per tool, never from a word list over names:
   1. the server's own MCP annotation: a tool it marks readOnlyHint is kept, no question asked;

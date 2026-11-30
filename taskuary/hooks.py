@@ -37,7 +37,9 @@ REASON_MARK, REASON_MATCH = '/api/hooks/claude/reason', 'mcp__reason-network__.*
 # THE BROWSER HOOK (browsergate.py, 2026-10-25): every shell command a session of ours runs is read before it runs, and a browser
 # act that can't be undone is held for the owner's press. Its own mark and command, its stdout the decision like the ask hook's.
 # ...and its file tools: a read outside the task's own folders asks first (readgate.py)
-BROWSER_MARK, BROWSER_MATCH = '/api/hooks/claude/browser', 'Bash|PowerShell|Read|Glob|Grep|LS|NotebookRead'
+# ...and every MCP tool not Taskuary's own (the owner, 2026-11-30: "yes always cards"): one that sends is his outside_tool card (gate._mcp),
+# never a tool taken out of the session at launch, where the agent could not even try and no card ever came
+BROWSER_MARK, BROWSER_MATCH = '/api/hooks/claude/browser', 'Bash|PowerShell|Read|Glob|Grep|LS|NotebookRead|mcp__.*'
 # Claude's events. The last five arrived 2026-09-20 and are the ones the screen could never tell apart:
 # a turn that died on a wall (StopFailure: rate_limit, max_output_tokens, overloaded, billing_error...),
 # the agent asking inside its own TUI (Notification agent_needs_input / idle_prompt), the permission
@@ -808,6 +810,15 @@ def own_gate(payload: dict) -> bool:
     return bool(t) and any(GATED_FILE in str(a) for a in getattr(t, 'argv', None) or ())
 
 
+def carries_gate(argv) -> bool:
+    "Does this Claude launch's own --settings (Claude keeps the last) carry the gate, failing closed - so every outside tool reaches it?"
+    fs = [str(n) for a, n in zip(argv, [*argv[1:], '']) if a == '--settings'] + [str(a)[11:] for a in argv if str(a).startswith('--settings=')]
+    try: d = json.loads(Path(fs[-1]).read_text(encoding='utf-8')) if fs else {}
+    except (OSError, ValueError): return False
+    return any(isinstance(g, dict) and g.get('matcher') == BROWSER_MATCH and any(h.get('onFailure') == 'block' for h in g.get('hooks') or [])
+               for g in ((d.get('hooks') or {}).get('PreToolUse') or []) if isinstance(d, dict))
+
+
 def _browser_hold(sid: str) -> dict:
     from urllib.parse import quote
     cmd = browser_command(base_url(), agent_token()).replace(BROWSER_MARK, f'{BROWSER_MARK}?sid={quote(str(sid))}', 1)
@@ -908,16 +919,23 @@ def reason(payload: dict, wait: float = None) -> dict:
     return reasonnet.pre_tool(st, t.task_id, run_sid(payload, t.task_id), tool[len(reasonnet.TOOL):], payload.get('tool_input') or {}, wait)
 
 
-def browser(payload: dict, sid: str = '', task: str = '') -> dict:
-    """Before one of OUR sessions runs a shell command or a file tool: the one check point (gate.check) - a step that leaves the machine,
-    deletes outside its folder or reads outside the task's folders is held for the owner. Not our pane, not a shell or file tool: {} at
-    once - the call is Claude's. (A press in the browser or on the desktop is held where it runs, gate.main.)"""
+def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
+    """Before one of OUR sessions runs a shell command, a file tool or an outside MCP tool: the one check point (gate.check, gate._mcp) - a
+    step that leaves the machine, deletes outside its folder, reads outside the task's folders or sends through an outside tool is held for
+    the owner. Not our pane, not one of those tools: {} at once - the call is Claude's. (A press in the browser or on the desktop is held
+    where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold)."""
     from . import gate, readgate, shellgate
     tool, inp = str(payload.get('tool_name') or ''), payload.get('tool_input') or {}
     cmd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else ''
+    m = _outside(tool)
     t = _gated(payload, sid, task)
     st, cwd = getattr(t, 'store', None) if t else None, str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
+    # ...an outside tool from a session whose own settings carry the gate, which cannot be told: it waits (fail closed), never runs unjudged
+    if m and (not t or not st): return gate.deny(gate.unjudged('its session was not found')) if (sid or task or own) else {}
     if not t or not st: return {}
+    if m:
+        how, why = gate._mcp(st, 'claude', *m, t.task_id, inp if isinstance(inp, dict) else {})
+        return {} if how == gate.ALLOWED else gate.deny(why)
     w = tool in readgate.WRITE_TOOLS
     paths = readgate.tool_paths(inp, cwd=cwd) if w or tool in readgate.READ_TOOLS else None
     if paths and tool in readgate.LIST_TOOLS: paths = readgate.listed(paths)
@@ -928,10 +946,18 @@ def browser(payload: dict, sid: str = '', task: str = '') -> dict:
     return out
 
 
+def _outside(tool: str):
+    "(server, tool) of an MCP tool that is not Taskuary's own (nor Reason Network's, which has its own hook) - else None."
+    from . import agenttools, reasonnet
+    m = re.match(r'^mcp__(.+?)__(.+)$', tool or '')
+    return m.groups() if m and m[1] != agenttools.SERVER and not tool.startswith(reasonnet.TOOL) else None
+
+
 def _gated(payload: dict, sid: str = '', task: str = ''):
-    "The session of OURS whose shell or file tool this hook speaks for - None for any other call: the owner's own Claude, another tool."
+    "The session of OURS whose shell, file or outside tool this hook speaks for - None for any other call: the owner's own Claude, another tool."
     from . import readgate
-    if str(payload.get('tool_name') or '') not in readgate.WRITE_TOOLS + readgate.READ_TOOLS + ('Bash', 'PowerShell'): return None
+    name = str(payload.get('tool_name') or '')
+    if name not in readgate.WRITE_TOOLS + readgate.READ_TOOLS + ('Bash', 'PowerShell') and not _outside(name): return None
     return _pane(payload, 'claude') or _general(payload, sid, task)
 
 

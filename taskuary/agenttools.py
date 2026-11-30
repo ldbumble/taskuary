@@ -1943,14 +1943,15 @@ def insert(argv: list, extra: list) -> list:
 
 def session_args(store, cli: str, task_id, argv: list = ()) -> list:
     """What a TRUSTED session on `cli` is launched with: Taskuary's server added, and the owner's own MCP tools that send left out
-    (sendfilter). Claude and Codex today; every other CLI keeps today's shell verbs until its flags are proven. Never for a stranger's
+    (sendfilter) - unless its own --settings carry the gate (hooks.carries_gate), where each call of one is his card instead. Claude and Codex today; every other CLI keeps today's shell verbs until its flags are proven. Never for a stranger's
     session (its own reviewer mode and --strict-mcp-config), and never twice."""
     if not str(task_id or '').isdigit(): return []
-    from . import sendfilter
+    from . import hooks, sendfilter
     try:
         if cli == 'claude':
             out = [] if '--mcp-config' in argv else ['--mcp-config', claude_config(task_id)]
-            deny = sendfilter.claude_denied(store)
+            # ...a session whose own settings carry the gate keeps every tool: one that sends is his card there (hooks.browser -> gate._mcp)
+            deny = [] if hooks.carries_gate(argv) else sendfilter.claude_denied(store)
             return out + (['--disallowedTools', ','.join(deny)] if deny and '--disallowedTools' not in argv else [])
         if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id)) + sendfilter.codex_args(store)
     except Exception as e: logger.warning(f'agent tools not wired into the {cli} session: {e}')

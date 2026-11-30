@@ -281,7 +281,10 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
     if store is None: return REFUSED, wall('the send filter could not be read, so an outside tool waits', other)
     from . import sendfilter
     def held(why: str) -> tuple:
-        if not str(tid or '').isdigit() or not sendfilter.config_of(cli, server): return REFUSED, wall(why, other)
+        if not str(tid or '').isdigit(): return REFUSED, wall(f'{why}, and this session has no task to put his card on', other)
+        if not sendfilter.config_of(cli, server):
+            return REFUSED, wall(f"{why}, and {server} lives inside {cli}'s own account (a connector Taskuary cannot open), so no press of his could "
+                                 "call it from here", other)
         from . import proposals
         q = proposals.queue(store, int(tid), {'action': 'outside_tool', 'cli': cli, 'server': server, 'tool': tool,
                                               'arguments': args if isinstance(args, dict) else {}, 'why': why}, 'taskuary', refused=(miss := []))

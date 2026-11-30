@@ -580,6 +580,11 @@ def _install_fresh_routes(app, store):
             store.cx.execute("INSERT INTO chatlog_task (TaskId, Rev, Migrated) VALUES (?, 1, datetime('now')) ON CONFLICT(TaskId) DO UPDATE SET Migrated=excluded.Migrated", (tid,))
             store.cx.commit()
         chatlog.read(store, tid)
+        # ...`closed`: the first day's post went at his press and he marked the day done - the second run opens the task again (workflows.land)
+        if (body or {}).get("closed"):
+            for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)):
+                store.decide_review(r["ReviewId"], "approved", None, "owner")
+            store.update_task(tid, {"Status": "done"}, "owner")
         time.sleep(2.2)
         day(2, f"Today's drafts wait on your topic. {q}", None)
         return {"taskId": tid, "sourceId": sid}

@@ -18,3 +18,7 @@ Use Node 22 (`npm exec --yes --package=node@22 -- node real-run.mjs`).
   and says after every step what the owner would mind: `watch.mjs` reads the screen every 100 ms for a flicker, a jump, a blank beat, junk
   words or a thing drawn twice; the outbox says whether a press sent more than once; the rail whether a row stands twice. Each step leaves its
   screenshot and the walk `goal-<shape>.md`. `goals/` holds the shapes every pass replays - a finding becomes a shape there.
+- `putdown-rail.mjs <out> [routine|plain|card] [--walk] [--closed] [--last] [--slow] [--older]` presses Mark done on a routine's task, a plain
+  task and a task whose card waits, and logs every frame's rail from the press: the row must leave in one step, never move first.
+- `allread-end.mjs <out>` walks the demo world to its last FYI batch and presses All read, next: what the table holds each frame, and the
+  answer's time.

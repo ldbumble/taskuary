@@ -3,7 +3,7 @@
 The funnel remains a card/navigation adapter. It no longer supplies membership,
 read policy, history windows, or an independent size limit after activation.
 """
-import contextlib, json
+import contextlib, json, time, weakref
 import re
 from .timewords import plural
 from .categories import agent_word
@@ -789,6 +789,51 @@ def arrived(store, now, query) -> list:
     return [r['SentAt'] for r in rows if processing_all._matches(r.get('Channel') or '', r.get('SourceName') or '', query)]
 
 
+# ONE CARD MADE PER CHANGE (the owner, 2026-11-29: "every part of the app is snappy"). Every write rebuilt the rail and every row's card was
+# made again - 3,000 FYI mails on a full home, ~2 s of a 2.5 s rebuild behind each Next, All read, Send and Dismiss - though the write had
+# moved one row. A card of plain mail (no task, review, idea, run or transcript: nothing a card reads beyond its own item) is kept by what it
+# was made from: its item's view_revision (its messages, states, receipts and settings), its compact row and its read state. A write to a
+# setting or a connector - what every card reads - drops them all, and each is kept for PILE_EVERY at most, the age a cached pile may have.
+_CARDS = weakref.WeakKeyDictionary()     # store -> {'mark': dirty-row top, 'by': {item_id: (key, made at, card)}}
+_PLAIN_OUT = ('tasks', 'reviews', 'ideas', 'runs', 'transcripts')
+
+
+def _kept_cards(store) -> dict | None:
+    from . import funnel
+    top = funnel._rail_top(store)
+    if top is None: return None
+    was = _CARDS.get(store)
+    if was is None or was['mark'] is None: was = _CARDS[store] = {'mark': top, 'by': {}}
+    elif top != was['mark']:
+        try: rows = store.rail_written(was['mark'], top)
+        except Exception: rows = None
+        if rows is None or any(k in ('setting', 'connector') for k, _ in rows): was['by'] = {}
+        was['mark'] = top
+    old = time.time() - funnel.PILE_EVERY
+    for k in [k for k, v in was['by'].items() if v[1] < old]: was['by'].pop(k, None)
+    return was['by']
+
+
+def _plain(item) -> bool:
+    v = item['view']
+    return not any(v.get(k) for k in _PLAIN_OUT) and not any(m.get('Channel') in ('report', 'assistant', 'calendar') for m in v.get('messages') or ())
+
+
+def _card(store, kept, item, compact, live_state, now, states, noise, leads):
+    "card_for, or the card made from exactly these inputs before (_CARDS) - a copy, since the rail folds threads into its cards."
+    from .funnel_presentation import detach
+    from .processing_reads import state, drawn
+    if kept is None or not _plain(item): return card_for(store, item, compact, live_state, now, states, noise, leads)
+    key = (item['view_revision'], json.dumps([compact, state(item, now), noise], sort_keys=True, default=str))
+    got = kept.get(item['item_id'])
+    if got and got[0] == key:
+        drawn(store, item['item_id'], item['view_revision'], item['view'].get('processing_read', {}).get('units', ()))
+        return detach(got[2])
+    card = card_for(store, item, compact, live_state, now, states, noise, leads)
+    kept[item['item_id']] = (key, time.time(), detach(card))
+    return card
+
+
 def build(store, *, now=None, live_state=None, include_read=False, only=None,
           full_history=False, keys=None):
     """`keys`: a LOOKUP, not a rail - only the items answering to one of these keys are compacted and carded (calendar
@@ -821,8 +866,9 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     states = store.funnel_states()
     noise = _noise_hidden(store)
     # ...each setting a card reads, read once for all of them (store.held_settings): ~1,000 queries a build on the owner's rail
+    kept = _kept_cards(store)
     with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
-        cards = [card_for(store, by_id[row['item_id']], row, live_state, now, states, noise, leads) for row in rows]
+        cards = [_card(store, kept, by_id[row['item_id']], row, live_state, now, states, noise, leads) for row in rows]
     # ...and a task put away with Remind me stays on the rail, in For later, saying its day - it is still open work, and
     # the rail is where open work lives (2026-09-29). It is never actionable, so the walk does not offer it early.
     # ...a goal's child told by the goal's row is not a row, read or unread (on_rail)

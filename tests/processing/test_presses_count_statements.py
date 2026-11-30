@@ -76,7 +76,7 @@ def _count(s, monkeypatch, press) -> int:
 # search 150, Reply ~264, his first line ~575 and his next one ~150; All read, next and the rail after it 9,835 (2026-11-29: the
 # rail re-projects the one row it moved, every card above it is still made again).
 BOUND = {'open': 540, 'poll': 130, 'send': 660, 'approve': 215, 'dismiss': 210, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
-         'line': 680, 'next line': 190, 'all read': 10_500}
+         'line': 680, 'next line': 190, 'all read': 10_500, 'cards made': 720}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
@@ -137,7 +137,7 @@ def test_his_line_in_a_task_hands_its_thread_once(desk, monkeypatch):
 # already scrubbed - the beat after the press on his store was each Advisor idea's whole prompt scrubbed again on every rebuild (lookout.asked),
 # CPU no statement count sees.
 def test_all_read_next_rebuilds_only_what_moved(desk, monkeypatch):
-    from taskuary import redact
+    from taskuary import processing_unread, redact
     s, *_ = desk
     window = '\n'.join(f'- a thread with Paula Vance about the Payworth renewal, line {j}, password reset asked' for j in range(300))
     for k in range(8):
@@ -148,7 +148,10 @@ def test_all_read_next_rebuilds_only_what_moved(desk, monkeypatch):
     def counted(text):
         (again.append(text) if text in seen else seen.add(text)); return real(text)
     monkeypatch.setattr(redact, 'secrets', counted)
+    made, card_for = [], processing_unread.card_for
+    monkeypatch.setattr(processing_unread, 'card_for', lambda *a, **k: made.append(1) or card_for(*a, **k))
     server._pile_payload(force=True, fyi=50)
+    made.clear()
     fyi = s._one("SELECT MessageId FROM message WHERE TaskId IS NULL AND Status='filed' ORDER BY MessageId DESC LIMIT 1 OFFSET 3")['MessageId']
     def press():
         c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{fyi}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}).raise_for_status()
@@ -156,3 +159,19 @@ def test_all_read_next_rebuilds_only_what_moved(desk, monkeypatch):
     n = _count(s, monkeypatch, press)
     assert not again, f'the press scrubbed {len(again)} texts it had already scrubbed'
     assert n < BOUND['all read'], f'All read, next and the rail after it ran {n} statements'
+    # ...and the cards it made again: every row's, 3,620 on this home, where the press moved one (processing_unread._CARDS). A task's row
+    # is still made again - its state reads facts its item does not hold - and a mail's is made from its item alone
+    assert len(made) < BOUND['cards made'], f'All read, next made {len(made)} cards again'
+
+
+def test_a_kept_card_is_the_card_made_afresh(desk):
+    """The rail a press rebuilds from kept cards is the rail made with every card made again (processing_unread._CARDS) - rows, words, order."""
+    from taskuary import processing_unread
+    s, tid, rids, fyi, _ = desk
+    c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{fyi}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}).raise_for_status()
+    c.post(f'/api/reviews/{rids["dismiss"]}/decide', headers=OWNER, json={'verb': 'reject'}).raise_for_status()
+    rail = lambda **q: json.loads(c.get('/api/funnel/pile', params={'fyi': 50, **q}).content)
+    kept = rail()
+    processing_unread._CARDS.clear(); funnel.invalidate()
+    made = rail(force=1)
+    assert kept['items'] == made['items'] and kept['fyi_tail'] == made['fyi_tail']

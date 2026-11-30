@@ -271,3 +271,6 @@ product: fix the code, never the test.
    'we went through this 40 times'). A task he starts from an item - an Advisor idea, an FYI, a report, a dashboard,
    a routine run - opens with the item first, then his exact words as his line; the agent hears the item, then his
    words. Never the item alone, never its title in his place.
+13. **His press starts the work** (the owner, 2026-11-30: 'I told you to fix this 10000 times.. can you lock this').
+   Trust on a task held for a stranger starts its agent on what was held; Send to agent or his words on a watched
+   task make it his task and start its agent. A press never leaves nothing happening.

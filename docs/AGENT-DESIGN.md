@@ -320,6 +320,17 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   - At his press his line and the working line under it are drawn at once on the item; the task takes the item's place
     and its row on the rail - no blank beat, never the next item. Pinned in tests/contract/test_his_words_contract.py.
 
+### His press starts the work (2026-11-30, his written OK to lock it as basic interaction 13)
+
+- "I told you to fix this 10000 times.. can you lock this???" (a stranger's mail made a task triage put under Watching; his
+  Trust left only "You trusted the sender" with nothing at work, and his Send to agent left it under Watching)
+  - Trust on a task held for a stranger starts its agent on what was held (server.task_trust). On a task only watched
+    there is nothing held to start: the press says in the chat what it changed and the way on (Send to agent), never
+    silence - decided by the task's state, not words.
+  - Send to agent, or his words in the box, on a watched task make it his task - out of Watching at once, held or not
+    (general.take_line) - and start its agent with his words; kept behind a stranger's hold, they start it at his Trust.
+    A press never leaves nothing happening. Pinned in tests/contract/test_his_press_starts_the_work_contract.py.
+
 ### Truth and the AI roads
 
 - "Why is the agent saying something it did not do?" and "the HIPAA AI gateway issues ... unacceptable."

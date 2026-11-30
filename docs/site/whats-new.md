@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.21 - 2026-11-30
+
+- find_tools is the same tool for the whole session: a roster that dropped what was found redeclared it, and the gateway refused every first turn
+
 ## 0.4.6.20 - 2026-11-29
 
 - Next on an FYI filed onto a closed task walks past it, as on every FYI

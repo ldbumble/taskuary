@@ -468,8 +468,10 @@ export const rowKeys = (items, keys, card = null) => {
 // THE TASK HE HAS OPEN STANDS ON THE RAIL WHILE IT IS OPEN (the owner, 2026-11-22: "does search bring the new task onto rail perfectly"; walk 5:
 // a closed task opened from Search had no row, nothing ringed, Back and Next relative to nothing): one the server's list does not hold is drawn
 // in Tasks as it now reads - never a copy kept from before (offRail: an old open row drawn for a closed task, the owner live 2026-11-20)
-export const withOpened = (pile, cur) => {
-  if (!pile?.items || !cur?.tid || cur.offRail || !cur.key || pile.items.some((i) => i.tid === cur.tid || i.key === cur.key)) return pile;
+// ...but never a task he is putting down (`gone`, the tids held off the rail at the press - asPressed): the table keeps it until the walk's answer
+// lands, and drawn as "the task he has open" it came back at the BOTTOM of Tasks, then went (the owner, 2026-11-30, Mark done: "Not acceptable")
+export const withOpened = (pile, cur, gone = []) => {
+  if (!pile?.items || !cur?.tid || cur.offRail || !cur.key || gone.includes(cur.tid) || pile.items.some((i) => i.tid === cur.tid || i.key === cur.key)) return pile;
   // ...drawn whole while the server's own row is still on its way: a task just made from New, or a search hit, is its key, title and number alone -
   // the goal walk saw it tall, empty under its title, with no age and a mail icon (2026-11-22). Its lane and its time stand in until then
   const lane = cur.lane || (cur.closed ? "yours" : "working"), since = cur.since || cur.when || cur.arrived_at || new Date().toISOString();
@@ -496,8 +498,10 @@ export const putDownLanded = (items, tid, was = null, keys = null) => {
 // word (a message reopened it), never hidden on the page's (the owner, 2026-11-09: a second Mark done drew the first one's task back)
 // ...ONE HOLD FOR EVERY ROW PUT DOWN (2026-11-09): a task closed (`tid`) and the rows a press read (`keys`: "All read, next", Next on a
 // report) are held by the same rule - an FYI batch read came back for the seconds between its answer and the next rail read
-export const stillLeaving = (leaving, pile) => (leaving || []).filter((x) => !putDownLanded(pile?.items, x.tid, x.was, x.keys)
-  && !(x.at && Number(pile?.generated_at) > x.at));
+// ...and a task gone from the rail is still held while it is the one on the table (`onTable`, its tid): the walk's answer has not drawn the next
+// row yet, and let go it was drawn again as the task he has open (withOpened), at the bottom of Tasks
+export const stillLeaving = (leaving, pile, onTable = null) => (leaving || []).filter((x) => (!putDownLanded(pile?.items, x.tid, x.was, x.keys)
+  && !(x.at && Number(pile?.generated_at) > x.at)) || (!!x.tid && x.tid === onTable && !(pile?.items || []).some((i) => i.tid === x.tid)));
 // when a For later row comes back: its Remind me date (an open task walked past has no clock - it is back with the next walk)
 export const backAt = (item) => item?.back_at || item?.defer_until || null;
 // ...said by timeWords.bandUntil, and every other gutter age by timeWords.band - one rule for how a time reads

@@ -35,7 +35,7 @@ test("a put-down lands when its row leaves the pile or comes back For later, and
   assert.equal(putDownLanded(rows, 4), false, "still an ordinary row: the server has not answered yet");
   assert.equal(putDownLanded(rows, 99), true, "closed: gone from the pile");
   assert.equal(putDownLanded([{ ...rows[1], deferred: true, back_at: "2026-10-23 09:00:00" }], 4), true, "reminded: For later");
-  assert.match(read("AssistantView.jsx"), /stillLeaving\(l, pile\)/);
+  assert.match(read("AssistantView.jsx"), /stillLeaving\(l, pile, currentItem/);
 });
 
 // MARK DONE ON A WATCHED ROW (the owner, 2026-11-04): the row was under Watching when pressed, so the pile it was pressed on read as landed and
@@ -73,4 +73,21 @@ test("every row put down stays off the rail until its own close has landed, a se
   const view = read("AssistantView.jsx");
   assert.doesNotMatch(view, /setLeavingTid/, "no single slot left");
   assert.match(view, /!putDownRef\.current\.some\(\(x\) => x\.tid && x\.tid === i\.tid\)/, "nor drawn ahead as the row below");
+});
+
+// MARK DONE SENT THE ROW TO THE BOTTOM, THEN IT WENT (the owner, 2026-11-30: "Not acceptable"): the task stays on the table until the walk's
+// answer draws the next row, and the rail drew the table's task as one he has open (withOpened) - appended under Tasks - the moment it was off
+// the rail, by the press's own hold or by a rail read after the close. A put-down leaves the rail in one step: held while the table has it.
+test("a task put down leaves the rail in one step, never drawn at the bottom as the one he has open", async () => {
+  const { withOpened } = await import("../src/funnelPile.js");
+  const tasks = [1, 2, 3].map((t) => ({ key: `task:${t}`, tid: t, lane: "yours", order_band: 2 })), table = tasks[1];
+  const drawn = (items, leaving) => withOpened({ items: asPressed(items, { leaving }) }, table, leaving).items.map((i) => i.tid);
+  assert.deepEqual(drawn(tasks, [2]), [1, 3], "at the press: off, not moved to the end");
+  const after = [tasks[0], tasks[2]], held = [{ tid: 2, key: "task:2", was: table, at: null }];
+  assert.deepEqual(stillLeaving(held, { items: after }, 2).map((x) => x.tid), [2], "the rail no longer has it, the table still does: held");
+  assert.deepEqual(drawn(after, [2]), [1, 3], "...so a rail read after the close draws it nowhere");
+  assert.deepEqual(stillLeaving(held, { items: after }, 3), [], "the table moved on: let go");
+  assert.deepEqual(stillLeaving(held, { items: tasks, generated_at: 2000 }, 2).length, 1, "still on the rail, read before the close: held as ever");
+  assert.deepEqual(stillLeaving([{ ...held[0], at: 1000 }], { items: tasks, generated_at: 2000 }, 2), [], "reopened by the server: shown, the table or not");
+  assert.deepEqual(withOpened({ items: after }, { key: "task:7", tid: 7, lane: "done" }, [2]).items.at(-1).tid, 7, "a closed task he opened still stands");
 });

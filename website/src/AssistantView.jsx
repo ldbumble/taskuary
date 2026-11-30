@@ -3419,11 +3419,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // BACK IN THE WINDOW ITSELF (TQ-1187): the desktop window has no browser bar, so the step behind a page or task the owner opened is
   // a press away here - the browser's own Back, the road onPlace already takes. Only over a step of ours (appLinks.canGoBack)
   const railPile = useMemo(() => withOpened((leaving.length || continuingTid || readGone) && pile?.items
-    ? { ...pile, items: asPressed(pile.items, { leaving: leaving.map((x) => x.tid), continuing: continuingTid, read: readGone?.keys }) } : pile, currentItem),
-    [pile, leaving, continuingTid, readGone, currentItem]);
+    ? { ...pile, items: asPressed(pile.items, { leaving: leaving.map((x) => x.tid), continuing: continuingTid, read: readGone?.keys }) } : pile, currentItem,
+  leaving.map((x) => x.tid).filter(Boolean)), [pile, leaving, continuingTid, readGone, currentItem]);
   useEffect(() => {                                   // the close has landed: the server's pile no longer has it, or has it For later
-    if (leaving.length && pile?.items) setLeaving((l) => { const k = stillLeaving(l, pile); return k.length === l.length ? l : k; });
-  }, [pile, leaving]);
+    if (leaving.length && pile?.items) setLeaving((l) => { const k = stillLeaving(l, pile, currentItem?.tid ?? null); return k.length === l.length ? l : k; });
+  }, [pile, leaving, currentItem]);
   useEffect(() => {                                   // ...and the continue has: the server's pile has it working (or not at all)
     const row = continuingTid && pile?.items ? pile.items.find((i) => i.tid === continuingTid) : undefined;
     if (continuingTid && pile?.items && (!row || row.lane === "working")) setContinuingTid(null);

@@ -130,7 +130,7 @@ def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press
     from taskuary.store import MemoryStore
     from taskuary.testing import Factory
     asks = json.loads((Path(__file__).parent / 'data' / 'cli_safety_asks.json').read_text(encoding='utf-8'))['permission_request_hooks']
-    [bash] = [a for a in asks if a['tool_name'] == 'Bash' and 'rm -rf' in a['tool_input']['command']]
+    bash = next(a for a in asks if a['tool_name'] == 'Bash' and 'rm -rf' in a['tool_input']['command'])
     s = MemoryStore(); tid = Factory(s).task('Tidy the build folder')
     t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
     monkeypatch.setattr(hooks, '_pane', lambda *a: t); monkeypatch.setattr(hooks, '_asked_in_code', lambda t: False)

@@ -110,6 +110,18 @@ def install(app, store):
         srv = config.load()["server"]
         return {"taskId": tid, "messageId": mid, "folder": str(f), "headers": {"X-Taskuary-Token": srv["agent_token"], guard.TASK_HDR: guard.task_proof(srv, tid)}}
 
+    @app.post("/api/fixture/gallery/line")
+    def gallery_line(body: dict = Body(...)):
+        """His line typed in the task's box (`text`), heard by its agent as the turn it begins hears it - what it raises next is that turn's.
+        Where its agent's question stands, the line is his answer to it, recorded as answered as workerstate.answer records it. The chat was
+        read before he typed, as his open page reads it: what the turn before raised stands in that turn."""
+        from taskuary import conversation, taskstate
+        tid = int(body["taskId"]); lid = f"gl-{tid}-{int(time.time() * 1000)}"
+        conversation.items(store, tid)
+        if q := taskstate.open_question(store, tid): ws.record(store, tid, f"gal{tid}", "answered", request_id=q["request_id"], text=body["text"], source="owner")
+        general.wait_line(store, tid, body["text"], line_id=lid); conversation.hear(store, tid, [lid], turn=True)
+        return {"ok": True}
+
     @app.post("/api/fixture/gallery/files")
     def gallery_files(body: dict = Body(...)):
         "The files the agent made in its folder (`names`), each real - a PDF of two pages, a deck, a workbook, a clip: their full paths."

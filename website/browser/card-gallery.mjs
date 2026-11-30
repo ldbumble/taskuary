@@ -183,6 +183,15 @@ const SHAPES = {
   signin: async () => { const t = await task("Download the October statement", "Get the October statement from the vendor portal.");
     await fx("session", { taskId: t.taskId, url: "https://portal.vendor.example/login" }); await fx("signin", { taskId: t.taskId, site: "portal.vendor.example", name: "Vendor portal" });
     await end(t, "The portal wants you signed in before I can download it."); return t; },
+  // ...TWO EMAIL CARDS, HIS ANSWER BETWEEN THEM (walk 33, 2026-11-30): the second was told "waiting for his press" and drawn nowhere
+  twoemails: async () => { const t = await task("Friday's delivery window", "Tell the two caterers and Erin and Gail that Friday's delivery moves to 7-9 am.");
+    const said = "Hi,\n\nFriday's delivery window moves to 7-9 am, at the back door.\n\nAlex";
+    await agent(t, "propose", { kind: "email", to: ["orders@vendor.example", "chef@vendor.example"], subject: "Friday delivery: 7-9 am", text: said });
+    await agent(t, "ask_owner", { question: "What are Erin's and Gail's addresses?" }); await end(t, "The caterers' email is set up. One thing I need from you.");
+    await sleep(1100); await fx("line", { taskId: t.taskId, text: "erin@northwind.example and gail@northwind.example" }); await sleep(1100);
+    const two = await agent(t, "propose", { kind: "email", to: ["erin@northwind.example", "gail@northwind.example"], subject: "Friday delivery: 7-9 am, back door",
+      text: "Hi Erin, hi Gail,\n\nThe caterers now come Friday between 7 and 9 am, at the back door - could one of you let them in?\n\nAlex" });
+    t.said.push(`    second: ${two.text.replace(/\s+/g, " ")}`); await end(t, "Both emails wait for your press."); return t; },
   question: async () => { const t = await task("Which plan to renew", "Renew the expense tool.");
     await agent(t, "ask_owner", { question: "Which plan should I renew? I would take Basic - the approval flow is the same.", choices: ["Basic - $200/mo", "Pro - $540/mo", "Let it lapse"] });
     await end(t, "One thing I need from you before I renew."); return { ...t, press: [[/^Basic/, "picked"], [/^Send answer/, "answered", 2500]] }; },

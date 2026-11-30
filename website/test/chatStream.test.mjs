@@ -310,6 +310,26 @@ test("a turn that showed a view draws no summary words under it; its own words a
   assert.equal(answerOf({ text: "", summary: sum }, plain), `${sum.about}\n\n${did}`);
 });
 
+// ...AND A TABLE IT SAID THAT ITS VIEW HOLDS IS A ROW OF ITS FOLD (walk 32: a view of the week's temperatures drawn, then the same rows as a
+// markdown table under it): folded, never deleted; its prose stands; a table of other rows, or one with no view in the turn, stands too
+test("a markdown table the turn's view already holds is folded into its steps, its other words stand", async () => {
+  const { foldShown, runsOf, turnParts, withAnswer } = await import("../src/chatStream.js");
+  const { MARK } = await import("../src/viewSpec.js");
+  const view = { title: "Week", root: "t", elements: { t: { type: "table", props: { columns: ["Day", "High"], rows: [["Mon", "13 °C"], ["Tue", "11 °C"]] } } } };
+  const shown = turnParts([{ type: "tool_call", name: "mcp__taskuary__show", detail: { tool_call_id: "v1", args: view } },
+    { type: "tool_result", name: "v1", detail: { tool_call_id: "v1", result: `Shown in the owner's chat. ${MARK}${JSON.stringify(view)}` } }]);
+  const table = "| Day | High |\n|---|---|\n| **Mon** | 13 °C |\n| Tue | 11 °C |", other = "| Site | Owner |\n| --- | --- |\n| Ledger | Erin Blake |";
+  const { parts, answer } = foldShown([...shown, { type: "said", id: "m1", text: `The week:\n\n${table}` }], `${table}\n\nMonday is warmest.\n\n${other}`);
+  assert.equal(answer, `Monday is warmest.\n\n${other}`, "the view's rows leave the answer; another table stays");
+  assert.deepEqual(parts.filter((p) => p.type === "said").map((p) => [p.text, !!p.fold]), [["The week:", false], [table, true], [table, true]], "kept, in the fold");
+  const runs = runsOf(withAnswer(parts, answer, false), false);
+  assert.ok(runs.filter((r) => r.fold).every((r) => r.parts.every((p) => p.type === "said")), "the tables are a fold's rows");
+  assert.ok(!runs.some((r) => !r.fold && r.parts[0].text === table), "never drawn standing");
+  const cost = { root: "t", elements: { t: { type: "table", props: { columns: ["Vendor", "Total"], rows: [["Trainly", 8060]] } } } };
+  assert.equal(foldShown([{ type: "view", id: "v", spec: cost }], "| Vendor | Total |\n|---|---|\n| Trainly | $8,060 |").answer, "", "a figure is its number");
+  assert.deepEqual(foldShown([{ type: "said", id: "m1", text: table }], table), { parts: [{ type: "said", id: "m1", text: table }], answer: table }, "no view: as said");
+});
+
 // ...AND WHAT HE NEEDS TO PRESS IS ON THE CARD: the agent's why for it, wherever its kind keeps it
 test("a card's why is read off its review: a letter's DraftWhy, an act's proposal, a post's own", async () => {
   const { cardWhy } = await import("../src/reviewProposal.js");

@@ -143,7 +143,7 @@ export const SHOWN_PARTS = ["said", "view", "files"];
 // it needs me in the card"): its words are rows of its fold, in order with its steps - its answer last - and what he needs to press is on the
 // card. `card`: the turn has a card, or the question it asked, drawn under it (onCard) - live (`ask`) or as its questions card (`asked`)
 export const runsOf = (parts, card = false) => (parts || []).reduce((out, p) => {
-  if (SHOWN_PARTS.includes(p.type) && !(card && p.type === "said")) out.push({ id: p.id, parts: [p] });
+  if (SHOWN_PARTS.includes(p.type) && !p.fold && !(card && p.type === "said")) out.push({ id: p.id, parts: [p] });
   else if (out.at(-1)?.fold) out.at(-1).parts.push(p);
   else out.push({ id: p.id, fold: true, parts: [p] });
   return out;
@@ -159,6 +159,35 @@ export const answerOf = (t, parts) => {
   if (own) return t.text;
   if ((parts || []).some((p) => VISUALS.includes(p.type))) return "";
   return t?.text || (sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "");
+};
+// ...AND A TABLE IN ITS WORDS THAT ITS VIEW ALREADY HOLDS IS A ROW OF ITS FOLD (walk 32: a view drawn, then the same rows again as a markdown
+// table under it): read by the table's grammar and the view's own cells, never by what the words mean - a table whose every row, its head
+// among them, is at least half cells the view holds. Kept in the fold, never deleted. -> {parts, answer}
+const MD_ROW = /^\s*\|.*\|\s*$/, MD_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?$/;
+// ...a figure is its number, however it is written ("$8,060" in the words, 8060 with its format in the view)
+const cellOf = (x) => { const s = String(x ?? "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().toLowerCase(), n = s.replace(/[$€£,%\s]/g, "");
+  return /^-?\d+(\.\d+)?$/.test(n) ? String(+n) : s; };
+const cellsIn = (o, out = new Set()) => { if (o && typeof o === "object") Object.values(o).forEach((v) => cellsIn(v, out));
+  else if (["string", "number"].includes(typeof o) && cellOf(o)) out.add(cellOf(o)); return out; };
+export const tablesOut = (text, held) => {
+  const lines = String(text || "").split("\n"), keep = [], tables = [];
+  for (let i = 0; i < lines.length;) {
+    if (!(MD_ROW.test(lines[i]) && MD_RULE.test(lines[i + 1] || ""))) { keep.push(lines[i]); i += 1; continue; }
+    let j = i + 2; while (j < lines.length && MD_ROW.test(lines[j])) j += 1;
+    const rows = [lines[i], ...lines.slice(i + 2, j)].map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map(cellOf).filter(Boolean));
+    if (rows.every((cs) => cs.filter((c) => held.has(c)).length * 2 >= cs.length)) tables.push(lines.slice(i, j).join("\n")); else keep.push(...lines.slice(i, j));
+    i = j;
+  }
+  return [keep.join("\n").replace(/\n{3,}/g, "\n\n").trim(), tables];
+};
+export const foldShown = (parts, answer) => {
+  const held = cellsIn((parts || []).filter((p) => p.type === "view").map((p) => p.spec?.elements));
+  if (!held.size) return { parts: parts || [], answer };
+  const folded = (id, tables) => ({ type: "said", text: tables.join("\n\n"), id, fold: true });
+  const out = (parts || []).flatMap((p) => { if (p.type !== "said") return [p];
+    const [kept, tables] = tablesOut(p.text, held); return tables.length ? [...(kept ? [{ ...p, text: kept }] : []), folded(`${p.id}:table`, tables)] : [p]; });
+  const [kept, tables] = tablesOut(answer, held);
+  return tables.length ? { parts: [...out, folded("answer:table", tables)], answer: kept } : { parts: out, answer };
 };
 // ...its answer the fold's last row; a turn without a card says it under its work, as ever
 export const withAnswer = (parts, said, card) => (card && String(said || "").trim() ? [...(parts || []), { type: "said", text: said, id: "answer" }] : parts || []);

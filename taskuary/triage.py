@@ -623,6 +623,54 @@ def own_words(text: str) -> str:
     return split_own(text)[0]
 
 
+# THE CHAIN, AS THE MAILS IT IS (the owner, 2026-11-30: a forward's earlier mails were nowhere on its task - "Show the whole email" showed
+# the note alone). Structure only: Outlook's From:/Sent: block, a "----- Original/Forwarded Message -----" rule, Gmail's "On ... wrote:"
+_SEP = _re.compile(r'^\s*(-{2,}[^-]*-{2,}|_{5,})\s*$')
+_FIELD = _re.compile(r'^\s*(from|sent|date|to|cc|subject):\s*(.*)$', _re.I)
+_WROTE = _re.compile(r'^\s*on\s+(.{6,200}?)\s+wrote:\s*$', _re.I)
+_CLOCK = _re.compile(r'\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?', _re.I)
+
+
+def _wrote(line: str) -> dict:
+    "{'sent', 'from'} off 'On Tue, Nov 24, 2026 at 8:00 AM Erin Blake <erin@...> wrote:' - the day ends at its clock, else at the last comma."
+    if not (w := _WROTE.match(line)): return {}
+    x = w.group(1)
+    if t := list(_CLOCK.finditer(x)): return {'sent': x[:t[-1].end()].strip(' ,'), 'from': x[t[-1].end():].strip(' ,')}
+    a, _, b = x.rpartition(',')
+    return {'sent': a.strip(), 'from': b.strip()} if a else {'sent': '', 'from': x.strip()}
+_AT = _re.compile(r'\s*[<\[(]\s*(?:mailto:)?([^<>\[\]()\s]+@[^<>\[\]()\s]+)\s*[>\])]\s*', _re.I)
+
+
+def _who(v: str) -> tuple:
+    "('Erin Blake', 'erin@vendor.example') off 'Erin Blake <erin@...>', 'Erin Blake [mailto:erin@...]' or a bare address."
+    v, m = str(v or '').strip(), _AT.search(str(v or ''))
+    name = _AT.sub(' ', v).strip(' "\'') if m else v
+    return (name if '@' not in name else ''), (m.group(1) if m else v if '@' in v else '')
+
+
+def chain(text: str, own: str = None, cap: int = 60) -> list:
+    """The earlier mails quoted under a message, newest first: [{'from', 'email', 'sent', 'to', 'subject', 'text'}] - each its own words,
+    the next one down cut off it (split_own). [] for a message with no chain. `own`: the mailbox's cut of the newest words (below)."""
+    out, rest = [], below(text, own) if own and str(own).strip() else split_own(text, floor=1)[1]
+    while rest.strip() and len(out) < cap:
+        lines, i, head = rest.splitlines(), 0, {}
+        while i < len(lines) and (not lines[i].strip() or _SEP.match(lines[i])): i += 1
+        if i < len(lines) and (head := _wrote(_norm_line(lines[i]))): i += 1
+        else:
+            while i < len(lines) and (f := _FIELD.match(lines[i])):
+                head.setdefault({'date': 'sent'}.get(f.group(1).lower(), f.group(1).lower()), f.group(2).strip()); i += 1
+        body = lines[i:]
+        if body and all(l.lstrip().startswith('>') or not l.strip() for l in body):      # Gmail's quote: one level off, the next level stays
+            body = [_re.sub(r'^\s*> ?', '', l) for l in body]
+        own, rest = split_own(NL.join(body), floor=0) if head else (NL.join(body), '')
+        if not head and not own.strip(): break
+        name, addr = _who(head.get('from'))
+        out.append({'from': name or addr, 'email': addr, 'sent': head.get('sent', ''), 'to': head.get('to', ''),
+                    'subject': head.get('subject', ''), 'text': own.strip()})
+        if not i and not head: break
+    return out
+
+
 def below(text: str, own: str) -> str:
     """The chain under `own` when the MAILBOX said where the sender's words end (Graph's uniqueBody).
     Found by the last line of `own` that the body still holds - the two come from the same mail but

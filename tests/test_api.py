@@ -547,6 +547,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.post(f'/api/messages/{mid}/attachments/fetch', json={}).status_code, 422)  # no Outlook connection
         self.assertEqual(c.get('/api/messages/999999/attachments').status_code, 404)
 
+    def test_the_whole_email_carries_the_mails_it_forwards_and_a_watch_its_back_line(self):
+        # a note forwarding a chain: the open message hands the screen the chain as its mails (2026-11-30: it was nowhere on the task)
+        tid = server.store.create_task({'Title': 'SFTP host change', 'Kind': 'task', 'Status': 'open'}, 'test')
+        mid = server.store.add_message({'ExternalId': 'graph:CHAIN1', 'Channel': 'email', 'Subject': 'FW: SFTP host change', 'TaskId': tid,
+                                        'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-30 09:00', 'Status': 'routed',
+                                        'BodyText': 'Adding Alex to this.\n\nFrom: Ray Colton <ray@vendor.example>\nSent: Friday, November 27, '
+                                                    '2026 4:12 PM\nSubject: SFTP host change\n\nThe new host is live on our side.'})
+        got = c.get(f'/api/messages/{mid}').json()
+        self.assertEqual([(x['from'], x['text']) for x in got['Chain']], [('Ray Colton', 'The new host is live on our side.')])
+        self.assertEqual(c.get(f'/api/tasks/{tid}').json()['watchBack'], '')
+        server.store.update_task(tid, {'WatchedAt': '2026-11-30 09:05:00'}, 'test')
+        self.assertTrue(c.get(f'/api/tasks/{tid}').json()['watchBack'].startswith('back when the thread moves'))
+
     def test_a_chat_photo_is_not_mail_so_it_is_never_a_signature_logo(self):
         """A WhatsApp photo is saved inline and small - the shape of a signature's logo in mail - and stood as a chip in the open
         message. Each row says whether it rode in on mail, so the panel keeps the logo rule to mail alone."""

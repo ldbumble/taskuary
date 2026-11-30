@@ -77,6 +77,27 @@ class SenderBodyTests(unittest.TestCase):
         self.assertEqual(own, triage.own_words(MAIL))
         self.assertIn('depreciation tab was wrong', chain)
 
+    def test_a_forward_reads_as_the_mails_it_carries_newest_first(self):
+        # a one-line note, its signature and notice, on top of four earlier mails in three quote styles: "Show the whole email" showed the
+        # note alone, and the chain was nowhere on the task (2026-11-30)
+        note = ('Adding @Alex Doyle (mailto:alex@northwind.example)\n\nPaula Vance\nChief Financial Officer\nEmail: paula@northwind.example\n'
+                '555-010-2233\n\nNOTICE: the usual confidentiality paragraph.\n\n')
+        mails = ('From: Ray Colton <ray@vendor.example>\nSent: Friday, November 27, 2026 4:12 PM\nTo: Gail Moreno <gail@northwind.example>\n'
+                 'Subject: RE: SFTP host change\n\nGail - the new host is live. Can you switch the payroll drop before the 4th?\n\n'
+                 'From: Gail Moreno <gail@northwind.example>\nSent: Thursday, November 26, 2026 9:30 AM\nTo: Ray Colton\nSubject: RE: SFTP host change\n\n'
+                 'Ray, what are the new key fingerprints?\n\n-----Original Message-----\nFrom: Ray Colton [mailto:ray@vendor.example]\n'
+                 'Sent: Wednesday, November 25, 2026 2:05 PM\nSubject: SFTP host change\n\nHi Gail, payroll uploads move to a new host on Dec 4.\n\n'
+                 'On Tue, Nov 24, 2026 at 8:00 AM Erin Blake <erin@northwind.example> wrote:\n> Ray, please send the cut-over plan.\n> Thanks, Erin\n')
+        got = triage.chain(note + mails)
+        self.assertEqual([(c['from'], c['email']) for c in got], [('Ray Colton', 'ray@vendor.example'), ('Gail Moreno', 'gail@northwind.example'),
+                                                                 ('Ray Colton', 'ray@vendor.example'), ('Erin Blake', 'erin@northwind.example')])
+        self.assertEqual([c['text'] for c in got][1:], ['Ray, what are the new key fingerprints?', 'Hi Gail, payroll uploads move to a new host on Dec 4.',
+                                                         'Ray, please send the cut-over plan.\nThanks, Erin'])
+        self.assertEqual((got[0]['sent'], got[0]['subject'], got[3]['sent']), ('Friday, November 27, 2026 4:12 PM', 'RE: SFTP host change', 'Tue, Nov 24, 2026 at 8:00 AM'))
+        self.assertEqual(triage.chain('Thanks, sending it today.\n\nErin'), [])
+        from taskuary.triage import own_words
+        self.assertNotIn('Gail', own_words(note + mails))        # the note's own words stay the note's
+
 
 class GraphFieldTests(unittest.TestCase):
     def test_the_bodies_call_asks_for_uniquebody_and_the_listing_does_not(self):

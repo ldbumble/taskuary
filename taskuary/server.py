@@ -2530,6 +2530,8 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
             'status': _task_status(task_id, d, session, st),
             # ...and what a watch on it waits for, in its one line (watch.line - the chip's hover and the rail's row say the same)
             'watch': watch.line(store, d['task']),
+            # ...and its "back when ..." alone, for a page that already leads with the why (taskLayout.aboutOf)
+            'watchBack': watch.back_when(d['task']) if watch.watching(d['task']) else '',
             # ...and WHERE IT IS UP TO, at rest (stages.json, the owner 2026-10-26): the page reads its own from what it draws, the same rules
             'stage': stages.of_task(store, d['task'], st, session, msgs),
             # ...and who closed it and why, one line, when its agent did (taskstate.closed_why)
@@ -4163,7 +4165,9 @@ def get_message(mid: int):
     m = store.get_message(mid)
     if not m: raise HTTPException(404, 'message not found')
     # ...and triage's reading of it, for an item no task holds - an FYI, a report: "What this says", "What matters to you" (ItemSections)
-    return (_readable(m) or {}) | {'reading': store.message_thread(mid)}
+    # ...and the earlier mails quoted under it, each its own (triage.chain): a forward carries the only copy of what it forwards
+    from .triage import chain
+    return (_readable(m) or {}) | {'reading': store.message_thread(mid), 'Chain': chain(m.get('BodyText') or '', m.get('OwnText'))}
 
 def _att_row(a: dict, mail: bool = True) -> dict:
     """One attachment as the panel needs it: enough to decide whether to draw it or list it. `mail`: it rode in on an email, where

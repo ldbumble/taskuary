@@ -223,8 +223,15 @@ def run_linkedin_post(cfg):
     # ...a draft has no place on the feed to link to yet
     return {'rows': [{'id': post_id, 'author': author, 'visibility': visibility, 'publish': publish,
                       'characters': len(text), 'image': (body.get('content') or {}).get('media', {}).get('id', ''),
-                      'url': f'https://www.linkedin.com/feed/update/{post_id}' if post_id and publish == 'now' else ''}],
-            'columns': ['id', 'author', 'visibility', 'publish', 'characters', 'image', 'url']}
+                      'url': f'https://www.linkedin.com/feed/update/{post_id}' if post_id and publish == 'now' else '',
+                      'title': _title(text)}],
+            'columns': ['id', 'author', 'visibility', 'publish', 'characters', 'image', 'url', 'title']}
+
+
+def _title(text: str, n: int = 60) -> str:
+    "A post by its own opening words - what its link is called where an agent tells him it went (proposals._ran)."
+    first = ' '.join(next((l for l in str(text or '').splitlines() if l.strip()), '').split())
+    return first if len(first) <= n else first[:n - 1].rsplit(' ', 1)[0] + '…'
 
 
 # A PICTURE ON A POST (the owner, 2026-11-05: a post made with its image is shown as the post and posted on one press). LinkedIn takes it

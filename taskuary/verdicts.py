@@ -789,8 +789,10 @@ def in_words(got, n: int = 300) -> str:
             elif isinstance(o, str) and o.startswith(('http://', 'https://')) and o not in found: found.append(o)
         walk(j)
         return ' '.join(found)
+    # ...and where the act's link is named (proposals._ran's `link`), that one line stands for its raw address and its rows
+    skip = ('url', 'output') if got.get('link') else ()
     return ', '.join(f"{str(k).replace('_', ' ')}: {' '.join(str(name(w)).split())}" for k, v in got.items()
-                     if isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(w := rows(v)).strip())[:n]
+                     if k not in skip and isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(w := rows(v)).strip())[:n]
 
 
 def _went_to(store, rv: dict, attempted: dict) -> list:

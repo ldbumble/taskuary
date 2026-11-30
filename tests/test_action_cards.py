@@ -123,6 +123,11 @@ class OnePress(unittest.TestCase):
         self.assertEqual((sent['commentary'], sent['visibility'], sent['lifecycleState']), ('See you Friday at the fair.', 'CONNECTIONS', 'PUBLISHED'))
         kept = json.loads(server.store.get_review(rv['ReviewId'])['FinalText'])
         self.assertEqual((kept['publish'], kept['result']['url']), ('now', 'https://www.linkedin.com/feed/update/urn:li:share:42'))
+        # ...and its agent is told the post by its title, linked - never the raw id or address alone (walk 34: `urn:li:share:7001` in its words)
+        from taskuary import verdicts
+        told = verdicts.in_words(kept['result'])
+        self.assertIn('[See you Friday at the fair.](https://www.linkedin.com/feed/update/urn:li:share:42)', told)
+        self.assertEqual(told.count('urn:li:share:42'), 1, told)
 
     def test_a_post_whose_network_went_off_says_connect_on_every_surface_that_draws_it(self):
         # the chat's card offered Connect for a post whose LinkedIn was switched off after it was set up; the task's review list - the road

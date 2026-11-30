@@ -130,7 +130,8 @@ class SigningASlip(Base):
         text, err = self.tool(attachment=self.att, fields={'child_name': 'Sam Doyle'}, sign={'field': 'parent_signature'})
         # ...not done, said as a refusal (walk 33: "Done: ... nothing was signed" made the step read "Filled in and signed a form")
         self.assertTrue(err, text); self.assertFalse(text.startswith('Done'), text)
-        self.assertIn(f"{words.name('replies')} - Your signature", text); self.assertIn('Never draw', text)
+        self.assertIn(f"{words.link('replies')} - Your signature", text); self.assertIn('Never draw', text)
+        self.assertIn('ask_owner', text)        # ...his step is his card (walk 34: said in prose, the task read "agent done" over it)
         self.assertEqual(list(self.home.rglob('*-signed.pdf')), [])
         self.assertEqual([a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'], [])
 

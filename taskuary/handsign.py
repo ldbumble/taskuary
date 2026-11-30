@@ -16,8 +16,11 @@ from pathlib import Path
 from . import config, words
 
 MAX_BYTES, MAX_SIDE, MAX_PX = 2 * 1024 * 1024, 2000, 1_200_000
-NONE = (f"There is no saved signature yet, so nothing was signed. Ask the owner to add one in {words.name('replies')} - Your signature (draw it, or "
-        "upload a picture of it), then sign again. Never draw, type or imitate a signature in its place.")
+# ...ADDING ONE IS HIS STEP, AND A STEP OF HIS IS A CARD (walk 34: told it in prose, the task read "agent done" while the slip stood unsigned): the
+# way on is his question card (ask_owner), with the place he adds it as a link he can press
+NONE = (f"There is no saved signature yet, so nothing was signed. Adding one is the owner's step: ask_owner puts it to him as his card, with where "
+        f"he adds it - {words.link('replies')} - Your signature (draw it, or upload a picture of it); sign again once he has. Never draw, type or "
+        "imitate a signature in its place.")
 NO_PYPDF = "Filling a PDF needs pypdf, which this install does not have - tell the owner: pip install pypdf"
 _PNG = b'\x89PNG\r\n\x1a\n'
 

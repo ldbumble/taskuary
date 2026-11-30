@@ -377,7 +377,11 @@ def _ran(res) -> dict:
     head, body = pair(res)
     rows = res.get('rows') or [] if isinstance(res, dict) else []
     url = rows[0].get('url') or '' if rows and isinstance(rows[0], dict) else ''
-    return {'headline': str(head)[:200], **({'output': body[:2000]} if body or not isinstance(res, dict) else {}), **({'url': url} if url else {})}
+    # ...AND THAT LINK BY ITS TITLE (walk 34: the agent told him a LinkedIn post went at `https://www.linkedin.com/feed/update/urn:li:share:7001`):
+    # the row's own title, else "the post's link" - an id in an address is no name for it
+    title = (str(rows[0].get('title') or '').strip() or "the post's link") if url else ''
+    return {'headline': str(head)[:200], **({'output': body[:2000]} if body or not isinstance(res, dict) else {}), **({'url': url} if url else {}),
+            **({'link': f'[{title}]({url})'} if url else {})}
 
 
 def passing(e) -> bool:

@@ -335,3 +335,20 @@ test("a write that names a thing with its id says it once, by name, the id besid
   const bare = { Kind: "action", DraftText: JSON.stringify({ action: "run_tool", type: "quickbooks_bill", vendor_id: "58", amount: 120 }) };
   assert.equal(reviewText(bare), "vendor id: 58\namount: 120", "an id with no name beside it is still on the card");
 });
+
+// The owner, 2026-11-30 ("yes to all of them"): a form that needs his saved signature, with none saved, is his card - its one move the server's
+// Connect, opening Settings at Your signature (ReviewDecision `connect`); no box of words, and the form named in its lead
+test("a card asking for his signature names the form, draws no box, and its move is the Connect that opens Settings there", async () => {
+  const { proposalPresentation: show, reviewText: words } = await import("../src/reviewProposal.js");
+  const review = { Kind: "action", Reason: "slip.pdf needs your saved signature", DraftText: JSON.stringify({ action: "add_signature", form: "slip.pdf" }),
+    Connect: { label: "Add your signature", href: "#settings=config&group=Replies&key=panel%3Ahandsig", says: "Draw or upload it once in Settings" } };
+  const p = show(review);
+  assert.equal(p.lead, "slip.pdf needs your saved signature"); assert.equal(p.bare, true); assert.equal(p.destination, "");
+  assert.equal(words(review), "");
+  const { outcomeOf } = await import("../src/reviewProposal.js");
+  assert.equal(outcomeOf({ ...review, Status: "approved", FinalText: JSON.stringify({ action: "add_signature", form: "slip.pdf", result: { said: "Your signature is saved." } }) }).label,
+    "✓ Signature saved");
+  const { canvasRequestFromHash } = await import("../src/canvasLinks.js");
+  const at = canvasRequestFromHash(review.Connect.href, 1);
+  assert.deepEqual([at.area, at.state.section, at.state.open, at.state.knob], ["settings", "config", "Replies", "panel:handsig"]);
+});

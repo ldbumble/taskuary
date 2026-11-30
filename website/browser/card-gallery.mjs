@@ -96,6 +96,17 @@ const SHAPES = {
     return { ...t, press: [[(page) => page.click("[data-tq-reply-file='offsite-budget-signed.pdf']").then(() => "opened the file on the card"), "opened", 4000],
       [async (page) => { const f = await (await page.$(".MuiDialog-container iframe"))?.boundingBox(); if (!f) return "NO VIEWER";
         await page.mouse.click(f.x + f.width / 2, f.y + f.height / 2); await page.keyboard.press("End"); return "its last page, where it signs"; }, "page2", 2500]] }; },
+  // ...and with no signature saved, his card asking for one (handsign.asked): its press opens Settings at Your signature, and his save there
+  // settles it (the owner, 2026-11-30)
+  signneeded: async () => { const t = await task("Sign the field trip slip", "Sign the slip and send it back to Erin.", { mail: "Hi Alex, could you sign the field trip slip and send it back? Erin" });
+    await fx("handsign", {});
+    const ink = Buffer.from(await (await fetch(`${h.fixtureApi}/api/hand-signature/image`, { headers: { "X-Taskuary-Token": h.token } })).arrayBuffer()).toString("base64");
+    await api("/api/hand-signature", null, "DELETE"); await files(t, "offsite-budget.pdf");
+    await agent(t, "sign_form", { file: "offsite-budget.pdf", sign: { page: 2, box: [300, 90, 240, 50] } });
+    await end(t, "");
+    return { ...t, press: [[/^Add your signature$/, "settings"],
+      [async (page) => { const r = await fetch(`${h.fixtureApi}/api/hand-signature`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
+        body: JSON.stringify({ data: ink }) }); await page.evaluate((id) => { location.hash = `task=${id}`; }, t.taskId); return `saved his signature (${r.status})`; }, "saved", 4000]] }; },
   // ...one letter written two ways is ONE card with a Version pick (agenttools._many, review.Versions): the second picked, the box follows
   replyversions: async () => { const t = await task("Erin asks to move the review", "Answer Erin.", { mail: "Hi Alex, could we move the vendor review to Thursday 2pm? Erin" });
     await agent(t, "propose", { kind: "reply", versions: [{ label: "Yes", text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },

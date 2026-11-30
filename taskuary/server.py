@@ -938,6 +938,7 @@ def hand_signature_save(body: HandSignatureBody, request: Request):
     try: out = handsign.save(raw)
     except ValueError as e: raise HTTPException(422, str(e))
     store.audit('setting', 0, 'hand_signature', ACTOR, detail={'saved': True, 'type': out['type']})
+    handsign.saved(store, ACTOR)            # ...each card that asked for it settles, and its agent signs
     return out
 
 @app.delete('/api/hand-signature')
@@ -6719,7 +6720,9 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     try: signed, did = handsign.sign(pdf, body.fields, body.sign, body.date, place=False); handsign.due(signed, body.sign, body.date)
     # ...NOTHING SIGNED IS A REFUSAL, never an answer (walk 33: no saved signature came back as "Done: ... nothing was signed", and the step and the
     # chat's head read "Filled in and signed a form"): what stands in the way and where he adds it, as every door's refusal says it
-    except (LookupError, RuntimeError) as e: raise HTTPException(409, str(e))
+    # ...and no saved signature is his card asking for one (handsign.asked): the agent is woken to sign once he saves it
+    except LookupError: raise HTTPException(409, handsign.asked(store, tid, Path(name).name or 'the form'))
+    except RuntimeError as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     except Exception as e:
         logger.warning(f'sign_form on task {tid} failed: {e}')

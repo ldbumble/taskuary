@@ -102,7 +102,7 @@ export const reviewText = (review) => {
   // the WHAT is the context line already (proposals.queue's Reason); the box is the exact command Approve runs, once - with no AI the card
   // said "agent-browser click @e12" three times over (2026-10-25)
   if (["browser_act", "shell_act", "desktop_act"].includes(proposal?.action)) return proposal.command ? `Approve runs: ${proposal.command}` : proposal.what || "";
-  if (proposal?.action === "page_step") return "";             // ...his step is the card's own line: no box of words under it
+  if (["page_step", "add_signature"].includes(proposal?.action)) return "";             // ...his step is the card's own line: no box of words under it
   if (isAsks(proposal)) return "";                              // ...and its questions are its fields (questionsCard.js)
   if (PAGES.has(proposal?.action) && proposal.text) return proposal.text;
   // ...AND NO CARD SHOWS ITS OWN JSON (the card round, 2026-11-12: a setting's change stood as `{"action": "settings", "changes": [...]}` in a
@@ -247,6 +247,19 @@ export const proposalPresentation = (review) => {
   // exact command there, so the words are read-only like a tool run's
   // A STEP ON THE AGENT'S PAGE ONLY HE CAN DO (pagestep.py, the owner 2026-11-25: "the browser should be treated like a card, so only one at a
   // time"): what he does and on which site, in the words it was handed over with - its press is his I'm done, the step's own hand-back
+  // A FORM THAT NEEDS HIS SAVED SIGNATURE (handsign.asked, the owner 2026-11-30): its one move is the server's Connect, opening Settings at Your
+  // signature (ReviewDecision `connect`); his save there settles it, and its agent signs
+  if (proposal?.action === "add_signature") return {
+    kind: "action",
+    title: "Your signature, for the form",
+    context: "",
+    lead: `${proposal.form || "This form"} needs your saved signature`,
+    destination: "",
+    approveLabel: "Sign it now",
+    busyLabel: "handing back…",
+    rejectLabel: "Dismiss",
+    readOnly: true, bare: true,
+  };
   if (proposal?.action === "page_step") return {
     kind: "action",
     title: "Your step on the agent's page",
@@ -465,7 +478,7 @@ export const reviewStatusLabel = (status) => REVIEW_STATUS[status] || String(sta
 const VERB = { shell_act: "ran", browser_act: "ran on the page", desktop_act: "ran", comment_issue: "commented", close_issue: "closed",
   merge_pr: "merged", land: "landed", open_pr: "opened the pull request", push_direct: "pushed", close_item: "closed", run_tool: "done",
   break_out: "moved to its own task", save_routine: "saved the routine", repair_workflow: "changed the routine", change_setup: "changed it", settings: "changed",
-  save_skill: "saved the skill", questions: "answered" };
+  save_skill: "saved the skill", questions: "answered", add_signature: "signature saved" };
 // ...and what it kept at the press: the proposal as he left it, with what it did (proposals.receipt) - null before
 export const receiptOf = (review) => { try { return JSON.parse(review?.FinalText || "") || null; } catch { return null; } };
 export const resultOf = (review) => {

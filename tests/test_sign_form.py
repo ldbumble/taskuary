@@ -130,10 +130,32 @@ class SigningASlip(Base):
         text, err = self.tool(attachment=self.att, fields={'child_name': 'Sam Doyle'}, sign={'field': 'parent_signature'})
         # ...not done, said as a refusal (walk 33: "Done: ... nothing was signed" made the step read "Filled in and signed a form")
         self.assertTrue(err, text); self.assertFalse(text.startswith('Done'), text)
-        self.assertIn(f"{words.link('replies')} - Your signature", text); self.assertIn('Never draw', text)
-        self.assertIn('ask_owner', text)        # ...his step is his card (walk 34: said in prose, the task read "agent done" over it)
+        self.assertIn('Never draw', text)
         self.assertEqual(list(self.home.rglob('*-signed.pdf')), [])
         self.assertEqual([a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'], [])
+        # ...HIS STEP IS HIS CARD, RAISED BY THE DOOR (the owner, 2026-11-30: the agent could only ask in words): one, whose move opens Settings at
+        # Your signature, and the task waits on him while it stands
+        from taskuary import card, hooks, outbound
+        [rv] = handsign.waiting(self.s, self.tid)
+        self.assertIn('stands in this chat', text); self.assertIn('slip.pdf needs your saved signature', rv['Reason'])
+        self.assertEqual(outbound.review_connect(self.s, rv)['href'], handsign.where())
+        self.assertEqual(card.presses(self.s, rv), ('connect:Add your signature',))
+        self.assertTrue(hooks.waits_on_him(self.s, self.tid))
+        self.tool(attachment=self.att, sign={'field': 'parent_signature'})
+        self.assertEqual(len(handsign.waiting(self.s, self.tid)), 1, 'asked again, it is the same card - never a second')
+
+    def test_his_save_settles_the_card_and_wakes_its_agent_once_to_sign(self):
+        from taskuary import general
+        self.tool(attachment=self.att, sign={'field': 'parent_signature'})
+        [rv] = handsign.waiting(self.s, self.tid)
+        b64 = base64.b64encode(a_png()).decode()
+        with mock.patch.object(general, 'to_agent', return_value='woke') as woke:
+            self.assertEqual(c.put('/api/hand-signature', json={'data': b64}).status_code, 200)
+            c.put('/api/hand-signature', json={'data': b64})               # ...saved again: nothing waits, nobody is woken twice
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+        self.assertEqual(handsign.waiting(self.s), [])
+        self.assertEqual(woke.call_count, 1)
+        self.assertIn('slip.pdf', self.s.get_review(rv['ReviewId'])['NextStep'])          # ...its `then`: sign the form
 
     def test_a_field_the_form_does_not_have_is_said_with_the_ones_it_does(self):
         handsign.save(a_png())

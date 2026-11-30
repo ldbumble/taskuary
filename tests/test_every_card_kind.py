@@ -17,7 +17,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import (bulkcard, card, cardqueue, chatlog, conversation, general, landing, outbound, pagestep, proposals, reports, scopes, server,
+from taskuary import (bulkcard, card, cardqueue, chatlog, conversation, general, handsign, landing, outbound, pagestep, proposals, reports, scopes, server,
                       signin, workerstate as ws)
 from taskuary.store import MemoryStore
 
@@ -36,7 +36,9 @@ class World:
         conversation.hear(self.s, self.tid, turn=True)
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'It is set up for your press.')
         self._on = [mock.patch.object(server, 'store', self.s),
-                    mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: self.woken.append(said) or (heard and heard('woke')) or 'woke')]
+                    mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: self.woken.append(said) or (heard and heard('woke')) or 'woke'),
+                    # ...his signature saved: a card that asked for one (handsign.asked) is pressed like any other once it is
+                    mock.patch.object(handsign, 'stored', return_value='hand.png')]
         for m in self._on: m.start()
         general._WOKEN.clear()
 

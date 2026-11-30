@@ -13,16 +13,52 @@ import io, os, re, struct, zlib
 from datetime import date
 from pathlib import Path
 
-from . import config, words
+from . import config
 
 MAX_BYTES, MAX_SIDE, MAX_PX = 2 * 1024 * 1024, 2000, 1_200_000
-# ...ADDING ONE IS HIS STEP, AND A STEP OF HIS IS A CARD (walk 34: told it in prose, the task read "agent done" while the slip stood unsigned): the
-# way on is his question card (ask_owner), with the place he adds it as a link he can press
-NONE = (f"There is no saved signature yet, so nothing was signed. Adding one is the owner's step: ask_owner puts it to him as his card, with where "
-        f"he adds it - {words.link('replies')} - Your signature (draw it, or upload a picture of it); sign again once he has. Never draw, type or "
-        "imitate a signature in its place.")
+# ...ADDING ONE IS HIS STEP, AND A STEP OF HIS IS HIS CARD (walk 34: told it in prose, the task read "agent done" while the slip stood unsigned;
+# the owner, 2026-11-30: "yes to all of them" - the agent could only ask in words): the sign-form door raises it (asked), its one move opens
+# Settings at Your signature, and his save settles it as his press (saved) - its agent woken once, to sign (its `then`)
+CARD = 'add_signature'
+NONE = "There is no saved signature yet, so nothing was signed. Never draw, type or imitate a signature in its place."
 NO_PYPDF = "Filling a PDF needs pypdf, which this install does not have - tell the owner: pip install pypdf"
 _PNG = b'\x89PNG\r\n\x1a\n'
+
+
+def where() -> str:
+    "Settings at Your signature - the address his card's one move opens."
+    from .settings_schema import href
+    return href('panel:handsig')
+
+
+def waiting(store, tid=None) -> list:
+    "The cards asking for his signature that still wait - on task `tid`, or on every task."
+    from .proposals import _action
+    rows = store._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'" + (' AND TaskId=?' if tid else ''), (int(tid),) if tid else ())
+    return [r for r in rows if _action(r) == CARD]
+
+
+def asked(store, tid: int, form: str) -> str:
+    "No signature is saved: his card asking for one on task `tid` (one while one waits), and what its agent is told."
+    from . import proposals
+    if not waiting(store, tid):
+        miss = []
+        if not proposals.queue(store, int(tid), {'action': CARD, 'form': form, 'then': f'sign {form} with his saved signature'}, 'taskuary', refused=miss):
+            return f"{NONE} His card asking for one could not go up ({miss[0] if miss else 'refused'}): ask him in this task to add it under Settings, Your signature."
+    return (f"{NONE} His card asking for it stands in this chat - its press opens Settings at Your signature, and you are woken to sign {form} "
+            "once he saves one.")
+
+
+def saved(store, actor: str = 'owner') -> list:
+    "His signature is saved: every card that asked for it is settled by that, as his press (verdicts.decide) - each agent woken once to sign."
+    from . import verdicts
+    out = []
+    for r in waiting(store):
+        try: out.append(verdicts.decide(store, r, 'approve', actor=actor))
+        except Exception as e:
+            from loguru import logger
+            logger.warning(f"rv{r['ReviewId']}: the card asking for his signature was not settled - {e}")
+    return out
 
 
 def folder() -> Path: return config.home() / 'signature'

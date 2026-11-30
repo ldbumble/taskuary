@@ -240,8 +240,8 @@ TOOLS = {
                          "PDF in your folder). `fields`: {name: value} (a box: \"yes\"); `sign`: {\"field\": name}, {\"near\": \"Parent "
                          "signature\"} (the words by a flat form's line) or {\"page\": 1, \"box\": [x, y, width, height]} (points from the"
                          " bottom left); `date`: true writes today's date beside it, or a field name. The signed copy lands in your "
-                         "folder and shows in the chat; the reply carries it in `attach`. With no signature saved it says so; the"
-                         " owner adds one in " + words.name('replies') + " (Your signature).",
+                         "folder and shows in the chat; the reply carries it in `attach`. With no signature saved, nothing is signed"
+                         " and his card asking for one goes up; you are woken to sign once he saves it.",
                   _S({'attachment': _INT, 'file': _STR, 'fields': {'type': 'object', 'additionalProperties': True},
                       'sign': {'type': 'object', 'properties': {'field': _STR, 'near': _STR, 'page': _INT,
                                                                  'box': {'type': 'array', 'items': {'type': 'number'}}}},

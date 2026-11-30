@@ -137,6 +137,9 @@ ACTIONS = {
     # or that nobody has judged (gate._mcp); each card shows exactly what goes, and his press does it once
     'reason_message': ('send this message over Reason Network', ('to', 'message'), None),
     'outside_tool': ("call this outside tool of the agent's", ('cli', 'server', 'tool'), None),
+    # A FORM THAT NEEDS HIS SAVED SIGNATURE, WITH NONE SAVED (handsign.asked, the owner 2026-11-30): raised by the sign-form door, never an agent's
+    # marker - its one move opens Settings at Your signature, and his save there is his press (handsign.saved); its agent then signs
+    'add_signature': ('add your signature, which a form here needs', ('form',), None),
 }
 FAILED_NOTE = 'failed'      # a pressed act that failed: settled, its error kept (ActError) - its agent sets up what goes next
 HELD_ACTS = ('browser_act', 'shell_act', 'desktop_act', 'page_step')     # raised by a hook before the act ran - never an agent's marker
@@ -159,7 +162,7 @@ def _gate(a: str):
 # (agenttools.proposal_of). They were two, and had drifted (the spine audit, 2026-11-09): the tool's did not name the held steps, so an agent
 # could file a "held step" of its own - a command of its choosing, on the card the owner reads as one Taskuary stopped
 NOT_ASKED = ('repair_workflow', 'change_setup', 'use_desktop', 'start_task', 'switch_ai', 'rerun_report', 'use_repo', 'move_profile', 'questions',
-             'reason_message', 'outside_tool', *HELD_ACTS)
+             'reason_message', 'outside_tool', 'add_signature', *HELD_ACTS)
 MARKS = ('closeout', 'flow_run')
 
 # A POST IS DRAWN AS THE POST (the owner, 2026-11-05: "it's not showing the post and the image as a linkedin post and asking me if i want to
@@ -877,6 +880,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # ...and the agent's own why is read as the plain line it is drawn as (walk 25: a pull request's card title showed its code marks raw)
     from .chatformat import plain_text
     reason = (str(p.get('what') or 'a step on the page only you can do') if p['action'] == 'page_step' else       # ...his step, in the words it was handed over with
+              f"{p['form']} needs your saved signature" if p['action'] == 'add_signature' else
               f"held before it ran, {HELD_IN[p['action']]}: {p.get('what') or ('a step' if p['action'] == 'shell_act' else p.get('command'))}"
               + (f" - {p['why']}" if p.get('why') else '') if p['action'] in HELD_ACTS else
               f"finishing it: {'merge pull request #' + str(p.get('number')) if p['action'] == 'merge_pr' else trackers.words(p) if p['action'] == 'close_item' else 'close the issue it came from'}"
@@ -1457,6 +1461,10 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from . import sendfilter
         out = {'answered': sendfilter.call(str(p['cli']), str(p['server']), str(p['tool']), p.get('arguments') or {})}
         out['said'] = f"{p['server']}/{p['tool']} answered: {out['answered'][:300]}"
+    elif a == 'add_signature':
+        from . import handsign
+        if not handsign.stored(): raise RuntimeError('no signature is saved yet - add one under Settings, Your signature')
+        out = {'said': 'Your signature is saved.'}
     elif a == 'use_desktop':
         from . import agentdesktop
         out = agentdesktop.let(store, tid, actor)

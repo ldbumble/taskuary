@@ -560,6 +560,11 @@ def review_connect(store, r: dict, memo: dict = None) -> dict | None:
     try: p = json.loads((r.get('FinalText') or r.get('DraftText') or '{}') if r.get('Kind') == 'action' else (r.get('Deliver') or '{}')) or {}
     except (TypeError, ValueError): p = {}
     p = p if isinstance(p, dict) else {}
+    if r.get('Kind') == 'action' and p.get('action') == 'add_signature':
+        # ...a form that needs his saved signature: its one move opens Settings at Your signature (handsign.where), until one is saved
+        from . import handsign
+        return None if handsign.stored() else {'says': 'Draw or upload it once in Settings', 'label': 'Add your signature', 'href': handsign.where(),
+                                               'waits': 'the agent signs the form as soon as you save it', 'title': 'Opens Settings at Your signature'}
     if r.get('Kind') == 'action':
         from . import connectorcatalog
         act = connectorcatalog.action_for(p.get('type')) if p.get('action') == 'run_tool' else None

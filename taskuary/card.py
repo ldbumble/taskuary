@@ -70,8 +70,11 @@ def presses(store, r: dict) -> tuple:
     lines, the agent's screen fact, where it stands). A letter its channel cannot deliver (capabilities.can_send_draft) has no Send: its
     Connect where a connection would lift it ('connect:<its label>', outbound.review_connect), else Copy - as the desk draws it (walk 21:
     "ready to send" and a phone poll's Send over a Teams card that had only Copy)."""
-    if r.get('Kind') == 'action': return ('approve',)
     from . import capabilities, outbound
+    if r.get('Kind') == 'action':
+        # ...a card asking for his signature is its Connect: his save is its press (handsign.saved)
+        fix = capabilities._safe(lambda: outbound.review_connect(store, r), None) if _p(r).get('action') == 'add_signature' else None
+        return (f"connect:{fix['label']}",) if fix else ('approve',)
     if capabilities.can_send_draft(store, r.get('ReviewId')): return ('approve',)
     fix = capabilities._safe(lambda: outbound.review_connect(store, r), None)
     if not (fix and fix.get('label')): return ('copy',)

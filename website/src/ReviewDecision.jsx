@@ -409,10 +409,11 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // the draft waits as it is, and Send is back once it is connected (server: outbound.connect_fix, `Connect` on the review) - and a mail card
   // that is connected but cannot send says why the same way, its fix as the move (`waits` is its own end of the line)
   // ...and an act on a connection not set up (outbound.review_connect, the owner 2026-11-25): its Connect where its Approve would be
-  const connect = (!proposal || proposalFrom(r)?.action === "run_tool") && !delivery.frozen ? r.Connect : null;
+  // ...and a form that needs his saved signature (handsign.asked): its Add your signature opens Settings there, and his save is its press
+  const connect = (!proposal || ["run_tool", "add_signature"].includes(proposalFrom(r)?.action)) && !delivery.frozen ? r.Connect : null;
   const moves = r.Status !== "pending" || look === "sent" ? [] : [
     ...(connect ? [
-      { id: no("connect"), label: connect.label, tone: "p", disabled: off, run: connectRun(connect.href, setSetupAt), title: `${connect.says} - sets up its connection here`, attrs: OPENS_UNDER },
+      { id: no("connect"), label: connect.label, tone: "p", disabled: off, run: connectRun(connect.href, setSetupAt), title: connect.title || `${connect.says} - sets up its connection here`, attrs: OPENS_UNDER },
     ] : delivery.frozen ? [
       { id: no("approve"), label: delivery.active ? pw.busy : busy ? "Checking delivery…" : delivery.label, tone: "p", disabled: off || !delivery.canCheck,
         run: () => decide("approve"), title: delivery.line, why: delivery.active ? "waiting for the provider" : "" },

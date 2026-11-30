@@ -79,6 +79,40 @@ export const refreshPilePresentation = (current, fresh) => {
   return JSON.stringify(current.walk ?? null) === JSON.stringify(fresh.walk ?? null) ? current : fresh;
 };
 
+// A RAIL READ SAYS ONLY WHAT MOVED (speed A1, 2026-11-29; funnel_presentation.since): the page names the rail it holds (`since`) and the
+// server answers with what differs from it - fields set or dropped, and rows by key (`items`, the FYI tail's `tail`): the rows that differ,
+// and where the keys moved their order, as runs of old positions [start, n] and keys alone. Applied here to the rail it was said against;
+// an answer said against no rail held is null, and the page reads the rail whole. A whole rail is returned as it came.
+const keyedApply = (old, d, key) => {
+  if (!d) return old;
+  const was = new Map(old.map((o) => [key(o), o])), row = (k) => (k in d.rows ? d.rows[k] : was.get(k));
+  const keys = d.order ? d.order.flatMap((e) => (Array.isArray(e) ? old.slice(e[0], e[0] + e[1]).map(key) : [e])) : old.map(key);
+  return keys.map(row);
+};
+export const applyRail = (base, data) => {
+  if (!data || !("since" in data)) return data || null;
+  if (!base || base.display_revision !== data.since) return null;
+  const out = { ...base, ...(data.set || {}), display_revision: data.display_revision };
+  for (const k of data.drop || []) delete out[k];
+  if (data.items) out.items = keyedApply(base.items || [], data.items, (o) => o?.key);
+  if (data.tail) out.fyi_tail = { ...base.fyi_tail, rows: keyedApply(base.fyi_tail?.rows || [], data.tail, (o) => o?.[0]) };
+  return out;
+};
+// ...the rails this page holds, by revision - a few, so two reads in flight said against the same one both land
+export const railBook = (keep = 4) => {
+  const by = new Map();
+  return {
+    since: () => [...by.keys()].at(-1) || null,
+    take(data) {
+      const full = applyRail(data && "since" in data ? by.get(data.since) : null, data);
+      const rev = full?.display_revision;
+      if (rev) { by.delete(rev); by.set(rev, full); while (by.size > keep) by.delete(by.keys().next().value); }
+      return full;
+    },
+    clear: () => by.clear(),
+  };
+};
+
 // THE WALK BESIDE THE RAIL (railwalk.peek, the walk has one owner, 2026-10-30): every rail carries `walk` - the row on screen (`on`) and the
 // keys Back and Next would bring (`above`, `below`). The page keeps no rule of its own about which row comes next or above: it reads them to
 // grey its buttons and mark the rail, and draws only what a move answers.

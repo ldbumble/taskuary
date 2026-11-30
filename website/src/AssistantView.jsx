@@ -76,7 +76,7 @@ import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./prompt
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, proposalSay } from "./proposalCard.js";
-import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, arrivedAt, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, trimCaps, ROW_PX, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, walkOf, walkPlace } from "./funnelPile.js";
+import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, arrivedAt, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
@@ -1471,6 +1471,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // Expand shows the view alone: the body scrolls it into place
   useEffect(() => { if (expanded) bodyRef.current?.querySelector(".tq-canvas-live")?.scrollIntoView({ block: "start" }); }, [expanded]);
   const pileRef = useRef(null);
+  // the rails as the server sent them, by revision: each read names the newest, and is answered with what moved from it (railBook)
+  const rails = useRef(null); rails.current ||= railBook();
   const pendingPile = useRef(null), pileLoads = useRef(0);   // the rail still riding behind the card on the table (landed)
 
   // one turn of the assistant, streamed: tool calls show under the dots as they happen, `done` is the answer
@@ -1483,7 +1485,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...the LIGHT answer (the owner, 2026-11-06: Next turns blue as soon as the move saves): the move and the walk's word, never the rail
     // rebuilt for it - that rail is read behind the answer (landed), and the press after it is free at once
     if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null,
-      read: body.read || [], fyi: fyiWant.current, light: true, ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
+      read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
       ...(body.away ? { away: true } : {}) })).data;
     const stop = new AbortController(); stopRef.current = stop;
     const plain = async () => {
@@ -1640,11 +1642,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const askedAt = Date.now();                // what this rail reflects is no older than this (taskDetail.notePile)
     const request = (async () => { try {
       // the key we are holding rides along, so the server can say whether it is still a thing
-      const { data } = await api.get("/api/funnel/pile", { params: {
+      const ask = async (since) => (await api.get("/api/funnel/pile", { params: {
         ...(requestedCurrentKey ? { current: requestedCurrentKey } : {}),
         fyi: fyiWant.current,
         ...(force ? { force: 1 } : {}),
-      } });
+        ...(since ? { since } : {}),
+      } })).data;
+      // ...said against a rail this page no longer holds, it is read whole
+      const data = rails.current.take(await ask(rails.current.since())) || rails.current.take(await ask(null));
       if (epoch !== chatEpoch.current || resettingRef.current) {
         pileForcePending.current = true;
         return null;
@@ -2046,7 +2051,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // page holds it and captures Next from it under the scope it will press with, instead of asking for
   // the same rows again: a press of Next was two of those reloads at 1.5-2 s each, and the visible
   // gap between the old rows vanishing and the next four appearing (design B, 2026-09-17).
-  const holdPile = useCallback((data) => {
+  const holdPile = useCallback((said) => {
+    const data = rails.current.take(said);              // ...said against a rail no longer held: read it whole
+    if (!data) { loadPileRef.current?.(true); return; }
     forcedLoadStartedAt.current = heldSince(data);     // the live events this read already saw need no reload
     seePile(data);                                      // ...counted by their write stamps, too (liveSeq.js)
     notePile(forcedLoadStartedAt.current);              // ...and a task read older than it no longer speaks over its rows

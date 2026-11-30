@@ -166,8 +166,9 @@ def run_sqlite(cfg):
 
 
 def run_mssql(cfg):
-    """{"server", "database", "auth", "username", "password", "driver", "query", "max_rows"} -
-    see mssql.py. Configure the connection entirely from the Connections tab."""
+    """{"query": "SELECT TOP 5 name FROM sys.tables", "max_rows": 200} - one read-only T-SQL query on the server and database the card
+    names, signed in as the card says; its rows come back. The connection ("server", "database", "auth", "username", "password",
+    "driver") is the card's, set on the Connections tab - see mssql.py."""
     from .mssql import run_report
     return run_report(cfg)
 
@@ -907,11 +908,13 @@ def _research(name):
     def run(cfg):
         from . import research
         return getattr(research, f'run_{name}')(cfg)
-    run.__doc__ = f'research.run_{name} - see taskuary/research.py'
+    from . import research
+    run.__doc__ = getattr(research, f'run_{name}').__doc__          # ...its own words, which find_tools hands as its manual (docsync.tool_fields)
     return run
 
 
 def _calendar(cfg):
+    """{"days": 7} - the owner's busy times for the next N days (default 14), every calendar the cards can reach. Read-only."""
     from .calendar import run_calendar
     return run_calendar(cfg)
 

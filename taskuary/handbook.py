@@ -401,14 +401,10 @@ def run_handbook_write(cfg):
     return head, json.dumps({k: p[k] for k in ('LoreId', 'Topic', 'Kind', 'Title', 'Score')}, indent=1)
 
 
-def run_hub_search(cfg):
-    """Canonical Hub search tool; the old handbook name remains an API alias."""
-    return run_handbook_search(cfg)
+def run_hub_search(cfg): return run_handbook_search(cfg)
 
 
-def run_hub_vote(cfg):
-    """Vote as a person or agent and optionally explain the vote in a comment."""
-    return run_handbook_vote(cfg)
+def run_hub_vote(cfg): return run_handbook_vote(cfg)
 
 
 def run_hub_comment(cfg):
@@ -424,9 +420,11 @@ def run_hub_comment(cfg):
     return f'commented on Hub entry #{lid}', json.dumps({'commentId': cid, 'id': lid, 'author': author}, indent=1)
 
 
-def run_hub_write(cfg):
-    """Write a hard-earned Hub post. Agents must say what investigation or reasoning earned it."""
-    return run_handbook_write(cfg)
+def run_hub_write(cfg): return run_handbook_write(cfg)
+# ...THE CANONICAL NAMES SAY WHAT THEIR ROAD TAKES (find_tools reads an executor's docstring as its manual: docsync.tool_fields) - the Hub's
+# search, vote and write are the handbook's, so their words are too
+run_hub_search.__doc__, run_hub_vote.__doc__ = run_handbook_search.__doc__, run_handbook_vote.__doc__
+run_hub_write.__doc__ = run_handbook_write.__doc__.replace('"same_as": 12}', '"same_as": 12, "why_earned": "the investigation that earned it"}')
 
 
 # ── the company and its people, beside the systems ──────────────────────────────────────

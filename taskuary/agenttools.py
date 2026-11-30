@@ -377,14 +377,38 @@ ROSTER = {
 # notifications/tools/list_changed (server.mcp_rpc sends it with find_tools' answer), and Codex adds the new ones to that turn's very next
 # request, after what went before, so the cached prefix stays. A found tool is called by its own name - no wrapper, nothing read again
 FOUND = {}                                      # task -> the tools find_tools named on it
-def found_on(tid) -> set: return FOUND.get(str(tid), set())
+# ...AND KEPT ACROSS A RESTART (his live log, 2026-11-30: the app restarted between two turns of a kept Codex conversation; the conversation
+# reopened listing only the core, and my_task, read_attachment and run_system - each found on that task before - answered "is not a function"
+# until the agent gave up and went to its shell). One small file in the home's agent-tools folder, read once a process
+_LOADED = []
+def _found_file():
+    from . import config
+    return config.home() / 'agent-tools' / 'found.json'
+def _load_found() -> None:
+    if _LOADED: return
+    _LOADED.append(True)
+    try: kept = json.loads(_found_file().read_text(encoding='utf-8'))
+    except (OSError, ValueError): return
+    for k, v in (kept if isinstance(kept, dict) else {}).items(): FOUND.setdefault(str(k), set()).update(x for x in v if x in TOOLS)
+def found_on(tid) -> set: _load_found(); return FOUND.get(str(tid), set())
+def note_found(tid, names) -> None:
+    "Lists `names` on task `tid` from now on (FOUND), kept for the next process - the newest 500 tasks."
+    _load_found()
+    got = FOUND.setdefault(str(tid), set()); new = set(names) - got
+    if not new or not str(tid or '').isdigit(): return got.update(new)
+    got.update(new)
+    keep = sorted((k for k in FOUND if k.isdigit()), key=int)[-500:]
+    try:
+        f = _found_file(); f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({k: sorted(FOUND[k]) for k in keep}), encoding='utf-8')
+    except OSError as e: logger.debug(f'find_tools: what was found on task {tid} was not kept - {e}')
 # ...AND WHAT THE TASK'S OWN MATERIAL CALLS FOR IS LISTED WITH IT (walk 30, C: a permission slip came as a PDF, sign_form was never found, and
 # the letter said "the signed slip attached" with nothing on it): a PDF on its mail is a form sign_form fills, listed as the mail is read
 MATERIAL = {'.pdf': 'sign_form'}
 def material(tid, names) -> None:
     "Lists on task `tid` the tools its mail's files call for, by their kind (MATERIAL)."
     got = {t for n in names for x, t in MATERIAL.items() if str(n or '').lower().endswith(x)}
-    if got and str(tid or '').isdigit(): FOUND.setdefault(str(tid), set()).update(got)
+    if got and str(tid or '').isdigit(): note_found(tid, got)
 def instructions(name: str, how: bool = False) -> str:
     "One tool as find_tools answers it: its manual (usage) - with `how`, its how-to too, where one is kept under its name (guides)."
     from . import guides
@@ -438,8 +462,16 @@ def find(store, tid, query, skip=()) -> str:
     (FOUND) - and his skills and routines that fit: one whole by its name, else their lines."""
     q = str(query or '').strip()
     hits = found(q, {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
-    FOUND.setdefault(str(tid), set()).update(n for n in hits if n not in CORE)
-    parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + _kept(store, tid, q, skip)
+    # ...A CONNECTOR NAMED IS ITS OWN MANUAL (docsync.system_manual): each of its tool types, its fields and a call - and run_system with it,
+    # listed from then on, since that is the door it is called through
+    named = []
+    if store is not None and 'run_system' not in skip:
+        from .docsync import system_manual, systems_named
+        try: named = systems_named(store, q, tid)
+        except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
+        if named and 'run_system' not in hits: hits = ['run_system', *hits]
+    note_found(tid, (n for n in hits if n not in CORE))
+    parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + [system_manual(c, k) for c, k in named] + _kept(store, tid, q, skip)
     # ...A CONNECTOR'S OPERATIONS AND FIELDS COME WITH THE TOOLS THAT REACH IT, never up front (the owner, 2026-11-29: "Even connectors should be
     # progressive disclosure no?"): what list_systems answers - each system's operations, what goes out on each card and what it takes
     if store is not None and set(hits) & set(SYSTEM_TOOLS):
@@ -553,7 +585,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and a call that asks how (`help`) is answered with that, doing nothing (usage)
         # ...A TOOL'S MANUAL IS HANDED ONCE A TASK, then it is listed whole (FOUND): by find_tools, `help`, a wrong call or its first answer
         new = n in TOOLS and n not in CORE and n not in found_on(tid) and 'find_tools' not in skip and str(tid or '').isdigit()
-        give = lambda: FOUND.setdefault(str(tid), set()).add(n) if new else None
+        give = lambda: note_found(tid, [n]) if new else None
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
         was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None

@@ -137,6 +137,90 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
             "the task as his card; a read runs at once.")
 
 
+# A CONNECTOR'S OWN MANUAL, BY ITS NAME (his live log, 2026-11-30: asked to run SQL on his company database, his Codex agent called find_tools
+# "mssql", "SQL Server" and "Microsoft SQL Server mssql tool description fields" and each time read run_system's generic manual - `type` and
+# `connector_id`, nothing of what the SQL Server tool takes - then went to its shell). Every tool type's executor says what it takes in its own
+# docstring, `{"query": "SELECT ...", "max_rows": 200} - what it does` (232 of 269; a keyed API's is written by apireads.runner); the rest
+# take what their card's act declares (connectorcatalog `actions`). One builder reads them for every card; what a call may not say - where
+# the credentials go (reports.CONNECTION_KEYS) - is left out, as tool_run strips it.
+_KINDS = {int: 'number', float: 'number', bool: 'yes/no', list: 'list', dict: 'object', str: 'text'}
+def _split(s: str) -> list:
+    "`s` cut at its top-level commas: one part a field, its brackets, braces, parentheses and quotes kept whole."
+    out, cur, depth, q = [], '', 0, False
+    for ch in s:
+        if ch == '"': q = not q
+        elif not q and ch in '[{(': depth += 1
+        elif not q and ch in ']})': depth -= 1
+        if ch == ',' and not q and depth == 0: out.append(cur); cur = ''
+        else: cur += ch
+    return [x for x in [*out, cur] if x.strip()]
+def _block(d: str) -> tuple:
+    "(the first {...} of `d`, `d` without it) - ('', d) where it has none."
+    if (i := d.find('{')) < 0: return '', d
+    depth = 0
+    for j, ch in enumerate(d[i:], i):
+        depth += {'{': 1, '}': -1}.get(ch, 0)
+        if not depth: return d[i:j + 1], (d[:i] + d[j + 1:])
+    return '', d
+def tool_fields(t: str) -> tuple:
+    """(what tool type `t` does, [(field, its kind, a sample)]) - read off its executor's own docstring, else its card's declared act; a field
+    a call may not give (the card's connection: reports.CONNECTION_KEYS) left out."""
+    from .reports import REGISTRY, CONNECTION_KEYS, ASKED, PLACED
+    from .connectorcatalog import action_for, given
+    doc = ' '.join(str(getattr(REGISTRY.get(t), '__doc__', '') or '').split())
+    blk, rest = _block(doc)
+    rows = []
+    for part in _split(blk[1:-1]) if blk else ():
+        if not (m := re.match(r'\s*"?([A-Za-z_]\w*)"?\s*(?::\s*(.+))?', part, re.S)): continue
+        v = (m[2] or '').strip() or ((d := re.search(r'\(default ([^,)]+)', part)) and d[1].strip()) or ''   # ...or its default: limit (default 100)
+        try: sample = json.loads(v) if v else None
+        except ValueError: sample = v.split(' (')[0].strip() or None          # ...an unquoted value, as written: {repo: owner/name}
+        rows.append((m[1], sample))
+    if not rows: rows = [(given(f), None) for f in (action_for(t) or {}).get('fields') or [] if f.get('agent')]
+    hidden = (CONNECTION_KEYS - ASKED.get(t, set())) | PLACED.get(t, set()) | {'type'}
+    kind = lambda k, s: _KINDS.get(type(s), 'text') if s is not None else 'number' if k in _COUNTS else 'text'
+    fields = [(k, kind(k, s), s) for k, s in dict(rows).items() if k not in hidden and not k.startswith('_')]
+    does = re.sub(r'^[\s:;,.-]+', '', rest).strip() or (action_for(t) or {}).get('road') or ''
+    return does, fields
+_COUNTS = frozenset({'num', 'limit', 'top', 'days', 'max_rows', 'count', 'id', 'number', 'hours', 'lines', 'tail'})     # ...a count named, given no sample
+def system_manual(c: dict, kinds) -> str:
+    "One connected card whole: its connector_id, what it is, and each of its tool types - what it does, its fields, and a call run_system takes."
+    from . import scopes
+    from .connectorcatalog import by_type
+    cat = by_type(c['Type']) or {}
+    lines = [f"{c.get('Name') or cat.get('title') or c['Type']} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)})"
+             + (f" - {cat['desc'].rstrip('.')}" if cat.get('desc') else '') + '. Its tools, each called with run_system:']
+    for k in kinds:
+        does, fields = tool_fields(k)
+        # ...a call with what the docstring shows a value for, else its first field - never a placeholder where a number goes
+        shown = [(f, s) for f, _, s in fields if s is not None] or [(f, 12 if kind == 'number' else f'<{f}>') for f, kind, _ in fields[:1]]
+        ex = {'type': k, 'connector_id': c['ConnectorId'], **dict(shown)}
+        took = '; '.join(f'{f}: {kind}' for f, kind, _ in fields) or 'none beyond type and connector_id'
+        lines.append(f"- {k}: {does + ' ' if does else ''}Its fields: {took}. Example: run_system {json.dumps(ex, ensure_ascii=False)}")
+    return '\n'.join(lines)
+def _words(c: dict, kinds) -> set:
+    from .connectorcatalog import by_type
+    cat = by_type(c['Type']) or {}
+    said = ' '.join(str(x) for x in (c['Type'], c.get('Name'), cat.get('title'), cat.get('group'), *(cat.get('match') or ()), *kinds) if x)
+    return set(re.findall(r'\w+', said.lower()))
+def systems_named(store, q: str, tid=None) -> list:
+    """[(card, its tool types)] of his connected systems that `q` names: by its type, its name, its catalog title or words, or one of its tool
+    types - the best match, when it carries at least half the words (a word may begin a longer one: "database" is the Databases group's).
+    [] for none, and for a name of Taskuary's own tools (`calendar` is its tool, beside the Outlook card's type)."""
+    from .agenttools import TOOLS
+    from .connectorcatalog import by_type
+    q = str(q or '').strip().lower()
+    if not q or q in TOOLS: return []
+    tools = tool_cards(store, tid)
+    named = lambda c, k: {str(x).lower() for x in (c['Type'], c.get('Name'), (by_type(c['Type']) or {}).get('title'), *k) if x}
+    if (whole := [(c, k) for c, k in tools if q in named(c, k)]): return whole
+    ws = [w for w in re.findall(r'\w+', q) if len(w) > 2]
+    score = lambda c, k: sum(any(t == w or t.startswith(w) for t in _words(c, k)) for w in ws)
+    got = [(score(c, k), c, k) for c, k in tools]
+    best = max((s for s, _, _ in got), default=0)
+    return [(c, k) for s, c, k in got if best and s == best and 2 * best >= len(ws)][:6]
+
+
 # WHAT GOES OUT ON HIS CONNECTED CARDS, AS FACTS (the prompt rebuild, 2026-11-23, took the list of them out with the rules round it, and an
 # agent asked for a post had no card's type or connector_id to set it up with). Each signed-in card (connectorcatalog.connected - the page's own
 # answer; one failing right now named with its state) that posts, sends or orders (scopes.REACHES), with what the agent fills on it and what

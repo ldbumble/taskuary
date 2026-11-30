@@ -50,7 +50,7 @@ def _items(value):
 
 
 def run_alchemy_prices(cfg):
-    """Current USD token prices. Config: symbols = 'ETH,BTC' (up to 25)."""
+    """{"symbols": "ETH,BTC"} - current USD token prices, up to 25 symbols."""
     key = _key(cfg)
     symbols = _items(cfg.get('symbols') or 'ETH,BTC')
     if not isinstance(symbols, list) or not 1 <= len(symbols) <= 25 or any(
@@ -72,7 +72,7 @@ def run_alchemy_prices(cfg):
 
 
 def run_alchemy_wallet(cfg):
-    """Wallet token holdings with USD prices. Config: address, networks (default eth-mainnet)."""
+    """{"address": "0x...", "networks": "eth-mainnet"} - a wallet's token holdings with USD prices."""
     key = _key(cfg)
     address = str(cfg.get('address') or '').strip()
     networks = _items(cfg.get('networks') or 'eth-mainnet')

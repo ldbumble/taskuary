@@ -1827,6 +1827,37 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         self.assertTrue(gave); self.assertEqual(str(out), 'Done: read')
         self.assertTrue(agenttools.with_manual(out).endswith(f"{agenttools.MANUAL}tick - {agenttools.usage('tick')}"))
 
+    def test_a_connector_asked_by_its_name_hands_its_own_tools_fields_and_a_call_that_runs(self):
+        """His live log, 2026-11-30: "mssql", "SQL Server" and "Microsoft SQL Server mssql tool description fields" each answered run_system's
+        generic manual - `type` and `connector_id` - so the agent never learnt the SQL Server tool takes `query`, and went to its shell."""
+        card = self.s.get_connector_by_type('mssql')
+        self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool',
+                               'ConfigJson': json.dumps({'server': 'sql.northwind.example', 'database': 'ledger'})}, 'test')
+        ex = {'type': 'mssql', 'connector_id': card['ConnectorId'], 'query': 'SELECT TOP 5 name FROM sys.tables', 'max_rows': 200}
+        for q in ('mssql', 'SQL Server', 'Microsoft SQL Server', 'Microsoft SQL Server mssql tool description fields', 'PCC database'):
+            agenttools.FOUND.clear()
+            said, err = tool(self.tid, 'find_tools', query=q)
+            self.assertFalse(err, said)
+            self.assertIn(f"Microsoft SQL Server (connector_id {card['ConnectorId']}", said, q)
+            self.assertIn('- mssql: one read-only T-SQL query', said, q); self.assertIn('Its fields: query: text; max_rows: number', said, q)
+            self.assertIn(f'Example: run_system {json.dumps(ex)}', said, q)
+            self.assertIn('run_system', agenttools.found_on(self.tid), 'the door it is called through is listed with it')
+        # ...and the call it hands runs through the tool door as written, on the card's own server
+        ran = []
+        with mock.patch.dict(REGISTRY, {'mssql': lambda cfg: ran.append(cfg) or ('5 rows', 'name\nledger')}):
+            text, err = tool(self.tid, 'run_system', **ex)
+        self.assertFalse(err, text); self.assertEqual(ran[0]['query'], ex['query']); self.assertEqual(ran[0].get('server'), 'sql.northwind.example')
+        # ...never for a word that only one of Taskuary's own tools is
+        agenttools.FOUND.clear(); said, _ = tool(self.tid, 'find_tools', query='read_attachment')
+        self.assertNotIn('Microsoft SQL Server (connector_id', said)
+
+    def test_what_a_task_found_is_listed_again_after_a_restart(self):
+        """His live log, 2026-11-30: the app restarted between two turns of a kept Codex conversation, which reopened listing only the core -
+        my_task and run_system, found on that task before, answered "is not a function" for the rest of the day."""
+        tool(self.tid, 'find_tools', query='my_task')
+        agenttools.FOUND.clear(); agenttools._LOADED.clear()              # ...a new process
+        self.assertIn('my_task', {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']})
+
     def test_its_name_reads_a_skill_whole_and_a_tool_with_its_how_to(self):
         from taskuary import skills
         skills.write('renewal-uplift', APostIsAKindOfTheOneReviewTool.SKILL_MD); self.addCleanup(lambda: (skills.delete('renewal-uplift'), skills.purge(now=10 ** 12)))
@@ -1886,6 +1917,45 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
             said, _ = tool(self.tid, 'tick', item='1')
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
         self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)
+
+
+def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its_manual_and_a_call_the_door_takes():
+    """The owner, 2026-11-30: "can you make sure all tools are not stuck". Before: every one of the catalogue's tool cards (165 with a tool type)
+    answered find_tools by its name with run_system's generic manual alone - no fields, no call - and seven (a network file share, X, Amazon,
+    Twelve Data, Alpha Vantage, Zoho Invoice, Runway) were not found by their own type at all. For every Taskuary tool and every connected
+    card: found by its name (a card by its type and by its catalogue title too), its whole manual - each tool type, its fields with their
+    kinds, an example call - and that call taken by the tool door's own check; and the list of his systems is never cut short."""
+    import re as re_
+    from taskuary import connectorcatalog, docsync
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    for c in s.list_connectors():
+        if docsync._kinds(c): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
+    stuck = {}
+    for n in agenttools.TOOLS:
+        said = agenttools.find(s, tid, n)
+        if f'{n}: ' not in said or 'Example:' not in said: stuck.setdefault(n, []).append('no manual by its name')
+        try: agenttools.fit(n, agenttools.example(n))
+        except ValueError as e: stuck.setdefault(n, []).append(f'its example is refused: {e}')
+    cards = docsync.tool_cards(s, tid)
+    assert len(cards) > 100, 'every catalogue card with a tool type is connected here'
+    listed = docsync.agent_systems(s, tid=tid)
+    for c, ks in cards:
+        line = f"- {c['Name'] or c['Type']} (connector_id {c['ConnectorId']}, authority "
+        if line not in listed or not re_.search(re_.escape(line) + r'[^\n]* - tools: ' + re_.escape(', '.join(ks)) + r'\n', listed):
+            stuck.setdefault(c['Type'], []).append('cut short in YOUR SYSTEMS')
+        for q in dict.fromkeys([c['Type'], (connectorcatalog.by_type(c['Type']) or {}).get('title') or c['Type']]):
+            said = agenttools.find(s, tid, q)
+            if f"(connector_id {c['ConnectorId']}, " not in said: stuck.setdefault(c['Type'], []).append(f'{q!r}: not found'); continue
+            for k in ks:
+                m = re_.search(r'\n- %s: [^\n]*Its fields: [^\n]*\. Example: run_system (\{[^\n]*\})' % re_.escape(k), said)
+                if not m: stuck.setdefault(c['Type'], []).append(f'{q!r}: no manual for {k}'); continue
+                ex = json.loads(m[1])
+                if ex.get('type') != k or ex.get('connector_id') != c['ConnectorId']: stuck.setdefault(c['Type'], []).append(f'{k}: its call names another')
+                try: agenttools.fit('run_system', ex)
+                except ValueError as e: stuck.setdefault(c['Type'], []).append(f'{k}: its call is refused: {e}')
+            if 'run_system' not in agenttools.found_on(tid): stuck.setdefault(c['Type'], []).append('run_system not listed with it')
+    assert not stuck, '\n'.join(f'{k}: {"; ".join(dict.fromkeys(v))}' for k, v in stuck.items())
 
 
 def test_every_tools_manual_and_example_build():

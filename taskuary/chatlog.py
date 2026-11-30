@@ -1556,19 +1556,22 @@ def asked_in(store, tid: int, turns: list) -> dict:
     from . import workerstate as ws
     if not turns: return {}
     evs = ws.events(store, int(tid))
-    said = {e['RequestId']: (e.get('Source'), e.get('Text') or '') for e in evs if e['Kind'] == 'answered'}
     live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
-    ids, seen, out = {t['id'] for t in turns}, set(), {}
-    for e in evs:
-        # ...once each: a restart carries an open question onto the new run under its own id (server.resume_asking)
-        if (rid := e['RequestId']) in seen or not (ws.in_words(e) and e.get('Text') and e.get('Source') != ws.READ_OFF_PROSE): continue
-        seen.add(rid)
+    ids, seen, n, out = {t['id'] for t in turns}, set(), {}, {}
+    for i, e in enumerate(evs):
+        rid = e['RequestId']
+        if e['Kind'] == 'answered': n[rid] = n.get(rid, 0) + 1; continue
+        # ...once each: a restart carries an open question onto the new run under its own id (server.resume_asking) - but ASKED AGAIN AFTER ITS
+        # ANSWER IT IS A NEW QUESTION (the owner's routine, 2026-11-30: the next day's run asked the same words, its id the words' own; the card
+        # stood at yesterday's turn, and today's turn read "asked you a question" with no card under it)
+        if (rid, n.get(rid, 0)) in seen or not (ws.in_words(e) and e.get('Text') and e.get('Source') != ws.READ_OFF_PROSE): continue
+        seen.add((rid, n.get(rid, 0)))
         on = (_turn_at(store, tid, e['CreatedAt']) or {}).get('Key')
         try: choices = json.loads(e.get('ChoicesJson') or '[]') or []
         except ValueError: choices = []
-        by, words = said.get(rid, (None, ''))
-        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': rid in live,
-                                                                       'answer': words if by == 'owner' and rid not in live else ''})
+        got = next((a for a in evs[i + 1:] if a['Kind'] == 'answered' and a['RequestId'] == rid), None)
+        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': rid in live and not got,
+                                                                       'answer': (got.get('Text') or '') if got and got.get('Source') == 'owner' else ''})
     return out
 
 

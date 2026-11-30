@@ -2,6 +2,19 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.25 - 2026-11-30
+
+- A folded text file's box is its lines: the turn's fixed file body left a blank band under a 12-line diff above Show all
+- A held step's page opened again after a restart is read once it has loaded, so its press finds the control the card showed
+- After a restart, a task whose card waits on him reads 'Agent is waiting on you' on the rail, as it did live
+- A mail search with no message holding every word answers the messages with the most of them, said as partial
+- Lines he puts on his own start beside the item reach its agent: his press vouches for them as for the item
+- An address in none of his records is marked a guess on its card, and an email with no To points to finding one
+- A letter with nobody on the task to answer is an email card, never a hidden result
+- What only his yes could let through is his card: a message to someone off his Reason Network list, an outside tool that sends
+- A post's result reaches its agent as a titled link, and a missing signature points to his card
+- A card his line greyed and its agent keeps stands lit under his line, never behind the card raised after it
+
 ## 0.4.6.24 - 2026-11-30
 
 - A routine's run starts a conversation of its own: never the last run's session, chat, cards or report

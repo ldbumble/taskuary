@@ -378,8 +378,12 @@ def _runs(store, tid: int, us: list) -> list:
     # - those of one keep, one after another, as they were. One his press handed on and its agent could not do stands again IN the line, after
     # the card in front (keep's `why`): only what his line greyed was taken off his screen
     from .proposals import SET_ASIDE
-    grey = {r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='superseded' AND DecideNote=?", (int(tid), SET_ASIDE))}
-    kept = {int(v): i for i, a in enumerate(store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_kept'", (int(tid),)))
+    # ...read only on a task that ever had a card kept (one cached read for all tasks): no statement per task on a rail
+    # rebuild where none was (the cold-rail count, 2026-11-30)
+    any_kept = int(tid) in fresh(store, ('cards_kept',), lambda: {int(r['EntityId']) for r in store._rows(
+        "SELECT DISTINCT EntityId FROM audit WHERE EntityType='task' AND Action='cards_kept'")})
+    grey = {r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='superseded' AND DecideNote=?", (int(tid), SET_ASIDE))} if any_kept else set()
+    kept = {int(v): i for i, a in enumerate(store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_kept'", (int(tid),)) if grey else ())
             for k, v in (json.loads(a['Detail'] or '{}').get('kept') or {}).items() if int(k) in grey}
     keep = lambda u: next((kept[x] for x in u['rids'] if x in kept), None)
     def linked(a, b):

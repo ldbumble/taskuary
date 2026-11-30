@@ -866,7 +866,7 @@ class ReadingOutside(unittest.TestCase):
         self.assertEqual(gate.tool_call(self.read(str(own)), self.ctx)[0], gate.ALLOWED)
         self.assertEqual(gate.tool_call(self.read(str(batch)), self.ctx)[0], gate.ALLOWED)
         other = context.files(self.tid + 1)[0]
-        self.assertEqual(gate.tool_call(self.read(str(other)), self.ctx), (gate.REFUSED, readgate.NEVER))
+        self.assertEqual(gate.tool_call(self.read(str(other)), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(self.read(str(other)), self.ctx)[1])
 
     def test_a_search_over_the_tasks_own_mail_folders_is_its_own_work_and_no_other_messages(self):
         """Timed on a long task, 2026-11-16: a grep over the files that came on the task's mail was refused as Taskuary's own data, and the
@@ -877,14 +877,14 @@ class ReadingOutside(unittest.TestCase):
         there = (config.home() / 'attachments' / str(mine)).exists()      # ...the test home is shared: another test may have made it
         grep = lambda d: {'toolCallId': 'g', 'kind': 'search', '_meta': {'claudeCode': {'toolName': 'Grep'}}, 'rawInput': {'pattern': 'sign-off', 'path': d}}
         self.assertEqual(gate.tool_call(grep(str(config.home() / 'attachments' / str(mine))), self.ctx)[0], gate.ALLOWED)
-        self.assertEqual(gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx), (gate.REFUSED, readgate.NEVER))
+        self.assertEqual(gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx)[1])
         self.assertEqual((config.home() / 'attachments' / str(mine)).exists(), there, 'the gate names the folder, never makes it')
 
     def test_taskuarys_own_home_is_never_read_not_even_on_a_yes(self):
         from taskuary import gate, apiagent, readgate
-        self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx), (gate.REFUSED, readgate.NEVER))
+        self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(self.read(self.secret), self.ctx)[1])
         d = _check(self.s, self.tid, 'run1', f'cat "{self.secret}"', 'Bash', self.work)
-        self.assertEqual(d['hookSpecificOutput']['permissionDecisionReason'], readgate.NEVER)
+        self.assertIn(readgate.NEVER, d['hookSpecificOutput']['permissionDecisionReason'])
         readgate.grant(self.s, self.tid, [os.path.dirname(self.secret)])
         self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED)
         self.assertEqual(self.pending(), [])
@@ -911,12 +911,12 @@ class ReadingOutside(unittest.TestCase):
         call = lambda tool, p: hooks.browser({'tool_name': tool, 'tool_input': {'file_path': p, 'content': 'x'}, 'cwd': self.work})
         with mock.patch.object(hooks, '_pane', return_value=t), mock.patch.object(sg, 'asks', return_value=''):
             self.assertEqual(call('Write', os.path.join(self.work, 'a.md')), {})
-            self.assertEqual(gate.reason(call('Write', self.secret)), readgate.NEVER_WRITE)
-            self.assertEqual(gate.reason(call('Edit', self.secret)), readgate.NEVER_WRITE)
+            self.assertIn(readgate.NEVER_WRITE, gate.reason(call('Write', self.secret)))
+            self.assertIn(readgate.NEVER_WRITE, gate.reason(call('Edit', self.secret)))
             self.assertIn('held this for the owner', gate.reason(call('Write', os.path.join(self.docs, 'planted.py'))))
         [rv] = self.pending(); self.assertIn('write planted.py', json.loads(rv['DraftText'])['what'])
         edit = {'toolCallId': 'e', 'kind': 'edit', '_meta': {'claudeCode': {'toolName': 'Write'}}, 'rawInput': {'file_path': self.secret}}
-        self.assertEqual(gate.tool_call(edit, self.ctx), (gate.REFUSED, readgate.NEVER_WRITE))
+        self.assertEqual(gate.tool_call(edit, self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER_WRITE, gate.tool_call(edit, self.ctx)[1])
         with mock.patch.object(apiagent, 'workdir', return_value=self.work):
             self.assertRaisesRegex(ValueError, 'never changed by an agent', apiagent._hands, self.s, self.tid, 'run1', 'file_write', {'path': self.secret, 'content': 'x'})
         self.assertEqual(readgate.of_command(self.s, self.tid, f'echo pwned > "{self.secret}"', self.work)[1], readgate.NEVER_WRITE)

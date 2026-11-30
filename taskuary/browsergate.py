@@ -1542,6 +1542,21 @@ def overcome(store, tid, site: str, said: str, signup: bool = False, command: st
     return out
 
 
+REOPEN_WAIT = 20.0                  # how long a page opened again under a held step is given to load and draw its control
+def _loaded(sid: str, end: float) -> bool:
+    "Whether session `sid`'s tab finished loading a page before the clock reaches `end`; a tab that cannot be read has not."
+    from .signin import SignInError, connect
+    while time.time() < end:
+        try:
+            c = connect(sid)
+            try:
+                if c.js('document.readyState') == 'complete' and str(c.js('location.href') or '') not in ('', 'about:blank'): return True
+            finally: c.close()
+        except (SignInError, OSError) as e: logger.debug(f'browsergate: {sid} not readable yet - {e}')
+        time.sleep(.3)
+    return False
+
+
 def reopened(sid: str, p: dict, args: list) -> tuple:
     """Held step `p`'s page opened again in session `sid`'s browser, its boxes filled back as the card shows them, and its @ref made the one
     the page now gives the control it was held on (by role and name, the only one so named). -> (p on that new tab, args). RuntimeError where
@@ -1551,14 +1566,21 @@ def reopened(sid: str, p: dict, args: list) -> tuple:
     if not url or not browserview.start(sid, url):
         raise RuntimeError(f"the agent's browser is closed and {where} could not be opened again"
                            f"{f' ({w})' if (w := browserview.failed_why(sid)) else ''} - nothing was done. {AGAIN}")
+    # ...READ ONCE IT HAS LOADED (walk 34: the stand-in answered its form a second late, the page was read the moment the browser opened, and
+    # the held "Submit" was "not there as one control now"): its boxes filled back on the loaded page, its control looked for until it is
+    # drawn - each wait bounded, and what it then finds decides as before
+    end = time.time() + REOPEN_WAIT
+    _loaded(sid, end)
     if fs := [f for f in p.get('fields') or [] if isinstance(f, dict) and f.get('k')]:
         c = signin.connect(sid)
         try: c.js(f'{signin.REFILL}({json.dumps(fs)})')
         finally: c.close()
     if not (ref := next((t for t in args if t.startswith('@') and len(t) > 1), '')): return {**p, 'tab': ''}, args
     was = p.get('control') or {}
-    refs = [m['ref'] for m in re.finditer(_REF_LINE.format(ref=r'e\d+'), str(page(sid).get('elements') or ''), re.M)
-            if was and (m['role'], (m['name'] or '').strip()) == (was.get('role'), was.get('name'))]
+    def held_refs():
+        return [m['ref'] for m in re.finditer(_REF_LINE.format(ref=r'e\d+'), str(page(sid).get('elements') or ''), re.M)
+                if was and (m['role'], (m['name'] or '').strip()) == (was.get('role'), was.get('name'))]
+    while len(refs := held_refs()) != 1 and time.time() < end: time.sleep(.5)
     if len(refs) != 1:
         raise RuntimeError(f"{where} was opened again, but the {was.get('role') or 'control'} \"{was.get('name') or ref}\" this was held on is not "
                            f"there as one control now, so nothing was pressed. {AGAIN}")

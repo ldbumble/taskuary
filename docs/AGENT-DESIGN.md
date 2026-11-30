@@ -124,12 +124,32 @@ Further rules for tools:
 
 ### Pillar 4: Hard-coded security (the only rules in code)
 
-Two things are exact, in code, with tests:
+**THE RULEBOOK IS `taskuary/presspolicy.py`** - one table, act kind -> run / press / never, and `decide()` the only place an
+outcome comes from (`tests/test_presspolicy_invariant.py` fails the build when a gate decides on its own). Each road only reads its
+step into kinds: shellgate (a shell line, by each tool's grammar), readgate (paths), egress (hosts let out of a sandbox), browsergate and
+agentdesktop (the guard model only classifies a click into the closed list), scopes (a connector's executor), the send filter and an MCP
+tool's own annotations. The owner changes a rule there: one line, and its row in `tests/test_presspolicy.py`.
 
-- **What an agent may touch.** Files outside its task, other processes, other profiles' mail, calendars and sign-ins,
-  secrets, his signature. The walls sit on the store's reads, not on individual doors.
-- **Which acts wait for his press.** Every write, send, payment, post, push, delete or schedule on any connector is a
-  card. The executor's line in `scopes.ACTIONS` says what is a write; one not listed is a write.
+His words (2026-11-30): "i don't want to have to hit approve on every time agent wants to do something. create a new branch i don't
+care about. ONly destruction like deleting something or paying something online or running something dangerous" - and "yes to all your
+recommendations, build it":
+
+- **Runs:** any read, a write anywhere but a secret's place or Taskuary's data (#1), a branch, a worktree, a commit, a feature branch
+  pushed, a delete inside the task's folders, a site on the allowlist, his own phone or address typed into a form (#4).
+- **Waits for his press:** a delete outside the task's folders, a file of his written over, a force-push / reset --hard / clean -f /
+  branch -D / a remote delete, a database DROP / DELETE / TRUNCATE, a push to the default branch, a merge, a release, a package
+  published (#2), a pull request opened or a comment from the shell (#3), every write or send on a connector (locked rule 9), an outside
+  tool that sends, data sent off the allowlist, a change to the system, what cannot be read until it runs - and every safety ask the
+  agent's own CLI raises, which Taskuary never answers for him.
+- **Never, with the way on:** a payment - he pays on the page himself (#5, hand_over); his secrets and Taskuary's own data; another
+  profile's; a stranger's task driving his browser or desktop; his saved scripts from an agent's call.
+
+A held call **waits at the call** like Claude CLI's own permission prompt (`presswait.py`): the card is drawn at once, his Approve
+runs that very call and the turn goes on with its result, his Dismiss is that call's answer, as his. On every road - the Claude pane and
+headless run (PreToolUse and PermissionRequest hooks), ACP (Claude, Codex, HIPAA AI: the permission answered off the reader thread), the
+API loop. A wait lost to a restart leaves the card deferred: his press then runs the exact act and the agent is told (locked rule 7).
+Standing answers can move a press to run (a repo he trusts, the same exact step he approved, a routine's "Always approve") or to his no;
+never a wall, never the CLI's own ask.
 
 **What the wall around the network is, per road** (2026-11-29). Codex and the AI card that runs on it: Codex's OS sandbox
 (`workspace-write`) blocks every socket, and a command it asks to run outside the sandbox goes only where every host it reaches is

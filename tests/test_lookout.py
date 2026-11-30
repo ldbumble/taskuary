@@ -207,7 +207,7 @@ def test_what_the_owner_turned_down_and_what_the_code_held_comes_back_as_evidenc
     assert 'msg424242' not in seen, 'an id named only in what was held is no evidence'
 
 
-def test_a_run_is_a_few_turns_at_most_three_raised_and_never_more_than_six_ideas_waiting():
+def test_a_run_is_a_few_turns_at_most_three_raised_and_never_more_than_three_ideas_waiting():
     s, ids = world()
     a, b = ids['dup']
     w, g, t = f"msg{ids['backlog'][0]}", f"msg{ids['mine']}", f"task{ids['task']}"
@@ -215,13 +215,14 @@ def test_a_run_is_a_few_turns_at_most_three_raised_and_never_more_than_six_ideas
                            idea('reminder', 'Gail is owed an answer on the ledger sync', [g]), idea('credit', 'The export fix saved the close', [t]),
                            idea('new_idea', 'A weekly check on the approval queue', [w]), idea('leverage', 'Loop Paula into the ledger sync', [g])]})
     out = lookout.tick(s, llm)
-    assert out['calls'] == 1 and len(out['raised']) == lookout.MAX_RAISE == 3, 'three land'
+    assert out['calls'] == 1 and len(out['raised']) == lookout.PER_DAY == 3, 'three land'
     assert len(out['held']) == lookout.MAX_IDEAS - 3, 'five read at most; past three they are held as enough for now'
     assert lookout.due(s) is False, 'a pass just ran'
     s.set_setting(lookout.LAST_KEY, ago(days=2), 't'); s.set_setting(lookout.TRIED_KEY, ago(days=2), 't')
-    for n in range(3): s.upsert_idea({'key': f'{lookout.KEY}more-{n}', 'kind': 'money', 'text': f'More {n}', 'action': {'type': 'lookout'}}, ago(hours=1))
-    assert lookout.why_not(s) == '6 ideas already wait on the rail (at most 6)' and lookout.tick(s, brain())['ran'] is False, 'six waiting: no pass, no call'
+    assert lookout.why_not(s) == '3 ideas already wait on the rail (at most 3)' and lookout.tick(s, brain())['ran'] is False, 'three waiting: no pass, no call'
     for r in lookout.open_ideas(s): s.set_idea_status(r['IdeaId'], 'done', 'owner')
+    assert lookout.why_not(s) == '3 ideas were raised today (at most 3 a day)', "answered, and still the day's three"
+    s._exec('UPDATE idea SET FirstSeen=?, LastSaid=?', (ago(days=1), ago(days=1)))                       # ...raised yesterday
     assert lookout.due(s) is True
     # a model that keeps reading is told its last turn is its last: STEPS turns, then its ideas or nothing
     reader = brain(*[{'reads': [rd('search_mail', q='invoice')]}] * lookout.STEPS)
@@ -233,6 +234,40 @@ def test_a_run_is_a_few_turns_at_most_three_raised_and_never_more_than_six_ideas
     out = lookout.tick(s, prose, force=True)
     assert len(calls) == out['calls'] == 2 and out['raised'] == [], 'the re-ask, then the pass waits'
     assert lookout.CALLS >= lookout.STEPS
+
+
+def test_two_looks_and_the_post_in_one_day_raise_three_ideas_at_most_and_the_next_day_raises_again(monkeypatch):
+    """His live app, 2026-11-29: three and more ideas at once, "a bunch" - three a pass, the morning's and the afternoon look's, six waiting,
+    and the twice-a-day post's own on top. The ruling is 2-3 a day (2026-11-23): one count of the day's ideas, asked by every road."""
+    s, ids = world()
+    a, b = ids['dup']
+    w, g, t = f"msg{ids['backlog'][0]}", f"msg{ids['mine']}", f"task{ids['task']}"
+    out = lookout.tick(s, brain({'ideas': [idea('money', 'Invoice 4471 billed twice', [f'msg{a}']), idea('pitch', 'The approval backlog never drains', [w])]}))
+    assert len(out['raised']) == 2 and lookout.room_today(s) == 1
+    for r in lookout.open_ideas(s): s.set_idea_status(r['IdeaId'], 'done', 'owner')          # he answered both: the rail is empty again
+    # ...the afternoon look, new mail since: one more lands, the rest wait for tomorrow
+    s.set_setting(lookout.TRIED_KEY, ago(hours=lookout.RETRY_H + 1), 't')
+    Factory(s).message(from_email=GAIL, from_name='Gail Moreno', subject='Ledger sync', body='Any news?', sent_at=ago(minutes=5))
+    out = lookout.tick(s, brain({'ideas': [idea('reminder', 'Gail is owed an answer on the ledger sync', [g]), idea('credit', 'The export fix saved the close', [t]),
+                                           idea('leverage', 'Loop Paula into the ledger sync', [g])]}), wait=True)
+    assert len(out['raised']) == 1 and lookout.raised_today(s) == 3 and lookout.room_today(s) == 0
+    assert lookout.full(s) == '3 ideas were raised today (at most 3 a day)'
+    never = brain()
+    assert lookout.tick(s, never, force=True)['ran'] is False and not never.seen, "his ask past the day's three asks no model"
+    # ...and the post's own idea waits too; what the hub found still posts
+    def post(system, user, **k):
+        if 'YOUR INSTRUCTION' not in system: return '{"verdicts": []}'
+        return json.dumps({'say': [{'key': 'idea:erin-column', 'text': 'Erin asked for the vendor column again', 'section': 'people', 'mid': None}]})
+    said = assistant.run(s, llm=post, force=True)
+    assert 'idea:erin-column' not in [l['key'] for l in said.get('lines') or []] and not s._one("SELECT 1 FROM idea WHERE Key='idea:erin-column'")
+    assert lookout.raised_today(s) == 3
+    # ...tomorrow morning, the day's room is back
+    tomorrow = (datetime.now() + timedelta(days=1)).replace(hour=lookout.MORNING_H + 1, minute=0)
+    monkeypatch.setattr(lookout, '_now', lambda: tomorrow)
+    assert lookout.room_today(s) == 2 and lookout.due(s) is True, 'three a day, less the one still waiting on the rail'
+    Factory(s).message(from_email=PAULA, from_name='Paula Vance', subject='Approval queue', body='The queue is long again', sent_at=ago(minutes=1))
+    out = lookout.tick(s, brain({'ideas': [idea('new_idea', 'A weekly check on the approval queue', [w])]}))
+    assert len(out['raised']) == 1
 
 
 def test_a_model_that_did_not_answer_is_tried_again_within_hours_not_a_day():
@@ -395,15 +430,16 @@ def test_four_ideas_the_owner_read_leave_room_for_the_next_days_pass():
         s.reconcile_processing_membership(fixed_now=ago()); funnel.invalidate()
         return [x for x in funnel.pile(s, force=True, quiet=True)['items'] if x.get('kind') == 'idea']
     for f, t in (('money', 'Invoice 4471 billed twice'), ('pitch', 'Vendor billing sends every invoice twice'),
-                 ('early_warning', 'Invoice 4471 will be paid twice on the next run'), ('connection', 'The double invoice and the export fix are one bug')):
+                 ('early_warning', 'Invoice 4471 will be paid twice on the next run')):
         lookout.tick(s, brain({'ideas': [idea(f, t, [f'msg{a}', f'msg{b}'])]}), force=True)
-    assert len(rail()) == 4 and len(lookout.waiting(s)) == 4 and lookout.tick(s, brain(), force=True)['ran'] is False, 'four on the rail: no pass'
+    assert len(rail()) == 3 and len(lookout.waiting(s)) == 3 and lookout.tick(s, brain(), force=True)['ran'] is False, 'three on the rail: no pass'
     first = rail()[0]
     s.set_idea_status(first['idea'], 'snoozed', 'owner'); s._exec('UPDATE idea SET SnoozeUntil=? WHERE IdeaId=?', (ago(days=-2), first['idea']))
     for x in rail(): funnel.settle(s, x['key'], 'surfaced', read=True)                    # the owner opens each and reads it
-    assert rail() == [] and len(lookout.open_ideas(s)) == 4, 'read: off the rail, still open'
+    assert rail() == [] and len(lookout.open_ideas(s)) == 3, 'read: off the rail, still open'
     assert [i['IdeaId'] for i in lookout.waiting(s)] == [first['idea']], 'the one put away till Saturday still waits'
     s.set_setting(lookout.LAST_KEY, ago(days=2), 't'); s.set_setting(lookout.TRIED_KEY, ago(days=2), 't')
+    s._exec('UPDATE idea SET FirstSeen=?, LastSaid=?', (ago(days=2), ago(days=2)))                     # ...that morning was two days ago
     Factory(s).message(from_email=GAIL, from_name='Gail Moreno', subject='Ledger sync', body='Any news?', sent_at=ago(hours=1))     # the day's mail
     assert lookout.due(s) is True
     out = lookout.tick(s, brain({'ideas': [idea('leverage', 'Vendor billing would fix the double invoices for one ask', [f'msg{a}', f'msg{b}'])]}))

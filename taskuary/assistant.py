@@ -1208,7 +1208,7 @@ def parse(store, text: str, cands: list, max_lines: int = MAX_LINES, report_id=N
     return budget(out, max_lines)
 
 
-def own_line(s: dict) -> bool: return is_model_idea(s.get('key')) or str(s.get('key') or '').startswith('connect:')
+def own_line(s: dict) -> bool: return __import__('taskuary.lookout', fromlist=['x']).is_advisors(s.get('key'))
 def budget(say: list, n: int) -> list:
     """TWO BUDGETS (the design review, 2026-11-23): the Advisor's own ideas and what the hub found - health, a report failing, a chase, a
     promise, work gone quiet - each keep up to `n`, in order. One list capped once let three alerts push every idea off the post."""
@@ -1906,7 +1906,7 @@ def job_ideas(store, wait: bool = False, asked: bool = False) -> dict:
     `asked`: the owner's Run now - the look runs whatever the day's rule says, as his ask for ideas does (lookout.start), while room is left."""
     from . import brainroute, lookout
     if not lookout.CLOCK or (not asked and brainroute.auto_held(store)): return {}
-    return lookout.tick(store, wait=wait, force=asked and len(lookout.waiting(store)) < lookout.MAX_OPEN)
+    return lookout.tick(store, wait=wait, force=asked)            # ...never past the day's ideas (lookout.full)
 
 
 def seeded_source(store) -> dict | None:
@@ -2101,6 +2101,13 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
         lookout.hold_raised(store, [i for i in looked if i['Key'] not in keys], dict(held))
         looked = [i for i in looked if i['Key'] in keys]
         if held: rv['held'] = [{'key': k, 'why': w} for k, w in held]
+    # ...and THE ADVISOR'S IDEAS ARE THE DAY'S FEW (the owner, 2026-11-23: 2-3 a day): its own lines take what room today has left after
+    # every other road (lookout.room_today) - what the look raised is counted there already; a report he set up says all it found
+    if not own_post:
+        room = lookout.room_today(store)
+        own = [id(s) for s in say if own_line(s)]
+        if len(own) > room: logger.info(f"assistant: {len(own) - room} of its own ideas held - the day's room is {room}")
+        say = [s for s in say if id(s) not in own[room:]]
     stamp = now.strftime('%Y-%m-%d %H:%M:%S')
     # the report's routing card reads the lines BEFORE they post; a judge that fails leaves the run
     # unjudged, and an unjudged run reaches the owner (reports.decide's rule)

@@ -50,10 +50,11 @@ EVERY_DAYS, RETRY_H = 1, 6           # a day between passes (setting lookout_eve
 # FOUR, NOT TWO (the owner, 2026-11-05: "where is the advisor ideas about your pain points ... don't see any in my advisor today"): two
 # proposals a day, both held by the check, left the Advisor empty for days. MORNING_H: the day's pass runs from the morning, not 24 hours
 # after the last one - it had drifted to 5:53 PM
-# 2-3 A DAY (the owner, 2026-11-23: "need 2-3 really good ideas about different parts of your job almost every day"): up to MAX_RAISE land a
-# pass, the morning's and the afternoon look's (`look`, when something moved since) - never more than MAX_OPEN waiting on the rail
+# 2-3 A DAY (the owner, 2026-11-23: "need 2-3 really good ideas about different parts of your job almost every day"): PER_DAY in a calendar
+# day across every road that raises one - the morning pass, the afternoon look, the twice-a-day post (room_today) - never more than MAX_OPEN
+# waiting on the rail. It was 3 a pass with 6 waiting, and the post's own on top: he saw "a bunch" at once (his live app, 2026-11-29)
 # STEPS: the run's turns - reads, then its ideas; CALLS: those, and a re-ask or two of an answer that was not JSON
-DAYS, MAX_IDEAS, MAX_RAISE, MAX_OPEN, STEPS, CALLS, MORNING_H = 30, 5, 3, 6, 3, 5, 7
+DAYS, MAX_IDEAS, PER_DAY, MAX_OPEN, STEPS, CALLS, MORNING_H = 30, 5, 3, 3, 3, 5, 7
 GROUPS, OWN_GROUPS, PEOPLE, WEEKS = 30, 12, 10, 6
 TASKS_SHOWN, GIST, WINDOW_CHARS = 15, 120, 64000
 PROPOSE_TOKENS = 2600
@@ -178,6 +179,20 @@ def waiting(store) -> list:
     return [i for i in ids if i['IdeaId'] in on or i.get('Status') == 'snoozed']
 
 
+def is_advisors(key) -> bool:
+    "An idea of the Advisor's own - the look's, the post's - never what the hub found (a chase, a report failing)."
+    from .store import is_model_idea
+    return is_model_idea(key) or str(key or '').startswith('connect:')
+def raised_today(store) -> int:
+    "The Advisor's ideas raised today, on every road: new today, or an old one said again today (a post reopening it)."
+    day = _now().strftime('%Y-%m-%d')
+    rows = store._rows('SELECT Key FROM idea WHERE FirstSeen>=? OR (LastSaid>=? AND SaidCount>1)', (day, day))
+    return sum(is_advisors(r['Key']) for r in rows)
+def room_today(store) -> int:
+    "How many more Advisor ideas may be raised today - the one count every road that raises one asks."
+    return max(0, min(PER_DAY - raised_today(store), MAX_OPEN - len(waiting(store))))
+
+
 def stamp(store) -> int:
     "The newest message a pass would read - what moved since the last pass, as one number."
     return int((store._one("SELECT MAX(MessageId) m FROM message WHERE IFNULL(Channel,'') <> 'assistant'") or {}).get('m') or 0)
@@ -195,8 +210,11 @@ def why_not(store, look: bool = False) -> str:
         moved = stamp(store) > int(store.get_setting(STAMP_KEY) or 0)
         if not look: return f'ran at {last[:16]} - the day\'s pass is done; the next Advisor look runs it again when something new arrived'
         if not moved: return f'ran at {last[:16]} and nothing new has arrived since'
-    n = len(waiting(store))
-    return f'{n} ideas already wait on the rail (at most {MAX_OPEN})' if n >= MAX_OPEN else ''
+    return full(store)
+def full(store) -> str:
+    "'' while room is left today, else why not: the day's ideas are raised, or the rail holds its most."
+    if (n := len(waiting(store))) >= MAX_OPEN: return f'{n} ideas already wait on the rail (at most {MAX_OPEN})'
+    return f'{k} ideas were raised today (at most {PER_DAY} a day)' if (k := raised_today(store)) >= PER_DAY else ''
 
 
 def due(store, look: bool = False) -> bool: return not why_not(store, look)
@@ -1191,7 +1209,8 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
     out = {'ran': False, 'raised': [], 'held': [], 'calls': 0}
     if not _BUSY.acquire(blocking=wait): return out
     try:
-        if not force and (why := why_not(store, look=wait)):
+        # ...his own ask runs whatever the day's clock says, never past the day's ideas (full): a pass then would only pay to hold them
+        if (why := why_not(store, look=wait) if not force else full(store)):
             _skipped(store, why, loud=wait); return out | {'skipped': why}
         if llm is None: llm = brain(store)
         if llm is None: return out
@@ -1219,10 +1238,10 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
         # ...and a family under the 80% bar raises one a day (ideagrade.spent_today)
         from . import ideagrade
         quiet, once_, held_ = ideagrade.quiet_kinds(store), set(), list(got['dropped'])
-        room, raised, updated = max(0, min(MAX_RAISE, MAX_OPEN - len(waiting(store)))), [], []
+        room, raised, updated = room_today(store), [], []
         for x in got['ideas']:
             if x['family'] in quiet and x['family'] in once_: held_.append((x, 'its kind raises one a day while under the bar')); continue
-            if len(raised) >= room: held_.append((x, 'enough raised for now')); continue
+            if len(raised) >= room: held_.append((x, full(store) or 'the day\'s ideas are raised')); continue
             what, r = land(store, x, f'{sys_}\n\n{user}')
             if what == 'repeat': held_.append((x, f"said before as \"{_one(r.get('Text'), 80)}\" - nothing new since")); continue
             (raised if what == 'raised' else updated).append(r['IdeaId']); once_.add(x['family'])
@@ -1243,7 +1262,7 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
 
 # ── NOW, WHEN THE OWNER ASKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 # "look for ideas for my job now" (the owner, 2026-11-03: the daily pass had never run, and they wanted a way to start one) - the
-# Assistant's advisor.ideas. Every guard but the day still holds: two waiting, no AI, one pass at a time.
+# Assistant's advisor.ideas. Every guard but the day's clock still holds: the rail full, the day's ideas raised, no AI, one pass at a time.
 def start(store, said) -> tuple:
     """(started, the line said at once). Started, the pass runs on a thread of its own and `said(line)` is handed what it raised."""
     from .words import name
@@ -1253,6 +1272,8 @@ def start(store, said) -> tuple:
     if n >= MAX_OPEN:
         return False, (f"Nothing started: {n} ideas for your job already wait under Advisor, and it keeps at most {MAX_OPEN} at once. "
                        "Answer one of them and ask again.")
+    if (k := raised_today(store)) >= PER_DAY:
+        return False, f"Nothing started: {k} ideas for your job were raised today, and it raises at most {PER_DAY} a day - the next pass is tomorrow."
     if _BUSY.locked(): return False, 'Nothing started: a pass for ideas for your job is already running - what it raises lands under Advisor.'
     llm = brain(store)
     if llm is None: return False, f"Nothing started: no AI is connected. Connect one under {name('ai')} and ask again."

@@ -214,8 +214,10 @@ product: fix the code, never the test.
    2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the
    regular rule that it's one action card that you do not move on until all 3 are either posted or
    errored or dismissed. action cards all have the same rule..").
-4. **Question.** The agent's question stands until he answers; no card is raised under it, in
-   that turn or after, until he answers; his answer reaches the agent once.
+4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
+   while you have question. It should be question card no?"): no card is raised under it, in that turn or after, and a
+   card of the task that waits steps back - greyed where it stands, his edits kept, no press of it runs - until he
+   answers; then it stands again as it was. His answer reaches the agent once.
 5. **Hand-off on a page.** A step handed to him shows that step; his "I'm done" wakes the agent
    once. The agent may open and read a connected service's site, and hand him its sign-in where
    reading needs it; posting or sending there goes only through its card. Where a service is not

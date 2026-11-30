@@ -1129,11 +1129,8 @@ def approved(store, tid: int, press: str, what: str, actor: str = 'owner', revie
     # ...and words he SENT are said by their card (a reply, a mail, a post): at work or at rest, the agent hears them in its next turn unless it
     # said a step follows - one at work was handed the Send by the waiting room as it stopped, and answered it under the card (2026-11-25).
     # A step follows only where the card's own `then` names one (card.carries_on) - the same on every road, and after a restart
-    from . import card, workerstate as ws
+    from . import card
     rv = store.get_review(int(review)) if review else None
-    # ...and his press IS the answer to what its agent asked about that card (the owner's ruling, card.asked_about) - a post's and an act's
-    # as a letter's: "should the post go out as drafted?" stood on the task after the post went
-    if rv and (qs := card.asked_about(store, rv['ReviewId'])): ws.let_go(store, tid, 'answered by his press on its card', only=qs)
     # ...AT WORK OR AT REST (the owner, 2026-11-25: "the approval by the user sends it without further triggering the agent unless it fails of
     # course or there are next steps"): an act's press told an agent at work as its next turn; it hears the card's event with its next line
     if not card.carries_on(rv, store): return ''

@@ -100,7 +100,7 @@ class EveryYesCarriesOn(unittest.TestCase):
     def test_a_card_approved_on_a_live_agent_is_its_next_prompt_by_taskuary(self):
         rv = self.action({'action': 'comment_issue', 'body': 'Fixed in the next release.'})
         with mock.patch.object(proposals, 'execute', return_value={'commented': 'northwind/ledger#7', 'url': SAID}), \
-             mock.patch('taskuary.workerstate._live', return_value=object()), mock.patch('taskuary.waitroom.deliver', return_value={}):
+             mock.patch('taskuary.workerstate._live', return_value=SimpleNamespace(sid='run1')), mock.patch('taskuary.waitroom.deliver', return_value={}):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         [n] = self.s.waiting_notes(self.tid)
         self.assertEqual(n['CreatedBy'], 'router', 'Taskuary\'s note - never drawn as the owner\'s (chatlog.beside, waitroom.batch)')
@@ -472,7 +472,7 @@ def test_a_greyed_card_is_never_raised_again_under_the_agents_open_question_and_
     assert not out['ok'] and 'question' in out['why'] and live() == [], out
     # ...and the agent is told the truth of it: he cannot press it now (the owner, 2026-11-26: "it should not say it's waiting if you can't press it")
     told = cardqueue.screen(s, tid)
-    assert cardqueue.ASKED in told and proposals.UNTIL.capitalize() not in told, told
+    assert cardqueue.ASKED_KEEP in told and proposals.UNTIL.capitalize() not in told, told
     _turn(s, tid, 'Gail only', 'Understood - Gail only.')
     assert not taskstate.open_question(s, tid)
     assert live() == [] and not cardqueue.again_of(s, post), 'his answer brought the old post back by itself'
@@ -1060,19 +1060,17 @@ class ASendIsSaidByItsCard(unittest.TestCase):
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=step), 'told')    # ...a step of its own follows
         self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][1] + json.dumps(agenttools.TOOLS['end_turn'][2]) + selfclose.SUMMARY_LINE)
 
-    def test_a_send_never_answers_a_question_on_something_else_and_answers_the_one_asked_about_its_card(self):
+    def test_a_send_never_answers_a_question_its_agent_asked(self):
         """Walk 20: a reply card to a vendor and ONE question on what headcount to share, in the same turn - his words sent to someone else are
-        not his answer to it. A question asked ABOUT the card (ask_owner's `card`) is: left standing, it stayed on the task after the letter went."""
+        not his answer to it. Only his answer closes a question (a question comes alone - the owner, 2026-11-30)."""
         rid, sess = sent_card(self.s, self.tid), SimpleNamespace(sid='run1', task_id=self.tid, alive=True, waiting=lambda: True)
-        head, drafted = 'What headcount should I share with them?', 'Should the reply to Gail go out as drafted?'
+        head = 'What headcount should I share with them?'
         act = acted_card(self.s, self.tid)
-        with mock.patch.object(general, 'to_agent', return_value='told') as told, mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), \
-             mock.patch.object(general, 'at_work', return_value=False):
-            agenttools.call(self.s, self.tid, 'ask_owner', {'question': drafted, 'card': f'rv{rid}'}, {})
-            for q in (head, drafted): self.assertTrue(ws.record(self.s, self.tid, 'run1', 'input_needed', text=q, source='api'))
+        with mock.patch.object(general, 'to_agent', return_value='told') as told, mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True),              mock.patch.object(general, 'at_work', return_value=False):
+            self.assertTrue(ws.record(self.s, self.tid, 'run1', 'input_needed', text=head, source='api'))
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=rid), '')       # ...the Send is its card's
             told.assert_not_called()
-            self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], [head], 'his Send answered the one about its card')
+            self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], [head], 'his Send answered nothing')
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'it ran', review=act), 'told')            # ...an act with a step after it
 
     def test_an_approved_merge_with_then_deploy_wakes_it_once_and_one_without_wakes_nobody(self):

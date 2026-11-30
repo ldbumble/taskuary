@@ -1,8 +1,8 @@
 # The owner's lock on the basic interactions: sha256 of each contract file and of CLAUDE.md's locked section.
 # contract tests are the owner's: change only with his written OK (tests/test_contract_lock.py).
-e0fe6b1b91aa9972cd529e618008e8094c7a1c4382b59c702e6ce66d03020db8  tests/contract/test_agent_job_contract.py
+30504a0c53adc968f4b50eb19877007ac05eaaff7d64b322460f2cfb03e73e39  tests/contract/test_agent_job_contract.py
 d3e90b893c3a41b2c9228c070f690d2718977fdd2ab43594ded1d8075f571331  tests/contract/test_cards_stay_contract.py
 c14974258e0cc60414c3a220685c65ee86dc635c999124963a76acec3183eae0  tests/contract/test_connector_writes_contract.py
 e292285485af226d2022c1403280811ba986850260bba625c580f4dd0bac7e65  tests/contract/test_his_edit_is_what_goes_contract.py
-1977be7d2712cfb4ebb12dce8d78a46132883200e0f9d88c4a46de93a0bf85c9  CLAUDE.md#The basic interactions (locked)
-f76ad282d5e34dd61599e67ffffe46368513f08f1b1a33273652924bec01449b  taskuary/templates/agents.md
+aecc0aca4d92d21a839e4b3155e527632b971fcec275fad53c8c2bfd9eb01063  CLAUDE.md#The basic interactions (locked)
+caddd9df3f1d1226a64f850f1826b5963943ad9151914bdb0d63c6c0e04ea797  taskuary/templates/agents.md

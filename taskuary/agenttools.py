@@ -148,7 +148,7 @@ TOOLS = {
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {
                       'type': 'array', 'items': _STR, 'description': 'one press each; nothing goes out'},
                                                                                               'recommend': _STR}}},
-                      'withdraw': {'type': 'boolean'}, 'card': {'type': 'string', 'description': 'its card (rv<id>), if any'}}), ('GET', '/api/tasks/1')),
+                      'withdraw': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
                   _S({'skill': _STR}), ('GET', '/api/tasks/1')),
@@ -1230,17 +1230,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             if not (q := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
                 raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
             return (f"Asked - your {len(p[proposals.ASKS])} questions stand as one card in his chat for his answers; they come to you together "
-                    "at his press, and nothing is raised under it until then.")
+                    "at his press, and nothing is raised under it until then." + _stepped(store, tid))
         if not str(a.get('question') or '').strip(): raise ValueError('`questions` holds no question - write the one thing you need from the owner')
         selfclose.keep_mark(tid, 'ask', selfclose.ask_mark(a['question'], a.get('choices') if isinstance(a.get('choices'), list) else ()))
-        # ...asked about a card of this task, his press on that card answers it (card.asked_about)
-        if (k := str(a.get('card') or '').strip().lower().removeprefix('rv')).isdigit() and (store.get_review(int(k)) or {}).get('TaskId') == int(tid):
-            from .card import ASKED
-            store.audit('review', int(k), ASKED, 'agent', 'agent', {'question': ' '.join(str(a['question']).split())})
         # ...WHERE HE SEES IT, SAID AS IT IS (the owner, 2026-11-27): "it stands on the task" was retold to him as "the question is on your task
         # card" - a place he has none. It is a card in his chat (chatlog.asked_in), at the foot of this turn
         return ("Asked - it is drawn in his chat as a question card under your words when this turn ends; his answer, given on the card or "
-                "typed in his box, comes to you once. The rest of the job is not held by it.")
+                "typed in his box, comes to you once. The rest of the job is not held by it." + _stepped(store, tid))
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))
@@ -1284,6 +1280,14 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'share': return _j(doors['share'](tid, a))
     if name == 'propose': return _versioned(store, tid, a, doors)
     raise ValueError(f'no tool {name!r} - tools/list names them; use one of those')
+
+def _stepped(store, tid) -> str:
+    "What of task `tid` stepped back under the question just asked (cardqueue.stepped_back), as its agent is told it - '' for nothing."
+    from . import cardqueue
+    if not (ids := cardqueue.stepped_back(store, tid)): return ''
+    said = '; '.join(cardqueue.called(store, store.get_review(i)) for i in sorted(ids))
+    return f' The question comes alone: {said} stepped back, greyed where it stands, and stands again as it is for his press once he answers.'
+
 
 # THE ROAD A REVIEW'S PRESS TAKES, by its kind - the one place that knows one (TOOLS' propose): the card it files is the same card for all
 # VERSIONS OF ONE THING ARE THEIR OWN FIELD (the design audit, 2026-11-27; the owner: "yes do all 10"): they were guessed from `items` that

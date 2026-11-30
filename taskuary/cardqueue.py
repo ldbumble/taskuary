@@ -230,7 +230,21 @@ def asking(store, tid: int) -> bool:
     return selfclose.asks_now(tid) or bool(taskstate.open_question(store, tid)) or bool(proposals.asks_waiting(store, tid))
 
 
-ASKED = 'Greyed while your question stands - he cannot press it; it stands again only where you keep it (keep_card) once he has answered'
+# A QUESTION COMES ALONE (the owner's written OK, 2026-11-30: "Card should not wait while you have question. It should be question card no?" -
+# an email card stood live beside the question its agent asked in the same turn: two asks at once). While the question stands every card of
+# the task that waits steps back - greyed where it stands, his edits kept, no press of it runs - and stands again as it was once he answers
+# or the question is taken back: read off the question itself, so nothing is written and nothing has to be put back
+# ...a QUESTION in words, never a step handed to him on a page (a sign-in, his turn): that step is a card of the line itself (pagestep)
+def stepped_back(store, tid) -> set:
+    "The review ids of task `tid`'s cards that step back while its agent's question stands: each that waits, but the questions card."
+    if not tid: return set()
+    from . import proposals, selfclose, workerstate as ws
+    rows = [r for r in store._rows("SELECT ReviewId, DraftText FROM review WHERE TaskId=? AND Status='pending'", (int(tid),)) if proposals._action(r) != proposals.ASKS]
+    if not rows or not (selfclose.asks_now(tid) or proposals.asks_waiting(store, tid)
+                        or any(ws.own_question(q) and q.get('ask', 'question') == 'question' for q in ws.status(store, int(tid))['requests'])): return set()
+    return {r['ReviewId'] for r in rows}
+ASKED = 'Stepped back while your question stands - greyed where it stands, he cannot press it; it stands again as it is, his edits kept, once he answers'
+ASKED_KEEP = 'Greyed while your question stands - he cannot press it; it stands again only where you keep it (keep_card) once he has answered'
 WAITS = 'your question to the owner stands - nothing is raised under it; a greyed card can be kept once he has answered'
 def keep(store, tid: int, which, by: str = 'agent', why: str = '') -> dict:
     """Raise again each greyed card `which` names ('rv12 + rv13') on task `tid` as a new card, the same words and envelope, drawn under the
@@ -330,13 +344,17 @@ def _state(store, tid: int, past: set = None) -> dict:
     front = waiting[0]
     run = next(r for r in runs if any(x is front for x in r))
     n = next(i for i, x in enumerate(run) if x is front) + 1
-    held = [x for u in waiting[1:] for x in u['rids']]
+    # ...AND THE AGENT'S QUESTIONS CARD IS NEVER BEHIND ANOTHER (a question comes alone, the owner 2026-11-30): it stands lit where it was
+    # raised, and the card in front steps back under it (stepped_back)
+    from .proposals import ASKS
+    asks = [u for u in waiting[1:] if any(r['Kind'] == 'action' and _p(r).get('action') == ASKS for r in u['rows'])]
+    held = [x for u in waiting[1:] if not any(u is a for a in asks) for x in u['rids']]
     # ...AND EACH PRESS BRINGS THE NEXT AT ONCE (the owner, 2026-11-20: asked to post to three platforms, one card stood and the rest never
     # appeared - the next was held while the agent went on from the press, and a turn that went on longer hid it): every card raised stands
     # queued, the front is drawn, and its agent hears the row once it is over (row_over)
     live = front['rids']
     return {'live': live, 'held': held, 'n': n, 'of': len(run), 'next': what(store, waiting[1]) if len(waiting) > 1 else '', 'units': waiting,
-            'runs': runs, 'past': past, 'fronts': [u['rids'] for r in runs if (u := _front(r)) and u is not front]}
+            'runs': runs, 'past': past, 'fronts': [u['rids'] for r in runs if (u := _front(r)) and u is not front and not any(u is a for a in asks)] + [a['rids'] for a in asks]}
 
 
 
@@ -605,14 +623,16 @@ def screen(store, tid: int, skip=()) -> str:
         # ...one his line greyed is its agent's to keep (keep); a held step, one a message passed or its turn finished without, never
         # ...and while its question stands, the truth of that wait: he cannot press it, and nothing brings it back before his answer's turn ends
         # (the owner, 2026-11-26: "it should not say it's waiting if you can't press it")
-        head = ((ASKED if asking(store, tid) else UNTIL.capitalize()) if comes_back(store, r) else 'Greyed by an input your turn has not heard yet' if r.get('Status') == 'pending' else 'Greyed, will not go')
+        head = ((ASKED_KEEP if asking(store, tid) else UNTIL.capitalize()) if comes_back(store, r) else 'Greyed by an input your turn has not heard yet' if r.get('Status') == 'pending' else 'Greyed, will not go')
         settled.append((r.get('DecidedAt') or r.get('CreatedAt') or '', head + (f' ({w})' if (w := passed_why(store, r)) else '') + f': {n}'))
+    back = stepped_back(store, tid)
     for u in (x for c in _units(store, tid, set()) for x in _each(c)):
         seen.update(u['rids'])
         if set(u['rids']) & set(skip): continue
         r = (_waits(u) or u['rows'] or [{}])[0]; n, ids = name(u, r), set(u['rids'])
         if u['done'] is None:
-            if (sp := step(u)):
+            if ids & back: waiting.append(f'{ASKED}: {n}')
+            elif (sp := step(u)):
                 # ...its held step is HIS now, on the card he pressed - never "do it", never a card of its own (walk 22: both agents said one waited)
                 waiting.append(f"Waiting for his press now, drawn on the card he pressed as its last step ({what(store, {'rids': [(c := step_card(u, sp))['ReviewId']], 'rows': [{**c, 'Batch': None}]}, True)}): "
                                f"{step_says(sp)}")

@@ -33,7 +33,7 @@ class BudgetTests(unittest.TestCase):
         from taskuary import selfclose
         s = MemoryStore(); lim = doclimits.limit(s, 'agents')
         self.assertEqual((lim['chars'], lim['flat'], lim['past']), (selfclose.AGENTS_CHARS, True, doclimits.CUT))
-        self.assertLessEqual(lim['chars'], 1000)
+        self.assertLessEqual(lim['chars'], 1200)
         self.assertLess(len(selfclose.ONE_SENTENCE), lim['chars'] * .9)
 
     def test_the_seed_ceiling_leaves_room_on_a_windows_command_line(self):

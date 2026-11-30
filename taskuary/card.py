@@ -346,21 +346,6 @@ def carries_on(c, store=None) -> bool:
     return not any(re.search(rf'(?<!\w){re.escape(i["id"].casefold())}(?!\w)', then) or ' '.join(i['text'].split()).casefold() in then for i in own)
 
 
-# ...and a question its agent asked ABOUT a card (ask_owner's `card`) is answered by his press on it: left standing, "Should it go out as
-# drafted?" stayed on the task after the letter went. A question beside a card on something else stays his (walk 20: a vendor's reply and
-# what headcount to share with them, in one turn)
-ASKED = 'asked_about'
-def asked_about(store, rid) -> list:
-    "The questions task's agent asked about review `rid`, in its words."
-    rows = [r for r in store.list_audit('review', int(rid)) if r.get('Action') == ASKED]
-    out = []
-    for r in rows:
-        try: d = r['Detail'] if isinstance(r.get('Detail'), dict) else json.loads(r.get('Detail') or '{}')
-        except ValueError: d = {}
-        if d.get('question'): out.append(d['question'])
-    return out
-
-
 def _standing(store, tid) -> tuple:
     from . import landing
     rows = store._rows("SELECT ReviewId, DraftText, DraftAt FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))

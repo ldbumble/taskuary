@@ -68,6 +68,11 @@ An agent gets three things:
 
 The agent decides how to do the work and how a turn ends. **The code never tells an agent how to do its job.**
 
+The instructions are general, never custom to one owner, and one thing in them is for every agent: **accuracy**. Every
+fact and number it puts before him comes from his data or a source it checked; what it cannot check it leaves out or
+asks (the owner, 2026-11-30: "it should not be custom to me. This should be general instructions. don't make s*** up. It
+should always strive for accuracy." - the one sentence in templates/agents.md).
+
 - Meaning is a model's to read: is this a question, is it urgent, is it done, who is a person. No word lists, keyword
   tuples or regexes judge meaning. A regex may parse structure: a header, a command's grammar, a marker the app wrote.
 - A fix never adds a sentence to what an agent is told, and never adds a special case. If a prompt grows, something
@@ -150,7 +155,8 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 - **Approve or Send does exactly what was shown, once.** It says what came of it on the card, never as a chat line.
 - **His edit is what goes.** Nothing ever writes over what he typed.
 - **Nothing in the chat disappears, hides or moves by itself.** Nothing of the agent's is drawn after a card that waits.
-- **One thing is asked at a time.** A question stands until he answers it, and his answer reaches the agent once.
+- **One thing is asked at a time.** A question stands alone until he answers it: a card that waits steps back, greyed,
+  and stands again once he has. His answer reaches the agent once.
 - **A failed press stays on its card** with the way past it, and its agent is woken once with what failed.
 
 ### Pillar 6: Visual cards
@@ -210,7 +216,7 @@ The Assistant and the Advisor speak on the rail and act when he asks. Inside a t
 - **The loop.** Walk, then trace each flaw to its pillar, then fix it generally at the source, then release, then walk
   again, until it is production-ready.
 
-## 6. What the owner said (2026-11-28/29), and the rule each sets
+## 6. What the owner said (2026-11-28/30), and the rule each sets
 
 His words, as he said them (spelling tidied), grouped by where they apply. Each is a rule for every future change.
 
@@ -283,6 +289,23 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   - A card's versions are drawn as visible choices, the same way every card with choices draws them.
   - The agent picks the road: a question that asks which version, or one action card holding the versions. Both tools'
     descriptions say plainly what each does, so the agent can see the choice.
+
+### A question comes alone (2026-11-30, his written OK to change locked rule 4)
+
+- "for 3 it should never happen. Card should not wait while you have question. It should be question card no?" (an agent
+  raised an email card and then, in the same turn, asked him a question - both stood at once)
+  - While the agent's question stands, every card of the task that waits steps back: greyed where it stands, his edits
+    kept, no press of it runs, and the card says it waits until he answers the question. The question card is the one
+    live ask at the foot.
+  - Once he answers (or the agent takes the question back) the card stands again as it was, for his press. The agent is
+    told so in ask_owner's answer and in the screen fact (cardqueue.stepped_back, cardqueue.screen).
+
+### Accuracy is general (2026-11-30, his written OK to change templates/agents.md)
+
+- "it should not be custom to me. This should be general instructions. don't make s*** up. It should always strive for
+  accuracy."
+  - One sentence in every agent's instructions: every fact and number comes from his data or a source it checked; what
+    it cannot check it leaves out or asks. Nothing in it is about one owner (pillar 1).
 
 ### Truth and the AI roads
 

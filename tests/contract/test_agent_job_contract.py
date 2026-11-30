@@ -15,9 +15,9 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import (browsergate, browserview, card, config, events, general, guard, inboxes, linkedin, outputs, pagestep, selfclose, server, signin,
+from taskuary import (browsergate, browserview, card, cardqueue, config, events, general, guard, inboxes, linkedin, outputs, pagestep, selfclose, server, signin,
                       taskstate, terminal as term, workerstate as ws)
-from taskuary.store import SQLiteStore
+from taskuary.store import SQLiteStore, his_edit
 
 c = TestClient(server.app)
 SRV = config.load()['server']
@@ -333,17 +333,17 @@ def test_a_press_taskuary_confirmed_wakes_nobody_for_a_then_that_only_does_what_
     assert len(w.woken) == 1, 'a next act of its own wakes it once'
 
 
-def test_a_send_with_no_then_wakes_nobody_and_closes_the_agents_question_about_that_card(w):
-    """A question the agent asked ABOUT a card is answered by his press on it - left standing, "should it go out as drafted?" stayed on the
-    task after it went. A question on something else stays his to answer."""
+def test_a_send_with_no_then_wakes_nobody_and_never_answers_the_agents_question(w):
+    """A Send with no `then` wakes nobody. A question its agent asked comes alone (the owner's written OK, 2026-11-30): the card steps back
+    while it stands, and only his answer closes it - never a press."""
     rid, _ = w.post('linkedin', 'The portal is live.')
-    w.agent('ask_owner', question='Should the LinkedIn post go out as drafted?', card=f'rv{rid}')
-    w.agent('ask_owner', question='Which customers may the next post name?')
+    w.agent('ask_owner', question='Should the LinkedIn post go out as drafted?')
     w.ends_turn()
-    assert len(w.questions()) == 2
+    [q] = w.questions()
+    assert not w.press(rid)['ok'] and w.net.posted == [] and [x['text'] for x in w.questions()] == [q['text']], 'no press of it runs'
+    ws.answer(w.s, w.tid, q['request_id'], 'Yes'); w.settle(); w.woken.clear()
     w.press(rid)
-    assert w.woken == []
-    assert [q['text'] for q in w.questions()] == ['Which customers may the next post name?']
+    assert w.woken == [] and w.net.posted == ['The portal is live.'] and w.questions() == []
 
 
 # ── 4. QUESTION: one, standing until he answers ───────────────────────────────────────────────────────────────────────────────────────
@@ -355,7 +355,7 @@ def test_the_agents_question_stands_until_answered_and_his_answer_reaches_the_ag
     assert w.ends_turn() == ['What salary band should the post state?']
     [q] = w.questions()
     assert w.waits_on() == 'you'
-    w.press(other)
+    assert not w.press(other)['ok'] and w.net.posted == [], 'the card that waits stepped back under it'
     assert [x['text'] for x in w.questions()] == [q['text']], 'a press on something else leaves it standing'
     w.woken.clear()
     first = ws.answer(w.s, w.tid, q['request_id'], '90-110k')
@@ -363,6 +363,29 @@ def test_the_agents_question_stands_until_answered_and_his_answer_reaches_the_ag
     again = ws.answer(w.s, w.tid, q['request_id'], '90-110k')
     assert first['delivered'] and not again['delivered']
     assert w.woken == ['90-110k'] and w.questions() == []
+
+
+def test_a_question_comes_alone_and_the_card_that_waits_stands_again_after_his_answer(w):
+    """The owner, 2026-11-30 (his written OK): "Card should not wait while you have question. It should be question card no?" - an email card
+    stood live beside the question its agent asked in the same turn. While the question stands the card steps back - greyed where it stands,
+    his edits kept, no press of it runs; once he answers it stands again as it was, its agent is told so, and his press runs his words, once."""
+    his = 'The ledger portal is live today.'
+    rid, _ = w.post('linkedin', 'The portal is live.')
+    assert c.post(f'/api/reviews/{rid}/held', headers=OWNER, json={'edit': {'text': his}}).json()['ok']
+    said, err = w.agent('ask_owner', question='Should the post name the finance team?')
+    assert not err and 'stepped back' in said, said
+    w.ends_turn()
+    asked = lambda: sorted(cardqueue.stepped_back(w.s, w.tid))      # ...what the chat's payload greys (chatlog: queue.asked)
+    assert asked() == [rid] and 'Stepped back' in cardqueue.screen(w.s, w.tid), 'greyed, and its agent told so'
+    assert not w.press(rid, text=his)['ok'] and w.net.posted == []
+    assert [r['ReviewId'] for r in w.cards()] == [rid] and his_edit(w.s.get_review(rid))['text'] == his, 'it stands where it stood, his words in it'
+    [q] = w.questions()
+    ws.answer(w.s, w.tid, q['request_id'], 'No'); w.settle()
+    assert w.woken == ['No'] and asked() == [], 'answered, the card is live again'
+    assert 'Waiting for his press now' in cardqueue.screen(w.s, w.tid) and 'Stepped back' not in cardqueue.screen(w.s, w.tid)
+    w.woken.clear()
+    assert w.press(rid, text=his)['ok'] and w.net.posted == [his] and w.woken == []
+    assert not w.press(rid, text=his)['ok'] and w.net.posted == [his]
 
 
 def test_after_a_question_nothing_more_is_raised_that_turn(w):
@@ -523,21 +546,23 @@ def test_working_files_are_not_drawn_in_the_chat_and_a_cards_picture_is_drawn_on
 # ── 7. A RESTART between the card and the press keeps all of it ───────────────────────────────────────────────────────────────────────
 
 def test_a_restart_between_the_card_and_the_press_keeps_the_card_its_then_and_the_question(w):
-    """Nothing that waits on him lives in memory: the app stopped and started again, the card still stands as it was raised, his press still
-    runs exactly it, once, its `then` still wakes the agent, and the agent's question still stands."""
+    """Nothing that waits on him lives in memory: the app stopped and started again, the card still stands as it was raised, stepped back
+    under the agent's question that still stands; once he answers, his press still runs exactly it, once, and its `then` still wakes the agent."""
     quiet, _ = w.post('linkedin', 'The portal is live.')
     step, _ = w.post('linkedin', 'A second post about the portal.', then='reply to Gail that it is posted')
     w.agent('ask_owner', question='Which customers may the next post name?'); w.ends_turn()
     before = w.proposal(step)
     w.restart()
     assert [r['ReviewId'] for r in w.cards()] == [quiet, step] and w.proposal(step) == before
-    assert [q['text'] for q in w.questions()] == ['Which customers may the next post name?'] and w.waits_on() == 'you'
+    [q] = w.questions()
+    assert q['text'] == 'Which customers may the next post name?' and w.waits_on() == 'you'
+    assert not w.press(quiet)['ok'] and w.net.posted == [], 'stepped back under the question, after a restart as before it'
+    ws.answer(w.s, w.tid, q['request_id'], 'None yet'); w.settle(); w.woken.clear()
     w.press(quiet)
     assert w.woken == [] and w.net.posted == ['The portal is live.']
     w.press(step)
     assert len(w.woken) == 1 and w.net.posted == ['The portal is live.', 'A second post about the portal.']
     assert not w.press(step)['ok'] and len(w.net.posted) == 2
-    assert [q['text'] for q in w.questions()] == ['Which customers may the next post name?']
 
 
 # ── 8. BULK, AND ONE COMPONENT (the owner, 2026-11-24: "2 ways to hit the same code") ─────────────────────────────────────────────────

@@ -1671,7 +1671,8 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
             'started': general.turn_started(tid) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...what stands lit beside its front (cardqueue.alone), and each card that is a set under tabs (cardqueue.sets) - none on a task a
             # stranger's words hold: no card waits there
-            'letters': letters, 'idle': idle, 'queue': {'live': q['live'], 'held': q['held'], 'line': cardqueue.line(q),
+            # ...and each card that stepped back under the agent's question (cardqueue.stepped_back): greyed where it stands until he answers
+            'letters': letters, 'idle': idle, 'queue': {'live': q['live'], 'held': q['held'], 'line': cardqueue.line(q), 'asked': sorted(cardqueue.stepped_back(store, tid)),
                                                          **({'alone': [], 'sets': {}} if hold_ and origin.keeps_him(store, tid) else
                                                             {'alone': cardqueue.alone(q), 'sets': cardqueue.sets(store, tid)})},
             'hold': hold_ and {**{k: hold_[k] for k in ('line', 'person', 'org')},

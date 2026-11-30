@@ -2,6 +2,18 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.27 - 2026-11-30
+
+- Revert "His Send on an item draws its task's page from the press: the item's view no longer stands ~1 s, then gives way to another layout"
+- The whole email hands the screen the mails it forwards, and a watch its back line alone
+- What it's about leads with a sentence about the task, and What came in reads the note and the chain under it
+- A task put down leaves the rail in one step: Mark done no longer sends its row to the bottom of Tasks first
+- find_tools by a connector's name hands its own tools, fields and a call; what a task found survives a restart
+- A kept Codex conversation reopens once its task found tools; a sandbox's missing sign-in is said as the sandbox's
+- His press starts the work: Trust on a watched task says what it changed, and his words make a watched task his even while it is held
+- Lock basic interaction 13, his press starts the work - owner's written OK 2026-11-30
+- Trust starts the agent on a watched task too, making it his - owner's written OK 2026-11-30
+
 ## 0.4.6.26 - 2026-11-30
 
 - A Claude session's outside tools that send are his card, not taken out at launch

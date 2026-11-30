@@ -11,6 +11,7 @@ import { isSignin } from "./browserSplit.js";
 import { liveTerminal } from "./taskLayout.js";
 import { asks, filesOf, SHOW, viewOf } from "./viewSpec.js";
 import { plural } from "./timeWords.js";
+import { elapsedText } from "./agentWork.js";
 
 // ── a coding session's steps -> trace events, the one currency ───────────────────────────────────
 // a step the record kept without its arguments (saved before they were) is read off its one line of text
@@ -32,7 +33,9 @@ export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) =>
       ...(s.parent ? { parent: s.parent } : {}), ...(s.edit ? { edit: s.edit } : {}), ...(s.file ? { file: s.file } : {}),
       ...(s.outcome ? { outcome: s.outcome } : {}), ...(s.why ? { why: s.why } : {}), ...(s.times > 1 ? { times: s.times } : {}), ...(s.did ? { did: s.did } : {}),
       // ...the agent's own words for it - its title, its kind, its files (agentSteps.agentWords)
-      ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}) } },
+      ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}),
+      // ...and when it began, its row's own time on the server (chatlog._item `at`): a call at work says how long it has waited (workingLine)
+      ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}) } },
     ...(runs(s, running, tail && i === steps.length - 1) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output) } }])];
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];
@@ -212,7 +215,9 @@ export const foldLine = (parts) => {
   kinds.sort((x, y) => (y === LEADS) - (x === LEADS));
   // ...and a row that is its command (agentSteps `code`) is counted, never quoted: the line read "1 step - ran $p = '..\..\attachments…'" (walk 18)
   const words = kinds.flatMap((k) => { const rs = by.get(k), c = rs.reduce((t, r) => t + callsOf(r), 0);
-    return (rs.length > 1 || rs.some((r) => r.code)) && KIND_SAID[k] ? [[KIND_SAID[k](c), c]] : rs.map((r) => [lower(r.summary), callsOf(r)]); }).filter(([w]) => w);
+    // ...a call still at work in its present - "opening youtube.com", never "opened" over one that never finished (another owner's screen, 2026-11-29)
+    return (rs.length > 1 || rs.some((r) => r.code)) && KIND_SAID[k] ? [[KIND_SAID[k](c), c]]
+      : rs.map((r) => [lower(r.status === "running" ? r.doing || present(r.summary) : r.summary), callsOf(r)]); }).filter(([w]) => w);
   const said = words.slice(0, words.length > FEW ? FEW - 1 : FEW), more = n - said.reduce((t, [, c]) => t + c, 0);
   return `${plural(n, "step")}${said.length ? ` - ${said.map(([w]) => w).join(", ")}${more > 0 && words.length > said.length ? `, and ${more} more` : ""}` : ""}`;
 };
@@ -449,7 +454,12 @@ export const waitingChips = (pending, came = "") => {
 // first, then the archive" at one beat; with the fold opened, "Reading budget.md" stood as a row and again on the line under it at every tool
 // beat). One structural test, for a thought and a step alike: is the row that holds those words drawn open right now - a turn's rows stand open
 // while it has no work to fold (TurnWorkView), and inside a fold he opened or the dock's trail (`open`); shut in the fold, the line names it
-export const workingLine = (parts, label, { starting = false, later = false, ask = "", thinking = "", open = false } = {}) => {
+// ...AND A CALL THAT HAS WAITED A WHILE SAYS FOR HOW LONG (another owner's machine, 2026-11-29: "opened youtube.com", then five minutes with no
+// word until he pressed Stop - "regardless it should say what it's struggling with"): past WAIT_SAID seconds the call at work is said with its
+// wait - "Opening youtube.com in the browser - 25s" - from its row's own start (`at`, epoch seconds) on the clock `now` (ms)
+export const WAIT_SAID = 5;
+const waited = (st, now) => { const s = now && st?.at ? Math.floor(now / 1000 - st.at) : 0; return s >= WAIT_SAID ? s : 0; };
+export const workingLine = (parts, label, { starting = false, later = false, ask = "", thinking = "", open = false, now = 0 } = {}) => {
   if (ask) return ask;
   // the newest thing the turn did: its last step, or an edit made after it (an edit is a part of its own, editRow)
   const newest = (parts || []).flatMap((p) => (p.type === "work" ? (p.steps || []).map((st) => ({ st, row: String(label(st) || "") }))
@@ -458,7 +468,10 @@ export const workingLine = (parts, label, { starting = false, later = false, ask
   const say = (line, held) => (line && !(inSight && flat(newest.row).includes(flat(line))) ? line : held);
   // ...an edit being made, or a step at work, is the newest thing at work, in its own words (editRow `running`, stepLabel)
   if (newest?.edit?.running) return say(newest.edit.summary, "Working…");
-  if (newest?.st?.status === "running") return say(newest.row.split(/\r?\n/)[0].trim(), "Working…");
+  if (newest?.st?.status === "running") {
+    const line = say(newest.row.split(/\r?\n/)[0].trim(), "Working…"), s = waited(newest.st, now);
+    return s ? `${line.replace(/…$/, "")} - ${elapsedText(s * 1000)}` : line;
+  }
   // ...and WHAT IT IS THINKING, while that is the newest thing it does (the owner, 2026-11-16: "Thinking..." for three minutes with nothing else):
   // the thought's latest words, as it writes them (chatlog._now `thinking`) - the one place a thought reads, never a step row (conversation._said)
   if (thinking && thinkingLine(thinking)) return thinkingLine(thinking);

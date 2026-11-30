@@ -87,6 +87,24 @@ test("nothing drawn goes or moves, and nothing new is drawn above it", () => {
 });
 
 
+// A CALL THAT WAITS SAYS HOW LONG (another owner's machine, 2026-11-29: "opened youtube.com", then five minutes with no word until Stop): the
+// server's row time of a call at work rides to its step, and past a few seconds the working line says the wait beside what it waits on
+test("a call at work past a few seconds says what it waits on and for how long, from its row's own start", async () => {
+  const { workingLine, eventsOf, turnParts, foldLine, WAIT_SAID } = await import("../src/chatStream.js");
+  const { stepLabel } = await import("../src/agentSteps.js");
+  const at = 1_800_000_000;
+  const parts = turnParts(eventsOf([{ k: "tool", id: "c1", name: "mcp__taskuary__browser", args: { act: "open", url: "https://www.youtube.example/results?q=mso" }, at }], true), { live: true });
+  assert.equal(workingLine(parts, stepLabel, { now: (at + 25) * 1000 }), "Opening youtube.example in the browser - 25s");
+  assert.equal(workingLine(parts, stepLabel, { now: (at + 302) * 1000 }), "Opening youtube.example in the browser - 5m 02s");
+  // ...a quick one is never counted, nor one with no clock
+  assert.equal(workingLine(parts, stepLabel, { now: (at + WAIT_SAID - 1) * 1000 }), "Opening youtube.example in the browser");
+  assert.equal(workingLine(parts, stepLabel), "Opening youtube.example in the browser");
+  // ...and where its row is in sight (the fold open) the line is the wait alone, never its words twice
+  assert.equal(workingLine(parts, stepLabel, { now: (at + 25) * 1000, open: true }), "Working - 25s");
+  // ...and the fold over it never says it opened what is still opening (the screen read "1 step - opened youtube.com" for five minutes)
+  assert.equal(foldLine(parts), "1 step - opening youtube.example in the browser");
+});
+
 test("a turn at work says what is happening, or what we wait for, beside its dots - one line, on every level", async () => {
   const { workingLine } = await import("../src/chatStream.js");
   const label = (s) => (s.status === "running" ? s.doing : s.summary);

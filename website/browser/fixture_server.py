@@ -586,6 +586,21 @@ def _install_fresh_routes(app, store):
         import json
         return json.loads((store.get_source(sid) or {}).get("ConfigJson") or "{}")
 
+    @app.post("/api/fixture/waiting-call")
+    def fixture_waiting_call(body: dict = Body(...)):
+        """A turn at work on one call that has waited `secs` seconds (browser/waiting-call.mjs): the browser opening a video search - the
+        shape another owner's turn stood in for five minutes with no word (2026-11-29)."""
+        from taskuary import chatlog
+        tid = store.create_task({"Title": "What about the MSO", "Kind": "general", "Status": "open"}, "owner")
+        store.add_comment(tid, "owner", "user", "what about the MSO")
+        n = chatlog.step(store, tid, "fx-wait", "c1", {"k": "tool", "name": "mcp__taskuary__browser", "text": "open",
+                                                       "args": {"act": "open", "url": "https://www.youtube.example/results?search_query=MSO+explained"}})
+        with store.lock: store.cx.execute("UPDATE chatlog SET At=At-? WHERE Id=?", (float(body.get("secs") or 25), n)); store.cx.commit()
+        # ...and the task at work, as it is while its call runs (no session of a real agent: OPENING alone says it)
+        from taskuary import general
+        general.OPENING.add(tid)
+        return {"taskId": tid}
+
     @app.post("/api/fixture/agent-says")
     def fixture_agent_says(body: dict = Body(...)):
         """The task's agent says `text` in a later turn - as one woken on the task does (browser/cards-stay.mjs: its words while a card still

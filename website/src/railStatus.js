@@ -69,7 +69,9 @@ const railStatus_ = (item, cantSend = false, page = null) => {
 // ...but A ROW WITH NOTHING LIT SAYS WHY in its state's own sentence (the owner, 2026-11-10: "if it's consistent do it"): the server's
 // line for it (rulebook.recommended `unlit`, the line advisor.decide gives the phone), the same words on the row, the task and the phone
 export const unlitWhy = (rec) => (rec && !rec.verb && rec.why) || "";
-export const rowWhy = (item, page = null) => (agentGone(item, page) ? taskStateMeta(page.state)?.hint || "" : unlitWhy(item?.recommended) || item?.why || "");
+// ...AND A ROW WHOSE AGENT LANE A NEWER READ TOOK BACK SAYS THAT READ'S OWN SENTENCE, never what its state means (walk 31: a row read "a reply, an
+// action or a task's finish on GitHub or a tracker ... waits for your yes" - lanes.json's definition of the lane, under its own status pill)
+export const rowWhy = (item, page = null) => (agentGone(item, page) ? unlitWhy(page.rec) : unlitWhy(item?.recommended) || item?.why || "");
 // a TASK'S STATE (taskstate.py: a lane, or `theirs`, `agentdone`, `closed`, `dropped`) - the Tasks list's row, and a task with no rail row
 export const stateStatus = (key) => {
   const m = key && taskStateMeta(key);

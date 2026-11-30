@@ -125,6 +125,9 @@ test("a newer read of the task takes back the rail's agent lane - on the row, it
     assert.equal(st.word, word, state); assert.equal(st.spins, false, `${state}: nothing spins`);
     assert.deepEqual(pill, st, `${state}: the header pill says what the row says`);
     assert.doesNotMatch(rowWhy(row, page), /is working on this/, `${state}: the row's line goes with its lane`);
+    // ...and is never the lane's definition (walk 31: "a reply, an action or a task's finish ... waits for your yes" under "ready to send")
+    assert.equal(rowWhy(row, page), "", `${state}: nothing said by the read, nothing on the line`);
+    assert.equal(rowWhy(row, { ...page, rec: { why: "Finished - nothing is left for you." } }), "Finished - nothing is left for you.", `${state}: the read's own words`);
   }
   // a reply its channel cannot send is a draft to copy here too
   assert.equal(railStatus(row, true, { live: false, state: "approve" }).key, "unsendable");

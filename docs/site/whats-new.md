@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.22 - 2026-11-30
+
+- A browser that closed settles no step: a restart shut the app's own browser and greyed the step he was asked to review
+- A table in the agent's words that its view already holds is a row of the turn's fold, not drawn twice
+- An AI card's model list leads with the card's own models
+- A meeting invite card is headed by its act, not 'Reply'
+- A name in his line finds the address it stands by, not every address in that line
+- A bulk run reads at work until its set's wait is armed, never 'agent done' first
+
 ## 0.4.6.21 - 2026-11-30
 
 - find_tools is the same tool for the whole session: a roster that dropped what was found redeclared it, and the gateway refused every first turn

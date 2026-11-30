@@ -439,7 +439,7 @@ def test_a_card_his_line_greyed_that_still_stands_comes_back_under_it_as_it_was(
     again = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{new[0]}'}, {}))
     assert not again['ok'] and 'still waits for his press' in again['why'], 'only a greyed card is kept, and the refusal says the way on'
     twice = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{post}'}, {}))
-    assert not twice['ok'] and f'as rv{new[0]}' in twice['why'], 'a greyed card is raised again once'
+    assert not twice['ok'] and 'it stands again already' in twice['why'] and not re.search(r'\brv\d', twice['why']), 'a greyed card is raised again once, said by what it is'
 
 
 def _turn(s, tid, said, answer):

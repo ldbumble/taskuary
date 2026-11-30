@@ -966,13 +966,13 @@ def post_rule(store, tid, a: dict, pg: dict, i: int = 0, cwd: str = '') -> dict 
         if not _spent(store, tid) and (h := _handed(store, tid, a, pg)) and _norm(h.get('text') or h.get('body')) in {_norm(f.get('v')) for f in _written(pg)}:
             return {'hold': True, 'what': f"Publish your post on {pg.get('name') or h.get('network') or 'the site'}", 'why': WHY['speaks'], 'kind': 'speaks'}
         return None
-    where, rv = pg.get('name') or p.get('network') or 'the site', f"rv{r['ReviewId']}"
+    where = pg.get('name') or p.get('network') or 'the site'
     if typing(a) or a.get('verb') in ('fill', 'type'):
         if _norm((_own_args(a.get('args') or [])[-1:] or [''])[0]) in _his_words(p): return {'hold': False}
-        return {'no': f"{NOT_RUN}: while his post card {rv} is out on {where}, a box there takes only its own words, exactly - nothing was typed"}
+        return {'no': f"{NOT_RUN}: while his post card is out on {where}, a box there takes only its own words, exactly - nothing was typed"}
     if a.get('verb') == 'upload':
         if all(_file_is_his(tid, p, f, cwd) for f in _own_args(a.get('args') or [])[2:]) and len(_own_args(a.get('args') or [])) > 2: return {'hold': False}
-        return {'no': f"{NOT_RUN}: while his post card {rv} is out on {where}, a file goes up there only if it is his card's own picture"
+        return {'no': f"{NOT_RUN}: while his post card is out on {where}, a file goes up there only if it is his card's own picture"
                       f"{'' if p.get('image') else ' - and it carries none'} - nothing was uploaded"}
     if a.get('verb') != 'click' or fills(a, pg) or follows(a, pg): return None
     what = f"Publish your post on {where}"

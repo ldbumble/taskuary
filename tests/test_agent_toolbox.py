@@ -1332,10 +1332,11 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertTrue(out['ok'], out); self.assertEqual(ran, [('linkedin_post', 'We compared three tools - his words.')], 'that tab alone')
         self.assertEqual([self.s.get_review(r['ReviewId'])['Status'] for r in rvs[1:]], ['pending', 'pending'])
         self.s.decide_review(rvs[1]['ReviewId'], 'rejected', None, 'owner'); cardqueue._SEEN.clear()
-        lines = [l for l in cardqueue.screen(self.s, self.tid).splitlines() if 'rv' in l]
-        got = {r['ReviewId']: next(l for l in lines if f"rv{r['ReviewId']}," in l) for r in rvs}
-        self.assertIn('Done', got[rvs[0]['ReviewId']]); self.assertIn('Turned down by him', got[rvs[1]['ReviewId']])
-        self.assertIn('Waiting for his press now', got[rvs[2]['ReviewId']])
+        screen = cardqueue.screen(self.s, self.tid)
+        # ...each tab by what it is, never its number (walk 31, C: its agent told him "The X (`rv14`) ... post drafts were turned down")
+        self.assertNotRegex(screen, r'\brv\d'); lines = screen.splitlines()
+        got = {n: next(l for l in lines if n in l) for n in ('to LinkedIn', 'to X', 'to Reddit')}
+        self.assertIn('Done', got['to LinkedIn']); self.assertIn('Turned down by him', got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
 
     def test_the_agents_note_on_a_post_is_a_field_it_is_told_of_and_rides_on_every_tab(self):
         """Walk 31, C: a routine's posts carried figures nobody had given ("sold out by noon"), ready to press, and the agent's caution was
@@ -1674,6 +1675,11 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertIn('How many seats? | 20 | 10 | 40', line)
         selfclose.take_marks(self.tid)
         self.assertFalse(tool(self.tid, 'ask_owner', question='Which plan?')[1], 'the old one-question call still asks')
+
+    def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
+        # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])
+        self.assertFalse(err, said); self.assertIn('stand as one card', said); self.assertNotRegex(said, r'\brv\d')
 
     def test_guide_find_tools_and_routines_take_the_obvious_name(self):
         self.assertFalse(tool(self.tid, 'guide', name='browser')[1])

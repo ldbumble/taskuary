@@ -1051,7 +1051,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             if not p: raise ValueError(refusal(why, 'call ask_owner again with them so'))
             if not (q := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
                 raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
-            return (f"Asked - your {len(p[proposals.ASKS])} questions stand as one card (rv{q['reviewId']}) in his chat for his answers; they come to you together "
+            return (f"Asked - your {len(p[proposals.ASKS])} questions stand as one card in his chat for his answers; they come to you together "
                     "at his press, and nothing is raised under it until then.")
         if not str(a.get('question') or '').strip(): raise ValueError('`questions` holds no question - write the one thing you need from the owner')
         selfclose.keep_mark(tid, 'ask', selfclose.ask_mark(a['question'], a.get('choices') if isinstance(a.get('choices'), list) else ()))

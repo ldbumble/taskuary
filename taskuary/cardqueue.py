@@ -211,8 +211,15 @@ def named(store, tid: int, which: str) -> list:
     if not k: return []
     hit = [r['ReviewId'] for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId DESC', (int(tid),))
            if ((r['Status'] == 'superseded' and r.get('DecideNote') == SET_ASIDE) or handed(r))
-           and k in what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True).casefold()]
+           and k in called(store, r).casefold()]
     return hit[:1] if len(hit) == 1 else []
+
+
+def called(store, r: dict) -> str:
+    "Card `r` as its agent is told it and names it back (named): what it is, and a tab of a set by its tab as well - its tabs can read alike."
+    w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)
+    if not r.get('Batch') or not is_set(store._rows('SELECT * FROM review WHERE Batch=?', (r['Batch'],))): return w
+    return w if (t := tab(store, r)).casefold() in w.casefold() else f'{w} (its {t} tab)'
 
 
 def asking(store, tid: int) -> bool:
@@ -238,19 +245,20 @@ def keep(store, tid: int, which, by: str = 'agent', why: str = '') -> dict:
     ids = list(dict.fromkeys(int(x) for x in re.findall(r'\d+', w))) if re.fullmatch(IDS, w, re.I) else named(store, tid, w)
     if not ids: return {'ok': False, 'why': 'name the greyed card as the screen fact names it (the reply to gail@northwind.example; a card of many: rv12 + rv13)'}
     kept, bad, batch = {}, [], {}
+    said = lambda r: called(store, r)        # ...a card by what it is, never its number (named)
     for i in ids:
         r = store.get_review(i)
         if not r or r.get('TaskId') != int(tid): bad.append(f'rv{i}: no card of this task has that id'); continue
         if handed(r):
             if not (w := ' '.join(str(why or '').split())[:300]):
-                bad.append(f'rv{i}: say in `why` what stopped it (no account to sign in with, the site refused) - his card says it'); continue
+                bad.append(f'{said(r)}: say in `why` what stopped it (no account to sign in with, the site refused) - his card says it'); continue
             p = {k: v for k, v in json.loads(r['FinalText']).items() if k != 'result'}
-            if not store.review_unhanded(i, 'superseded', w, UNDONE): bad.append(f'rv{i}: it was done or settled meanwhile'); continue
+            if not store.review_unhanded(i, 'superseded', w, UNDONE): bad.append(f'{said(r)}: it was done or settled meanwhile'); continue
             r = {**r, 'DraftText': json.dumps(p)}
         elif not (r['Status'] == 'superseded' and r.get('DecideNote') == SET_ASIDE):
-            bad.append(f"rv{i}: not greyed by an input ({_card_status(r)}) - only a greyed card is kept; raise a new one where it is still needed"); continue
-        elif (n := again_of(store, i)): bad.append(f'rv{i}: it stands again already, as rv{n}'); continue
-        if r['Kind'] == 'action' and _action(r) in HELD_ACTS: bad.append(f'rv{i}: a step held for his press - run it again and Taskuary holds it anew'); continue
+            bad.append(f"{said(r)}: not greyed by an input ({_card_status(r)}) - only a greyed card is kept; raise a new one where it is still needed"); continue
+        elif again_of(store, i): bad.append(f'{said(r)}: it stands again already'); continue
+        if r['Kind'] == 'action' and _action(r) in HELD_ACTS: bad.append(f'{said(r)}: a step held for his press - run it again and Taskuary holds it anew'); continue
         rest = {k: v for k, v in r.items() if k not in CAME_OF}
         new = store.add_review({**rest, 'TaskId': int(tid), 'Status': 'pending'})
         if r.get('Batch'): rest['Batch'] = batch.setdefault(r['Batch'], bulkcard.new_key())
@@ -570,9 +578,10 @@ def screen(store, tid: int, skip=()) -> str:
     since = str(general._last_answer(store, int(tid)) or '')
     waiting, settled, seen = [], [], set()
     def name(u, r):
-        # ...a card of one by what it is, never its number (named); a card of many by the ids its tools take, its name beside them
+        # ...a card of one by what it is, never its number (named); a card of many by the ids its tools take, its name beside them. ...A TAB OF A SET
+        # IS A CARD OF ONE (walk 31, C: "The X (`rv14`) and Reddit (`rv16`) post drafts were turned down" - its agent quoted the ids it was told)
         ids = [w['ReviewId'] for w in _waits(u)] or u['rids']
-        return (f"{' + '.join(f'rv{x}' for x in ids)}, {what(store, u, True)}" if len(u['rows']) > 1 or (r or {}).get('Batch') else what(store, u, True)) + (f': {w}' if r and (w := _words(r)) else '')
+        return (f"{' + '.join(f'rv{x}' for x in ids)}, {what(store, u, True)}" if len(u['rows']) > 1 else called(store, r) if (r or {}).get('ReviewId') else what(store, u, True)) + (f': {w}' if r and (w := _words(r)) else '')
     def greyed(r, n):
         # ...one his line greyed is its agent's to keep (keep); a held step, one a message passed or its turn finished without, never
         # ...and while its question stands, the truth of that wait: he cannot press it, and nothing brings it back before his answer's turn ends

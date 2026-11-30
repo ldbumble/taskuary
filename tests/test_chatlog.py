@@ -372,7 +372,8 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three posts are set up.')
     chatlog.read(s, tid)
     s.decide_review(x, 'rejected', None, 'owner'); s.decide_review(li, 'approved', None, 'owner'); cardqueue._SEEN.clear()
-    told = lambda: {next(i for i in (x, li, rd) if f'rv{i},' in l): l for l in cardqueue.screen(s, tid).splitlines()[1:] if 'rv' in l}
+    # ...each tab by what it is, never its number (walk 31, C: "The X (`rv14`) ... post drafts were turned down")
+    told = lambda: {i: next(l for l in cardqueue.screen(s, tid).splitlines()[1:] if f'its {n} tab' in l) for i, n in ((x, 'X'), (li, 'LinkedIn'), (rd, 'Reddit'))}
     got = told()
     assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Waiting for his press now' in got[rd], got
     assert not any(f'rv{a} + rv{b}' in l for l in got.values() for a in (x, li, rd) for b in (x, li, rd)), 'each tab alone'

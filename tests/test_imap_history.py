@@ -10,6 +10,7 @@ on a perfectly connected IMAP card (owner, 2026-09-02, two machines):
 - and a child process started from the windowed exe opens its own console, which is why one
   machine kept flashing terminal windows and the dev machine never did.
 """
+from datetime import datetime, timedelta
 import unittest
 from unittest import mock
 
@@ -165,7 +166,7 @@ class TheHistoryGeneratorsUseIt(unittest.TestCase):
             s.add_message({'ExternalId': f'm{i}', 'Channel': 'email', 'ConversationId': conv,
                            'Subject': f'thread {i}', 'FromEmail': f'p{i}@vendor.com',
                            'BodyText': 'please look', 'Status': 'filed',
-                           'SentAt': '2026-09-01 08:00:00'})
+                           'SentAt': f'{datetime.now() - timedelta(days=10):%Y-%m-%d %H:%M:%S}'})     # ...inside the 90-day window on any day (a fixed date fell out of it 90 days on)
         seen = {}
         def llm(system, user, **kw):
             seen['user'] = user

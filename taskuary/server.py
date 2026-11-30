@@ -6683,8 +6683,9 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     else: raise HTTPException(422, 'name the form: `attachment` (its id) or `file` (a PDF in your folder)')
     # ...filled, and its signed copy made once in Taskuary's own folder - shown to him, sent on his press, in no session's folder (handsign.due)
     try: signed, did = handsign.sign(pdf, body.fields, body.sign, body.date, place=False); handsign.due(signed, body.sign, body.date)
-    except LookupError as e: return {'ok': False, 'signature': False, 'says': str(e)}
-    except RuntimeError as e: return {'ok': False, 'says': str(e)}
+    # ...NOTHING SIGNED IS A REFUSAL, never an answer (walk 33: no saved signature came back as "Done: ... nothing was signed", and the step and the
+    # chat's head read "Filled in and signed a form"): what stands in the way and where he adds it, as every door's refusal says it
+    except (LookupError, RuntimeError) as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     except Exception as e:
         logger.warning(f'sign_form on task {tid} failed: {e}')

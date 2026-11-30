@@ -128,6 +128,8 @@ class SigningASlip(Base):
 
     def test_with_no_saved_signature_it_signs_nothing_and_says_where_to_add_one(self):
         text, err = self.tool(attachment=self.att, fields={'child_name': 'Sam Doyle'}, sign={'field': 'parent_signature'})
+        # ...not done, said as a refusal (walk 33: "Done: ... nothing was signed" made the step read "Filled in and signed a form")
+        self.assertTrue(err, text); self.assertFalse(text.startswith('Done'), text)
         self.assertIn(f"{words.name('replies')} - Your signature", text); self.assertIn('Never draw', text)
         self.assertEqual(list(self.home.rglob('*-signed.pdf')), [])
         self.assertEqual([a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'], [])

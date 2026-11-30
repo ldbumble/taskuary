@@ -678,6 +678,10 @@ async def run() -> None:
     if not FRESH:
         from fixture_changes import install_processing_changes
         install_processing_changes(app, store)
+    # ...a start from an item with a stand-in agent (item-start.mjs), never set in CI
+    if not FRESH and os.environ.get("TASKUARY_FIXTURE_ITEMS") == "1":
+        from fixture_items import install as install_items
+        install_items(app, store)
 
     config = uvicorn.Config(app, host=HOST, port=PORT, log_level="warning")
     server = uvicorn.Server(config)

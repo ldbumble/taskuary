@@ -637,6 +637,7 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
 // `made`: an item Taskuary made - a report's run, a dashboard, an Advisor idea - read into a task's record (madeTask.js): this same page draws it,
 // its Came from the item's source, its chat the prompt that asked and the run that answered, its box the item's start, its row the item's moves
 // (taskMoves). Nothing is read for it here: the record is the item's, and opening it starts nothing
+const BODY_W = {};          // the body's last measured width, where a task page stands (canvas, page): the next one's first frame
 export default function TaskPage({ taskId: asked, made = null, listRow = null, onListChanged, onSelect, onClose, onFinish, walkLeave = null, onReminded, onLeave, onStay, onOpenTask,
   onChanged, autostart, onAutostarted, active = true, openAct, onActOpened, canvas = false,
   onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, saidDay = null, saidHand = null, litMove = "" }) {
@@ -957,7 +958,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const [cameInFull, setCameInFull] = useState(false), [doneOpen, setDoneOpen] = useState(false), [todoAll, setTodoAll] = useState(false);
   useEffect(() => { setHistOpen(false); setCameInFull(false); setDoneOpen(false); }, [selected]);
   // the task's body measured: under STACK_BELOW it is a phone's stacked page, not a main view and drawers
-  const [bodyW, setBodyW] = useState(() => (typeof window === "undefined" ? 1440 : window.innerWidth));
+  // ...FROM ITS FIRST FRAME AT THE WIDTH THE LAST PAGE HAD THERE (round 36: a task opened from an item drew its chat 1341px wide - the window's
+  // width - then 915 a frame later, his line and the box moving under him): a page in the same place is the same width, until it is measured
+  const [bodyW, setBodyW] = useState(() => BODY_W[canvas ? "canvas" : "page"] || (typeof window === "undefined" ? 1440 : window.innerWidth));
   const bodyRO = useRef(null), bodyEl = useRef(null);
   const bodyBox = useCallback((el) => {
     bodyRO.current?.disconnect(); bodyRO.current = null; bodyEl.current = el;
@@ -967,6 +970,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     bodyRO.current = new ResizeObserver(([e]) => flushSync(() => setBodyW(Math.round(e.contentRect.width))));
     bodyRO.current.observe(el);
   }, []);
+  useEffect(() => { if (bodyEl.current && bodyW) BODY_W[canvas ? "canvas" : "page"] = bodyW; }, [bodyW, canvas]);
   useEffect(() => { setFromOpen(false); }, [selected]);
   const phoneFromTap = (e) => {
     if (fromOpen || !window.matchMedia?.(PHONE_MQ).matches) return;

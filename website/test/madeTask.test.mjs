@@ -78,3 +78,23 @@ test("the item is a task-shaped record: its prompt the chat's input line, its ru
   assert.deepEqual([line.kind, line.auto, line.text], ["line", "Automated · Headcount", "Count heads."]);
   assert.deepEqual([turn.kind, turn.state, turn.cards[0].review], ["turn", "done", "made:run"]);
 });
+
+// HIS WORDS ON AN ITEM START ITS TASK, DRAWN AS THAT TASK FROM THE PRESS (round 36: the item's view stood ~1.2 s after Send, then the task page
+// replaced it laid out another way): the chat the task opens with - the item as what came in, his line, its agent starting - before the server
+// has answered; a second line waits for the task to stand, and says so
+test("an item's start draws its task's chat from the press: the item first, his line, its agent starting", async () => {
+  const { arrivalOf, madeTask, startedList, startedTask } = await import("../src/madeTask.js");
+  const line = { id: "l1", text: "What does this mean for Erin's close?", files: [], at: "2026-11-30T09:00:00Z" };
+  const came = { who: "Gail Moreno", channel: "email", subject: "Close calendar", words: "The close moves to Friday." };
+  const t = startedTask({ key: "fyi:9", kind: "fyi", label: "FYI", title: "Close calendar", arrival: arrivalOf("fyi:9", came), line });
+  assert.deepEqual(t.list.items.map((x) => x.kind), ["arrival", "line", "turn"], "the item, then his words, then the agent");
+  assert.equal(t.list.items[0].who, "Gail Moreno"); assert.equal(t.list.items[1].text, line.text); assert.equal(t.list.items[2].state, "starting");
+  assert.equal(t.list.items[2].id, "t:l1:0", "the turn the server opens under his line, by the same name");
+  assert.equal(t.detail.task.Title, "Close calendar"); assert.equal(t.started, true);
+  await assert.rejects(t.start({ text: "and Gail's?" }), /still starting/);
+  // ...a made item carries the arrival its task will open with
+  const m = madeTask({ key: "idea:1", kind: "idea", label: "Advisor", title: "Check the pilot", input: { head: "Automated" }, source: { rows: [] },
+    arrival: { head: "From the Advisor", channel: "assistant", words: "Check the pilot" } });
+  assert.deepEqual([m.arrival.kind, m.arrival.head], ["arrival", "From the Advisor"]);
+  assert.equal(startedList("idea:1", null, line).items[0].kind, "line", "no arrival: his line first");
+});

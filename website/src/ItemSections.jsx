@@ -9,7 +9,7 @@
 // buttons on it"): as a task's moves left the bar for its panes (2026-10-29/30), the open section wears the task's white strip - its name, its
 // fold arrows - and an item that `lays` its moves has every one of them on the strip of the section it is about, and on that section's spine
 // folded; the bar is Back and Next. A phone's stacked sections keep the row as it was
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import { label as btn } from "./buttons.js";
 import { AttachChip, usePromptImages } from "./promptImages.jsx";
@@ -23,6 +23,8 @@ import { itemLines, readingOf } from "./threadReading.js";
 import { MESSAGE } from "./kinds.js";
 import { ArrivedWords, PressedLine } from "./GeneralWorkspace.jsx";
 import { takeHands } from "./itemHand.js";
+import TaskPage from "./TaskPage.jsx";
+import { arrivalOf, startedTask } from "./madeTask.js";
 
 // a section's white card on the warm ground, as a task's focus is
 export const ItemPart = ({ children, sx = null, ...rest }) => <Box {...rest} sx={{ ...FOCUS, px: { xs: 1.25, sm: 2 }, minWidth: 0, ...sx }}>{children}</Box>;
@@ -50,11 +52,12 @@ export const startItem = (item, o) => (START ? START(item, o) : Promise.reject(n
 // `agent`: it stands in the Agent section - the box is always there, as a task's chat has it (the owner, 2026-11-20: "chat box is only on the agent tab")
 const AGENT = "regular_agent";
 const KIND_NOUN = { fyi: "notice", review: "draft" };
-export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint = "", draft }) {
+// `pressed`: { sent, setSent, err, setErr } - his line from the press and a start's failure, held by the item (ItemSections): the press may
+// put the task page in this box's place (startedTask), and a failure brings the box back with his words and why
+export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint = "", draft, pressed }) {
   const ls = hand || agent ? [] : itemLines(readingOf(ask?.reading));
   const { text, setText, pics } = draft;
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), input = useRef(null), [sent, setSent] = useState(null);
-  useEffect(() => { setErr(""); setSent(null); }, [ask?.key]);
+  const [busy, setBusy] = useState(false), input = useRef(null), { sent, setSent, err, setErr } = pressed;
   useEffect(() => { if (hand) setTimeout(() => input.current?.focus(), 0); }, [hand]);
   const title = typeof ask?.title === "string" ? ask.title : "";
   const drop = (k) => { const left = hand.items.filter((i) => i.key !== k); onHand?.(left.length ? { ...hand, items: left } : null); };
@@ -108,8 +111,10 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
 // `hands`: it takes a Send to agent with no box of its own to answer from (an FYI handful: ask null) - the box is drawn while a chip is on
 // `moves`: what registers the item's row verbs (RowMoves, Foot), mounted out of sight - a section of its own once, "Nothing owed" on its tab
 const AGENT_STARTS = new Set(["regular_agent", "coding_agent", "send-general", "start-agent"]);
+// `came`: the item as its task's chat will open with it (madeTask.arrivalOf: who, channel, subject, words) - his Send then draws that task page
+// from the press (startedTask), never this view under his line until the task replaces it laid out another way (round 36)
 export default function ItemSections({ kind, label, title, aside, sections: all, about, here = about, height, itemKey, lays = false, ask = null, hands = false,
-  moves = null }) {
+  moves = null, came = null }) {
   // NO AGENT COLUMN WITH NOTHING OF ITS OWN (the owner, 2026-11-06: "the one bottom box with Came-from as a chip, with no side-column Agent"): the
   // box is at the foot of the section the item is about, its Came-from a chip on it
   // ...the item by its kind in his words: "this notice", never "this fyi" (the judge's walk, 2026-11-19)
@@ -126,7 +131,11 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
   useEffect(() => { setOpen(about); setHand(null); }, [itemKey, about]);
   // ...the box's words and files are the item's, wherever the box stands - a new item starts them empty
   const [text, setText] = useState(""), pics = usePromptImages({ files: true }), draft = { text, setText, pics };
+  const [sent, setSent] = useState(null), [err, setErr] = useState(""), pressed = { sent, setSent, err, setErr };
   useEffect(() => { setText(""); pics.clear(); }, [itemKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSent(null); setErr(""); }, [itemKey]);
+  const started = useMemo(() => (sent && came && (!hand || hand.items.length === 1) ? startedTask({ key: itemKey, kind, label, title: typeof title === "string" ? title : "",
+    arrival: arrivalOf(itemKey, came, sent.at), line: sent }) : null), [sent, came, hand, itemKey, kind, label, title]);
   const fadeMemo = useRef(null); fadeMemo.current = sectionFade(fadeMemo.current, open, itemKey, about);
   const fades = fadeMemo.current.moved;
   const takes = !!ask || hands, boxAt = sections.some((s) => s.key === "agent") ? "agent" : about;
@@ -136,7 +145,7 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
   }, [itemKey, takes, boxAt]);
   // ...opened where its box now is, the moment it is handed on - and back on the item once the chip is off and the section with it
   useEffect(() => { if (hand) setOpen(boxAt); else setOpen((o) => (sections.some((x) => x.key === o) ? o : about)); }, [hand, boxAt]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const box = (ask || hand) && <ItemAsk ask={ask} hand={hand} onHand={setHand} draft={draft} agent={boxAt === "agent"}
+  const box = (ask || hand) && <ItemAsk ask={ask} hand={hand} onHand={setHand} draft={draft} pressed={pressed} agent={boxAt === "agent"}
     hint={hand ? `What should the agent do with this ${noun}?` : ""} />;
   // ...and none once it is handed on: the press is made, the box is where it goes now
   const skip = (v) => !!hand && AGENT_STARTS.has(String(v?.id || "").split(":").pop());
@@ -163,6 +172,7 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
   const spineAt = useRef(spine); spineAt.current = spine;
   useEffect(() => (laid ? onPressing((id) => { const k = laid.keys.find((x) => x !== about && (spineAt.current[x] || []).some((v) => v.id === id)); if (k) setOpen(k); }) : undefined),
     [laid, about]);
+  if (started) return <Box data-tq-started-page={kind} sx={{ height, display: "flex", flexDirection: "column", minWidth: 0 }}><TaskPage made={started} canvas active /></Box>;
   return (
     <ItemLay.Provider value={laid}>
     <Box data-tq-item-sections={kind} sx={{ ...frameInner, height, display: "flex", flexDirection: "column", boxSizing: "border-box", minWidth: 0 }}>

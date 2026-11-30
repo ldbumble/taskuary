@@ -23,9 +23,14 @@ const PROBE = () => {
     const his = lines.findIndex((t) => w.words && t.includes(w.words));
     const arrived = all("[data-tq-chat-arrived]").length, working = all("[data-tq-working], [data-tq-working-line], [data-tq-starting]").length;
     const box = item || page || made;
+    // ...AND WHERE THINGS STAND (round 36: the item's view was replaced ~1.2 s after Send by the task page's, laid out another way): which view is
+    // drawn - the item's sections or the task page - and where his line and the chat's box are; a change after his line is drawn is a jump
+    const at = (e) => { const r = e?.getBoundingClientRect(); return r ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}` : ""; };
+    const hisEl = all("[data-tq-chat-line]").find((e) => w.words && e.innerText.includes(w.words));
     return { t: Math.round(performance.now() - w.t0), hash: location.hash, task: page ? page.getAttribute("data-tq-task-page") : null, made: !!made,
       table: !!box && box.innerText.trim().length > 20, his: his >= 0, working: working > 0, arrivedAbove: his >= 0 && arrived > 0,
-      selected: document.querySelector("[data-tq-rail] .tq-pile-row.current")?.getAttribute("data-tq-key") || null };
+      selected: document.querySelector("[data-tq-rail] .tq-pile-row.current")?.getAttribute("data-tq-key") || null,
+      view: all("[data-tq-item-sections]").length ? "item" : page ? (/^\d+$/.test(page.getAttribute("data-tq-task-page") || "") ? "task" : "made") : "", hisAt: at(hisEl), boxAt: at(all(".tq-aui-input")[0]) };
   };
   const tick = () => { const r = read(), last = w.rows.at(-1);
     if (!last || JSON.stringify({ ...last, t: 0 }) !== JSON.stringify({ ...r, t: 0 })) w.rows.push(r);
@@ -102,16 +107,23 @@ for (const kind of (only || "idea,fyi,handful,report,dashboard,routine").split("
   // ...his line gone again once drawn (a swap that dropped it), and the selection off every row for a beat
   const lost = probe.filter((r, i) => firstHis != null && r.t > firstHis && !r.his && probe.slice(i).some((x) => x.his)).map((r) => r.t);
   const unselected = probe.filter((r) => r.t >= 0 && !r.selected).map((r) => r.t);
+  // ...every move of his line or the box once his line stands, and every change of the view drawn after the press: a relayout
+  const after = probe.filter((r) => firstHis != null && r.t >= firstHis);
+  const moved = after.filter((r, i) => i && ((r.hisAt && after[i - 1].hisAt && r.hisAt !== after[i - 1].hisAt) || (r.boxAt && after[i - 1].boxAt && r.boxAt !== after[i - 1].boxAt)))
+    .map((r) => `${r.t}ms his ${r.hisAt} box ${r.boxAt}`);
+  const views = probe.filter((r, i) => r.t >= 0 && r.view && r.view !== probe[i - 1]?.view).map((r) => `${r.view}@${r.t}`);
   const sum = { kind, key: it.key, words, blankMs: gaps.reduce((a, [x, y]) => a + (y - x), 0), gaps, firstHisMs: firstHis, firstHisWithWorkingMs: firstWorking, hisLineLostAt: lost, unselectedAt: unselected,
-    itemAboveHisLine: !!last.arrivedAbove, selectionPath: keys, endsOnTask: task, endHash: last.hash, frames: frames.length };
+    itemAboveHisLine: !!last.arrivedAbove, selectionPath: keys, endsOnTask: task, endHash: last.hash, frames: frames.length, moved, views };
   rows.push(sum);
   await note(dir, { done: `${kind}: its rail row pressed, "${words}" typed in its box, Send pressed.`,
     expect: "At the press his line is drawn with the working line under it, the item above it, on the same view - no blank beat, no jump, the selection on his item as it becomes its task.",
     saw: `blank ${sum.blankMs} ms ${JSON.stringify(gaps)}; his line at ${firstHis} ms, with working at ${firstWorking} ms; item above his line at the end: ${sum.itemAboveHisLine}; `
-      + `selected rows over time: ${keys.join(" -> ")}; ended on task ${task} (${last.hash}). ${frames.length} frames.`,
-    verdict: !sum.blankMs && firstWorking != null && firstWorking < 300 && sum.itemAboveHisLine && !lost.length && !unselected.length ? "ok" : "FINDING" });
+      + `selected rows over time: ${keys.join(" -> ")}; ended on task ${task} (${last.hash}). ${frames.length} frames. `
+      + `Views after the press: ${views.join(" -> ") || "none"}; his line or the box moved: ${moved.length ? moved.join("; ") : "never"}.`,
+    verdict: !sum.blankMs && firstWorking != null && firstWorking < 300 && sum.itemAboveHisLine && !lost.length && !unselected.length && !moved.length && views.length <= 1 ? "ok" : "FINDING" });
   console.log(`${kind.padEnd(10)} blank ${String(sum.blankMs).padStart(5)} ms  his line ${String(firstHis).padStart(5)} ms  +working ${String(firstWorking).padStart(5)} ms  line lost ${lost.length ? `${lost[0]}..${lost.at(-1)} ms` : "never"}`
-    + `  item above ${sum.itemAboveHisLine}  unselected ${unselected.length ? `${unselected[0]}..${unselected.at(-1)} ms` : "never"}  ends on task ${task}`);
+    + `  item above ${sum.itemAboveHisLine}  unselected ${unselected.length ? `${unselected[0]}..${unselected.at(-1)} ms` : "never"}  ends on task ${task}`
+    + `  views ${views.join(">") || "-"}  moved ${moved.length ? moved.map((m) => m.split("ms")[0]).join(",") + " ms" : "never"}`);
 }
 await writeFile(path.join(root, "summary.json"), JSON.stringify(rows, null, 1));
 console.log(`\n${root}`);

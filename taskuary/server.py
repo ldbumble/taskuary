@@ -2360,6 +2360,14 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     t = store.get_task(task_id) or {}
     if store.task_has_tag(task_id, _ing.HOLD_TAG): store.tag_task(task_id, _ing.HOLD_TAG, on=False, actor=ACTOR)
     if t.get('Status') in ('done', 'dropped'): return ''
+    # ...AND HIS TRUST ON A WATCHED TASK IS HIS ASK TO WORK IT (the owner, 2026-11-30: "yes trust should start the agent"): out of Watching, made
+    # a task its general agent works - as his words there make it (general.take_line) - and started below on what was held
+    from . import watch
+    if lifted and watch.watching(t):
+        watch.stop(store, task_id, 'owner')
+        if not general.handles(t) and str(t.get('Kind') or '') != 'coding':
+            store.update_task(task_id, {'Kind': 'general'}, 'owner'); store.audit('task', task_id, 'kind_by_trust', 'owner', detail={'from': t.get('Kind')})
+        t = store.get_task(task_id) or t
     # ...AND A REPLY OWED IS ITS AGENT'S TO WRITE, AS AT ARRIVAL (ingest.reply_to_agent - the one hand-over; recorded on the real CLI,
     # 2026-11-13: a chat question from a sender not yet vouched for made a reply task, his Trust lifted the hold and started nobody -
     # the reply stood owed in an empty box with nothing at work): the start the hold refused is the one Trust makes

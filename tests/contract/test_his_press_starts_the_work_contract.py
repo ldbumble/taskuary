@@ -107,16 +107,16 @@ def test_trust_on_a_held_task_starts_its_agent_on_what_was_held(monkeypatch):
     _run(monkeypatch, body)
 
 
-def test_trust_on_a_watched_task_says_what_it_changed_and_the_way_on(monkeypatch):
+def test_trust_on_a_watched_task_makes_it_his_and_starts_its_agent(monkeypatch):
+    # the owner, 2026-11-30: "yes trust should start the agent" - on a watched task too: out of Watching, its agent at work on what was held
     def body(s, brain):
         for page, who in ((False, ('Omar Keller', 'omar@vendor.example')), (True, ('Sam Ortiz', 'sam@vendor.example'))):
             t = _held(s, watched=True, who=who)
-            _trust(t, page)
+            got = _trust(t, page)
             assert origin.hold(s, t) is None, f'his Trust did not lift the hold (page: {page})'
-            said = ' '.join(str(x.get('text') or '') for x in _chat(t))
-            # ...and what it says is true on every door: the task is still watched until his Send to agent
-            assert watch.watching(s.get_task(t)) and 'watched' in said and 'Send to agent' in said, \
-                f'his Trust on a watched task was answered by silence, or by what is not so (page: {page}) - {said[-600:]}'
+            assert not watch.watching(s.get_task(t)), f'his Trust left the task under Watching (page: {page})'
+            assert got['started'] in ('started', 'handed'), f'his Trust started nothing on the watched task (page: {page})'
+            assert _asked(brain, _mail(who)), f'the agent was never handed the mail his Trust released (page: {page})'
     _run(monkeypatch, body)
 
 

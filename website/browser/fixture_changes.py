@@ -44,6 +44,7 @@ def install_processing_changes(app, store):
         '/api/fixture/task/advisor-raised',
         '/api/fixture/task/long-chat',
         '/api/fixture/task/picture-mail',
+        '/api/fixture/task/forward-chain',
         '/api/fixture/task/big-chat',
         '/api/fixture/task/group-chat',
         '/api/fixture/task/workstreams',
@@ -330,6 +331,34 @@ def install_processing_changes(app, store):
         store.add_attachment({'MessageId': mids[0], 'ExternalId': f'fixture-pic-att-{tid}', 'Name': 'image001.png', 'ContentType': 'image/png',
                               'Size': len(png), 'ContentId': 'image001.png@01DB', 'Inline': 1, 'Path': str(f)})
         return {'taskId': tid, 'mids': mids}
+
+    @app.post('/api/fixture/task/forward-chain')
+    def forward_chain(body: dict):
+        """A watched task from one mail: a one-line note, its sender's signature and a confidentiality notice, on top of four earlier mails
+        in three quote styles (the owner, 2026-11-30: the note's raw lines led What it's about, and the chain was nowhere). Invented people."""
+        if body: raise HTTPException(422, 'this fixed fixture accepts only an empty object')
+        text = ('Adding @Alex Doyle (mailto:alex@northwind.example)\n\nPaula Vance\nChief Financial Officer\nPhone:\nEmail: paula@northwind.example\n'
+                '555-010-2233\n\nNOTICE: This confidential message and any attachment contain information intended only for the named recipient. '
+                'If you received it in error, delete it and tell the sender; any other use is prohibited.\n\n'
+                'From: Ray Colton <ray@vendor.example>\nSent: Friday, November 27, 2026 4:12 PM\nTo: Paula Vance <paula@northwind.example>; Gail Moreno '
+                '<gail@northwind.example>\nSubject: RE: SFTP host change for payroll files\n\nGail - the new host is live on our side. Can your team switch '
+                'the payroll drop to sftp2 before the 4th run?\n\nRay Colton\nPayworth Support\n\n'
+                'From: Gail Moreno <gail@northwind.example>\nSent: Thursday, November 26, 2026 9:30 AM\nTo: Ray Colton <ray@vendor.example>\n'
+                'Subject: RE: SFTP host change for payroll files\n\nRay, what are the new key fingerprints? We need them before we flip anything.\n\n'
+                '-----Original Message-----\nFrom: Ray Colton [mailto:ray@vendor.example]\nSent: Wednesday, November 25, 2026 2:05 PM\nTo: Gail Moreno\n'
+                'Subject: SFTP host change for payroll files\n\nHi Gail, we are moving payroll uploads to a new SFTP host on Dec 4. Details attached.\n\n'
+                'On Tue, Nov 24, 2026 at 8:00 AM Erin Blake <erin@northwind.example> wrote:\n'
+                '> Ray, please send the cut-over plan for the SFTP move when you have it.\n> Thanks, Erin\n')
+        from taskuary.triage import own_words
+        now = datetime.now()
+        tid = store.create_task({'Title': 'SFTP host change for payroll files', 'Kind': 'task', 'Status': 'open', 'Source': 'email',
+                                 'Summary': own_words(text)[:1000], 'WatchedAt': now.strftime('%Y-%m-%d %H:%M:%S')}, 'router')
+        mid = store.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': f'fixture-chain-{tid}', 'FromName': 'Paula Vance',
+                                 'FromEmail': 'paula@northwind.example', 'Subject': 'FW: SFTP host change for payroll files', 'BodyText': text,
+                                 'Status': 'routed', 'SentAt': (now - timedelta(minutes=20)).isoformat(' ', 'seconds')})
+        store.add_route(mid, tid, 'create', None, 'watch', [], 'triage', verdict={'intent': 'watch', 'kind': 'task', 'title': 'SFTP host change for payroll files',
+            'why': "Paula's note only adds Alex to a live SFTP-change thread, so Alex should watch while Gail handles it", 'sender_class': 'person'})
+        return {'taskId': tid, 'mid': mid}
 
     @app.post('/api/fixture/task/big-chat')
     def big_chat(body: dict):

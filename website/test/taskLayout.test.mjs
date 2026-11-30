@@ -164,13 +164,33 @@ test("the box on top always says what the task is about, and where it stands", a
   // ...no ask, no message: the title is the lead, never an empty box; the lines that say where it stands under it, blanks dropped
   assert.deepEqual(aboutOf({ title: "Gail: schema sign-off", now: ["Waiting on Gail Moreno. Due Nov 26, 2 days late.", "", null] }),
     { lead: "Gail: schema sign-off", said: false, now: ["Waiting on Gail Moreno. Due Nov 26, 2 days late."] });
-  // ...an ask in other words than the title leads
+  // ...a summary in other words than the title leads
   const ask = "Erin wants the August export checked against the bank feed before Thursday.";
-  assert.deepEqual(aboutOf({ title: "Month-end close is short", ask }), { lead: ask, said: true, now: [] });
-  // ...but the title's own words, or the one message's, are read where they stand: the title leads
-  assert.equal(aboutOf({ title: "Month-end close is short", ask: "Month-end close is short" }).lead, "Month-end close is short");
-  assert.equal(aboutOf({ title: "Bank feed", ask, body: `Hi Alex,\n${ask}\nErin`, oneMessage: true }).lead, "Bank feed");
-  assert.equal(aboutOf({ title: "Bank feed", ask, body: `Hi Alex,\n${ask}\nErin`, oneMessage: false }).lead, ask, "two messages: the ask says what the thread is");
+  assert.deepEqual(aboutOf({ title: "Month-end close is short", summary: ask }), { lead: ask, said: true, now: [] });
+  // ...but the title's own words are read where they stand: the title leads
+  assert.equal(aboutOf({ title: "Month-end close is short", summary: "Month-end close is short" }).lead, "Month-end close is short");
+  // ...and NEVER THE MAIL'S WORDS (2026-11-30: a forward's note, its signature and its confidentiality notice led the box): a "summary" that
+  // is a stretch of what came in gives way to triage's why, one message or many; with no why, the title
+  const note = "Adding @Alex Doyle\nPaula Vance\nChief Financial Officer\nPhone: 555-010-2233\nNOTICE: This confidential message is for its recipient only.";
+  const why = "Paula's note only adds Alex to a live SFTP-change thread that Gail handles.";
+  assert.equal(aboutOf({ title: "SFTP host change", summary: note, why, words: `${note}\n\nFrom: Ray Colton\n...` }).lead, why);
+  assert.equal(aboutOf({ title: "SFTP host change", summary: note, words: note }).lead, "SFTP host change");
+  // ...and the watch line under that same why says only when it is back
+  assert.deepEqual(aboutOf({ title: "SFTP host change", why, words: note,
+    now: [[`Watching: ${why.slice(0, -1)} - back when the thread moves`, "Watching - back when the thread moves"]] }).now, ["Watching - back when the thread moves"]);
+  assert.deepEqual(aboutOf({ title: "SFTP host change", words: note, now: [["Watching: x - back", "Watching - back"]] }).now, ["Watching: x - back"]);
+});
+
+// THE NOTE, NOT ITS SIGNATURE: What came in's line and an open letter lead with what they wrote; the block under it is one press away
+test("a mail's note is read without the signature block and the notice under it", async () => {
+  const { noteOf, noteLine } = await import("../src/mailNote.js");
+  const mail = "Adding @Alex Doyle (mailto:alex@northwind.example)\n\nPaula Vance\nChief Financial Officer\nPhone:\nEmail: paula@northwind.example\n555-010-2233\n\nNOTICE: This confidential message is for its recipient only.";
+  assert.equal(noteLine(mail), "Adding @Alex Doyle");
+  assert.match(noteOf(mail).tail, /^Paula Vance\nChief Financial Officer[\s\S]*NOTICE/);
+  assert.deepEqual(noteOf("Thanks, I will look today.\n-- \nGail Moreno"), { note: "Thanks, I will look today.", tail: "-- \nGail Moreno" });
+  // ...a number or an address that is part of a sentence stays in it, and so does a link
+  for (const t of ["Send it to:\nerin@vendor.example\nby Friday please.", "The plan is here:\nhttps://docs.example/plan\nPlease review it.", "Call me\n555-010-2233"])
+    assert.deepEqual(noteOf(t), { note: t, tail: "" });
 });
 
 test("a task waiting on a person says who and when it was due", () => {

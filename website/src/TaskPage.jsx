@@ -57,7 +57,7 @@ import { onLive, touches } from "./live.js";
 import { pollCalming } from "./visible.js";
 import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, card, frame, frameInner, label, step, mono, ACCENT, ACCENT2, ALERT_INK } from "./theme.jsx";
 import RunSteps from "./RunSteps.jsx";
-import { askLine, byLine, cameFromLabel, cameFromWhere, channelName, filesByMessage, fromExpands, fromRows, groupConversations, groupMeta, headerFacts, isIdeaLine, isChat, madeByHim, madeLine, rowText, sortedLine, todoSources, toLine, triageLine, triageSays, workflowOrigin } from "./taskSources.js";
+import { askLine, byLine, cameFromLabel, cameFromWhere, channelName, excerptOf, filesByMessage, fromExpands, fromRows, groupConversations, groupMeta, headerFacts, isIdeaLine, isChat, madeByHim, madeLine, rowText, sortedLine, todoSources, toLine, triageLine, triageSays, workflowOrigin } from "./taskSources.js";
 import { latestTriageVerdict, legacyTriageVerdict, parseTriageVerdict, routeIntent } from "./triageVerdict.js";
 import { Handoff } from "./Handoff.jsx";
 import { Reshape } from "./Reshape.jsx";
@@ -66,6 +66,7 @@ import { WorkstreamSelect } from "./Workstream.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { remotePicture, wordsOnly } from "./mailLinks.js";
 import ChatThread from "./ChatThread.jsx";
+import { MailChain, NoteText } from "./MailText.jsx";
 import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, isWaiting, TaskuaryMark, assignedAgent } from "./ui.jsx";
 import { Md, looksMd } from "./md.jsx";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -176,6 +177,8 @@ const CONV_KEEP = 5;
 // subject that is the conversation's (`subject`) is not said again
 // ...and `newest`: the row Came from's conversation ends on, marked - it is what came in (the one flow, 2026-10-28)
 // ...and a letter's words leave its pictures' stand-ins out (mailLinks.STANDIN): a picture-only mail is said by Attachments `bare`, never blank
+// ...and What came in's one line when its row came without one (taskSources.excerptOf)
+const cameExcerpt = (m) => (m.excerpt != null ? m : { ...m, excerpt: excerptOf(cleanText(m.ReadText ?? m.BodyText)) });
 const letterText = (m) => wordsOnly(cleanText(m.Channel === "report" ? m.BodyText : (m.ReadText ?? m.BodyText)));
 function ConversationRows({ rows, open, onOpen, onExpand, files = new Map(), fetchFor = null, narrow = false, subject = "", newest = null }) {
   return rows.map((r, ri) => r.older ? (
@@ -230,7 +233,9 @@ function ConversationRows({ rows, open, onOpen, onExpand, files = new Map(), fet
           <Box data-tq-letter-body="" sx={{ mt: 0.5, minWidth: 0, overflowWrap: "anywhere" }}>
             {r.m.Channel === "report" && looksMd(r.m.BodyText) ? <Md text={cleanText(r.m.BodyText)} />
               : letterText(r.m) && <Typography variant="body2" sx={{ color: DIM, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
-                  <LinkedText text={letterText(r.m)} links={r.m.Links} /></Typography>}
+                  <NoteText text={letterText(r.m)} links={r.m.Links} /></Typography>}
+            {/* ...and the mails it was written on top of, each its own (MailText.MailChain) */}
+            {r.m.Channel === "email" && <MailChain mid={r.m.MessageId} links={r.m.Links} />}
           </Box>
           <Attachments messageId={r.m.MessageId} canFetch={r.m.Channel === "email" && mentionsPicture(r.m.BodyText)} dense original={r.m.SourceLink}
             bare={r.m.Channel !== "report" && !letterText(r.m) ? { remote: remotePicture(r.m.BodyText) } : null} />
@@ -1386,7 +1391,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // read as the sender's voice ("Assistant for Backend Monitoring flags…") with the point cut off
   // ...never Taskuary's own brief to the agent (ownwork.BRIEFED: a skill built with AI) - its title is the ask (taskAsk)
   const askText = (t?.SourceRef === "assistant:skill" ? "" : cleanText(verdict?.summary || t?.Summary || opener?.ReadText || opener?.BodyText || "")) || taskAsk;
-  const askQuoted = !verdict?.summary && !t?.Summary && !!(opener?.ReadText || opener?.BodyText);   // the sender's words, not triage's
   // a task that came from ONE message reads it whole from the start, as an email does; a row closed by hand stays closed
   // ...unless the ask under the title IS that message's words (the task-view cleanup, owner-approved 2026-10-25): then From keeps its
   // one row, and the words are read once
@@ -1493,8 +1497,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // a sender wrote again after the agent's last session (funnel.news_since_agent): the task stage leads with that message
   const news = !term?.alive && detail?.agentStory?.kind === "news" ? detail.agentStory : null;
   // WHAT IT IS ABOUT AND WHERE IT STANDS, Came from's first box (taskLayout.aboutOf): the ask, said once, and the lines that say where it is now
-  const about = aboutOf({ title: t?.Title, ask: askText, body: opener?.ReadText || opener?.BodyText, oneMessage: sourceCount === 1,
-    now: [news && `Open again: ${news.line}`, remindWaiting(t) && `Put away until ${remindDay(t.RemindAt)}`, waitFor?.line, watchLine] });
+  // ...led by a sentence about it - a summary or triage's why - never the words of what came in (`words`, every message's whole body)
+  const about = aboutOf({ title: t?.Title, summary: t?.SourceRef === "assistant:skill" ? "" : verdict?.summary || t?.Summary, why: triaged.why,
+    words: storedMessages.map((m) => m.BodyText || "").join("\n"),
+    now: [news && `Open again: ${news.line}`, remindWaiting(t) && `Put away until ${remindDay(t.RemindAt)}`, waitFor?.line,
+      watchLine && [watchLine, detail?.watchBack ? `Watching - ${detail.watchBack}` : watchLine]] });
   // why nothing is running on the agent step - never started, or what it did before it went (funnel.agent_story)
   const story = storyShown(detail?.agentStory, { alive: term?.alive, liveRun, queued: rowState === "queued",
     closed: ["done", "dropped"].includes(t?.Status) }) ? detail.agentStory : null;
@@ -1823,7 +1830,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "flex-start", pt: 1, borderTop: `1px solid ${BORDER}` }}>
                         <AltRouteIcon sx={{ fontSize: 15, color: "var(--tq-link, #55697a)", mt: 0.2, flexShrink: 0 }} />
                         <Typography sx={{ flex: "1 1 0", fontSize: 12, color: DIM, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.5 }}>
-                          {triageSays(facts, t?.Kind || "task", triaged.why)}
+                          {/* ...its why said once: not again here where What it's about leads with it */}
+                          {triageSays(facts, t?.Kind || "task", aboutShown && about.said && sameWords(about.lead, triaged.why) ? "" : triaged.why)}
                           {triaged.later > 0 && ` · ${plural(triaged.later, "later message")} joined it`}
                           {workContext && <Box component="span" sx={{ display: "block" }}>Works from: {workContext}</Box>}
                           {/* ...and a warning it carries (a start held for a repository) in the alert ink the header pill wore */}
@@ -1918,9 +1926,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // not an agent ever worked it (the owner, 2026-11-29: "nothing stands out") - an item Taskuary made, only when it says more than its title
   const aboutShown = !made || about.said || about.now.length > 0 || list;
   const aboutCard = () => aboutShown && (
-    <Box data-tq-about="" data-tq-quoted={about.said && askQuoted ? "" : undefined} sx={{ ...CARD, gap: 1.25 }}>
+    <Box data-tq-about="" sx={{ ...CARD, gap: 1.25 }}>
       <Typography sx={cardHead}>What it's about</Typography>
-      <Typography data-tq-about-lead="" title={about.said ? askText : undefined} sx={{ color: INK, fontSize: 17, fontWeight: 600, lineHeight: 1.4,
+      <Typography data-tq-about-lead="" title={about.said ? about.lead : undefined} sx={{ color: INK, fontSize: 17, fontWeight: 600, lineHeight: 1.4,
         overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{about.lead}</Typography>
       {about.now.map((l) => <Typography key={l} data-tq-about-now="" sx={{ color: INK, fontSize: 13.5, fontWeight: 600, lineHeight: 1.45, overflowWrap: "anywhere" }}>{l}</Typography>)}
       {list && <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, borderTop: `1px solid ${BORDER}`, pt: 1.25, minWidth: 0 }}>{todos()}</Box>}
@@ -1952,8 +1960,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
             : <Typography data-tq-came-in-words="" title={cameInFull ? undefined : "Read it all"} onClick={() => setCameInFull((v) => !v)}
             sx={{ fontSize: 15, lineHeight: 1.5, color: INK, overflowWrap: "anywhere", whiteSpace: "pre-wrap", cursor: "pointer",
               ...(cameInFull ? {} : { display: "-webkit-box", WebkitLineClamp: 6, WebkitBoxOrient: "vertical", overflow: "hidden" }) }}>
-            {cameInFull ? cleanText(cameIn.ReadText ?? cameIn.BodyText ?? "") || rowText(cameIn, sourceFiles.get(cameIn.MessageId))
-              : rowText(cameIn, sourceFiles.get(cameIn.MessageId)) || cleanText(cameIn.ReadText || cameIn.BodyText || "")}</Typography>}
+            {/* ...the note, its signature folded (MailText.NoteText) - its one line is the note alone (taskSources excerpt) */}
+            {cameInFull && cleanText(cameIn.ReadText ?? cameIn.BodyText ?? "") ? <NoteText text={cleanText(cameIn.ReadText ?? cameIn.BodyText ?? "")} links={cameIn.Links} />
+              : rowText(cameExcerpt(cameIn), sourceFiles.get(cameIn.MessageId)) || cleanText(cameIn.ReadText || cameIn.BodyText || "")}</Typography>}
+          {/* ...and THE CHAIN UNDER IT, the mails it was written on top of, each its own - fetched when it is opened (MailText.MailChain) */}
+          {!flow && !cameReport && cameInFull && cameIn.Channel === "email" && <MailChain mid={cameIn.MessageId} links={cameIn.Links} />}
           {/* ...and the way to the whole of it is a word you can see, not only a click on the text (the owner, 2026-10-28) */}
           {!flow && !cameReport && <Link component="button" type="button" underline="hover" data-tq-came-in-more="" aria-expanded={cameInFull}
             onClick={() => setCameInFull((v) => !v)} sx={{ display: "block", fontSize: 12.5, color: "var(--tq-link, #55697a)", mt: 0.4, textAlign: "left" }}>

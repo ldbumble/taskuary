@@ -160,9 +160,15 @@ export const askIsTitle = (ask, title) => {
 // words nor the one message's (askIsTitle, askInBody: those are read where they stand) - else the title itself, so the box is never empty;
 // and where it stands now, the stored lines that say so (whom it waits on, what a watch waits for, the news that opened it again, the day it
 // is put away until). Stored facts only: triage only routes, and an agent's own account is in its chat
-export const aboutOf = ({ title = "", ask = "", body = "", oneMessage = false, now = [] } = {}) => {
-  const said = ask && !askIsTitle(ask, title) && !(oneMessage && askInBody(ask, body)) ? squash(ask) : "";
-  return { lead: said || squash(title), said: !!said, now: now.map(squash).filter(Boolean) };
+// ...and A SENTENCE ABOUT IT, NEVER THE MAIL'S WORDS (the owner, 2026-11-30: the box led with a CFO's one-line note, her signature and a
+// confidentiality notice): a written summary, else triage's why - each only when it is not a stretch of what came in (`words`, the raw
+// bodies) - else the title. A line of `now` given as [line, short] says `short` when `line` already holds the lead: a watch's "Watching:
+// <why> - back when ..." under that same why reads "Watching - back when ..."
+const bare = (s) => squash(s).toLowerCase().replace(/[.\s]+$/, "");
+export const aboutOf = ({ title = "", summary = "", why = "", words = "", now = [] } = {}) => {
+  const lead = squash([summary, why].find((s) => squash(s) && !askIsTitle(s, title) && !askInBody(s, words) && !sameWords(s, words)) || "");
+  const said = (l) => Array.isArray(l) ? (lead && bare(l[0]).includes(bare(lead)) ? l[1] : l[0]) : l;
+  return { lead: lead || squash(title), said: !!lead, now: now.map(said).map(squash).filter(Boolean) };
 };
 
 // WHO A TASK WAITS ON (the owner, 2026-10-25): a task handed to a person opens on them - "Waiting on Ray. Due Oct 23, 2 days late."

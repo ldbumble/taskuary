@@ -1158,7 +1158,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue
         if how == 'dismissed': return _deny(told)
-        browserview.ended_on(sid, 'held', store, tid)                          # its last frame is kept if the session stops here
+        browserview.ended_on(sid)                                              # past any failure; a held act keeps no frame (keep_last)
         if not _pending(store, tid, sid, args, pg['url']):
             from . import proposals
             c = control(a, pg)

@@ -349,9 +349,10 @@ class SignedInIsAPressOnEveryAgent(unittest.TestCase):
         self.assertFalse(signin.said_done('r1', 'Signed in'))
 
 
-class TheLastFrameIsKeptOnlyOnAHeldOrFailedAct(unittest.TestCase):
-    """The browser closes with its session: a task that stopped on Approve, or on an act the browser refused, showed nothing of the page
-    it stood on. Kept then - and only then (the owner, 2026-10-25) - shown in the chat with a plain caption."""
+class TheLastFrameIsKeptOnlyOnAFailedAct(unittest.TestCase):
+    """The browser closes with its session: a task that stopped on an act the browser refused showed nothing of the page it stood on.
+    Kept then - and only then (the owner, 2026-10-25) - shown in the chat with a plain caption. Never on a held act (the owner,
+    2026-11-30): after a restart that frame stood mostly white over its card, which already lists what it fills and reopens the page."""
     def setUp(self):
         import base64, tempfile
         from taskuary import session_artifacts
@@ -372,9 +373,10 @@ class TheLastFrameIsKeptOnlyOnAHeldOrFailedAct(unittest.TestCase):
         browserview.close('run1')
         return [(a['Kind'], a['Name'], a['ContentType']) for a in self.s.list_task_artifacts(self.tid)]
 
-    def test_a_session_that_stops_on_a_held_act_keeps_where_it_waited(self):
+    def test_a_session_that_stops_on_a_held_act_keeps_no_frame_over_its_card(self):
         self.act(); self.act('agent-browser fill @e1 "Northwind"', hold=False)      # it went on typing; the held act still waits
-        self.assertEqual(self.kept(), [('shown', 'Where the browser was when it waited for you', 'image/jpeg')])
+        self.assertTrue(bg.held(self.s, self.tid, 'run1'))
+        self.assertEqual(self.kept(), [])
 
     def test_an_act_that_failed_keeps_where_it_stopped(self):
         from taskuary import verdicts

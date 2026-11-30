@@ -152,8 +152,9 @@ class ReplaceRunsTests(unittest.TestCase):
     """The owner, 2026-11-29: "we should not have duplicates ... by default routines should overwrite each other ... it should be a setting".
     Each run made a task of its own, titled with its minute - yesterday's run, its drafts still waiting, stood on the rail beside today's."""
     def _runs(self, s, sid, n=2, between=None):
-        told = []
-        with mock.patch.object(general, 'start_session', return_value=mock.Mock()), mock.patch.object(general, 'history', return_value=[]), \
+        told, ses = [], mock.Mock()
+        self.asked = []; ses.send_prompt.side_effect = lambda said, **k: self.asked.append(said)
+        with mock.patch.object(general, 'start_session', return_value=ses), \
              mock.patch.object(blackboard, 'live_count', return_value=0), mock.patch('taskuary.llm.make_cli_llm'), \
              mock.patch.object(general, 'to_agent', lambda st, tid, said, actor='owner', **k: told.append((tid, said, k.get('frm'))) or 'woke'), \
              mock.patch.object(workflows, '_spawn', lambda fn: fn()):
@@ -183,11 +184,11 @@ class ReplaceRunsTests(unittest.TestCase):
         self.assertEqual((rv['Status'], rv['DecideNote']), ('superseded', proposals.RUN_REPLACED))
         self.assertTrue(proposals.passed(rv), 'greyed where it stands - never pressable again')
         self.assertEqual((rv['DraftText'], his_edit(rv)['text']), ('The vendor summary, as drafted.', 'The vendor summary, as Alex Doyle rewrote it.'), 'his edit kept')
-        # ...the second run is Taskuary's word to the agent on the same task, and its next turn hears the card was not used
-        self.assertEqual([(t, f) for t, _, f in told], [(tid, 'taskuary')])
-        self.assertTrue(told[0][1].startswith('WORKFLOW RUN: Weekly vendor summary - scheduled at'))
-        heard = events.render(events.pending(s, tid))
-        self.assertIn(f"Card rv{rid['r']}", heard); self.assertIn("greyed, it will not go (replaced by the routine's next run)", heard)
+        # ...the second run starts its agent as the first did, on the routine's brief - a conversation of its own (the owner, 2026-11-30: "it
+        # should clear the chat and start over every day"), told nothing of the first run's cards
+        self.assertEqual(told, [], "never a word to the last run's agent")
+        self.assertEqual(len(self.asked), 2); self.assertTrue(self.asked[1].startswith('WORKFLOW RUN: Weekly vendor summary - scheduled at'))
+        self.assertNotIn(f"rv{rid['r']}", events.render(events.pending(s, tid)) or '')
         # ...two turns' inputs in its one chat: what started each run, in order
         arrivals = [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='arrival' ORDER BY Id", (tid,))]
         self.assertTrue(arrivals and arrivals[-1].startswith(f's:{tid}:'), arrivals)
@@ -213,6 +214,60 @@ class ReplaceRunsTests(unittest.TestCase):
         s = store(); sid = workflow(s, title='Weekly vendor summary', agent=None)
         (one, two), _ = self._runs(s, sid, between=lambda tid: s.update_task(tid, {'Status': 'done'}, 'owner'))
         self.assertEqual(one['task_id'], two['task_id']); self.assertEqual(s.get_task(two['task_id'])['Status'], 'open')
+
+    def test_each_run_is_a_conversation_of_its_own_its_last_question_let_go(self):
+        """The owner, 2026-11-30, on his "social post drafts": "is this the idea to keep the routine chat full history so each call brings in all
+        the data forever?? it should clear the chat and start over every day no?" - the second run resumed the first's CLI conversation and read
+        its turns back. Now the second run's agent is told its brief alone; the first run's turns stay on the task, set apart."""
+        from taskuary import terminal, workerstate as ws
+        from taskuary.proposals import RUN_REPLACED
+        s = store(); sid = workflow(s, title='Social post drafts', agent=None)
+        live = mock.Mock(alive=True, mode='assistant', busy=False)
+        live.close.side_effect = lambda **k: setattr(live, 'alive', False)
+        def first_run_ends(tid):
+            s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, self.asked[0])                       # the brief, as send_prompt files it
+            s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Draft one: fresh sourdough at Northwind Bakery, three flavors.')
+            s.save_session(tid, 'cli:claude', None, 'cli-conversation-day-1', 'k')
+            # ...and it asked once for the idea, which he never answered
+            ws.record(s, tid, 'run-1', 'input_needed', request_id='q:aaaaaaaaaa:0', text='Which product should the post feature?', source='api')
+            live.task_id, live.sid = tid, 'run-1'; terminal.SESSIONS['run-1'] = live
+        try: (one, two), _ = self._runs(s, sid, between=first_run_ends)
+        finally: terminal.SESSIONS.pop('run-1', None)
+        tid = two['task_id']
+        live.close.assert_called_once(); self.assertNotIn('run-1', terminal.SESSIONS)          # ...its live session closed, never picked back up
+        self.assertEqual(s.saved_session(tid)['NativeId'], '', 'the CLI conversation of day one is not resumed')
+        # ...the question he never answered is let go, said why; the new run's agent asks its own
+        self.assertEqual(ws.open_requests(ws.events(s, tid, 'run-1')), [])
+        self.assertIn(('answered', RUN_REPLACED), [(e['Kind'], e['Text']) for e in ws.events(s, tid, 'run-1')])
+        # ...and what the second run's agent reads is its brief alone - nothing of the first run's turns
+        s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, self.asked[1])
+        with mock.patch('taskuary.general.handles', return_value=True): user = general.prompt_parts(s, tid, turn=True)[2]
+        self.assertIn(self.asked[1].splitlines()[0], user)
+        self.assertNotIn('Draft one', user); self.assertNotIn('EARLIER AGENT', user)
+        self.assertEqual([m['content'][0]['text'] for m in general.history(s, tid)], [self.asked[1]])
+        self.assertEqual(len(general.chat_rows(s, tid)), 3, 'every turn is still on the task')
+
+    def test_the_next_run_asking_the_same_question_draws_its_card_open_in_its_own_turn(self):
+        """His live routine, 2026-11-30: the second day's turn read "asked you a question" and the box "Answer the agent's question...", and no
+        questions card was drawn under it - the same words' id was yesterday's, and the card was drawn once, at yesterday's turn."""
+        import time
+        from datetime import datetime
+        from taskuary import chatlog, workerstate as ws
+        s = store(); sid = workflow(s, title='Social post drafts', agent=None)
+        Q, T = "What idea would you like today's posts to focus on?", time.time()
+        stamp = lambda t: datetime.fromtimestamp(t).isoformat(sep=' ', timespec='seconds')
+        def first_run_ends(tid):
+            chatlog.put(s, tid, 'turn', 't:run-1:0', {'text': f'Today needs a topic. {Q}', 'started': T - 100}, state='done', at=T - 100)
+            ws.record(s, tid, 'run-1', 'input_needed', request_id=ws.request_id_for(Q), text=Q, source='api')
+            s._exec('UPDATE worker_event SET CreatedAt=? WHERE TaskId=?', (stamp(T - 50), tid))
+        (one, two), _ = self._runs(s, sid, between=first_run_ends)
+        tid = two['task_id']
+        chatlog.put(s, tid, 'turn', 't:run-2:0', {'text': f"Today's drafts wait on your topic. {Q}", 'started': T - 10}, state='done', at=T - 10)
+        ws.record(s, tid, 'run-2', 'input_needed', request_id=ws.request_id_for(Q), text=Q, source='api')
+        turns = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'turn']
+        asked = chatlog.asked_in(s, tid, turns)
+        self.assertEqual([(q['text'], q['open']) for q in asked.get('t:run-2:0', [])], [(Q, True)], asked)
+        self.assertEqual([q['open'] for q in asked.get('t:run-1:0', [])], [False], "yesterday's, let go by today's run")
 
     def test_switched_off_each_run_is_its_own_task(self):
         s = store(); sid = workflow(s, title='Weekly vendor summary', agent=None, replace_runs=False)

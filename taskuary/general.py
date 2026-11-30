@@ -1382,17 +1382,28 @@ def earlier(store, tid: int) -> list:
     return _as_messages(_split(store, tid)[0])
 
 
-def new_run(store, tid: int, actor='owner') -> bool:
+ANOTHER, ANEW = 'Another agent started on this task.', "The routine ran again: this run is a conversation of its own."
+def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
     """RUN ANOTHER AGENT ON A GENERAL TASK is a second agent, not the first one picked back up (the owner, 2026-10-27: "I hit Run
     another agent and it just opened the same window ... does it mean Continue?"). The dispatch reused the task's one conversation:
     its CLI resumed the saved id, the chat read every turn, and with nothing typed nothing was sent - the earlier agent's chat again.
     A run row marks where the new conversation begins and the saved CLI id is dropped, so the next session starts clean; the earlier
-    turns stay on the task (`earlier`). False when the current run has said nothing yet: there is no earlier one to set apart."""
-    if not chat_rows(store, tid, run=True): return False
-    store.add_comment(tid, actor, RUN_TYPE, 'Another agent started on this task.')
-    saved = store.saved_session(tid)
-    if saved: store.save_session(tid, saved.get('Pick'), saved.get('Model'), '', saved.get('ContextKey'))
-    return True
+    turns stay on the task (`earlier`). False when the current run has said nothing yet: there is no earlier one to set apart - its saved
+    CLI id is dropped all the same. `said`: the row's words, ANEW for a routine's next run (workflows.anew)."""
+    had = bool(chat_rows(store, tid, run=True))
+    if had: store.add_comment(tid, actor, RUN_TYPE, said)
+    if (saved := store.saved_session(tid)): store.save_session(tid, saved.get('Pick'), saved.get('Model'), '', saved.get('ContextKey'))
+    return had
+
+
+def run_row(store, tid: int) -> dict | None:
+    "The row the task's current run began at (new_run), or None while its first run is the only one."
+    return next((c for c in reversed(store.list_comments(tid, internal=True)) if c.get('ActorType') == RUN_TYPE), None)
+
+
+def anew(store, tid: int) -> dict | None:
+    "The current run's row when it is a routine's run of its own (ANEW): nothing of the runs before it is its material. None otherwise."
+    return r if (r := run_row(store, tid)) and r.get('Body') == ANEW else None
 
 
 def conversation_text(store, tid: int) -> str:
@@ -2067,6 +2078,8 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     from . import origin
     stranger = origin.of_task(store, tid)[0] == 'stranger'   # the reviewer reads this as the owner's words: theirs go in a file
     mails = detail.get('messages') or []
+    # ...A ROUTINE'S RUN OF ITS OWN READS ONLY WHAT CAME IN FOR IT (anew): the mails earlier runs were started on stay on the task, not in its turn
+    if (fresh_run := anew(store, tid)): mails = [m for m in mails if str(m.get('CreatedAt') or '') >= str(fresh_run.get('CreatedAt') or '')]
     if not stranger: mails = with_thread(store, mails)
     # ...each by its id, so a mail cut here is one the agent can open whole
     # ...and A RUN OF CHAT LINES IS ONE ENTRY (the stress run, 2026-11-10): eleven lines one person typed in a minute were eleven mails to
@@ -2128,7 +2141,8 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
         role = 'ASSISTANT' if c.get('ActorType') == ASSISTANT_TYPE else 'USER'
         turns.append(f"{role}: {_cut(c.get('Body') if role == 'ASSISTANT' else line(c), TURN_CHARS)}")
     # ...a SECOND agent (new_run) has a conversation of its own, and is told where the earlier one got to: its last answer, not its chat
-    before = next((c for c in reversed(_split(store, tid)[0]) if c.get('ActorType') == ASSISTANT_TYPE), None)
+    # ...and a routine's run of its own (anew) is told nothing of the runs before it: its brief and this run's material are the job
+    before = None if fresh_run else next((c for c in reversed(_split(store, tid)[0]) if c.get('ActorType') == ASSISTANT_TYPE), None)
     prior = (f"WHERE THE EARLIER AGENT ON THIS TASK GOT TO - its last answer. You are a new agent on the task, with a conversation of "
              f"your own:\n{_cut(before.get('Body'), 3_000)}\n\n") if before else ''
     # The Hub is company memory, not coding trivia. The general assistant needs the same relevant

@@ -32,7 +32,10 @@ def _short(s, n): return ' '.join(str(s or '').split())[:n]
 
 
 def _report(store, tid: int) -> str:
-    return next((report_body(c.get('Body')) for c in reversed(store.list_comments(tid)) if is_report(c.get('Body'))), '')
+    "How the last run on the task ended - never one before a routine's run of its own (general.anew), whose job is its brief alone."
+    from .general import anew
+    since = (anew(store, tid) or {}).get('CommentId') or 0
+    return next((report_body(c.get('Body')) for c in reversed(store.list_comments(tid)) if c['CommentId'] > since and is_report(c.get('Body'))), '')
 
 
 def task_text(t: dict) -> str:

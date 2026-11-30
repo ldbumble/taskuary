@@ -690,8 +690,23 @@ def land(store, t: dict, trigger: str) -> list:
     return rids
 
 
+def anew(store, tid: int) -> None:
+    """EACH RUN IS AN AGENT OF ITS OWN (the owner, 2026-11-30: "is this the idea to keep the routine chat full history so each call brings in all
+    the data forever?? it should clear the chat and start over every day no?"): a run landed as the next turn of the last run's conversation -
+    its CLI resumed, its chat read back - so every day's run carried all the days before it. The last run's question he never answered is
+    let go (proposals.RUN_REPLACED: the next run asks its own), its session closed, and its conversation set apart (general.new_run): the run
+    starts as the first one did, on its brief alone - and Taskuary's notes of what became of the last run's cards are past its cursor."""
+    from . import events, general, workerstate as ws
+    from .proposals import RUN_REPLACED
+    ws.let_go(store, tid, RUN_REPLACED)
+    if (s := general.session_for(tid)): s.close(learn=False, report=False)
+    general.drop_session(tid); general.IDLED.pop(int(tid), None)
+    general.new_run(store, tid, 'taskuary', general.ANEW)
+    events.commit(store, tid, events.top(store, tid))
+
+
 def _run(store, src, actor, trigger, context, mail) -> dict:
-    from . import chatlog, general, ingest, browserview, flow
+    from . import chatlog, ingest, browserview, flow
     defn, steps = definition(store, src), flow.is_flow(cfg_of(src))
     busy = running(store, defn['source_id'])
     if busy:
@@ -709,7 +724,7 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
     # other"): with `replace_runs` on - its default - a run is the next turn of the routine's one task (home), titled by the routine alone
     if (home := home_of(store, defn['source_id']) if replaces(cfg_of(src)) else None):
         tid = home['TaskId']
-        land(store, home, trigger)
+        land(store, home, trigger); anew(store, tid)
         store.update_task(tid, {'Title': defn['title'], 'Summary': text, 'Kind': kind, 'Tags': tags}, 'workflow')
         # ...the run's own input in the chat, drawn as the first run's opener draws it (chatlog.opener, conversation.started_by)
         from .conversation import started_by
@@ -733,8 +748,7 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
             # the tid stays in _STARTING until the last step is done, so `running` still means one run at a time
             if steps: flow.execute(store, store.get_source(defn['source_id']) or src, tid, trigger, mail=mail)
             elif kind == 'coding': ingest._auto_code(store, tid)
-            # ...a run on the routine's own task is Taskuary's word to its agent, by the one road every input takes (general.to_agent)
-            elif home: general.to_agent(store, tid, text, 'workflow', frm='taskuary', start=True)
+            # ...a run on the routine's own task starts its agent as its first run did, on a conversation of its own (anew)
             else: ingest._auto_general(store, tid, text)
         finally:
             with _LOCK: _STARTING.discard(tid)

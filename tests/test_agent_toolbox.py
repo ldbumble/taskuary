@@ -1491,6 +1491,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         with mock.patch.object(taskstate, 'open_question', return_value={'text': 'Do you hold a position to disclose?'}):
             self.assertTrue(tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found.')[1])
         # ...his answer: the turn it wakes raises the card
+        from taskuary import workerstate as ws
+        for q in ws.status(self.s, self.tid)['requests']: ws.record(self.s, self.tid, q.get('sid') or 'agent', 'answered', request_id=q['request_id'], text='None', source='owner')
         said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found. None.')
         self.assertFalse(err, said); self.assertEqual(len(self.cards()), 2)
         # ...and a question taken back in its own turn holds nothing

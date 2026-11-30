@@ -206,6 +206,26 @@ class SkillToolTests(unittest.TestCase):
         self.assertEqual(selfclose.ask_markers(text)[1], [('Which card should it go on?', [])])
         self.assertEqual(selfclose.take_marks(tid), '')                  # taken once
 
+    def test_a_question_asked_mid_turn_is_his_card_at_once_whatever_ends_the_turn(self):
+        """His coding task, 2026-11-30: Claude over ACP ends its turn by its own Stop hook, which never sees ask_owner's mark - the turn read
+        "Asked you a question" with no card under it, and the question only in prose. It stands the moment it is asked, under the turn at work,
+        and a turn's end that files the same question finds it standing: one question, never two."""
+        from taskuary import chatlog, hooks, workerstate as ws, terminal as term
+        s = MemoryStore(); tid = owner_task(s)
+        sess = mock.Mock(task_id=tid, sid='run1', alive=True, store=s, acp=True, bg={}, subagents=[])
+        with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
+            ws.record(s, tid, 'run1', 'working', source='hook')
+            chatlog.put(s, tid, 'turn', 't:1', {'started': 1e9}, state='working')
+            said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
+            self.assertIn('on his screen now', said)
+            [q] = ws.status(s, tid)['requests']
+            self.assertEqual((q['text'], q['choices']), ('What should change in the plan?', ['The wage spread', 'The access']))
+            turns = [{'id': 't:1', 'started': 1e9}]
+            self.assertEqual([x['text'] for x in chatlog.asked_in(s, tid, turns).get('t:1', [])], ['What should change in the plan?'], 'its card, in the turn at work')
+            hooks._events(sess, {'hook_event_name': 'Stop', 'last_assistant_message': 'I need one thing from you first.'})       # ...Claude's own Stop
+            hooks._events(sess, {'hook_event_name': 'Stop', 'last_assistant_message': selfclose.take_marks(tid)})               # ...a road that files the mark
+            self.assertEqual([r['text'] for r in ws.status(s, tid)['requests']], ['What should change in the plan?'], 'one question, standing')
+
 
 # ── 6b. a turn that stopped before it answered leaves its ask owed (walk 8, 2026-11-23) ───────────────────────────────────────
 class StoppedTurnTests(unittest.TestCase):

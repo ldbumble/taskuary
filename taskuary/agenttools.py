@@ -1267,11 +1267,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             return (f"Asked - your {len(p[proposals.ASKS])} questions stand as one card in his chat for his answers; they come to you together "
                     "at his press, and nothing is raised under it until then." + _stepped(store, tid))
         if not str(a.get('question') or '').strip(): raise ValueError('`questions` holds no question - write the one thing you need from the owner')
-        selfclose.keep_mark(tid, 'ask', selfclose.ask_mark(a['question'], a.get('choices') if isinstance(a.get('choices'), list) else ()))
-        # ...WHERE HE SEES IT, SAID AS IT IS (the owner, 2026-11-27): "it stands on the task" was retold to him as "the question is on your task
-        # card" - a place he has none. It is a card in his chat (chatlog.asked_in), at the foot of this turn
-        return ("Asked - it is drawn in his chat as a question card under your words when this turn ends; his answer, given on the card or "
-                "typed in his box, comes to you once. The rest of the job is not held by it." + _stepped(store, tid))
+        ch = a.get('choices') if isinstance(a.get('choices'), list) else ()
+        selfclose.keep_mark(tid, 'ask', selfclose.ask_mark(a['question'], ch))
+        # ...ON HIS SCREEN THE MOMENT IT IS ASKED, ON EVERY ROAD (the owner's written OK, 2026-11-30: "don't say I'm asking then ask 5 minutes
+        # later"; his coding task: Claude over ACP ends its turn by its own Stop hook, which never saw this mark - "asked you a question" stood
+        # with no card under it). Its id is the one each turn's end files it by, so that filing finds it standing (workerstate.record)
+        q = ' '.join(str(a['question']).split())
+        live = workerstate._live(int(tid))
+        workerstate.record(store, int(tid), SID.get() or getattr(live, 'sid', '') or 'agent', 'input_needed', request_id=workerstate.request_id_for(q),
+                           text=q, choices=[str(c) for c in ch if str(c).strip()] or None, source='api')
+        return "Asked - it is a question card on his screen now; his answer comes to you once." + _stepped(store, tid)
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))

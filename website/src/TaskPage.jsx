@@ -49,7 +49,7 @@ import { remindWaiting, remindDay } from "./taskFilter.js";
 import ReviewDecision, { SentReview } from "./ReviewDecision.jsx";
 import BulkReview from "./BulkCard.jsx";
 import HeldSteps from "./HeldSteps.jsx";
-import SlotList, { Letter, letterItems } from "./SlotList.jsx";
+import SlotList, { Letter } from "./SlotList.jsx";
 import BatchItems from "./BatchItems.jsx";
 import { progress as batchProgress } from "./batchItems.js";
 import CloseNote from "./CloseNote.jsx";
@@ -92,7 +92,7 @@ import { mainView, stageOf } from "./stages.js";
 import { chatOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
 import { ASK_TAG } from "./newTask.js";
-import { waitingEmails, wentOut,
+import { letterCards, waitingEmails, wentOut,
   AGENT, agentPhase, focusStage, generalAnswered, hasCorrespondent, ownerControlsCompletion, pageState, pendingProposals, pendingReplyReview, reopenedDetail, replyPhase, replySource, sentElsewhere, sentReplyReview, sessionWord, taskPhase, isUnsentReply, unsentReplyReview,
 } from "./taskLifecycle.js";
 import { askNote, closeoutOf, decidedAsk, heldGroups, splitHeld } from "./reviewProposal.js";
@@ -2252,7 +2252,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...AND A DRAFT THE AGENT REPLACED stays a dimmed record where it stood (the owner, 2026-11-10: "it should go gray and then it should generate
   // new email action box under it"): by its time, as it stood while it waited (agentSummary.draftHome), the new card in the turn that wrote it
   const sentBox = sentStands(sentHere, inTurns);
-  const letters = new Set(letterItems(detail?.checklist, allReviews).map((x) => x.rv.ReviewId));
   const replacedCards = allReviews.filter(isReplaced).map((r) => ({ key: `replaced:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true,
     node: <ReviewDecision review={r} past /> }));
   // ...AND EVERY OTHER REPLY THAT DID NOT GO, the same: greyed in the turn that wrote it (walk 6, 2026-11-23: a second block drew the newest one
@@ -2274,8 +2273,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         : <ReviewDecision review={g.reviews[0]} toRow={inRow && !pendingReview && proposals.length === 1} onChanged={decided} /> })),
     // ...a task's email the same as a reply (the owner, 2026-11-13: "never close action boxes. once sent just say sent") - and ONE NODE from its
     // draft to its Sent (the walk, 2026-11-17: its Send lit again, then nothing, then a sent card elsewhere at another width): the card that waits
-    // is the card that turns Sent, in its turn, by its review (`letter`: drawn with the letters while the chat's list places it nowhere yet)
-    ...allReviews.filter((r) => r.Kind === "slot" && (WENT.includes(r.Status) || (inTurns && letters.has(r.ReviewId))))
+    // is the card that turns Sent, in its turn, by its review - every one the chat's log places, whether or not a to-do names it (letterCards)
+    ...letterCards(allReviews, inTurns)
       .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, letter: true,
         node: <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} onChanged={decided} /> })),
     ...allReviews.filter((r) => r.Kind !== "action" && r.Kind !== "slot" && WENT.includes(r.Status) && r.ReviewId !== sentBox?.id)

@@ -170,7 +170,7 @@ class SignUp(unittest.TestCase):
             self.s, self.tid, self.mid, _ = world()     # his yes stands for its task (gate.remember): each refusal on a task of its own
             with TheBrowser(): self.check(f'agent-browser click @e{5 + i}')
             [rv] = self.pending()
-            with b:
+            with b, mock.patch('taskuary.browserview.start', return_value=False):      # ...closed, and its page cannot be opened again
                 out = verdicts.decide(self.s, rv, 'approve')
                 self.assertFalse(out['ok']); self.assertIn(said, out['send_error']); self.assertIn('nothing was done', out['send_error'])
                 self.assertNotIn(['click', f'@e{5 + i}'], b.ran)

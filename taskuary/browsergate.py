@@ -1541,6 +1541,29 @@ def overcome(store, tid, site: str, said: str, signup: bool = False, command: st
     return out
 
 
+def reopened(sid: str, p: dict, args: list) -> tuple:
+    """Held step `p`'s page opened again in session `sid`'s browser, its boxes filled back as the card shows them, and its @ref made the one
+    the page now gives the control it was held on (by role and name, the only one so named). -> (p on that new tab, args). RuntimeError where
+    any of it cannot be made exact: nothing is pressed."""
+    from . import browserview, signin
+    where, url = p.get('name') or p.get('site') or 'the page', str(p.get('url') or '')
+    if not url or not browserview.start(sid, url):
+        raise RuntimeError(f"the agent's browser is closed and {where} could not be opened again"
+                           f"{f' ({w})' if (w := browserview.failed_why(sid)) else ''} - nothing was done. {AGAIN}")
+    if fs := [f for f in p.get('fields') or [] if isinstance(f, dict) and f.get('k')]:
+        c = signin.connect(sid)
+        try: c.js(f'{signin.REFILL}({json.dumps(fs)})')
+        finally: c.close()
+    if not (ref := next((t for t in args if t.startswith('@') and len(t) > 1), '')): return {**p, 'tab': ''}, args
+    was = p.get('control') or {}
+    refs = [m['ref'] for m in re.finditer(_REF_LINE.format(ref=r'e\d+'), str(page(sid).get('elements') or ''), re.M)
+            if was and (m['role'], (m['name'] or '').strip()) == (was.get('role'), was.get('name'))]
+    if len(refs) != 1:
+        raise RuntimeError(f"{where} was opened again, but the {was.get('role') or 'control'} \"{was.get('name') or ref}\" this was held on is not "
+                           f"there as one control now, so nothing was pressed. {AGAIN}")
+    return {**p, 'tab': ''}, [f'@{refs[0]}' if t == ref else t for t in args]
+
+
 def _perform(store, tid: int, p: dict, run=None) -> dict:
     from . import browserview
     from .signin import form_fields, form_state
@@ -1549,9 +1572,10 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     if p.get('signup'):                     # a sign-up: filled again where the agent has moved on, its password made and kept (signin.send_held)
         from . import signin
         return signin.send_held(store, tid, sid, p)
-    st = browserview.state(sid, fresh=True)
-    # ...and the way on, said: the same Approve stayed and failed every time, with nothing saying Dismiss it (2026-10-25)
-    if not st.get('open'): raise RuntimeError(f"the agent's browser is closed - nothing was done. {AGAIN}")
+    # ...A BROWSER CLOSED UNDER THE CARD IS OPENED AGAIN ON ITS PAGE (walk 33, locked rule 7: a restart between the held submit and his press
+    # shut the browser, his Approve answered "the agent's browser is closed", and the agent filled the form again for a second card): the page
+    # is put back as the card shows it, and every check below holds the press to exactly that
+    if not browserview.state(sid, fresh=True).get('open'): p, args = reopened(sid, p, args)
     # ...ON THE TAB IT WAS HELD ON, AND ONLY WHILE THAT TAB IS ON ITS PAGE (walk 5, 2026-11-19: his yes to one site's step ran on another
     # site's page, the tab then shown): never whatever tab is active - that tab is made the one the command works, or nothing runs
     tab = held_tab(sid, p)

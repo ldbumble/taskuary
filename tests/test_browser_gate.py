@@ -522,6 +522,43 @@ class Holding(unittest.TestCase):
         self.assertFalse(out['ok']); self.assertIn('no longer', out['send_error'])
         self.assertNotIn(['click', '@e12'], ran)
 
+    def test_a_restart_between_the_held_submit_and_his_press_opens_its_page_again_and_presses_exactly_what_the_card_showed(self):
+        """Walk 33 (locked rule 7): a restart shut the browser under a held "Submit" with the form filled; his Approve answered "the agent's
+        browser is closed - nothing was done" and the agent filled it again for a second card. His one press opens the page again, fills back
+        what the card shows, and presses the control it was held on - by the ref the new page gives it; where the page cannot be put back as
+        shown, nothing is pressed."""
+        filled = [{'k': 'terms', 't': 'select-one', 'f': 0, 'v': 'Net 45'}]
+        with mock.patch.object(bg, 'page', return_value={'url': CHECKOUT, 'open': True, 'elements': SNAP, 'fields': filled}), \
+                verdict({'irreversible': True, 'sure': True, 'what': 'submits the vendor form on toll.example'}):
+            bg.check(self.s, self.tid, 'run1', 'agent-browser click @e12', Brain(None))
+        [rv] = self.pending()
+        again = SNAP.replace('[ref=e12]', '[ref=e31]').replace('[ref=e3]', '[ref=e12]')     # the new page's refs: e12 is another control now
+        def go(holds, snap=again):
+            up, ran, typed = [], [], []
+            page = SimpleNamespace(js=lambda e: typed.append(e), close=lambda: None)
+            with mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: {'open': bool(up), 'url': CHECKOUT if up else ''}), \
+                    mock.patch.object(browserview, 'start', side_effect=lambda sid, url: up.append(url) or True), \
+                    mock.patch.object(browserview, 'pages', side_effect=lambda sid: [{'id': 'N1', 'url': CHECKOUT}] if up else []), \
+                    mock.patch.object(browserview, 'active_tab', return_value='N1'), \
+                    mock.patch('taskuary.signin.connect', return_value=page), \
+                    mock.patch('taskuary.signin.form_state', return_value={'fields': holds}), \
+                    mock.patch.object(bg, '_run', lambda sid, args, wait, tag: (0, snap) if args[0] == 'snapshot' else ran.append(args) or (0, '✓ Done')), \
+                    mock.patch('taskuary.workerstate._live', return_value=self.sess):
+                return verdicts.decide(self.s, rv, 'approve'), up, ran, typed
+        out, up, ran, typed = go(filled)
+        self.assertTrue(out['ok'], out); self.assertEqual(up, [CHECKOUT])
+        self.assertIn('Net 45', typed[0]); self.assertEqual(ran, [['click', '@e31']])            # "Continue", never what e12 names now
+        self.assertEqual(self.pending(), [])
+        # ...and a page that came back without what the card showed, or without its control: nothing is pressed
+        for holds, snap in (([], again), (filled, again.replace('"Continue"', '"Remove item"'))):
+            self.tid = Factory(self.s).task('Pay the toll invoice')
+            with mock.patch.object(bg, 'page', return_value={'url': CHECKOUT, 'open': True, 'elements': SNAP, 'fields': filled}), \
+                    verdict({'irreversible': True, 'sure': True, 'what': 'submits the vendor form on toll.example'}):
+                bg.check(self.s, self.tid, 'run1', 'agent-browser click @e12', Brain(None))
+            [rv] = self.pending()
+            out, _, ran, _ = go(holds, snap)
+            self.assertFalse(out['ok']); self.assertEqual(ran, []); self.assertIn('nothing was', out['send_error'])
+
     def test_dismiss_tells_the_agent_it_was_not_done(self):
         self.held(); [rv] = self.pending()
         with mock.patch('taskuary.workerstate._live', return_value=self.sess), mock.patch.object(bg, '_run') as run:

@@ -636,7 +636,8 @@ class AFailedPressIsHandedBack(unittest.TestCase):
     def test_a_held_browser_step_that_cannot_run_is_handed_back(self):
         tid = self.coding_ended()
         rv = self.card(tid, '', 'browser_act', sid='s1', args=['click', '@e3'], url='https://portal.example/pay', what='press Pay', command='click @e3')
-        with mock.patch('taskuary.browserview.state', return_value={'open': False}), mock.patch('taskuary.browserview.ended_on'):
+        with mock.patch('taskuary.browserview.state', return_value={'open': False}), mock.patch('taskuary.browserview.ended_on'), \
+                mock.patch('taskuary.browserview.start', return_value=False):            # ...closed, and its page cannot be opened again
             out = self.press(rv)
         self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid); self.assertIn('browser is closed', n['Note'])
 

@@ -860,7 +860,8 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     if ok and actor != 'workflow' and p['action'] not in HELD_ACTS:
         from . import gate
         what = tool_words(store, p) if p['action'] == 'run_tool' else p['action'].replace('_', ' ')
-        how, told = gate.decide(store, task_id, [{'what': what, 'key': gate.card_key(p)}], big=True)
+        from . import presspolicy
+        how, told = presspolicy.answer(store, task_id, [{'kind': 'send_connector', 'what': what, 'key': gate.card_key(p)}], big=True)
         if how == 'dismissed': ok, why = False, told
     if not ok:
         store.add_comment(task_id, actor, 'agent', f'PROPOSAL REFUSED ({p.get("action")}): {why}')

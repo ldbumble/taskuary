@@ -941,7 +941,8 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     if paths and tool in readgate.LIST_TOOLS: paths = readgate.listed(paths)
     # ...asked in the CLI's own prompt where the owner can answer it there, held for the task's Approve where nobody can (shellgate.asks)
     # ...A WRITE PASSES THE SAME GATE AS A READ (red team F2): a Write to Taskuary's config, its package or a startup folder ran unasked
-    out = gate.check(st, t.task_id, t.sid, cmd, cwd, tool, shellgate.asks(st, t), about=str(inp.get('description') or ''), paths=paths, write=w)
+    out = gate.check(st, t.task_id, t.sid, cmd, cwd, tool, shellgate.asks(st, t), about=str(inp.get('description') or ''), paths=paths, write=w,
+                     replaces=tool in readgate.WHOLE_TOOLS)
     if w and not out: readgate.wrote(t.task_id, paths)      # ...what it wrote is its own work: reading it back is never asked (readgate.wrote)
     return out
 

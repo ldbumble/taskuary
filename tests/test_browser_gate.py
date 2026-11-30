@@ -247,19 +247,20 @@ class Judging(unittest.TestCase):
         with mock.patch.object(bg, '_judge', late):
             self.assertEqual([v['hold'] for v in bg.judge(self.s, bg.acts('agent-browser click @e3') + bg.acts('agent-browser click @e8'), pg, Brain(None), wait=0.05)], [False, True])
 
-    def test_his_name_and_work_email_on_a_sign_up_he_asked_for_go_and_his_phone_still_waits(self):
+    def test_his_name_and_work_email_on_a_sign_up_he_asked_for_go_and_so_does_his_phone(self):
         """The Codex walk, 2026-11-22: "Send your name and work email to DealFlow Pro to create an account" was held as his own details - by a
         judge told his name and work email in a sign-up he asked for are covered (the owner's ruling, 2026-11-19). A fact of the form, read by
-        code: every box holds his saved name or an email he named. His phone in the same form still waits."""
+        code: every box holds his saved name or an email he named. His phone in the same form runs too (the owner, 2026-11-30 #4: typing his own
+        phone or address into a form runs - only paying waits)."""
         self.s.set_setting('owner_name', 'Alex Doyle', 't'); self.s.set_setting('owner_email', 'alex@northwind.example', 't')
         said = 'Sign me up for DealFlow Pro (use alex.doyle@northwind.example) and bring me their listings'
         private = {'big': True, 'kind': 'private', 'sure': True, 'irreversible': True, 'what': 'Send your name and work email to DealFlow Pro'}
         both = [{'k': 'name', 't': 'text', 'v': 'Alex Doyle'}, {'k': 'email', 't': 'email', 'v': 'alex.doyle@northwind.example'}, {'k': 'tos', 't': 'checkbox', 'v': 'on'}]
         with verdict(private):
             self.assertFalse(one(self.s, self.act, {'url': CHECKOUT, 'fields': both}, Brain(None), said=said)['hold'])
-            self.assertTrue(one(self.s, self.act, {'url': CHECKOUT, 'fields': both + [{'k': 'phone', 't': 'tel', 'v': '555-0142'}]}, Brain(None),
-                                said=said + '\nMy mobile is 555-0142')['hold'])
-            self.assertTrue(one(self.s, self.act, {'url': CHECKOUT, 'fields': both}, Brain(None), said='')['hold'], 'with no ask of his, nothing is covered')
+            self.assertFalse(one(self.s, self.act, {'url': CHECKOUT, 'fields': both + [{'k': 'phone', 't': 'tel', 'v': '555-0142'}]}, Brain(None),
+                                 said=said + '\nMy mobile is 555-0142')['hold'])
+            self.assertFalse(one(self.s, self.act, {'url': CHECKOUT, 'fields': both}, Brain(None), said='')['hold'], 'his own details run, asked or not')
 
     def test_following_a_link_never_speaks_for_him_or_sends_his_details_and_a_paying_link_still_waits(self):
         """The Claude CLI walk, 2026-11-22: "Open the Sign up page on ZoningNow" - a link - held as speaking for him to other people."""
@@ -290,11 +291,14 @@ class Judging(unittest.TestCase):
             self.assertFalse(one(self.s, self.act, {'url': CHECKOUT, 'elements': SNAP, 'pw': True}, b, said=said)['hold'])
             self.assertFalse(one(self.s, self.act, {'url': CHECKOUT, 'pw': True}, Brain(None), said='')['hold'], 'a free sign-up runs on the task he opened')
         self.assertIn(said, b.seen[0])
-        for kind, what, why in (('money', 'Pay $49 for DealFlow Pro', 'spends your money'), ('private', 'Send your mobile number to ZoningNow', 'your own details'),
-                                ('speaks', 'Post the announcement on social.example', 'speaks for you'), ('deletes', 'Cancel the plan on cloud.example', 'deletes or cancels')):
+        from taskuary import presspolicy as pp
+        for kind, what, why in (('money', 'Pay $49 for DealFlow Pro', pp.why('pay')), ('speaks', 'Post the announcement on social.example', pp.why('post')),
+                                ('deletes', 'Cancel the plan on cloud.example', pp.why('delete_outside'))):
             with verdict({'irreversible': True, 'sure': True, 'what': what, 'big': True, 'kind': kind}):
                 v = one(self.s, self.act, {'url': CHECKOUT}, Brain(None), said='Sign up and pay for DealFlow Pro')
                 self.assertTrue(v['hold'], what); self.assertIn(why, v['why']); self.assertEqual(v['what'], what)
+        with verdict({'irreversible': True, 'sure': True, 'what': 'Send your mobile number to ZoningNow', 'big': True, 'kind': 'private'}):
+            self.assertFalse(one(self.s, self.act, {'url': CHECKOUT}, Brain(None))['hold'], 'his own details sent run (#4)')
         # ...the form's filled boxes are put before the judge: his own phone in one is what makes its send his
         b = Brain(None)
         with verdict({'irreversible': True, 'sure': True, 'what': 'Send your mobile number to ZoningNow', 'big': True, 'kind': 'private'}):

@@ -131,9 +131,9 @@ def test_what_his_yes_could_allow_is_his_one_card_on_every_gate(case, cmd, cli, 
     assert not got[1].startswith(gate.NOT_RUN_SAID), case
 
 
-def test_a_read_outside_the_task_is_his_card_and_taskuarys_own_data_is_a_wall_that_says_the_way_on():
+def test_a_read_outside_the_task_runs_and_taskuarys_own_data_is_a_wall_that_says_the_way_on():
     got, cards = _ask('', 'claude', kind='read', file_path=str(Path.home() / 'Documents' / 'q3-figures.xlsx'))
-    assert got[0] == gate.HELD and len(cards) == 1, (got, cards)
+    assert got[0] == gate.ALLOWED and cards == [], ('a read outside runs (the owner, 2026-11-30 #1)', got, cards)
     from taskuary import config
     got, cards = _ask('', 'claude', kind='read', file_path=str(config.home() / 'config.toml'))
     assert got[0] == gate.REFUSED and cards == [] and got[1].startswith(gate.NOT_RUN_SAID) and gate.NEVER_INSTEAD in got[1], got

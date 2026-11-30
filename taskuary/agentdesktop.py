@@ -306,7 +306,8 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         # task runs; one he dismissed since his last line is his no, never a second card
         from . import gate
         step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v)}
-        how, told = gate.decide(store, tid, [step])
+        from . import presspolicy
+        how, told = presspolicy.answer(store, tid, [step])
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue

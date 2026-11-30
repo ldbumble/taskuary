@@ -1,17 +1,11 @@
-"""THE GATE: ONE TABLE OF WHAT WAITS FOR THE OWNER'S PRESS, ONE CHECK POINT EVERY ROAD CALLS (redesign R5, 2026-11-23).
+"""THE GATE: ONE CHECK POINT EVERY ROAD CALLS; WHAT WAITS IS presspolicy.py, THE ONE RULEBOOK (the owner, 2026-11-30).
 
-The owner's rule: the agent does everything it can. Only an act that spends his money, sends his own private details, speaks for him to
-other people, or deletes or cancels something of his waits for his press - one action card - and so does a permission (a read outside the
-task's folders; a stranger's task never drives his browser or desktop). His press on that card, or the same step he approved earlier on the
-task, or a connection he trusts to act on its own, covers it; his no stands until he writes again. That is TABLE below, and nothing else.
-
-Six modules used to decide overlapping parts of this (browsergate, shellgate, readgate, acpgate, actrule, gatecmd, plus hooks' wiring), with
-the brief to the agent written three times over in prose. Now:
-  - TABLE is the one list of act kinds: whether each waits, why (in his words, on the card) and what it is (in the agent's brief and the
-    judge's question). brief() writes every road's hold line from it; browsergate.SYSTEM writes the judge's question from it.
+The owner's rule: the agent does everything it can. Only destruction, money, a dangerous act, and what ships or speaks for him wait for his
+press - one action card - and his saved secrets and Taskuary's own data are never an agent's. presspolicy.TABLE says each kind and decide()
+is the only place an outcome comes from; this module carries every road to it:
   - check() is the ONE check point: a CLI's PreToolUse hook (hooks.browser), the ACP road (tool_call), the API agent (apiagent) and the
     `agent-browser` / `agent-desktop` launcher first on every task session's PATH (main -> /api/agent/gate -> judge) all call it.
-  - decide() is the one rule every held step meets before a card is filed: trusted, already approved on this task, or his no.
+  - presspolicy.answer() is the standing answer every held step meets before a card is filed: trusted, already approved on this task, his no.
 WHERE CODE CAN KNOW THE ACT IT DECIDES (the owner, 2026-11-23): a push, a publish, a mail from a script, a web write, a delete outside the
 agent's folder, a read outside the task's folders - by each tool's own grammar (shellgate, readgate) - is held by code, whatever the agent
 thinks. A BROWSER OR DESKTOP PRESS is the one place code cannot tell what a click does: there a SEPARATE guard model (llm job 'judge', never
@@ -26,48 +20,24 @@ import collections, json, os, shlex, sys
 from pathlib import Path
 from loguru import logger
 
-# ── THE TABLE ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-# press: True - one card for his press; None - refused outright, even on his yes; False - runs. why: said on the card and to the agent.
-# head + more: what the act is, as the brief and the judge's question say it (head in capitals where the judge reads it).
-Row = collections.namedtuple('Row', 'press why head more')
-TABLE = {
-    'money':   Row(True, 'it spends your money, so it waits for your press', 'SPENDS HIS MONEY',
-                   '(pays, buys, orders, subscribes, upgrades a plan, enters or confirms a payment card)'),
-    'private': Row(True, 'it sends your own details, so it waits for your press', 'SENDS HIS OWN PRIVATE DETAILS',
-                   '(his real phone number, card, home address, ID or date of birth, anything personal of his - never a made-up value or a '
-                   'login Taskuary generated)'),
-    'speaks':  Row(True, 'it speaks for you to other people, so it waits for your press', 'SPEAKS FOR HIM', 'to other people (sends a message, posts, invites)'),
-    'deletes': Row(True, 'it deletes or cancels something of yours, so it waits for your press', 'DELETES OR CANCELS', 'something of his'),
-    'out':     Row(True, 'it leaves this computer', 'LEAVES THIS COMPUTER',
-                   'from a shell (a push, a merge, a pull request, a publish, a mail from a script, data sent to a web address)'),
-    'erase':   Row(True, "it can't be undone", 'DELETES FILES', 'outside your working folder'),
-    'reads':   Row(True, "it is outside this task's own folders", 'READS', "outside this task's own folders"),
-    'never':   Row(None, "Taskuary's own data and the places sign-ins are kept are never read by an agent - not even with the owner's yes.", 'READS', "Taskuary's own data or where sign-ins are kept"),
-    'writes':  Row(True, "it is outside this task's own folders", 'WRITES', "outside this task's own folders"),
-    'settings': Row(True, 'your next session or git command runs it or reads it as settings', 'CHANGES SETTINGS',
-                    "that a later session or git command runs (git hooks and config, a CLI's settings and hooks)"),
-    'unwritable': Row(None, "Taskuary's own data and settings, and the places sign-ins are kept, are never changed by an agent - not even with the "
-                      "owner's yes; this task's own folders are written freely", 'WRITES', "to Taskuary's own data or where sign-ins are kept"),
-    'fills':   Row(False, '', 'FILLS', 'a form - types, ticks or chooses in its boxes (the press that sends it is judged on its own)'),
-    'looks':   Row(False, '', 'LOOKS', '- a snapshot, a read, a page opened'),
-}
-BIG = ('money', 'private', 'speaks', 'deletes')            # the four the owner named; the judge reads which of them a press is
-def says(k: str, caps: bool = False) -> str: r = TABLE[k]; return f'{r.head if caps else r.head.lower()} {r.more}'
-def _any(ks, caps=False) -> str: xs = [says(k, caps) for k in ks]; return ', '.join(xs[:-1]) + (', or ' if len(xs) > 2 else ' or ') + xs[-1]
+from . import presspolicy as pp
+# WHAT WAITS IS presspolicy.TABLE - the one rulebook (the owner, 2026-11-30). brief() says it to the agent on each road, written from it.
+def _whys(kinds) -> str: xs = [pp.why(k).split(', and')[0].removeprefix('it ') for k in kinds]; return ', '.join(xs[:-1]) + ' or ' + xs[-1]
 
 
 def brief(road: str) -> str:
-    "What the agent is told about the hold on this road ('browser', 'desktop', 'shell') - written from TABLE, never prose of its own."
+    "What the agent is told about the hold on this road ('browser', 'desktop', 'shell') - written from the rulebook, never prose of its own."
     if road == 'browser':
-        return ('A PAYMENT IS HIS: Pay, Buy or Order and a card typed are not an agent\'s - hand_over hands him that page. A press that '
-                f'{_any(BIG[1:])} is refused with "held for the owner" and stands as one card in this chat: running the command for that '
-                'button is what raises the card, his press on it runs it, and you are told what the page shows. A free sign-up or trial with '
-                'made-up details, a form or a search runs. ')
+        return (f"A PAYMENT IS HIS: Pay, Buy or Order and a card typed are not an agent's - {pp.way_on('pay')} A press that "
+                f'{_whys(("post", "delete_outside"))} is refused with "held for the owner" and stands as one card in this chat: running the command '
+                'for that button is what raises the card, his press on it runs it, and you are told what the page shows. A sign-up or trial, a form '
+                '- his own details in it too - or a search runs. ')
     if road == 'desktop':
-        return (f'A PRESS THAT {_any(BIG)} is HELD for the owner: running the command for it raises his action card, he presses it in the app, '
-                'and you are told what happened. ')
-    return (f"A step that {says('out')}, one that {says('erase')} and one that {says('reads')} is HELD for the owner's press: running it raises "
-            "his action card - Taskuary's hold, never his no - and his press runs it; you are told what happened.")
+        return (f'A PRESS THAT {_whys(("post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
+                'he presses it in the app, and you are told what happened. ')
+    return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'network_unlisted', 'dangerous_system'))} is "
+            "HELD for the owner's press: running it raises his action card - Taskuary's hold, never his no - and his press runs it; you are told "
+            "what happened.")
 
 
 def deny(why: str) -> dict:
@@ -78,7 +48,7 @@ def reason(out: dict) -> str: return ((out or {}).get('hookSpecificOutput') or {
 
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', ask='', about: str = '', argv: list = None,
-          paths: list = None, run: bool = False, brain=None, write: bool = False, out: list = ()) -> dict:
+          paths: list = None, run: bool = False, brain=None, write: bool = False, out: list = (), replaces: bool = False) -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason - or `ask`, a CLI's
     own prompt where the owner sits at it (shellgate.asks). Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
@@ -91,11 +61,10 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
         if browsergate.names(cmd, agentdesktop.EXE): return agentdesktop.check(store, tid, sid, cmd, brain)
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
-    reads, never = readgate.judge(store, tid, paths, cwd, write) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
+    reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(wall(never, NEVER_INSTEAD))
-    reads = [*reads, *out]
-    if not reads and not (cmd and shellgate.acts(cmd, cwd)): return {}
-    return shellgate.check(store, tid, sid, cmd, shell, cwd, ask, about=about, reads=reads, argv=argv)
+    if pp.decide([*reads, *out, *(shellgate.acts(cmd, cwd) if cmd else [])])[0] == pp.RUN: return {}
+    return shellgate.check(store, tid, sid, cmd, shell, cwd, ask, about=about, reads=[*reads, *out], argv=argv)
 
 
 def judge(store, tid: int, sid: str, cmd: str, cwd: str = '', brain=None) -> str:
@@ -120,15 +89,15 @@ NOT_RUN_SAID = 'Taskuary did not run this, and no card was raised for it'
 
 # ── THE THREE ANSWERS A GATE GIVES (the owner, 2026-11-30: "we can't have these design flaws. why are there dead ends?" - a script asked out
 # of Codex's sandbox was refused, and the agent ended on "I couldn't verify" with nothing for him to press) ─────────────────────────────
-# Every step a gate answers is one of three: (a) it runs; (b) it is his one card - anything his yes could allow, the default (TABLE press
-# True: shellgate.check, browsergate's and agentdesktop's held press, proposals.queue); (c) a wall no yes moves - Taskuary's own data and
+# Every step a gate answers is one of three, as presspolicy.decide says: (a) run; (b) press - his one card (shellgate.check, browsergate's and
+# agentdesktop's held press, proposals.queue); (c) never - a wall no yes moves - Taskuary's own data and
 # sign-ins, another profile's, a stranger's task, a page's password, a step that cannot be read as asked. (c) is said by wall() alone, and
 # wall() will not write a no without the way on: a no that ends there is a dead end (tests/test_no_dead_end_gates.py finds every one).
 def wall(why: str, instead: str) -> str:
     "(c): what the agent is told of a step no yes of his could let run - why, and what it can do instead."
     if not str(instead or '').strip(): raise ValueError(f'a no with no way on is a dead end: {why}')
     return f"{NOT_RUN_SAID}: {str(why).strip().rstrip('. ')}. {str(instead).strip()}"
-NEVER_INSTEAD = "Go on with the task from what it holds; what only the owner has is one question to him in the task."
+NEVER_INSTEAD = pp.way_on('secret')
 
 
 def unjudged(why: str = '') -> str:
@@ -136,14 +105,8 @@ def unjudged(why: str = '') -> str:
     return wall(f"Taskuary could not judge it{f' ({why})' if why else ''}, so nothing was done", 'Run it again.')
 
 
-# ── THE ONE RULE every held step meets (was actrule.py) ──────────────────────────────────────────────────────────────────
-# 1. ALREADY ALLOWED: a trusted connection that acts on its own (the repo's code-host card at write or full Authority - shellgate.trusted),
-#    or the same kind of step on the same target he approved earlier on this task: it runs, and the task says so in one line.
-# 2. HIS NO: the same step dismissed since his last line on the task - refused, said as his no, never a second card.
-# 3. ELSE one card for his press, filed by the road that knows the step. What he decided is written where he decided it (remember): audit
-#    rows on the task - stored facts, never a model call.
-DECIDED = 'act_decided'
-DISMISSED = 'The owner dismissed this same step'      # ...his no, said as his: never "Taskuary's own answer"
+# ── THE ONE RULE every held step meets is presspolicy.answer (trusted, approved before, his no); what he decided is written by remember ──────
+DECIDED, DISMISSED, remember = pp.DECIDED, pp.DISMISSED, pp.remember
 
 
 def target(a: dict, cwd: str = '') -> tuple:
@@ -195,49 +158,12 @@ def words(a: dict, cwd: str = '') -> str:
     return f"push {n} commit{'' if n == '1' else 's'} to {repo} {br}" if n.isdigit() and n != '0' else f'push to {repo} {br}'
 
 
-def _rows(store, tid: int) -> list:
-    out = []
-    for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=? ORDER BY Id", (int(tid), str(tid), DECIDED)):
-        try: out.append(json.loads(r.get('Detail') or '{}'))
-        except (TypeError, ValueError): pass
-    return out
-
-
-def remember(store, tid: int, ks: list, answer: str) -> None:
-    "Write down his decision on these steps: 'approved' or 'dismissed'."
-    if not ks or not str(tid or '').isdigit(): return
-    from .shellgate import turn_of
-    try: store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': answer, 'turn': turn_of(store, int(tid))})
-    except Exception as e: logger.warning(f'gate: task {tid} - his {answer} was not written down - {e}')
-
-
 def card_key(p: dict) -> str:
     """What makes two proposed cards the same step (an email, a post, a payment, a PR): what it does, on which tool, with what - the same
     proposal again, word for word. A changed one is another step, and is put to him."""
     import hashlib
     bare = {k: v for k, v in p.items() if k != 'why'}
     return f"card|{p.get('action') or ''}|{p.get('type') or ''}|" + hashlib.sha1(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:16]
-
-
-def decide(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: str = '') -> tuple:
-    """(how, words) for steps a road would hold: ('trusted' | 'approved', a line for the task) runs them; ('dismissed', words for the agent)
-    refuses them as his no; ('', '') - put them to him as one card. `big`: a card an agent proposes (an email, a post, a payment, a PR -
-    proposals.queue) stays a card whatever he approved before or a connection allows; only his no is read for it."""
-    from . import shellgate
-    if not todo: return 'approved', ''
-    if not big and (repo := shellgate.trusted(store, cwd, todo)):
-        return 'trusted', f"The agent went on to {'; '.join(dict.fromkeys(words(a, cwd) for a in todo))} on {repo} - a repo you trust to act on its own."
-    ks = keys(todo, cwd, line)
-    if not ks: return '', ''
-    rows, turn = _rows(store, tid), shellgate.turn_of(store, tid)
-    yes = {k for r in rows if r.get('answer') == 'approved' for k in r.get('keys') or []}
-    no = {k for r in rows if r.get('answer') == 'dismissed' and int(r.get('turn') or 0) >= turn for k in r.get('keys') or []}
-    what = '; '.join(dict.fromkeys(words(a, cwd) for a in todo))
-    if set(ks) & no: return 'dismissed', (f"{DISMISSED} ({what}) on an earlier card since he last wrote - it was NOT run, "
-                                          "and it is not put to him again until he writes.")
-    if big: return '', ''
-    if set(ks) <= yes: return 'approved', f"The agent went on to {what} - you approved the same earlier in this task."
-    return '', ''
 
 
 # ── THE ACP ROAD (was acpgate.py): every tool call an ACP agent asks to make is answered here, in code, before it runs ─────
@@ -273,7 +199,7 @@ def tool_of(tc: dict) -> dict:
 
 
 def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
-    if server == OWN_SERVER: return ALLOWED, "Taskuary's own tool - it never sends"
+    if server == OWN_SERVER and pp.decide([pp.act('own_store', '')])[0] == pp.RUN: return ALLOWED, "Taskuary's own tool - it never sends"
     # ...AN OUTSIDE TOOL THAT SENDS, OR THAT NOBODY HAS JUDGED, IS HIS CARD (the owner, 2026-11-30: "yes always cards"): it shows the call
     # exactly - server, tool, arguments - and his press makes it once (sendfilter.call). Only one Taskuary cannot open itself (a connector that
     # lives inside the CLI's own account) or with no task to put the card on is a wall, with the road through Taskuary's own tools
@@ -291,14 +217,17 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
         if not q: return REFUSED, wall(f"{why}, and no card could stand for it ({miss[0] if miss else 'refused'})", other)
         return HELD, (f"{HELD_SAID}: {why}, so the call - {server}/{tool} with exactly these arguments - is one card in this chat; his press makes "
                       "it once and you are told what it answered.")
-    bare = sendfilter._bare
+    # ...WHAT THE TOOL IS, classified - its server's own annotations first (sendfilter.judge: readOnlyHint), then the send filter's verdict - and
+    # what that waits for is the rulebook's: a read runs, a send is his card, one nobody judged is 'unknown'
+    bare, kind, why = sendfilter._bare, 'unknown', f'{server} is not a server the send filter knows'
     for s in sendfilter.verdicts(store, cli):
         if bare(s['server']) != bare(server) and s['server'] != server: continue
-        if s['blocked']: return held(f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})")
         t = next((t for t in s['tools'] if t['name'] == tool), None)
-        if not t: return held(f'{server}/{tool} has not been judged yet')
-        return held(f'{server}/{tool} sends') if t['blocked'] else (ALLOWED, 'it does not send')
-    return held(f'{server} is not a server the send filter knows')
+        if s['blocked']: why = f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})"
+        elif not t: why = f'{server}/{tool} has not been judged yet'
+        else: kind, why = ('outside_tool_send', f'{server}/{tool} sends') if t['blocked'] else ('read', 'it does not send')
+        break
+    return (ALLOWED, why) if pp.decide([pp.act(kind, why)])[0] == pp.RUN else held(why)
 
 
 def _raw(tc: dict) -> dict: return tc.get('rawInput') if isinstance(tc.get('rawInput'), dict) else {}
@@ -327,24 +256,25 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     raw = _raw(tc)
     cwd, tid = str(raw.get('cwd') or ctx.get('cwd') or ''), ctx.get('task_id')
     paths, w = _paths(tc, cwd), _writes(tc)
+    over = w and t['name'] in readgate.WHOLE_TOOLS           # ...a file written whole: one of his already there is written over
     if not t['command'] and paths is None: return ALLOWED, ''          # ...a press in the browser or on the desktop is held where it runs
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
-    reads, never = readgate.judge(store, tid, paths, cwd, w) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
+    reads, never = readgate.judge(store, tid, paths, cwd, w, replaces=over) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
     if never: return REFUSED, wall(never, NEVER_INSTEAD)
     away = egress.held(store, ctx.get('cli') or '', raw, t['command'], cwd, t['shell'])
-    todo = (shellgate.acts(t['command'], cwd) if t['command'] else []) + reads + away
+    todo = pp.held((shellgate.acts(t['command'], cwd) if t['command'] else []) + reads + away)
     if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
                              "put his card on", 'Run it from a task, where it is his one card.')
-    how, said = decide(store, int(tid), todo, cwd)
+    how, said = pp.answer(store, int(tid), todo, cwd)
     if how == 'dismissed': return REFUSED, said
     if not how:
         from . import landing
         # a push of the task's own work is the landing card's Push (landing.push_asked) - before any other button is drawn for it
         if t['command'] and (lands := landing.push_asked(store, int(tid), t['command'], cwd, str(raw.get('description') or ''))): return (CARD if lands[0] else REFUSED), lands[1]
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
-                paths=paths, write=w, out=away)
+                paths=paths, write=w, out=away, replaces=over)
     if not out: return ALLOWED, 'a repo the owner trusts to act on its own' if how == 'trusted' else 'the owner approved the same earlier in this task'
     return HELD, reason(out)
 

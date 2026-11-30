@@ -591,7 +591,7 @@ def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash
         except Blind as e: why, net = why or e.args[0], net or program(cmd, shell)
     off = sorted(h for h in got if not loop(h) and h not in REGISTRIES)
     off = [h for h in off if h not in allowed(store)] if off else []
-    from .gate import TABLE
+    from . import presspolicy as pp
     if why:
         prog = net or ' '.join([program(cmd, shell), *(os.path.basename(p) for p in scripts(cmd, cwd)[:1])])
         ns = sorted({*off, *named(cmd, cwd)})
@@ -599,4 +599,4 @@ def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash
                 " - Taskuary cannot read which sites it reaches")
     elif off: what = f"reach {', '.join(off[:4])}{' and more' if len(off) > 4 else ''} from outside the sandbox"
     else: return []
-    return [{'tool': 'sandbox', 'kind': 'out', 'what': what, 'why': TABLE['out'].why, 'command': str(cmd)[:400]}]
+    return [pp.act('unknown' if why else 'network_unlisted', what, tool='sandbox', command=str(cmd)[:400])]

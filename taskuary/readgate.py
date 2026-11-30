@@ -16,9 +16,8 @@ import os, posixpath, re, sys, tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
-from .gate import TABLE
-WHY, NEVER = TABLE['reads'].why, TABLE['never'].why          # said as the one table says them (gate.TABLE)
-NEVER_WRITE = TABLE['unwritable'].why
+from . import presspolicy as pp
+NEVER = NEVER_WRITE = pp.why('secret')          # said as the one rulebook says it (presspolicy)
 UNKNOWN = 'where that path leads is not known until it runs'      # a path built as the line runs: nothing says it is outside (judge)
 ALLOWED = 'Allowed - this task may read that folder'      # a read's Approve, said as what it did: nothing "ran" (heldCard says the same)
 GRANT = 'read:'                                         # a folder the owner let this task read (store.set_perm_rule)
@@ -42,6 +41,7 @@ def _in(p: str, root: str) -> bool: return bool(root) and (p == root or p.starts
 # of the script and SVG it had just written stood as an Approve card - "outside this task's own folders" - the picture waiting on him). The
 # folder of every file a task's agent writes is its own for the rest of the task; the never-places stay shut whatever it wrote there
 WRITE_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+WHOLE_TOOLS = ('Write',)                # ...the ones that write a file whole (judge's replaces)
 # A PATH THAT IS ONLY LISTED - its names, never what is in its files: a folder holding a never-place may be listed on his press (`ls ~`,
 # `find ~ -name x`, the LS tool), and is never read through (`grep -r ~`, `find ~ -exec cat`, `tar c ~`). judge reads the mark
 class Listed(str): pass
@@ -58,9 +58,13 @@ def wrote(tid, paths) -> None:
     "Note the folders task `tid`'s agent wrote files in (its file tools' own paths)."
     if not str(tid or '').isdigit(): return
     WROTE.setdefault(int(tid), set()).update(_n(os.path.dirname(p) if not os.path.isdir(p) else p) for p in paths or [] if p)
+    FILES.setdefault(int(tid), set()).update(_n(p) for p in paths or [] if p and not os.path.exists(p))
+FILES: dict = {}            # ...and the files it made (noted before its write, so not there yet): writing one whole again is its own work
 
 
-def own(store, tid, cwd: str = '') -> list:
+
+
+def own(store, tid, cwd: str = '', wrote: bool = True) -> list:
     """The task's own work area, as normalised roots: where it works, its outputs, Taskuary's scratch, its mail's files - and the context
     files Taskuary writes for it and tells it to read (context.files; recorded on the real CLI, 2026-11-16: its Read was refused as Taskuary's
     own data, and the agent told the owner "the task's context file was blocked from reading")."""
@@ -75,7 +79,7 @@ def own(store, tid, cwd: str = '') -> list:
         # is its own work - timed on a long task, 2026-11-16: a grep over its mail's files was refused as Taskuary's data, and it worked around
         ms = store.list_messages(int(tid))
         rs += [a['Path'] for m in ms for a in store.list_attachments(m['MessageId']) if a.get('Path')] + [config.home() / 'attachments' / str(int(m['MessageId'])) for m in ms]
-    rs += sorted(WROTE.get(int(tid), ())) if str(tid or '').isdigit() else []
+    rs += sorted(WROTE.get(int(tid), ())) if wrote and str(tid or '').isdigit() else []
     return [_n(r) for r in dict.fromkeys(map(str, rs + checkouts(store) + named(store, tid))) if r]
 
 
@@ -185,7 +189,7 @@ def opened(store, tid, p: dict) -> bool:
     from . import floor, shellgate
     if p.get('action') != 'shell_act' or not p.get('reads'): return False
     cwd = p.get('cwd') or ''
-    if p.get('command') and shellgate.acts(p['command'], cwd) or TABLE['settings'].why in str(p.get('why') or ''): return False
+    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd)) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
     ok, nev = own(store, tid, cwd) + _open(), [_n(x) for x in floor.kept_secret()]
     return all(not any(_in(_n(f), r) for r in nev) and any(_in(_n(f), r) for r in ok) for f in p['reads'])
 
@@ -199,17 +203,22 @@ def grant(store, tid, folders) -> None:
     for f in folders or []: store.set_perm_rule(int(tid), GRANT + _n(f), 'allow')
 
 
-def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=()) -> tuple:
+def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), replaces: bool = False, every: bool = False) -> tuple:
     """(held, never) for the paths a call reads: `held` one step per folder outside the work area ({'tool', 'what', 'why', 'where',
     'folder'} - shellgate's own shape), `never` the reason when one is Taskuary's own or a sign-in place ('' else). None in `paths` is a
     path that could not be read, held as a step of its own. `write`: the paths it writes - the same work area and never-places, and of
     the open places only the temp folder: a program's own folder (Taskuary's package among them) is read freely, never written.
-    `unread`: the words those unreadable paths were written as - named on their step, which says what is so: where it leads is not known."""
+    `unread`: the words those unreadable paths were written as - named on their step, which says what is so: where it leads is not known.
+    `replaces`: the call writes a whole file (Write) - one that is already there outside the work area is written over.
+    WHAT WAITS IS THE RULEBOOK'S (presspolicy, the owner 2026-11-30 #1: reading or writing outside the task's folders RUNS): every path is one
+    act - a read, a write, a file written over, a later session's settings, a path nobody can read until it runs - and only what decide() holds
+    is returned as held."""
     if not paths: return [], ''
     from . import floor
-    mine, nev, sids = own(store, tid, cwd), [_n(p) for p in floor.kept_secret()], () if write else _sids(store, tid)
+    mine, nev, sids = own(store, tid, cwd, wrote=not replaces), [_n(p) for p in floor.kept_secret()], () if write else _sids(store, tid)
+    made = FILES.get(int(tid), set()) if replaces and str(tid or '').isdigit() else set()
     ok = granted(store, tid) + ([_n(tempfile.gettempdir())] if write else _open())
-    verb, why = ('write', TABLE['writes'].why) if write else ('read', WHY)
+    verb = 'write' if write else 'read'
     held, blind, out = {}, False, []
     for raw in paths or []:
         if raw is None: blind = True; continue
@@ -222,24 +231,27 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=()) -> t
         # read there through - a checkout at the home folder does not open the sign-ins in it. A glob that can reach one is that one, and so
         # is a folder that holds one (red team #3: `grep -r token /`, `tar c ~`, `find / -exec cat` read config.toml past the never-list)
         sec = [r for r in nev if _in(p, r) or (_reaches(pat, r) if pat != p else _in(r, p) and not isinstance(raw, Listed))]
-        if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and fetched(p, cwd, sids)): continue
-        if sec: return [], NEVER_WRITE if write else NEVER
+        if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
+        if sec: return [], pp.wall_of([pp.act('secret', f'{verb} {raw}')])[0]
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = os.path.realpath(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
         held.setdefault(folder, []).append('' if folder == p else os.path.basename(p))
-    out += [{'tool': verb, 'kind': 'reads', 'what': _said(f, ns, verb), 'why': why, 'where': f, 'folder': f} for f, ns in held.items()]
+    over = lambda f, ns: write and replaces and any(os.path.isfile(os.path.join(f, n)) for n in ns if n)
+    out += [pp.act('overwrite_outside' if over(f, ns) else 'write_local' if write else 'read', _said(f, ns, verb), tool=verb, where=f, folder=f)
+            for f, ns in held.items()]
     # ...A PATH NOBODY COULD READ IS SAID AS THAT, WITH THE WORD IT IS (walk 25: its card said "it is outside this task's own folders" of a line
     # that never left them - a reason nobody had checked): which word, and that where it leads is not known until the line runs
     named = ', '.join(dict.fromkeys(' '.join(str(u).split())[:60] for u in unread or () if str(u).strip()))
-    if blind: out.append({'tool': verb, 'kind': 'reads', 'what': f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
-                          'why': UNKNOWN, 'where': '', 'folder': ''})
-    return out, ''
+    # ...a read at a path nobody can read runs as any read does; a write there may be over anything - it waits (unknown)
+    if blind: out.append(pp.act('unknown' if write else 'read', f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
+                                tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
+    return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
 
 
 def settings(what: str, path: str = '') -> dict:
-    "One held step that changes what a later session or git command runs (TABLE 'settings'): `path` the file his yes lets it write."
-    return {'tool': 'write', 'kind': 'settings', 'what': what, 'why': TABLE['settings'].why, 'where': path, 'folder': path}
+    "One held step that changes what a later session or git command runs (presspolicy 'dangerous_system'): `path` the file his yes lets it write."
+    return pp.act('dangerous_system', what, tool='write', where=path, folder=path)
 
 
 def _cut(p: str) -> str:
@@ -545,13 +557,13 @@ def _linked(p: str) -> bool:
     except (OSError, ValueError): return False
 
 
-def of_command(store, tid, cmd: str, cwd: str = '') -> tuple:
+def of_command(store, tid, cmd: str, cwd: str = '', every: bool = False) -> tuple:
     "(held, never) for a shell line."
     from . import floor
     made, ws, un = [], [], []
     ps = command_paths(cmd, cwd, env_for(store, tid, cwd), made, ws, un)
     wrote(tid, made)                                  # ...the picture it takes is its own work, read back without asking (wrote)
-    (held, never), (wheld, wnever) = judge(store, tid, ps, cwd, unread=un), judge(store, tid, ws, cwd, write=True)
+    (held, never), (wheld, wnever) = judge(store, tid, ps, cwd, unread=un, every=every), judge(store, tid, ws, cwd, write=True, every=every)
     # ...and a line that writes one of them, or sets git's own config that runs a program - the floor's reading of a shell line (T2)
     conf = [settings(why.removeprefix('it ')) for why in [floor._write_hit(str(cmd or ''), cwd)] if why]
     return held + wheld + conf, never or wnever

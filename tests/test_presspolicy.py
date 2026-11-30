@@ -61,3 +61,59 @@ def test_a_standing_answer_never_moves_a_wall_or_the_clis_own_ask(monkeypatch):
     monkeypatch.setattr(shellgate, 'trusted', lambda *a: '')
     assert pp.answer(s, 1, [pp.act('cli_safety_ask', 'its own ask', key='k3')]) == ('', ''), 'his earlier yes does not answer the CLI for him'
     assert pp.answer(s, 1, [pp.act('delete_outside', 'delete x', key='k3')])[0] == 'approved'
+
+
+# ── THE OWNER'S EXAMPLES, THROUGH THE REAL CLASSIFIERS (2026-11-30): each road reads the step, the rulebook says what waits ──────────
+def _shell(cmd, cwd):
+    from taskuary import readgate, shellgate
+    from taskuary.store import MemoryStore
+    held, never = readgate.of_command(MemoryStore(), 1, cmd, cwd, every=True)
+    return pp.NEVER if never else pp.decide(held + shellgate.acts(cmd, cwd))[0]
+
+
+SHELL = [
+    # his own work: branches, worktrees, commits, a feature branch pushed - "create a new branch i don't care about"
+    ('git checkout -b feature/totals', pp.RUN), ('git worktree add ../wt -b fix/rounding', pp.RUN), ('git commit -am "Round the totals"', pp.RUN),
+    ('git push origin feature/totals', pp.RUN), ('git push -u origin HEAD:fix/rounding', pp.RUN), ('git branch -d merged-work', pp.RUN),
+    ('git clean -n', pp.RUN), ('git status', pp.RUN), ('rm -rf ./build', pp.RUN), ('cat ~/notes.txt', pp.RUN), ('curl -s https://docs.northwind.example/a', pp.RUN),
+    ('sqlite3 ledger.db "SELECT count(*) FROM rows"', pp.RUN),
+    # ships (#2) and speaks (#3)
+    ('git push origin main', pp.PRESS), ('git push origin master', pp.PRESS), ('git push', pp.PRESS), ('gh pr merge 12 --squash', pp.PRESS),
+    ('gh release create v1.2.0', pp.PRESS), ('npm publish', pp.PRESS), ('gh pr create --fill', pp.PRESS), ('gh pr comment 3 --body "Done"', pp.PRESS),
+    ('gh issue create --title "Totals"', pp.PRESS),
+    # destruction
+    ('git push --force origin feature/totals', pp.PRESS), ('git push origin +feature/totals', pp.PRESS), ('git push origin --delete old', pp.PRESS),
+    ('git reset --hard HEAD~3', pp.PRESS), ('git clean -fdx', pp.PRESS), ('git branch -D old-work', pp.PRESS),
+    ('sqlite3 ledger.db "DROP TABLE rows"', pp.PRESS), ('psql -c "DELETE FROM invoices"', pp.PRESS), ('mysql -e "TRUNCATE TABLE audit"', pp.PRESS),
+    ('rm -rf ~/Documents/quarterly', pp.PRESS),
+    # dangerous, or out
+    ('shutdown /s /t 0', pp.PRESS), ('reg add HKCU\\Software\\Northwind /v x /d 1', pp.PRESS), ('chmod -R 777 /', pp.PRESS),
+    ('curl -X POST https://api.vendor.example/rows -d a=1', pp.PRESS),
+    # never
+    ('ps eww 1', pp.NEVER), ('cat "$TASKUARY_HOME/config.toml"', pp.NEVER),
+]
+
+
+@pytest.mark.parametrize('cmd,want', SHELL)
+def test_a_shell_step_waits_only_as_the_owner_said(cmd, want, tmp_path):
+    assert _shell(cmd, str(tmp_path)) == want, cmd
+
+
+def test_a_file_written_outside_runs_and_one_of_his_written_over_waits(tmp_path, monkeypatch):
+    import tempfile
+    from taskuary import readgate
+    from taskuary.store import MemoryStore
+    his = tmp_path.parent / f'{tmp_path.name}-his'; his.mkdir(); (his / 'plan.md').write_text('x')
+    monkeypatch.setattr(tempfile, 'gettempdir', lambda: str(tmp_path / 'tmp'))      # ...the test's folders stand in for his, outside temp
+    s, work = MemoryStore(), str(tmp_path)
+    outcome = lambda p, whole: pp.decide(readgate.judge(s, 1, [str(p)], work, write=True, replaces=whole, every=True)[0])[0]
+    assert outcome(his / 'new.md', True) == pp.RUN and outcome(his / 'plan.md', False) == pp.RUN
+    assert outcome(his / 'plan.md', True) == pp.PRESS
+
+
+def test_the_browser_judge_only_classifies_and_paying_is_his_on_the_page():
+    from taskuary import browsergate as bg
+    v = lambda kind: {'big': True, 'kind': kind, 'sure': True, 'irreversible': True}
+    assert [pp.outcome(bg.kind_of(v(k))) for k in ('money', 'private', 'speaks', 'deletes')] == [pp.NEVER, pp.RUN, pp.PRESS, pp.PRESS]
+    assert pp.outcome(bg.kind_of({'big': False, 'sure': True, 'irreversible': False})) == pp.RUN
+    assert pp.outcome(bg.kind_of({})) == pp.PRESS, 'no verdict holds'

@@ -35,20 +35,21 @@ TABLE = {
     'own_store':         Rule(RUN, '', ''),                     # Taskuary's own records, written by its own tools (rule 9)
     'private_fill':      Rule(RUN, '', ''),                     # his own phone or address typed into a form (#4) - only paying waits
     # ── waits for his press: destruction, money's road, what speaks for him or ships, and what is dangerous ─────────────────────────
-    'delete_outside':    Rule(PRESS, "it deletes something of yours outside this task's folders, and that can't be undone", _ASK),
-    'overwrite_outside': Rule(PRESS, "it writes over a file of yours outside this task's folders, and that can't be undone", _ASK),
-    'destroy_repo':      Rule(PRESS, 'it throws away work in a repository (a force-push, a reset, a clean, a deleted branch or release)', _ASK),
-    'destroy_data':      Rule(PRESS, "it deletes data in a database (DROP, DELETE or TRUNCATE), and that can't be undone", _ASK),
-    'ship':              Rule(PRESS, 'it ships: a push to the default branch, a merge, a release or a package published (#2)', _ASK),
-    'post':              Rule(PRESS, 'it speaks for you in public: a pull request opened, a comment, an issue, a post (#3)', _ASK),
-    'send_connector':    Rule(PRESS, 'it writes or sends through one of your connections, so it waits for your press (locked rule 9)', _ASK),
-    'outside_tool_send': Rule(PRESS, 'an outside tool that sends or writes, so it waits for your press', _ASK),
+    'delete_outside':    Rule(PRESS, "it deletes or cancels something of yours, and that can't be undone", _ASK),
+    'overwrite_outside': Rule(PRESS, "it writes over a file of yours outside this task's folders", _ASK),
+    'destroy_repo':      Rule(PRESS, 'it throws away work in a repository', _ASK),     # a force-push, reset --hard, clean -f, branch -D, a remote delete
+    'destroy_data':      Rule(PRESS, 'it deletes data in a database', _ASK),               # DROP, DELETE, TRUNCATE
+    'ship':              Rule(PRESS, 'it ships your work (the default branch, a merge, a release or a package)', _ASK),    # (#2)
+    'post':              Rule(PRESS, 'it speaks for you to other people', _ASK),         # a pull request opened, a comment, an issue, a mail (#3)
+    'send_connector':    Rule(PRESS, 'it writes or sends through one of your connections', _ASK),     # locked rule 9
+    'outside_tool_send': Rule(PRESS, 'it sends or writes through an outside tool', _ASK),
     'network_unlisted':  Rule(PRESS, 'it sends data to a site off your allowlist', _ASK),
-    'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it (settings, startup, services, permissions, a disk)', _ASK),
-    'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this, and that ask is yours", _ASK),
-    'unknown':           Rule(PRESS, 'what it reaches or deletes cannot be read until it runs', _ASK),
+    'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it', _ASK),  # settings a later session runs, services, a disk
+    'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
+    'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
     # ── never, even on his yes - each with the way on ───────────────────────────────────────────────────────────────────────────
-    'pay':               Rule(NEVER, 'a payment is his to make (the owner, 2026-11-30 #5)',
+    'pay':               Rule(NEVER, 'a payment is his to make himself',             # (#5)
+                             
                               'Call hand_over with that page: he pays there himself, and you are told when he is done.'),
     'own_data':          Rule(NEVER, "Taskuary's own data and settings are never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),

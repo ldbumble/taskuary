@@ -52,7 +52,8 @@ def test_a_purchase_waits_for_him_and_is_never_the_agents_press():
     s, tid, calls = *world('Buy the Pro plan for me.'), []
     with page('- button "Pay $49" [ref=e9]'), model({'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay $49 for Pro'}, calls):
         out = gate.check(s, tid, 'run1', 'agent-browser click @e9', run=True, brain=Brain())
-    assert held(out) and 'spends the owner' in gate.reason(out) and 'hand_over' in gate.reason(out)
+    from taskuary import presspolicy as pp
+    assert held(out) and pp.why('pay') in gate.reason(out) and 'hand_over' in gate.reason(out) and cards(s, tid) == []
 
 
 def test_a_post_waits_as_one_card_until_his_press_covers_it():
@@ -61,7 +62,8 @@ def test_a_post_waits_as_one_card_until_his_press_covers_it():
     v = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Post the launch note on social.example'}
     with page('- button "Post" [ref=e5]', **pg), model(v, calls):
         out = gate.check(s, tid, 'run1', 'agent-browser click @e5', run=True, brain=Brain())
-        assert held(out) and gate.TABLE['speaks'].why in gate.reason(out)
+        from taskuary import presspolicy as pp
+        assert held(out) and pp.why('post') in gate.reason(out)
         [c] = cards(s, tid)
         gate.remember(s, tid, c['keys'], 'approved')                                # his press on that card
         assert gate.check(s, tid, 'run1', 'agent-browser click @e5', run=True, brain=Brain()) == {}, 'the same post, his press covers it'
@@ -73,7 +75,8 @@ def test_a_delete_outside_the_work_folder_waits_and_one_inside_runs():
     work, docs = tempfile.mkdtemp(), os.path.join(os.path.expanduser('~'), 'Documents', 'old-reports')
     assert gate.check(s, tid, 'run1', 'rm -rf build', work) == {}
     out = gate.check(s, tid, 'run1', f'rm -rf "{docs}"', work)
-    assert held(out) and gate.TABLE['erase'].why in gate.reason(out)
+    from taskuary import presspolicy as pp
+    assert held(out) and pp.why('delete_outside') in gate.reason(out)
     [c] = cards(s, tid)
     assert c['action'] == 'shell_act' and 'old-reports' in c['what']
 

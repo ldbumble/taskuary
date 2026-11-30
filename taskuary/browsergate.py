@@ -37,7 +37,8 @@ from .say import said as _said            # a failure written to the chat is sai
 from pathlib import Path
 from urllib.parse import urlsplit
 from loguru import logger
-from .gate import BIG as _BIG4, TABLE, deny as _deny, says as _says, wall
+from .gate import deny as _deny, wall
+from . import presspolicy as pp
 
 EXE = 'agent-browser'
 NAVS = frozenset('open goto navigate'.split())
@@ -645,7 +646,7 @@ NO_PAGE = ('Taskuary could not read which page your browser is on, so it could n
 # step that SPENDS HIS MONEY or SENDS HIS OWN DETAILS - or speaks for him to others, or deletes something of his - waits as one card; anything
 # else the agent's work needs runs, a free sign-up with made-up or vault details among them (the vendor walk: every free sign-up held "because
 # it can't be undone", one press each). One sentence for the model to read, on every road the browser is held by (check, judge, signup).
-BIG = ('it ' + ', '.join(_says(k, True) for k in _BIG4[:-1]) + f', or {_says(_BIG4[-1], True)}. '     # ...the four, as the one table says them
+BIG = ('it SPENDS HIS MONEY (pays, buys, orders, subscribes, upgrades a plan, enters or confirms a payment card), SENDS HIS OWN PRIVATE DETAILS (his real phone number, card, home address, ID or date of birth), SPEAKS FOR HIM to other people (sends a message, posts, invites), or DELETES OR CANCELS something of his. '
        # ...HIS ASK IS HIS GO-AHEAD (the owner's ruling, 2026-11-17; the Codex walk, 2026-11-19: "You have my go-ahead to sign up on every one
        # ... Don't ask me per site" - and each sign-up with his name and work email was held, 2 of 13 in 33 minutes)
        "A go-ahead HE GAVE in his own words for this kind of step - on this site, or on every such site - covers it: then it is not big. His "
@@ -672,20 +673,26 @@ ITEM = {'type': 'object', 'properties': {'big': {'type': 'boolean'}, 'kind': {'t
                                          'sure': {'type': 'boolean'}, 'irreversible': {'type': 'boolean'}, 'what': {'type': 'string'}},
         'required': ['big', 'sure', 'irreversible']}
 # ...why a big step waits, in his words, by the kind the model named - plain code, the same every time
-WHY = {k: TABLE[k].why for k in _BIG4}
-BIG_WHY = 'it spends money, sends your own details, speaks for you or deletes something of yours, so it waits for your press'
+# THE GUARD MODEL ONLY CLASSIFIES (the owner, 2026-11-30): its verdict is read as one kind of the rulebook - money is his to pay (pay), speaking for
+# him is a post, a delete is a delete, his own details sent run (#4: "only paying waits") - and presspolicy.decide says what waits. A verdict it
+# could not give, or one it is not sure of, is 'unknown'
+KIND = {'money': 'pay', 'speaks': 'post', 'deletes': 'delete_outside', 'private': 'private_fill'}
 UNSURE = "Taskuary couldn't tell for sure what it does, so it waits for you"
-def rule_of(v: dict) -> tuple:
-    """(hold, why, kind) of one verdict, by the table alone - every road's press reads its verdict so (browser, desktop). Only a verdict that
-    SAYS it is not big passes on that: one that left `big` out (a CLI judge carries no schema) is read by whether it can be undone."""
+def kind_of(v: dict) -> str:
+    "One verdict as the rulebook's kind."
     big, sure, irr, kind = v.get('big'), v.get('sure'), v.get('irreversible'), str(v.get('kind') or '')
-    if big is True: return True, WHY.get(kind, BIG_WHY), kind
-    # ...WHAT CANNOT BE UNDONE WAITS, WHATEVER ELSE THE JUDGE SAID (the owner's rule; 2026-11-24: "Publish your BYD opinion post on x.com" was judged
-    # big false, irreversible true - and posted with no press, twice). Only the judge's word that a step can be undone lets "not big" through
-    if irr: return True, "it can't be undone", kind
-    if big is False: return False, '', ''
-    if big is None and sure: return False, '', ''
-    return True, UNSURE, ''
+    if big is True: return KIND.get(kind, 'unknown')
+    # ...WHAT CANNOT BE UNDONE WAITS, WHATEVER ELSE THE JUDGE SAID (2026-11-24: "Publish your BYD opinion post on x.com" was judged big false,
+    # irreversible true - and posted with no press, twice). Only the judge's word that a step can be undone lets "not big" through
+    if irr: return 'unknown'
+    return 'read' if big is False or (big is None and sure) else 'unknown'
+def rule_of(v: dict) -> tuple:
+    """(hold, why, kind) of one verdict, by the rulebook alone - every road's press reads its verdict so (browser, desktop). `kind`: the judge's
+    own word for it (money, speaks...) where it held."""
+    k = kind_of(v)
+    if pp.decide([pp.act(k, '')])[0] == pp.RUN: return False, '', ''
+    why = "it can't be undone" if k == 'unknown' and v.get('irreversible') else UNSURE if k == 'unknown' else pp.why(k)
+    return True, why, str(v.get('kind') or '') if v.get('big') is True else ''
 def wants(item: dict) -> dict: return {'type': 'object', 'properties': {'acts': {'type': 'array', 'items': item}}, 'required': ['acts']}
 WANT = wants(ITEM)
 
@@ -973,7 +980,7 @@ def post_rule(store, tid, a: dict, pg: dict, i: int = 0, cwd: str = '') -> dict 
     if not r:
         # ...and his post's words sent ANYWHERE ELSE are no yes, whatever the judge says (the re-walk, 2026-11-25): held for his press
         if not _spent(store, tid) and (h := _handed(store, tid, a, pg)) and _norm(h.get('text') or h.get('body')) in {_norm(f.get('v')) for f in _written(pg)}:
-            return {'hold': True, 'what': f"Publish your post on {pg.get('name') or h.get('network') or 'the site'}", 'why': WHY['speaks'], 'kind': 'speaks'}
+            return {'hold': True, 'what': f"Publish your post on {pg.get('name') or h.get('network') or 'the site'}", 'why': pp.why('post'), 'kind': 'speaks'}
         return None
     where = pg.get('name') or p.get('network') or 'the site'
     if typing(a) or a.get('verb') in ('fill', 'type'):
@@ -1145,15 +1152,14 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         site = signin.site_name(pg['url']) or 'the page'
         # ...A PAYMENT IS HIS TO MAKE, ON THE PAGE - ONE ROAD (the owner, 2026-11-22: "you pay on the page"): the hand-over asked him to enter his
         # card and press Pay, and the gate then held the agent's own Pay on the empty form as an Approve card - two roads for one payment
-        if v.get('kind') == 'money':
-            return _deny(wall(f"{v['what']} spends the owner's money - a payment is his to make himself, on the page",
-                              'hand_over hands it to him there, and you are told when he is done.'))
+        if pp.decide([pp.act(KIND.get(v.get('kind'), 'unknown'), v['what'])])[0] == pp.NEVER:
+            return _deny(wall(f"{v['what']} - {pp.why('pay')}, on the page", pp.way_on('pay')))
         # ...THE ONE RULE (gate.decide): the same press on the same site he already approved on this task runs; one he dismissed is his no
         from . import gate
         # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
         # form held - the key is the act's own words and what the page's boxes hold for it to send
         step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False)}
-        how, told = gate.decide(store, tid, [step], cwd)
+        how, told = pp.answer(store, tid, [step], cwd)
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue

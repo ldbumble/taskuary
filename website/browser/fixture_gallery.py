@@ -78,9 +78,15 @@ def _mp4(p: Path):
 
 def make(p: Path):
     "One file as an agent's own script would have left it in its folder, by its extension."
-    ext = p.suffix.lower()
+    ext, V = p.suffix.lower(), ("Payworth", "Trainly", "Spendly", "PhishGuard")
     if ext == ".md": p.write_text(MD, encoding="utf-8")
-    elif ext == ".csv": p.write_text("Vendor,Invoice,Due,Amount\n" + "".join(f"{v},N-{1000 + i},2026-12-{i:02d},{250.5 * i}\n" for i, v in enumerate(("Payworth", "Trainly", "Spendly", "PhishGuard"), 1)), encoding="utf-8")
+    # ...LONG FILES (round 35): a diff, a log, notes and a sheet far longer than their fold
+    elif ext == ".diff": p.write_text("--- a/totals.py\n+++ b/totals.py\n" + "".join(f"@@ -{i},3 +{i},3 @@\n-    return round(sum(a{i}))\n+    return round(sum(a{i}), 2)\n context line {i}\n"
+                                      for i in range(1, 62)) + " end\n", encoding="utf-8")
+    elif ext == ".log": p.write_text("".join(f"2026-11-30 08:{i // 60:02d}:{i % 60:02d} INFO import row {i} from {V[i % 4]} ok\n" for i in range(300)), encoding="utf-8")
+    elif ext == ".txt" and "notes" in p.stem: p.write_text("".join(f"{V[i % 4]}: note {i} - renewal reviewed, nothing owed.\n" for i in range(180)), encoding="utf-8")
+    elif ext == ".csv" and "all" in p.stem: p.write_text("Vendor,Invoice,Due,Amount\n" + "".join(f"{V[i % 4]},N-{2000 + i},2026-{1 + i % 12:02d}-{1 + i % 28:02d},{12.5 * i}\n" for i in range(240)), encoding="utf-8")
+    elif ext == ".csv": p.write_text("Vendor,Invoice,Due,Amount\n" + "".join(f"{v},N-{1000 + i},2026-12-{i:02d},{250.5 * i}\n" for i, v in enumerate(V, 1)), encoding="utf-8")
     elif ext == ".pdf": _pdf(p)
     elif ext == ".pptx": _pptx(p)
     elif ext == ".xlsx": _xlsx(p, p.stem.title())

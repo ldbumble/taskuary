@@ -14,6 +14,7 @@ const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 process.env.TASKUARY_FIXTURE_GALLERY = "1";
 if (process.platform === "win32") { process.env.TASKUARY_BROWSER_PLAIN_ENV ||= "1"; if (existsSync(CHROME)) process.env.TASKUARY_BROWSER_EXECUTABLE ||= CHROME; }
 const { startHarness } = await import("./harness.mjs");
+const { gaps, gapWords } = await import("./gaps.mjs");
 
 const OUT = path.resolve(process.argv[2] || "card-gallery-out"), ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,6 +66,11 @@ const SHAPES = {
   pptx: one("Launch deck", "Make a three-slide deck for the launch.", ["ledger-launch.pptx"], "The deck has three slides."),
   xlsx: one("Open invoices workbook", "Put the open invoices in a workbook.", ["open-invoices.xlsx"], "The workbook has two sheets."),
   csv: one("Open invoices as CSV", "Export the open invoices as CSV.", ["open-invoices.csv"], "Four rows exported."),
+  // ...LONG FILES (round 35: a 247-line diff folded to 12 lines stood in a fixed box, a blank band over "Show all"): each shot folded, then open
+  diff: one("The totals fix as a diff", "Show me the diff of the totals fix.", ["totals-fix.diff"], "The diff is 247 lines.", [[/^Show all \d+ lines$/, "open"]]),
+  log: one("The import run's log", "Show me the import log.", ["import-run.log"], "The run's log, 300 lines.", [[/^Show all \d+ lines$/, "open"]]),
+  text: one("Vendor notes as text", "Put the vendor notes in a text file.", ["vendor-notes.txt"], "The notes, 180 lines.", [[/^Show all \d+ lines$/, "open"]]),
+  longcsv: one("Every invoice this year", "Export every invoice this year.", ["all-invoices.csv"], "240 rows exported."),
   image: one("Chart of open invoices", "Draw the open invoices as a picture.", ["open-invoices.png"], "Here is the chart."),
   images: one("Three versions of the banner", "Make three versions of the banner.", ["banner-one.png", "banner-two.png", "banner-tall.png"], "Three versions - pick one."),
   video: one("Walkthrough clip", "Record a short walkthrough.", ["portal-walkthrough.mp4"], "The clip is four seconds."),
@@ -240,7 +246,9 @@ try {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message.slice(0, 300)}`)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await sleep(3000);
   // what stands on the task's page: its buttons, and what a card should never read
-  const read = () => page.evaluate(() => { const pg = document.querySelector("[data-tq-task-page]"); if (!pg) return { none: true };
+  // ...and every box's empty space (gaps.mjs): a card, a file box or a view whose content stops far above its bottom is a finding
+  const read = async () => { const r = await look(), g = await gaps(page); return g.length ? { ...r, EMPTY_SPACE: gapWords(g) } : r; };
+  const look = () => page.evaluate(() => { const pg = document.querySelector("[data-tq-task-page]"); if (!pg) return { none: true };
     const seen = (e) => e.getBoundingClientRect().width > 0, text = pg.innerText;
     const wide = [...pg.querySelectorAll(".tq-turn-frame, .tq-turn-frame *")].filter((e) => seen(e) && e.scrollWidth > e.clientWidth + 2 && !["auto", "scroll", "hidden"].includes(getComputedStyle(e).overflowX))
       .map((e) => `${e.tagName.toLowerCase()}.${String(e.className).split(" ")[0]} ${e.scrollWidth}>${e.clientWidth}`);

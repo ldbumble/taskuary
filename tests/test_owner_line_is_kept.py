@@ -360,7 +360,9 @@ class SendToAgentCarriesItsFiles(AttachedFilesReachTheAgent):
     def send(self, mid, words):
         from fastapi import BackgroundTasks
         bg, ses = BackgroundTasks(), self.Session()
-        with mock.patch.object(general, 'start_session', return_value=ses):
+        # ...his words take the road every typed line takes (general.take_line): what it is handed is what the turn names
+        typed = lambda store, tid, text, files=None, *a, **k: ses.said.append(general.with_files(text, files or []))
+        with mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'take_line', side_effect=typed):
             out = server.dispatch_message(mid, server.DispatchBody(kind='general', instruction=words, files=[str(self.pic)]), bg)
             for t in bg.tasks: t.func(*t.args, **t.kwargs)
         return out, ses.said

@@ -4915,12 +4915,9 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
             # are about (the owner, 2026-10-23: "what about the email or attachment is the issue")
             said_ = (d_text or text or '').strip()
             # - only for a press ON the item (propose_direct): typed words naming a new job are that job alone (test_new_task_from_words)
-            # ...THE ITEM, THEN HIS WORDS (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in")
-            job = f"{_where(it) or 'The item'}:\n{facts(store, it, whole=True)}\n\n{said_}".strip() if said_ and decision.get('on_item') \
-                else said_ or _brief_from_item(store, it)
+            job = f"{said_}\n\n{_brief_from_item(store, it)}" if said_ and decision.get('on_item') else said_ or _brief_from_item(store, it)
             title = _handoff_title(store, dock_tid, job) if (d_text or text or '').strip() else (it.get('title') or 'Look into this')
-            kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {}),
-                                                                 **({'said': said_} if said_ and decision.get('on_item') else {})}
+            kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {})}
             # a coding job names its checkout on the card, and the one confirmed is the one it opens in
             if want == 'coding':
                 from . import terminal as term

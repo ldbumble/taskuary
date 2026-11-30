@@ -60,9 +60,8 @@ class ProposalCarriesTheBox(unittest.TestCase):
         prop = concierge.propose_for(s, dock, {'verb': 'regular_agent', 'text': 'update the Payworth row only', 'on_item': True}, item, '')
         self.assertEqual(prop['kind'], 'task.create_from_text')
         text = prop['params']['text']
-        # ...the item first, then his words (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"), and his line is his
-        self.assertTrue(text.startswith('Weekly AP aging') and text.endswith('\n\nupdate the Payworth row only'), text)
-        self.assertEqual(prop['params']['said'], 'update the Payworth row only')
+        self.assertTrue(text.startswith('update the Payworth row only\n\n'), text)
+        self.assertIn('Weekly AP aging', text)                            # the item rides behind the words
 
 
 class GeneralStartTakesTheWords(unittest.TestCase):

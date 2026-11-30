@@ -33,9 +33,12 @@ class SendToAgentTests(unittest.TestCase):
         self.assertEqual(self.ses.sent, [('Marcus wants a 1 or 3 year renewal picked.', {'attachments': None, 'brief': True})])
 
     def test_words_the_owner_typed_stay_theirs(self):
-        r = self.c.post(f'/api/tasks/{self.tid}/dispatch', json={'kind': 'general', 'instruction': 'Go with three years.'})
+        # ...by the road every line he types takes (general.take_line, the owner 2026-11-30): kept and heard as his before the start answers
+        with mock.patch.object(general, 'take_line') as typed:
+            r = self.c.post(f'/api/tasks/{self.tid}/dispatch', json={'kind': 'general', 'instruction': 'Go with three years.'})
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(self.ses.sent, [('Go with three years.', {'attachments': None, 'brief': False})])
+        self.assertEqual(typed.call_args.args[1:3], (self.tid, 'Go with three years.'))
+        self.assertEqual(self.ses.sent, [], 'never a second turn of Taskuary words beside his line')
 
     def test_a_task_triage_left_to_the_owner_is_the_agents_once_sent(self):
         "Its Summary said the owner does it by hand, and the agent it was sent to read that as its orders and did nothing."

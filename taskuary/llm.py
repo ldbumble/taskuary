@@ -1265,18 +1265,21 @@ def connector_models(store, cid: int) -> dict | None:
     falls back to its typed box. None for no such AI connector. The one list the AI cards, the workflow editor and the strong
     box offer - no model id is typed into the app for them (the router, 2026-10-25)."""
     import time
-    hit = _models_cache.get(cid)
-    if hit and time.time() - hit[0] < MODELS_TTL: return hit[1]
     c = store.get_connector(int(cid), with_secret=True)
     if not c or c['Type'] not in AI_TYPES: return None
     try: conf = json.loads(c.get('ConfigJson') or '{}')
     except ValueError: conf = {}
-    try: out = {'models': list_models(c['Type'], conf, c.get('Secret') or '')}
-    except Exception as e: return {'models': [], 'error': str(e)[:200]}
-    # ...and what it can DRAW with, beside what it can chat with: images.pick draws through an AI card whose list has an image model
-    if ims := image_models(c['Type'], conf, c.get('Secret') or ''): out['images'] = ims
-    _models_cache[cid] = (time.time(), out)
-    return out
+    if not ((hit := _models_cache.get(cid)) and time.time() - hit[0] < MODELS_TTL):
+        try: out = {'models': list_models(c['Type'], conf, c.get('Secret') or '')}
+        except Exception as e: return {'models': [], 'error': str(e)[:200]}
+        # ...and what it can DRAW with, beside what it can chat with: images.pick draws through an AI card whose list has an image model
+        if ims := image_models(c['Type'], conf, c.get('Secret') or ''): out['images'] = ims
+        _models_cache[cid] = hit = (time.time(), out)
+    # ...THE CARD'S OWN MODELS LEAD (walk 32: the chooser showed the gateway's claude and deepseek first, and the card's own strong model under
+    # "More (5)"): the ones its boxes name - its model, strong and quick tiers, as setup filled them or he chose - then the rest, as listed
+    ms = hit[1]['models']
+    own = [m for m in dict.fromkeys(str(conf.get(k) or '').strip() for k in ('model', 'deployment', 'strong_model', 'light_model')) if m in ms]
+    return {**hit[1], 'models': [*own, *(m for m in ms if m not in own)]}
 
 
 def _list_models(t, cfg: dict, key: str) -> list:

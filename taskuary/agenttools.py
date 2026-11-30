@@ -940,14 +940,16 @@ def _kind(p: dict) -> str:
     if p.get('enum'): return '/'.join(map(str, p['enum']))
     it = p.get('items') or {}
     if p.get('type') == 'array': return f"list of {{{', '.join(it['properties'])}}}" if it.get('properties') else f"list of {_kind(it)}"
-    return {'object': 'object', 'boolean': 'yes/no', 'integer': 'number', 'number': 'number'}.get(p.get('type'), 'text')
+    # ...a field of several kinds (sign_form's `date`: yes/no or text) is said as each of them - a list is no dict key
+    ts = p.get('type') if isinstance(p.get('type'), list) else [p.get('type')]
+    return ' or '.join(dict.fromkeys({'object': 'object', 'boolean': 'yes/no', 'integer': 'number', 'number': 'number'}.get(x, 'text') for x in ts))
 def example(name: str) -> dict:
     "A call of tool `name` its schema takes: its needed fields (and what a field implies goes with, IMPLIED), else its first one."
     s = TOOLS[name][2]; ps = s.get('properties') or {}
     keys = [*(s.get('required') or ()), *(by for _, by in IMPLIED.get(name, {}).values())] or list(ps)[:1]
     return {k: _sample(k, ps[k] or {}) for k in dict.fromkeys(keys) if k in ps}
 def _sample(k: str, p: dict):
-    t = p.get('type')
+    t = p.get('type'); t = t[0] if isinstance(t, list) and t else t      # ...a field of several kinds takes its first
     if p.get('enum'): return p['enum'][0]
     if t in ('integer', 'number'): return 12
     if t == 'boolean': return True

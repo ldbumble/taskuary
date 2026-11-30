@@ -1886,3 +1886,8 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
             said, _ = tool(self.tid, 'tick', item='1')
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
         self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)
+
+
+def test_every_tools_manual_and_example_build():
+    "Release 0.4.6.20's gate: sign_form's `date` is of two kinds (a list type) and its manual raised 'unhashable type: list' on the first call."
+    for n in agenttools.TOOLS: assert agenttools.usage(n) and isinstance(agenttools.example(n), dict), n

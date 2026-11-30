@@ -339,6 +339,14 @@ test("a card's why is read off its review: a letter's DraftWhy, an act's proposa
   assert.equal(cardWhy({ post: { type: "x_post", text: "We launched.", why: "same launch, for X" } }), "Same launch, for X");
   assert.equal(cardWhy({ Kind: "slot", DraftText: "Hi" }), "");
 });
+// ...AND ITS HEAD SAYS WHAT IT DOES (walk 32: a meeting invite set up on a mail's thread was headed "Reply" over Send invite)
+test("a card is headed by what it does: an invite as an invite, a reply by its channel", async () => {
+  const { cardHead } = await import("../src/reviewProposal.js");
+  assert.equal(cardHead({ MessageId: 25, Channel: "outlook" }, { kind: "calendar", act: "schedule" }), "Meeting invite");
+  assert.equal(cardHead({ MessageId: 25 }, { kind: "calendar", act: "accept" }), "Answer to an invite");
+  assert.equal(cardHead({ MessageId: 25, Channel: "outlook" }, {}), "Reply by email");
+  assert.equal(cardHead({ Channel: "outlook" }, {}, true), "Email");
+});
 
 
 // THE AGENT'S OWN WORDS ARE THE ROW (the owner, 2026-11-23: adopt the open-source model): an ACP agent's call reads by its title, an icon by

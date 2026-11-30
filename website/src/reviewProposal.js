@@ -15,6 +15,14 @@ export const proposalFrom = (review) => {
 // a letter's kept on its review (DraftWhy), an act's in what it proposes. Drawn by the card that does not say it in its lead
 export const cardWhy = (r) => { const w = String(r?.DraftWhy || proposalFrom(r)?.why || r?.post?.why || "").split(/\s+/).join(" ").trim(); return w && w[0].toUpperCase() + w.slice(1); };
 
+// WHAT A CARD IS, IN PLAIN WORDS, over its fields: a reply by its channel, an email, an invite or an invite's answer, a share. A calendar card is
+// headed by its act (walk 32: a meeting invite set up on a mail's thread was headed "Reply" over Send invite)
+const BY = { email: "by email", outlook: "by email", gmail: "by email", whatsapp: "on WhatsApp", teams: "on Teams", slack: "on Slack", telegram: "on Telegram",
+  sms: "by text", github: "on GitHub" };
+export const cardHead = (r, meta = {}, email = false) => { const by = BY[String(r?.Channel || meta.channel || "").toLowerCase()];
+  return meta.share ? `Share ${meta.share.title || "a dashboard"}` : meta.kind === "calendar" ? (meta.act === "schedule" ? "Meeting invite" : "Answer to an invite")
+    : r?.Kind === "slot" || (email && !r?.MessageId) ? "Email" : `Reply${by ? ` ${by}` : ""}`; };
+
 // THE CLOSE-OUT (the owner, 2026-09-27): what finishes a task where it lives - merge the PR the agent opened, close
 // the issue it came from. Its text is the summary a merge is squashed with, or the comment the issue closes with.
 // ONE SET OF WORDS FOR EVERY SYSTEM (the owner, 2026-09-27: "if we have button to close out per system it will be

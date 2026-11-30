@@ -44,3 +44,6 @@
 [data-tq-step-alongside] { margin-right: 6px; }
 /* a file the agent named for a call that its title does not say (agentSteps.agentWords) */
 .tq-aui-step-chip { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--tq-inset, #f1ede5); color: var(--tq-muted, #858078); font-size: 11px; }
+/* ...his skill's name on its row, a link that opens it (AgentStepRows Label), in the chat's own link colour */
+.tq-aui-step-link { color: var(--tq-link, #55697a); font-weight: 600; text-decoration: none; }
+.tq-aui-step-link:hover { text-decoration: underline; }

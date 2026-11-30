@@ -385,8 +385,10 @@ const OWN = {
   askowner: (a) => (a.withdraw === true ? { kind: "plan", summary: "Took back its question" } : { kind: "plan", summary: "Asked you a question", tried: "Could not ask you" }),
   // ...and ONE HE NAMED IS THE SKILL THE TURN USED, a row of its own kind (walk 25, 2026-11-26: read among "read 3 files", and no AI's words
   // said which skill did the job): never counted with the files, and first on the turn's one line (chatStream.foldLine)
-  skills: (a) => (a.name ? { kind: "skill", summary: `Read your skill ${quoted(a.name)}` } : { kind: "read", summary: "Read your skills" }),
-  routines: (a) => ({ kind: "read", summary: a.name ? `Read your routine ${quoted(a.name)}` : "Read your routines" }),
+  // ...by the tool's own `skill` as by `name` (round 36: a call made exactly as the tool says read "Read your skills"); `skill` is the name it asked
+  // for, which the chat links to that skill where it is one of his (skillLinks.skillTurn)
+  skills: (a) => { const n = a.skill || a.name; return n ? { kind: "skill", summary: `Read your skill ${quoted(n)}`, skill: String(n) } : { kind: "read", summary: "Read your skills" }; },
+  routines: (a) => { const n = a.routine || a.name; return { kind: "read", summary: n ? `Read your routine ${quoted(n)}` : "Read your routines" }; },
   handover: () => ({ kind: "page", summary: "Handed you a step on the page", tried: "Could not hand you the step" }),
 };
 // ...AND AN AI CARD'S OWN HANDS (apiagent.py) in the words the CLI's take (design round 5, 2026-11-19: the API walk read "Used browser open on ..."):

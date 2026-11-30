@@ -107,6 +107,17 @@ const SHAPES = {
     return { ...t, press: [[/^Add your signature$/, "settings"],
       [async (page) => { const r = await fetch(`${h.fixtureApi}/api/hand-signature`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
         body: JSON.stringify({ data: ink }) }); await page.evaluate((id) => { location.hash = `task=${id}`; }, t.taskId); return `saved his signature (${r.status})`; }, "saved", 4000]] }; },
+  // ...HIS SKILL, ANYWHERE IT USES ONE, OPENS (the owner, 2026-11-30): the skill it read, on its row; the skills its words name, linked; one named
+  // and never opened, said so on its steps. Pressed: its steps opened, then the skill's name on its row - Reports -> Skills, that one
+  skilluse: async () => {
+    const SK = (n, d, b) => `---\nname: ${n}\ndescription: "${d}"\n---\n\n# ${n}\n\n${b}\n`;
+    for (const [n, d, b] of [["vendor-payment-question", "Answer a vendor asking where their payment is.", "1. Find the invoice.\n2. Reply with when it is paid."],
+      ["website", "How the site's pages read.", "Short lines, one idea each."]]) await api(`/api/skills/${n}`, { content: SK(n, d, b) }, "PUT");
+    const t = await task("Payworth asks where its payment is", "Answer Payworth.");
+    await agent(t, "skills", { skill: "vendor-payment-question" });
+    await end(t, "I followed `vendor-payment-question`: the invoice is scheduled for Friday. The `website` skill says how the payment page reads.");
+    return { ...t, press: [[/^\d+ steps? -/, "steps"], [(page) => page.click("[data-tq-skill-link]").then(() => "pressed the skill's name on its row"), "opened", 3000]] };
+  },
   // ...one letter written two ways is ONE card with a Version pick (agenttools._many, review.Versions): the second picked, the box follows
   replyversions: async () => { const t = await task("Erin asks to move the review", "Answer Erin.", { mail: "Hi Alex, could we move the vendor review to Thursday 2pm? Erin" });
     await agent(t, "propose", { kind: "reply", versions: [{ label: "Yes", text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },
@@ -281,7 +292,10 @@ try {
       // ...and a table or a page of words sized by its lines (taskOutputs.linesFit): the room its wait held against the room it took - a gap is a jump
       fit: [...pg.querySelectorAll("[data-tq-fit]")].filter(seen).map((e) => { const probe = Object.assign(document.createElement("div"), { style: `height:${e.dataset.tqFit || "0"}` });
         e.parentElement.append(probe); const held = probe.getBoundingClientRect().height; probe.remove();
-        return `held ${e.dataset.tqFit ? Math.round(held) : "?"}px, took ${Math.round(e.getBoundingClientRect().height)}px`; }).join(", ") }; });
+        return `held ${e.dataset.tqFit ? Math.round(held) : "?"}px, took ${Math.round(e.getBoundingClientRect().height)}px`; }).join(", "),
+      // ...and every link to one of his skills (skillLinks.js), with the place it opens
+      skills: [...pg.querySelectorAll("a[href^='#skill=']")].filter(seen).map((a) => `${a.innerText.trim()} -> ${a.getAttribute("href")}`).join(", "),
+      browse: location.hash }; });
   // WHAT HE SEES, THEN ALL OF IT: `name` as the page stands in a window 1000 tall - nothing resized or scrolled by this, so a card drawn off
   // the screen or a blank chat is in the shot - and, where the chat is longer than its window, `name-all` with the window grown to hold it
   const chat = () => page.evaluate(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"); if (!v) return null;

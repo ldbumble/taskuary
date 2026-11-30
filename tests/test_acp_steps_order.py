@@ -160,6 +160,37 @@ def test_the_skill_a_turn_read_is_kept_by_its_name_on_every_road(road):
     assert one_step(s)['args'] == NAMED
 
 
+def test_the_skill_asked_for_by_the_tools_own_argument_is_kept_too():
+    # round 36: the tool's own `skill` (and `routine`) argument was dropped from the kept step - a call made exactly as the tool says read
+    # "Read your skills", a skill read whole said as if only the list was
+    from taskuary.conversation import acp_steps
+    from taskuary.chatlog import one_step
+    for args in ({'skill': 'social-posts'}, {'routine': 'Weekly close'}):
+        [s] = acp_steps([_tc(args, {'claudeCode': {'toolName': 'mcp__taskuary__skills'}}, kind='other', title='skills')])
+        assert one_step(s)['args'] == args, s
+
+
+@pytest.mark.parametrize('door', ['find_tools', 'Read'])
+def test_his_skill_read_by_another_door_is_the_skill_read_row(door, tmp_path, monkeypatch):
+    # round 36: find_tools by a skill's name - the door his brief names - is plumbing and drew no row at all; a Read of its SKILL.md drew
+    # "Read SKILL.md". Either way the turn said nothing of which skill it read, and could not link it
+    from taskuary import chatlog, conversation, skills
+    from taskuary.store import MemoryStore
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path))
+    (tmp_path / 'skills' / 'vendor-payment-question').mkdir(parents=True)
+    (f := tmp_path / 'skills' / 'vendor-payment-question' / 'SKILL.md').write_text(skills.TEMPLATE, encoding='utf-8')
+    s = MemoryStore(); tid = s.create_task({'Title': 'Where is my payment', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    conversation.items(s, tid); conversation.hear(s, tid, turn=True)
+    raw, tool = ({'query': 'vendor-payment-question'}, 'mcp__taskuary__find_tools') if door == 'find_tools' else ({'file_path': str(f)}, 'Read')
+    chatlog.feed(s, tid, 'sid1', 'acp', _tc(raw, {'claudeCode': {'toolName': tool}}, kind='other' if door == 'find_tools' else 'read', title=door))
+    chatlog.flush(s, tid)
+    st = [x for t in chatlog.read(s, tid, 'everything')['items'] if t['kind'] == 'turn' for x in t.get('steps') or [] if x['k'] == 'tool']
+    assert [(x['name'].split('__')[-1], x.get('args')) for x in st] == [('skills', {'skill': 'vendor-payment-question'})], st
+    # ...and a door that read no skill of his is left as it was
+    assert skills.read_by('mcp__taskuary__find_tools', {'query': 'propose_reply'}) is None
+    assert skills.read_by('Read', {'file_path': str(tmp_path / 'notes' / 'SKILL.md')}) is None
+
+
 def test_a_cli_tool_of_its_own_keeps_only_what_its_row_says():
     # ...and nothing else changes: a CLI's own Write is not Taskuary's tool, and its content is not kept on the step
     from taskuary.conversation import acp_steps

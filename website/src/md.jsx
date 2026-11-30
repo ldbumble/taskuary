@@ -20,6 +20,8 @@ import ViewSpec from "./ViewSpec.jsx";
 import { fencedView } from "./viewSpec.js";
 import { useOverlay } from "./overlays.js";
 import { useTableFit } from "./tableFit.js";
+import { SkillNames } from "./skillNames.js";
+import { linkSkills } from "./skillLinks.js";
 export { looksMd };
 
 const TASK_LINK = /#task=(\d+)/;
@@ -116,6 +118,8 @@ const sx = {
   "& code": { ...mono, fontSize: 12, bgcolor: PANEL, px: 0.5, borderRadius: 0.5 },
   "& pre": { ...mono, fontSize: 12, bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 1, p: 1, overflowX: "auto" },
   "& pre code": { bgcolor: "transparent", p: 0 },
+  // ...a name in a code span that is a link (his skill, skillLinks) reads as the link it is
+  "& a code": { color: "inherit" },
   "& blockquote": { m: 0, mb: 0.75, pl: 1.25, borderLeft: `3px solid ${BORDER}`, color: DIM },
   "& hr": { border: 0, borderTop: `1px solid ${BORDER}`, my: 1 },
   // a wide table scrolls inside its own box; the panel never grows sideways
@@ -182,8 +186,10 @@ export const MdLine = ({ text }) => (
 // ...every table fits by the one rule (tableFit.js): its frame widens, then its font steps down, then it wraps at words, then it scrolls
 const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
 export const Md = ({ text, onTask = null, outside = false }) => {
-  const at = React.useContext(LocalFiles), words = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
-  const within = React.useContext(Outside);
+  const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
+  const within = React.useContext(Outside), skills = React.useContext(SkillNames);
+  // ...and HIS SKILL NAMED IN AN AGENT'S WORDS opens it (skillLinks.linkSkills) - never in someone else's (Outside)
+  const words = skills?.length && !outside && !within ? linkSkills(plain, skills) : plain;
   return (
   <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md">
     <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && localFile(u, at.tid) ? u : defaultUrlTransform(u))}

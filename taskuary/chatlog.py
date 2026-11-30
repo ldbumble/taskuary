@@ -690,6 +690,10 @@ def one_step(s: dict) -> dict:
     if 'did' not in out and str(out['name']).rsplit('__', 1)[-1] == 'browser' and a.get('act'):
         from .browsergate import tool_said
         out['did'] = tool_said(a)
+    # ...AND HIS SKILL READ BY ANOTHER DOOR IS THE SKILL READ (skills.read_by): find_tools by its name, or its SKILL.md opened, is the `skills` row
+    from . import skills
+    if (slug := skills.read_by(out['name'], a)):
+        out.update(name=f"{out['name'].rsplit('__', 1)[0]}__skills" if '__' in out['name'] else 'skills', args={'skill': slug})
     return out
 
 

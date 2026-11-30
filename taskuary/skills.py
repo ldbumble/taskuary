@@ -455,6 +455,22 @@ def lookup(store=None, task: dict = None, name: str = '') -> str:
     return _listing(store, task) or 'There are no skills yet.'
 
 
+# ...AND THE OTHER DOORS A SKILL IS READ WHOLE BY (round 36: "anywhere it uses a skill"): find_tools by its name (agenttools._kept - the door his
+# brief names) and a file read of its SKILL.md stood as no step and "Read SKILL.md" - a turn that read his skill said nothing of which
+def read_by(tool: str, args: dict) -> str | None:
+    "The slug of his skill a call read whole - find_tools named it, or a file read opened its SKILL.md - else None."
+    t, a = re.sub(r'[^a-z0-9]', '', str(tool or '').split('__')[-1].lower()), args if isinstance(args, dict) else {}
+    if t == 'findtools': name = str(a.get('query') or a.get('name') or '').strip()
+    elif t in ('read', 'readfile', 'view') and (f := str(a.get('file_path') or a.get('path') or a.get('absolute_path') or '')):
+        p = Path(f)
+        if p.name != FILE: return None
+        try: inside = p.parent.parent.resolve() == folder().resolve()
+        except (OSError, ValueError): return None
+        name = p.parent.name if inside else ''
+    else: return None
+    return key(name) if name and read(name) is not None else None
+
+
 def tag(slug: str) -> str: return f'skill:{slugify(slug)}'
 def of_task(task: dict) -> str | None: return (_TAG.search(str((task or {}).get('Tags') or '')) or [None, None])[1]
 

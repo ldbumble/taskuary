@@ -21,6 +21,8 @@ import ToolIcon from "@mui/icons-material/BuildOutlined";
 import ThoughtIcon from "@mui/icons-material/LightbulbOutlined";
 import { Md } from "./md.jsx";
 import { stepLabel } from "./agentSteps.js";
+import { skillHref } from "./skillLinks.js";
+import { openAppLink } from "./appLinks.js";
 import "./agentStepRows.css";
 
 // A SMALL MARK BY KIND (the owner, 2026-11-05: "look how other chat libraries show intermediately the tool calls"): a search, a web page, a
@@ -38,8 +40,11 @@ const Mark = ({ step }) => { const I = iconOf(step); return I ? <I aria-hidden c
 const STATUS_WORD = { running: "working", recovered: "retried - worked", held: "waits for your yes", refused: "not run", none: "found none", error: "failed" };
 import { whyFailed } from "./stepWhy.js";
 // ...a command shown as itself (agentSteps `code`) sits in a code span inside its words: "Ran `git log --oneline -10`"
+// ...and HIS SKILL'S NAME on its row opens it (skillLinks.skillTurn `slug`): Reports -> Skills, that one - never a toggle of the row it sits in
 const Label = ({ step }) => {
-  const t = stepLabel(step), at = step.code ? t.indexOf(step.code) : -1;
+  const t = stepLabel(step), at = step.code ? t.indexOf(step.code) : -1, a = step.slug ? t.indexOf("'") : -1, b = t.lastIndexOf("'");
+  if (a >= 0 && b > a) return <span>{t.slice(0, a + 1)}<a href={skillHref(step.slug)} data-tq-skill-link={step.slug} className="tq-aui-step-link"
+    onClick={(e) => { e.preventDefault(); e.stopPropagation(); openAppLink(skillHref(step.slug)); }}>{t.slice(a + 1, b)}</a>{t.slice(b)}</span>;
   return at < 0 ? <span>{t}</span> : <span>{t.slice(0, at)}<code className="tq-aui-step-code">{step.code}</code>{t.slice(at + step.code.length)}</span>;
 };
 export const StepRow = ({ step }) => {

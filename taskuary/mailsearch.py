@@ -75,7 +75,15 @@ def search(store, sender: str = '', subject: str = '', words: str = '', since: s
     lo, hi = _day(since, 'since'), _day(until, 'until')
     try: limit = max(1, min(int(limit or 20), 100))
     except (TypeError, ValueError): raise ValueError(f'limit {_echo(limit, 20)!r} is not a number - give how many messages, like 20') from None
-    ids = store.message_search(want, who, 3650) if (want or who) else None
+    # ...AND WHEN NOTHING HAS EVERY WORD, THE MESSAGES WITH THE MOST OF THEM (walk 34, 2026-11-30): mail about a bakery's sourdough never
+    # named the bakery, the search for both answered "No message matches", and the agent wrote a post from nothing it had read. A partial
+    # hit carries the words it has and the ones it lacks, and says() calls it partial
+    return _found(store, want, who, subj, lo, hi, limit, ok) or (_found(store, want, who, subj, lo, hi, limit, ok, part=True) if len(want) > 1 else [])
+
+
+def _found(store, want, who, subj, lo, hi, limit, ok, part=False) -> list:
+    """Hits with every word of `want` in the index's order - or, `part`, with any of them: most words first, then a word in the sender, then newest."""
+    ids = store.message_search(want, who, 3650, loose=part) if (want or who) else None
     if ids is None:                                  # no index (or nothing to match on): the newest, scanned
         from .concierge import newest_rows
         rows = newest_rows(store, 3650)
@@ -87,12 +95,15 @@ def search(store, sender: str = '', subject: str = '', words: str = '', since: s
         if r.get('Channel') == 'assistant' or not ok(r): continue
         if who and who not in f"{r.get('FromName') or ''} {r.get('FromEmail') or ''}".lower(): continue
         if subj and subj not in str(r.get('Subject') or '').lower(): continue
-        if ids is None and want and not set(want) <= set(tokens(f"{r.get('Subject') or ''} {r.get('Preview') or ''} {_who(r)}")): continue
+        has = set(tokens(f"{r.get('Subject') or ''} {r.get('Preview') or ''} {r.get('BodyText') or ''} {_who(r)}"))
+        got = [w for w in want if w in has or (part and any(t.startswith(w) for t in has))]
+        if part and not got or not part and ids is None and want and len(got) < len(want): continue
         sent = str(r.get('SentAt') or '')[:10]
         if (lo and sent < lo) or (hi and sent > hi): continue
-        out.append(_hit(r))
-        if len(out) >= limit: break
-    return out
+        out.append({**_hit(r), 'matched': got, 'missing': [w for w in want if w not in got]} if part else _hit(r))
+        if not part and len(out) >= limit: break
+    if not part: return out
+    return sorted(out, key=lambda h: (len(h['matched']), any(w in h['from'].lower() for w in h['matched']), h['when']), reverse=True)[:limit]
 
 
 def message_id(x) -> int:
@@ -132,7 +143,10 @@ def says(hits: list, store=None) -> str:
         far = reach(store) if store is not None else ''
         return 'No message in Taskuary matches that. ' + (far if far.startswith('Taskuary holds no') else
                                                           f'{far} Try fewer words, only --from, or a wider date range.'.strip())
-    return '\n\n'.join(f"[{h['id']}] {h['when']} - {h['from']}\n{h['subject']}" + (f"  ({h['task']})" if h['task'] else '')
+    # ...partial hits said as partial, each with the words it has and lacks: near the ask, not the thing asked for
+    part = 'No message has every one of those words. These are PARTIAL matches, the most words first:\n\n' if hits[0].get('missing') else ''
+    return part + '\n\n'.join(f"[{h['id']}] {h['when']} - {h['from']}\n{h['subject']}" + (f"  ({h['task']})" if h['task'] else '')
+                       + (f"\nhas {', '.join(h['matched'])} - not {', '.join(h['missing'])}" if h.get('missing') else '')
                        + (f"\nthread {h['thread']}" if h['thread'] else '') + (f"\n{h['snippet']}" if h['snippet'] else '') for h in hits)
 
 

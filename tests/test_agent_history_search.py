@@ -74,6 +74,21 @@ class TheSearchTests(unittest.TestCase):
         said = mailsearch.says(mailsearch.search(empty, words='renewal'), empty)
         self.assertIn('no saved mail', said); self.assertIn('#connections=Email', said); self.assertNotIn('fewer words', said)
 
+    def test_no_message_with_every_word_answers_the_nearest_said_as_partial(self):
+        # walk 34: mail about the sourdough never named the bakery; "Harbor Bakery sourdough" answered "No message matches" and the agent
+        # wrote a post from nothing it had read
+        s = world()
+        mail(s, who='Erin Blake', email='erin@northwind.example', subject='Sourdough from Dec 7', conv='conv-bread', sent='2026-10-20 08:00:00',
+             body='The bakery starts three sourdough loaves a day from Dec 7, 8.50 each.')
+        mail(s, who='Paula Vance', email='paula@northwind.example', subject='Bakery invoice', conv='conv-inv', sent='2026-10-21 08:00:00',
+             body='The invoice is attached.')
+        hits = mailsearch.search(s, words='Harbor Bakery sourdough')
+        self.assertEqual([(h['subject'], h['matched']) for h in hits], [('Sourdough from Dec 7', ['bakery', 'sourdough']), ('Bakery invoice', ['bakery'])])
+        said = mailsearch.says(hits, s)
+        self.assertIn('PARTIAL', said); self.assertIn('not harbor', said); self.assertNotIn('No message in Taskuary matches', said)
+        self.assertEqual(mailsearch.search(s, words='uplift')[0].get('missing'), None)          # a whole match is not called partial
+        self.assertEqual(mailsearch.search(s, words='harbor'), [])                              # one word that misses is a miss
+
     def test_the_assistants_own_chat_is_not_mail(self):
         s = world()
         self.assertNotIn('Renewal chat line', [h['subject'] for h in mailsearch.search(s, words='renewal')])

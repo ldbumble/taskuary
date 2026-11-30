@@ -1891,3 +1891,12 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
 def test_every_tools_manual_and_example_build():
     "Release 0.4.6.20's gate: sign_form's `date` is of two kinds (a list type) and its manual raised 'unhashable type: list' on the first call."
     for n in agenttools.TOOLS: assert agenttools.usage(n) and isinstance(agenttools.example(n), dict), n
+
+
+def test_find_tools_stays_the_same_tool_when_a_search_finds_something(monkeypatch):
+    "Walk 32: find_tools' roster dropped what was found, so find_tools changed mid-session and Gemini refused a duplicate declaration."
+    monkeypatch.setattr(agenttools, 'found_on', lambda tid: set())
+    before = next(t for t in agenttools.listing(tid=7) if t['name'] == 'find_tools')
+    monkeypatch.setattr(agenttools, 'found_on', lambda tid: {'browser', 'search_messages'})
+    after = next(t for t in agenttools.listing(tid=7) if t['name'] == 'find_tools')
+    assert before == after

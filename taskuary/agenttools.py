@@ -475,7 +475,9 @@ def listing(skip=(), tid=None, store=None) -> list:
     have = {*CORE, *found_on(tid)} if 'find_tools' not in skip else set(TOOLS)
     def schema(n, s):
         if n != 'find_tools': return portable(s)
-        return {**s, 'properties': {'query': {**s['properties']['query'], 'description': roster({*skip, *have}, store, tid)}}}
+        # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a roster that dropped what was found changed find_tools itself, and on a
+        # tools/list_changed Codex sent the new one beside the old - Gemini refused every first turn, "Duplicate function declaration"
+        return {**s, 'properties': {'query': {**s['properties']['query'], 'description': roster(skip, store, tid)}}}
     return [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
             for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them

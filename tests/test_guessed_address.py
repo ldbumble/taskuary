@@ -24,11 +24,28 @@ def test_the_card_says_which_address_is_guessed_until_the_owner_types_one():
 
 def test_a_rewrite_with_the_address_known_clears_the_mark():
     s = MemoryStore(); tid = own_task(s, 'general')
+    s.add_message({'ExternalId': 'in-erin', 'ConversationId': 'c-erin', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': 'Erin Blake',
+                   'FromEmail': ERIN, 'Subject': 'Q4', 'BodyText': 'Hi', 'SentAt': '2026-08-26 11:58:17', 'Status': 'filed'})
     rid = slots.draft(s, tid, 'Hi Erin', to=ERIN, subject='Q4', guessed=[ERIN])['review_id']
     assert slots.draft(s, tid, 'Hi Erin, again', to=ERIN, subject='Q4', slot=slots.of_review(s.get_review(rid)), replaces=True)['review_id'] == rid
     assert 'guessed' not in s.get_review(rid)['Reason'] and 'wrote this email' in s.get_review(rid)['Reason']
 
 
+# ...AND AN ADDRESS IN NONE OF HIS RECORDS IS MARKED, WHATEVER THE AGENT CALLED IT (walk 34): refused for want of an address, the agent put a
+# made-up sales@ address at a company his mail never saw on the card, unmarked - one Send would have mailed it. The refusal names the way to an
+# address; the card marks the address a guess and the agent is told it is in none of his mail or contacts
+def test_an_address_found_nowhere_is_marked_on_the_card_and_said_to_the_agent():
+    s = MemoryStore(); tid = own_task(s, 'general')
+    no = slots.draft(s, tid, 'Hi, could you quote 40 sacks?', subject='Flour order')
+    assert no['ok'] is False and 'person' in no['why'] and 'ask_owner' in no['why']
+    out = slots.draft(s, tid, 'Hi, could you quote 40 sacks?', to='sales@millstone.example', subject='Flour order')
+    rv = s.get_review(out['review_id'])
+    assert out['ok'] and 'guessed, check before Send: sales@millstone.example' in rv['Reason']
+    assert "not in the owner's mail or contacts" in out['not_on_record'] and 'sales@millstone.example' in out['not_on_record']
+    s.add_message({'ExternalId': 'in-v', 'ConversationId': 'c-v', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': 'Vendor desk',
+                   'FromEmail': 'desk@vendor.example', 'Subject': 'Prices', 'BodyText': 'Hi', 'SentAt': '2026-08-26 11:58:17', 'Status': 'filed'})
+    known = slots.draft(s, tid, 'Hi, could you quote 40 sacks?', to='desk@vendor.example', subject='Flour order, again')
+    assert known['ok'] and 'not_on_record' not in known and 'guessed' not in s.get_review(known['review_id'])['Reason']
 
 
 # A GUESS WHERE HIS MAIL KNOWS THE COMPANY IS NO GUESS TO MAKE (the owner, 2026-11-17: an email to a made-up address at a bank went out and

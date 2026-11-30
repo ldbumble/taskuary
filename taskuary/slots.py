@@ -217,7 +217,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     if bad := [a for a in bcc if not is_address(a)]: return {'ok': False, 'why': f"bcc is a list of email addresses, one to an entry - {', '.join(bad)} is not one"}
     bcc = [a.lower() for a in bcc]
     if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return {'ok': False, 'why': 'that task is closed'}
-    guessed = [a.lower() for a in (split(x)[1] for x in ([guessed] if isinstance(guessed, str) else guessed or [])) if a]
+    guessed, unlisted = [a.lower() for a in (split(x)[1] for x in ([guessed] if isinstance(guessed, str) else guessed or [])) if a], []
     # `to` IS A LIST (the card-tool design, 2026-11-27, the owner's OK): "email Erin and Gail the agenda" is ONE email to both - it was refused as
     # "`to` takes one", and the fix offered, an email each, is another act. Each entry an address or a person's name; a line holding several
     # addresses is each of them ("Name <a@x>, b@x" parsed as the first alone once, the second dropped)
@@ -270,6 +270,10 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
                                                     + ' - draft to one of them only where their mail shows this is theirs (search_messages and '
                                                       'person tell you who each is), never one as a go-between; else ask the owner in one '
                                                       f'question with {g} as the answer you recommend. Nothing was drafted.'}
+        # ...AND ONE IN NONE OF HIS RECORDS IS A GUESS, WHATEVER THE AGENT CALLED IT (walk 34: a sales@ address at a company his mail never saw
+        # stood on a Send card as plain as a real one): the card marks it, and the agent is told it is in none of his mail or contacts
+        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
+            if not on_record(store, tid, g): guessed.append(g); unlisted.append(g)
     # A NEW LETTER IS A NEW CARD UNLESS IT SAYS WHAT IT REPLACES (the card-tool design, 2026-11-27, the owner's OK; 2026-11-13: two different
     # letters to one person are legit, a duplicate copy is not): a second email to someone was rewritten in place unless the agent knew
     # `slot: "new"`. The line it fills (`slot`, the to-do it does) or an open one to them nobody has written yet is filled; one whose letter
@@ -293,7 +297,10 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         # ...a line already done is said as done, never "name the slot" for the slot it named
         if not want and gone: return {'ok': False, 'why': f"the email to {gone['out'].get('to')} was already sent or dropped - for another letter to them, "
                                                           "call again with `to` and no `slot`"}
-        if not want: return {'ok': False, 'why': 'name the slot (--slot) or who it goes to (--to)'}
+        # ...and the way to an address it lacks (walk 34: refused without --to, the agent put a made-up sales@ address on the card)
+        if not want: return {'ok': False, 'why': "name the slot (--slot) or who it goes to (--to). Nothing was drafted. An address not in this task: "
+                                                  "`person` or search_messages finds who is in the owner's mail; one found nowhere is the owner's "
+                                                  "to give - ask_owner, in one question"}
         made = add(store, tid, [{'to': to, 'about': subject, 'kind': channel, **({} if agent == 'owner' else {'by': 'agent'}), **({'name': name} if name else {})}], f'agent:{agent}', again=True,
                    twice=True)
         # ...NEVER A BARE NO (walk 6, CLI F9: "could not add an email to paula@..." and no next step): what stands in its way, and the way on
@@ -356,7 +363,22 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     from .outbound import leaves_from
     return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
             **({'from': sent_from} if (sent_from := leaves_from(store, store.get_review(rid) or {})) else {}),
-            **({'to_missing': to_missing(missing)} if missing else {}), **({'replaced_the_owners_version': his} if his else {}), **moves_said(store, tid, move, box)}
+            **({'to_missing': to_missing(missing)} if missing else {}), **({'replaced_the_owners_version': his} if his else {}), **moves_said(store, tid, move, box),
+            **({'not_on_record': f"{', '.join(unlisted)}: not in the owner's mail or contacts - the card marks it a guess for him to check before Send"}
+               if (unlisted := [a for a in unlisted if a in (json.loads(deliver).get('guessed') or [])]) else {})}
+def on_record(store, tid: int, a: str) -> bool:
+    """Is address `a` anywhere in his records: someone his mail or directory knows, one of his own, a slot he or triage put on task `tid`, or
+    written in any saved message's words or recipients (an address a mail gave). An agent's own slot is no record of it."""
+    from .peoplesearch import known
+    from .senders import own_addresses
+    a = str(a or '').strip().lower()
+    if a in {str(h.get('to') or '').lower() for h in known(store, 'email')} | {x.lower() for x in own_addresses(store)}: return True
+    if any(str(i['out'].get('to') or '').lower() == a for i in all_(store, tid) if i['out'].get('by') != 'agent'): return True
+    like = f'%{a}%'
+    return bool(store._one("SELECT 1 AS x FROM message WHERE lower(IFNULL(FromEmail,'')) = ? OR lower(IFNULL(RecipientsJson,'')) LIKE ? "
+                           "OR lower(IFNULL(BodyText,'')) LIKE ? LIMIT 1", (a, like, like)))
+
+
 NEW_SLOT = 'new'                 # the old `slot` of a second letter to someone - every letter is new now, unless it `replaces` one
 
 

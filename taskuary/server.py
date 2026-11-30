@@ -1581,8 +1581,10 @@ def _run_operation(op: dict, background: BackgroundTasks):
             except Exception as e: logger.debug(f'watch not ended after {op["kind"]} - {e}')
     return out
 
-# what is not a move on the task: Watch it itself, the Assistant's own watch for a reply (asks.py), a note, a checklist tick
-WATCH_KEEPS = frozenset({'task.watching', 'task.watch', 'task.comment', 'task.check', 'task.checklist', 'routing.remember'})
+# what is not a move on the task: Watch it itself, the Assistant's own watch for a reply (asks.py), a note, a checklist tick - and Trust, a press
+# on a person, not on the task's work (origin.held_tasks): his page's Trust ended a watch his phone's left standing, and the line it says
+# ("this task is watched", task_trust) read false on one road. His words or Send to agent make a watched task his (general.take_line)
+WATCH_KEEPS = frozenset({'task.watching', 'task.watch', 'task.comment', 'task.check', 'task.checklist', 'routing.remember', 'task.trust'})
 
 def _item_tid(op: dict):
     key = str((op.get('params') or {}).get('key') or '')
@@ -2259,6 +2261,7 @@ def task_trust(task_id: int, scope: str = ''):
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
+    h = origin.hold(store, task_id) or {}
     try: org, others = _vouch(task_id, scope)
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
@@ -2267,8 +2270,25 @@ def task_trust(task_id: int, scope: str = ''):
     try: started = _trusted_starts(task_id, lifts) if o != 'stranger' else ''
     except Exception as e:
         from . import blackboard as bb
-        logger.warning(f'task {task_id}: the start Trust makes failed - {e}'); bb.record_failure(store, task_id, e, 'assistant'); started = ''
-    return {'origin': o, 'why': why, 'started': started, **({'org': org} if org else {}), **({'released': others} if others else {})}
+        logger.warning(f'task {task_id}: the start Trust makes failed - {e}'); bb.record_failure(store, task_id, e, 'assistant'); started = None
+    # ...A PRESS NEVER LEAVES NOTHING HAPPENING (the owner, 2026-11-30, locked rule 13): a hold lifted where nothing was held for an agent - a
+    # task only watched - says what the press changed and the way on, in the chat under it, never "You trusted the sender" over silence
+    said = _trust_said(task_id, org or h.get('who')) if lifts and o != 'stranger' and started == '' else ''
+    if said:
+        from . import general, sessionrecord
+        store.add_comment(task_id, sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, said)      # ...Taskuary's note in the chat, never the agent's turn
+    return {'origin': o, 'why': why, 'started': started or '', **({'said': said} if said else {}), **({'org': org} if org else {}),
+            **({'released': others} if others else {})}
+
+
+def _trust_said(task_id: int, who) -> str:
+    "What a Trust that started no agent changed, and the way on - by the task's state; '' for a closed task."
+    from . import watch
+    t = store.get_task(task_id) or {}
+    if t.get('Status') in watch.CLOSED: return ''
+    whose = f"{who}'s mail" if who else "Their mail"
+    if watch.watching(t): return f"{whose} now reaches agents. This task is watched, so no agent works it - Send to agent, or your words in its box, make it yours and start one."
+    return f"{whose} now reaches agents. Nothing on this task was waiting for one - type in its box to have its agent work it."
 
 
 def _vouch(task_id: int, scope: str = '') -> tuple:

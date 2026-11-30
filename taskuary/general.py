@@ -3909,14 +3909,14 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
         store.update_task(tid, {'Kind': 'general'}, actor)
         store.audit('task', tid, 'kind_by_typing', actor, detail={'from': t.get('Kind')})
         t = store.get_task(tid) or t
+    # ...A WATCHED TASK HE HANDS A LINE TO IS HIS AGAIN (the rail walk, 2026-11-12: its agent set to work while the row stood under Watching,
+    # "on you"): back under Tasks before the turn starts, as every other move he makes on it (server.WATCH_ENDS) - from any door, and on a task
+    # held for a stranger too (the owner, 2026-11-30: his Send to agent on a watched stranger's task left it under Watching, his line kept)
+    from . import origin, watch
+    watch.stop(store, tid, actor)
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
-    from . import origin
     if (h := origin.keeps_him(store, tid)): return {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}
-    # ...A WATCHED TASK HE HANDS A LINE TO IS HIS AGAIN (the rail walk, 2026-11-12: its agent set to work while the row stood under Watching,
-    # "on you"): back under Tasks before the turn starts, as every other move he makes on it (server.WATCH_ENDS) - from any door
-    from . import watch
-    watch.stop(store, tid, actor)
     warm(store, tid, t)               # ...what is known about the task is judged while the line is kept and the turn starts (context.warm)
     # ...A TASK HE TYPES INTO IS HIS TO END (selfclose.claim, as a session he opened): its agent answers and waits - told to close the task when
     # finished, a coding agent spent a plain question's answer on wrapping up (the recorded walk, 2026-11-11)

@@ -150,16 +150,22 @@ def _install_fresh_routes(app, store):
         """A task from a mail of Erin Blake's with a reply already drafted for it - the arrival road's draft, waiting (browser/cards-in-their-turn).
         `kind`: the task's kind (general by default; `coding` on the stand-in ACP agent, after /api/fixture/coding); `title` and `sent`: another
         mail of its own, at its own time (browser/walk-presses: an arrival mid-walk)."""
+        # ...`watched`: no reply drafted on it, as triage leaves a thread somebody else handles
         # ...the owner named, so a colleague on his own domain is no stranger (senders.own_domains)
         store.set_setting("owner_name", "Alex Doyle", "owner"); store.set_setting("owner_email", "alex@northwind.example", "owner")
         tid = store.create_task({"Title": body.get("title") or "Vendor review for Erin", "Kind": body.get("kind") or "general", "Status": "open",
                                  "Summary": "Erin Blake asks for our review of the vendor tool"}, "owner")
+        # ...`watched`: triage read it as somebody else's to handle - under Watching, a plain to-do no agent works (browser trust on a watched task)
+        if body.get("watched"):
+            from taskuary import watch
+            watch.watch(store, tid, "triage")
         who, addr = ("Paula Vance", "paula@vendor.example") if body.get("stranger") else ("Erin Blake", "erin@northwind.example")
         ch = body.get("channel") or "email"           # ...a chat channel's task (teams, whatsapp): its reply is copied, never sent from here
         mid = store.add_message({"TaskId": tid, "ExternalId": f"fx-{tid}", "Channel": ch, "FromName": who, "FromEmail": addr,
                                  "ToEmail": "alex@northwind.example", "Subject": body.get("title") or "Your review of the tool?", "SentAt": body.get("sent") or "2026-11-10 08:00:00",
                                  "ConversationId": body.get("conversation"),
                                  "BodyText": f"Hi Alex, could you send me your review of the tool? Thanks, {who.split()[0]}", "Status": "routed"})
+        if body.get("watched"): return {"taskId": tid, "messageId": mid}
         # ...`owed`: the reply as arrival opens it - no words yet, the agent's to write (ingest: reply_to_agent); `needs`: and its drafter said why not
         if body.get("owed"):
             rid = store.add_review({"TaskId": tid, "MessageId": mid, "Kind": "draft", "Status": "pending", "Origin": "triage", "Channel": "email",

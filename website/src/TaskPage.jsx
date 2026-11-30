@@ -1645,7 +1645,13 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     if (trusting) return;
     const word = scope === "org" ? strangerLine(detail)?.trustOrg : strangerLine(detail)?.trust;
     setTrusting(scope || "person");
-    try { await runOperation(api, "task.trust", selected, scope ? { scope } : undefined); setChatRead((n) => n + 1); await loadDetail(selected); loadTasks(); onChanged?.(); }
+    // ...A TRUST THAT STARTED NO AGENT SAYS WHY, AND THE WAY ON, WHERE HE LOOKS (locked rule 13, the owner 2026-11-30): a task only watched has
+    // nothing held to start - its line (server.task_trust `said`) stands in the Agent section, opened as Send to agent opens it, over its box
+    try {
+      const out = await runOperation(api, "task.trust", selected, scope ? { scope } : undefined);
+      if (out?.said) setToAgent(selected);
+      setChatRead((n) => n + 1); await loadDetail(selected); loadTasks(); onChanged?.();
+    }
     // ...the demo's no as its own line: "That didn't go through - This is the demo - ... Press Trust Priya again" asked for a press that
     // can never work (the walk, 2026-11-18)
     catch (e) { setErr(demoNo(e) || `That didn't go through - ${opError(e, "Taskuary didn't answer")}.${word ? ` Press ${word} again.` : ""}`); }

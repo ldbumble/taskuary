@@ -356,7 +356,7 @@ CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 # connectors should be progressive disclosure" / "yes might be slower but better to be right"): show, the two cards (propose, ask_owner) and
 # find_tools are listed whole; every other tool and every connected service is one line of ROSTER in find_tools' `query`, its whole manual
 # handed by find_tools, by a wrong call, or with its first answer (call)
-CORE = ('show', 'propose', 'ask_owner', 'find_tools')
+CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_turn whole too: the locked agents.md ends every turn with it
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
     'search_messages': 'search his saved mail and chats', 'read_message': 'one saved message whole', 'read_attachment': "a mail attachment's text",
@@ -365,7 +365,7 @@ ROSTER = {
     'search_knowledge': 'search his knowledge base', 'owner_memory': 'what he said, what was learned',
     'remember': 'keep a fact he tells you', 'calendar': 'his busy times', 'list_systems': 'his connected systems and their operations',
     'guide': "Taskuary's how-tos", 'web_search': 'search the web', 'run_system': 'read one of his connected systems', 'draw_image': 'draw a picture',
-    'tick': 'tick a to-do', 'todos': 'change the to-do list', 'end_turn': 'where the task stands, as your turn ends', 'skills': "his company's skills",
+    'tick': 'tick a to-do', 'todos': 'change the to-do list', 'skills': "his company's skills",
     'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
     'new_task': 'start a separate job as its own task', 'ask_stronger': 'ask a stronger model one question', 'note_peers': 'a note to another coding agent',
     'add_to_task': 'a note and files on another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",

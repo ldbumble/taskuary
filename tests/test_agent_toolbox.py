@@ -1720,8 +1720,8 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 # description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers. ...AND ONLY THE VIEW AND
 # THE CARDS WHOLE, THE REST ONE LINE EACH (the owner, 2026-11-29: "Why can't it say what it can do with progressive disclosure?"): 9,499
 # characters of nine whole tools became the view, the two cards, find_tools and a roster line for each other tool and what is connected now
-CORE_CHARS, DESC_CHARS = 8_200, 450
-WHOLE = {'show', 'propose', 'ask_owner', 'find_tools'}
+CORE_CHARS, DESC_CHARS = 8_900, 450      # ...the four whole and end_turn, under the old 9,500
+WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools'}      # ...the turn's end too: the locked agents.md names it
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
 
@@ -1759,7 +1759,7 @@ def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_t
         for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == apiagent.portable(agenttools.TOOLS[n][2]), (road, n)
         lines = ts['find_tools']['inputSchema']['properties']['query']['description'].split('\n')
         offered = {n for n in agenttools.ROSTER if f'- {n}: {agenttools.ROSTER[n]}' in lines}
-        assert 'browser' in offered and 'end_turn' in offered and not offered & WHOLE, road
+        assert 'browser' in offered and 'end_turn' not in offered and not offered & WHOLE, road
         assert ('web_search' in offered) is (road == 'card harness'), road           # ...the web through the card, for its harness CLI alone
         assert ('use_repo' in offered) is (road == 'cli coding'), road
         fact = next(x for x in lines if x.startswith('Connected now: '))

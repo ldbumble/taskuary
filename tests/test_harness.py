@@ -295,7 +295,7 @@ def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
     2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
     from taskuary import agenttools, apiagent
-    acts, lines = {'propose', 'ask_owner', 'show'}, {'hand_over', 'browser', 'end_turn'}     # ...and the view and the turn's end AGENTS.md names
+    acts, lines = {'propose', 'ask_owner', 'show', 'end_turn'}, {'hand_over', 'browser'}     # ...and the view and the turn's end AGENTS.md names
     assert acts <= set(agenttools.CORE) and lines <= set(agenttools.ROSTER) and not (acts | lines) & apiagent.LATER
     listed = [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in agenttools.listing()]
     monkeypatch.setattr(apiagent, 'taskuary_tools', lambda *a, **k: listed)

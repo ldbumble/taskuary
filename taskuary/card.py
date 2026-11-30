@@ -268,7 +268,7 @@ def did(store, c: dict, verb: str = None) -> str:
     st, what = c['state'], c['what']
     letter = c['kind'] == SEND
     if st == 'handed': return f"Handed {what} to its agent - not done yet; its own final press comes back to you."
-    if st == 'failed': return f"Failed - {c['error'] or 'it did not go'}. Nothing of {what} was done."
+    if st == 'failed': return f"Failed - {c['error'] or 'it did not go'}{cq.connection_now(store, c.get('row') or {})}. Nothing of {what} was done."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
     if st == 'withdrawn': return f'Taken back - {what} will not go.'
     if st == 'pressed': return f'Sending {what}…'

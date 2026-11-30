@@ -1338,6 +1338,22 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         got = {n: next(l for l in lines if n in l) for n in ('to LinkedIn', 'to X', 'to Reddit')}
         self.assertIn('Done', got['to LinkedIn']); self.assertIn('Turned down by him', got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
 
+    def test_a_failed_post_on_a_connected_network_is_told_with_that_connection_as_it_stands(self):
+        """Walk 31, C: a LinkedIn tab failed ("the session expired") and its agent handed him a browser sign-in to LinkedIn - which a connected
+        card's post never goes through. The failure is told with the connection as Connections reads it."""
+        from taskuary import card, cardqueue, verdicts
+        li = self.s.get_connector_by_type('linkedin')
+        self.s.save_connector({'ConnectorId': li['ConnectorId'], 'Active': 1, 'Secret': 'tok'}, 'test')
+        def refused(cfg): raise RuntimeError('LinkedIn refused the token (401): expired')
+        with mock.patch.dict(REGISTRY, {'linkedin_post': refused}):
+            said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='We open on Saturday.')
+            self.assertFalse(err, said); [rv] = self.cards()
+            verdicts.decide(self.s, rv, 'approve', 'We open on Saturday.')
+        cardqueue._SEEN.clear()
+        line = next(l for l in cardqueue.screen(self.s, self.tid).splitlines() if l.startswith('- Failed'))
+        self.assertIn('his LinkedIn connection: Connected', line); self.assertIn('never a browser', line)
+        self.assertIn('his LinkedIn connection: Connected', card.did(self.s, card.of_review(self.s, self.s.get_review(rv['ReviewId']))))
+
     def test_the_agents_note_on_a_post_is_a_field_it_is_told_of_and_rides_on_every_tab(self):
         """Walk 31, C: a routine's posts carried figures nobody had given ("sold out by noon"), ready to press, and the agent's caution was
         prose that folded away - `why`, the note its card draws over its words, had no description, so the agent never knew it was there."""

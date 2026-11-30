@@ -524,6 +524,18 @@ def _words(r) -> str:
     return f'"{w[:300]}{"…" if len(w) > 300 else ""}"' if w else ''
 
 
+# A FAILED ACT ON A CONNECTION SAYS THAT CONNECTION AS IT STANDS (walk 31, C: a LinkedIn post failed "the session expired", and its agent handed
+# him a browser sign-in to LinkedIn - which a connected card's post never goes through): Connections' own state of it, said once beside the error
+def connection_now(store, r: dict) -> str:
+    "'; his LinkedIn connection: Needs sign-in (Reconnect on its card in Connections)' for a failed act on a connection's card - '' for any other."
+    from . import connectorcatalog as cat
+    a = cat.action_for(_p(r).get('type')) if r and r.get('Kind') == 'action' else None
+    if not (a and a.get('card') and (c := store.get_connector_by_type(a['card'])) and (card := cat.by_type(a['card']))): return ''
+    st = cat.state(c, store.list_sources() if hasattr(store, 'list_sources') else ())
+    fix = {'connected': ' - its press goes by that sign-in, never a browser\'s', 'failing': ''}.get(st['state'], ' (Reconnect on its card in Connections)')
+    return f"; his {card.get('title') or a['card']} connection: {st['line']}{fix}"
+
+
 def outcome(r) -> str:
     """What came of his last press on a card that still waits - '' when it went or he has not pressed. A send that MAY have gone is never
     sent or set up again unasked; one that did not go stays for his Send; an act a restart cut may have been done."""
@@ -616,7 +628,7 @@ def screen(store, tid: int, skip=()) -> str:
         # ...one its agent can still keep is told until it is kept, whenever its turn ended: by the stamps alone it was told only where the
         # answer fell in his line's own second (a contract run in a few, 2026-11-26) - a live turn's never does, and the card was the agent's to keep unseen
         if s == 'passed': (str(r.get('DecidedAt') or '') >= since or comes_back(store, r)) and greyed(r, n)
-        elif s == 'failed': settled.append((r['DecidedAt'], f"Failed {at}, nothing went ({_flat(r.get('ActError') or r.get('DecideNote'))}): {n}"))
+        elif s == 'failed': settled.append((r['DecidedAt'], f"Failed {at}, nothing went ({_flat(r.get('ActError') or r.get('DecideNote'))}{connection_now(store, r)}): {n}"))
         elif s in ('approved', 'edited', 'sent'):
             got = _result(r) if r else ''
             settled.append((r.get('DecidedAt') or '', f"{'Done' if r.get('Kind') == 'action' or not u['rows'] else 'Sent'} {at}"

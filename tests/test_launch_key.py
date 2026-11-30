@@ -1,6 +1,6 @@
 """The page hands out the owner token only to a window Taskuary opened itself (R29): any local process - a restricted
 session's shell, its agent browser - could fetch / and read the token out of it. A one-time launch key now gates that."""
-import sys, types, pytest
+import sys, threading, types, pytest
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import server, guard, launchkey, cli, desktop
@@ -197,18 +197,31 @@ def test_a_process_is_ours_by_its_parents_and_the_one_that_started_us_is_not():
 
 def test_an_agents_session_asks_for_no_key_and_link_is_refused_there(monkeypatch, capsys):
     """`taskuary --link` run from inside an agent's session printed an address that signs in as the owner; Taskuary started again from one
-    opened his browser on a keyed page. A session - his own task's too - asks the running server for nothing."""
-    called = []
+    opened his browser on a keyed page. A session - his own task's too - asks the running server for nothing.
+    ...COUNTED ON THIS TEST'S OWN THREAD (CI, macOS and Windows now and then: `not called` failed on two connections to random ports - a
+    server thread an earlier test left running opened them through the patched module): another thread gets the real connection, uncounted."""
+    called, real, me = [], launchkey.http.client.HTTPConnection, threading.current_thread()
     class Conn:
+        def __new__(cls, *a, **k): return object.__new__(cls) if threading.current_thread() is me else real(*a, **k)
         def __init__(self, *a, **k): called.append(a)
     monkeypatch.setattr(launchkey.http.client, 'HTTPConnection', Conn)
-    monkeypatch.setenv('TASKUARY_TASK', '7'); monkeypatch.setenv('TASKUARY_TOKEN', server.cfg['server']['agent_token'])
-    assert launchkey.remote_link('http://127.0.0.1:7795', 'unused') == 'http://127.0.0.1:7795' and not called
-    monkeypatch.setattr(cli, '_busy', lambda h, p: True); monkeypatch.setattr(cli, '_is_taskuary', lambda u: True)
-    monkeypatch.setattr(cli, 'session', lambda: (True, None))                # ...the owner's own task's agent
-    monkeypatch.setattr(sys, 'argv', ['taskuary', '--link'])
-    with pytest.raises(SystemExit) as e: cli.main()
-    assert '--link refused' in str(e.value) and '?k=' not in capsys.readouterr().out and not called
+    # ...such a thread, here on purpose: it opens connections all through the test
+    done = threading.Event()
+    def other():
+        while not done.is_set(): launchkey.http.client.HTTPConnection('127.0.0.1', 9); done.wait(.001)
+    t = threading.Thread(target=other, daemon=True); t.start()
+    try:
+        monkeypatch.setenv('TASKUARY_TASK', '7'); monkeypatch.setenv('TASKUARY_TOKEN', server.cfg['server']['agent_token'])
+        assert launchkey.remote_link('http://127.0.0.1:7795', 'unused') == 'http://127.0.0.1:7795'
+        assert not called
+        monkeypatch.setattr(cli, '_busy', lambda h, p: True); monkeypatch.setattr(cli, '_is_taskuary', lambda u: True)
+        monkeypatch.setattr(cli, 'session', lambda: (True, None))                # ...the owner's own task's agent
+        monkeypatch.setattr(sys, 'argv', ['taskuary', '--link'])
+        with pytest.raises(SystemExit) as e: cli.main()
+        assert '--link refused' in str(e.value)
+        assert '?k=' not in capsys.readouterr().out
+        assert not called
+    finally: done.set(); t.join(5)
 
 SERVER = r'''
 import os, sys, threading, time

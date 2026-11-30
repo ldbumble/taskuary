@@ -85,8 +85,12 @@ The agent decides how to do the work and how a turn ends. **The code never tells
 Tools come in three layers, **the same on every road**: his own CLIs over MCP and an AI card's harness alike.
 
 1. **Feeding.**
-   - One catalogue. Every road gets the same small core up front: show, propose, ask_owner, end_turn, tick, browser,
-     search/read, and find_tools.
+   - One catalogue, progressive disclosure (the owner, 2026-11-29). Every road gets the same up front: in full only
+     show, the action cards (propose, ask_owner) and find_tools; every other tool, the browser among them, one line each
+     in find_tools' roster; and which services are connected now, as a fact from live state.
+   - A tool's whole manual (what it does, its fields, an example, from the schema the door checks against) is handed
+     once: by find_tools, by a wrong call, or with its first answer; from then on it is listed whole. A connector's
+     operations and fields come the same way, never up front.
    - Each description says what the tool does, in a few lines, never how to behave. A long description means the shape
      is wrong.
    - The core's size has a test cap.

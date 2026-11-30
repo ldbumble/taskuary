@@ -551,6 +551,39 @@ def _install_fresh_routes(app, store):
         # ...by the editor's own save: a new routine starts on its next slot, never on the next tick (workflows.save)
         return {"sourceId": workflows.save(store, {"Channel": "report", "Address": cfg["title"], "Owner": "owner", "Active": 1, "ConfigJson": json.dumps(cfg)}, "owner")}
 
+    @app.post("/api/fixture/routine-runs")
+    def fixture_routine_runs(body: dict = Body(None)):
+        """A routine run on two days on its one task (browser/routine-fresh.mjs): each day its agent - stood in here, no model - asks the same
+        question for the day's idea, and the first day also left a post for his press. What the page must draw: the second day open, with its own
+        live questions card, and the first day folded above it as "Earlier runs (1)"."""
+        import json
+        from unittest import mock
+        from taskuary import general, ingest, workflows, workerstate as ws
+        store.set_setting("owner_name", "Alex Doyle", "owner"); store.set_setting("owner_email", "alex@northwind.example", "owner")
+        cfg = {"type": "agent", "access": "write", "title": "Social post drafts", "cron": "0 8 * * *",
+               "prompt": "Draft today's social posts for Northwind. Ask once for the day's idea if I have not given one."}
+        sid = workflows.save(store, {"Channel": "report", "Address": cfg["title"], "Owner": "owner", "Active": 1, "ConfigJson": json.dumps(cfg)}, "owner")
+        q = "What idea would you like today's Northwind posts to focus on?"
+        def day(n, said, post):
+            def agent(st, tid, brief=None):
+                st.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, brief)
+                time.sleep(1.1)
+                st.add_comment(tid, "assistant", general.ASSISTANT_TYPE, said)
+                ws.record(st, tid, f"fx-day-{n}", "input_needed", request_id=ws.request_id_for(q), text=q, source="api")
+                if post: st.add_review({"TaskId": tid, "Kind": "action", "Status": "pending", "Origin": "agent", "Reason": "the post you asked for",
+                                        "DraftText": json.dumps({"action": "run_tool", "type": "x_post", "text": post})})
+            with mock.patch.object(ingest, "_auto_general", agent): return workflows.run(store, store.get_source(sid), background=False)["task_id"]
+        tid = day(1, f"Yesterday's draft is below for your press. {q}", "Fresh sourdough at Northwind Bakery - three flavors, from Friday.")
+        from taskuary import chatlog
+        # ...its log the record, as on his home that was frozen long ago (chatlog.migrate): never rebuilt from the old list at the page's first read
+        with store.lock:
+            store.cx.execute("INSERT INTO chatlog_task (TaskId, Rev, Migrated) VALUES (?, 1, datetime('now')) ON CONFLICT(TaskId) DO UPDATE SET Migrated=excluded.Migrated", (tid,))
+            store.cx.commit()
+        chatlog.read(store, tid)
+        time.sleep(2.2)
+        day(2, f"Today's drafts wait on your topic. {q}", None)
+        return {"taskId": tid, "sourceId": sid}
+
     @app.get("/api/fixture/skill/{name}")
     def fixture_skill_page(name: str):
         from taskuary import skills

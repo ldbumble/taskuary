@@ -17,7 +17,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, steppedBack, STEPPED_BACK, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, onCard, withAnswer, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, steppedBack, STEPPED_BACK, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, onCard, withAnswer, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { LINE_MOVED } from "./cardLine.js";
 export { checkBackDue };
@@ -555,8 +555,9 @@ function Conversation({ items: served, nodes = [], posts = [], reviews = [], nex
   const draw = (cs) => (cs || []).flatMap((c) => one(c, alone.has(String(c.review))));
   // A TURN'S CARDS, ITS LAST THING: what the log placed in it - a reply, a letter, an act - then the work's card
   const cardsOf = (x) => [...draw(x.cards), ...(x.id === landIn ? [<React.Fragment key="landing">{landing}</React.Fragment>] : [])];
+  const runs = runFold(items);
   const rows = items.map((x, i) => {
-    const prev = items[i - 1];
+    const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...A TURN AT WORK ALWAYS DRAWS ITS HEAD (2026-11-17: one that carried on after the agent's first message folded into the turn above - no
     // clock, no Stop x, and the head over it read that turn's "ran 27s"): only a finished turn after a turn folds into it
     // ...AND NEVER INTO ONE THAT FAILED (the Continue round, 2026-11-18): Try again's turn stands under the failure it is past, and folded, its head
@@ -569,7 +570,8 @@ function Conversation({ items: served, nodes = [], posts = [], reviews = [], nex
     return <div key={x.id} className={`tq-aui-message tq-aui-press${prev && (prev.kind === "press" || prev.kind === "note") ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-chat-press="">
       <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}</div></div>;
   });
-  return <>{rows}
+  return <>{runs ? <><div data-tq-earlier-runs={runs.n}><Fold k={`runs:${tid}:${items[runs.at].id}`} label={`Earlier runs (${runs.n})`}>{rows.slice(0, runs.at)}</Fold></div>
+    {rows.slice(runs.at)}</> : rows}
     {/* ...EVERY CARD IS A ROW THE LOG PLACED (chatlog.advance - one road): under everything only the page's own block, never a card of the
         line - and never under a card that waits (cardWaits, locked rule 10) */}
     {!!next && !cardWaits(items) && <Box data-tq-next-steps="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>{next}</Box>}

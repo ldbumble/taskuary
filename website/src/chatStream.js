@@ -219,6 +219,15 @@ export const patchSteps = (list, pushed, tid) => {
 };
 // A FINISHED TURN RIGHT AFTER A TURN IS DRAWN UNDER ITS HEAD - the work going on (a second turn of its session, a wake, its answer filed after) - never
 // one after a failure (Try again's turn stands under the failure it is past), never one at work (its own head, its clock and Stop)
+// A ROUTINE'S CHAT STARTS OVER EACH RUN (the owner, 2026-11-30: "it should clear the chat and start over every day no?"): every run after its
+// first begins at the arrival its run wrote (workflows._run, key `s:<task>:<when>`), and what came before the newest one - the earlier runs,
+// their greyed cards and questions - is one fold over it, kept and opened by his press (locked rule 10: folded, nothing gone).
+// -> {at: the index the current run starts at, n: how many runs are folded} or null
+export const runFold = (items) => {
+  const starts = (items || []).flatMap((x, i) => (x?.kind === "arrival" && /^s:\d+:\d{4}-\d\d-\d\d/.test(String(x.id || "")) ? [i] : []));
+  const at = starts[starts.length - 1];
+  return at > 0 ? { at, n: starts.length } : null;
+};
 export const folds = (prev, x) => prev?.kind === "turn" && prev.state !== "failed" && x?.kind === "turn" && x.state !== "working" && x.state !== "starting";
 // ...AND THAT HEAD'S CLOCK IS ALL OF IT (the owner, 2026-11-23: "ran 1m 15s" over steps that went on for five minutes): every turn drawn under it,
 // run for run - each to its last step (chatlog.run_of) - so a wake hours later adds its own minutes, never the hours between. Seconds

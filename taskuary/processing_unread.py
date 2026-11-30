@@ -790,12 +790,14 @@ def arrived(store, now, query) -> list:
 
 
 # ONE CARD MADE PER CHANGE (the owner, 2026-11-29: "every part of the app is snappy"). Every write rebuilt the rail and every row's card was
-# made again - 3,000 FYI mails on a full home, ~2 s of a 2.5 s rebuild behind each Next, All read, Send and Dismiss - though the write had
-# moved one row. A card of plain mail (no task, review, idea, run or transcript: nothing a card reads beyond its own item) is kept by what it
-# was made from: its item's view_revision (its messages, states, receipts and settings), its compact row and its read state. A write to a
-# setting or a connector - what every card reads - drops them all, and each is kept for PILE_EVERY at most, the age a cached pile may have.
-_CARDS = weakref.WeakKeyDictionary()     # store -> {'mark': dirty-row top, 'by': {item_id: (key, made at, card)}}
-_PLAIN_OUT = ('tasks', 'reviews', 'ideas', 'runs', 'transcripts')
+# made again - 3,600 on a full home, ~2 s of a 2.5 s rebuild behind each Next, All read, Send and Dismiss - though the write had moved one
+# row. A card is kept by what it was made from: its item's view_revision (its messages, tasks, reviews, states, receipts and settings), its
+# compact row, its read state and the stamped leads. A task's card reads its task's state beyond its item, so it is made again when a write
+# touches that task (store.rail_touched_tasks - the rule funnel._kept_states keeps task states by); a write to a setting or a connector,
+# what every card reads, drops them all; and each is kept for PILE_EVERY at most, the age a cached pile may have. Never kept: a row with a
+# live agent, a goal, an idea's, a report's - what they read moves without a write to them.
+_CARDS = weakref.WeakKeyDictionary()     # store -> {'mark': dirty-row top, 'by': {item_id: (key, made at, card, tid)}}
+_ALWAYS_MADE = ('report', 'assistant', 'calendar')
 
 
 def _kept_cards(store) -> dict | None:
@@ -808,29 +810,41 @@ def _kept_cards(store) -> dict | None:
         try: rows = store.rail_written(was['mark'], top)
         except Exception: rows = None
         if rows is None or any(k in ('setting', 'connector') for k, _ in rows): was['by'] = {}
+        elif any(v[3] for v in was['by'].values()):
+            try: touched = store.rail_touched_tasks(was['mark'], top)
+            except Exception: touched = None
+            for k in [k for k, v in was['by'].items() if v[3] and (touched is None or v[3] in touched)]: was['by'].pop(k, None)
         was['mark'] = top
     old = time.time() - funnel.PILE_EVERY
     for k in [k for k, v in was['by'].items() if v[1] < old]: was['by'].pop(k, None)
     return was['by']
 
 
-def _plain(item) -> bool:
+def _keepable(item, live_state) -> tuple:
+    "(kept?, its task): a row whose card is made from its item and its one task's stored facts alone."
+    from .store import is_goal
     v = item['view']
-    return not any(v.get(k) for k in _PLAIN_OUT) and not any(m.get('Channel') in ('report', 'assistant', 'calendar') for m in v.get('messages') or ())
+    tasks = v.get('tasks') or ()
+    tids = {t['TaskId'] for t in tasks}
+    if v.get('ideas') or any(m.get('Channel') in _ALWAYS_MADE for m in v.get('messages') or ()): return False, None
+    if len(tids) > 1 or any(is_goal(t) for t in tasks) or any(w.get('taskId') in tids for w in live_state or ()): return False, None
+    if not tids and any(v.get(k) for k in ('reviews', 'runs', 'transcripts')): return False, None
+    return True, next(iter(tids), None)
 
 
 def _card(store, kept, item, compact, live_state, now, states, noise, leads):
     "card_for, or the card made from exactly these inputs before (_CARDS) - a copy, since the rail folds threads into its cards."
     from .funnel_presentation import detach
     from .processing_reads import state, drawn
-    if kept is None or not _plain(item): return card_for(store, item, compact, live_state, now, states, noise, leads)
-    key = (item['view_revision'], json.dumps([compact, state(item, now), noise], sort_keys=True, default=str))
+    keep, tid = (False, None) if kept is None else _keepable(item, live_state)
+    if not keep: return card_for(store, item, compact, live_state, now, states, noise, leads)
+    key = (item['view_revision'], hash(leads), json.dumps([compact, state(item, now), noise], sort_keys=True, default=str))
     got = kept.get(item['item_id'])
     if got and got[0] == key:
         drawn(store, item['item_id'], item['view_revision'], item['view'].get('processing_read', {}).get('units', ()))
         return detach(got[2])
     card = card_for(store, item, compact, live_state, now, states, noise, leads)
-    kept[item['item_id']] = (key, time.time(), detach(card))
+    kept[item['item_id']] = (key, time.time(), detach(card), tid)
     return card
 
 
@@ -866,7 +880,7 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     states = store.funnel_states()
     noise = _noise_hidden(store)
     # ...each setting a card reads, read once for all of them (store.held_settings): ~1,000 queries a build on the owner's rail
-    kept = _kept_cards(store)
+    kept = _kept_cards(store) if keys is None else None       # ...a lookup cards its few rows afresh: the item on the table is read as it is
     with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
         cards = [_card(store, kept, by_id[row['item_id']], row, live_state, now, states, noise, leads) for row in rows]
     # ...and a task put away with Remind me stays on the rail, in For later, saying its day - it is still open work, and

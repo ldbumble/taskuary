@@ -73,10 +73,10 @@ def _count(s, monkeypatch, press) -> int:
 # EACH BOUND IS TODAY'S COUNT ON THIS HOME (2026-11-27, 0.4.6.13 with the stored holds kept) PLUS A SMALL MARGIN - every statement on every
 # connection, a trigger's own steps too. The press's task has 60 lines and the rail 2,400+ rows, so a read per line or per row is hundreds or
 # thousands over. Measured: open 454, poll 101 (unchanged 101), Send ~557, Approve 179, Dismiss 176, rail served 24 / rebuilt 8,661,
-# search 150, Reply ~264, his first line ~575 and his next one ~150; All read, next and the rail after it 9,835 (2026-11-29: the
-# rail re-projects the one row it moved, every card above it is still made again).
+# search 150, Reply ~264, his first line ~575 and his next one ~150; All read, next and the rail after it 353 and 41 cards made (2026-11-29:
+# 9,835 and 3,629 while every card was made again - processing_unread._CARDS keeps a card made from the same item and task).
 BOUND = {'open': 540, 'poll': 130, 'send': 660, 'approve': 215, 'dismiss': 210, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
-         'line': 680, 'next line': 190, 'all read': 10_500, 'cards made': 720}
+         'line': 680, 'next line': 190, 'all read': 600, 'cards made': 80}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
@@ -159,19 +159,24 @@ def test_all_read_next_rebuilds_only_what_moved(desk, monkeypatch):
     n = _count(s, monkeypatch, press)
     assert not again, f'the press scrubbed {len(again)} texts it had already scrubbed'
     assert n < BOUND['all read'], f'All read, next and the rail after it ran {n} statements'
-    # ...and the cards it made again: every row's, 3,620 on this home, where the press moved one (processing_unread._CARDS). A task's row
-    # is still made again - its state reads facts its item does not hold - and a mail's is made from its item alone
+    # ...and the cards it made again: every row's, 3,620 on this home, where the press moved one (processing_unread._CARDS) - only a row its
+    # write touched, and those never kept (a live agent's, a goal's, an idea's, a report's)
     assert len(made) < BOUND['cards made'], f'All read, next made {len(made)} cards again'
 
 
 def test_a_kept_card_is_the_card_made_afresh(desk):
-    """The rail a press rebuilds from kept cards is the rail made with every card made again (processing_unread._CARDS) - rows, words, order."""
+    """The rail a press rebuilds from kept cards is the rail made with every card made again (processing_unread._CARDS) - rows, words, order:
+    a press, a task renamed, and a start queued (a fact the task's item does not hold, only its task's state)."""
     from taskuary import processing_unread
-    s, tid, rids, fyi, _ = desk
+    s, tid, rids, fyi, tids = desk
     c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{fyi}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}).raise_for_status()
     c.post(f'/api/reviews/{rids["dismiss"]}/decide', headers=OWNER, json={'verb': 'reject'}).raise_for_status()
+    one, two = [t for t in tids if s.get_task(t)['Status'] == 'open'][:2]
+    s.update_task(one, {'Title': 'Payworth renewal, renamed'}, 'owner')
+    s.enqueue_dispatch(two, None, 'general', 'his start')
     rail = lambda **q: json.loads(c.get('/api/funnel/pile', params={'fyi': 50, **q}).content)
-    kept = rail()
+    kept, cards = rail(), json.loads(json.dumps(funnel.pile(s)['items'], default=str))     # ...the cards as built, before the page's dress
     processing_unread._CARDS.clear(); funnel.invalidate()
     made = rail(force=1)
+    assert cards == json.loads(json.dumps(funnel.pile(s)['items'], default=str))
     assert kept['items'] == made['items'] and kept['fyi_tail'] == made['fyi_tail']

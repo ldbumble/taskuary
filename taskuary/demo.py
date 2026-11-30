@@ -182,6 +182,7 @@ def refuse_op(op) -> str:
     handing it to an agent is a start."""
     if not op: return ''                                    # no such proposal: the handler's own 404 says so
     kind, p = op.get('kind'), op.get('params') or {}
+    if kind == 'idea.act' and p.get('instructions'): return STARTS        # ...his words on an idea start its agent, as on any item (server._start_on_item)
     if kind in LOCAL_OPS or (kind == 'task.create_from_message' and str(p.get('kind') or 'task').lower() == 'task'): return ''
     # ...a letter's Send is played wherever it is pressed (refuse_verdict): the rail's Send is the card's
     if kind == 'review.approve' and (st := _store()) is not None and (rv := st.get_review(int(op.get('target') or 0))):

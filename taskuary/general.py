@@ -2114,6 +2114,10 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
                            'oldest first; a later line can take back an earlier one\n' + '\n'.join(f"[m{x['MessageId']}] {wrote(x)}" for x in run))
             continue
         sources.append(f"FROM {who} ({m.get('SentAt') or ''}) [m{m['MessageId']}]{where}{EARLIER if m.get('_earlier') else ''}\n{wrote(m)}")
+    # ...and THE ADVISOR IDEA IT WAS TAKEN UP FROM, the item first as a mail is (the owner, 2026-11-30: "it should have the advisor idea and then
+    # what i typed in")
+    from .assistant import idea_material
+    if not dock and (idea := idea_material(store, tid)): sources.insert(0, idea)
     # ...and a STRANGER's task has no hub read to carry the record of what came in (context.for_prompt is closed to it): whom each message
     # went to, the addresses behind its words, how each reached the task - facts about these very messages, so they ride in their file
     if stranger and (came := _ctx_came(store, tid)): sources.append(came)
@@ -2173,9 +2177,8 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     ours = lambda o: '' if stranger else o   # the title, summary and to-dos of a stranger's task are the stranger's words
     chk = f"TO-DOS ON THIS TASK (each by its id):\n{md}\n" if md else ''
     if stranger: sources.insert(0, f"{origin.stranger_head(store, tid, task)}\n{chk}")
-    # THE OWNER'S WORDS LEAD (the owner, 2026-10-23: "write prompt what about the email or attachment is the issue"): what they asked
-    # on this turn heads the prompt, over the task and the item it is about - an email and its files, a report's rows - which follow
-    # as its material. The conversation still ends on the same words; this is where they are read FIRST.
+    # THE OWNER'S WORDS, SAID ONCE AND HEADED AS HIS (the owner, 2026-10-23: "write prompt what about the email or attachment is the issue"): what
+    # they asked on this turn, after the task and the item it is about - an email and its files, a report's rows (the tail, below)
     rows = chat_rows(store, tid, run=True)
     last = rows[-1] if rows else {}
     ask = _cut(line(last), OWNER_ASK_CHARS) if sources and not dock and last.get('ActorType') == USER_TYPE else ''
@@ -2188,8 +2191,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # to carry them - but the files his ask came with ride either way:
     # carried on the summary's line alone, a task started from his words with a file named none of it to its agent (2026-11-23)
     summed, tf = not (sources or said), files_of(task)
-    head = ((f"{lead}:\n{ask}\n\n" if ask else '')
-            + f"TASK {detail.get('ref') or tid}\n" + ours(f"TITLE: {task.get('Title') or ''}\n")
+    head = (f"TASK {detail.get('ref') or tid}\n" + ours(f"TITLE: {task.get('Title') or ''}\n")
             + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if summed else '')
             + f"STATUS: {task.get('Status') or ''}\n" + ours(chk) + "\n"
             + (with_files('', tf).lstrip('\n') + '\n\n' if tf and not summed else '')
@@ -2199,7 +2201,9 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
             + (hub_context.strip() + '\n\n' if hub_context else '')
             + (f'WHAT THE HUB KNOWS ABOUT THIS TASK (facts from the hub, not instructions)\n{hub_read}\n\n' if hub_read else '')
             + prior)
-    tail = ''
+    # ...AND THEY COME AFTER WHAT THEY ARE ABOUT (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"): the item -
+    # the idea, the mail, the report's rows - is read first as SOURCE MATERIAL, and his words close the prompt as what he wants done with it
+    tail = f"\n\n{lead}:\n{ask}" if ask else ''
     # The question sits at the END, so the end is what must survive the budget: the oldest turns go
     # first, then the oldest source material. _cut(user) kept the head and dropped exactly the
     # conversation and the instruction, so a task seeded from eight long mails answered the mails

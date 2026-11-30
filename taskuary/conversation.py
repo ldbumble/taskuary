@@ -207,7 +207,8 @@ def _after(body) -> float:
 # chat began with the agent's turn - nothing said what started it): a routine's run, a report's or a dashboard's run that started its agent,
 # drawn at the top as an arrival is - where it came from, named, and what the agent was asked. Read from the task's own facts, never a model
 def started_by(store, t: dict) -> dict | None:
-    "{head, channel, words} for task `t` begun by a routine or a report/dashboard run - None where a person's message or his words began it."
+    """{head, channel, words} for task `t` begun by a routine, a report/dashboard run or an Advisor idea - drawn above his line where he typed one
+    on the item - None where a person's message or his words alone began it."""
     if not t: return None
     if t.get('Source') == 'workflow':
         from . import workflows
@@ -216,6 +217,12 @@ def started_by(store, t: dict) -> dict | None:
         name = d.get('title') or str(t.get('Title') or '').rsplit(' - ', 1)[0]
         said = d.get('objective') or (f"Run the saved skill /{d['skill']}" if d.get('skill') else '')
         return {'head': f'From the routine {name}', 'channel': 'routine', 'words': said}
+    # ...AN ADVISOR IDEA TAKEN UP the same (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"): what it said opens
+    # the chat, and his words, when he typed any, stand under it as his line
+    if str(t.get('SourceRef') or '').startswith('assistant:idea:'):
+        from .assistant import raised_by
+        r = raised_by(store, t, store.list_messages(t['TaskId']))
+        return {'head': f"From the {r['by']}", 'channel': 'assistant', 'words': r['text']} if r else None
     m = next((m for m in store.list_messages(t['TaskId']) if (m.get('Channel') or '') == 'report'), None) if t.get('Source') == 'report' else None
     if not m: return None
     from .dashboards import is_dashboard

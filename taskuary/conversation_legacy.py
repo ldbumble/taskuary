@@ -391,8 +391,10 @@ def _items(store, tid: int) -> dict:
     # ...AND A START NOBODY TYPED OPENS IT AS WHAT STARTED IT (started_by): where no line or message stands above its first work
     work = next((i for i, x in enumerate(out) if x['kind'] in ('turn', 'step', 'line', 'arrival')), None)
     # ...from its first read on: a chat drawn without it (from before this) never gets it under what was already there
-    begun = once_s or not was_shown and (at_work or work is not None and out[work]['kind'] in ('turn', 'step'))
-    if begun and (work is None or out[work]['kind'] in ('turn', 'step')) and (by := started_by(store, store.get_task(tid) or {})):
+    # ...AND ABOVE HIS OWN LINE when he started it from the item with words (the owner, 2026-11-30: "it should have the advisor idea and then what i
+    # typed in"): the item first, then what he typed
+    begun = once_s or not was_shown and (at_work or work is not None and out[work]['kind'] in ('turn', 'step', 'line'))
+    if begun and (work is None or out[work]['kind'] in ('turn', 'step', 'line')) and (by := started_by(store, store.get_task(tid) or {})):
         at = ep((store.get_task(tid) or {}).get('CreatedAt'))
         out.insert(0, {'id': f's:{tid}', 'kind': 'arrival', 'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False,
                        'at': stamp(at), 'files': 0, 'words': by['words'], '_hm': at})

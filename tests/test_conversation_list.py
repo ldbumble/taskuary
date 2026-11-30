@@ -1548,8 +1548,12 @@ def test_his_first_line_on_a_report_he_sent_on_carries_its_name():
     s.add_message({'TaskId': tid, 'Channel': 'report', 'SourceName': 'Headcount by site, nightly', 'Subject': 'Headcount - 5 rows', 'BodyText': 'x', 'Status': 'routed'})
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Which site is closest to its cap?')
     s.add_comment(tid, 'owner', general.USER_TYPE, 'And by how much?')
-    lines = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'line']
-    assert [(x['text'], x.get('came')) for x in lines] == [('Which site is closest to its cap?', 'Headcount by site, nightly'), ('And by how much?', None)], lines
+    # ...THE REPORT, THEN HIS WORDS (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"): it opens the chat as what
+    # started it, his lines his words alone under it - its name no longer a pill in his bubble, which said it twice
+    xs = conversation.items(s, tid)['items']
+    assert xs[0]['kind'] == 'arrival' and xs[0]['head'] == 'From the report Headcount by site, nightly', xs
+    lines = [x for x in xs if x['kind'] == 'line']
+    assert [(x['text'], x.get('came')) for x in lines] == [('Which site is closest to its cap?', None), ('And by how much?', None)], lines
     t2 = Factory(s).task('From mail'); s.add_comment(t2, 'owner', general.USER_TYPE, 'Reply to her')
     assert all('came' not in x for x in conversation.items(s, t2)['items'])
 

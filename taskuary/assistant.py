@@ -2235,7 +2235,38 @@ def linked_task(store, idea_id: int, a: dict) -> dict | None:
     return None
 
 
-def _make_task(store, i: dict, a: dict, agent: bool, actor: str) -> dict:
+def idea_material(store, tid: int) -> str:
+    """THE ADVISOR IDEA TASK `tid` WAS TAKEN UP FROM, as its agent's material - beside a mail's words in SOURCE MATERIAL (general._prompt), read
+    before his words on every turn: what it noticed, why, its next step and pitch (lookout.brief), and the report it points at where that is no
+    message of this task's own. '' for a task no idea was taken up into. It was the first prompt's text alone, so his own words, which started
+    the agent instead, came with no idea under them (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in")."""
+    t = store.get_task(tid) or {}
+    ref = str(t.get('SourceRef') or '')
+    own = [store.get_idea(int(ref[15:]))] if ref.startswith('assistant:idea:') and ref[15:].isdigit() else []
+    def took(i):
+        try: a = json.loads(i.get('ActionJson') or '{}')
+        except ValueError: return False
+        return a.get('took') in ('task', 'agent') and a.get('tid') == tid
+    ideas = [i for i in own if i] or [i for i in store.list_ideas(status='done') if took(i)][:1]
+    out = []
+    for i in ideas:
+        try: a = json.loads(i.get('ActionJson') or '{}')
+        except ValueError: a = {}
+        x = f"ADVISOR IDEA, taken up by the owner: {str(a.get('title') or i.get('Text') or '').strip()}"
+        if a.get('title') and i.get('Text') and i['Text'] != a['title']: x += f"\n{str(i['Text']).strip()}"
+        if a.get('why'): x += f"\nWhy the Advisor raised it: {a['why']}"
+        if a.get('suggest'): x += f"\nIts suggestion: {a['suggest']}"
+        if a.get('type') == 'lookout':
+            from . import lookout
+            x += lookout.brief(a)
+        m = (store.get_message(a['mid']) or {}) if a.get('mid') else {}
+        if m and m.get('TaskId') != tid and m.get('Channel') != CHANNEL and m.get('BodyText'):
+            x += f"\n\nWhat it points at - {m.get('Subject') or 'the message'}:\n" + m['BodyText'].split('\n--- raw data ---')[0].strip()[:6000]
+        out.append(x)
+    return '\n\n'.join(out)
+
+
+def _make_task(store, i: dict, a: dict, agent: bool, actor: str, start: bool = True) -> dict:
     from . import ingest
     m = (store.get_message(a['mid']) or {}) if a.get('mid') else {}
     prior = store.get_task(m['TaskId']) if m.get('TaskId') else None
@@ -2265,19 +2296,14 @@ def _make_task(store, i: dict, a: dict, agent: bool, actor: str) -> dict:
     if not t: attach_sources(store, i, tid)               # ...and the follow-up its evidence cites that no task holds yet
     if not t and a.get('title'): store.update_task(tid, {'Title': str(a['title'])[:200]}, actor)
     store.set_idea_action(i['IdeaId'], a | {'tid': tid, 'took': 'agent' if agent else 'task'})
-    if agent:
+    # `start`: its agent is started here on the idea alone (a press with no words); a start with his words is the dispatch door's (server idea.act)
+    if agent and start:
         # ...as the owner's ask, not a proposal to grade (the owner, 2026-11-03: an agent answered "change it, don't adopt it as written"
         # to an idea they had already taken up - words about the idea, not for them). HOW THE TURN ENDS IS THE AGENT'S (the owner, 2026-11-23:
-        # "a turn does not have to end in a card if that's not required"): an answer, a card for a step that needs his yes, a reminder - its call
+        # "a turn does not have to end in a card if that's not required"): an answer, a card for a step that needs his yes, a reminder - its call.
+        # What the idea says is the task's material (idea_material), read on every turn, never said again here
         brief = ("The owner took up this Advisor idea and handed it to you: do the job it points at - they already chose it, so it is "
-                 "not a proposal to judge.\n\n" + str(a.get('title') or i.get('Text') or '').strip())
-        if a.get('why'): brief += f"\n\nWhy the assistant raised it: {a['why']}"
-        if a.get('type') == 'lookout':                    # ...its next step, the pitch and the ids it rests on (lookout.brief)
-            from . import lookout
-            brief += lookout.brief(a)
-        # ...and the report it points at, or the agent can only ask for it to be pasted (2026-09-23)
-        if m and m.get('Channel') != 'assistant' and m.get('BodyText'):
-            brief += f"\n\nThe source - {m.get('Subject') or 'the message'}:\n" + m['BodyText'].split('\n--- raw data ---')[0].strip()[:6000]
+                 "not a proposal to judge.")
         # the SAME start as any task of its kind: the slot cap, the queue and the retry budget (A18, 2026-09-25)
         if kind == 'general': ingest._spawn(ingest._auto_general, store, tid, brief)
         elif auto_code_enabled(store): ingest._spawn(ingest._auto_code, store, tid)
@@ -2294,7 +2320,7 @@ def taken_up(store, idea_id: int, a: dict, verb: str) -> dict | None:
     return {'taskId': t['TaskId'], 'ref': task_ref(t['TaskId']), 'already': took} if t else None
 
 
-def act(store, idea_id: int, verb: str, actor: str = 'owner', days: int = 1, until: str = None) -> dict:
+def act(store, idea_id: int, verb: str, actor: str = 'owner', days: int = 1, until: str = None, start: bool = True) -> dict:
     """One word on one idea. Every word writes the IDEA's own status - the rail's used to write only the rail's,
     and the Advisor went on listing an idea the owner had put down as open (I4, 2026-09-27)."""
     i = store.get_idea(idea_id)
@@ -2320,7 +2346,7 @@ def act(store, idea_id: int, verb: str, actor: str = 'owner', days: int = 1, unt
     # second press finds it and starts nothing. Put to the agent again, the brief went in twice; taught again, the verdict counted twice
     # ...and so is its rule: made twice, it was two rules for one sender and the ledger's "ignored" counted twice
     if verb in ('task', 'agent', 'rule') and (been := taken_up(store, idea_id, a, verb)): return out | been
-    if verb in ('task', 'agent'): out |= _make_task(store, i, a, verb == 'agent', actor)
+    if verb in ('task', 'agent'): out |= _make_task(store, i, a, verb == 'agent', actor, start)
     if verb == 'rule':
         from . import promote
         out |= promote.accept(store, i, a, actor)

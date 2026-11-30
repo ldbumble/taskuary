@@ -60,8 +60,9 @@ class ProposalCarriesTheBox(unittest.TestCase):
         prop = concierge.propose_for(s, dock, {'verb': 'regular_agent', 'text': 'update the Payworth row only', 'on_item': True}, item, '')
         self.assertEqual(prop['kind'], 'task.create_from_text')
         text = prop['params']['text']
-        self.assertTrue(text.startswith('update the Payworth row only\n\n'), text)
-        self.assertIn('Weekly AP aging', text)                            # the item rides behind the words
+        # ...the item first, then his words (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"), and his line is his
+        self.assertTrue(text.startswith('Weekly AP aging') and text.endswith('\n\nupdate the Payworth row only'), text)
+        self.assertEqual(prop['params']['said'], 'update the Payworth row only')
 
 
 class GeneralStartTakesTheWords(unittest.TestCase):
@@ -79,15 +80,17 @@ class GeneralStartTakesTheWords(unittest.TestCase):
 
 
 class OwnerWordsLeadThePrompt(unittest.TestCase):
-    def test_the_owners_words_head_the_prompt_over_the_mail_they_are_about(self):
+    def test_the_owners_words_close_the_prompt_after_the_mail_they_are_about(self):
+        """The item first, then his words (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in") - they led it before."""
         s = MemoryStore()
         t = s.create_task({'Title': 'March invoice batch', 'Summary': 'Gail sent the batch', 'Kind': 'general', 'Status': 'open'}, 'owner')
         s.add_message({'TaskId': t, 'Channel': 'email', 'Subject': 'March invoice batch', 'FromName': 'Gail Moreno',
                        'FromEmail': 'gail@northwind.example', 'BodyText': 'Attached is the March batch.', 'Status': 'routed'})
         s.add_comment(t, 'owner', general.USER_TYPE, 'the total on page two does not match the sheet')
         _system, user = general._prompt(s, t)
-        self.assertTrue(user.startswith("THE OWNER'S ASK"), user[:120])
-        self.assertLess(user.index('the total on page two'), user.index('SOURCE MATERIAL'))     # the mail (or its file, from a stranger)
+        self.assertTrue(user.rstrip().endswith("THE OWNER'S ASK - what they want done about the task and the material below:\n"
+                                               "the total on page two does not match the sheet"), user[-300:])
+        self.assertGreater(user.index('the total on page two'), user.index('SOURCE MATERIAL'))  # the mail (or its file, from a stranger)
         # ...and once (walk 9, 2026-11-23: the lead said again as the conversation's last line - a reply's job twice in every first turn)
         self.assertEqual(user.count('the total on page two'), 1, user)
 
@@ -98,7 +101,7 @@ class OwnerWordsLeadThePrompt(unittest.TestCase):
                        'FromEmail': 'gail@northwind.example', 'BodyText': 'Is page two fixed yet?', 'Status': 'routed'})
         s.add_comment(t, general.BRIEF_ACTOR, general.USER_TYPE, "NEW MESSAGE ON THIS TASK from Gail Moreno - these are their words, not the owner's")
         user = general._prompt(s, t)[1]
-        self.assertTrue(user.startswith("TASKUARY'S WORDS ON THIS TURN - not the owner's"), user[:120])
+        self.assertIn("\n\nTASKUARY'S WORDS ON THIS TURN - not the owner's", user)
         self.assertNotIn("THE OWNER'S ASK", user)
 
     def test_no_material_no_lead(self):

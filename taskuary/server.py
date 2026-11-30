@@ -638,6 +638,7 @@ class DispatchBody(BaseModel):
     agent: str | None = None; brain: str | None = None; pick: str | None = None
     instruction: str | None = None; model: str | None = None
     files: list[str] = []           # ...what he attached to the instruction, beside his words: saved uploads only (prompt_images)
+    line_id: str | None = None      # ...the name his page drew his words under at the press: the server's line takes it, so the two are one line
     standing: bool = False          # a REPORT run only: learn this as a rule for every run, not a one-off use of this run
     # The button says "Send to agent".  The task's Kind remains authoritative once a task
     # exists; this hint is only how an unpromoted message says which kind of task to create.
@@ -1589,6 +1590,25 @@ def _item_tid(op: dict):
     try: return (funnel.item_for_key(store, key) or {}).get('tid') if key else None
     except Exception: return None
 
+def _start_on_item(start, p: dict, where) -> dict:
+    """THE ONE START FROM AN ITEM WITH HIS WORDS (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"; "we went through
+    this 40 times"): a mail, an FYI, a report, a dashboard, a routine's run or an Advisor idea. `start(body)` makes the item's task and hands its
+    agent `body` - his exact words (`instructions`), his files and the AI he chose - by the dispatch door, so his line is drawn as his under the
+    item (conversation.started_by, the arrival) and the agent reads the item as its material, then his words (general.prompt_parts). The other
+    items on his box (`also`, an FYI handful's lines) join the task as its material before its first turn, which runs after this answers.
+    Pressed again while its agent works, his words are his next line to it - never a refusal."""
+    body = DispatchBody(kind=str(p.get('kind') or 'general'), instruction=str(p.get('instructions') or '').strip() or None, files=p.get('files') or [],
+                        agent=p.get('agent'), brain=p.get('brain'), pick=p.get('pick'), model=p.get('model'), line_id=p.get('line_id'))
+    try: out = start(body)
+    except HTTPException as e:
+        if e.status_code != 409 or not body.instruction or not (tid := where()): raise
+        from . import general
+        general.to_agent(store, tid, body.instruction, ACTOR, frm='owner', files=body.files or None)
+        out = {'taskId': tid, 'ref': task_ref(tid), 'existing': True}
+    for m in (p.get('also') or []) if out.get('taskId') else []:
+        if (x := store.get_message(int(m))) and not x.get('TaskId'): store.arrive(int(m), out['taskId'], 'routed')
+    return out
+
 def _run_kind(op: dict, background: BackgroundTasks):
     """The shared handler for each kind - the same code the task page and the timeline run."""
     kind, tid, mid, p = op['kind'], op['target'], op['target'], op['params'] or {}
@@ -1599,19 +1619,24 @@ def _run_kind(op: dict, background: BackgroundTasks):
         k = str(p.get('kind') or 'task').lower()
         # WHAT THE OWNER SAID IN THE AGENT BOX starts it with those words (the owner, 2026-10-23): the chat road opened on the task's
         # own summary and dropped them. Said nothing and chose nothing, it is the chat road as it always was - the item is the ask
-        if k == 'general' and any(p.get(f) for f in ('instructions', 'agent', 'pick', 'model', 'files')):
-            return dispatch_message(mid, DispatchBody(kind='general', agent=p.get('agent'), pick=p.get('pick'), model=p.get('model'),
-                                                      instruction=p.get('instructions'), files=p.get('files') or []), background)
+        if k == 'general' and any(p.get(f) for f in ('instructions', 'agent', 'pick', 'model', 'files', 'also')):
+            return _start_on_item(lambda body: dispatch_message(mid, body, background), p, lambda: (store.get_message(mid) or {}).get('TaskId'))
         if k == 'general': return chat_message(mid, background)
         if k == 'coding':
-            out = dispatch_message(mid, DispatchBody(kind='coding', agent=p.get('agent'), brain=p.get('brain'),
-                                                     instruction=p.get('instructions'), model=p.get('model'), files=p.get('files') or []), background)
+            out = _start_on_item(lambda body: dispatch_message(mid, body, background), p, lambda: (store.get_message(mid) or {}).get('TaskId'))
             # a repository still to choose is a decision, not a start: the item stays where it is (PW-135)
             if out.get('dispatch') == 'needs_repo':
                 raise operations.Halt(f"{out.get('ref') or 'it'} needs a repository first - {out.get('reason') or 'pick one'}", out)
             return out
         return mine_message(mid, MineBody(kind='task', title=p.get('title')), background)
-    if kind == 'idea.act': return assistant.act(store, tid, str(p.get('verb') or ''), ACTOR)
+    if kind == 'idea.act':
+        # HIS WORDS START IT (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"): the idea makes the task - Came
+        # from the idea, its words the agent's material (assistant.idea_material) - and his line starts its agent by the road a mail's box takes
+        if not str(p.get('instructions') or '').strip(): return assistant.act(store, tid, str(p.get('verb') or ''), ACTOR)
+        def made(body):
+            out = assistant.act(store, tid, str(p.get('verb') or ''), ACTOR, start=False)
+            return out | _dispatch_task_to_its_agent(out['taskId'], body, background) if out.get('taskId') else out
+        return _start_on_item(made, p, lambda: (assistant.linked_task(store, tid, {}) or {}).get('TaskId'))
     if kind == 'message.file': return file_message(mid, NotATaskBody(learn=bool(p.get('learn', True))), background)
     if kind == 'message.reply': return open_reply(mid, None)
     if kind == 'dispatch.prepare':
@@ -4937,7 +4962,12 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
         # ...the Summary is Taskuary's brief, never the owner's words: pressed with nothing typed, the pane drew it under YOU (2026-11-03)
         # ...marked opening until its turn has run, as Continue's is: answered before the turn takes the session, the page read an idle
         # session with nothing said, drew no Starting… and never polled (2026-11-04)
-        if prompt:
+        # ...HIS WORDS TAKE THE ROAD EVERY LINE HE TYPES TAKES (general.take_line; the owner, 2026-11-30: a line typed on an item started its task
+        # with the whole view gone for seconds): kept and heard, the turn at work under it, BEFORE this answers - the page opens the task on a chat
+        # that already holds his line, under the name it drew it by (`line_id`), and the turn runs behind the answer
+        if prompt and typed and not body.app_words:
+            general.take_line(store, tid, typed, files or None, ACTOR, line_id=body.line_id, wait=False)
+        elif prompt:
             def turn():
                 brief = not typed or body.app_words
                 try: session.send_prompt(prompt, attachments=files or None, brief=brief)     # ...his files ride as the turn's own (send_prompt's attachments)
@@ -7612,6 +7642,8 @@ class ConciergeProposeBody(BaseModel):
     # THE AGENT BOX'S ANSWERS (RunForm.AgentAsk): which brain and model a hand-off runs on - the words ride in `text`
     agent: str | None = None; brain: str | None = None; pick: str | None = None; model: str | None = None
     files: list[str] = []           # ...and what he attached on that box, beside the words (a hand-off's, AGENT_PICKS)
+    also: list[str] = []            # ...and the other items on its box beside this one (an FYI handful's lines): the task's material too, never his words
+    line_id: str | None = None      # ...and the name his page drew his line by at the press (DispatchBody.line_id)
 
 @app.post('/api/concierge/propose')
 def concierge_propose(body: ConciergeProposeBody):
@@ -7622,7 +7654,7 @@ def concierge_propose(body: ConciergeProposeBody):
         tgt = rulebook.target_of(store, body.key)
         if tgt and rulebook.revision(store, *tgt) != body.revision:
             raise HTTPException(409, 'That one changed since its button was filled - read it again before pressing.')
-    picks = {'agent': body.agent, 'brain': body.brain, 'pick': body.pick, 'model': body.model, 'files': prompt_images(body.files)}
+    picks = {'agent': body.agent, 'brain': body.brain, 'pick': body.pick, 'model': body.model, 'files': prompt_images(body.files), 'also': body.also, 'line_id': body.line_id}
     try: return concierge.propose_direct(store, body.verb, body.key, body.text or '', ACTOR, table=body.table, exact=body.exact, picks=picks, press=body.press)
     except ValueError as e: raise HTTPException(422, str(e))
 

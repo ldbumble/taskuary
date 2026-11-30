@@ -289,8 +289,10 @@ def test_each_family_is_held_to_the_advisors_eighty_percent_bar_and_send_to_agen
     from taskuary import ingest
     monkeypatch.setattr(ingest, '_spawn', lambda fn, store, tid, *rest: briefs.append(rest[0] if rest else ''))
     out = assistant.act(s, iid, 'agent', 'owner')
-    assert out['taskId'] and 'The one line for the owner\'s boss: I caught a double invoice' in briefs[0]
-    assert f'msg{a} - ' in briefs[0] and 'The next step it suggested: Draft the per-approver list' in briefs[0]
+    # ...the idea is the task's material, read on every turn before what he says (assistant.idea_material; the owner, 2026-11-30)
+    material = assistant.idea_material(s, out['taskId'])
+    assert out['taskId'] and briefs and 'The one line for the owner\'s boss: I caught a double invoice' in material
+    assert f'msg{a} - ' in material and 'The next step it suggested: Draft the per-approver list' in material
 
 
 @pytest.mark.parametrize('canonical', [False, True])

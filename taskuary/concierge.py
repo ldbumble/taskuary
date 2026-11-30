@@ -4857,7 +4857,18 @@ def _no_task(store, tid: int, it: dict, kind: str) -> str:
             + 'Nothing was changed.')
 
 
-AGENT_PICKS = ('agent', 'brain', 'pick', 'model', 'files')     # what the agent box chose and attached besides the words (operations params, DispatchBody fields)
+AGENT_PICKS = ('agent', 'brain', 'pick', 'model', 'files', 'also', 'line_id')     # what the agent box chose and attached besides the words (operations params)
+
+
+def _picked(store, decision: dict, it: dict) -> dict:
+    """The agent box's answers beside his words: its brain and model, his files, and `also` - the other items on its box (an FYI handful's
+    lines), read here into the messages they are, the task's material beside the item it was started on (server._with_also)."""
+    out = {k: decision.get(k) for k in AGENT_PICKS if decision.get(k)}
+    if out.get('also'):
+        mids = [x.get('mid') for k in out['also'] if (x := funnel.next_item(store, k, include_surfaced=True) or funnel.item_for_key(store, k))]
+        out['also'] = [m for m in dict.fromkeys(mids) if m and m != it.get('mid')] or None
+        if not out['also']: out.pop('also')
+    return out
 
 
 def _brief_from_item(store, item: dict) -> str:
@@ -4881,13 +4892,18 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
     # it already has, Not ours puts the IDEA down - it used to file the mail the idea was about - and each writes
     # the idea's own status
     if it.get('kind') == 'idea' and it.get('idea') and verb in IDEA_ACT:
-        kind, target, params, clear = 'idea.act', it['idea'], {'verb': IDEA_ACT[verb]}, True
+        # ...AND HIS WORDS START IT (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in"): typed in the idea's box,
+        # they rode nowhere - idea.act carried the verb alone, and the task opened on the idea's title as if he had said it
+        said_ = (d_text or text or '').strip() if IDEA_ACT[verb] == 'agent' else ''
+        picked = _picked(store, decision, it) if said_ else {}
+        words = {'instructions': said_, 'kind': 'coding' if verb == 'coding_agent' else 'general'} if said_ else {}
+        kind, target, params, clear = 'idea.act', it['idea'], {'verb': IDEA_ACT[verb], **words, **picked}, True
         label = op_label(kind, params)
     elif verb in ('coding_agent', 'regular_agent', 'mine'):
         want = {'coding_agent': 'coding', 'regular_agent': 'general', 'mine': 'task'}[verb]
         # THE AGENT BOX'S ANSWERS (RunForm.AgentAsk, the owner 2026-10-23): which brain and model it chose ride with the
         # hand-off to the dispatch, beside the owner's words - never on Make a task, which starts nothing
-        picked = {k: decision.get(k) for k in AGENT_PICKS if decision.get(k)} if verb != 'mine' else {}
+        picked = _picked(store, decision, it) if verb != 'mine' else {}
         if it.get('mid'):
             target, params = it['mid'], {'kind': want, 'instructions': d_text or None, **picked}
         elif verb == 'mine': raise ValueError('nothing is on the table to put on your list')
@@ -4899,9 +4915,12 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
             # are about (the owner, 2026-10-23: "what about the email or attachment is the issue")
             said_ = (d_text or text or '').strip()
             # - only for a press ON the item (propose_direct): typed words naming a new job are that job alone (test_new_task_from_words)
-            job = f"{said_}\n\n{_brief_from_item(store, it)}" if said_ and decision.get('on_item') else said_ or _brief_from_item(store, it)
+            # ...THE ITEM, THEN HIS WORDS (the owner, 2026-11-30: "it should have the advisor idea and then what i typed in")
+            job = f"{_where(it) or 'The item'}:\n{facts(store, it, whole=True)}\n\n{said_}".strip() if said_ and decision.get('on_item') \
+                else said_ or _brief_from_item(store, it)
             title = _handoff_title(store, dock_tid, job) if (d_text or text or '').strip() else (it.get('title') or 'Look into this')
-            kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {})}
+            kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {}),
+                                                                 **({'said': said_} if said_ and decision.get('on_item') else {})}
             # a coding job names its checkout on the card, and the one confirmed is the one it opens in
             if want == 'coding':
                 from . import terminal as term

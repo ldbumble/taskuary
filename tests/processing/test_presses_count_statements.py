@@ -74,9 +74,10 @@ def _count(s, monkeypatch, press) -> int:
 # connection, a trigger's own steps too. The press's task has 60 lines and the rail 2,400+ rows, so a read per line or per row is hundreds or
 # thousands over. Measured: open 454, poll 101 (unchanged 101), Send ~557, Approve 179, Dismiss 176, rail served 24 / rebuilt 8,661,
 # search 150, Reply ~264, his first line ~575 and his next one ~150; All read, next and the rail after it 353 and 41 cards made (2026-11-29:
-# 9,835 and 3,629 while every card was made again - processing_unread._CARDS keeps a card made from the same item and task).
+# 9,835 and 3,629 while every card was made again - processing_unread._CARDS keeps a card made from the same item and task); his words on an
+# item, the proposal and its run, 476 (2026-11-30).
 BOUND = {'open': 540, 'poll': 130, 'send': 660, 'approve': 215, 'dismiss': 210, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
-         'line': 680, 'next line': 190, 'all read': 600, 'cards made': 80}
+         'line': 680, 'next line': 190, 'all read': 600, 'cards made': 80, 'item start': 560}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
@@ -162,6 +163,29 @@ def test_all_read_next_rebuilds_only_what_moved(desk, monkeypatch):
     # ...and the cards it made again: every row's, 3,620 on this home, where the press moved one (processing_unread._CARDS) - only a row its
     # write touched, and those never kept (a live agent's, a goal's, an idea's, a report's)
     assert len(made) < BOUND['cards made'], f'All read, next made {len(made)} cards again'
+
+
+# HIS WORDS ON AN ITEM START ITS TASK AT ONCE (the owner, 2026-11-30: "the whole view DISAPPEARED" for ~5 s after his line on an Advisor idea): the
+# press - the proposal and its run, the two posts his Send makes (AssistantView.startOnItem) - makes the task, keeps and hears his line under the
+# name his page drew it by, and answers; the agent's turn runs behind the answer, so no model is asked before it, and nothing under it reads per
+# row of the rail or per task.
+def test_his_words_on_an_item_start_its_task_without_waiting_on_anything(desk, monkeypatch):
+    s, tid, rids, fyi, _ = desk
+    behind = []
+    monkeypatch.setattr(general, 'say_line', lambda *a, **k: behind.append(a))         # ...the turn's own start, on its thread behind the answer
+    words = 'What does this mean for the October close?'
+    def press():
+        p = c.post('/api/concierge/propose', headers=OWNER, json={'verb': 'regular_agent', 'key': f'msg:{fyi}', 'table': True, 'exact': True, 'press': True,
+                                                                 'text': words, 'line_id': 'lpress1'}).json()
+        assert p.get('id'), p
+        r = c.post(f"/api/operations/{p['id']}/execute", headers=OWNER, json={'version': p['version']})
+        assert r.status_code == 200 and r.json()['status'] == 'done', r.text
+        press.out = r.json()
+    n = _count(s, monkeypatch, press)
+    t = press.out['outcome']['taskId']
+    lines = [x for x in c.get(f'/api/tasks/{t}/conversation').json()['items'] if x['kind'] == 'line']
+    assert [(x['id'], x['text']) for x in lines] == [('lpress1', words)], lines
+    assert n < BOUND['item start'], f'his words on an item ran {n} statements before it answered'
 
 
 def test_a_kept_card_is_the_card_made_afresh(desk):

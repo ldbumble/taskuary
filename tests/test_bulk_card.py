@@ -82,6 +82,21 @@ def test_twenty_five_emails_are_one_card_and_one_press_sends_them_all():
     assert s.get_review(q['live'][3])['DecideNote'] == bulkcard.LEFT
 
 
+def test_a_run_that_asked_them_something_reads_at_work_until_its_wait_is_armed_never_done_first():
+    # walk 32: eight mails went, the header read "agent done", and 4 s later "waiting for their input" - the set's one wait was judged by a
+    # model in the background after the run had already read finished
+    from taskuary import sentjudge
+    s, tid = world()
+    with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
+    seen = []
+    def judge(*a, **k): seen.append(taskstate.state(s, s.get_task(tid))); return {'asks_them': True, 'promise': False, 'what': '', 'due': None}
+    with mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), \
+         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(sentjudge, 'judge_text', judge):
+        st, _ = press(s, out['batch'])
+        assert st['state'] == 'finished' and taskstate.standing(s, tid)['waits_on'] == 'them', 'its wait is armed as the run ends'
+    assert seen == ['working'], 'judged while the run still reads at work'
+
+
 def test_a_bulk_card_and_a_run_of_cards_stand_alike_on_a_coding_task_and_a_chat_task():
     """ONE CHAT (the owner, 2026-11-25: "it should be exactly the same, only difference is what level of feedback it shows by default"): a
     coding task's bulk card, and its cards raised one call each, stand in its chat where a chat task's do - read by the one list."""

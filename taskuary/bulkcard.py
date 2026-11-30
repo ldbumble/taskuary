@@ -39,8 +39,9 @@ def state(store, key: str) -> dict:
 def running(store, key) -> bool: return bool(key) and state(store, key).get('state') in ('running', 'cancelling')
 def at_work(store, tid) -> bool:
     """A bulk card on task `tid` whose run is under way (2026-11-17): its rows read pending until each is done, so the task read "agent waiting
-    on you" over the very press doing them - the task's state reads it at work, as any act in flight (taskstate.TaskState.key)."""
-    keys = store._rows("SELECT DISTINCT Batch FROM review WHERE TaskId=? AND Batch IS NOT NULL AND Status='pending'", (int(tid),))
+    on you" over the very press doing them - the task's state reads it at work, as any act in flight (taskstate.TaskState.key). Until the run
+    ends, its last row done too: what it does after its rows (the set's one wait, run) is the run at work, never "agent done" first."""
+    keys = store._rows("SELECT DISTINCT Batch FROM review WHERE TaskId=? AND Batch IS NOT NULL", (int(tid),))
     return any(running(store, r['Batch']) for r in keys)
 
 
@@ -118,11 +119,12 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         finally:
             verdicts.QUIET.reset(tok)
             # ...ONE WAIT FOR THE SET, judged once off its words (walk 28, K1: a watch per row, 8 judgements, and the header, the rail and the
-            # store each named a different one of the 8): whoever of them answers, the task hears it
+            # store each named a different one of the 8): whoever of them answers, the task hears it. Judged HERE, while the run still reads at
+            # work (walk 32: the header read "agent done", then "waiting for their input" 4 s later, when a judge in the background armed it)
             if sent:
                 from . import asks, outbound
                 to = lambda r: (lambda x: [x] if isinstance(x, str) else list(x or []))(outbound.review_envelope(store, store.get_review(r['ReviewId']) or r).get('to'))
-                try: asks.watch_reply(store, sent[0], sent[0].get('DraftText'), to=[a for r in sent for a in to(r)])
+                try: asks.watch_reply(store, sent[0], sent[0].get('DraftText'), to=[a for r in sent for a in to(r)], bg=False)
                 except Exception as e: logger.warning(f'batch {key}: the reply watch did not start - {e}')
             st['state'] = 'stopped' if state(store, key).get('state') == 'cancelling' else 'finished'
             _save(store, st)

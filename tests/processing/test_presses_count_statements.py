@@ -297,3 +297,28 @@ def test_the_page_reads_what_the_server_says():
         said = json.loads(json.dumps(fp.since(s, k['rail'], k['base']['display_revision'])))
         assert said == k['said'], k['name']
         assert _apply(k['base'], said) == k['rail'], k['name']
+
+
+# MARK DONE TAKES ITS ROW OFF IN ONE STEP (the owner, 2026-11-30: his routine's task went to the bottom of the list, then went - "Not acceptable"):
+# the rail after the close, said against the rail the page held, has no row for the task, and is the rail made with every card made afresh - the
+# task's kept card (processing_unread._CARDS) was made again on its status write, never served from before it. His own task and a routine's alike.
+@pytest.mark.parametrize('shape', ['own', 'routine'])
+def test_mark_done_leaves_the_rail_said_shorter(desk, shape):
+    from taskuary import processing_unread
+    s, *_ = desk
+    open_task = lambda i: i.get('tid') and (s.get_task(int(i['tid'])) or {}).get('Status') not in (None, 'done', 'dropped')
+    rows = [i for i in _rail(force=1)[0]['items'] if open_task(i)]
+    tid = int(rows[0 if shape == 'own' else 1]['tid'])
+    if shape == 'routine': s.update_task(tid, {'Title': 'Social post drafts', 'Source': 'workflow', 'SourceRef': 'workflow:77'}, 'workflow')
+    funnel.invalidate()
+    held, _ = _rail(force=1)
+    row = next(i for i in held['items'] if i.get('tid') == tid)
+    assert any(v[3] == tid for v in processing_unread._CARDS[s]['by'].values()), 'its card was kept before the press'
+    c.post('/api/walk/open', headers=OWNER, json={'key': row['key'], 'fyi': 50}).raise_for_status()
+    c.post('/api/walk/leave', headers=OWNER, json={'key': row['key'], 'how': 'done', 'fyi': 50, 'light': True}).raise_for_status()
+    assert s.get_task(tid)['Status'] == 'done'
+    said, _ = _rail(since=held['display_revision'])
+    after = _apply(held, said)
+    assert not any(i.get('tid') == tid for i in after['items']), 'the rail after Mark done still drew the task'
+    processing_unread._CARDS.clear(); funnel.invalidate()
+    assert after['items'] == _rail(force=1)[0]['items'], 'a kept card served over the write that closed its task'

@@ -267,3 +267,7 @@ product: fix the code, never the test.
    the press, after it, and when it fails. Nothing writes over what he typed: no redraw, refresh, re-raise,
    agent update or retry. Only something new (a new message on the thread) may bring the agent's rewrite, as
    a new card beside his.
+12. **His words start the task** (the owner, 2026-11-30: 'it should have the advisor idea and then what i typed in' /
+   'we went through this 40 times'). A task he starts from an item - an Advisor idea, an FYI, a report, a dashboard,
+   a routine run - opens with the item first, then his exact words as his line; the agent hears the item, then his
+   words. Never the item alone, never its title in his place.

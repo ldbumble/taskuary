@@ -307,6 +307,17 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   - One sentence in every agent's instructions: every fact and number comes from his data or a source it checked; what
     it cannot check it leaves out or asks. Nothing in it is about one owner (pillar 1).
 
+### His words start the task (2026-11-30, his written OK to lock it as basic interaction 12)
+
+- "it should have the advisor idea and then what i typed in" / "we went through this 40 times" (his line typed on an
+  Advisor idea opened a task on the idea's title; the agent never got his words, and the view went blank, then moved on
+  to the next idea)
+  - A task he starts from an item - an Advisor idea, an FYI (one or a handful), a report, a dashboard, a routine run -
+    opens with the item first, then his exact words as his line; the agent hears the item (its material), then his
+    words. Never the item alone, never its title in his place. One road for every kind (server._start_on_item).
+  - At his press his line and the working line under it are drawn at once on the item; the task takes the item's place
+    and its row on the rail - no blank beat, never the next item. Pinned in tests/contract/test_his_words_contract.py.
+
 ### Truth and the AI roads
 
 - "Why is the agent saying something it did not do?" and "the HIPAA AI gateway issues ... unacceptable."

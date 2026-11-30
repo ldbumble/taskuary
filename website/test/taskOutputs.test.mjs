@@ -223,6 +223,19 @@ test("a line that is only one of the task's files goes, and a path in backticks 
   assert.equal(refs("- `comparison.pdf`", 4, [{ path: "comparison.pdf" }]).text, "- `comparison.pdf`", "a list of files stays a list");
 });
 
+// A TABLE OR A PAGE OF WORDS AT ITS OWN HEIGHT (round 36: a 4-row CSV stood in the turn's fixed 360px file body, 221px of it blank): its lines,
+// counted by the server, reserve its room while it loads - as tall as it is, never past the body, a long one capped as it always was
+test("a short table holds its own rows' room, a long one the turn's file body, one with no count the body", async () => {
+  const { linesFit, FILE_H } = await import("../src/taskOutputs.js");
+  const short = linesFit({ lines: 5 }, "table"), px = Number(/(\d+)px\)$/.exec(short)?.[1]);
+  assert.equal(short, `min(${FILE_H}, ${px}px)`);
+  assert.ok(px > 120 && px < 160, `five rows are about 140px, not the 360px body: ${px}`);
+  assert.ok(Number(/(\d+)px\)$/.exec(linesFit({ lines: 240 }, "table"))[1]) > 360, "a long one is capped by the body, as before");
+  assert.match(linesFit({ lines: 3 }, "md"), /^min\(/);
+  assert.equal(linesFit({ name: "old.csv" }, "table"), null, "no count: the fixed body holds it, as before");
+  assert.equal(linesFit({ lines: 9 }, ""), null, "only a table or a page of words is sized by its lines");
+});
+
 // A PICTURE AT ITS OWN SHAPE (the design round, 2026-11-18; the owner: "images should be able to render however the agent wants it or make sense
 // to show"): every picture in a turn was squeezed into one fixed height - "make it bigger" drew a square half the chat's width. Its pixels reserve
 // its real room before it loads, as wide as it is and never wider than the chat; one with none known keeps the fixed room, so nothing jumps

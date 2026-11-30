@@ -280,6 +280,18 @@ def _track(f) -> list | None:
     return None
 
 
+# A TABLE OR A PAGE OF WORDS AT ITS OWN HEIGHT (round 36: a 4-row CSV stood in the turn's fixed 360px file body, 221px of it blank): the page
+# reserves its lines' room before it loads (taskOutputs.linesFit). Counted off the file's first 64 KB - its box is capped far below that
+LINES_READ = 64 * 1024
+def lines(p) -> int | None:
+    "How many lines a CSV or markdown file `p` holds, counted in its first 64 KB - None for any other kind, or one that cannot be read."
+    if not re.search(r'csv|markdown', content_type(Path(str(p)).name)): return None
+    try:
+        with open(p, 'rb') as f: b = f.read(LINES_READ)
+    except OSError: return None
+    return b.count(b'\n') + (1 if b and not b.endswith(b'\n') else 0)
+
+
 def row(tid: int, p: Path, rel: str) -> dict:
     "One file as the page draws it - the same shape as a shown page (page_row), so one list draws both."
     from urllib.parse import quote
@@ -288,6 +300,7 @@ def row(tid: int, p: Path, rel: str) -> dict:
     return {'id': f'output:{rel}', 'name': p.name, 'path': rel, 'kind': 'output', 'content_type': kind,
             'size': st.st_size, 'at': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M:%S'), 'preview': sheet, 'url': f'/api/task-outputs/{int(tid)}/{quote(rel)}',
             **({'dims': d} if kind.startswith(('image/', 'video/')) and (d := pixels(p)) else {}),
+            **({'lines': n} if (n := lines(p)) is not None else {}),
             **({'note': 'No preview on this install - Download opens it in your spreadsheet app.'} if PREVIEW.get(ext) == 'sheet' and not sheet else {})}
 
 
@@ -565,6 +578,7 @@ def page_row(a: dict) -> dict:
     return {'id': a['ArtifactId'], 'name': a.get('Name') or 'session artifact.md',
             'content_type': a.get('ContentType') or 'text/markdown', 'size': a.get('Size') or 0,
             **({'dims': d} if str(a.get('ContentType') or '').startswith(('image/', 'video/')) and (f := _confined(a.get('Path'))) and (d := pixels(f)) else {}),
+            **({'lines': n} if re.search(r'csv|markdown', str(a.get('ContentType') or '')) and (f := _confined(a.get('Path'))) and (n := lines(f)) is not None else {}),
             'kind': a.get('Kind') or 'session', 'created_by': a.get('CreatedBy') or '', 'created_at': a.get('CreatedAt'),
             'url': f"/api/task-artifacts/{a['ArtifactId']}" if a.get('Path') else None,
             # a page a Claude session published: its claude.ai link (claude_artifacts); `url` is the local copy

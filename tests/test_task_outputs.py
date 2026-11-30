@@ -69,6 +69,16 @@ class TaskOutputsTests(unittest.TestCase):
         (self.dir / 'cut.mp4').write_bytes(box(b'ftyp', b'isom') + b'\0\0')
         self.assertNotIn('dims', outputs.row(self.tid, self.dir / 'cut.mp4', 'cut.mp4'), 'a file cut short has no shape, and no error')
 
+    def test_a_table_or_a_page_of_words_carries_its_lines_so_the_page_reserves_them(self):
+        # round 36: a 4-row CSV stood in the turn's fixed 360px body, 221px of it blank - its lines size its box before it loads
+        for name, body, n in (('open.csv', 'Vendor,Amount\nPayworth,1\nTrainly,2\nSpendly,3\nPhishGuard,4\n', 5), ('notes.md', '# Notes\n\nOne line', 3)):
+            (self.dir / name).write_text(body, encoding='utf-8')
+            self.assertEqual(outputs.row(self.tid, self.dir / name, name).get('lines'), n, name)
+        (self.dir / 'big.csv').write_bytes(b'a,b\n' * 40000)
+        self.assertEqual(outputs.row(self.tid, self.dir / 'big.csv', 'big.csv')['lines'], outputs.LINES_READ // 4, 'counted off its head only')
+        (self.dir / 'run.log').write_text('x\ny\n', encoding='utf-8')
+        self.assertNotIn('lines', outputs.row(self.tid, self.dir / 'run.log', 'run.log'), 'a text file folds by its own lines (TextView)')
+
     def test_the_folder_is_the_one_the_agent_picked(self):
         self.assertEqual(outputs.folder(17), config.home() / 'scratch' / 'outputs' / 'TQ-0017')
 

@@ -277,7 +277,11 @@ try {
       junk: ["could not be drawn", "{\"", "TASKUARY-", "[object Object]", "undefined", "NaN", "```", "no preview"].filter((w) => text.includes(w)), overflow: [...new Set(wide)].slice(0, 6),
       imgs: [...pg.querySelectorAll("img")].filter(seen).map((i) => `${(i.getAttribute("src") || "").split("/").slice(-1)[0].slice(0, 40)}:${i.naturalWidth ? "ok" : "BROKEN"}`).join(","),
       focus: (({ tagName: n, className: c } = document.activeElement || {}) => `${String(n || "").toLowerCase()}.${String(c || "").split(" ")[0]}`)(),
-      video: [...pg.querySelectorAll("video")].map((v) => `video ${v.videoWidth}x${v.videoHeight} ready=${v.readyState}`).join(","), pageX: document.documentElement.scrollWidth > innerWidth + 2 }; });
+      video: [...pg.querySelectorAll("video")].map((v) => `video ${v.videoWidth}x${v.videoHeight} ready=${v.readyState}`).join(","), pageX: document.documentElement.scrollWidth > innerWidth + 2,
+      // ...and a table or a page of words sized by its lines (taskOutputs.linesFit): the room its wait held against the room it took - a gap is a jump
+      fit: [...pg.querySelectorAll("[data-tq-fit]")].filter(seen).map((e) => { const probe = Object.assign(document.createElement("div"), { style: `height:${e.dataset.tqFit || "0"}` });
+        e.parentElement.append(probe); const held = probe.getBoundingClientRect().height; probe.remove();
+        return `held ${e.dataset.tqFit ? Math.round(held) : "?"}px, took ${Math.round(e.getBoundingClientRect().height)}px`; }).join(", ") }; });
   // WHAT HE SEES, THEN ALL OF IT: `name` as the page stands in a window 1000 tall - nothing resized or scrolled by this, so a card drawn off
   // the screen or a blank chat is in the shot - and, where the chat is longer than its window, `name-all` with the window grown to hold it
   const chat = () => page.evaluate(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"); if (!v) return null;

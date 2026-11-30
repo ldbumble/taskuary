@@ -15,7 +15,7 @@ import { copyText } from "./CopyCorner.jsx";
 import { Md } from "./md.jsx";
 import { useOverlay } from "./overlays.js";
 import { csvRows, fitSvg, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
-import { deliverables, MEDIA_H, mediaFit } from "./taskOutputs.js";
+import { deliverables, linesFit, MEDIA_H, mediaFit } from "./taskOutputs.js";
 import "./publishedPages.css";
 import Artifact from "./Artifact.jsx";
 import { PictureDialog } from "./PictureView.jsx";
@@ -133,6 +133,8 @@ export function Preview({ page }) {
   const picture = isPicture(page) || pdf, text = isText(page);
   // ...and a file of a kind with no preview (a zip, a .pptx) says so: read as text it drew its raw bytes over the chat
   const media = isMedia(page), none = isOutput(page) && !page.preview && !media;
+  // ...a table or a page of words is as tall as it is (linesFit): its lines' room held while it loads, its own height once it has
+  const table = page.preview === "table" || /csv/.test(type(page)), fits = table ? "table" : /markdown/.test(type(page)) ? "md" : "", fit = fits && linesFit(page, fits);
   React.useEffect(() => {
     if (sheet || doc || media || none) return undefined;
     let live = true, url = "";
@@ -160,7 +162,8 @@ export function Preview({ page }) {
   if (media) return <MediaPlayer key={page.url} page={page} />;
   if (err) return <div className="tq-published-note">{err}</div>;
   // ...a text file's wait holds the room its folded lines take (TextView), never the fixed body a picture or a table holds
-  if (body == null) return <div className="tq-published-note" {...(text ? { "data-tq-natural": "", "data-tq-text-wait": "" } : {})}><CircularProgress size={12} /></div>;
+  if (body == null) return <div className="tq-published-note" {...(text ? { "data-tq-natural": "", "data-tq-text-wait": "" }
+    : fit ? { "data-tq-natural": "", "data-tq-fit-wait": fits, style: { height: fit } } : {})}><CircularProgress size={12} /></div>;
   // ...THE PAGE ITSELF, fitted to the frame's width - never the viewer's page list beside it (the owner, 2026-11-23: "show the full pdf not with
   // the side bar"); its toolbar stays for zoom, print and download
   if (pdf) return <iframe className="tq-published-frame" title={page.name} src={`${body}#navpanes=0&view=FitH`} />;
@@ -169,10 +172,10 @@ export function Preview({ page }) {
     style={{ cursor: "zoom-in", ...mediaFit(page)?.media }} /><PictureDialog file={big ? page : null} onClose={() => setBig(false)} /></div>;
   // ...A TEXT FILE FOLDS AS A VIEW DOES (walk 28, S1: a whole styles.css printed into the chat): its first lines, the rest one press away
   if (text) return <TextView body={body} />;
-  if (page.preview === "table" || /csv/.test(type(page))) {
+  if (table) {
     const [head, ...rows] = csvRows(body);
     return (
-      <div className="tq-published-table"><table>
+      <div className="tq-published-table" data-tq-natural="" data-tq-fit={fit || ""}><table>
         <thead><tr>{(head || []).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{rows.slice(0, 500).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} title={c.length > 40 ? c : undefined}>{c}</td>)}</tr>)}</tbody>
       </table></div>
@@ -180,7 +183,7 @@ export function Preview({ page }) {
   }
   return isHtml(page)
     ? <PageFrame title={page.name} html={shut(isImage(page) ? fitSvg(body) : body)} />
-    : <div className="tq-published-md"><Md text={body} /></div>;
+    : <div className="tq-published-md" data-tq-natural="" data-tq-fit={fit || ""}><Md text={body} /></div>;
 }
 
 // ...ITS BOX IS ITS LINES (the owner's screenshot, round 35: a 247-line diff folded to 12 stood in the turn's fixed-height file body, a blank

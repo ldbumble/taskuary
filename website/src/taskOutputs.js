@@ -256,6 +256,14 @@ export const mediaFit = (f) => {
     box: { width: `min(100%, var(--tq-turn-item), max(260px, ${own}))` } };
 };
 
+// A TABLE OR A PAGE OF WORDS AT ITS OWN HEIGHT (round 36: a 4-row CSV stood in the turn's fixed 360px file body, 221px of it blank): its lines,
+// counted by the server (outputs.lines), reserve its room before it loads - a table's rows, a page's lines - never more than the turn's file body
+// (FILE_H), past which it scrolls inside, as a long one always did. null where they are not known: that one waits in the fixed body
+export const FILE_H = "min(60vh, 360px)";
+const PER_LINE = { table: 27.8, md: 17 }, EDGE = { table: 1, md: 21 };
+export const linesFit = (f, how) => { const n = Number(f?.lines);
+  return n > 0 && PER_LINE[how] ? `min(${FILE_H}, ${Math.ceil(n * PER_LINE[how] + EDGE[how])}px)` : null; };
+
 // WHAT A FILE IS, IN ONE WORD, AND WHAT A TURN'S FILES ARE TOGETHER (the owner, 2026-11-24: "it put in 9 files as cards? it should combine them"):
 // one word per kind, read off its name; the group's label a plain count - "9 workbooks" where all are one kind, "3 files" where they are not
 const KIND = { sheet: "workbook", table: "table", pdf: "PDF", picture: "picture", text: "text file", page: "page", document: "document", video: "video", audio: "recording" };

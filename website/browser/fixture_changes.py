@@ -337,9 +337,10 @@ def install_processing_changes(app, store):
         """A watched task from one mail: a one-line note, its sender's signature and a confidentiality notice, on top of four earlier mails
         in three quote styles (the owner, 2026-11-30: the note's raw lines led What it's about, and the chain was nowhere). Invented people."""
         if body: raise HTTPException(422, 'this fixed fixture accepts only an empty object')
+        notice = ('NOTICE: This confidential message and any attachment contain information intended only for the named recipient. '
+                  'If you received it in error, delete it and tell the sender; any other use is prohibited.')
         text = ('Adding @Alex Doyle (mailto:alex@northwind.example)\n\nPaula Vance\nChief Financial Officer\nPhone:\nEmail: paula@northwind.example\n'
-                '555-010-2233\n\nNOTICE: This confidential message and any attachment contain information intended only for the named recipient. '
-                'If you received it in error, delete it and tell the sender; any other use is prohibited.\n\n'
+                f'555-010-2233\n\n{notice}\n\n'
                 'From: Ray Colton <ray@vendor.example>\nSent: Friday, November 27, 2026 4:12 PM\nTo: Paula Vance <paula@northwind.example>; Gail Moreno '
                 '<gail@northwind.example>\nSubject: RE: SFTP host change for payroll files\n\nGail - the new host is live on our side. Can your team switch '
                 'the payroll drop to sftp2 before the 4th run?\n\nRay Colton\nPayworth Support\n\n'
@@ -357,7 +358,8 @@ def install_processing_changes(app, store):
                                  'FromEmail': 'paula@northwind.example', 'Subject': 'FW: SFTP host change for payroll files', 'BodyText': text,
                                  'Status': 'routed', 'SentAt': (now - timedelta(minutes=20)).isoformat(' ', 'seconds')})
         store.add_route(mid, tid, 'create', None, 'watch', [], 'triage', verdict={'intent': 'watch', 'kind': 'task', 'title': 'SFTP host change for payroll files',
-            'why': "Paula's note only adds Alex to a live SFTP-change thread, so Alex should watch while Gail handles it", 'sender_class': 'person'})
+            'why': "Paula's note only adds Alex to a live SFTP-change thread, so Alex should watch while Gail handles it", 'sender_class': 'person',
+            'wrapper': [notice]})     # ...the notice named, as triage names it: the screen's ReadText leaves it out, the task's Summary keeps it
         return {'taskId': tid, 'mid': mid}
 
     @app.post('/api/fixture/task/big-chat')

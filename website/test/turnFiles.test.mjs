@@ -101,3 +101,26 @@ test("picking a row shows that file in the one preview", async () => {
 const MADE = [{ path: "Budget review.pptx", name: "Budget review.pptx", kind: "output", preview: null, url: "/api/task-outputs/5/Budget%20review.pptx" },
   { path: "Budget summary.pdf", name: "Budget summary.pdf", kind: "output", preview: "pdf", url: "/api/task-outputs/5/Budget%20summary.pdf" },
   { path: "Monthly spend.xlsx", name: "Monthly spend.xlsx", kind: "output", preview: null, url: "/api/task-outputs/5/Monthly%20spend.xlsx" }];
+
+// ...A FOLDED TEXT FILE IS AS TALL AS ITS LINES (the owner's screenshot, round 35: a 247-line diff folded to 12 lines stood in the turn's
+// fixed-height file body, a blank band between its last line and "Show all"). The lines and the press are one block that keeps its own height
+// (data-tq-natural, outside the turn's fixed body) - folded and open alike - and while it loads it holds only the folded lines' room
+test("a long text file folds to its first lines in a box of their height, the press right under them", async () => {
+  globalThis.localStorage ||= { getItem: () => null };
+  const P2 = await bundle(`import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
+    import { Preview, TextView } from "./src/PublishedPages.jsx";
+    const bare = (h) => h.replace(/<style[^>]*>[\\s\\S]*?<\\/style>/g, "");
+    export const view = (body) => bare(renderToStaticMarkup(<TextView body={body} />)), wait = (p) => renderToStaticMarkup(<Preview page={p} />);`);
+  const diff = ["--- a/totals.py", "+++ b/totals.py", ...Array.from({ length: 245 }, (_, i) => `${"+- "[i % 3]}line ${i}`)].join("\n");
+  const html = P2.view(diff), box = html.match(/^<div class="tq-published-textview"([^>]*)>/);
+  assert.ok(box, "one block holds the lines and the press");
+  assert.match(box[1], /data-tq-natural=""/, "its own height, never the turn's fixed body");
+  assert.match(box[1], /data-tq-text-view="folded"/);
+  assert.equal(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/)[1].split("\n").length, 13, "12 lines and the mark that more follow");
+  assert.match(html, /<\/pre><button[^>]*data-tq-text-fold=""[^>]*>Show all 247 lines<\/button><\/div>$/, "the press right under the lines, inside the block");
+  const short = P2.view("a\nb\nc");
+  assert.match(short, /data-tq-text-view="open"/); assert.doesNotMatch(short, /data-tq-text-fold/, "a short one is whole, nothing to press");
+  for (const p of [{ name: "run.log", preview: "text", url: "/x/run.log" }, { name: "fix.diff", content_type: "text/plain", url: "/x/fix.diff" }])
+    assert.match(P2.wait(p), /data-tq-natural="" data-tq-text-wait=""/, `${p.name} waits in its folded lines' room, not the fixed body`);
+  assert.doesNotMatch(P2.wait({ name: "a.csv", preview: "table", url: "/x/a.csv" }), /data-tq-text-wait/);
+});

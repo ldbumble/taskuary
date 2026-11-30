@@ -128,7 +128,7 @@ function MediaPlayer({ page }) {
 }
 
 export function Preview({ page }) {
-  const [body, setBody] = useState(null), [err, setErr] = useState(""), [big, setBig] = useState(false), [all, setAll] = useState(false);
+  const [body, setBody] = useState(null), [err, setErr] = useState(""), [big, setBig] = useState(false);
   const sheet = page.preview === "sheet", pdf = isPdf(page), doc = page.preview === "document";
   const picture = isPicture(page) || pdf, text = isText(page);
   // ...and a file of a kind with no preview (a zip, a .pptx) says so: read as text it drew its raw bytes over the chat
@@ -159,7 +159,8 @@ export function Preview({ page }) {
   if (none) return <div className="tq-published-note" data-tq-no-preview="">There is no preview for this kind of file here - Download it to open it.</div>;
   if (media) return <MediaPlayer key={page.url} page={page} />;
   if (err) return <div className="tq-published-note">{err}</div>;
-  if (body == null) return <div className="tq-published-note"><CircularProgress size={12} /></div>;
+  // ...a text file's wait holds the room its folded lines take (TextView), never the fixed body a picture or a table holds
+  if (body == null) return <div className="tq-published-note" {...(text ? { "data-tq-natural": "", "data-tq-text-wait": "" } : {})}><CircularProgress size={12} /></div>;
   // ...THE PAGE ITSELF, fitted to the frame's width - never the viewer's page list beside it (the owner, 2026-11-23: "show the full pdf not with
   // the side bar"); its toolbar stays for zoom, print and download
   if (pdf) return <iframe className="tq-published-frame" title={page.name} src={`${body}#navpanes=0&view=FitH`} />;
@@ -167,12 +168,7 @@ export function Preview({ page }) {
   if (picture) return <div className="tq-published-picture"><img src={body} alt={page.name} onClick={() => setBig(true)} data-tq-zoomable=""
     style={{ cursor: "zoom-in", ...mediaFit(page)?.media }} /><PictureDialog file={big ? page : null} onClose={() => setBig(false)} /></div>;
   // ...A TEXT FILE FOLDS AS A VIEW DOES (walk 28, S1: a whole styles.css printed into the chat): its first lines, the rest one press away
-  if (text) {
-    const shown = all ? body.slice(0, 200000) : folded(body), cut = shown.length < body.length;
-    return <><pre className="tq-published-text">{shown}{cut && "\n…"}</pre>
-      {folded(body) !== body && <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
-        {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>}</>;
-  }
+  if (text) return <TextView body={body} />;
   if (page.preview === "table" || /csv/.test(type(page))) {
     const [head, ...rows] = csvRows(body);
     return (
@@ -185,6 +181,17 @@ export function Preview({ page }) {
   return isHtml(page)
     ? <PageFrame title={page.name} html={shut(isImage(page) ? fitSvg(body) : body)} />
     : <div className="tq-published-md"><Md text={body} /></div>;
+}
+
+// ...ITS BOX IS ITS LINES (the owner's screenshot, round 35: a 247-line diff folded to 12 stood in the turn's fixed-height file body, a blank
+// band between its last line and "Show all"): the lines and the press are one block at their own height - folded, the lines shown; open, all
+// of them up to the column's scroll height
+export function TextView({ body }) {
+  const [all, setAll] = useState(false), cut = folded(body) !== body, shown = all ? body.slice(0, 200000) : folded(body);
+  return <div className="tq-published-textview" data-tq-natural="" data-tq-text-view={all || !cut ? "open" : "folded"}>
+    <pre className="tq-published-text">{shown}{shown.length < body.length && "\n…"}</pre>
+    {cut && <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+      {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>}</div>;
 }
 
 // ...its links open in the owner's browser as any outside link does: the page asks (shownPages.outsideLink), the app opens it

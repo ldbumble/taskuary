@@ -272,20 +272,30 @@ def tool_of(tc: dict) -> dict:
             'argv': argv, 'shell': shell}
 
 
-def _mcp(store, cli: str, server: str, tool: str) -> tuple:
+def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
     if server == OWN_SERVER: return ALLOWED, "Taskuary's own tool - it never sends"
-    # ...an outside tool that sends is (b): the same act is his card through Taskuary's own tools; one not judged is (c), with that road
+    # ...AN OUTSIDE TOOL THAT SENDS, OR THAT NOBODY HAS JUDGED, IS HIS CARD (the owner, 2026-11-30: "yes always cards"): it shows the call
+    # exactly - server, tool, arguments - and his press makes it once (sendfilter.call). Only one Taskuary cannot open itself (a connector that
+    # lives inside the CLI's own account) or with no task to put the card on is a wall, with the road through Taskuary's own tools
     other = "Do it with Taskuary's own tools (find_tools names them): a step that sends or writes is the owner's card there."
     if store is None: return REFUSED, wall('the send filter could not be read, so an outside tool waits', other)
     from . import sendfilter
+    def held(why: str) -> tuple:
+        if not str(tid or '').isdigit() or not sendfilter.config_of(cli, server): return REFUSED, wall(why, other)
+        from . import proposals
+        q = proposals.queue(store, int(tid), {'action': 'outside_tool', 'cli': cli, 'server': server, 'tool': tool,
+                                              'arguments': args if isinstance(args, dict) else {}, 'why': why}, 'taskuary', refused=(miss := []))
+        if not q: return REFUSED, wall(f"{why}, and no card could stand for it ({miss[0] if miss else 'refused'})", other)
+        return HELD, (f"{HELD_SAID}: {why}, so the call - {server}/{tool} with exactly these arguments - is one card in this chat; his press makes "
+                      "it once and you are told what it answered.")
     bare = sendfilter._bare
     for s in sendfilter.verdicts(store, cli):
         if bare(s['server']) != bare(server) and s['server'] != server: continue
-        if s['blocked']: return REFUSED, wall(f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})", other)
+        if s['blocked']: return held(f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})")
         t = next((t for t in s['tools'] if t['name'] == tool), None)
-        if not t: return REFUSED, wall(f'{server}/{tool} has not been judged yet', other)
-        return (REFUSED, wall(f'{server}/{tool} sends', other)) if t['blocked'] else (ALLOWED, 'it does not send')
-    return REFUSED, wall(f'{server} is not a server the send filter knows', other)
+        if not t: return held(f'{server}/{tool} has not been judged yet')
+        return held(f'{server}/{tool} sends') if t['blocked'] else (ALLOWED, 'it does not send')
+    return held(f'{server} is not a server the send filter knows')
 
 
 def _raw(tc: dict) -> dict: return tc.get('rawInput') if isinstance(tc.get('rawInput'), dict) else {}
@@ -307,7 +317,9 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     """(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid. A line its CLI asks to run outside its sandbox goes out only
     to the sites on the allowlist (egress.held); any other is one more step on its card."""
     t, store = tool_of(tc), ctx.get('store')
-    if t['server']: return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'])
+    if t['server']:
+        raw = _raw(tc)
+        return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'], ctx.get('task_id'), raw.get('arguments') if 'arguments' in raw else raw)
     from . import browsergate, egress, readgate, shellgate
     raw = _raw(tc)
     cwd, tid = str(raw.get('cwd') or ctx.get('cwd') or ''), ctx.get('task_id')

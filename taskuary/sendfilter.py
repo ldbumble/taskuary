@@ -120,15 +120,39 @@ def _expand(v):
     return v
 
 
-def _list(cfg: dict) -> list:
-    """The server's tools as it describes them - annotations included, which mcp.list_tools folds away."""
-    from . import mcp
+def _one(cfg: dict, timeout: int = 20) -> dict:
+    "A server's config as the CLI writes it -> what mcp._session opens it by."
     c = _expand(cfg)
     url = c.get('url')
     if url and str(c.get('type') or 'http') not in ('http', 'sse', 'streamable_http'): url = None
-    one = {'url': url, 'headers': c.get('headers') or c.get('http_headers'), 'timeout': 20} if url else \
-          {'cmd': c.get('command'), 'args': c.get('args'), 'env': c.get('env'), 'timeout': 20}
-    s = mcp._session(one)
+    return {'url': url, 'headers': c.get('headers') or c.get('http_headers'), 'timeout': timeout} if url else \
+           {'cmd': c.get('command'), 'args': c.get('args'), 'env': c.get('env'), 'timeout': timeout}
+
+
+def config_of(cli: str, server: str) -> dict | None:
+    "The config of `server` as `cli` loads it (by its name, or Claude's spelling of it in a tool's name) - None where Taskuary cannot open it."
+    for k, v in (claude_servers() if cli == 'claude' else codex_servers()).items():
+        if (k == server or _bare(k) == server) and (v.get('command') or v.get('url')): return v
+    return None
+
+
+# ...AND HIS PRESS CALLS IT ONCE (proposals.execute, 'outside_tool'): the tool his card showed, with exactly its arguments, on the server his CLI
+# loads - opened here, called, closed; what it answered is the card's result
+def call(cli: str, server: str, tool: str, args: dict) -> str:
+    from . import mcp
+    if not (cfg := config_of(cli, server)): raise RuntimeError(f'{server} is not set up in {cli} any more - nothing was called')
+    s = mcp._session(_one(cfg, 60))
+    try: r = s.call_tool(tool, args or {})
+    finally: s.close()
+    said = '\n'.join(str(c.get('text') or '') for c in (r or {}).get('content') or [] if isinstance(c, dict) and c.get('type', 'text') == 'text')
+    if (r or {}).get('isError'): raise RuntimeError(said[:500] or f'{server}/{tool} failed')
+    return said[:4000] or 'done, with no words back'
+
+
+def _list(cfg: dict) -> list:
+    """The server's tools as it describes them - annotations included, which mcp.list_tools folds away."""
+    from . import mcp
+    s = mcp._session(_one(cfg))
     try: return [{'name': t['name'], 'description': str(t.get('description') or '')[:600], 'annotations': t.get('annotations') or {}}
                  for t in s.list_tools()]
     finally: s.close()

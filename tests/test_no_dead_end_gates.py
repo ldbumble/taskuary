@@ -148,3 +148,35 @@ def test_a_desktop_press_on_a_task_not_yet_his_desktops_is_his_card_and_says_so(
     said = gate.reason(out)
     assert said.startswith(gate.HELD_SAID) and not said.startswith(gate.NOT_RUN_SAID), said
     assert [json.loads(r['DraftText'])['action'] for r in s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Status='pending'", (tid,))] == ['use_desktop']
+
+
+# ── THE OWNER'S RULING, 2026-11-30: "yes always cards" - the two walls his yes could lift are his cards ──────────────────────────
+class _Server:
+    "An outside MCP server, stood in: each call kept."
+    def __init__(self): self.calls = []
+    def call_tool(self, name, args=None): self.calls.append((name, args)); return {'content': [{'type': 'text', 'text': 'posted'}]}
+    def close(self): pass
+
+
+@pytest.mark.parametrize('case,tools', [('a tool that sends', [{'name': 'post', 'blocked': True}]), ('a tool nobody judged', [])])
+def test_an_outside_tool_his_yes_could_allow_is_his_card_and_his_press_calls_it_once(case, tools):
+    from taskuary import mcp, sendfilter
+    s, srv = MemoryStore(), _Server()
+    judged = [{'server': 'chatter', 'blocked': False, 'error': '', 'tools': tools}]
+    with mock.patch.object(sendfilter, 'verdicts', return_value=judged), mock.patch.object(sendfilter, 'config_of', return_value={'command': 'chatter-mcp'}):
+        got, cards = _ask('', 'codex', store=s, server='chatter', tool='post', arguments={'text': 'Doors open at nine.'})
+    assert got[0] == gate.HELD and got[1].startswith(gate.HELD_SAID), (case, got)
+    assert [(c['action'], c['server'], c['tool'], c['arguments']) for c in cards] == [('outside_tool', 'chatter', 'post', {'text': 'Doors open at nine.'})], case
+    rv = s._one("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
+    with mock.patch.object(sendfilter, 'config_of', return_value={'command': 'chatter-mcp'}), mock.patch.object(mcp, '_session', return_value=srv):
+        from taskuary import verdicts
+        verdicts.decide(s, rv, 'approve', actor='owner'); verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', actor='owner')
+    assert srv.calls == [('post', {'text': 'Doors open at nine.'})], 'his press calls it exactly as shown, once'
+
+
+def test_an_outside_tool_taskuary_cannot_open_stays_a_wall_with_the_way_on():
+    from taskuary import sendfilter
+    judged = [{'server': 'chatter', 'blocked': False, 'error': '', 'tools': [{'name': 'post', 'blocked': True}]}]
+    with mock.patch.object(sendfilter, 'verdicts', return_value=judged), mock.patch.object(sendfilter, 'config_of', return_value=None):
+        got, cards = _ask('', 'codex', server='chatter', tool='post', arguments={'text': 'x'})
+    assert got[0] == gate.REFUSED and cards == [] and got[1].startswith(gate.NOT_RUN_SAID) and 'find_tools' in got[1], got

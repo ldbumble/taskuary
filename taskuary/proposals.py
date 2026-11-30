@@ -132,6 +132,11 @@ ACTIONS = {
     # ask_owner door, never an agent's marker - one card holding each question with its box or its choices, his one press his answer to all of
     # them; nothing is raised under it while it waits (cardqueue.asking), and its agent hears every answer once (card.carries_on)
     'questions': ('answer its questions', ('questions',), None),
+    # WHAT ONLY HIS YES COULD LET THROUGH IS HIS CARD (the owner, 2026-11-30: "yes always cards"): raised by the gate that stopped it, never an
+    # agent's marker - a message over Reason Network to someone not on his trusted list (reasonnet.card_for), and an outside tool's call that sends
+    # or that nobody has judged (gate._mcp); each card shows exactly what goes, and his press does it once
+    'reason_message': ('send this message over Reason Network', ('to', 'message'), None),
+    'outside_tool': ("call this outside tool of the agent's", ('cli', 'server', 'tool'), None),
 }
 FAILED_NOTE = 'failed'      # a pressed act that failed: settled, its error kept (ActError) - its agent sets up what goes next
 HELD_ACTS = ('browser_act', 'shell_act', 'desktop_act', 'page_step')     # raised by a hook before the act ran - never an agent's marker
@@ -153,7 +158,8 @@ def _gate(a: str):
 # WHAT NO AGENT MAY ASK FOR, AND THE MARKS NONE MAY PUT ON ITS OWN ASK - one list for both doors: the marker (parse) and the tool
 # (agenttools.proposal_of). They were two, and had drifted (the spine audit, 2026-11-09): the tool's did not name the held steps, so an agent
 # could file a "held step" of its own - a command of its choosing, on the card the owner reads as one Taskuary stopped
-NOT_ASKED = ('repair_workflow', 'change_setup', 'use_desktop', 'start_task', 'switch_ai', 'rerun_report', 'use_repo', 'move_profile', 'questions', *HELD_ACTS)
+NOT_ASKED = ('repair_workflow', 'change_setup', 'use_desktop', 'start_task', 'switch_ai', 'rerun_report', 'use_repo', 'move_profile', 'questions',
+             'reason_message', 'outside_tool', *HELD_ACTS)
 MARKS = ('closeout', 'flow_run')
 
 # A POST IS DRAWN AS THE POST (the owner, 2026-11-05: "it's not showing the post and the image as a linkedin post and asking me if i want to
@@ -859,7 +865,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             else f"run this task on {p.get('ai') or p['pick']}" if p['action'] == 'switch_ai'
             else f"run \"{p.get('title') or p['source_id']}\" now" if p['action'] == 'rerun_report'
             else f"work in {p['path']} on this task" if p['action'] == 'use_repo'
-            else f"move this task to {p.get('name') or p['profile']}" if p['action'] == 'move_profile' else why)
+            else f"move this task to {p.get('name') or p['profile']}" if p['action'] == 'move_profile'
+            else f"send {p['to']} over Reason Network: \"{p['message']}\"" if p['action'] == 'reason_message'
+            else f"call {p['server']}/{p['tool']} with {json.dumps(p.get('arguments') or {}, ensure_ascii=False)}" if p['action'] == 'outside_tool' else why)
     # ...nor a held browser act: the agent did not propose it, it tried it, and the hook stopped it (browsergate.check)
     # ...a shell step by what it does, never its raw line: the card folds the command under "Show the command"
     # ...and the agent's own why is read as the plain line it is drawn as (walk 25: a pull request's card title showed its code marks raw)
@@ -1437,6 +1445,14 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from . import workstreams
         workstreams.set_task(store, int(tid), str(p['profile']), actor)
         out = {'profile': p['profile'], 'said': f"This task is under {p.get('name') or p['profile']} now."}
+    elif a == 'reason_message':
+        from . import reasonnet
+        r = reasonnet.deliver(store, int(tid), str(p['to']), str(p['message']), actor)
+        out = {**r, 'said': f"Sent to {r['to']} over Reason Network."}
+    elif a == 'outside_tool':
+        from . import sendfilter
+        out = {'answered': sendfilter.call(str(p['cli']), str(p['server']), str(p['tool']), p.get('arguments') or {})}
+        out['said'] = f"{p['server']}/{p['tool']} answered: {out['answered'][:300]}"
     elif a == 'use_desktop':
         from . import agentdesktop
         out = agentdesktop.let(store, tid, actor)

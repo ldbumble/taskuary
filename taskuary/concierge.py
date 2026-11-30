@@ -4054,6 +4054,7 @@ def _task_writes(store, tid: int, kind: str, target: int, params: dict, named: s
         try: r = reasonnet.ask(store, target, str(params.get('who') or ''), str(params.get('text') or ''), actor)
         except reasonnet.Miss as e: raise CallMiss(str(e))
         except Exception as e: raise CallMiss(f'Reason Network could not send it ({str(e)[:200]}). Nothing was sent.')
+        if r.get('held'): return _did(store, tid, f"{r['to']} is not on your trusted list for Reason Network - the message waits as your card on {named}.", 'task.ask_agent')
         return _did(store, tid, f"Asked {r['to']}'s agent over Reason Network - its reply will be noted on {named}.", 'task.ask_agent')
     if kind == 'task.update' and target and not (params.get('priority') or params.get('assignee')):
         from . import remind

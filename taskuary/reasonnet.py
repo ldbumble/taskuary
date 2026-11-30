@@ -507,13 +507,18 @@ def pre_tool(store, tid: int, sid: str, tool: str, inp: dict, wait: float = None
     cfg = active(store)
     if not cfg: return {}
     inp = inp if isinstance(inp, dict) else {}
-    from .gate import deny, wall
+    from .gate import HELD_SAID, deny, wall
     if tool == 'send_message':
         to = str(inp.get('to') or '')
         if not is_trusted(to, cfg['trusted'], me()):
-            store.add_comment(tid, ACTOR, 'agent', f"The agent tried to message {to or 'someone'} over Reason Network - not on your trusted list, so it was stopped.")
-            return deny(wall(f"{to or 'That address'} is not on the owner's trusted list for Reason Network, so nothing was sent",
-                             "Ask the owner (they add people on the Reason Network card in Taskuary); never message a group."))
+            w = _n(to).lstrip('@')
+            if not w or '*' in w or w.startswith('repo:') or not str(inp.get('message') or '').strip():
+                return deny(wall(f"{to or 'That address'} is not one person on the owner's trusted list for Reason Network, so nothing was sent",
+                                 "Name one person or one of their sessions, with the message - never a group."))
+            # ...one person not on his list: his card, the message as written (card_for) - his press sends it once
+            try: h = card_for(store, tid, to, str(inp.get("message")))
+            except Miss as e: return deny(wall(str(e).rstrip('. '), 'Go on with the task; what only the owner has is one question to him in the task.'))
+            return deny(f"{HELD_SAID}: {h['says']}")
         store.add_comment(tid, ACTOR, 'agent', f"The agent messaged {to}'s agent over Reason Network: " + _words(inp.get('message'), 2000)
                           + ('\nWith files: ' + '; '.join(str(f)[:200] for f in inp['files'][:10]) if isinstance(inp.get('files'), list) and inp['files'] else ''))
         return {}
@@ -571,8 +576,29 @@ def ask(store, tid: int, who_: str, text: str, actor: str = 'owner') -> dict:
     cfg, name = settings(c), me(refresh=True)
     if not name: raise Miss("Reason Network didn't say who you are on it - is it set up? (`reason-network setup`)")
     to = resolve(who_)
-    if not is_trusted(to, cfg['trusted'], name):
-        raise Miss(f"{to} is not on your trusted list - add them on the Reason Network card first. Nothing was sent.")
+    if not is_trusted(to, cfg['trusted'], name): return card_for(store, tid, to, text)
+    return deliver(store, tid, to, text, actor, name)
+
+
+# A MESSAGE TO SOMEONE NOT ON HIS TRUSTED LIST IS HIS CARD (the owner, 2026-11-30: "yes always cards"): it was refused, and only he could have
+# said yes - now it waits as one card showing exactly who it goes to and what it says, and his press sends it once (proposals.execute ->
+# deliver). A group is never one person: that stays a wall
+REASON_MESSAGE = 'reason_message'
+def card_for(store, tid: int, to: str, text: str) -> dict:
+    "Put a message to `to`, not on his trusted list, on task `tid` as his card - {to, held, review_id, says}; Miss when no card could stand."
+    from . import proposals
+    q = proposals.queue(store, int(tid), {'action': REASON_MESSAGE, 'to': to, 'message': text}, 'taskuary', refused=(miss := []))
+    if not q: raise Miss(f"{miss[0] if miss else 'no card could be raised for it'} - nothing was sent.")
+    return {'to': to, 'held': True, 'review_id': q['reviewId'],
+            'says': f"{to} is not on his trusted list for Reason Network, so the message waits as his card in this chat, exactly as written; "
+                    "his press sends it once, and its reply is noted on this task."}
+
+
+def deliver(store, tid: int, to: str, text: str, actor: str = 'owner', name: str = '') -> dict:
+    "Send `text` to `to` from <owner>/taskuary for task `tid` - the note goes on the task, and so will the reply."
+    if not (w := _n(to)) or '*' in w or w.startswith('repo:'): raise Miss('Name one person or one of their sessions - never a group. Nothing was sent.')
+    name = name or me(refresh=True)
+    if not name: raise Miss("Reason Network didn't say who you are on it - is it set up? (`reason-network setup`)")
     r = send(to, text, name, store)
     with _STATE_LOCK:
         d = state()

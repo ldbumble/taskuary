@@ -510,7 +510,9 @@ def pre_tool(store, tid: int, sid: str, tool: str, inp: dict, wait: float = None
     from .gate import HELD_SAID, deny, wall
     if tool == 'send_message':
         to = str(inp.get('to') or '')
-        if not is_trusted(to, cfg['trusted'], me()):
+        # ...a message to a person on his trusted list is one to his allowlist; any other speaks for him (presspolicy decides what waits)
+        from . import presspolicy as pp
+        if pp.decide([pp.act('network_listed' if is_trusted(to, cfg['trusted'], me()) else 'post', f'message {to}')])[0] != pp.RUN:
             w = _n(to).lstrip('@')
             if not w or '*' in w or w.startswith('repo:') or not str(inp.get('message') or '').strip():
                 return deny(wall(f"{to or 'That address'} is not one person on the owner's trusted list for Reason Network, so nothing was sent",
@@ -576,7 +578,9 @@ def ask(store, tid: int, who_: str, text: str, actor: str = 'owner') -> dict:
     cfg, name = settings(c), me(refresh=True)
     if not name: raise Miss("Reason Network didn't say who you are on it - is it set up? (`reason-network setup`)")
     to = resolve(who_)
-    if not is_trusted(to, cfg['trusted'], name): return card_for(store, tid, to, text)
+    from . import presspolicy as pp
+    if pp.decide([pp.act('network_listed' if is_trusted(to, cfg['trusted'], name) else 'post', f'message {to}')])[0] != pp.RUN:
+        return card_for(store, tid, to, text)
     return deliver(store, tid, to, text, actor, name)
 
 

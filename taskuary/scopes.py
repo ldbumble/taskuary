@@ -198,19 +198,28 @@ def _gql_op(query) -> str:
     return 'query' if not q or q.startswith('{') else re.split(r'[\s({]', q, 1)[0].lower()
 
 
-def reaches(action, cfg: dict = None, tool: dict = None) -> str:
-    """'' when an agent's call to this executor runs without his press - a read (ACTIONS), or a write to Taskuary's own store (OWN_STORE) -
-    else what his press would do, in words for his card. An MCP tool waits unless its own server marks it read-only (mcp.read_only, fail
-    closed); a GraphQL document unless it is a query. An executor nobody classified waits (UNKNOWN_NEEDS)."""
+def kind_of(action, cfg: dict = None, tool: dict = None) -> str:
+    """An agent's call to this executor as one kind of the owner's rulebook (presspolicy): a read, Taskuary's own store, his saved script (no
+    agent's call reaches it), else a send or write through his connection (locked rule 9). An MCP tool is a read only where its own server
+    marks it read-only (mcp.read_only, fail closed); a GraphQL document only where it is a query; an executor nobody classified is a write."""
     a = (action or '').strip().lower()
     if a == 'mcp':
         from .mcp import read_only
-        return '' if read_only(tool or {}) else REACHES['mcp']
+        return 'read' if read_only(tool or {}) else 'send_connector'
     if a == 'aws':
         from .aws import is_read
-        return '' if is_read(cfg) else AWS_ACTS
-    if a == 'graphql': return '' if _gql_op((cfg or {}).get('query')) in ('query', 'subscription') else REACHES['graphql']
-    if needs(a) == 'read' or a in OWN_STORE or a in NEVER_AGENT: return ''      # ...and his own saved script, which no agent's call reaches
+        return 'read' if is_read(cfg) else 'send_connector'
+    if a == 'graphql': return 'read' if _gql_op((cfg or {}).get('query')) in ('query', 'subscription') else 'send_connector'
+    return 'agent_script' if a in NEVER_AGENT else 'own_store' if a in OWN_STORE else 'read' if needs(a) == 'read' else 'send_connector'
+
+
+def reaches(action, cfg: dict = None, tool: dict = None) -> str:
+    """'' when an agent's call to this executor runs without his press - as presspolicy.decide says of its kind (kind_of) - else what his
+    press would do, in words for his card. His saved script is '' here too: no agent's call reaches it, its own refusal says so."""
+    from . import presspolicy as pp
+    if pp.decide([pp.act(kind_of(action, cfg, tool), '')])[0] != pp.PRESS: return ''
+    a = (action or '').strip().lower()
+    if a in ('mcp', 'aws', 'graphql'): return REACHES['mcp'] if a == 'mcp' else AWS_ACTS if a == 'aws' else REACHES['graphql']
     if a in REACHES: return REACHES[a]
     from .reports import card_of
     return f"writes to your {card_of(a)} connection ({a})"

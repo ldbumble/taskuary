@@ -2,6 +2,32 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.20 - 2026-11-29
+
+- Next on an FYI filed onto a closed task walks past it, as on every FYI
+- Reply on an FYI says it is his own box, and a chat line's box names who it goes to
+- Every FYI view offers Reply beside Send to agent: his own box, no agent
+- A line filed onto a closed task is its message on the rail, not the task
+- The page's one rule for a task view sits with cardFor, and is pinned for closed-task news
+- propose names its `why` as the note on the card, and says the tab card's one wake as it is
+- The browser tool gives every control as its @ref, so a click set up for his press is held however its ref was spelt
+- A line filed onto the thread under the agent's standing question wakes nobody either
+- A rail row whose agent lane a newer read took back says that read's sentence, never its lane's definition
+- A card with tabs moves on at its press's own answer, and brings the next tab's press row into view
+- An agent is told each card by what it is - a tab by its tab - never by an id it would copy to him
+- A failed act on a connection is told with that connection as Connections reads it
+- A rail rebuild keeps a mail's card made from the same item, and makes again only what moved
+- A task's rail card is kept too, made again only when a write touches its task
+- A meeting brief draws on its first show call: an element is what its contents draw, and every list's entries are declared
+- The Advisor raises at most three ideas a calendar day, counted across every road that raises one
+- A rail read names the rail the page holds and is answered with what moved from it
+- The page names the rail it holds and puts what moved on it
+- Every tool call is checked against its schema and answers in time; a look at the page answers within its bound
+- A call at work past a few seconds says on its working line what it waits on and for how long, and its fold never says it is done
+- Every road lists the view and the cards whole and every other tool as one line, its manual handed once
+- Pillar 3 says what is fed up front and how a tool's manual is handed
+- end_turn is listed whole with the cards: the locked agents.md ends every turn with it, so no turn's end waits on a look-up
+
 ## 0.4.6.19 - 2026-11-29
 
 - A card with tabs is one card for waking: no tab's press wakes its agent until all are settled

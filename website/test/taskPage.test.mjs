@@ -9,7 +9,7 @@ const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta
 test("From's last line says what triage made of it in one plain sentence, and the kind hints carry no coding words", async () => {
   const page = src("TaskPage.jsx");
   assert.match(page, /<Box data-tq-sorted="" title=/);
-  assert.match(page, /\{triageSays\(facts, t\?\.Kind \|\| "task", triaged\.why\)\}/);
+  assert.match(page, /\{triageSays\(facts, t\?\.Kind \|\| "task", [^}]*triaged\.why\)\}/);      // ...its reason, unless the box above already says it
   for (const jargon of ["without a repository", "the configured CLI", "the model triage uses", "harness"]) assert.ok(!page.includes(jargon), jargon);
   const { sortedLine, triageSays } = await import("../src/taskSources.js");
   const pills = (o) => Object.entries(o).map(([key, value]) => ({ key, value }));

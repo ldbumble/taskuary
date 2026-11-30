@@ -561,28 +561,29 @@ def leaves(cli: str, raw: dict) -> bool:
     return True
 
 
-# ...A LINE THAT REACHES NO SITE IT CAN READ STAYS IN (walk 29: a deck's `python build_deck.py` and a PowerShell fallback were held as cards -
-# "Run python outside the sandbox", "Run 0xec, outside the sandbox" - and the work stopped on them): a program no network client's grammar
-# names reaches nothing the sandbox lets it, so the ask to leave is answered, never put to him - it runs inside, as A's Codex ran it
-INSIDE = 'inside'
-STAYS_IN = ("it reaches no site Taskuary can read, so it is not let out of the sandbox: run it again inside the sandbox, which may write this "
-            "task's folders and has no network")
-# ...ONCE PER LINE (walk 30, C: the card's Codex had no Windows sandbox to run in, so "run it again inside" was asked again and refused again
-# until the agent gave up): the same line asked again in its session is one its sandbox did not run here, and goes on his card instead
-NOT_RUN_INSIDE = "which Codex's sandbox did not run on this computer when it was asked to run it inside"
-TOLD: dict = {}                     # session -> the lines it was answered STAYS_IN for
-def asked_again(sid, cmd: str) -> bool:
-    "Was this line answered STAYS_IN in this session already? Kept from now on."
-    seen = TOLD.setdefault(str(sid or ''), set())
-    if len(TOLD) > 500: TOLD.pop(next(iter(TOLD)))
-    return (k := ' '.join(str(cmd).split())) in seen or seen.add(k)
+# ...A LINE THE GATE CANNOT READ, ASKED OUT, IS HIS CARD - NEVER A NO (the owner's live task, 2026-11-30: "it can't say I can't do something. if
+# it needs permission ask for it" - `python check_key.py` failed inside the sandbox with no network, Codex asked to run it outside, the gate
+# answered "run it again inside" and the agent ended on "I couldn't verify whether the key works"). A script that needs nothing outside runs
+# inside and never asks (its folders are the sandbox's own: agents.codex_roots, the MXC sandbox); one that asks to leave needs what only the
+# owner's yes can give, so it is one card, saying what can be read of it: the sites its line and its script name, and that the rest cannot be
+_SCRIPT = re.compile(r'''[^\s'"=]+\.(?:py|pyw|js|mjs|cjs|ts|ps1|psm1|sh|bash|rb|pl|php|cmd|bat)(?=$|[\s'";|)])''', re.I)
+def scripts(cmd: str, cwd: str = '') -> list:
+    "The script files on this computer a line runs or names - read as text only for the addresses they hold."
+    out = []
+    for t in _SCRIPT.findall(str(cmd or '')):
+        p = t if os.path.isabs(t) or not cwd else os.path.join(cwd, t)
+        if os.path.isfile(p) and p not in out: out.append(p)
+    return out[:4]
+def named(cmd: str, cwd: str = '') -> list:
+    "Every site off this computer the line and its scripts name, in their own text: a fact for his card, never a verdict on what it reaches."
+    text = str(cmd or '') + ''.join('\n' + _read(p) for p in scripts(cmd, cwd))
+    return sorted(h for h in {_h(m) for m in _URLS.findall(text)} if h and not loop(h))
 
 
 def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash') -> list:
     """The step a command let out of the sandbox waits on - [] where every host it reaches is allowed, else one step for the shell_act
-    card (shellgate.check), worded once from its program: the sites off the list it reaches, or a network client the gate cannot read.
-    A line that reaches no site the gate can read - a script, an interpreter, a program it does not know - is one INSIDE step: the ask is
-    answered (STAYS_IN), and it goes on a card only beside a step of its own that does."""
+    card (shellgate.check), worded once from its program: the sites off the list it reaches, or what the gate cannot read of it - a network
+    client, a script, an interpreter, a program it does not know - with the sites its line and its scripts name."""
     if not cmd or not leaves(cli, raw): return []
     got, why, net = reaches(cmd, cwd, shell)
     if (raw or {}).get('url'):
@@ -590,14 +591,12 @@ def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash
         except Blind as e: why, net = why or e.args[0], net or program(cmd, shell)
     off = sorted(h for h in got if not loop(h) and h not in REGISTRIES)
     off = [h for h in off if h not in allowed(store)] if off else []
-    if why and not net:                                               # ...what it names on the line is all that can be read of it
-        named = sorted(h for h in {_h(m) for m in _URLS.findall(str(cmd))} if h and not loop(h) and h not in REGISTRIES and h not in allowed(store))
-        off = sorted({*off, *named})
     from .gate import TABLE
-    sites = f"{', '.join(off[:4])}{' and more' if len(off) > 4 else ''}"
-    if net: what = f'run {net} outside the sandbox, where Taskuary cannot read which sites it reaches'
-    elif why and off: what = f'run {program(cmd, shell)}, which names {sites}, from outside the sandbox'
-    elif why: return [{'tool': 'sandbox', 'kind': INSIDE, 'what': f'run {program(cmd, shell)} outside the sandbox', 'command': str(cmd)[:400]}]
-    elif off: what = f'reach {sites} from outside the sandbox'
+    if why:
+        prog = net or ' '.join([program(cmd, shell), *(os.path.basename(p) for p in scripts(cmd, cwd)[:1])])
+        ns = sorted({*off, *named(cmd, cwd)})
+        what = (f"run {prog} outside the sandbox{', which names ' + ', '.join(ns[:4]) + (' and more' if len(ns) > 4 else '') if ns else ''}"
+                " - Taskuary cannot read which sites it reaches")
+    elif off: what = f"reach {', '.join(off[:4])}{' and more' if len(off) > 4 else ''} from outside the sandbox"
     else: return []
     return [{'tool': 'sandbox', 'kind': 'out', 'what': what, 'why': TABLE['out'].why, 'command': str(cmd)[:400]}]

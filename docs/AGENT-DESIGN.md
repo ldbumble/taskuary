@@ -134,8 +134,10 @@ Two things are exact, in code, with tests:
 **What the wall around the network is, per road** (2026-11-29). Codex and the AI card that runs on it: Codex's OS sandbox
 (`workspace-write`) blocks every socket, and a command it asks to run outside the sandbox goes only where every host it reaches is
 on the allowlist - his active connections' own addresses, the AI card's gateway as its connection names it, the package registries,
-Taskuary's loopback (`egress.py`). Any other host, or one the gate cannot read from the line (a variable, a script, an interpreter), is
-one shell_act card; the grammar's holds stay on top. Claude over ACP: the grammar gate only - its own sandbox is not on native Windows
+Taskuary's loopback (`egress.py`). What the wall cannot verify waits for his press - never refused: any other host, or one the gate
+cannot read from the line (a variable, a script, an interpreter), is one shell_act card that names the command, the sites its line and
+its script name, and that Taskuary cannot read the rest; his press runs that exact line once and the agent is told what it printed. A
+script that needs nothing outside runs inside the sandbox and never asks. The grammar's holds stay on top. Claude over ACP: the grammar gate only - its own sandbox is not on native Windows
 (unverified), and its WebFetch reaches any site, so an allowlist there would slow it without walling it. His own terminal CLIs: unchanged.
 
 Security also has rules about how it is built:

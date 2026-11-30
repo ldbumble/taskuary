@@ -655,25 +655,48 @@ def test_a_network_client_whose_sites_cannot_be_read_is_one_card_named_by_its_pr
     assert got[0] == gate.HELD and 'cannot read which sites it reaches' in p['what'] and said in p['what'], p['what']
 
 
-# ...AND A LINE THAT REACHES NO SITE IT CAN READ RUNS INSIDE (walk 29: `python build_deck.py` was "Run python outside the sandbox", a PowerShell
-# fallback "Run 0xec, outside the sandbox" - and the work stopped on cards): the ask is answered, nothing is put to him
+# ...AND A LINE THE GATE CANNOT READ, ASKED OUT, IS HIS ONE CARD - NEVER A NO (the owner's live task, 2026-11-30: "it can't say I can't do
+# something. if it needs permission ask for it"): `python check_key.py` failed inside the sandbox with no network, Codex asked to run it outside,
+# the gate answered "run it again inside" and the agent ended on "I couldn't verify whether the key works" - no card, nothing to press
 @pytest.mark.parametrize('cmd', ['python build_deck.py', 'python -c "import pptx; print(pptx.__file__)"', 'node -e "fetch(1)"', '& $tool --sync', 'npx some-tool',
                                  'Add-Type -AssemblyName System.Drawing\n$bmp = New-Object System.Drawing.Bitmap 21,21\n$b = [byte[]](0xec,\n236, 0x1f)\n$bmp.Save("qr.png")'])
-def test_a_script_that_reaches_no_site_it_can_read_is_told_to_run_inside_the_sandbox_and_raises_no_card(cmd):
-    from taskuary import egress
+def test_a_line_the_gate_cannot_read_asked_out_of_the_sandbox_is_his_one_card_never_a_refusal(cmd):
     got, cards, *_ = _walled(cmd, _his())
-    assert got == (gate.REFUSED, egress.STAYS_IN) and cards == [], (got, cards)
+    assert got[0] == gate.HELD and len(cards) == 1, (got, cards)
+    assert cards[0]['action'] == 'shell_act' and 'Taskuary cannot read which sites it reaches' in cards[0]['what'] and '0xec' not in cards[0]['what']
 
 
-def test_a_line_asked_again_after_run_it_inside_is_one_card_saying_its_sandbox_did_not_run_it_never_the_same_answer_again():
-    """Walk 30, C: the card's Codex had no Windows sandbox, so `python -c "import pptx"` was asked out, answered "run it again inside the
-    sandbox", asked out again and refused again - nothing ran and the agent said exec was blocked. The second ask is his card, said plainly."""
-    from taskuary import egress
+def test_a_script_that_failed_inside_and_asked_out_is_one_card_naming_the_sites_its_script_holds_and_his_press_runs_it_once(tmp_path):
+    """The live shape, step by step: the agent wrote a script that calls an API, ran it in the sandbox (no network, so it failed), and Codex
+    asked to run it outside. That ask is one card: the command, the site its script names, what Taskuary cannot tell. His press runs that exact
+    line once, and the agent is told what it printed - nothing was refused on the way."""
+    from taskuary import browsergate, verdicts
+    (tmp_path / 'check_key.py').write_text('import os, urllib.request\nreq = urllib.request.Request("https://api.vendor.example/v1/usage", '
+                                           'headers={"x-api-key": os.environ["VENDOR_KEY"]})\nprint(urllib.request.urlopen(req).status)\n')
+    s = MemoryStore()
+    got, [p], s, tid = _walled('python check_key.py', s, cwd=str(tmp_path))
+    assert got[0] == gate.HELD and shellgate.HELD in got[1], got
+    assert p['action'] == 'shell_act' and 'python check_key.py' in p['command'], p
+    assert p['what'] == ('run python check_key.py outside the sandbox, which names api.vendor.example - Taskuary cannot read which sites it '
+                         'reaches'), p['what']
+    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    ran, told = [], []
+    def run(argv, cwd=None, **kw): ran.append((argv, cwd)); return SimpleNamespace(returncode=0, stdout=b'200', stderr=b'')
+    with mock.patch.object(shellgate.subprocess, 'run', run), mock.patch.object(browsergate, '_tell', lambda st, t, text, **k: told.append(text)), \
+         mock.patch.object(shellgate, '_tell', lambda st, t, text, **k: told.append(text)):
+        assert verdicts.decide(s, rv, 'approve')['ok']
+        assert not verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve').get('ok'), 'a second press does nothing'
+    assert len(ran) == 1 and ran[0][0][-1] == 'python check_key.py' and ran[0][1] == str(tmp_path), ran
+    assert len(told) == 1 and '200' in told[0], told
+
+
+def test_a_line_whose_every_site_is_on_his_list_runs_and_a_local_script_that_never_asks_out_is_no_card():
     s = _his()
-    assert _walled('python -c "import pptx"', s)[0] == (gate.REFUSED, egress.STAYS_IN)
-    got, [p], *_ = _walled('python  -c "import pptx"', s)
-    assert got[0] == gate.HELD and p['what'] == f'run python outside the sandbox, {egress.NOT_RUN_INSIDE}', p
-    assert _walled('python build_deck.py', s)[0] == (gate.REFUSED, egress.STAYS_IN), 'another line is answered as before'
+    assert _walled('curl.exe -s https://api.vendor.example/rest/items', s)[0] == (gate.ALLOWED, '')
+    # ...a script that needs nothing outside runs in the sandbox, which may write its folders: the only ask it makes is for folders alone
+    folders = {'fileSystem': {'entries': [{'path': {'type': 'path', 'path': HERE}, 'access': 'write'}]}}
+    got, cards, *_ = _walled('python build_deck.py', s, additionalPermissions=folders)
+    assert got == (gate.ALLOWED, '') and cards == []
 
 
 def test_codex_runs_its_commands_in_a_windows_sandbox_that_works_here_on_both_roads(tmp_path, monkeypatch):
@@ -700,7 +723,7 @@ def test_a_script_naming_a_site_off_the_list_is_one_card_naming_the_site_and_its
     got, [p], *_ = _walled('$k = [byte[]](0xec,\n236)\npython fetch.py https://feeds.elsewhere.example/grain.csv', _his())
     assert got[0] == gate.HELD and 'feeds.elsewhere.example' in p['what'] and '0xec' not in p['what'] and '236' not in p['what'], p['what']
     got, [p], *_ = _walled('python fetch.py https://feeds.elsewhere.example/grain.csv', _his())
-    assert p['what'] == 'run python, which names feeds.elsewhere.example, from outside the sandbox', p['what']
+    assert p['what'] == 'run python outside the sandbox, which names feeds.elsewhere.example - Taskuary cannot read which sites it reaches', p['what']
 
 
 def test_a_line_that_reaches_no_site_and_an_ask_for_folders_alone_run_as_before():
@@ -715,7 +738,7 @@ def test_a_line_that_reaches_no_site_and_an_ask_for_folders_alone_run_as_before(
     assert _walled('git commit -m "x"')[0] == (gate.ALLOWED, '')
     folders = {'fileSystem': {'entries': [{'path': {'type': 'path', 'path': 'C:\\Users\\alex\\Desktop'}, 'access': 'write'}]}}
     assert _walled('python sync.py', additionalPermissions=folders)[0] == (gate.ALLOWED, '')
-    assert _walled('python sync.py', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.REFUSED
+    assert _walled('python sync.py', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.HELD
     assert _walled('curl.exe https://files.elsewhere.example', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.HELD
 
 

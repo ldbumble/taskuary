@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.26 - 2026-11-30
+
+- A Claude session's outside tools that send are his card, not taken out at launch
+- A form that needs his saved signature raises his card, and his save there is its press
+- A held browser step keeps no last frame: after a restart it stood mostly white over its card
+- A short table or page of words in a turn is as tall as it is: a 4-row CSV stood in a fixed 360px box, 221px of it blank
+- His skill, wherever an agent uses it, is a link that opens it - and a skill only named is never said as read
+- His Send on an item draws its task's page from the press: the item's view no longer stands ~1 s, then gives way to another layout
+
 ## 0.4.6.25 - 2026-11-30
 
 - A folded text file's box is its lines: the turn's fixed file body left a blank band under a 12-line diff above Show all

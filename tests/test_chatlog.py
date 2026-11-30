@@ -1234,6 +1234,12 @@ def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_t
     assert [c['status'] for x in items if x['kind'] == 'turn' for c in x.get('cards') or []] == ['pending', 'pending'], 'both wait for his press'
     told = cardqueue.screen(s, tid)
     assert told.count('Waiting for his press now') == 2 and 'tab of the same card' not in told, told
+    # ...AND WHAT IT WAS TOLD IS ON HIS SCREEN (walk 33, 2026-11-30: the task's read left the later card out as one held behind the front, and
+    # the page, with no review to draw it by, drew one card of the two): the page and the phone have both
+    from fastapi.testclient import TestClient
+    from taskuary import server
+    with mock.patch.object(server, 'store', s): d = TestClient(server.app).get(f'/api/tasks/{tid}').json()
+    assert {post, mail} <= {r['ReviewId'] for r in d['reviews']} and not {post, mail} & cardqueue.held(s, tid), d['queue']
     # ...and his press on the one above moves nothing: the email is the one card left, where it stood
     where = lambda: s._rows("SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{mail}'))[0]
     was = where()

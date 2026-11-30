@@ -2393,7 +2393,7 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     # ONE CARD AT A TIME (cardqueue): what waits behind the card that stands is not the page's to draw yet
     from . import cardqueue
     q = cardqueue.state(store, task_id)
-    held = set(q['held'])
+    held = cardqueue.behind(q)
     d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in held and not cardqueue.obsolete_read(store, task_id, r)]
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}

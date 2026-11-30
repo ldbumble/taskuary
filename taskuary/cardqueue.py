@@ -313,7 +313,7 @@ def queued(store, tid: int) -> set:
     what an input may grey reads this (proposals._older), so it reads nothing greyed."""
     s = _state(store, tid, set())
     if not s['units'] or not s['units'][0]['rows'] or _waits(s['units'][0]): return set()
-    return set(s['held']) - {x for f in s['fronts'] for x in f} - {LAND}
+    return behind(s) - {LAND}
 
 
 def _state(store, tid: int, past: set = None) -> dict:
@@ -434,9 +434,16 @@ def mark(store, tid: int, s: dict) -> None:
 
 
 
+def behind(s: dict) -> set:
+    """The ids on the line `s` (state) that wait their turn - drawn nowhere until it comes: every one held but the front of a later run, which
+    stands lit where it was raised (alone; walk 33, 2026-11-30: left out of the task's read with the rest, it was drawn nowhere while its
+    agent was told it waited on his screen)."""
+    return set(s['held']) - {x for f in s['fronts'] for x in f}
+
+
 def held(store, tid: int) -> set:
     "The ids of task `tid`'s cards that wait their turn - drawn nowhere until it comes."
-    return set(state(store, tid)['held']) if tid else set()
+    return behind(state(store, tid)) if tid else set()
 
 
 def what(store, u: dict, addr: bool = False) -> str:

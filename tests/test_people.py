@@ -147,3 +147,19 @@ def test_his_ask_from_new_keeps_its_files_and_address_on_the_record(s):
                          'Files': ['C:/tmp/lease.pdf']}, 'owner')
     assert people.said_by_owner(s, tid) == {'omar@vendor.example'}
     assert any('lease.pdf (attached)' in x for x in ledger.of_task(s, tid)), ledger.of_task(s, tid)
+
+
+# ...AND IN HIS LINE OF SEVERAL ADDRESSES, AN ADDRESS IS THE NAME JOINED TO IT (walk 32: "Erin Blake" was offered the two caterers' addresses,
+# which stood in his one line with her name - a weaker run would have mailed a caterer)
+def test_a_name_in_his_line_finds_the_address_it_stands_by_never_the_others_in_that_line(s):
+    from taskuary import general
+    tid = s.create_task({'Title': 'Lunch quotes', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Ask Lighthouse Inn (chef@lighthouse.example) and Pier Deli (orders@pierdeli.example) '
+                                                   'for quotes, then send both to Erin Blake')
+    caterers = {'chef@lighthouse.example', 'orders@pierdeli.example'}
+    got = people.resolve(s, 'Erin Blake')
+    assert got.get('address') not in caterers and not set(got.get('candidates') or []) & caterers, got
+    assert people.resolve(s, 'Pier Deli') == {'address': 'orders@pierdeli.example'}
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Gail Moreno <gail.m@vendor.example> and Ray Colton: ray.c@vendor.example are on it')
+    assert people.resolve(s, 'Gail Moreno') == {'address': 'gail.m@vendor.example'}
+    assert people.resolve(s, 'Ray Colton') == {'address': 'ray.c@vendor.example'}

@@ -80,6 +80,23 @@ def owner_lines(store, tid=None) -> list:
 def said_by_owner(store, tid=None) -> set: return {a for a, _ in owner_lines(store, tid)}
 
 
+# ...AND IN A LINE OF SEVERAL ADDRESSES, THE NAME AN ADDRESS STANDS BY (walk 32: "Erin Blake" found the two caterers' addresses, which stood in
+# his one line with her name): the name joined to it - "Name <address>", "Name: address", "address (Name)" - read by the line's grammar
+_NAME = r"[A-Z][\w'.-]*(?:[ \t]+[A-Z][\w'.-]*){0,3}"          # a name as it is written: up to four capitalised words
+_BEFORE = re.compile(rf"(?<![\w'.-])({_NAME})[ \t<(\[:\"'\-–—]*$")
+_AFTER = re.compile(rf"^[ \t>)\]\"'\-–—]*[(:]?[ \t]*({_NAME})")
+def _named(line: str, a: str) -> list:
+    "The words that name address `a` in his line `line`: the whole line where it holds only `a`, else the name joined to it."
+    at = list(_ADDR.finditer(line))
+    if len({m.group(0).lower() for m in at}) < 2: return _words(line)
+    out = []
+    for i, m in enumerate(at):
+        if m.group(0).lower() != a: continue
+        before, after = line[at[i - 1].end() if i else 0:m.start()], line[m.end():at[i + 1].start() if i + 1 < len(at) else len(line)]
+        out += [w for r, s in ((_BEFORE, before), (_AFTER, after)) if (g := r.search(s)) for w in _words(g.group(1))]
+    return out
+
+
 def resolve(store, name: str) -> dict:
     """{'address'} for exactly one whole-word match, {'candidates': [...]} for several or for partial matches (most
     written-to first), {} for none."""
@@ -97,7 +114,7 @@ def resolve(store, name: str) -> dict:
         elif _part(words, a): add(part, a, n, last)
     # ...and an address he gave in his own words, beside this name (owner_lines): his word is the surest there is
     for a, line in owner_lines(store):
-        if _whole(words, a) or set(words) <= set(_words(line)): add(whole, a, 99, '9999')
+        if _whole(words, a) or set(words) <= set(_named(line, a)): add(whole, a, 99, '9999')
     rank = lambda d: [a for a, _ in sorted(d.items(), key=lambda kv: kv[1], reverse=True)]    # most written-to, then newest
     if len(whole) == 1: return {'address': next(iter(whole))}       # one whole-word match outranks fragments of other names
     found = rank(whole) or rank(part)

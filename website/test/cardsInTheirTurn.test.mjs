@@ -38,3 +38,18 @@ test("a reply the line holds behind its front draws no box, and nothing of the p
   assert.doesNotMatch(read("TaskPage.jsx"), /data-tq-handoff-card|A reply is optional|data-tq-reply-again/, "no hand-off form, Draft reply or optional-reply line in the chat");
   assert.doesNotMatch(read("TaskPage.jsx"), /Also waiting on you|"Waiting on you"/, "no heading of Taskuary's own over the cards that wait");
 });
+
+
+// A QUESTION COMES ALONE (the owner, 2026-11-30: "Card should not wait while you have question. It should be question card no?"): an email card
+// stood live beside the question its agent asked in the same turn. While the question stands a card that waits steps back - greyed where it
+// stands, saying so - and once he answers (queue.asked empty) it is live again; one already settled or moved past is never "waiting" on it
+test("a card that waits steps back while the agent's question stands and is live again once he answers", async () => {
+  const { steppedBack, STEPPED_BACK } = await import("../src/chatStream.js");
+  const card = { review: 744, status: "pending" };
+  assert.equal(steppedBack({ live: [744], held: [], asked: [744] }, card), true, "greyed under the question");
+  assert.equal(steppedBack({ live: [744], held: [], asked: [] }, card), false, "answered: live again");
+  assert.equal(steppedBack({ live: [744], held: [] }, card), false, "a payload with no question greys nothing");
+  assert.equal(steppedBack({ asked: [744] }, { ...card, status: "approved" }), false, "a pressed card says what came of it");
+  assert.equal(steppedBack({ asked: [744] }, { ...card, status: "passed" }), false, "one moved past is greyed as moved past");
+  assert.equal(STEPPED_BACK, "Waits until you answer the question");
+});

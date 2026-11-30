@@ -550,3 +550,20 @@ def test_a_card_his_line_greyed_stays_greyed_and_stands_again_only_by_its_agents
     new = _waiting(w, kind)                                             # ...the turn writes it again: the rewrite is what greys the old one for good
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='Shorter now.', source='api')
     assert all(proposals.passed(w.s.get_review(r)) for r in again) and all(w.s.get_review(r)['Status'] == 'pending' for r in new)
+
+
+def test_a_card_kept_after_a_new_one_stands_lit_not_behind_it(w):
+    """Walk 34: his line greyed an email; the agent raised a new card to someone else, then kept the email - it stood behind the new card,
+    undrawn, while the agent said both were ready. A kept card is the front of its own run: both wait for his press, and the screen says so."""
+    old = _letter(w)
+    _line(w, 'Also ask Ray about the room.')
+    assert proposals.passed(w.s.get_review(old))
+    ray = _letter(w, to='ray@northwind.example')
+    out = cardqueue.keep(w.s, w.tid, f'rv{old}', 'agent')
+    assert out['ok'], out
+    again = cardqueue.again_of(w.s, old); cardqueue._SEEN.clear()
+    st = cardqueue.state(w.s, w.tid)
+    lit = set(st['live']) | {x for f in st['fronts'] for x in f}
+    assert {ray, again} <= lit, st
+    said = cardqueue.screen(w.s, w.tid)
+    assert said.count('Waiting for his press now') == 2 and 'behind the card in front' not in said, said

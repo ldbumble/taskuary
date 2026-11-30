@@ -373,8 +373,17 @@ def _runs(store, tid: int, us: list) -> list:
     his begins its own run under that line, whether or not the one above still waits (a stamp is a whole second: only a line surely between)."""
     heard = store._rows("SELECT At, Kind FROM heard WHERE TaskId=? AND Kind IN ('line','mail')", (int(tid),))
     ins, his = sorted(r['At'] for r in heard), [r['At'] for r in heard if r['Kind'] == 'line']
+    # ...AND A KEPT CARD IS THE FRONT OF ITS OWN RUN (walk 34: his line greyed an email, the agent raised another card and kept the email - it
+    # stood behind the new one, undrawn, while keep's answer said it stood again): what his line greyed comes back where he sees it
+    # - those of one keep, one after another, as they were. One his press handed on and its agent could not do stands again IN the line, after
+    # the card in front (keep's `why`): only what his line greyed was taken off his screen
+    from .proposals import SET_ASIDE
+    grey = {r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='superseded' AND DecideNote=?", (int(tid), SET_ASIDE))}
+    kept = {int(v): i for i, a in enumerate(store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_kept'", (int(tid),)))
+            for k, v in (json.loads(a['Detail'] or '{}').get('kept') or {}).items() if int(k) in grey}
+    keep = lambda u: next((kept[x] for x in u['rids'] if x in kept), None)
     def linked(a, b):
-        if any(a['at'] + 1 <= x < b['at'] for x in his): return False
+        if (k := keep(b)) is not None and keep(a) != k or any(a['at'] + 1 <= x < b['at'] for x in his): return False
         return b['at'] <= (a['done'] or float('inf')) + 1 or not any((a['done'] or 0.) < x < b['at'] for x in ins)
     out = []
     for u in us:

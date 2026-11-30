@@ -21,7 +21,7 @@ import { BORDER, DIM, INK, frameInner } from "./theme.jsx";
 import { layTable, onPressing, useSpineAll } from "./actionRow.js";
 import { itemLines, readingOf } from "./threadReading.js";
 import { MESSAGE } from "./kinds.js";
-import { ArrivedWords } from "./GeneralWorkspace.jsx";
+import { ArrivedWords, PressedLine } from "./GeneralWorkspace.jsx";
 import { takeHands } from "./itemHand.js";
 
 // a section's white card on the warm ground, as a task's focus is
@@ -53,21 +53,25 @@ const KIND_NOUN = { fyi: "notice", review: "draft" };
 export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint = "", draft }) {
   const ls = hand || agent ? [] : itemLines(readingOf(ask?.reading));
   const { text, setText, pics } = draft;
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), input = useRef(null);
-  useEffect(() => { setErr(""); }, [ask?.key]);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), input = useRef(null), [sent, setSent] = useState(null);
+  useEffect(() => { setErr(""); setSent(null); }, [ask?.key]);
   useEffect(() => { if (hand) setTimeout(() => input.current?.focus(), 0); }, [hand]);
   const title = typeof ask?.title === "string" ? ask.title : "";
   const drop = (k) => { const left = hand.items.filter((i) => i.key !== k); onHand?.(left.length ? { ...hand, items: left } : null); };
+  // ...HIS LINE AND THE WORKING LINE UNDER IT FROM THE PRESS (PressedLine), the box emptied as a chat's is - under the name the task's line takes
+  // (`line`), so the task that opens in this item's place draws the same line; a start that failed puts his words back in the box
   const send = async () => {
     const q = text.trim();
     if (!q || busy || pics.busy) return;
-    setBusy(true); setErr("");
+    const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, files = pics.paths;
+    setBusy(true); setErr(""); setText("");
+    setSent({ id, text: q, files, at: new Date(), came: hand?.items?.[0]?.title || title || "" });
     try {
-      if (hand) await hand.start({ verb: hand.verb, text: q, files: pics.paths, items: hand.items });
-      else if (START) await START({ key: ask.key, title }, { verb: AGENT, text: q, files: pics.paths });
+      if (hand) await hand.start({ verb: hand.verb, text: q, files, items: hand.items, line: id });
+      else if (START) await START({ key: ask.key, title }, { verb: AGENT, text: q, files, line: id });
       else throw new Error("It did not start - press Send again.");
-      setText(""); pics.clear(); onHand?.(null);
-    } catch (e) { setErr(e?.response?.data?.detail || e?.message || "It did not start - press Send again."); }
+      pics.clear();
+    } catch (e) { setSent(null); setText((v) => v || q); setErr(e?.response?.data?.detail || e?.message || "It did not start - press Send again."); }
     finally { setBusy(false); }
   };
   // ...A CHAT, as a task's is (the owner, 2026-11-05: "add the reports/advisor/fyi to chat thing as well without close out"): what it says and what
@@ -83,6 +87,7 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
       sx={{ fontSize: 13.5, lineHeight: 1.55, color: INK, overflowWrap: "anywhere" }}>{l.text}</Typography>)}
     {/* ...THE BOX IS THE AGENT TAB'S ALONE (the owner, 2026-11-20: "if you put prompt box on the bottom of Came from you are confusing the 2 tabs"):
         never under what came in - it stands in the Agent section: or once Send to agent has put the item on it */}
+    {!!sent && <PressedLine line={sent} />}
     {(hand || agent) && <><Box aria-hidden sx={{ flex: "1 1 auto" }} />
     {/* ...down over the section's own foot padding (TaskPage SECTION's 12px), or what scrolls under it shows through beneath it */}
     <Box sx={{ position: "sticky", bottom: "-12px", mb: "-12px", pb: "12px", bgcolor: `var(--tq-item-ground, ${SHADE})`, pt: 0.5, mx: -0.5, px: 0.5 }}>

@@ -85,7 +85,7 @@ test("a line in a report's own box starts the agent on it by the one start, neve
   const src = read("ItemSections.jsx"), ask = src.slice(src.indexOf("export function ItemAsk"), src.indexOf("export default function ItemSections"));
   assert.doesNotMatch(src, /\/api\/concierge\/say/, "no second road to the home Assistant");
   assert.doesNotMatch(ask, /useState\(\[\]\)/, "no answer kept in page state");
-  assert.match(ask, /else if \(START\) await START\(\{ key: ask\.key, title \}, \{ verb: AGENT, text: q, files: pics\.paths \}\);/);
+  assert.match(ask, /else if \(START\) await START\(\{ key: ask\.key, title \}, \{ verb: AGENT, text: q, files, line: id \}\);/);
   assert.match(read("AssistantView.jsx"), /startsItems\(startOnItem\);/, "the start is the one Send to agent takes");
 });
 
@@ -100,7 +100,7 @@ test("a made item's row has no Send to agent and its box starts the agent on his
   assert.ok(madeHere({ kind: "report", key: "report:1" }) && !madeHere({ kind: "fyi", key: "msg:1" }));
   assert.match(read("AssistantView.jsx"), /const verbs = inCard \? itemVerbs\(kind, chips\.filter\(\(c\) => c\.verb\)\) : \[\];/, "the row's words pass through it");
   const ask = read("ItemSections.jsx");
-  assert.match(ask, /else if \(START\) await START\(\{ key: ask\.key, title \}, \{ verb: AGENT, text: q, files: pics\.paths \}\);/, "the box is the way in");
+  assert.match(ask, /else if \(START\) await START\(\{ key: ask\.key, title \}, \{ verb: AGENT, text: q, files, line: id \}\);/, "the box is the way in");
 });
 
 // ONE MOVE ON AN ARRIVAL IN THE LIST (the owner, 2026-11-25: under a marketing mail the row stood Make it a task, Send to coding agent, Send to
@@ -122,6 +122,8 @@ test("an arrival's one move is Send to agent, and its press puts it on the box a
   assert.deepEqual(got.items, [{ key: "msg:8", title: "Spendly: Your receipt" }, { key: "msg:7", title: "Trainly: Spring sale" }]);
   await got.start({ verb: got.verb, text: "Unsubscribe me from these", files: [], items: got.items });
   assert.equal(started[0][0], "msg:8");
-  assert.match(started[0][1].text, /^Unsubscribe me from these\n\nTHE OTHER MESSAGES OF THIS LIST IT IS ABOUT \(read each with read_message\)\nm7 - Trainly: Spring sale$/);
+  // ...his words alone, the list's other lines beside them as the task's material (the owner, 2026-11-30: his words start the task)
+  assert.equal(started[0][1].text, "Unsubscribe me from these");
+  assert.deepEqual(started[0][1].also, ["msg:7"]);
   off(); assert.equal(handToItem("fyis:1", arrivalHand(promo, [promo], {}, null)), false);
 });

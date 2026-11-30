@@ -44,7 +44,8 @@ test("a started hand-off with its task OPENS that task on the table, and the wal
   const out = afterExecute({ ...coding, params: { kind: "general" } }, { status: "done", outcome: { taskId: 9, chat: true } });
   assert.deepEqual([out.handoff, out.tid], [true, 9]);
   assert.equal(afterConfirm(coding, out, coding.key), "watch");
-  assert.match(read("AssistantView.jsx"), /if \(step === "watch"\) \{ clearTable\(\); loadPile\(\); openTaskCard\(\{ tid: out\.tid \}\); \}/);
+  // ...in the place of what it was started on, never a table put down first (the owner, 2026-11-30: "the whole view DISAPPEARED")
+  assert.match(read("AssistantView.jsx"), /if \(step === "watch"\) openStarted\(out\.tid, p\);/);
 });
 
 test("a card that asks its own question: each answer is the button that does it, no separate confirm", async () => {

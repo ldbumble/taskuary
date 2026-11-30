@@ -35,7 +35,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { useBeat } from "./pressResult.js";
-import { forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, watchReads, watchRecs } from "./taskDetail.js";
+import { aheadChat, aheadTask, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -2514,6 +2514,21 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // back through the interpreter. The receipt is what the server said happened; the walk moves only on a
   // success that settles the item on the table.
   const confirmProposal = async (p) => { if (!busy) await runProposal(p); };
+  // A START THAT WENT OPENS ITS TASK IN THE PLACE OF WHAT IT WAS STARTED ON (the owner, 2026-11-30: "the whole view DISAPPEARED" for ~5 s after his
+  // line on an Advisor idea, then "went to next advisor idea"): the item stays up - his line and the working line under it, drawn at his press -
+  // until the task's own read is in hand (prefetchTask: its view and its chat, his line in it), then the task is put up as its row is (madeRow:
+  // the rail rings it where it stands, never the row after the item) and only then is the rail read again. The table was put down at the answer
+  // and the task queued behind the press, its row read from the server: a blank canvas, then whatever the walk said was next
+  const openStarted = (tid, p) => {
+    prefetchTask(api, tid);
+    const ready = Promise.all([aheadTask(tid), aheadChat(tid)].filter(Boolean)).catch(() => null);
+    Promise.race([ready, new Promise((r) => { setTimeout(r, 2500); })]).then(() => {
+      // ...UNDER THE ITEM'S OWN RAIL KEY: the row it was is the task's row now (one processing row, the work it became), so the ring stays on it
+      // where it stands - as `task:N` it was a second row pulled into Tasks for a beat, the ring jumping to it and back
+      openTaskRef.current?.({ tid, row: { ...madeRow(tid, heldTask(tid)?.task?.Title || p.summary || p.label), ...(p.key ? { key: p.key } : {}) } });
+      loadPileRef.current?.();
+    });
+  };
   const runProposal = async (p) => {
     setBusy(true);
     try {
@@ -2555,7 +2570,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // once the same way (PW-135): the delegated task stays in Unread as Working, nothing is settled; a
       // repository still to choose, a failed start or a cancel keep the item where it is. A sweep that
       // cleared the table settled it too, but does NOT walk on: the table is put down and Next is offered.
-      if (step === "watch") { clearTable(); loadPile(); openTaskCard({ tid: out.tid }); }
+      if (step === "watch") openStarted(out.tid, p);
       else if (step === "advance") walkOn();
       // PUT IT ON MY LIST keeps the new task on the table, at the report's place: no move (the walk has one owner, 2026-10-30, W49)
       else if (step === "keep") deferInChat(() => surfaceRef.current?.(`task:${out.tid}`, null, p.key), 120);
@@ -2635,14 +2650,17 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...A REPORT THE SAME (the owner, 2026-11-16: "report or dashboard or fyi they should all work the same ... it requires user prompt on what
     // they want to know about it"): his words start the task, its Came from the report and the agent working - never an empty task waiting on him
     if (handToItem(item.key, { verb: v, items: [{ key: item.key, title: item.title || item.ref || "this item" }],
-      start: (o) => startOnItem(item, { verb: o.verb, text: o.text, files: o.files }) })) { setAgentOn(null); return; }
+      start: (o) => startOnItem(item, { verb: o.verb, text: o.text, files: o.files, line: o.line }) })) { setAgentOn(null); return; }
     setAgentOn({ item, coding });
   };
   // ...and its Start: the hand-off's own proposal, carrying what was said and the agent chosen (concierge.propose_direct), run at
   // once - the box was the confirmation. The walk then does what a hand-off always did: the task opens, working (runProposal)
+  // ...`line`: the name his page drew his words by at the press, which the server's line takes (one line, never two); `also`: the other items on
+  // the box (an FYI handful's lines) - the task's material beside the item, never words added to his
   const startOnItem = async (item, o) => {
     const { data } = await api.post("/api/concierge/propose", { verb: o.verb, key: item.key, table: true, exact: true, text: o.text || null,
-      agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null, files: o.files || [], press: true });
+      agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null, files: o.files || [], press: true,
+      line_id: o.line || null, also: o.also || [] });
     if (!data?.id) throw new Error(data?.say || "It did not start.");
     setAgentOn(null);
     await runProposal({ ...data, key: data.key || item.key });
@@ -3051,7 +3069,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (setupOn.current) setOverSetup(true);
     if (!(busy || resetting || turnFlight.current)) {
       openExtra.current = req.start || req.act ? { tid: req.tid, autostart: req.start || null, act: req.act || null } : null;
-      pull(`task:${req.tid}`, null, req.row); return;
+      pull(req.row?.key || `task:${req.tid}`, null, req.row); return;
     }
     openLater.current = req;
   };
@@ -3093,8 +3111,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       setMsgs((m) => [...m.filter((x) => !(x.ahead && x.card?.key === was)), line]);
       putOnTable(row); setFoldedKey((k) => (k === row.key ? null : k));
     };
+    // ...and the task an item on the table just became, under that item's own key (openStarted): the same row, now its task - drawn at once too
+    const became = !!made?.tid && key === currentRef.current?.key && Number(made.tid) !== Number(currentRef.current?.tid || 0);
     if (!resetting && (busy || turnFlight.current)) {
-      if (row && row.key !== currentRef.current?.key) ahead();
+      if (row && (row.key !== currentRef.current?.key || became)) ahead();
       openLater.current = { kind: "pull", key, asUser, row: made }; return;
     }
     navHow.current = "push";
@@ -3105,7 +3125,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...but New's own press, opening the task it just made, keeps the card up - its button spinning - until that task is on the table
     // (holdsNew): put down at the press, the task it was opened over came back under the "…" (the owner, 2026-11-09)
     const held = !made && holdsNew(msgsRef.current, browsingRef.current, pileRef.current?.items, key);
-    if ((made || seen) && row !== currentRef.current && key !== currentRef.current?.key) ahead();
+    if ((made || seen) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
     setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
     const going = surface(key, asUser || null);
     if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());

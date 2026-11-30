@@ -21,7 +21,8 @@ export const ownReplies =(i, moved = null) => arrivalMoves(i, moved).length > 0 
 export const arrivalHand = (i, items, movedTo, onAgent) => ({ verb: AGENT,
   items: [i, ...items.filter((x) => x.key !== i.key)].filter((x) => arrivalMoves(x, movedTo[x.key]).length).map((x) => ({ key: x.key, title: `${whoName(x.who)}: ${x.title || ""}` })),
   start: async (o) => {
+    // ...HIS WORDS ARE HIS, AND ONLY HIS (the owner, 2026-11-30): the handful's other lines ride beside them as the task's material (`also`,
+    // server._start_on_item) - written into his words, his line showed a block of message ids he never typed
     const [lead, ...rest] = o.items.map((c) => items.find((x) => x.key === c.key)).filter(Boolean);
-    const also = rest.length ? `\n\nTHE OTHER MESSAGES OF THIS LIST IT IS ABOUT (read each with read_message)\n${rest.map((x) => `m${x.mid} - ${whoName(x.who)}: ${x.title || ""}`).join("\n")}` : "";
-    await onAgent?.(lead, { verb: o.verb, text: `${o.text}${also}`, files: o.files });
+    await onAgent?.(lead, { verb: o.verb, text: o.text, files: o.files, line: o.line, also: rest.map((x) => x.key) });
   } });

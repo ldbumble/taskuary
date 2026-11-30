@@ -1,0 +1,3197 @@
+{
+ "cases": [
+  {
+   "name": "nothing moved",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "same": true,
+    "set": {
+     "rev": "r",
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "Next: the walk moves, a row reads differently",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:2",
+     "above": "msg:1",
+     "below": "agent:7"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "ed647564067829befd1eba9ed3f3d87a6e188e276391765420c643fdf7799eba"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "ed647564067829befd1eba9ed3f3d87a6e188e276391765420c643fdf7799eba",
+    "same": false,
+    "items": {
+     "rows": {
+      "msg:2": {
+       "key": "msg:2",
+       "title": "Trainly seats",
+       "lane": "asked",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "fyi",
+        "move": ""
+       }
+      }
+     }
+    },
+    "set": {
+     "rev": "r",
+     "walk": {
+      "on": "msg:2",
+      "above": "msg:1",
+      "below": "agent:7"
+     },
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "All read: a row leaves and its count drops",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 2
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "e3e37183fe0ede8de2a28955f225bb826a4dc01d737ad158ebadc89733515b49"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "e3e37183fe0ede8de2a28955f225bb826a4dc01d737ad158ebadc89733515b49",
+    "same": false,
+    "items": {
+     "rows": {},
+     "order": [
+      [
+       0,
+       1
+      ],
+      [
+       2,
+       3
+      ]
+     ]
+    },
+    "set": {
+     "rev": "r",
+     "counts": {
+      "asked": 1,
+      "fyi": 2
+     },
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "a new mail lands on top",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:9",
+      "title": "Gail asks about December",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "b472f1c7c076df20eac6825da143648b494ab7471366c6c9f432aeb2456023f9"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "b472f1c7c076df20eac6825da143648b494ab7471366c6c9f432aeb2456023f9",
+    "same": false,
+    "items": {
+     "rows": {
+      "msg:9": {
+       "key": "msg:9",
+       "title": "Gail asks about December",
+       "lane": "asked",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "asked",
+        "move": ""
+       }
+      }
+     },
+     "order": [
+      "msg:9",
+      [
+       0,
+       5
+      ]
+     ]
+    },
+    "set": {
+     "rev": "r",
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "a task moves up",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "95f8d8692f2ca5fc9d8aff9c729c2958004918b5df0466cc10091f53806d9ab7"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "95f8d8692f2ca5fc9d8aff9c729c2958004918b5df0466cc10091f53806d9ab7",
+    "same": false,
+    "items": {
+     "rows": {},
+     "order": [
+      [
+       2,
+       1
+      ],
+      [
+       0,
+       2
+      ],
+      [
+       3,
+       2
+      ]
+     ]
+    },
+    "set": {
+     "rev": "r",
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "a tail row read, one renamed",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice ten",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "5978156c8750b650af9875a72f54838388a68c570d9b8918a0f58a4a858b1093"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "5978156c8750b650af9875a72f54838388a68c570d9b8918a0f58a4a858b1093",
+    "same": false,
+    "tail": {
+     "rows": {
+      "msg:10": [
+       "msg:10",
+       "fyi",
+       "Notice ten",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     },
+     "order": [
+      [
+       0,
+       2
+      ],
+      [
+       3,
+       3
+      ]
+     ]
+    },
+    "set": {
+     "rev": "r",
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "the table clears: a field goes, another comes",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "alerts": [
+     {
+      "kind": "note"
+     }
+    ],
+    "display_revision": "d98c5e92efb33aa2d1c5e4d2bcddcfea97858ef41442685cf03207e5b90ec039"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "d98c5e92efb33aa2d1c5e4d2bcddcfea97858ef41442685cf03207e5b90ec039",
+    "same": false,
+    "set": {
+     "rev": "r",
+     "generated_at": 1001,
+     "live_seq": 5,
+     "alerts": [
+      {
+       "kind": "note"
+      }
+     ]
+    },
+    "drop": [
+     "captured_at",
+     "current",
+     "events"
+    ]
+   }
+  },
+  {
+   "name": "a key twice: the rows go whole",
+   "base": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1000,
+    "live_seq": 5,
+    "display_revision": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494"
+   },
+   "rail": {
+    "rev": "r",
+    "items": [
+     {
+      "key": "msg:1",
+      "title": "Payworth invoice",
+      "lane": "asked",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "asked",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:2",
+      "title": "Trainly seats",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "agent:7",
+      "title": "October close",
+      "lane": "agent",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "agent",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:4",
+      "title": "PhishGuard report",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     },
+     {
+      "key": "msg:3",
+      "title": "Spendly renewal, again",
+      "lane": "fyi",
+      "shows": {
+       "who": "Erin Blake",
+       "state": "fyi",
+       "move": ""
+      }
+     }
+    ],
+    "counts": {
+     "asked": 1,
+     "fyi": 3
+    },
+    "walk": {
+     "on": "msg:1",
+     "above": null,
+     "below": "msg:2"
+    },
+    "current": {
+     "key": "msg:1",
+     "title": "Payworth invoice",
+     "lane": "asked",
+     "shows": {
+      "who": "Erin Blake",
+      "state": "asked",
+      "move": ""
+     }
+    },
+    "fyi_tail": {
+     "fields": [
+      "key",
+      "kind",
+      "title",
+      "who",
+      "agent",
+      "shows_who",
+      "ref",
+      "tid",
+      "when",
+      "category",
+      "status",
+      "channel"
+     ],
+     "lane": "fyi",
+     "order_band": 4,
+     "rows": [
+      [
+       "msg:10",
+       "fyi",
+       "Notice 10",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:11",
+       "fyi",
+       "Notice 11",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:12",
+       "fyi",
+       "Notice 12",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:13",
+       "fyi",
+       "Notice 13",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:14",
+       "fyi",
+       "Notice 14",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ],
+      [
+       "msg:15",
+       "fyi",
+       "Notice 15",
+       "Gail Moreno",
+       null,
+       "Gail Moreno",
+       null,
+       null,
+       "2026-11-28",
+       null,
+       null,
+       "email"
+      ]
+     ]
+    },
+    "generated_at": 1001,
+    "live_seq": 5,
+    "display_revision": "d6738a5fd66d88760e82b24873db02293879c61c09ffa8df3e87457521273a3d"
+   },
+   "said": {
+    "since": "64dca3b45ec86f9e5756f712bd51ad01440fd8197d2b7484d1cadef0c9cac494",
+    "display_revision": "d6738a5fd66d88760e82b24873db02293879c61c09ffa8df3e87457521273a3d",
+    "same": false,
+    "set": {
+     "rev": "r",
+     "items": [
+      {
+       "key": "msg:1",
+       "title": "Payworth invoice",
+       "lane": "asked",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "asked",
+        "move": ""
+       }
+      },
+      {
+       "key": "msg:2",
+       "title": "Trainly seats",
+       "lane": "fyi",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "fyi",
+        "move": ""
+       }
+      },
+      {
+       "key": "agent:7",
+       "title": "October close",
+       "lane": "agent",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "agent",
+        "move": ""
+       }
+      },
+      {
+       "key": "msg:3",
+       "title": "Spendly renewal",
+       "lane": "fyi",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "fyi",
+        "move": ""
+       }
+      },
+      {
+       "key": "msg:4",
+       "title": "PhishGuard report",
+       "lane": "fyi",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "fyi",
+        "move": ""
+       }
+      },
+      {
+       "key": "msg:3",
+       "title": "Spendly renewal, again",
+       "lane": "fyi",
+       "shows": {
+        "who": "Erin Blake",
+        "state": "fyi",
+        "move": ""
+       }
+      }
+     ],
+     "generated_at": 1001,
+     "live_seq": 5
+    },
+    "drop": [
+     "captured_at",
+     "events"
+    ]
+   }
+  }
+ ]
+}

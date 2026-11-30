@@ -7030,7 +7030,7 @@ def funnel_waiting():
 def funnel_rerank(): return {'updated': rank.rerank(store, force=True)}
 
 # ── the pipe and the concierge (funnel.py, concierge.py): what comes next, said out loud ──────
-class SettleBody(BaseModel): key: str; verb: str = 'done'; hours: float | None = None; only: str | None = None; read: bool = False; shown: dict | None = None; fyi: int | None = None; pressed: str | None = None
+class SettleBody(BaseModel): key: str; verb: str = 'done'; hours: float | None = None; only: str | None = None; read: bool = False; shown: dict | None = None; fyi: int | None = None; pressed: str | None = None; since: str | None = None
 class SurfaceBody(BaseModel):
     key: str | None = None
     only: str | None = None
@@ -7038,10 +7038,11 @@ class SurfaceBody(BaseModel):
     press: str | None = None            # one press, one answer: a repeat gets the same one and no second line
     read: list[str] = []                # rows read on a page open over the table (the Reports page, 2026-10-30)
     fyi: int | None = None              # how many plain FYI rows the page wants whole in the rail that rides along (funnel.page_fyi)
+    since: str | None = None            # the rail the page holds (SettleBody.since)
 class RailWalkBody(BaseModel):
     from_key: str | None = None; key: str | None = None; press: str | None = None; how: str | None = None
     note: str | None = None; until: str | None = None; read: list[str] = []; level: str | None = None; fyi: int | None = None
-    pressed: str | None = None
+    pressed: str | None = None; since: str | None = None
     light: bool = False                 # the move's answer without the rail: the page reads it behind (NEXT TURNS BLUE AS THE MOVE SAVES)
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
 class ConciergeSayBody(BaseModel):
@@ -7060,10 +7061,10 @@ def _encoded(content) -> Response:
 
 
 def _pile_payload(force: bool = False, current: str = None, only: str = None,
-                  include_surfaced: bool = False, exclude: str = None, fyi: int = None) -> dict:
+                  include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None) -> dict:
     """The pile as the page draws it, with the walk beside it (railwalk.peek): where the walk stands and the rows Back and Next would
     bring. One road for the GET, for the turn that carries the
-    rail in its answer, and for the settle that does the same."""
+    rail in its answer, and for the settle that does the same. `since`: the rail the page holds - answered with what moved from it."""
     from . import funnel, railwalk
     started, seen = time.time(), live_bus.seq()
     # funnel.pile owns invalidation and single-flight across open tabs; the walk reads that same cached build, never a second one
@@ -7093,23 +7094,25 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         below = (walk or {}).get('below') or ''
         p = funnel.page_fyi(p, max(0, int(fyi)), keep=(current, exclude, (walk or {}).get('on'), below,
                                                        *((walk or {}).get('members') or ()), *railwalk.members_of(below)))
-    return funnel.present(store, p)
+    from . import funnel_presentation
+    return funnel_presentation.since(store, funnel.present(store, p), since)
 
-def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str = None, fyi: int = None, force: bool = True) -> dict | None:
+def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str = None, fyi: int = None, force: bool = True,
+                since: str = None) -> dict | None:
     """The rail read once after a write and carried in that write's answer, so the page holds it
     instead of asking for the same rows again (design B, 2026-09-17: a press of Next was two of these
     reloads at 1.5-2 s each). Scoped the way the page will hold it. Never the answer's failure: the
     page falls back to its own load when nothing rides along."""
-    try: return _pile_payload(force=force, only=only, include_surfaced=include_surfaced, exclude=exclude, fyi=fyi)
+    try: return _pile_payload(force=force, only=only, include_surfaced=include_surfaced, exclude=exclude, fyi=fyi, since=since)
     except Exception as e:
         logger.debug(f'the pile did not ride along: {e}'); return None
 
 @app.get('/api/funnel/pile')
 def funnel_pile(force: bool = False, current: str = None, only: str = None,
-                include_surfaced: bool = False, exclude: str = None, fyi: int = None):
+                include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None):
     """The ranked pile the Assistant page draws: next-first, every item with the words it rests
     on, plus the alerts that interrupt. Cached a few seconds - it is polled while the page is open."""
-    try: return _encoded(_pile_payload(force, current, only, include_surfaced, exclude, fyi))
+    try: return _encoded(_pile_payload(force, current, only, include_surfaced, exclude, fyi, since))
     except processing_all.AllError as error:
         raise HTTPException(error.status, error.detail) from error
 
@@ -7128,7 +7131,7 @@ def funnel_settle(body: SettleBody):
         if body.pressed and body.pressed in buttons.labels(): concierge._stamp_next(store, dock, body.key, body.pressed)
         # ...answered with the rail it can have at once, as the walk's light answer is: forced, Mark done waited out a whole rebuild of a
         # rail its own write had just made stale (6 s p50, 48 s at 300 mails, 2026-11-24). Nothing warm, nothing rides: the page reads it behind
-        out = {**out, 'pile': _pile_along(only=body.only, fyi=body.fyi, force=False) if funnel.warm(store) else None}
+        out = {**out, 'pile': _pile_along(only=body.only, fyi=body.fyi, force=False, since=body.since) if funnel.warm(store) else None}
     return _encoded(out)
 
 def _warm_assistant():
@@ -7286,7 +7289,7 @@ def _pile_rides(out: dict, body) -> bool: return bool((out.get('item') or {}).ge
 def _with_pile(out: dict, body) -> dict:
     """A walk answer with the rail as the move left it (design B, 2026-09-17) - the next prepared answer in it (railwalk.peek)."""
     if not _pile_rides(out, body): return out
-    return {**out, 'pile': _pile_along(fyi=getattr(body, 'fyi', None))}
+    return {**out, 'pile': _pile_along(fyi=getattr(body, 'fyi', None), since=getattr(body, 'since', None))}
 
 
 # THE WALK'S OWN ROUTES (railwalk, 2026-10-30): the page sends an action and draws the Answer that comes back - the row, its words and
@@ -7299,7 +7302,7 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # for no rail but the cached one when nothing moved - Next waited ~0.5 s on a rebuild the move had just made stale
     from . import funnel, railwalk
     if body.light: along = along and funnel.warm(store)
-    pile = _pile_along(fyi=body.fyi, force=False) if along else None
+    pile = _pile_along(fyi=body.fyi, force=False, since=body.since) if along else None
     # ...and no rail riding, the walk's word is whole without it: the row below too (railwalk.peek, off the rows the move held), so a second
     # press draws its row at once and Next hides on the last one, before the rail behind lands
     if (body.light or not pile) and isinstance(out.get('walk'), dict):

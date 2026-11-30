@@ -180,3 +180,96 @@ def test_a_kept_card_is_the_card_made_afresh(desk):
     made = rail(force=1)
     assert cards == json.loads(json.dumps(funnel.pile(s)['items'], default=str))
     assert kept['items'] == made['items'] and kept['fyi_tail'] == made['fyi_tail']
+
+
+# A RAIL READ SAYS ONLY WHAT MOVED (speed A1, the owner's GO 2026-11-29): every press and every 5-minute read sent the whole rail, ~1 MB on a
+# full home, for a press that moved one row. The page names the rail it holds (`since`); the answer is what differs from it, which the page
+# applies (website/src/funnelPile.js applyRail - the same rule, here to check the server's side of it). Counted in bytes, never timed.
+def _apply(base: dict, d: dict) -> dict:
+    if 'since' not in d: return d
+    assert base['display_revision'] == d['since']
+    def keyed(old, k, key):
+        if not k: return old
+        was, keys = {key(o): o for o in old}, [key(o) for o in old]
+        if 'order' in k: keys = [x for e in k['order'] for x in ([key(o) for o in old[e[0]:e[0] + e[1]]] if isinstance(e, list) else [e])]
+        return [k['rows'][x] if x in k['rows'] else was[x] for x in keys]
+    out = {**{k: v for k, v in base.items() if k not in d.get('drop', [])}, **d.get('set', {}), 'display_revision': d['display_revision']}
+    if 'items' in d: out['items'] = keyed(base.get('items') or [], d['items'], lambda o: o['key'])
+    if 'tail' in d: out['fyi_tail'] = {**base['fyi_tail'], 'rows': keyed(base['fyi_tail']['rows'], d['tail'], lambda o: o[0])}
+    return out
+
+
+def _rail(**q):
+    r = c.get('/api/funnel/pile', params={'fyi': 50, **q}); r.raise_for_status()
+    return json.loads(r.content), len(r.content)
+
+
+def _sent(s, rev): from taskuary import funnel_presentation; return json.loads(json.dumps(funnel_presentation._SENT[s][rev], default=str))
+
+
+def test_an_unchanged_rail_read_answers_same(desk):
+    held, whole = _rail()
+    same, n = _rail(since=held['display_revision'])
+    assert same['same'] and 'items' not in same and 'tail' not in same and set(same['set']) <= {'generated_at', 'live_seq', 'rev'}
+    assert _apply(held, same)['items'] == held['items']
+    assert n < 1_000 < whole, f'an unchanged rail read sent {n} bytes (whole: {whole})'
+    assert 'since' not in _rail(since='not-a-rail-it-kept')[0], 'a revision this server never sent, or lost, is answered whole'
+
+
+def test_next_answers_only_the_rows_it_moved(desk):
+    s, *_ = desk
+    held, whole = _rail(force=1)
+    first = c.post('/api/walk/start', json={'fyi': 50}).json()
+    c.post('/api/walk/next', json={'from_key': first['item']['key'], 'fyi': 50, 'light': True}).raise_for_status()
+    moved, n = _rail(force=1, since=held['display_revision'])
+    assert not moved['same'] and len((moved.get('items') or {}).get('rows') or {}) < 10, 'Next moved a row or two, not the rail'
+    assert _apply(held, moved) == _sent(s, moved['display_revision'])
+    assert n * 20 < whole, f'the rail after Next sent {n} bytes of {whole}'
+
+
+def test_the_rail_said_shorter_is_the_rail_built_whole(desk):
+    """Over a run of presses - All read, a Dismiss, a task renamed, a new mail, a task moved to his other profile - the rail the page holds with
+    each answer applied is, field for field, the rail as built whole for that read."""
+    s, tid, rids, fyi, tids = desk
+    one, two = [t for t in tids if s.get_task(t)['Status'] == 'open'][:2]
+    presses = [
+        lambda: c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{fyi}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}),
+        lambda: c.post(f'/api/reviews/{rids["dismiss"]}/decide', headers=OWNER, json={'verb': 'reject'}),
+        lambda: s.update_task(one, {'Title': 'Payworth renewal, renamed'}, 'owner'),
+        lambda: s.add_message({'Channel': 'email', 'ExternalId': 'a1-new', 'Subject': 'Trainly seats for December', 'FromName': 'Gail Moreno',
+                               'FromEmail': 'gail@northwind.example', 'SourceName': 'alex@northwind.example', 'BodyText': 'Can we add two seats?',
+                               'Status': 'filed', 'Direction': 'in', 'SentAt': '2026-11-29 08:00:00'}),
+        lambda: c.put(f'/api/tasks/{two}/workstream', headers=OWNER, json={'workstream': 'harbor-bakery'}),
+    ]
+    held, _ = _rail(force=1)
+    for press in presses:
+        press(); funnel.invalidate()
+        said, _ = _rail(force=1, since=held['display_revision'])
+        assert 'since' in said, 'the rail the page holds was kept'
+        held = _apply(held, said)
+        assert held == _sent(s, said['display_revision']), 'the rail with what moved applied is the rail built whole'
+    assert held['items'] == _rail()[0]['items']
+
+
+def test_a_rail_is_said_against_its_own_store_only():
+    """His two homes (a profile each, a store each) keep their own rails: a revision one sent is answered whole by the other."""
+    from taskuary import funnel_presentation as fp
+    a, b = type('S', (), {})(), type('S', (), {})()
+    rail = {'display_revision': 'r1', 'items': [{'key': 'msg:1', 'title': 'Payworth invoice'}]}
+    fp.since(a, rail)
+    assert fp.since(b, {**rail, 'display_revision': 'r2'}, 'r1')['items'] == rail['items']
+    assert fp.since(a, {**rail, 'display_revision': 'r2'}, 'r1')['since'] == 'r1'
+
+
+def test_the_page_reads_what_the_server_says():
+    """website/test/railDelta.cases.json holds rails before and after a move and what the server says between them; the page's applyRail is
+    checked against the same file (website/test/railDelta.test.mjs), so the two sides cannot drift."""
+    from pathlib import Path
+    from taskuary import funnel_presentation as fp
+    cases = json.loads((Path(__file__).parents[2] / 'website' / 'test' / 'railDelta.cases.json').read_text(encoding='utf-8'))['cases']
+    for k in cases:
+        s = type('S', (), {})()
+        fp.since(s, k['base'])
+        said = json.loads(json.dumps(fp.since(s, k['rail'], k['base']['display_revision'])))
+        assert said == k['said'], k['name']
+        assert _apply(k['base'], said) == k['rail'], k['name']

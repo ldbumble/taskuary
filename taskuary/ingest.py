@@ -2394,7 +2394,8 @@ def live_agent(store, tid) -> str:
 WHY = {'not_new': 'not new work', 'live': 'an agent is live on it', 'closed': 'the task is closed', 'off': 'passing lines to the agent is switched off',
        'no_session': 'no live session to pass it to', 'not_assistant': 'not an assistant task', 'no_conversation': 'no agent conversation',
        'degraded': 'triage could not read it', 'another': 'another agent is live on it',
-       'no_carry': 'no conversation to carry on', 'queued': 'its agent is queued to start and hears it then', 'own_task': 'it is your own task, so no agent works it', 'no_coding_session': 'no saved coding session to reopen'}
+       'no_carry': 'no conversation to carry on', 'queued': 'its agent is queued to start and hears it then', 'own_task': 'it is your own task, so no agent works it', 'no_coding_session': 'no saved coding session to reopen',
+       'asked': "its agent's question to you stands - the turn your answer starts hears it"}
 class Why(str): code = ''
 def reason(code: str, said: str = '') -> Why: w = Why(said or WHY[code]); w.code = code; return w      # `said`: words of its own (channel_hold)
 def code_of(why) -> str: return getattr(why, 'code', '')
@@ -2497,14 +2498,20 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
     return True
 
 
+# A MAIL UNDER THE AGENT'S STANDING QUESTION WAKES NOBODY (locked rule 4; walk 28, J1: each one woke it to say "I am still waiting on your answer
+# to the question card", under its card): the question holds the turn, and the turn his answer starts hears what came in since. ...BY EVERY ROAD
+# a line wakes it (walk 31, J1: a reply filed onto the thread as an FYI woke it by thread_moved, and it wrote under its own question)
+def asked(store, tid) -> str:
+    "Why a line that came in wakes nobody now: its agent's question to the owner stands - '' when none does."
+    from . import taskstate
+    return reason('asked') if taskstate.standing(store, tid).get('ask') else ''
+
+
 def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bool:
     """New work on a task with an agent: a live one hears it as its next turn (_pass_in), a stopped one carries its conversation
     on (carry_on_why). The turn is the owner's Continue without the press - the same session, told what came in since - and like
     every agent turn it sends nothing: a reply it writes waits for the owner's Send. True when the line went to an agent."""
-    # ...A MAIL UNDER THE AGENT'S STANDING QUESTION WAKES NOBODY (locked rule 4; walk 28, J1: each one woke it to say "I am still waiting on your
-    # answer to the question card", under its card): the question holds the turn, and the turn his answer starts hears what came in since
-    from . import taskstate
-    if taskstate.standing(store, tid).get('ask'): return True
+    if asked(store, tid): return True
     if (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
     if live_agent(store, tid) in task_kinds.AGENT: return _pass_in(store, tid, msg, mid, follow, actor)
     if (store.get_task(tid) or {}).get('Kind') == 'reply': return agent_on_reply(store, tid, msg, mid, follow, actor)
@@ -2591,7 +2598,7 @@ def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> 
 # answered "not an agent's task" and wrote it nowhere, so a task that needed an agent sat looking as if nobody had got round to it.
 # Silent only where nothing was asked of an agent, the owner switched it off, one is already on it or another road is its own (the line
 # went nowhere an agent was ever going to be): ONE list for carrying on, passing in and waking - three had drifted apart
-QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
+QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'asked', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
 NOT_STARTED = 'No agent started:'
 
 
@@ -2970,6 +2977,7 @@ def wake_why(store, tid, msg: dict, mid, follow: dict | None, own: bool = False,
     from . import general
     t = store.get_task(tid) or {}
     if t.get('Status') in ('done', 'dropped'): return reason('closed')
+    if not own and (why := asked(store, tid)): return why
     # ...and a coding agent live on it hears it the same way (the audit, 2026-11-10: a sender's second mail woke no turn of a parked coding session)
     # ...AND ONE WHOSE SESSION ENDED, as a typed line reopens it (the owner, 2026-11-13: "if a new message comes in, it's like typing, which
     # should restart the agent"): after a restart the coding session was neither live nor idled, so the owner's outside answer and the

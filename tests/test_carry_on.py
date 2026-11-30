@@ -83,6 +83,21 @@ class CarryOnTests(unittest.TestCase):
         self.assertFalse(any(a['Action'] == 'auto_continue' for a in s._rows('SELECT * FROM audit WHERE EntityId=?', (str(tid),))))
         self.assertIn(AGAIN['body'], continuity.news_block(s, tid), 'the turn his answer starts hears it')
 
+    def test_a_reply_filed_as_an_fyi_under_the_agents_standing_question_wakes_nobody_either(self):
+        """Walk 31 (J1): the agent asked him where the numbers come from; a colleague's "shout if you need the invoices" on the thread was filed
+        onto the task as an FYI, woke the agent by the filed road (thread_moved), and it wrote under its own waiting question. Every road a line
+        wakes an agent by holds while the question stands."""
+        from taskuary import workerstate as ws
+        s = store(); tid = finished_task(s)
+        s.update_task(tid, {'Status': 'open'}, 't'); s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:00'")
+        ws.record(s, tid, 'sid1', 'turn_end', text='One thing first.', source='api')
+        ws.record(s, tid, 'sid1', 'input_needed', text='Where should the Q4 numbers come from?', source='api')
+        fyi = dict(external_id='x3', from_email='gail@northwind.example', from_name='Gail Moreno', sent_at='2026-10-28 10:05',
+                   body='Erin - I can add the software line from my side. Alex, shout if you need the October invoices.')
+        out, spawned = ingested(s, mail(**fyi), intent='fyi')
+        self.assertEqual((out['status'], out['task_id'], spawned), ('filed', tid, []), 'kept on the task, nobody woken')
+        self.assertIn(fyi['body'], continuity.news_block(s, tid), 'the turn his answer starts hears it')
+
     def test_a_reason_is_matched_by_its_code_so_its_words_can_change(self):
         # the roads that keep quiet compared the sentences themselves, in four lists over four files: one reworded sentence and a
         # switched-off line would have been said as "No agent started", a first agent never started. One table, matched by code

@@ -128,7 +128,8 @@ class BrainTests(unittest.TestCase):
         with mock.patch.object(general, 'MAX_CONTEXT', 24_000): _system, user = general._prompt(s, tid)
         self.assertLessEqual(len(user), 24_000 + 200)
         self.assertIn('What is the one thing they are all asking for?', user)
-        self.assertLess(user.index('What is the one thing they are all asking for?'), user.index('SOURCE MATERIAL'))   # his line leads, never cut
+        # ...his line comes after the material, never cut (the owner, 2026-11-30: "the advisor idea and then what i typed in" - the item, then his words)
+        self.assertGreater(user.index('What is the one thing they are all asking for?'), user.index('SOURCE MATERIAL'))
         self.assertIn('older source material trimmed', user); self.assertIn('mail 8 ', user)       # newest source kept (by SentAt)
         self.assertIn(general.READ_WHOLE, user)                         # ...and what was cut is said, with how to read it whole
 

@@ -1011,7 +1011,12 @@ def paused_conversation(store, item: dict, st=None) -> dict:
                 return item | {'key': f'agent:{tid}', 'kind': 'agent', 'lane': 'blocked', 'asking': True, 'agent': 'assistant', 'mode': 'assistant',
                                'tail': [str(q.get('text') or '')[:300]], 'request_id': q.get('request_id'), 'request_kind': q.get('kind'),
                                'since': _ts(q.get('at')) or item.get('since'), 'why': rail_line(None, q)}
-            if item.get('lane') in ('yours', 'queued') and not store.waiting_on_owner(tid) and st.key == 'agentdone':
+            # ...AND A CARD OF ITS THAT WAITS ON HIM WAITS AS IT DID LIVE (walks 33/34: after a restart the row over a held card read "the
+            # assistant started here" - its timeline row's own reason - and "who should take it?"): the agent waiting on you, as from_agents says it
+            if item.get('lane') in ('yours', 'queued') and store.waiting_on_owner(tid):
+                return item | {'key': f'agent:{tid}', 'kind': 'agent', 'lane': 'blocked', 'who': task_kinds.SHOWN, 'agent': task_kinds.SHOWN, 'mode': 'assistant',
+                               'asking': False, 'why': agent_says('parked')}
+            if item.get('lane') in ('yours', 'queued') and st.key == 'agentdone':
                 return item | {k: v for k, v in chat_done(store, task).items() if k in ('key', 'kind', 'lane', 'who', 'why', 'chat_done')}
             return item
     except Exception:

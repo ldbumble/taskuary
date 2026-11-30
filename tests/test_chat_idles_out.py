@@ -233,5 +233,25 @@ class IdleOut(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, dict(terminal.SESSIONS)): terminal.shutdown_sessions()
         self.assertIn(terminal.INTERRUPTED, str(s.get_task(tid).get('Tags') or '')); self.assertEqual(state(), 'stopped')
 
+    def test_after_a_restart_a_card_that_waits_on_him_reads_on_the_rail_as_it_did_live(self):
+        """Walks 33/34: a chat agent at rest with its card held for his press; Taskuary was restarted, and the task's rail row read "the
+        assistant started here" - the reason on its own timeline row - with "who should take it?", over a card that still waited on him.
+        The row reads as it did before the restart: the agent waiting on you."""
+        from types import SimpleNamespace
+        from taskuary import funnel, processing_startup
+        from taskuary.testing import Factory
+        s, tid = self.s, self.tid
+        Factory(s).review(tid, kind='action', reason='Submit the vendor form', draft=json.dumps({'action': 'browser_act', 'what': 'press Submit', 'command': 'click @e3'}))
+        processing_startup.initialize(s, live_state=[]); s.membership_worker = SimpleNamespace(kick=s.reconcile_processing_membership)
+        def row():
+            funnel.invalidate()
+            [i] = [i for i in funnel.pile(s, force=True, quiet=True).get('items') or [] if i.get('tid') == tid]
+            return i['kind'], i['lane'], i['why'], i['shows']
+        live = row()
+        self.assertEqual(live[:3], ('agent', 'blocked', 'Agent is waiting on you'))
+        with mock.patch.dict(terminal.SESSIONS, dict(terminal.SESSIONS)): terminal.shutdown_sessions()
+        general.drop_session(tid); terminal.recover_after_restart(s)
+        self.assertEqual(row(), live)
+
 
 if __name__ == '__main__': unittest.main()

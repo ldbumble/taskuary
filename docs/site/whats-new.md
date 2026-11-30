@@ -2,6 +2,21 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.23 - 2026-11-30
+
+- A held browser step pressed after a restart opens its page again and presses exactly what its card showed
+- sign_form with nothing signed is a refusal, never Done
+- A table folded into its view's steps takes its heading with it
+- A card written in the turn that raised it carries its words on its row
+- Every email card the chat places is drawn, whether or not a to-do names it
+- The front of a later run of cards is in the task's read, so the page can draw it
+- A question comes alone, and every agent is told to be accurate (owner's written OK 2026-11-30)
+- A card that stepped back under the agent's question reads so, greyed where it stands
+- His words on an item start its task, after the item, before the press answers
+- A start from an item opens its task in the item's place, the ring staying on its row
+- A meeting's Send to agent keeps its words-then-meeting brief; dispatch tests follow his line through take_line
+- His words start the task: locked basic interaction 12 (owner's written OK 2026-11-30)
+
 ## 0.4.6.22 - 2026-11-30
 
 - A browser that closed settles no step: a restart shut the app's own browser and greyed the step he was asked to review

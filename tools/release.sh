@@ -66,7 +66,8 @@ PY
   # only the two READMEs: `commit -a` swept an agent's uncommitted edits in the owner's checkout into this commit (2026-11-09)
   # ...and a master that moved during the release is caught up, not given up on: workers push all through a release (2026-11-12: the
   # pill read the old number after .47 to .52 because this push was skipped every time)
-  git commit -q -m "Refresh the README's PyPI pill for $V" -- README.md README.zh-CN.md && for i in 1 2 3; do
+  # ...[skip ci]: the pill's push started a run that cancelled the release's own full run in the same group, every release (2026-11-30)
+  git commit -q -m "Refresh the README's PyPI pill for $V [skip ci]" -- README.md README.zh-CN.md && for i in 1 2 3; do
     git push -q origin HEAD:master && break; git fetch -q origin && git rebase -q origin/master || { git rebase --abort; break; }; done \
     || say "pill push failed - bump asof= by hand"
 
@@ -76,7 +77,10 @@ PY
   # read here, after everything else, and what it finds is said as the work still owed. Never fatal: the release is already done.
   say "master must end green: the full ci.yml on master's head"
   git fetch -q origin || true
-  if tools/ci-failures.sh --wait "$(git rev-parse origin/master)"; then say "master is GREEN after v$V"
+  # ...the newest commit CI runs on: a pill commit (skip ci) is read through to the one under it
+  local HEAD_SHA; HEAD_SHA=$(git rev-parse origin/master)
+  git log -1 --format=%s origin/master | grep -q "PyPI pill" && HEAD_SHA=$(git rev-parse origin/master~1)
+  if tools/ci-failures.sh --wait "$HEAD_SHA"; then say "master is GREEN after v$V"
   else say "!! master is RED after v$V - GREEN IS STILL OWED: fix what is named above on master (decide test vs code), push, and rerun only the failed jobs (gh run rerun <run-id> --failed) until ci.yml on master's head is green"
   fi
 }

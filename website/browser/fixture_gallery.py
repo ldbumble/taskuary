@@ -184,6 +184,21 @@ def install(app, store):
             state.gallery = True; browserview.state = state
         return {"ok": True, "sid": sid}
 
+    @app.post("/api/fixture/gallery/down")
+    def gallery_down(body: dict = Body(...)):
+        "What a restart leaves of the task's agent: no session, its browser closed - its cards and chat as the store keeps them (walks 33/34)."
+        import base64, io
+        from PIL import Image, ImageDraw
+        tid = int(body["taskId"]); sid = f"gal{tid}"
+        # ...and the browser's last frame as its close keeps it (browserview.keep_last): a form page, white below its few boxes
+        im = Image.new("RGB", (1280, 900), (255, 255, 255)); d = ImageDraw.Draw(im); d.text((30, 30), "Vendor Portal - New supplier registration", fill=(20, 20, 20))
+        for i in range(6): d.rectangle([30, 80 + i * 36, 420, 104 + i * 36], outline=(120, 120, 120))
+        buf = io.BytesIO(); im.save(buf, "JPEG")
+        browserview.LAST[sid] = {"frame": json.dumps({"type": "frame", "data": base64.b64encode(buf.getvalue()).decode()})}
+        browserview.ended_on(sid, "held", store, tid); kept = browserview.keep_last(sid)
+        PAGES.pop(sid, None); terminal.SESSIONS.pop(sid, None); general.drop_session(tid)
+        return {"ok": True, "kept": bool(kept)}
+
     @app.post("/api/fixture/gallery/browserhold")
     def gallery_browserhold(body: dict = Body(...)):
         """A press on the agent's page held for his Approve, as its CLI's hook holds it (browsergate - a click on a site's own Post): its Approve

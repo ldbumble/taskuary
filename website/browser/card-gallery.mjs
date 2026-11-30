@@ -118,6 +118,15 @@ const SHAPES = {
     return { ...t, press: [[/^Post via the browser$/, "handed", 3000],
       step("handover the sign-in", () => agent(t, "hand_over", { what: "sign in to X", site: "x.example" })), [/^I.m done$/, "done", 3500],
       step("held the site's Post", () => fx("browserhold", { taskId: t.taskId, what: "Press Post on x.example", site: "x.example" })), [/^Approve$/, "approved", 4000]] }; },
+  // ...A RESTART BETWEEN A HELD SUBMIT AND HIS PRESS (walks 33/34: an empty white frame stood above the held card): a sign-in handed over and
+  // done, the form's Submit held, then the session and its browser gone as a restart leaves them, and the page loaded again
+  restarted: async () => { const t = await task("Register a supplier", "Register Payworth as a supplier on the vendor portal and let me review it first.");
+    await fx("session", { taskId: t.taskId, url: "https://portal.vendor.example/login" });
+    await agent(t, "hand_over", { what: "sign in to the Vendor Portal", site: "portal.vendor.example" }); await end(t, "The sign-in is yours.");
+    const step = (what, f) => [async (page) => { await f(page); return what; }, what.split(" ")[0], 3500];
+    return { ...t, press: [[/^I.m done$/, "done", 3500],
+      step("held the form's Submit", () => fx("browserhold", { taskId: t.taskId, what: 'click the "Submit registration" button on portal.vendor.example', site: "portal.vendor.example" })),
+      step("restarted and loaded again", async (page) => { await fx("down", { taskId: t.taskId }); await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3000); })] }; },
   // ...ONE POST FOR THREE NETWORKS, ONE CALL (a routine's social posts, 2026-11-29): LinkedIn connected, X and Reddit not - one card, a tab each;
   // LinkedIn's press posts it, and X and Reddit stay one tab away. And the same three as three calls: each comes forward as the one before settles
   postset: async () => { const t = await task("Social posts for the idea", "Write posts about the idea for LinkedIn, X and Reddit."); await files(t, "expense-tools.png");

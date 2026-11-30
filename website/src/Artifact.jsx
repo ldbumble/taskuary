@@ -4,7 +4,7 @@
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LINE_MOVED, lineAt, lineStep, moveOn, MOVE_AFTER, shownTab } from "./cardLine.js";
+import { LINE_MOVED, lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { PressedButton } from "./PassedCard.jsx";
@@ -84,8 +84,11 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
 // he moves with the arrows or a tab's name too. The height follows the item shown, so nothing under it jumps
 const SLIDE = 280, GAP = 24;
 const useLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
-export function CardLine({ tabs, children }) {
-  const panes = React.Children.toArray(children);
+// ...a tab's card says its press settled the moment the press answers (cardLine.withSettled) - read by the line it stands in, never by a lone card
+export const LineSettled = React.createContext(null);
+export function CardLine({ tabs: rows, children }) {
+  const panes = React.Children.toArray(children), [settled, setSettled] = useState({});
+  const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
   const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]);
   const at = lineAt(tabs, shown);
   useLayout(() => {
@@ -102,7 +105,9 @@ export function CardLine({ tabs, children }) {
   useEffect(() => {
     const k = moveOn(was.current, tabs, tabs[at]?.key), from = tabs[at]?.key; was.current = tabs;
     if (k) { clearTimeout(moving.current); moving.current = setTimeout(() => { if (shownTab(tabs) !== from) return;
-      head.current?.dispatchEvent(new CustomEvent(LINE_MOVED, { bubbles: true })); setShown(shownTab(tabs, k)); }, MOVE_AFTER); }
+      setShown(shownTab(tabs, k));
+      // ...said once the next tab stands at its own height (its slide), so the chat can bring its whole card - its press row too - into view
+      moving.current = setTimeout(() => head.current?.dispatchEvent(new CustomEvent(LINE_MOVED, { bubbles: true })), SLIDE + 40); }, MOVE_AFTER); }
   }, [marks]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => clearTimeout(moving.current), []);
   const keys = (e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); go(lineStep(tabs, at, d)); } };
@@ -133,7 +138,7 @@ export function CardLine({ tabs, children }) {
       <Box data-tq-line-clip="" sx={{ overflow: "clip", ...(h != null ? { height: h } : {}), ...ease, "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: `${GAP}px`, transform: `translateX(calc(${-at} * (100% + ${GAP}px)))`, ...ease }}>
           {panes.map((p, i) => <Box key={tabs[i]?.key ?? i} ref={(el) => { refs.current[i] = el; }} role="tabpanel" data-tq-line-pane={tabs[i]?.key ?? i}
-            {...(i === at ? {} : { inert: "", "aria-hidden": "true" })} sx={{ flex: "0 0 100%", minWidth: 0 }}>{p}</Box>)}
+            {...(i === at ? {} : { inert: "", "aria-hidden": "true" })} sx={{ flex: "0 0 100%", minWidth: 0 }}><LineSettled.Provider value={settle}>{p}</LineSettled.Provider></Box>)}
         </Box>
       </Box>
     </Artifact>

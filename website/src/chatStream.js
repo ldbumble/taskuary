@@ -359,10 +359,13 @@ export const revealAt = (view, el) => {
 // with a picture, and the view stayed there 50 s - the tab row above it, X and Reddit out of sight, nothing in view saying two more waited):
 // where the head is off the view, it is scrolled to its top, a little air above it; where any of it is in view, nothing moves. -> scrollTop, or null
 export const LINE_HEAD = 40;             // ...the tab row's height: a head with less than this in view is off it
-export const topInto = (view, el, gap = 16) => {
-  const v = view.getBoundingClientRect(), b = el.getBoundingClientRect();
-  if (b.top >= v.top && b.top + LINE_HEAD <= v.top + view.clientHeight) return null;
-  return Math.round(Math.max(0, Math.min(view.scrollHeight - view.clientHeight, view.scrollTop + b.top - v.top - gap)));
+// ...AND WHERE THE HEAD IS IN VIEW, THE CARD'S FOOT - its press row - IS TOO (walk 31, the owner's live shape: moved on to X, its Post sat half under
+// the message box): brought up just enough, never so far that the head leaves the view's top. `card`: the whole card (its line's frame)
+export const topInto = (view, el, gap = 16, card = el.closest?.("[data-tq-card-line]")) => {
+  const v = view.getBoundingClientRect(), b = el.getBoundingClientRect(), end = view.scrollHeight - view.clientHeight, foot = v.top + view.clientHeight;
+  if (!(b.top >= v.top && b.top + LINE_HEAD <= foot)) return Math.round(Math.max(0, Math.min(end, view.scrollTop + b.top - v.top - gap)));
+  const f = card?.getBoundingClientRect?.().bottom, by = f == null ? 0 : Math.min(f + 8 - foot, b.top - v.top - gap);
+  return by > 0 ? Math.round(Math.min(end, view.scrollTop + by)) : null;
 };
 
 // THE CHAT'S OWN LIST ON THE PAGE (GeneralWorkspace): what is drawn is the server's list (conversation.items), with two things of the page's -

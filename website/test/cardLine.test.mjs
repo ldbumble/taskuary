@@ -136,6 +136,18 @@ test("once his press settles the tab shown the card moves to the next that waits
   assert.equal(moveOn(null, tabsOf([0], 1), k(0)), null, "first drawn already settled: lineAt opens it on the one that waits");
 });
 
+// Walk 31, the owner's live shape: Post on LinkedIn, then ~4 s on the posted pane before X came in - the move waited for the chat's next read.
+// The tab's own card says its press settled the moment it answers, and the line moves on from that
+test("a tab settled by its own press's answer moves the line on before the chat is read again", async () => {
+  const { moveOn, withSettled } = await import("../src/cardLine.js");
+  const k = (i) => String(41 + i), rows = tabsOf();
+  const now = withSettled(rows, { [k(0)]: {} });
+  assert.equal(now[0].done, true); assert.equal(moveOn(rows, now, k(0)), k(1), "on to the next at the press's answer");
+  assert.equal(withSettled(rows, { [k(0)]: { failed: true } })[0].failed, true, "a failed one is marked so");
+  assert.deepEqual(withSettled(tabsOf([0], 1), { [k(0)]: {} }), tabsOf([0], 1), "once the rows say it, they stand as they are");
+  assert.match((await import("node:fs")).readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8"), /inLine\?\.\(row\.ReviewId/, "a tab's card tells its line at the answer");
+});
+
 test("a tab whose press failed is marked so in the row, never ticked or crossed", async () => {
   const { line } = await P, tabs = tabsOf([0], 1).map((t, i) => ({ ...t, key: `8${t.key}`, ...(i === 0 ? { failed: true, no: true } : {}) }));
   const html = line(tabs, NETS.map(post));

@@ -504,4 +504,9 @@ test("a card with tabs that moves on brings its head into the view only where it
   assert.equal(topInto(view, head(600 - LINE_HEAD + 1)), 900 + 600 - LINE_HEAD + 1 - 16, "its row cut by the view's foot: brought up");
   assert.equal(topInto({ ...view, scrollTop: 100 }, head(-152)), 0, "never above the chat's start");
   assert.equal(topInto({ ...view, scrollHeight: 1200 }, head(1000)), 600, "never past the end");
+  // walk 31, the owner's live shape: moved on to X, its head in view and its Post half under the message box - the card's foot is brought up too
+  const card = (y, foot) => ({ getBoundingClientRect: () => ({ top: 60 + y }), closest: () => ({ getBoundingClientRect: () => ({ bottom: 60 + foot }) }) });
+  assert.equal(topInto(view, card(300, 620)), 900 + 620 + 8 - 600, "its press row cut by the view's foot: up just enough to show it");
+  assert.equal(topInto(view, card(300, 560)), null, "all of it in view: nothing moves");
+  assert.equal(topInto(view, card(100, 1400)), 900 + 100 - 16, "taller than the view: never so far its head leaves the top");
 });

@@ -46,7 +46,7 @@ import { draftCanSend, useCapabilities } from "./capabilities.js";
 import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
-import { CardWhy, ReviewCard } from "./Artifact.jsx";
+import { CardWhy, LineSettled, ReviewCard } from "./Artifact.jsx";
 import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picksAnswer } from "./questionsCard.js";
 const hint = btnHint;
 
@@ -724,7 +724,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const given = past ? asLive(was) : was, page = React.useContext(PageCtx);
   // ...A PRESS ANSWERED IS THE CARD'S STATE AT ONCE (the card round, 2026-11-18): the status the server answered with stands over a row that still
   // says pending, until that row says it too - one answered elsewhere (`already`) holds greyed instead, its words not this card's to say
-  const [settled, setSettled] = useState(null);
+  const [settled, setSettled] = useState(null), inLine = React.useContext(LineSettled);
   const answered = !!settled && given?.Status === "pending", row = answered && settled.mine ? { ...given, Status: settled.Status, ActError: settled.ActError || given.ActError } : given;
   const held = answered && !settled.mine ? "held" : "";
   const p = row?.post || {}, act = actionFor(p.type), st = stateOf(row, live), tk = textKey(act);
@@ -758,7 +758,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(verb); setErr("");
     const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
-    if (status && status !== "pending") setSettled({ Status: status, ActError: line, url: o.data.result?.url || "", mine: o.kind !== "already" });
+    if (status && status !== "pending") { setSettled({ Status: status, ActError: line, url: o.data.result?.url || "", mine: o.kind !== "already" }); inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
     if (o.kind !== "error") onChanged?.();
     setBusy("");

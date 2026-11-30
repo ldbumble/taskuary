@@ -107,6 +107,35 @@ def _num(v, at):
     return v
 
 
+# ── THE NAMES A MODEL NATURALLY GIVES (the owner's live app, 2026-11-29: a meeting brief refused at its first call): a section's `heading`,
+# a paragraph's `content`, a fact's {label, value} in a list, a tile's `key` - each read as the catalog's own field where the type has no
+# field of that name, so the view he asked for is drawn on the first call
+HEADS, BODIES = ('title', 'label', 'name', 'heading', 'header'), ('text', 'description', 'detail', 'value', 'content', 'body')
+ALIAS = {'heading': 'title', 'header': 'title', 'name': 'title', 'label': 'title', 'subtitle': 'description', 'content': 'text',
+         'body': 'text', 'markdown': 'text', 'value': 'text', 'bullets': 'items', 'entries': 'items', 'facts': 'items'}
+def _alias(t, d: dict) -> dict:
+    "`d`'s fields with each one type `t` lacks named as the field it stands for, where `t` has that one and it is not given already."
+    out, spec = {}, TYPES[t]
+    for k, v in d.items():
+        to = ALIAS.get(k)
+        out[to if k not in spec and to in spec and to not in d and to not in out else k] = v
+    return out
+def _renamed(o, to, froms):
+    "An entry's `to` field from the first of `froms` it carries, where it has no `to`."
+    if not isinstance(o, dict) or o.get(to) not in (None, ''): return o
+    k = next((k for k in froms if o.get(k) not in (None, '')), None)
+    return {**{x: v for x, v in o.items() if x != k}, to: o[k]} if k else o
+def _words(x, at, head_only=False):
+    "A list's entry: words, or {title, text} / {label, value} read as one line ('When: Mon 11:00') - an option, its name alone."
+    if not isinstance(x, dict): return _text(x, CAPS['short'], at)
+    if (bad := set(x) - {*HEADS, *BODIES}):
+        raise ValueError(f'{at} has {", ".join(sorted(bad))} - an entry here is words, or {{title, text}}'
+                         + ('; a list of {text, done} is a checklist' if 'done' in bad else ''))
+    h, b = (next((str(x[k]).strip() for k in ks if x.get(k) not in (None, '')), '') for ks in (HEADS, BODIES))
+    if not (h or b): raise ValueError(f'{at} is empty - give it words')
+    return _text((h or b) if head_only else f'{h}: {b}' if h and b else h or b, CAPS['short'], at)
+
+
 def _obj(v, at, need, may=()):
     if isinstance(v, str) and need == ('text',): return {'text': v}
     if not isinstance(v, dict): raise ValueError(f'{at} must be an object with {", ".join(need)}')
@@ -151,7 +180,7 @@ def _points(rows, x, y, at):
 
 
 def _tile(o, at, names=None):
-    o = _obj(o, at, ('label', 'value'), ('note', 'trend', 'format'))
+    o = _obj(_renamed(o, 'label', ('key', 'name', 'title')), at, ('label', 'value'), ('note', 'trend', 'format'))
     out = {'label': _text(o['label'], CAPS['short'], f'{at}.label'), 'value': _cell(o['value'], f'{at}.value', names)}
     if o.get('note'): out['note'] = _text(o['note'], CAPS['short'], f'{at}.note')
     if o.get('format') is not None: out['format'] = _prop(FORMAT, o['format'], f'{at}.format', {})
@@ -189,7 +218,7 @@ def _prop(kind, v, at, props, names=()):
     if kind == 'md': return _text(v, CAPS['long'], at)
     # ...a table's columns and a row of tiles are as wide as a screen holds, never a list's length
     wide = CAPS['columns'] if at.endswith('.columns') or kind == 'tiles' else None
-    if kind == 'strs': return [_text(x, CAPS['short'], f'{at}[{i}]') for i, x in enumerate(_list(v, at, wide))]
+    if kind == 'strs': return [_words(x, f'{at}[{i}]', at.endswith('.options')) for i, x in enumerate(_list(v, at, wide))]
     if kind == 'cols': return [_col(x, f'{at}[{i}]') for i, x in enumerate(_list(v, at, CAPS['columns']))]
     if kind == 'rows': return _rows(v, at, labels(props.get('columns')), names)
     if kind == 'records': return v          # ...a chart's: made its points in _element
@@ -200,7 +229,7 @@ def _prop(kind, v, at, props, names=()):
         return n
     if kind == 'tiles': return [_tile(x, f'{at}[{i}]', names) for i, x in enumerate(_list(v, at, wide))]
     if kind == 'checks':
-        os = [_obj(x, f'{at}[{i}]', ('text',), ('done',)) for i, x in enumerate(_list(v, at))]
+        os = [_obj(_renamed(x, 'text', ('label', 'title', 'name')), f'{at}[{i}]', ('text',), ('done',)) for i, x in enumerate(_list(v, at))]
         return [{'text': _text(o['text'], CAPS['short'], f'{at}[{i}].text'), 'done': o.get('done') is True} for i, o in enumerate(os)]
     if kind == 'points':
         os = [_obj(x, f'{at}[{i}]', ('label', 'value'), ('highlight',)) for i, x in enumerate(_list(v, at))]
@@ -258,13 +287,39 @@ def _on(v, at, names):
     raise ValueError(f'{at}.press.action must be answer (his pick, to you) or setState (a value on the page) - not {a!r}')
 
 
+# ── AN ELEMENT WITH NO TYPE, OR ONE NOT IN THE CATALOG, IS WHAT ITS CONTENTS DRAW (the owner's live app, 2026-11-29: Hydrogen's meeting
+# brief sent its warning as {text, tone} with no type, was refused with a chart to copy, and drew four tiles in place of the brief): the
+# first type, in the catalog's order, that takes every field it carries and passes. A control or a button is never read into: what it
+# moves or does is said by its type. A word the model put as the type that one of its fields takes (a `bar` chart, a `warning` note) is that field
+GUESS = [t for t in TYPES if t not in (*CONTROLS, 'button', 'availability')]
+def fits(e) -> list:
+    "The types an element's contents could be, in the catalog's order."
+    p = (e.get('props') if isinstance(e.get('props'), dict) else {}) if isinstance(e, dict) else {}
+    if not p: return []
+    return [t for t in GUESS if (t != 'grid' or e.get('children')) and set(_alias(t, p)) <= set(TYPES[t])]
+def _guess(eid, e, names):
+    t, p, first = e.get('type'), e.get('props') or {}, None
+    for c in fits(e) + [c for c in GUESS if isinstance(t, str) and c not in fits(e) and any(t in k.rstrip('!').split('|') for k in TYPES[c].values())]:
+        q = _alias(c, p)
+        if isinstance(t, str) and (k := next((k for k, kind in TYPES[c].items() if t in kind.rstrip('!').split('|') and k not in q), None)): q = {**q, k: t}
+        if not set(q) <= set(TYPES[c]): continue
+        try: return _element(eid, {**e, 'type': c, 'props': q}, names)
+        except ValueError as x: first = first or (c, x)
+    return first
+
+
 def _element(eid, e, names=()):
     at = f'elements.{eid}'
     if not isinstance(e, dict): raise ValueError(f'{at} must be an object {{type, props, children?}}')
-    if (t := e.get('type')) not in TYPES: raise ValueError(f'{at}.type {t!r} is not one of {", ".join(TYPES)}')
+    if (t := e.get('type')) not in TYPES:
+        if isinstance(g := _guess(eid, e, names), dict): return g
+        said = f'{at} has no type' if t in (None, '') else f'{at}.type {t!r} is not one of {", ".join(TYPES)}'
+        if g: raise ValueError(f'{said} - read as a {g[0]}, {g[1]}')
+        raise ValueError(f'{said} - give it one of {", ".join(TYPES)}' if t in (None, '') else said)
     if (bad := set(e) - {'type', 'props', 'children', 'on'}): raise ValueError(f'{at} has {", ".join(sorted(bad))} - an element is type, props, children, on')
     props, spec = e.get('props') or {}, TYPES[t]
     if not isinstance(props, dict): raise ValueError(f'{at}.props must be an object')
+    props = _alias(t, props)
     if (bad := set(props) - set(spec)): raise ValueError(f'{at}.props has {", ".join(sorted(bad))} - a {t} takes {", ".join(spec)}')
     if (miss := [k for k, kind in spec.items() if kind.endswith('!') and props.get(k) in (None, '', [])]): raise ValueError(f'{at}.props needs {", ".join(miss)}')
     # ...records stand as they come: a table's columns are their keys, a chart's points their label and number columns
@@ -323,9 +378,13 @@ def _kind(k):
 # ...AND EVERY CONTENT IS DECLARED WHERE A MODEL FILLS IT (walk 29, C: Gemini sent a table's props as null, DeepSeek `elements: {}` fifteen
 # times): a map of id -> element is `additionalProperties`, which the schema every provider takes leaves out (apiagent.portable) - so no model
 # was ever shown an element. The elements are a LIST, each its own id, type and contents side by side; `props` and the id map still read
-_SAID = {'items': 'words; stats: [{label, value}]; checklist: [{text, done}]',
-         'rows': 'records [{column: value}]',
-         'points': '[{label, value}]', 'people': '[{name, ranges?: [{day, from, to}]}]'}
+# ...AND EVERY LIST'S ENTRIES ARE DECLARED (the owner's live app, 2026-11-29: a list's entries were `{}`, and Gemini's brief came apart at
+# its first call): one entry shape where one serves - a list's, a checklist's and a tile row's are one {text, label, value, done}, a
+# chart's points {label, value}, an element {type, id}; a table's columns are names or {label, format}, so theirs stay open
+_O = lambda **ps: {'type': 'object', 'properties': {k: {'type': v} if isinstance(v, str) else v for k, v in ps.items()}}
+_ITEMS = {'items': _O(text='string', label='string', value={}, done='boolean'), 'rows': {'type': 'object'}, 'points': _O(label='string', value='number'),
+          'people': {'type': 'object'}}
+_SAID = {'items': 'stats: label, value; checklist: text, done', 'rows': '{column: value}', 'people': '{name, ranges?: [{day, from, to}]}'}
 # ...the contents each element is drawn from, declared one by one; the settings beside them (a format, a tone, a slider's min) are named by
 # type in the type's own description, which keeps the core's listing in its cap
 CONTENTS = ('text', 'label', 'columns', 'rows', 'items', 'points', 'options', 'people')
@@ -337,16 +396,21 @@ def element_fields() -> dict:
     props = {}
     for spec in TYPES.values():
         for p, k in spec.items(): props[p] = _kind(k) if p not in props or props[p] == _kind(k) else {'type': 'array', 'items': {}}
+    # ...each type's settings beside its contents (a chart's kind, a note's tone): its contents are the fields declared below
     by = {}
-    for t, spec in CAT['types'].items(): by.setdefault(', '.join(spec), []).append(t)
+    for t, spec in CAT['types'].items(): by.setdefault(', '.join(p for p in spec if p not in CONTENTS), []).append(t)
     takes = '; '.join(f"{', '.join(ts)}: {ps}" for ps, ts in by.items() if ps)
     return {'type': {'type': 'string', 'enum': list(TYPES), 'description': f'{takes}. Examples: find_tools `show`'},
-            **{p: {**props[p], **({'description': _SAID[p]} if p in _SAID else {})} for p in CONTENTS}}
+            **{p: {**props[p], **({'items': _ITEMS[p]} if p in _ITEMS else {}), **({'description': _SAID[p]} if p in _SAID else {})} for p in CONTENTS}}
 def elements_schema() -> dict:
     "The show tool's `elements`: several elements, each shaped as the call's own."
-    return {'type': 'array', 'items': {'type': 'object'}, 'description': 'several: each {type, ...its contents} as above, an id, a grid its children'}
+    return {'type': 'array', 'items': {**_O(type='string', id='string'), 'required': ['type']},
+            'description': 'several, each {type, ...as above}; a grid: children ids'}
 def _one(spec):
     "A view of one element given at the call's own top level, as the view of that one - ahead of any `elements` listed beside it."
+    # ...and a brief's `sections` are its elements, each what its contents draw (a heading and its words, a heading and its points)
+    if isinstance(spec, dict) and spec.get('elements') is None and isinstance(spec.get('sections'), list):
+        spec = {**{k: v for k, v in spec.items() if k != 'sections'}, 'elements': spec['sections']}
     if not isinstance(spec, dict) or spec.get('type') not in TYPES: return spec
     t, more = spec['type'], spec.get('elements')
     if more is not None and not isinstance(more, list): return spec
@@ -367,9 +431,11 @@ def _listed(els) -> dict:
         els = out
     if not isinstance(els, dict): return els
     def one(e):
-        if not isinstance(e, dict) or e.get('type') not in TYPES: return e
-        p = e.get('props') if isinstance(e.get('props'), dict) else {}
-        side = {k: v for k, v in e.items() if k in TYPES[e['type']] and k not in ('type', 'children', 'on')}
+        if not isinstance(e, dict): return e
+        p, t = e.get('props') if isinstance(e.get('props'), dict) else {}, e.get('type')
+        # ...a type not in the catalog, or none, keeps every field as its contents - what they draw is read from them (_guess)
+        if t in TYPES: e = _alias(t, e)
+        side = {k: v for k, v in e.items() if (k in TYPES[t] if t in TYPES else k not in ('id', 'props')) and k not in ('type', 'children', 'on')}
         return {**{k: v for k, v in e.items() if k not in side and k != 'props'}, 'props': {**side, **p}}
     return {k: one(e) for k, e in els.items()}
 # ...and one small view that passes, said with every refusal: the example is the rule a model copies - in the tool's own shape, which lists
@@ -382,14 +448,19 @@ EXAMPLES = {'chart': EXAMPLE,
             'stats': {'type': 'stats', 'items': [{'label': 'Total', 'value': 22195, 'format': 'currency'}]},
             'list': {'type': 'list', 'title': 'Next', 'items': ['Call Trainly', 'Book the room']},
             'checklist': {'type': 'checklist', 'items': [{'text': 'Quotes in', 'done': True}, {'text': 'Pick one'}]},
-            'choice': {'type': 'choice', 'label': 'Which vendor?', 'options': ['Trainly', 'Spendly']}}
+            'choice': {'type': 'choice', 'label': 'Which vendor?', 'options': ['Trainly', 'Spendly']},
+            # ...words drawn beside what they are about (a view of only words is said in the answer)
+            'note': {'type': 'note', 'text': 'Raise the October errors first.', 'elements': [{'type': 'list', 'title': 'Bring', 'items': ['2027 headcount']}]},
+            'text': {'type': 'text', 'title': 'Background', 'text': 'Renewal is due in January.',
+                     'elements': [{'type': 'list', 'title': 'Ask', 'items': ['Is the discount in the price?']}]}}
 def example_for(spec, why: str) -> dict:
     "The passing view to show with a refusal: of the refused element's type where one is named and there is one of it, else a chart."
     try: els = _listed(_one(spec).get('elements') if isinstance(spec, dict) else None)
     except ValueError: els = None
     els = els if isinstance(els, dict) else {}
     m = re.search(r'elements\.([^.\s]+)', str(why))
-    t = (els.get(m[1]) or {}).get('type') if m and isinstance(els.get(m[1]), dict) else None
+    e = els.get(m[1]) if m and isinstance(els.get(m[1]), dict) else {}
+    t = e.get('type') if e.get('type') in TYPES else next((x for x in fits(e) if x in EXAMPLES), None)     # ...one with no type: what it reads as
     t = t if t in EXAMPLES else next((e.get('type') for e in els.values() if isinstance(e, dict) and e.get('type') in EXAMPLES), 'chart')
     return EXAMPLES[t]
 

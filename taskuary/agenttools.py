@@ -106,11 +106,10 @@ TOOLS = {
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
-    'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls (slider, toggle, "
-                     "select, date, choice, button) whose pick comes back to you once, as his press. `files` hands him files you made: one "
-                     "artifact a call. A view never sends, pays or closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or "
-                     "an app opened on the computer is not on it.",
-             _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, the view is redrawn in place'},
+    'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls whose pick comes "
+                     "back to you once, as his press. `files` hands him files you made: one artifact a call. A view never sends, pays or "
+                     "closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or an app opened on the computer is not on it.",
+             _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),
                  'elements': __import__('taskuary.viewspec', fromlist=['x']).elements_schema(),
                  'state': {'type': 'object', 'description': 'values controls move ({"$expr": "a * 2"})'},

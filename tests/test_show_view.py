@@ -381,7 +381,7 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     from taskuary import outputs
     el = {'properties': agenttools.TOOLS['show'][2]['properties']}
     assert set(el['properties']['type']['enum']) >= {'chart', 'table', 'stats'}
-    assert el['properties']['points']['description'] == '[{label, value}]'
+    assert el['properties']['points']['items']['properties'] == {'label': {'type': 'string'}, 'value': {'type': 'number'}}
     try: viewspec.shown({'elements': {'c': {'type': 'bar', 'props': {'data': [1]}}}}); raise AssertionError('refused')
     except ValueError as e: assert 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1]))
     assert '`item` is its id' in agenttools.TOOLS['tick'][1] and 'tick' in agenttools.CORE
@@ -688,3 +688,38 @@ def test_a_view_of_one_is_the_call_itself_and_deepseeks_walk_shapes_answer_with_
             assert ex['type'] == (bad.get('type') or bad['elements'][0]['type']) and 'elements' not in ex and viewspec.check(ex), str(e)
     try: agenttools.call(s, tid, 'show', {'title': 'Flour quotes | Harvest Mills $594 | Millstone $640'}, {}); raise AssertionError('refused')
     except ValueError as e: assert '`type`' in str(e), str(e)
+
+
+def test_a_meeting_brief_draws_on_its_first_call_in_the_shapes_a_model_sends_it():
+    """The owner's live app, 2026-11-29 (HIPAA AI, Hydrogen): "we have a meeting tomorrow and I want to be prepared" - the brief's first show
+    was refused: its warning came as {text, tone} with no type (the elements' entries were declared as a bare object), the refusal handed
+    back a row of tiles to copy, the second try was refused the same, and the agent drew four tiles in place of the brief. What its
+    contents draw is what it is; a section's heading, a fact as {label, value}, an entry as {text} all draw; a refusal names the fix."""
+    brief = {'title': 'Payworth renewal - meeting brief (Mon, Nov 30 at 11:00 AM)', 'elements': [
+        {'type': 'stats', 'items': [{'label': 'Meeting', 'value': 'Mon Nov 30, 11:00 AM (Teams)'}, {'key': 'Current spend', 'value': '$48,200 / yr'}]},
+        {'text': 'Erin Blake skipped your condition: the October payroll errors come first.', 'tone': 'warning'},          # ...as Hydrogen sent it
+        {'type': 'text', 'heading': 'Background', 'content': 'A three-year term at 6% off, migration in January.'},
+        {'type': 'list', 'title': 'Key facts', 'items': [{'label': 'Attendees', 'value': 'Gail Moreno, Ray Colton'}, {'text': 'Bring 2027 headcount'}]},
+        {'title': 'Prep', 'items': [{'text': 'Ticket ids for the October errors', 'done': False}]},
+        {'type': 'table', 'columns': ['Term', 'Now', 'Proposed'], 'rows': [['Price', '$48,200', '$52,900']]}]}
+    v = viewspec.check(brief)
+    els = [e for e in v['elements'].values() if e['type'] != 'grid']
+    assert [e['type'] for e in els] == ['stats', 'note', 'text', 'list', 'checklist', 'table'], els
+    assert els[0]['props']['items'][1]['label'] == 'Current spend' and els[1]['props']['tone'] == 'warning'
+    assert els[2]['props'] == {'title': 'Background', 'text': 'A three-year term at 6% off, migration in January.'}
+    assert els[3]['props']['items'] == ['Attendees: Gail Moreno, Ray Colton', 'Bring 2027 headcount']
+    assert viewspec.MARK in viewspec.shown(brief)
+    # ...a brief given as sections, each a heading and its words or its points
+    v = viewspec.check({'title': 'Brief', 'sections': [{'heading': 'Background', 'text': 'Renewal due.'}, {'heading': 'Ask', 'items': ['Is the discount in?']}]})
+    assert [(e['type'], e['props']['title']) for e in v['elements'].values() if e['type'] != 'grid'] == [('text', 'Background'), ('list', 'Ask')]
+    # ...and what still cannot be drawn says the fix for the kind it reads as, with one of that kind to copy
+    for bad, says, kind in (({'elements': [{'text': 'x', 'tone': 'red'}, {'type': 'list', 'items': ['a']}]}, 'read as a note, elements.e1.props.tone must be one of', 'note'),
+                            ({'elements': [{'type': 'list', 'items': [{'text': 'a', 'done': True}]}]}, 'a list of {text, done} is a checklist', 'list'),
+                            ({'elements': [{'colour': 'red'}]}, 'has no type - give it one of table', 'chart')):
+        try: viewspec.shown(bad); raise AssertionError(bad)
+        except ValueError as e:
+            ex = json.loads(str(e).split('A view that passes: ')[1])
+            assert says in str(e) and ex['type'] == kind and viewspec.MARK in viewspec.shown(ex), str(e)
+    # ...and every list's entries reach the model with their fields declared, an element with its type
+    p = agenttools.TOOLS['show'][2]['properties']
+    assert set(p['items']['items']['properties']) == {'text', 'label', 'value', 'done'} and p['elements']['items']['required'] == ['type']

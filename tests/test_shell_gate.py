@@ -1084,6 +1084,19 @@ def test_an_inline_scripts_lines_and_words_are_its_text_and_a_path_in_it_is_read
     assert readgate.command_paths('cat $NOT_SET_ANYWHERE_X/a.txt', '') == [None]
 
 
+def test_an_escaped_quote_in_a_script_after_a_cd_is_never_the_drives_root():
+    """His coding task, 2026-11-30: `cd <his repo> && python -c "...read_sql(\\"SELECT ...\\")..."` was walled as reading Taskuary's own data -
+    the script's escaped quote left a lone `\\` word, joined to the folder the line had moved to as the root of the drive, which holds Taskuary's
+    home. A rooted word is no plain name in the folder: the line reads its repo, as the same line without the quote does."""
+    import tempfile
+    from taskuary import readgate
+    repo = tempfile.mkdtemp()
+    line = f'cd "{repo}" && python -c "\nprint(d.read_sql(\\"SELECT r.* FROM Roles r WHERE k=\'a\'\\"))\n" 2>&1 | tail -20'
+    got = readgate.command_paths(line, tempfile.mkdtemp())
+    assert got and all(os.path.normcase(str(p)).startswith(os.path.normcase(repo)) for p in got), got
+    assert readgate.command_paths(f"cd \"{repo}\" && cat '\\'", tempfile.mkdtemp()) == [repo]
+
+
 def _check(s, tid, sid, cmd, tool='Bash', cwd='', **k):
     "The one check point (gate.check), in the old hook's order of arguments."
     from taskuary import gate

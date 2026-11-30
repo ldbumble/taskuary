@@ -477,7 +477,9 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             raw = x
             if (v := _VAR.fullmatch(x)) and (v[1] or v[2]).lower() in env: x = env[(v[1] or v[2]).lower()]
             # ...after a `cd` away, a plain name that is there is read there (`cd ~ && cat .ssh/x`)
-            near = here != cwd and here and x and not x.startswith('-') and os.path.exists(os.path.join(here, x))
+            # ...a PLAIN name: a rooted word is no name in `here` (his coding task, 2026-11-30: a script's escaped quote left a lone `\` after a
+            # `cd` into his repo, joined to it as the drive's root - and the read was walled as Taskuary's own data, which sits under that root)
+            near = here != cwd and here and x and not re.match(r'^-|^[\\/]|^[A-Za-z]:', x) and os.path.exists(os.path.join(here, x))
             # ...and a plain name that is a link somewhere else is read where it leads (`ln -s ../../.taskuary/config.toml c; cat c`)
             near = near or bool(x) and not x.startswith('-') and _linked(os.path.join(here or cwd or os.getcwd(), x))
             # ...a file:// address is the file it names (`curl file://$TASKUARY_HOME/config.toml`)

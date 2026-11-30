@@ -1923,10 +1923,13 @@ def marker_lines(store, tid: int, hands: bool, cli: bool) -> str:
     from . import selfclose as sc, slots, origin
     t = store.get_task(tid) or {}
     setup, stranger = t.get('SourceRef') in ('connector:setup', SETUP_REF), origin.of_task(store, tid)[0] == 'stranger'
-    owed = bool(store.list_messages(tid)) and not setup and not (not stranger and wrapup.no_correspondent(store, tid))
+    # ...a reply where someone can read one, and an email where nobody wrote in (walk 34: a stranger-road task on Taskuary's own words, the
+    # reply its only letter, kept a letter to a supplier as a hidden result)
+    lone = wrapup.no_correspondent(store, tid)
+    owed = bool(store.list_messages(tid)) and not setup and not lone
     from .terminal import TICK_LINE
     out = ["YOU HAVE NONE OF TASKUARY'S TOOLS IN THIS SESSION - what the others set up by a tool, you write as a mark in your answer:",
-           *([sc.REPLY_LINE] if owed else []), *([sc.DRAFT_LINE] if not (setup or stranger) or slots.all_(store, tid) else []),
+           *([sc.REPLY_LINE] if owed else []), *([sc.DRAFT_LINE] if not setup and (not stranger or lone) or slots.all_(store, tid) else []),
            sc.WITHDRAW_LINE, sc.ASK_LINE, *([sc.SHOW_LINE] if cli and hands else []),
            *([TICK_LINE if hands else sc.TICK_CHAT_LINE] if store.task_checklist(tid) else []), sc.SUMMARY_LINE]
     return '\n'.join(out)
@@ -3425,15 +3428,18 @@ class GeneralSession:
         reply, showing = selfclose.show_markers(reply)
         act('showing its files', _show_files, self.store, self.task_id, showing, paths)
         files = act('attaching its files', _files_to_attach, self.store, self.task_id, named, paths, default=[])
+        carded = False
         if drafted or files:
             out = act('saving the reply it wrote', wrapup.agent_reply, self.store, self.task_id, drafted or '', 'assistant', files=files, sid=self.sid,
                       **(who if drafted else {}), default={'ok': False, 'why': 'it raised'})
             if not out.get('ok'): logger.info(f"assistant reply draft not saved on task {self.task_id}: {out.get('why')}")
             for w in out.get('not_attached') or []: self.store.add_comment(self.task_id, 'assistant', 'agent', f'Not attached to the reply - {w}')
+            carded = bool(out.get('ok') and out.get('review_id'))
         # ...and the letter is Close out's to show: the pane keeps the words around it (selfclose.without_draft) - a draft marked in this
-        # answer, or filed by this session's own `taskuary --reply` mid-turn
+        # answer, or filed by this session's own `taskuary --reply` mid-turn. ONLY WHERE A CARD HOLDS IT (walk 34): words kept as a result, or
+        # not saved at all, stood as "Drafted ..." over nothing - they stay in the chat, where he reads them
         rv = self.store.pending_review(self.task_id, 'draft_reply') or {}
-        if (mine := drafted or (rv.get('DraftSid') == self.sid and rv.get('DraftText'))):
+        if (mine := (drafted if carded else '') or (rv.get('DraftSid') == self.sid and rv.get('DraftText'))):
             reply = selfclose.without_draft(reply, mine) or DRAFTED
         reply, drafts = selfclose.draft_markers(reply)
         if drafts:

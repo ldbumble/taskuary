@@ -557,6 +557,15 @@ def agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: in
         if a.get('TaskId') != task_id or a.get('Status') in ('context', 'skipped') or str(a.get('Direction') or 'in') == 'out' or from_owner(store, a):
             return {'ok': False, 'why': f'#{answers} is not a mail on this task - use a number from THE MAIL ON THIS TASK in your brief, or leave --answers out'}
     held = store.held_review(task_id) or {}
+    # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
+    # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill
+    if str(to or '').strip() and not answers and not held and agent != 'owner' and (
+            not (r := reply_target(store, task_id, heard=True)) or no_one_behind((store.get_message(r) or {}).get('Channel'))):
+        from . import slots
+        out = slots.draft(store, task_id, text, to=to, agent=agent, cc=_addrs(cc) or (), mailbox=mailbox)
+        if out.get('ok') and files: out = {**out, **_told(store, out['review_id'], attach_files(store, out['review_id'], files, agent))}
+        return {**out, **({'says': f"Nobody wrote in on this task, so this is a new email to {' '.join(str(to).split())}, on its own card for the "
+                                   "owner's Send."} if out.get('ok') else {})}
     # THE MESSAGE A REPLY ANSWERS IS ONE FACT (the HIPAA walk, 2026-11-21): `answers` was checked and then set aside - the newest message, a
     # second person's chat, became the card's channel while the first person's address stayed on it: "To Gail" on Paula's chat, its files
     # "can't be sent on chat", Gail's email card greyed. Its channel, its person and its thread all come from the one it answers
@@ -611,7 +620,8 @@ def agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: in
         store.add_comment(task_id, agent, 'agent', f'{agent} saved its answer on the task as the result - nobody is waiting on a reply, so nothing will be sent.')
         # ...and what the agent reads back says so as a fact to act on, never a refusal to tell the owner about
         return {'ok': True, 'saved': 'result', 'artifact_id': art.get('ArtifactId'),
-                'says': f"{OWN_ASK} Your words are kept as the task's result - nothing failed, so say nothing about saving them.",
+                'says': f"{OWN_ASK} Your words are kept as the task's result, shown in the chat - nothing failed, so say nothing about saving "
+                        "them. A letter for someone is a new email: saved again with `to` (who it goes to), it is a card for his Send.",
                 'not_attached': [f'{n}: nobody is waiting on a reply, so there is nothing to attach it to' for n, *_ in files or []]}
     sent = answered_by_work(store, task_id, mid)
     if sent and not (follow_up or owner_asked_since(store, task_id, sent.get('DecidedAt'))):

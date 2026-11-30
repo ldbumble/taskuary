@@ -4,6 +4,7 @@ An agent on a task the owner made themselves tried to save a reply, and told the
 this task". At the root: the first prompt - coding and general - says plainly there is nobody to reply to, the reply tools are not
 offered, and a reply saved anyway comes back as a fact to act on, never a refusal to narrate. Invented people.
 """
+import json
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -53,6 +54,28 @@ def test_a_reply_saved_anyway_reads_back_as_a_fact_never_a_refusal():
     with mock.patch.object(wrapup, 'REFRESH', None): out = wrapup.agent_reply(s, tid, 'Exports tidied; three files renamed.', 'coding')
     assert out['ok'] and out['saved'] == 'result' and out['says'].startswith(wrapup.OWN_ASK)
     assert 'refused' not in out['says'] and s.list_reviews('pending') == []
+
+
+def test_a_letter_to_someone_named_with_nobody_to_answer_is_an_email_card():
+    """Walk 34: "draft the email to Grainco" on an Advisor idea's task - Taskuary's own words, no thread, the stranger road - had only the
+    reply as its letter; the email was kept as a hidden result under "agent done". Now the email is offered where nobody can be replied to,
+    and a reply naming who it goes to is a new email card for his Send. Invented people."""
+    from taskuary import selfclose
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Ask the miller to match on rye', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'assistant'}, 'assistant')
+    s.add_message({'TaskId': tid, 'Channel': 'assistant', 'FromName': 'Taskuary', 'BodyText': 'Rye costs more from one of two millers.', 'Status': 'routed'})
+    with mock.patch('taskuary.origin.of_task', return_value=('stranger', 'written by Taskuary')):
+        marks = general.marker_lines(s, tid, False, True)
+    assert selfclose.DRAFT_LINE in marks and selfclose.REPLY_LINE not in marks
+    with mock.patch.object(wrapup, 'REFRESH', None):
+        out = wrapup.agent_reply(s, tid, 'Hi, could you match on 12 bags of rye a week?', 'assistant', to='Millstone Mills')
+    assert out['ok'] and out.get('saved') != 'result', out
+    rv = s.get_review(out['review_id'])
+    assert rv['Status'] == 'pending' and rv['DraftText'].startswith('Hi, could you match')
+    d = json.loads(rv['Deliver'])
+    assert d['to'] == [] and d['needs'] == 'Millstone Mills'                     # ...no address on record: the To waits for him, never invented
+    from taskuary import taskstate
+    assert taskstate.waits_press(s, s.get_task(tid)), 'the task reads "agent done" while its email waits'
 
 
 def notice_task(s, kind='coding'):

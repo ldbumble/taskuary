@@ -37,11 +37,13 @@ const press = (html) => [...html.matchAll(/<button[^>]*data-tq-press="[^"]*"[^>]
 
 // A CARD'S VERSIONS ARE VISIBLE CHOICES (the owner, 2026-11-29: "show them as visible choices the same as any card where there are choices"):
 // walk 28 J3/J6 hid them behind a "Your words ▾" menu - and read "Your words" on a version he never touched, its box signed and the version not
-test("a card's versions are a button each, as a question's choices are, the one in the box lit", async () => {
+test("a card's versions are a button each, one a row numbered as a question's choices are, the one in the box lit", async () => {
   const { card } = await P, vs = [{ label: "Tuesday", text: "Hi Paula,\n\nTuesday 8-10 works." }, { label: "Thursday", text: "Hi Paula,\n\nThursday 1-3 works." }];
   const html = card(reply({ DraftText: vs[0].text, Versions: JSON.stringify(vs), Signature: "Alex Doyle" }));
-  const picks = [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*data-tq-pick-choice="(\d)"[^>]*>([^<]*)</g)].map((m) => [m[3], m[1]]);
-  assert.deepEqual(picks, [["Tuesday", "true"], ["Thursday", "false"]]);
+  const picks = html.split("<button").slice(1).filter((b) => /data-tq-pick-choice=/.test(b))
+    .map((b) => [b.match(/data-tq-pick-n=""[^>]*>(\d+)\./)?.[1], b.match(/data-tq-pick-n=""[^>]*>\d+\.<\/span>(?:<style[^<]*<\/style>)?<span[^>]*>([^<]*)</)?.[1], b.match(/aria-pressed="(true|false)"/)?.[1]]);
+  assert.deepEqual(picks, [["1", "Tuesday", "true"], ["2", "Thursday", "false"]]);
+  assert.match(html, /data-tq-picks-rows=""/, "one a row (the owner, 2026-11-30: \"layout options 1. 2. 3 in row after row\")");
   assert.doesNotMatch(html, /data-tq-act-choice="version"|Your words/, "no menu of versions, no 'Your words' on words he never touched");
 });
 

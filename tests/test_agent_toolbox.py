@@ -1694,6 +1694,22 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         selfclose.take_marks(self.tid)
         self.assertFalse(tool(self.tid, 'ask_owner', question='Which plan?')[1], 'the old one-question call still asks')
 
+    def test_a_choice_for_his_own_words_is_its_card_and_his_pick_alone_answers_nothing(self):
+        """His coding task, 2026-11-30: he picked "Change something first" on the agent's card, and the agent was told just that - it had to ask
+        again what. A choice the agent marks as his own words (`other`) opens a box on the card; what he writes is the answer, with its label,
+        and the label alone answers nothing. One such question is a card of its own."""
+        from taskuary import proposals
+        o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
+        self.assertIn('box for his own words', o['description'])
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
+        self.assertFalse(err, said); self.assertIn('your 1 question stands as one card', said)
+        [rv] = proposals.asks_waiting(self.s, self.tid)
+        p = json.loads(rv['DraftText'])
+        self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
+        self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first']}), [''], 'the label alone is no answer')
+        self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first - spread wages by working days']}),
+                         ['Change something first - spread wages by working days'])
+
     def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
         # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])

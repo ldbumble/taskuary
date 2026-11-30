@@ -125,3 +125,32 @@ test("a questions card answered by his line in the chat ticks its questions and 
   assert.doesNotMatch(html, /✓ Answered</, "no press was made: no chip"); assert.doesNotMatch(html, /data-tq-ask-answer=/);
   assert.equal((html.match(/data-tq-ask-said=/g) || []).length, P.questions.length);
 });
+
+test("a choice for his own words opens his box: his words are the answer, with its label - the label alone answers nothing", async () => {
+  // ...his task, 2026-11-30: "Change something first" picked and sent bare, and the agent had to ask again what
+  const { isOther, otherWords, withWords, unwritten } = await import("../src/questionsCard.js");
+  const Q = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
+  const [q] = asksOf(Q);
+  assert.equal(q.other, "Change something first");
+  assert.equal(askFields(Q, [])[0].other, "Change something first", "the card's field carries it");
+  assert.ok(isOther(q, "Change something first") && !isOther(q, "Yes, build it"));
+  assert.equal(withWords(q, "spread wages by working days"), "Change something first - spread wages by working days");
+  assert.equal(otherWords(q, withWords(q, "the wage spread")), "the wage spread");
+  assert.equal(withWords(q, ""), "Change something first", "emptied: picked, nothing written");
+  assert.ok(unwritten(Q, ["Change something first"]), "picked and left empty: no Send");
+  assert.ok(!unwritten(Q, ["Change something first - the wage spread"]) && !unwritten(Q, ["Yes, build it"]));
+  assert.deepEqual(answersFor(Q, ["Change something first"]), [""], "never the label alone");
+  assert.deepEqual(answersFor(Q, [" Change something first - the wage spread "]), ["Change something first - the wage spread"]);
+});
+
+test("its choices are one a row, numbered 1. 2. 3., full width - never wrapped chips; its own-words choice is the last row", async () => {
+  // ...the owner, 2026-11-30: "you should layout options 1. 2. 3 in row after row instead of haphazardly"
+  const { waiting } = await page();
+  const Q = { action: "questions", questions: [{ question: "Which pages?", choices: ["Home, Menu, Contact", "One page"], other: "Something else" },
+    { question: "What tone?", choices: ["Warm", "Plain"] }] };
+  const html = waiting(rv({ DraftText: JSON.stringify(Q) }));
+  assert.equal((html.match(/data-tq-picks-rows=/g) || []).length, 2, "one list of rows a question");
+  assert.deepEqual([...html.matchAll(/data-tq-pick-n="">(\d+)\./g)].map((m) => m[1]), ["1", "2", "3", "1", "2"], "numbered in each question's own list");
+  assert.match(html, /data-tq-ask-choice="tq:own-words"[^>]*>.*?Something else/s, "its own-words choice, the last row");
+  assert.doesNotMatch(html, /data-tq-ask-own=/, "its box opens only once it is picked");
+});

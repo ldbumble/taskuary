@@ -314,16 +314,20 @@ def cards_waiting(store) -> int:
 # ── the agent's questions, one card (ACTIONS 'questions') ────────────────────────────────────────────────────────────────────────────────
 ASKS, ASKS_MIN, ASKS_MAX = 'questions', 2, 6
 def asks_of(p: dict) -> list:
-    "A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out."
+    """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. ITS CHOICE FOR HIS OWN
+    WORDS (`other`, its label; the owner, 2026-11-30: "If you write change something it should be input box to type in what"): picked, the card
+    opens a box, and what he writes is the answer, said with its label (OTHER_SEP)."""
     qs = (p or {}).get(ASKS)
-    flat = lambda x: ' '.join(str(x or '').split())
-    return [{'question': flat(q.get('question'))[:300], 'choices': [c for c in (flat(c)[:80] for c in q.get('choices') or [] if not isinstance(c, (dict, list))) if c][:6]}
+    flat = lambda x: ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
+    return [{'question': flat(q.get('question'))[:300], 'choices': [c for c in (flat(c)[:80] for c in q.get('choices') or [] if not isinstance(c, (dict, list))) if c][:6],
+             **({'other': o} if (o := flat(q.get('other'))[:80]) else {})}
             for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and flat(q.get('question'))]
+OTHER_SEP = ' - '
 def asks_card(question, qs) -> tuple:
     "(the card ask_owner's `questions` make, '') - or (None, what to give instead)."
     p = {'action': ASKS, ASKS: asks_of({ASKS: qs}), **({'title': t} if (t := ' '.join(str(question or '').split())[:200]) else {})}
     n = len(p[ASKS])
-    if n < ASKS_MIN or n > ASKS_MAX or n != len(qs):
+    if n < (1 if any(q.get('other') for q in p[ASKS]) else ASKS_MIN) or n > ASKS_MAX or n != len(qs):
         return None, (f'`questions` holds {ASKS_MIN}-{ASKS_MAX}, each {{question, choices}} with its `question` in words - {len(qs)} came, {n} of them readable; '
                       'one question alone is a list of one, and more than six are the six the work hangs on')
     return p, ''
@@ -354,7 +358,10 @@ def answers_of(p: dict, fields: dict = None) -> list:
     "His answer to each question of the card, in its order - '' where he left one empty."
     got = (fields or {}).get('answers') if isinstance(fields, dict) else None
     got = [' '.join(str(a or '').split())[:2000] if not isinstance(a, (dict, list)) else '' for a in (got if isinstance(got, list) else [])]
-    return [(got[i] if i < len(got) else '') for i in range(len(asks_of(p)))]
+    # ...his own-words choice picked and nothing written is no answer: never its label passed on as if it said what (his task, 2026-11-30: the
+    # agent was told "Change something first" and had to ask again what)
+    bare = lambda q, a: q.get('other') and a in (q['other'], q['other'] + OTHER_SEP.rstrip())
+    return [('' if bare(q, a := got[i] if i < len(got) else '') else a) for i, q in enumerate(asks_of(p))]
 def answered(result) -> str:
     "What he answered, a line a question - as its agent is told it and its card keeps it (the receipt's result)."
     rows = (result or {}).get('answers') if isinstance(result, dict) else None

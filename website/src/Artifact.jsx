@@ -16,6 +16,7 @@ import { listCap } from "./bulkCard.js";
 import { changeMarks, hasChange, keptHead, lengthSaid, wordDiff } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
+import { isOther, otherWords, withWords } from "./questionsCard.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, children, ...rest }) {
   return (
@@ -215,25 +216,40 @@ function Change({ f }) {
 }
 
 // ...CHOICES ARE VISIBLE, A BUTTON EACH, ON EVERY CARD THAT HAS THEM (the owner, 2026-11-29: "show them as visible choices the same as any card
-// where there are choices"): a question's choices and a card's versions alike - the one picked filled. `attr`: the data attribute each carries
-const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
-  <Box role="group" aria-label={label} sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 0.5 }}>
-    {choices.map((c) => <Button key={String(c.value)} size="small" disableElevation variant={value === c.value ? "contained" : "outlined"} aria-pressed={value === c.value}
-      disabled={disabled} {...{ [attr]: String(c.value) }} onClick={() => onPick(c.value)} sx={{ textTransform: "none", minWidth: 0, maxWidth: "100%", textAlign: "left" }}>{c.label}</Button>)}
+// where there are choices"): a question's choices and a card's versions alike - the one picked filled. ONE A ROW, NUMBERED (the owner,
+// 2026-11-30: "you should layout options 1. 2. 3 in row after row instead of haphazardly"): full width, each starting at the same edge.
+// `attr`: the data attribute each carries
+export const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
+  <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 0.5 }}>
+    {choices.map((c, i) => { const on = c.on ?? value === c.value;
+      return <Box component="li" key={String(c.value)} sx={{ m: 0 }}>
+        <Button size="small" disableElevation fullWidth variant={on ? "contained" : "outlined"} aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
+          onClick={() => onPick(c.value)} sx={{ textTransform: "none", justifyContent: "flex-start", alignItems: "baseline", textAlign: "left", gap: 0.75 }}>
+          <Box component="span" aria-hidden="true" data-tq-pick-n="" sx={{ minWidth: "1.6em", flexShrink: 0, fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{i + 1}.</Box>
+          <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box></Button></Box>; })}
   </Box>);
 
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no
 // choices is the question alone: his answer is his line in the chat's box (the owner, 2026-11-29). Once pressed, what he answered, where it
-// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice
-export const Ask = ({ f }) => (
-  <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
+// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice. ITS OWN-WORDS CHOICE (`other`; the owner,
+// 2026-11-30: "If you write change something it should be input box to type in what"): picked, a box opens under it for what he means
+export const Ask = ({ f }) => {
+  const q = { other: f.other || "" }, own = isOther(q, f.value);
+  const choices = [...(f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c })), ...(q.other ? [{ value: OTHER_PICK, label: q.other, on: own }] : [])];
+  return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.said && <Box component="span" data-tq-ask-said="" aria-label="Answered" sx={{ color: "var(--tq-ok, #3d7a4f)", mr: 0.5 }}>✓</Box>}{f.label}</Typography>
-    {f.said ? null : !f.editable ? (f.value || (f.choices || []).length > 0) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography>
-      : (f.choices || []).length > 0 && <Picks label={f.label} choices={f.choices.map((c) => ({ value: c, label: c }))} value={f.value} attr="data-tq-ask-choice"
-        onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
-  </Box>
-);
+    {f.said ? null : !f.editable ? (f.value || choices.length > 0) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography>
+      : choices.length > 0 && <>
+        <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
+          onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
+        {own && <Box component="textarea" rows={2} autoFocus data-tq-ask-own="" aria-label={`${q.other}: what you mean`} placeholder="Write what you mean"
+          value={otherWords(q, f.value)} onChange={(e) => f.onChange(withWords(q, e.target.value))}
+          sx={{ ...FOCUS_RING, display: "block", width: "100%", boxSizing: "border-box", resize: "vertical", fieldSizing: "content", minHeight: 44, mt: 0.25, mb: 0.5,
+            font: "inherit", fontSize: 13, lineHeight: 1.5, color: INK, bgcolor: "transparent", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.25, py: 0.75 }} />}</>}
+  </Box>;
+};
+const OTHER_PICK = "tq:own-words";
 
 // ...WHAT IT WILL BE ONCE PRESSED, FIELD BY FIELD (the owner, 2026-11-26: he approved a routine's new instructions over a goal that still said
 // "for manual posting" and a browser still on - the card showed neither): each key field as the press leaves it, one that changes lit with

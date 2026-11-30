@@ -147,7 +147,9 @@ TOOLS = {
                          "stands until answered or withdrawn.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {
                       'type': 'array', 'items': _STR, 'description': 'one press each; nothing goes out'},
-                                                                                              'recommend': _STR}}},
+                                                                                              'recommend': _STR,
+                                                                                              'other': {'type': 'string', 'description':
+                      'a choice that opens a box for his own words (e.g. "Something else"); what he writes there is his answer'}}}},
                       'withdraw': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
@@ -1256,7 +1258,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...EACH WITH ITS SUGGESTED ANSWER FIRST AMONG HIS PICKS: one press takes it
         qs = [{**q, 'choices': ([q['recommend']] if str(q.get('recommend') or '').strip() else []) + [c for c in (q.get('choices') if isinstance(q.get('choices'), list) else []) if c != q.get('recommend')]}
               for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
-        if len(qs) == 1: a, qs = {**a, **qs[0]}, None
+        # ...one with a choice for his own words is its card, where that choice opens his box (proposals.asks_of `other`)
+        if len(qs) == 1 and not str(qs[0].get('other') or '').strip(): a, qs = {**a, **qs[0]}, None
         if isinstance(qs, list) and qs:
             if cardqueue.asking(store, tid):
                 raise ValueError(refusal('a question of yours to the owner already stands - nothing was raised', 'wait for his answer, or take it back with withdraw: true and ask these'))
@@ -1264,7 +1267,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             if not p: raise ValueError(refusal(why, 'call ask_owner again with them so'))
             if not (q := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
                 raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
-            return (f"Asked - your {len(p[proposals.ASKS])} questions stand as one card in his chat for his answers; they come to you together "
+            return (f"Asked - your {(n := len(p[proposals.ASKS]))} question{'s' if n > 1 else ''} stand{'' if n > 1 else 's'} as one card in his chat for his answers; they come to you together "
                     "at his press, and nothing is raised under it until then." + _stepped(store, tid))
         if not str(a.get('question') or '').strip(): raise ValueError('`questions` holds no question - write the one thing you need from the owner')
         ch = a.get('choices') if isinstance(a.get('choices'), list) else ()

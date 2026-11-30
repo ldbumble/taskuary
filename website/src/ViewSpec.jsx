@@ -229,10 +229,14 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
   };
   const mine = (o) => picked != null && (one || picked === o);
   return <div className="tq-view-answer" data-tq-view-answer={id}>
-    <div className="tq-view-buttons">{options.map((o) => <Button key={o} size="small" variant={mine(o) ? "contained" : "outlined"} disableElevation
+    {/* ...a choice's options one a row, numbered, as every card's choices are (Artifact Picks; the owner, 2026-11-30: "layout options 1. 2. 3 in
+        row after row") - a view's own buttons stay a row of buttons */}
+    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 4 } })}>
+      {options.map((o, i) => <Button key={o} size="small" variant={mine(o) ? "contained" : "outlined"} disableElevation fullWidth={!one}
       className="tq-view-button" data-tq-view-pick={o} disabled={!answer || picked != null || !!going} aria-pressed={mine(o)}
       title={!answer ? "Answer in the chat - this view is not on a task" : undefined} startIcon={mine(o) ? <PickedIcon /> : undefined}
-      onClick={() => press(o)}>{o}</Button>)}</div>
+      sx={one ? undefined : { justifyContent: "flex-start", textAlign: "left", textTransform: "none" }}
+      onClick={() => press(o)}>{one ? o : <><span aria-hidden="true" style={{ minWidth: "1.6em", opacity: 0.75 }}>{i + 1}.</span>{o}</>}</Button>)}</div>
     {picked != null && <div className="tq-view-said" role="status">{one ? "You answered" : "You picked"}: {picked}</div>}
     {err && <div className="tq-view-err" role="alert">{err}</div>}
   </div>;

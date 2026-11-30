@@ -2,6 +2,20 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.28 - 2026-11-30
+
+- An agent's question is his card the moment it is asked, on every road
+- A lone backslash after a cd is no name in that folder
+- Choices are numbered rows, and a choice for his own words opens a box
+- Once the chat moves past a card it is over for good - owner's written OK 2026-11-30
+- Next at the bottom of the walk is the walk's end: a +N above no longer pulls the walk back up
+- A single FYI's move reads "All read, next", as a handful's does
+- One rulebook of what waits for the owner's press: presspolicy.py, its table pinned by his examples
+- Every shell, path, sandbox and browser step is read as a rulebook kind, and only presspolicy says what waits
+- A connector call, an outside MCP tool and a Reason message are rulebook kinds too
+- A held call waits at the call for his press, on every road, and the CLI's own asks are his card
+- Pillar 4 points at presspolicy.py as the one rulebook, in the owner's words
+
 ## 0.4.6.27 - 2026-11-30
 
 - Revert "His Send on an item draws its task's page from the press: the item's view no longer stands ~1 s, then gives way to another layout"

@@ -594,13 +594,15 @@ class HeldInTheChat(unittest.TestCase):
         self.assertIn('moved on without their', self.heard()[0])
         self.assertIsNone(next((r for r in self.ws.open_requests(self.ws.events(self.s, self.tid)) if r['RequestId'] == rid), None))
 
-    def test_a_captcha_whose_browser_closed_tells_the_agent_it_was_not_done(self):
+    def test_a_captcha_whose_browser_closed_still_stands_for_him_and_tells_the_agent_nothing_yet(self):
+        # ...a closed browser settles nothing (walk 32, locked rule 7: the app's own restart closed it and greyed the step): the step waits,
+        # its card offers Open the page, and only his I'm done or Dismiss answers it
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': PAY}):
             rid = browserview.your_turn(self.s, self.tid, 'run1', 'tick the check box', watch=None)
         here = {'href': PAY, 'title': 'Check', 'marks': ['i:card']}
         with mock.patch.object(browserview, 'state', return_value={'open': False}):
-            self.assertTrue(bg.watch(self.s, self.tid, 'run1', rid, conn=Page(here, RuntimeError('gone')), every=0))
-        self.assertIn('did not do the step you handed them', self.heard()[0]); self.assertIn('NOT done', self.told[0])
+            bg.watch(self.s, self.tid, 'run1', rid, conn=Page(here, RuntimeError('gone')), every=0)
+        self.assertFalse(self.told); self.assertFalse(self.heard())       # ...nothing said to the agent: the step still waits on him
 
     def test_the_agent_is_told_the_step_is_a_card_never_a_screen_to_point_at(self):
         # the owner, 2026-11-10: "please click Save at the bottom of the page in the browser pane" - "i cant see the screen"

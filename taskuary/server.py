@@ -6752,7 +6752,7 @@ async def mcp_rpc(request: Request, task: int = 0):
     # ...a stranger's session is served the owner's harmless tools and nothing else (agenttools.STRANGER_TOOLS)
     if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER: skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)
     told = []
-    def one(m): return agenttools.rpc(m, run, skip, task, told) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
+    def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
     out = await run_in_threadpool(lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None])   # the doors are sync
     if not out: return Response(status_code=202)
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
@@ -9274,7 +9274,7 @@ def tool_run(body: dict, request: Request):
     t = (body or {}).get('type')
     if t not in REGISTRY:
         from .docsync import not_a_tool
-        raise HTTPException(422, not_a_tool(store, t))
+        raise HTTPException(422, not_a_tool(store, t, guard.session_tid(cfg['server'], request.headers)))
     from .reports import card_of, query_only
     from . import scopes
     connector_id = (body or {}).get('connector_id')
@@ -9286,7 +9286,7 @@ def tool_run(body: dict, request: Request):
     # ...a number that is no card is said as that: "no connection card an owner turned on" was untrue of a card standing on
     if connector_id and not conn:
         from .agenttools import echo, refusal
-        raise HTTPException(404, refusal(f'there is no connection {echo(connector_id)}', 'YOUR SYSTEMS in your brief names each one with its connector_id',
+        raise HTTPException(404, refusal(f'there is no connection {echo(connector_id)}', 'call it again with the connector_id of one of them',
                                          see=('list_systems', 'lists them')))
     if conn and conn.get('Type') != card_of(t):
         raise HTTPException(422, f'connector {connector_id} is {conn.get("Type")}, not {card_of(t)}')

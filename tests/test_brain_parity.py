@@ -286,7 +286,9 @@ def test_the_browser_is_offered_where_there_is_one_and_said_where_there_is_not(r
     def plan(): yield 'Opening it.'
     model, *_ = run(road, s, tid, plan, installed=installed)
     names, system = _tools(road, model.bodies[0]), _system(road, model.bodies[0])
-    assert ('browser' in names) is installed and not {n for n in names if n.startswith('browser_')}, 'one browser tool'
+    # ...one line of find_tools' roster, its manual found or handed with its first answer (the owner, 2026-11-29: progressive disclosure)
+    roster = json.dumps(model.bodies[0].get('tools'), ensure_ascii=False)
+    assert ('- browser: ' in roster) is installed and not {n for n in names if n.startswith('browser')}, 'one browser tool, in the roster'
     if installed: assert "`browser` tool" in system
     else: assert 'NO BROWSER FOR AGENTS YET' in system, 'said in one line, with where he sets it up'
 

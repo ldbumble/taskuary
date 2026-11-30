@@ -521,7 +521,7 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
         # ...BY THE ONE DOOR EVERY ROAD'S CALL TAKES (agenttools.call): its schema checked, its deadline kept - for this session's browser
         from . import agenttools
         was = agenttools.SID.set(str(sid))
-        try: return agenttools.call(store, tid, 'browser', a, {})
+        try: return agenttools.with_manual(agenttools.call(store, tid, 'browser', a, {}))
         finally: agenttools.SID.reset(was)
     if name not in LOCAL or (name == 'show' and TOOLBOX.get((tid, sid))):
         if not TOOLBOX.get((tid, sid)) or name not in TOOLS: raise ValueError(no_tool(name))
@@ -614,6 +614,10 @@ def tools_for(tid: int, sid: str, browser: bool, stranger: bool = False, post=No
     CLI's), the `browser` among them on the owner's own task where agent-browser is installed, and a CLI's own hands. `show` is the server's
     where its toolbox answered, else the local one."""
     own = [t for t in taskuary_tools(tid, sid, stranger=stranger, post=post) if t['function']['name'] != 'web_search' and (browser or t['function']['name'] != 'browser')]
+    # ...and the roster find_tools carries names only what this road has (agenttools.ROSTER): no browser where this computer has none
+    from .agenttools import unrostered
+    drop = ('web_search', *(() if browser else ('browser',)))
+    own = [{**t, 'function': {**t['function'], 'parameters': unrostered(t['function']['parameters'], drop)}} if t['function']['name'] == LOAD else t for t in own]
     TOOLBOX[(tid, sid)] = {t['function']['name'] for t in own}
     (STRANGERS.add if stranger else STRANGERS.discard)((tid, sid))
     # ...and a CLI's own hands where the owner gave them (general.full_hands: 'look things up only' reads, never writes or runs). A stranger's

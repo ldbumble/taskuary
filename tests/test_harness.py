@@ -292,14 +292,16 @@ def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
 
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
-    turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road."""
+    turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
+    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
     from taskuary import agenttools, apiagent
-    acts = {'propose', 'hand_over', 'ask_owner', 'browser', 'show', 'end_turn'}       # ...and the view and the turn's end AGENTS.md names
-    assert acts <= set(agenttools.CORE) and not acts & apiagent.LATER
-    assert acts <= {t['name'] for t in agenttools.listing()}
+    acts, lines = {'propose', 'ask_owner', 'show'}, {'hand_over', 'browser', 'end_turn'}     # ...and the view and the turn's end AGENTS.md names
+    assert acts <= set(agenttools.CORE) and lines <= set(agenttools.ROSTER) and not (acts | lines) & apiagent.LATER
     listed = [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in agenttools.listing()]
     monkeypatch.setattr(apiagent, 'taskuary_tools', lambda *a, **k: listed)
-    assert acts <= {t['function']['name'] for t in apiagent.tools_for(1, 'acts', browser=True, hands=False)}
+    for road in ({t['name']: t['inputSchema'] for t in agenttools.listing()},
+                 {t['function']['name']: t['function']['parameters'] for t in apiagent.tools_for(1, 'acts', browser=True, hands=False)}):
+        assert acts <= set(road) and all(f'- {n}: ' in road['find_tools']['properties']['query']['description'] for n in lines)
 
 
 def test_the_cards_models_are_in_codexs_own_catalogue_so_no_metadata_warning_fires(here, monkeypatch):

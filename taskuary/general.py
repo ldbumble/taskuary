@@ -3129,11 +3129,9 @@ class GeneralSession:
                     from . import continuity
                     key = (continuity.context_key(self.store, self.pick, self.model), stranger)
                     if self.card_key != key: self.card_msgs, self.card_key = [], key
-                    # ...AND ITS SYSTEMS AND MAILBOXES, as a CLI with hands is told them (docsync.agent_systems): one prompt for every road -
-                    # the card's agent was left to find the owner's connections and the mailboxes it sends from by calling around for them
-                    from . import docsync
-                    toolbox = '\n\n'.join(x for x in (apiagent.TOOLS_BRIEF, '' if stranger else docsync.agent_systems(self.store, True, self.task_id)) if x)
-                    system = f'{system}\n\n{toolbox}\n\n{apiagent.where_line(self.store, self.task_id)}'
+                    # ...ITS SYSTEMS AS EVERY ROAD HAS THEM (the owner, 2026-11-29: "Even connectors should be progressive disclosure"): what is
+                    # connected now rides in find_tools' listing, and each system's operations come with find_tools or list_systems
+                    system = f'{system}\n\n{apiagent.TOOLS_BRIEF}\n\n{apiagent.where_line(self.store, self.task_id)}'
                     # ...ONE WAY TO WRITE A REPLY, as on a CLI with the toolbox: propose, not the marker line beside it - and its own
                     # search and tick the same (for_toolbox), swapped where the turn is asked
                     api_box = tuple(apiagent.TOOLBOX.get((self.task_id, self.sid), ()))

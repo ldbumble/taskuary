@@ -573,9 +573,9 @@ class TheSessionTests(unittest.TestCase):
         self.assertEqual(names.count('show'), 1, "the server's show, never a second")
         self.assertTrue({'search_messages', 'propose', 'browser'} <= set(names))
 
-    def test_a_card_with_tools_is_told_the_owners_systems_and_mailboxes_as_a_cli_is(self):
-        # design round 2, 2026-11-18: one prompt for every road - a CLI with hands is told the owner's connections and the mailboxes it sends
-        # from (docsync.agent_systems); an AI card's agent with the same tools was not, and called around for them
+    def test_a_card_with_tools_finds_the_owners_systems_as_a_cli_does_never_up_front(self):
+        # design round 2, 2026-11-18: one prompt for every road. The owner, 2026-11-29: "Even connectors should be progressive disclosure" -
+        # what is connected now rides in find_tools' listing on every road, and each system's operations come with find_tools or list_systems
         from taskuary import docsync
         SYSTEMS = 'YOUR SYSTEMS - Northwind books (connector_id 4). MAILBOXES you can send FROM: alex@northwind.example (gmail)'
         seen = []
@@ -583,7 +583,7 @@ class TheSessionTests(unittest.TestCase):
             def chat(self, msgs, tools, max_tokens, **kw): seen.append(msgs[0]['content']); return {'content': 'ok'}
         with mock.patch.object(docsync, 'agent_systems', return_value=SYSTEMS):
             self._turn(Brain(), toolbox=('search_messages', 'run_system'))
-        self.assertIn(SYSTEMS, seen[0])
+        self.assertNotIn(SYSTEMS, seen[0]); self.assertIn(apiagent.TOOLS_BRIEF, seen[0])
 
     def test_a_card_with_the_email_tool_hears_the_tool(self):
         # the agent walk, 2026-11-10: one road for an email by what the session has

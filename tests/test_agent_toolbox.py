@@ -95,8 +95,8 @@ class TheServer(unittest.TestCase):
                             'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms', 'BodyText': 'Ready for the call?',
                             'SentAt': '2026-10-21 08:00:00', 'Status': 'routed'})
         tools = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
-        self.assertIn('search_messages', tools); self.assertIn('propose', tools)
-        self.assertTrue(tools['search_messages']['annotations']['readOnlyHint'])
+        self.assertIn('- search_messages: ', tools['find_tools']['inputSchema']['properties']['query']['description']); self.assertIn('propose', tools)
+        self.assertTrue(tools['find_tools']['annotations']['readOnlyHint'])
         self.assertFalse(tools['propose']['annotations']['readOnlyHint'])
         # ...the core, each whole - its description, its fields' own words - loading with the session (2026-11-13: no view in 8 sessions)
         self.assertEqual(set(tools), set(agenttools.CORE))
@@ -1717,36 +1717,67 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
 # THE CORE, SMALL AND WHOLE, ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them";
 # Pillar 3): his own CLIs over MCP and an AI card's harness share one listing, the card's own loop adds its hands beside it. A long
-# description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers
-CORE_CHARS, DESC_CHARS = 9_500, 450
+# description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers. ...AND ONLY THE VIEW AND
+# THE CARDS WHOLE, THE REST ONE LINE EACH (the owner, 2026-11-29: "Why can't it say what it can do with progressive disclosure?"): 9,499
+# characters of nine whole tools became the view, the two cards, find_tools and a roster line for each other tool and what is connected now
+CORE_CHARS, DESC_CHARS = 8_200, 450
+WHOLE = {'show', 'propose', 'ask_owner', 'find_tools'}
+_size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
+
+
+def _roads(store=None, tid=91):
+    "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, an AI card's harness, and an AI card's own loop."
+    from taskuary import apiagent
+    mcp = lambda skip: {t['name']: t for t in agenttools.listing(skip, tid, store)}
+    gen = agenttools.listing(agenttools.CODING_TOOLS + ('web_search',), tid, store)
+    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in gen]):
+        api = {t['function']['name']: {'name': t['function']['name'], 'description': t['function']['description'], 'inputSchema': t['function']['parameters']}
+               for t in apiagent.tools_for(tid, 'core', True)}
+    return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS),
+            'card loop': {n: t for n, t in api.items() if n in agenttools.TOOLS and (n == 'show' or n not in apiagent.LOCAL)}}   # ...not its own hands
 
 
 def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
-    from taskuary import apiagent
-    size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
-    mcp = agenttools.listing(agenttools.CODING_TOOLS)
-    assert [t['name'] for t in mcp] == [n for n in agenttools.TOOLS if n in agenttools.CORE]
-    assert size(mcp) <= CORE_CHARS, size(mcp)
+    assert set(agenttools.CORE) == WHOLE and set(agenttools.ROSTER) == set(agenttools.TOOLS) - WHOLE, 'every other tool is one line of the roster'
+    for road, ts in _roads(MemoryStore()).items():
+        assert set(ts) == WHOLE, road
+        assert _size(list(ts.values())) <= CORE_CHARS, (road, _size(list(ts.values())))
     for n in agenttools.CORE: assert len(agenttools.TOOLS[n][1]) <= DESC_CHARS, (n, len(agenttools.TOOLS[n][1]))
-    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in mcp]):
-        api = apiagent.tools_for(91, 'core', True)
-    ours = [t for t in api if t['function']['name'] in agenttools.CORE]
-    assert {t['function']['name'] for t in ours} == set(agenttools.CORE) and size(ours) <= CORE_CHARS
-    assert not {t['function']['name'] for t in api} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
+    from taskuary import apiagent
+    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: []):
+        assert not {t['function']['name'] for t in apiagent.tools_for(91, 'core', True)} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
+
+
+def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_tool_and_what_is_connected_now():
+    # the owner, 2026-11-29: "only thing that they should see all is the show json and action cards and connection cards vs browsers ... Even
+    # connectors should be progressive disclosure no?" - whole: show, propose, ask_owner (the question card); the rest a line of find_tools'
+    from taskuary import apiagent
+    s = MemoryStore()
+    cid = s.save_connector({'Type': 'quickbooks', 'Name': 'Northwind books', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-1'}, 't')
+    s.save_connector({'Type': 'linkedin', 'Name': 'LinkedIn', 'Active': 1}, 't')                  # ...switched on, never signed in: not connected
+    for road, ts in _roads(s).items():
+        for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == apiagent.portable(agenttools.TOOLS[n][2]), (road, n)
+        lines = ts['find_tools']['inputSchema']['properties']['query']['description'].split('\n')
+        offered = {n for n in agenttools.ROSTER if f'- {n}: {agenttools.ROSTER[n]}' in lines}
+        assert 'browser' in offered and 'end_turn' in offered and not offered & WHOLE, road
+        assert ('web_search' in offered) is (road == 'card harness'), road           # ...the web through the card, for its harness CLI alone
+        assert ('use_repo' in offered) is (road == 'cli coding'), road
+        fact = next(x for x in lines if x.startswith('Connected now: '))
+        assert 'Company Hub (' in fact and 'Any other service is not connected: the browser reaches its site, or its Connect card' in fact, road
+        assert f'Northwind books (corporate systems, connector_id {cid})' in fact and 'LinkedIn' not in fact, (road, fact)
+        assert 'handbook_search' not in json.dumps(ts), 'a connector\'s operations are never up front'
 
 
 def test_every_road_sees_both_ways_to_offer_versions_said_by_what_each_does():
     # the owner, 2026-11-29: "a question of which version ... or version of action card. Whatever the agent thinks better, but make sure it
-    # knows the choices": ask_owner's `choices` had no words at all, so the question road was invisible beside propose's `versions`
-    from taskuary import apiagent
-    mcp = {t['name']: t['inputSchema'] for t in agenttools.listing(agenttools.CODING_TOOLS)}
-    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(n, '', s) for n, s in mcp.items()]):
-        api = {t['function']['name']: t['function']['parameters'] for t in apiagent.tools_for(91, 'core', True)}
-    for road in (mcp, api):
-        choices = road['ask_owner']['properties']['questions']['items']['properties']['choices']
-        versions = road['propose']['properties']['versions']
-        assert 'press' in choices.get('description', '') and 'nothing goes out' in choices['description']
-        assert 'press sends only his pick' in versions.get('description', '')
+    # knows the choices": ask_owner's `choices` had no words at all, so the question road was invisible beside propose's `versions` - and both
+    # cards stay whole up front on every road, whatever else is one line
+    assert {'ask_owner', 'propose'} <= set(agenttools.CORE)
+    for road, ts in _roads().items():
+        choices = ts['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['choices']
+        versions = ts['propose']['inputSchema']['properties']['versions']
+        assert 'press' in choices.get('description', '') and 'nothing goes out' in choices['description'], road
+        assert 'press sends only his pick' in versions.get('description', ''), road
 
 
 class FindToolsIsTheOneDoor(unittest.TestCase):
@@ -1768,6 +1799,33 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         self.assertIn('calendar:', said); self.assertEqual(told, [{'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}])
         self.assertIn('calendar', {t['name'] for t in rpc_('tools/list')['result']['tools']})
         self.assertNotIn('calendar', {t['name'] for t in agenttools.listing(tid=self.tid + 1)}, 'only on its own task')
+
+    def test_a_tool_found_comes_with_its_whole_manual_and_a_connector_with_its_operations(self):
+        # the owner, 2026-11-29: "make sure it knows to search tools roster to do its job" - what it finds is its manual: what it does, its
+        # fields, an example - from the schema the door checks its calls against; a connector's operations come the same way, never up front
+        said, err = tool(self.tid, 'find_tools', query='calendar')
+        self.assertFalse(err, said); self.assertIn(f"calendar: {agenttools.TOOLS['calendar'][1]} Its fields: days: number", said)
+        self.assertIn('Example: calendar {"days": 12}', said)
+        said, _ = tool(self.tid, 'find_tools', query='company hub')
+        self.assertIn('Company Hub (connector_id', said); self.assertIn('handbook_search', said)
+
+    def test_a_first_call_runs_and_carries_its_manual_once_then_it_is_listed_whole(self):
+        listed = lambda: {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
+        self.assertNotIn('my_task', listed())
+        call = lambda n, **a: rpc(self.tid, 'tools/call', {'name': n, 'arguments': a}).json()['result']
+        first = call('my_task')
+        self.assertFalse(first['isError']); self.assertIn('Brief Alex before the renewal call', first['content'][0]['text'])
+        self.assertTrue(first['content'][1]['text'].startswith(f"{agenttools.MANUAL}my_task - {agenttools.TOOLS['my_task'][1]}"), first)
+        self.assertNotIn(agenttools.MANUAL, first['content'][0]['text'], 'the answer itself is untouched')
+        self.assertEqual([c['type'] for c in call('my_task')['content']], ['text'], 'handed once')
+        self.assertIn('my_task', listed(), 'listed whole from then on')
+        # ...a wrong call already handed it (the door), so the first call that runs carries it no more
+        no = call('calendar', days='lots'); self.assertTrue(no['isError']); self.assertIn('Its fields: days: number', no['content'][0]['text'])
+        self.assertEqual([c['type'] for c in call('calendar')['content']], ['text'])
+        # ...and a road that hands its model one text gets it after the answer (the API loop's browser: apiagent.run_tool)
+        out, gave = agenttools.handed(agenttools.Pictured('Done: read'), 'tick')
+        self.assertTrue(gave); self.assertEqual(str(out), 'Done: read')
+        self.assertTrue(agenttools.with_manual(out).endswith(f"{agenttools.MANUAL}tick - {agenttools.usage('tick')}"))
 
     def test_its_name_reads_a_skill_whole_and_a_tool_with_its_how_to(self):
         from taskuary import skills

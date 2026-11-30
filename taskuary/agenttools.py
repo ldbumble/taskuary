@@ -299,9 +299,9 @@ TOOLS = {
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE ONE DOOR TO THE REST (the owner, 2026-11-29: "from feeding them to agents, to discovery of them"): the tools beyond the core,
     # his connected systems, skills and routines, by a name or by words - a tool it names is listed from then on, so it is called directly
-    'find_tools': ('read', "Finds what the listed tools do not carry, by a name or by words: Taskuary's other tools (each callable as soon as "
-                           "this names it), the owner's connected systems, skills (one whole by its name), routines and how-tos. Read-only.",
-                   _S({'query': _STR}, ('query',)), ('GET', '/api/tasks/1')),
+    'find_tools': ('read', "Find the tool or connector for a job and get its full manual - what it does, its fields, an example - before "
+                           "calling one the first time; it is listed for you from then on. Also finds his skills, routines and how-tos. Read-only.",
+                   _S({'query': {**_STR, 'description': "a tool's or connector's name, or words for the job"}}, ('query',)), ('GET', '/api/tasks/1')),
 }
 # ...`reach`: a read of a system outside Taskuary (run_system) - its answer can change under the agent, and a save it runs is a write
 ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': {'readOnlyHint': True, 'openWorldHint': True},
@@ -351,7 +351,28 @@ CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 # own words - since a line and bare field names had a third of the sessions read propose's or the browser's instructions again, turn after turn.
 # ...each LOADS WITH THE FIRST TURN (Claude Code's per-tool `anthropic/alwaysLoad`; the owner, 2026-11-13: deferred, `show` was never once
 # searched for in 8 sessions, and no view was drawn)
-CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'tick', 'browser', 'hand_over', 'search_messages', 'find_tools')
+# ...AND ONLY THE VIEW AND THE CARDS ARE WHOLE UP FRONT, THE REST ONE LINE EACH (the owner, 2026-11-29: "Why can't it say what it can do with
+# progressive disclosure?" / "only thing that they should see all is the show json and action cards and connection cards vs browsers" / "Even
+# connectors should be progressive disclosure" / "yes might be slower but better to be right"): show, the two cards (propose, ask_owner) and
+# find_tools are listed whole; every other tool and every connected service is one line of ROSTER in find_tools' `query`, its whole manual
+# handed by find_tools, by a wrong call, or with its first answer (call)
+CORE = ('show', 'propose', 'ask_owner', 'find_tools')
+# ...what each other tool does, in a few words - its manual is its own description and fields (usage)
+ROSTER = {
+    'search_messages': 'search his saved mail and chats', 'read_message': 'one saved message whole', 'read_attachment': "a mail attachment's text",
+    'my_task': "this task's brief and to-dos", 'search_tasks': 'search his tasks, mail, chats, pull requests',
+    'person': 'who someone is, and what he has had with them', 'past_figures': "a vendor's or person's figures over a year",
+    'search_knowledge': 'search his knowledge base', 'owner_memory': 'what he said, what was learned',
+    'remember': 'keep a fact he tells you', 'calendar': 'his busy times', 'list_systems': 'his connected systems and their operations',
+    'guide': "Taskuary's how-tos", 'web_search': 'search the web', 'run_system': 'read one of his connected systems', 'draw_image': 'draw a picture',
+    'tick': 'tick a to-do', 'todos': 'change the to-do list', 'end_turn': 'where the task stands, as your turn ends', 'skills': "his company's skills",
+    'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
+    'new_task': 'start a separate job as its own task', 'ask_stronger': 'ask a stronger model one question', 'note_peers': 'a note to another coding agent',
+    'add_to_task': 'a note and files on another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
+    'find_repos': 'the git checkouts you may use', 'withdraw_draft': 'take back a card not sent', 'keep_card': 'bring back a greyed card',
+    'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "hand him a step on the browser's page",
+    'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer a meeting invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
+    'share': 'share a report or dashboard, as a card'}
 # ...AND WHAT find_tools NAMES IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's tools again on its
 # notifications/tools/list_changed (server.mcp_rpc sends it with find_tools' answer), and Codex adds the new ones to that turn's very next
 # request, after what went before, so the cached prefix stays. A found tool is called by its own name - no wrapper, nothing read again
@@ -365,10 +386,31 @@ def material(tid, names) -> None:
     got = {t for n in names for x, t in MATERIAL.items() if str(n or '').lower().endswith(x)}
     if got and str(tid or '').isdigit(): FOUND.setdefault(str(tid), set()).update(got)
 def instructions(name: str, how: bool = False) -> str:
-    "One tool as find_tools answers it: its description and parameters - with `how`, its how-to too, where one is kept under its name (guides)."
+    "One tool as find_tools answers it: its manual (usage) - with `how`, its how-to too, where one is kept under its name (guides)."
     from . import guides
-    c, d, s, _ = TOOLS[name]
-    return '\n'.join(x for x in (f'{name}: {d}\nParameters: {json.dumps(s, ensure_ascii=False)}', how and name in guides.GUIDES and guides.read(name)) if x)
+    return '\n'.join(x for x in (f'{name}: {usage(name)}', how and name in guides.GUIDES and guides.read(name)) if x)
+def connected_now(store, tid=None) -> str:
+    """WHICH SERVICES ARE CONNECTED NOW, AS A FACT FROM LIVE STATE (connectorcatalog.connected - the page's own answer, one failing now said
+    so): each the agent on task `tid` may use (workstreams.may_use), by its name and kind - not the AIs, which are no service it works with."""
+    from .connectorcatalog import as_now, by_type, connected
+    from .workstreams import may_use
+    try: cards = [(c, by_type(c['Type']) or {}) for c in connected(store, failing=True) if may_use(store, tid, c['ConnectorId'])]
+    except Exception as e: logger.debug(f'tools: the connected services were not read - {e}'); return ''
+    got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}){as_now(c)}"
+           for c, k in cards if not str(k.get('group') or '').startswith('AI')]
+    return (f"Connected now: {', '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
+            "or its Connect card connects it.")
+def roster(skip=(), store=None, tid=None) -> str:
+    "find_tools' `query` as listed: one line for each tool it hands the manual of, and which services are connected now (connected_now)."
+    lines = [f'- {n}: {ROSTER[n]}' for n in TOOLS if n in ROSTER and n not in skip]
+    head = "a tool's or connector's name, or words for the job. Taskuary's tools:"
+    return '\n'.join([head, *lines, *([connected_now(store, tid)] if store is not None else [])])
+def unrostered(schema: dict, names) -> dict:
+    "find_tools' schema without the roster lines of `names` - tools the road it is listed on has not (apiagent: no browser on this computer)."
+    q = (schema.get('properties') or {}).get('query') or {}
+    if not q.get('description'): return schema
+    d = '\n'.join(x for x in q['description'].split('\n') if not any(x.startswith(f'- {n}: ') for n in names))
+    return {**schema, 'properties': {**schema['properties'], 'query': {**q, 'description': d}}}
 def shape(a, deep: int = 3):
     """A CALL'S ARGUMENTS BY THEIR SHAPE, for the server's log (walk 23, 2026-11-25: "two versions" became one card and what the agent had
     passed was in no log - the re-walk found that road's calls come in at this door, as every road's do): every key it gave, a number or a
@@ -398,10 +440,17 @@ def find(store, tid, query, skip=()) -> str:
     hits = found(q, {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
     FOUND.setdefault(str(tid), set()).update(n for n in hits if n not in CORE)
     parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + _kept(store, tid, q, skip)
-    if parts: return '\n\n'.join(parts)
+    # ...A CONNECTOR'S OPERATIONS AND FIELDS COME WITH THE TOOLS THAT REACH IT, never up front (the owner, 2026-11-29: "Even connectors should be
+    # progressive disclosure no?"): what list_systems answers - each system's operations, what goes out on each card and what it takes
+    if store is not None and set(hits) & set(SYSTEM_TOOLS):
+        from .docsync import agent_systems
+        try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
+        except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
+    if parts: return '\n\n'.join(x for x in parts if x)
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has, and find_tools finds one by words."
     return (f"Nothing fits {q!r} - find_tools takes a name, or words for what you need. Work no tool of Taskuary's does (a file to make, a page "
-            "to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder.")
+            "to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder."
+            + (f' {connected_now(store, tid)}' if store is not None else ''))
 def _kept(store, tid, q: str, skip=()) -> list:
     "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
     if store is None or not q: return []
@@ -418,12 +467,16 @@ def _kept(store, tid, q: str, skip=()) -> list:
         if any(r.split(' (#')[0].strip().lower() == q.lower() for r in rows): return [*out, _out(workflows.lookup(store, q))]
         if (got := [r for r in rows if fits(r)]): out.append("HIS ROUTINES AND REPORTS (one whole: find_tools with its title):\n" + '\n'.join(got))
     return [_out(x) for x in out]
-def listing(skip=(), tid=None) -> list:
+def listing(skip=(), tid=None, store=None) -> list:
     """tools/list: the core and what find_tools named on task `tid`, each whole in a schema every provider takes (apiagent.portable), and
-    whether it only reads - but those in `skip`. A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
+    whether it only reads - but those in `skip`; find_tools' `query` holds the roster of the rest and, from `store`, what is connected now.
+    A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from .apiagent import portable
     have = {*CORE, *found_on(tid)} if 'find_tools' not in skip else set(TOOLS)
-    return [{'name': n, 'description': d, 'inputSchema': portable(s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
+    def schema(n, s):
+        if n != 'find_tools': return portable(s)
+        return {**s, 'properties': {'query': {**s['properties']['query'], 'description': roster({*skip, *have}, store, tid)}}}
+    return [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
             for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them
 USE = 'use_tool'
@@ -496,14 +549,24 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     with door('tool'):
         n, a = aliased(name, args)
         # ...and a call that asks how (`help`) is answered with that, doing nothing (usage)
+        # ...A TOOL'S MANUAL IS HANDED ONCE A TASK, then it is listed whole (FOUND): by find_tools, `help`, a wrong call or its first answer
+        new = n in TOOLS and n not in CORE and n not in found_on(tid) and 'find_tools' not in skip and str(tid or '').isdigit()
+        give = lambda: FOUND.setdefault(str(tid), set()).add(n) if new else None
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
-            return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
+            give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
         was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
         try:
             if (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
-        except ValueError as e: _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split())); raise
+        except ValueError as e:
+            _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
+            if n in TOOLS and usage(n) in str(e): give()
+            raise
         _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
-        return answered(out) if was is None else pictured(store, tid, out, was)
+        out = answered(out) if was is None else pictured(store, tid, out, was)
+        if not new: return out
+        out, gave = handed(out, n)
+        if gave: give()
+        return out
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -541,8 +604,8 @@ def late(name: str, a: dict, secs: float) -> str:
 # had made and never looked at): the card's answer carries each picture the card shows as image content (MCP's `image`; the API loop hands it
 # to its model as a picture - apiagent.call_taskuary), and its text names what came with it and what could not
 class Pictured(str):
-    "A tool's answer, with the pictures [(mime, base64)] its card carries riding beside the text."
-    pictures = ()
+    "A tool's answer, with the pictures [(mime, base64)] its card carries riding beside the text - and a first call's manual (handed)."
+    pictures, manual = (), ''
 def _waiting(store, tid) -> dict:
     "{review id: its words and envelope} of task `tid`'s cards that wait - what a card call raised or changed is what differs after it."
     return {r['ReviewId']: (r.get('DraftText'), r.get('Deliver')) for r in
@@ -866,11 +929,44 @@ def fit(name: str, args) -> dict:
 # ...AND A CALL THAT IS WRONG IS HANDED THE TOOL'S WHOLE USAGE (the owner, 2026-11-29: "Why can't it say what it can do with progressive
 # disclosure?"): what it does and every field it takes - from the one schema the call was checked against, so the two never drift
 def usage(name: str) -> str:
-    "What tool `name` does and takes, in a line: its description, then each field - needed or not, its kind, the values it is one of."
+    """Tool `name`'s manual, in a line: its description, then each field - needed or not, its kind, the values it is one of, its own words -
+    and an example call. What find_tools, a wrong call, `help` and a first call hand out (handed)."""
     _, d, s, _ = TOOLS[name]
     need, ps = set(s.get('required') or ()), s.get('properties') or {}
-    kind = lambda p: '/'.join(map(str, p['enum'])) if p.get('enum') else {'array': 'list', 'object': 'object', 'boolean': 'yes/no', 'integer': 'number'}.get(p.get('type'), 'text')
-    return f"{d} Its fields: " + '; '.join(f"{k}{' (needed)' if k in need else ''}: {kind(p or {})}" for k, p in ps.items()) + '.'
+    said = lambda p: f" - {p['description']}" if p.get('description') else ''
+    fields = '; '.join(f"{k}{' (needed)' if k in need else ''}: {_kind(p or {})}{said(p or {})}" for k, p in ps.items())
+    return f"{d} Its fields: {fields or 'none'}. Example: {name} {json.dumps(example(name), ensure_ascii=False)}"
+def _kind(p: dict) -> str:
+    if p.get('enum'): return '/'.join(map(str, p['enum']))
+    it = p.get('items') or {}
+    if p.get('type') == 'array': return f"list of {{{', '.join(it['properties'])}}}" if it.get('properties') else f"list of {_kind(it)}"
+    return {'object': 'object', 'boolean': 'yes/no', 'integer': 'number', 'number': 'number'}.get(p.get('type'), 'text')
+def example(name: str) -> dict:
+    "A call of tool `name` its schema takes: its needed fields (and what a field implies goes with, IMPLIED), else its first one."
+    s = TOOLS[name][2]; ps = s.get('properties') or {}
+    keys = [*(s.get('required') or ()), *(by for _, by in IMPLIED.get(name, {}).values())] or list(ps)[:1]
+    return {k: _sample(k, ps[k] or {}) for k in dict.fromkeys(keys) if k in ps}
+def _sample(k: str, p: dict):
+    t = p.get('type')
+    if p.get('enum'): return p['enum'][0]
+    if t in ('integer', 'number'): return 12
+    if t == 'boolean': return True
+    if t == 'array': return [_sample(k, p.get('items') or {})]
+    if t == 'object': return {n: _sample(n, q or {}) for n, q in (p.get('properties') or {}).items() if n in (p.get('required') or ())}
+    return f'<{k}>'
+MANUAL = 'MANUAL: '
+def handed(out, name: str):
+    """(a first call's answer with tool `name`'s manual riding BESIDE it - its own block on MCP, after its text where a road takes one text
+    (with_manual) - and whether it rides): the answer itself is untouched, its bound, its JSON and its fence. An answer carrying a view's or
+    files' mark, read to the end of the text, is left as it is - the manual then rides on a later call."""
+    if not isinstance(out, str) or any(m in out for m in _MARKED): return out, False
+    p = Pictured(out); p.pictures, p.manual = getattr(out, 'pictures', ()), f'{MANUAL}{name} - {usage(name)}'
+    return p, True
+def with_manual(out) -> str:
+    "An answer as one text, for a road that hands its model one: the manual riding beside it (handed) after it, its pictures kept."
+    if not getattr(out, 'manual', ''): return out
+    p = Pictured(f'{out}\n{out.manual}'); p.pictures = out.pictures
+    return p
 def wrong(name: str, what: str, step: str) -> str:
     "The refusal of a call to `name` whose shape is wrong: what is wrong, then all it takes (usage), and the step."
     return _said(f'{what}. {name} - {usage(name)}', step)
@@ -1599,11 +1695,12 @@ def proposal_of(args: dict) -> dict:
 PROTOCOLS = ('2025-06-18', '2025-03-26', '2024-11-05')
 
 
-def rpc(msg: dict, run, skip=(), tid=None, told: list = None) -> dict | None:
+def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dict | None:
     """One JSON-RPC message in, its answer out (None for a notification). `run(name, args)` executes a tool and returns text; `skip`: the
     tools this session is not offered (CODING_TOOLS on a general task). Every schema is one every provider takes (listing: an API card's model
     behind its harness CLI - Gemini refused propose's top-level anyOf, "parameters schema should be of type OBJECT", and with it the turn).
-    `tid`: the task served. `told` gets the notifications that go out ahead of the answer: the list changed, where a call found tools."""
+    `tid`: the task served, `store` where its listing reads what is connected now. `told` gets the notifications that go out ahead of
+    the answer: the list changed, where a call found tools."""
     mid, m, p = msg.get('id'), msg.get('method'), msg.get('params') or {}
     ok = lambda r: {'jsonrpc': '2.0', 'id': mid, 'result': r}
     err = lambda code, text: {'jsonrpc': '2.0', 'id': mid, 'error': {'code': code, 'message': text}}
@@ -1616,7 +1713,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None) -> dict | None:
                                    "of them sends: to answer anyone, propose it and the owner presses Send. "
                                    + SHOW_WHAT})
     if m == 'ping': return ok({})
-    if m == 'tools/list': return ok({'tools': listing(skip, tid)})
+    if m == 'tools/list': return ok({'tools': listing(skip, tid, store)})
     if m == 'tools/call':
         name, args = p.get('name'), p.get('arguments') or {}
         if name not in skip:
@@ -1632,6 +1729,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None) -> dict | None:
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
         try: said = run(name, args); out = ok({'content': [{'type': 'text', 'text': scrub_json(said)},
+                                                           *([{'type': 'text', 'text': said.manual}] if getattr(said, 'manual', '') else []),
                                                            *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': False})
         except Exception as e: out = ok({'content': [{'type': 'text', 'text': scrub(failed(name, e))}], 'isError': True})
         if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})

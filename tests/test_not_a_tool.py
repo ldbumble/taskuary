@@ -21,8 +21,10 @@ def test_a_near_miss_offers_the_real_name():
     w = docsync.not_a_tool(MemoryStore(), 'handbook_serch')
     assert 'did you mean' in w and 'handbook_search' in w
 
-def test_every_answer_says_where_the_list_is():
-    for t in ('gmail', 'nothing_like_this', 'handbook'): assert 'YOUR SYSTEMS' in docsync.not_a_tool(MemoryStore(), t)
+def test_every_answer_carries_what_is_connected_now():
+    # the owner, 2026-11-29: "Even connectors should be progressive disclosure" - no brief lists the systems up front, so the wrong call does
+    for t in ('gmail', 'nothing_like_this', 'handbook'):
+        w = docsync.not_a_tool(MemoryStore(), t); assert 'Company Hub (connector_id' in w and 'handbook_search' in w and 'in your brief' not in w, w
 
 def test_no_type_at_all_says_run_system_needs_one():
     "run_system {} read 'unknown tool type:  YOUR SYSTEMS...' - a blank where the name should be."

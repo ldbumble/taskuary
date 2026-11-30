@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.24 - 2026-11-30
+
+- A routine's run starts a conversation of its own: never the last run's session, chat, cards or report
+- A question asked again after its answer is a new question card, in the turn that asked it
+- A routine's chat starts over each run: the earlier runs fold into one line over the newest
+- A line the gate cannot read, asked out of the sandbox, is his one card - never a refusal
+- Every no a gate gives an agent goes through gate.wall, which will not write one without the way on
+
 ## 0.4.6.23 - 2026-11-30
 
 - A held browser step pressed after a restart opens its page again and presses exactly what its card showed

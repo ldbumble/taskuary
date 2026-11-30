@@ -381,13 +381,7 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     conversation.hear(s, tid, [line], standing=True); cardqueue._SEEN.clear()
     assert s.get_review(rd)['Status'] == 'superseded'
     got = told()
-    assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Greyed by his line' in got[rd] and 'Turned down' not in got[rd], got
-    # ...AND THE ONE TAB ITS AGENT KEEPS IS A CARD OF ITS OWN (walk 26, 2026-11-27: the Reddit tab kept alone came back as a list of one - "1 post",
-    # a tick box and a lit "Post to Reddit - all 1" on a network not connected, a press that could only fail): no set, no list - that post's card
-    assert (out := cardqueue.keep(s, tid, f'rv{rd}', 'agent'))['ok'], out
-    kept = s.get_review(cardqueue.again_of(s, rd)); cardqueue._SEEN.clear()
-    assert kept['Status'] == 'pending' and not kept.get('Batch') and not any(str(kept['ReviewId']) in [t['key'] for t in ts] for ts in cardqueue.sets(s, tid).values())
-    assert cardqueue.state(s, tid)['live'] == [kept['ReviewId']]
+    assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Greyed for good' in got[rd] and 'Turned down' not in got[rd], got
 
 
 def test_a_reply_owed_that_nobody_wrote_is_never_told_to_its_agent_as_a_card():
@@ -1199,13 +1193,13 @@ def test_an_answer_filed_while_a_chat_is_first_read_keeps_its_turn():
 
 
 def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_tab_of_the_card_above_it():
-    """Walk 24 (2026-11-25, all three roads): a post waited; the agent asked a question; he answered (an answer greys no card); the turn his
+    """Walk 24 (2026-11-25, all three roads): a post waited; the agent asked a question; he answered (his answer greys it - 2026-11-30); the turn his
     answer began raised a second card - told "it stands as its card under your answer" - and it became tab 2 of the card that stood ABOVE his
     answer, with nothing to press under his newest line; when the first was pressed the one card came down the chat. A run never crosses his
     line: the second is its own card in the turn that raised it, both wait for his press, and a press moves nothing. Invented posts."""
     import time
     from unittest import mock
-    from taskuary import cardqueue, general, selfclose, taskstate
+    from taskuary import cardqueue, general, proposals, selfclose, taskstate
     s, tid = world()
     raised = {}
     def turn(said, raise_, answer):
@@ -1223,28 +1217,21 @@ def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_t
     time.sleep(1.1)
     turn('Yes', 'bluesky_post', 'The Bluesky post is set up.')
     mail = raised['Yes']
-    assert s.get_review(post)['Status'] == 'pending', 'his answer to the question greys no card'
+    # ...HIS ANSWER MOVES THE CHAT ON (the owner, 2026-11-30: "never have action card open after we moved on.."): the post above it is over
+    assert proposals.passed(s.get_review(post)), 'his answer greys the card that waited above it'
     q = cardqueue.state(s, tid)
-    assert [[u['rids'] for u in r] for r in q['runs']] == [[[post]], [[mail]]], 'his answer parts the two: each is its own card'
-    assert (q['live'], q['fronts']) == ([post], [[mail]])
-    assert cardqueue.alone(q) == [str(mail)] and cardqueue.sets(s, tid) == {}, 'the later card alone - no tabs with the one above'
+    assert q['live'] == [mail] and cardqueue.sets(s, tid) == {}, 'the later card alone - no tabs with the one above'
     items = chatlog.read(s, tid, 'everything')['items']
     order = [(x['kind'], [c['review'] for c in x.get('cards') or []] if x['kind'] == 'turn' else x.get('text')) for x in items if x['kind'] in ('line', 'turn')]
     assert order[-3:] == [('turn', [post]), ('line', 'Yes'), ('turn', [mail])], order
-    assert [c['status'] for x in items if x['kind'] == 'turn' for c in x.get('cards') or []] == ['pending', 'pending'], 'both wait for his press'
+    assert [c['status'] for x in items if x['kind'] == 'turn' for c in x.get('cards') or []] == ['passed', 'pending'], 'the old one greyed, the new one waits'
     told = cardqueue.screen(s, tid)
-    assert told.count('Waiting for his press now') == 2 and 'tab of the same card' not in told, told
-    # ...AND WHAT IT WAS TOLD IS ON HIS SCREEN (walk 33, 2026-11-30: the task's read left the later card out as one held behind the front, and
-    # the page, with no review to draw it by, drew one card of the two): the page and the phone have both
+    assert told.count('Waiting for his press now') == 1 and 'tab of the same card' not in told, told
+    # ...AND WHAT IT WAS TOLD IS ON HIS SCREEN (walk 33, 2026-11-30: the page, with no review to draw it by, drew one card of the two)
     from fastapi.testclient import TestClient
     from taskuary import server
     with mock.patch.object(server, 'store', s): d = TestClient(server.app).get(f'/api/tasks/{tid}').json()
-    assert {post, mail} <= {r['ReviewId'] for r in d['reviews']} and not {post, mail} & cardqueue.held(s, tid), d['queue']
-    # ...and his press on the one above moves nothing: the email is the one card left, where it stood
-    where = lambda: s._rows("SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{mail}'))[0]
-    was = where()
-    s.decide_review(post, 'rejected', None, 'owner'); cardqueue._SEEN.clear(); chatlog.read(s, tid)
-    assert where() == was and chatlog.live_card(s, tid)['review'] == mail
+    assert mail in {r['ReviewId'] for r in d['reviews']} and mail not in cardqueue.held(s, tid), d['queue']
 
 
 def test_an_email_card_raised_blank_and_written_in_the_same_turn_carries_its_words():

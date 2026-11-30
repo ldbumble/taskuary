@@ -296,11 +296,6 @@ export const waitsLast = (items) => {
 };
 // ...AND NOTHING OF TASKUARY'S IS DRAWN AFTER A CARD THAT WAITS (locked rule 10; the owner, 2026-11-27): while one does, the page's own pieces
 // under the chat - its trailing block, a start's why, the queued line - are not drawn; only his own line may come after the card
-// ...AND A QUESTION COMES ALONE (the owner, 2026-11-30: "Card should not wait while you have question. It should be question card no?"): a card
-// that waits steps back while the agent's question stands (cardqueue.stepped_back - the payload's queue.asked) - greyed where it stands, saying
-// so, his edits kept - and stands again once he answers
-export const STEPPED_BACK = "Waits until you answer the question";
-export const steppedBack = (queue, c) => c?.status === "pending" && (queue?.asked || []).includes(c.review);
 export const cardWaits = (items) => (items || []).some((x) => cardsIn(x).some((c) => c.status === "pending"));
 // ...and whether the page holds no card of a review he said no to (GeneralWorkspace `one`): then, and only then, the plain "you said no" note
 export const noCard = (review, nodes, posts) => !(nodes || []).some((n) => n.rid === review) && !(posts || []).some((p) => p.ReviewId === review);

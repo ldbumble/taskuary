@@ -177,10 +177,10 @@ def test_a_check_back_its_agent_set_holds_send_and_close():
     assert card.may_close(s, tid) == ''
 
 
-def test_the_agents_questions_card_is_never_behind_the_card_that_waits_and_that_card_steps_back_until_it_is_settled():
+def test_the_agents_questions_card_is_never_behind_the_card_that_waits():
     """A question comes alone (the owner, 2026-11-30): a post waited and its agent raised its questions card, which the line held behind the
     post - neither pressable: the post greyed under the question, the question drawn nowhere. The questions card stands lit where it was
-    raised; the post steps back, and no press of it runs, until the questions card is settled."""
+    raised (the ask itself sets the post aside for good - agenttools._stepped)."""
     from taskuary import cardqueue, verdicts
     s = MemoryStore(); tid = task(s)
     post = act(s, tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The ledger export rounds to cents.'}, 'the agent proposes to post on LinkedIn')
@@ -188,10 +188,6 @@ def test_the_agents_questions_card_is_never_behind_the_card_that_waits_and_that_
                                                            {'question': 'Today or Monday?', 'choices': ['Today', 'Monday']}]})
     q = cardqueue.state(s, tid)
     assert q['live'] == [post] and qs not in q['held'] and cardqueue.alone(q) == [str(qs)], q
-    assert cardqueue.stepped_back(s, tid) == {post}
-    assert verdicts.decide(s, s.get_review(post), 'approve')['asked'] and s.get_review(post)['Status'] == 'pending'
-    s.decide_review(qs, 'rejected', None, 'owner')
-    assert cardqueue.stepped_back(s, tid) == set() and cardqueue.state(s, tid)['live'] == [post]
 
 
 # ── what the press did, by the one road ──────────────────────────────────────────────────────────────────────────────────────────────

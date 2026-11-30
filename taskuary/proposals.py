@@ -945,8 +945,8 @@ def skill_answered(store, tid: int, actor: str) -> None:
 # old news once you move on to next one"). ONE RULE, every card kind and every agent: a card waiting for the owner's press is live from the turn
 # that raised it until the conversation moves on - the owner's next line on the task, or the agent's next turn begun for anything but that
 # card's own press. Then it is settled as passed: kept where it stood as its record, never pressable again, and its agent told once
-# (cardqueue.screen) that it was greyed; its next turn brings back under the newest line each card that still stands (cardqueue.keep: the
-# same card, no new proposal) and raises a new version of one the input changed - so nothing live ever sits above his newest line
+# (cardqueue.screen) that it was greyed; what still applies its agent raises as a new card under the newest line (the owner, 2026-11-30:
+# "it's not reposted. You can never even relight an action card once we are past it by next turn") - so nothing live ever sits above his newest line
 # (the owner, 2026-11-23). Each kind had its own road or none: a held step went past only on a pty's prompt hook, a page hand-over on the
 # owner's words, and a proposal, a post or an agent's routine stayed pressable for ever under turns that had moved on.
 SET_ASIDE = 'set aside when you moved on'
@@ -989,47 +989,28 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=()) -> list:
     """A CARD THE CHAT MOVED PAST IS SET ASIDE FOR GOOD AS ITS AGENT HEARS THE INPUT (the owner, 2026-11-16, said ~20 times: "The second a new
     prompt comes in, from manual or email, it should gray out the action card but never move"): every card older than an input that bears on it
     (`_older`, `bears` - one rule, every kind) stays where it stood, greyed, and its agent is told it was set aside because the chat moved on
-    (cardqueue.screen - never that he declined), to bring it back under the newest line if it still stands (cardqueue.keep). From the moment
+    (cardqueue.screen - never that he declined); what still applies is a new card of its agent's, never this one again. From the moment
     the input came in until then every surface already reads it greyed (written_past). Every road hears an input through conversation.hear,
     which calls this. `before`: when his own line came (every card, and the landing question); `mails`: the messages heard, as (when it
     joined, its row) - each greys only the cards it bears on. -> the review ids (and LAND)."""
     from . import landing
-    # ...which of them his own line alone greyed is kept (`line`): those its agent can bring back (cardqueue.keep, comes_back);
-    # one a message on its own thread passed is answered by that message - the newest wins, and it stays greyed
+    # ...which of them his own line alone greyed is kept (`line`); one a message on its own thread passed is answered by that message
     mail = set(_older(store, tid, [(at, m) for at, m in mails or () if at]))
     line = [r for r in (_older(store, tid, [(before, None)]) if before else []) if r not in mail]
-    # ...written down first: each card's own event reads it as the card is settled (events.card, comes_back)
+    # ...written down first: each card's own event reads it as the card is settled (events.card)
     if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': line})
     out = [r for r in [*mail, *line] if store.decide_review(r, 'superseded', None, 'taskuary', note=SET_ASIDE)]
     if before and landing.pass_over(store, int(tid), before): out.append(LAND)
     return out
 
 
-# NOTHING HIS LINE GREYED COMES BACK BY ITSELF (the owner, 2026-11-26: "Nothing comes back automatically ... if the reply is still the right
-# choice after a clarifying question then of course bring it back" - his line asked for a routine change and then a new post; at the turn's end
-# Taskuary raised the OLD post again beside the routine card: "then it showed the old post not even the new one?"). The greyed card stays greyed
-# where it stood; whether it is still right is its agent's to judge, and it stands again only by the agent's keep (cardqueue.keep)
-UNTIL = 'greyed by his line - it stays greyed where it stood, and stands again under his newest line only where you keep it (keep_card)'
-def comes_back(store, r: dict) -> bool:
-    """Is `r` a card HIS OWN LINE greyed (set_aside_drafts' record of it) that its agent can still keep (cardqueue.keep) - what it is told of
-    it (UNTIL)? Never a held step, nor one a message on its thread passed."""
-    from .cardqueue import again_of
-    if not (r.get('Status') == 'superseded' and r.get('DecideNote') == SET_ASIDE and r.get('TaskId') and _action(r) not in HELD_ACTS): return False
-    if again_of(store, r['ReviewId']): return False              # ...kept once already: this one stays greyed where it stood
-    return any(r['ReviewId'] in (json.loads(a['Detail'] or '{}').get('line') or []) for a in store._rows(
-        "SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' AND CreatedAt>=?", (int(r['TaskId']), str(r.get('DecidedAt') or ''))))
-
-
 def bears(store, r: dict, m: dict | None, at: float = 0.) -> bool:
     """DOES AN INPUT BEAR ON CARD `r` - what it greys (the owner, 2026-11-23, narrowing 11-16's "any input greys every waiting card": a chat
     line from one colleague greyed another's ready reply, and its agent redrafted it for nothing). His own line on the task (`m` None) bears on
-    every card - he is redirecting, and what still stands is its agent's to bring back (cardqueue.keep) - EXCEPT HIS ANSWER
-    TO THE AGENT'S OWN QUESTION (walk 23: "Keep both" under a question about X greyed the LinkedIn card for good, and its agent said it waited),
-    which is no moving on (workerstate.answering). A message bears only on a card to someone it is from - his own, to someone it went to - or
-    on a card written on its own thread. Structure, never meaning."""
-    if m is None:
-        from .workerstate import answering
-        return _action(r) != ASKS and not (r.get('TaskId') and answering(store, int(r['TaskId']), at))     # ...a questions card he answers (by_line)
+    every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved on.."; it
+    replaced walk 23's exception) - and what still applies is a new card of its agent's. A message bears only on a card to someone it is from -
+    his own, to someone it went to - or on a card written on its own thread. Structure, never meaning."""
+    if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
     from .context import _recipients
     from .continuity import addressees, answers
     who = {a.lower() for a in _recipients(m)} if m.get('Own') else {str(m.get('FromEmail') or '').lower()} - {''}

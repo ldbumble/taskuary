@@ -1197,6 +1197,9 @@ def _sealed_in(cfg) -> set:
     out = set(); map_secrets(cfg, lambda v: out.add(v) if vault.sealed(v) else v, within=True); return out
 
 
+NEVER_RELIT, NEVER_RELIT_SAID = 'review_never_relit', 'a card that is over is never lit again - a new card is raised instead'
+
+
 class SQLiteStore:
     """The local-first binding. One connection, a lock (sqlite + threads), rows as dicts."""
 
@@ -1353,6 +1356,14 @@ class SQLiteStore:
             if 'OwnerEdit' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN OwnerEdit TEXT')
             # ...and that its failed press is his to TRY AGAIN, once (review_act_failed `retry`: a failure a second try could get past)
             if 'ActRetry' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActRetry INTEGER')
+            # A CARD THAT IS OVER IS NEVER LIT AGAIN, BY ANY ROAD (the owner, 2026-11-30: "You can never even relight an action card once we are
+            # past it by next turn" ... "Please make sure this never ever changes"): no write moves a settled review back to waiting - only one
+            # held back stands (unhold_review), and his own Try again on an act whose press failed (review_try_again: ActRetry 1 -> 2). What still
+            # applies is a new card. Refused here, in the database, so no road of code can do it
+            self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS {NEVER_RELIT} BEFORE UPDATE OF Status ON review
+                WHEN OLD.Status NOT IN ('pending', 'held') AND NEW.Status IN ('pending', 'held')
+                     AND NOT (IFNULL(OLD.ActRetry, 0) = 1 AND IFNULL(NEW.ActRetry, 0) = 2)
+                BEGIN SELECT RAISE(ABORT, '{NEVER_RELIT_SAID}'); END''')
             # ...and the agent's word that the reply is NO LONGER NEEDED (someone else answered, the owner already did) - kept as the why
             if 'NotNeeded' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN NotNeeded TEXT')
             # ...and the BULK CARD it is one row of (bulkcard.py): many of the same act raised together, one card, one press for them all
@@ -2138,14 +2149,6 @@ class SQLiteStore:
                                    SELECT MAX(rv.ReviewId) FROM review rv LEFT JOIN message m ON m.MessageId=rv.MessageId
                                    WHERE rv.Status='pending'
                                    GROUP BY rv.TaskId, rv.Kind, lower(IFNULL(m.FromEmail, IFNULL(m.FromName, ''))))""")
-            # ...and the email drafts it wrongly retired come back: superseded with nobody deciding, on a task still open,
-            # whose email is still owed (its slot names this draft and is not done)
-            for r in self.cx.execute("""SELECT rv.ReviewId, t.Checklist FROM review rv JOIN task t ON t.TaskId=rv.TaskId
-                                         WHERE rv.Kind='slot' AND rv.Status='superseded' AND rv.DecidedBy IS NULL
-                                         AND t.Status NOT IN ('done','dropped')""").fetchall():
-                try: owed = any(isinstance(i, dict) and i.get('rid') == r[0] and not i.get('done') for i in json.loads(r[1] or '[]'))
-                except (TypeError, ValueError): owed = False
-                if owed: self.cx.execute("UPDATE review SET Status='pending' WHERE ReviewId=?", (r[0],))
             # escalation reviews are gone: they only ever came from the headless report contract
             # ('needs_you'), and a live session asks you IN the terminal. Old pending ones would
             # render as a reply draft with nothing to send, so they resolve on first open - the
@@ -6127,7 +6130,7 @@ class SQLiteStore:
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
     def review_unhanded(self, rid, status, error, note) -> bool:
-        "An act his press handed to its agent that ends undone (cardqueue.keep, verdicts.withdraw): `status` with why - his press and its time kept."
+        "An act his press handed to its agent that ends undone (verdicts.withdraw): `status` with why - his press and its time kept."
         with self.lock:
             cur = self.cx.execute("UPDATE review SET Status=?, ActError=?, DecideNote=? WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')",
                                   (status, error, note, rid))

@@ -217,7 +217,7 @@ class SkillToolTests(unittest.TestCase):
             ws.record(s, tid, 'run1', 'working', source='hook')
             chatlog.put(s, tid, 'turn', 't:1', {'started': 1e9}, state='working')
             said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
-            self.assertIn('on his screen now', said)
+            self.assertIn('in his chat now', said)
             [q] = ws.status(s, tid)['requests']
             self.assertEqual((q['text'], q['choices']), ('What should change in the plan?', ['The wage spread', 'The access']))
             turns = [{'id': 't:1', 'started': 1e9}]

@@ -184,39 +184,8 @@ def unheard(store, tid: int) -> list:
                                    (int(tid), _last_answer(store, int(tid)) or '')) if in_line({**r, 'Status': 'pending', 'DecideNote': None}) and not told(r)]
 
 
-# A CARD HIS INPUT GREYED THAT STILL STANDS COMES BACK ONLY BY ITS AGENT'S KEEP (the owner, 2026-11-26: "Nothing comes back automatically" -
-# Taskuary's own re-raise at the turn's end stood the OLD post beside the card the turn had raised; 11-23, walk 6: the same three posts proposed
-# four times, each a model call and one more grey copy). An input greys what it bears on (proposals.set_aside_drafts); whether one is still
-# right is its agent's to judge, and `keep` raises it again as it was - no rewrite
-# ...AS A NEW CARD UNDER THE LINE, NEVER LIVE AGAIN ABOVE IT (the owner, 2026-11-25: "Never bring back things on top. It's a chat."): the
-# greyed one stays greyed where it stood, and is raised again once (again_of)
-# ...AND AN ACT HIS PRESS HANDED TO ITS AGENT THAT CANNOT BE DONE COMES BACK (walk 7, 2026-11-23: Post via the browser on the X card,
-# no X account to sign in with; it could not be withdrawn - "nothing unsent" - and every card behind it waited for good, the Reddit one greyed
-# with no reason). Kept with `why`: the press it had ends failed where he pressed it, saying why, and the card stands again for his press -
-# Post via the browser to try again, Dismiss to skip it - so the line moves on. His word to drop it is withdraw_draft's (verdicts.withdraw)
-KEEP = ('Kept: {ids} stand{s} again under the newest line, as {it} was - nothing was rewritten.')
-UNDONE = 'handed to its agent, which could not do it'
-# ...A KEPT CARD IS EVERY COLUMN OF THE CARD (walk 24, 2026-11-25: copied by a list of names, a reply kept with two versions stood with one and
-# no picker, and an act would have lost its `then`): all its row holds but what came of it - a column added later is a kept card's too
-CAME_OF = frozenset(('ReviewId', 'TaskId', 'Status', 'FinalText', 'DecidedBy', 'DecidedAt', 'DecideNote', 'CreatedAt', 'DraftAt', 'DraftError', 'DraftNeeds', 'Stale',
-                     'ActError', 'NotNeeded', 'Batch', 'DeliveryState', 'DeliveryClaim', 'DeliveryAttemptedAt', 'DeliveryEnvelope', 'DeliveryReceipt'))
-IDS = r'\s*(?:rv)?\d+(?:\s*[,+]\s*(?:rv)?\d+)*\s*'      # 'rv12 + rv13': the ids of a card of many, its one handle
-
-
-def named(store, tid: int, which: str) -> list:
-    """[review id] of the one card on task `tid` that `which` names by what it is (the reply to a sender's address, or their first name) - a card of
-    one is named, never numbered (walk 11: the agent told him it drafted the reply "(rv2)"); [] when none or several match."""
-    from .proposals import SET_ASIDE
-    k = ' '.join(str(which or '').split()).casefold()
-    if not k: return []
-    hit = [r['ReviewId'] for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId DESC', (int(tid),))
-           if ((r['Status'] == 'superseded' and r.get('DecideNote') == SET_ASIDE) or handed(r))
-           and k in called(store, r).casefold()]
-    return hit[:1] if len(hit) == 1 else []
-
-
 def called(store, r: dict) -> str:
-    "Card `r` as its agent is told it and names it back (named): what it is, and a tab of a set by its tab as well - its tabs can read alike."
+    "Card `r` as its agent is told it and names it back: what it is, and a tab of a set by its tab as well - its tabs can read alike."
     w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)
     if not r.get('Batch') or not is_set(store._rows('SELECT * FROM review WHERE Batch=?', (r['Batch'],))): return w
     return w if (t := tab(store, r)).casefold() in w.casefold() else f'{w} (its {t} tab)'
@@ -228,80 +197,6 @@ def asking(store, tid: int) -> bool:
     question and Taskuary's own re-raise then stood a live card there) - the agent's call (agenttools) and `keep` both ask this."""
     from . import proposals, selfclose, taskstate
     return selfclose.asks_now(tid) or bool(taskstate.open_question(store, tid)) or bool(proposals.asks_waiting(store, tid))
-
-
-# A QUESTION COMES ALONE (the owner's written OK, 2026-11-30: "Card should not wait while you have question. It should be question card no?" -
-# an email card stood live beside the question its agent asked in the same turn: two asks at once). While the question stands every card of
-# the task that waits steps back - greyed where it stands, his edits kept, no press of it runs - and stands again as it was once he answers
-# or the question is taken back: read off the question itself, so nothing is written and nothing has to be put back
-# ...a QUESTION in words, never a step handed to him on a page (a sign-in, his turn): that step is a card of the line itself (pagestep)
-def stepped_back(store, tid) -> set:
-    "The review ids of task `tid`'s cards that step back while its agent's question stands: each that waits, but the questions card."
-    if not tid: return set()
-    from . import proposals, selfclose, workerstate as ws
-    rows = [r for r in store._rows("SELECT ReviewId, DraftText FROM review WHERE TaskId=? AND Status='pending'", (int(tid),)) if proposals._action(r) != proposals.ASKS]
-    if not rows or not (selfclose.asks_now(tid) or proposals.asks_waiting(store, tid)
-                        or any(ws.own_question(q) and q.get('ask', 'question') == 'question' for q in ws.status(store, int(tid))['requests'])): return set()
-    return {r['ReviewId'] for r in rows}
-ASKED = 'Stepped back while your question stands - greyed where it stands, he cannot press it; it stands again as it is, his edits kept, once he answers'
-ASKED_KEEP = 'Greyed while your question stands - he cannot press it; it stands again only where you keep it (keep_card) once he has answered'
-WAITS = 'your question to the owner stands - nothing is raised under it; a greyed card can be kept once he has answered'
-def keep(store, tid: int, which, by: str = 'agent', why: str = '') -> dict:
-    """Raise again each greyed card `which` names ('rv12 + rv13') on task `tid` as a new card, the same words and envelope, drawn under the
-    newest line - and an act his press handed to its agent that it could not do (handed), with `why`, which its failed press then says.
-    Never one that went, was turned down, is live or was raised again already; a held step is run again instead (its gate holds it anew).
-    And none while the agent's question stands (asking)."""
-    import re
-    from . import bulkcard
-    from .proposals import HELD_ACTS, SET_ASIDE, _action
-    if asking(store, tid): return {'ok': False, 'why': WAITS}
-    w = str(which or '')
-    ids = list(dict.fromkeys(int(x) for x in re.findall(r'\d+', w))) if re.fullmatch(IDS, w, re.I) else named(store, tid, w)
-    if not ids: return {'ok': False, 'why': 'name the greyed card as the screen fact names it (the reply to gail@northwind.example; a card of many: rv12 + rv13)'}
-    kept, bad, batch = {}, [], {}
-    said = lambda r: called(store, r)        # ...a card by what it is, never its number (named)
-    for i in ids:
-        r = store.get_review(i)
-        if not r or r.get('TaskId') != int(tid): bad.append(f'rv{i}: no card of this task has that id'); continue
-        if handed(r):
-            if not (w := ' '.join(str(why or '').split())[:300]):
-                bad.append(f'{said(r)}: say in `why` what stopped it (no account to sign in with, the site refused) - his card says it'); continue
-            p = {k: v for k, v in json.loads(r['FinalText']).items() if k != 'result'}
-            if not store.review_unhanded(i, 'superseded', w, UNDONE): bad.append(f'{said(r)}: it was done or settled meanwhile'); continue
-            r = {**r, 'DraftText': json.dumps(p)}
-        elif not (r['Status'] == 'superseded' and r.get('DecideNote') == SET_ASIDE):
-            bad.append(f"{said(r)}: not greyed by an input ({_card_status(r)}) - only a greyed card is kept; raise a new one where it is still needed"); continue
-        elif again_of(store, i): bad.append(f'{said(r)}: it stands again already'); continue
-        if r['Kind'] == 'action' and _action(r) in HELD_ACTS: bad.append(f'{said(r)}: a step held for his press - run it again and Taskuary holds it anew'); continue
-        rest = {k: v for k, v in r.items() if k not in CAME_OF}
-        new = store.add_review({**rest, 'TaskId': int(tid), 'Status': 'pending'})
-        if r.get('Batch'): rest['Batch'] = batch.setdefault(r['Batch'], bulkcard.new_key())
-        # ...written now: a card is older than an input by when its words were written (proposals._older), so the kept one stands after it
-        store._exec(f"UPDATE review SET DraftAt=CreatedAt, {', '.join(f'{k}=?' for k in rest)} WHERE ReviewId=?", (*rest.values(), new))
-        store._review_changed(new); kept[i] = new
-    # ...AND ONE KEPT ALONE IS A CARD OF ITS OWN (walk 26, 2026-11-27: the Reddit tab of a set, kept by itself, came back as a list of one -
-    # "1 post", a tick box, and a lit "Post to Reddit - all 1" on a network not connected, which could only fail): a set's tabs and a list's
-    # rows are of one call's MANY; what is left of it as one is that act's own card, with its own road
-    for k in batch.values(): store._exec('UPDATE review SET Batch=NULL WHERE Batch=? AND (SELECT COUNT(*) FROM review WHERE Batch=?)=1', (k, k))
-    if kept: store.audit('task', int(tid), 'cards_kept', by, 'agent', {'kept': {str(k): v for k, v in kept.items()}})
-    one = len(kept) == 1
-    says = KEEP.format(ids=what(store, {'rids': [v], 'rows': [store.get_review(v)]}, True) if one and (v := next(iter(kept.values())))
-                       else ' + '.join(f'rv{v}' for v in kept.values()),
-                       s='s' if one else '', it='it' if one else 'they')
-    return {'ok': bool(kept), **({'kept': {f'rv{k}': f'rv{v}' for k, v in kept.items()}, 'says': says} if kept else {}), **({'why': '; '.join(bad)} if bad else {})}
-
-
-def again_of(store, rid) -> int | None:
-    "The card greyed card `rid` was raised again as (keep's record), or None."
-    for a in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND Action='cards_kept' AND Detail LIKE ?", (f'%"{int(rid)}"%',)):
-        if (n := (json.loads(a['Detail'] or '{}').get('kept') or {}).get(str(int(rid)))): return int(n)
-    return None
-
-
-def is_again(store, rid) -> bool:
-    "Card `rid` is a greyed card Taskuary raised again (keep) - its words are the earlier turn's, never a draft a later turn wrote."
-    return any(str(int(rid)) in [str(v) for v in (json.loads(a['Detail'] or '{}').get('kept') or {}).values()]
-               for a in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND Action='cards_kept' AND Detail LIKE ?", (f'%{int(rid)}%',)))
 
 
 def _card_status(r) -> str:
@@ -345,7 +240,7 @@ def _state(store, tid: int, past: set = None) -> dict:
     run = next(r for r in runs if any(x is front for x in r))
     n = next(i for i, x in enumerate(run) if x is front) + 1
     # ...AND THE AGENT'S QUESTIONS CARD IS NEVER BEHIND ANOTHER (a question comes alone, the owner 2026-11-30): it stands lit where it was
-    # raised, and the card in front steps back under it (stepped_back)
+    # raised - and as it was asked, every card that waited before it was set aside for good (agenttools._stepped)
     from .proposals import ASKS
     asks = [u for u in waiting[1:] if any(r['Kind'] == 'action' and _p(r).get('action') == ASKS for r in u['rows'])]
     held = [x for u in waiting[1:] if not any(u is a for a in asks) for x in u['rids']]
@@ -553,7 +448,8 @@ SETTLED = 6                     # the settled cards told, newest last: enough th
 def _words(r) -> str:
     "A card's own words, as its card shows them: what went, else what waits - '' for an act with none."
     from .store import his_words
-    mine = his_words(r) if r.get('Status') in ('pending', 'held') else ''       # ...what he has typed into it, not pressed yet
+    # ...what he has typed into it, not pressed yet - and into one the chat moved past: what still applies is a new card, his words in it
+    mine = his_words(r) if r.get('Status') in ('pending', 'held', 'superseded') else ''
     # ...an act's in the key its card's box edits (connectorcatalog.text_key: a close-out's `comment` was never said)
     from .connectorcatalog import action_for, text_key
     if r.get('Kind') == 'action': w = mine or (p := _pressed(r) or _p(r)).get(text_key(action_for(p.get('type'))) or 'text') or p.get('text') or p.get('body') or ''
@@ -620,7 +516,7 @@ def screen(store, tid: int, skip=()) -> str:
     every card raised. `skip`: review ids said elsewhere in the same words (the reply draft's own block). '' on a task that never had a card."""
     from .continuity import clock
     from .conversation import _card
-    from .proposals import SET_ASIDE, UNTIL, comes_back, passed_why
+    from .proposals import SET_ASIDE, passed_why
     from . import general, landing
     st = state(store, tid); mark(store, tid, st)
     live, held, past, front = set(st['live']), set(st['held']), st['past'], set(st['units'][0]['rids'] if st['units'] else [])
@@ -633,26 +529,22 @@ def screen(store, tid: int, skip=()) -> str:
         ids = [w['ReviewId'] for w in _waits(u)] or u['rids']
         return (f"{' + '.join(f'rv{x}' for x in ids)}, {what(store, u, True)}" if len(u['rows']) > 1 else called(store, r) if (r or {}).get('ReviewId') else what(store, u, True)) + (f': {w}' if r and (w := _words(r)) else '')
     def greyed(r, n):
-        # ...one his line greyed is its agent's to keep (keep); a held step, one a message passed or its turn finished without, never
-        # ...and while its question stands, the truth of that wait: he cannot press it, and nothing brings it back before his answer's turn ends
-        # (the owner, 2026-11-26: "it should not say it's waiting if you can't press it")
-        head = ((ASKED_KEEP if asking(store, tid) else UNTIL.capitalize()) if comes_back(store, r) else 'Greyed by an input your turn has not heard yet' if r.get('Status') == 'pending' else 'Greyed, will not go')
+        # ...ONCE THE CHAT HAS MOVED PAST IT, IT IS OVER (the owner, 2026-11-30: "You can never even relight an action card once we are past it by
+        # next turn"): greyed for good; where the work still applies, it is a new card of the agent's
+        head = 'Greyed by an input your turn has not heard yet' if r.get('Status') == 'pending' else 'Greyed for good - the chat moved past it'
         settled.append((r.get('DecidedAt') or r.get('CreatedAt') or '', head + (f' ({w})' if (w := passed_why(store, r)) else '') + f': {n}'))
-    back = stepped_back(store, tid)
     for u in (x for c in _units(store, tid, set()) for x in _each(c)):
         seen.update(u['rids'])
         if set(u['rids']) & set(skip): continue
         r = (_waits(u) or u['rows'] or [{}])[0]; n, ids = name(u, r), set(u['rids'])
         if u['done'] is None:
-            if ids & back: waiting.append(f'{ASKED}: {n}')
-            elif (sp := step(u)):
+            if (sp := step(u)):
                 # ...its held step is HIS now, on the card he pressed - never "do it", never a card of its own (walk 22: both agents said one waited)
                 waiting.append(f"Waiting for his press now, drawn on the card he pressed as its last step ({what(store, {'rids': [(c := step_card(u, sp))['ReviewId']], 'rows': [{**c, 'Batch': None}]}, True)}): "
                                f"{step_says(sp)}")
             elif (h := next((x for x in u['rows'] if handed(x)), None)):
                 waiting.append(f"Handed to you by his press {clock(h.get('DecidedAt'))}, NOT done yet; it is done once its own final press "
-                               f"has gone, and the next card waits until then. keep_card with `why` stands it again for his press; "
-                               f"withdraw_draft takes it back: {name(u, h)}")
+                               f"has gone, and the next card waits until then. Where you cannot do it, withdraw_draft takes it back with why: {name(u, h)}")
             elif r and ids <= past: greyed(r, n)
             elif ids & (live | fronts):
                 # ...on the buttons its card draws where it has no Send (card.presses; walk 21: "ready to send" over Copy + Redraft)
@@ -665,9 +557,7 @@ def screen(store, tid: int, skip=()) -> str:
             elif ids & held: waiting.append(f'Raised, and behind the card in front - it comes forward at his press on that one: {n}')
             continue
         s, at = (_card(r)['status'] if r else 'approved'), clock(r.get('DecidedAt')) if r else ''
-        # ...one its agent can still keep is told until it is kept, whenever its turn ended: by the stamps alone it was told only where the
-        # answer fell in his line's own second (a contract run in a few, 2026-11-26) - a live turn's never does, and the card was the agent's to keep unseen
-        if s == 'passed': (str(r.get('DecidedAt') or '') >= since or comes_back(store, r)) and greyed(r, n)
+        if s == 'passed': str(r.get('DecidedAt') or '') >= since and greyed(r, n)
         elif s == 'failed': settled.append((r['DecidedAt'], f"Failed {at}, nothing went ({_flat(r.get('ActError') or r.get('DecideNote'))}{connection_now(store, r)}): {n}"))
         elif s in ('approved', 'edited', 'sent'):
             got = _result(r) if r else ''

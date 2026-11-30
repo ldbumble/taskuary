@@ -400,46 +400,11 @@ def test_a_card_he_writes_past_greys_in_its_place_on_every_agents_road_and_its_a
     heard = _line(s, tid, agent, 'What does that step change?')
     rv = s.get_review(rid)
     told = heard.split(f'Card rv{rid} ')[-1]
-    if kind not in proposals.HELD_ACTS:
-        # ...IT STANDS AGAIN ONLY BY ITS AGENT'S KEEP (the owner, 2026-11-26: "Nothing comes back automatically"): told so, as a fact - and the
-        # chat's turn, run to its end here, raised nothing again by itself
-        assert f'Card rv{rid} ' in heard and proposals.UNTIL in told, heard
-        assert not cardqueue.again_of(s, rid), 'Taskuary raised the greyed card again by itself'
     assert proposals.passed(rv), rv
     assert f'Card rv{rid} ' in heard and 'greyed' in told, heard
     # ...and it keeps its record: never pressable, said so
     out = verdicts.decide(s, s.get_review(rid), 'approve')
     assert (out['ok'], out['send_error']) == (False, proposals.passed_why(s, rv)), out
-
-
-def test_a_card_his_line_greyed_that_still_stands_comes_back_under_it_as_it_was():
-    """Walk 6 (the owner, 2026-11-23): every input greyed every waiting card, and the only way to keep one was a new proposal - the same three
-    posts proposed four times, and a reply to Paula greyed by Gail's unrelated line. His line greys them; each that still stands comes back
-    as it was, a new card under his newest line - by its agent's keep_card, never by itself (2026-11-26) - never live again above it (the owner,
-    2026-11-25: "Never bring back things on top. It's a chat."). Invented people."""
-    from taskuary import agenttools, conversation
-    s = MemoryStore(); tid = Factory(s).task('Post the Q3 headline and answer Paula')
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The post and the reply wait for your press.')
-    s._exec("UPDATE comment SET CreatedAt='2026-01-01 09:00:00' WHERE TaskId=?", (tid,))
-    post = _raised(s, tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Q3 closed at 214 people.', 'what': 'Post the Q3 headline'})
-    reply = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Paula - Marcus handles printing now.',
-                          'Deliver': json.dumps({'kind': 'reply', 'to': ['paula@northwind.example'], 'cc': []})})
-    s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:01' WHERE ReviewId=?", (reply,))
-    general.wait_line(s, tid, 'Also put the board pack on the shared drive.', line_id='l-drive'); general.take_kept(s, tid)
-    assert proposals.passed(s.get_review(post)) and proposals.passed(s.get_review(reply)), 'his line greys every card that waited'
-    out = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{post} + rv{reply}'}, {}))
-    assert out['ok'] and set(out['kept']) == {f'rv{post}', f'rv{reply}'}, out
-    new = [int(out['kept'][f'rv{x}'][2:]) for x in (post, reply)]
-    for old, rid in zip((post, reply), new):
-        o, n = s.get_review(old), s.get_review(rid)
-        assert (n['Status'], n['Kind'], n['DraftText'], n['Deliver']) == ('pending', o['Kind'], o['DraftText'], o['Deliver']), 'the same card'
-        assert proposals.passed(o), 'the greyed one keeps its record where it stood'
-    assert proposals.written_past(s, tid) == set(), 'nothing it brought back sits above his newest line'
-    assert set(cardqueue.state(s, tid)['live']) | cardqueue.held(s, tid) == set(new)
-    again = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{new[0]}'}, {}))
-    assert not again['ok'] and 'still waits for his press' in again['why'], 'only a greyed card is kept, and the refusal says the way on'
-    twice = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{post}'}, {}))
-    assert not twice['ok'] and 'it stands again already' in twice['why'] and not re.search(r'\brv\d', twice['why']), 'a greyed card is raised again once, said by what it is'
 
 
 def _turn(s, tid, said, answer):
@@ -454,61 +419,22 @@ def _waiting_post(s, tid) -> int:
     return _raised(s, tid, {'action': 'run_tool', 'type': 'bluesky_post', 'text': 'Our AP team closed October in four days.', 'what': 'Post it on Bluesky'})
 
 
-def test_a_greyed_card_is_never_raised_again_under_the_agents_open_question_and_is_the_agents_to_keep_after_his_answer():
+def test_a_greyed_card_is_never_raised_again_under_the_agents_open_question_nor_after_his_answer():
     """Walk 24 (2026-11-25, all three roads): a post waited; his line asked for something new "but ask me first"; the line greyed the post, the
     agent asked its one question and raised nothing (its own propose is refused there) - and at the turn's end Taskuary raised the greyed post
-    again, live with every button, directly under the question. Locked rule 4: nothing is raised under his question, on any road. And
-    NOTHING COMES BACK BY ITSELF after his answer either (the owner, 2026-11-26: "if the reply is still the right choice after a clarifying
-    question then of course bring it back" - the agent's call): it stays greyed until the agent keeps it. Invented people."""
-    from taskuary import agenttools, taskstate
+    again, live with every button, directly under the question. Locked rule 4: nothing is raised under his question, on any road. And nothing
+    comes back after his answer either (the owner, 2026-11-30: "it's not reposted"): what still applies is the agent's new card. Invented people."""
+    from taskuary import taskstate
     s = MemoryStore(); tid = Factory(s).task('Post about the October close')
     post = _waiting_post(s, tid)
     live = lambda: [r['ReviewId'] for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))]
     _turn(s, tid, 'Also email Gail that we closed in four days - but ask me first whether to copy Paula.', f'{selfclose.ASK_MARKER} Copy Paula on it? | Copy Paula | Gail only')
     assert taskstate.open_question(s, tid)['text'] == 'Copy Paula on it?' and proposals.passed(s.get_review(post))
     assert live() == [], 'a card stands live under his open question'
-    # ...and the agent's own verb is answered the same while it stands
-    out = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{post}'}, {}))
-    assert not out['ok'] and 'question' in out['why'] and live() == [], out
-    # ...and the agent is told the truth of it: he cannot press it now (the owner, 2026-11-26: "it should not say it's waiting if you can't press it")
-    told = cardqueue.screen(s, tid)
-    assert cardqueue.ASKED_KEEP in told and proposals.UNTIL.capitalize() not in told, told
+    assert 'Greyed for good' in cardqueue.screen(s, tid)
     _turn(s, tid, 'Gail only', 'Understood - Gail only.')
     assert not taskstate.open_question(s, tid)
-    assert live() == [] and not cardqueue.again_of(s, post), 'his answer brought the old post back by itself'
-    out = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{post}'}, {}))
-    [again] = live()
-    assert out['ok'] and cardqueue.again_of(s, post) == again and s.get_review(again)['DraftText'] == s.get_review(post)['DraftText'], 'kept by its agent, the same card stands again'
-
-
-def test_a_card_raised_again_is_the_whole_card_its_versions_and_its_then():
-    """Walk 24: a reply card held two versions (yes / no); his line greyed it; the agent, rightly, wrote nothing new ("both versions are on the
-    card"); the copy raised again stood with the yes alone and no picker. A card kept (cardqueue.keep) is every column of the card."""
-    s = MemoryStore(); tid = Factory(s).task('Answer Marcus about the vendor panel')
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Two versions wait on the reply card.')
-    s._exec("UPDATE comment SET CreatedAt='2026-01-01 09:00:00' WHERE TaskId=?", (tid,))
-    two = ['Marcus - yes, I will join the panel.', 'Marcus - thank you, but I have to decline.']
-    rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': two[0], 'NextStep': 'put the panel in the calendar',
-                        'Deliver': json.dumps({'kind': 'reply', 'to': ['marcus@northwind.example'], 'cc': []})})
-    s.set_review_versions(rid, two); s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:01' WHERE ReviewId=?", (rid,))
-    general.wait_line(s, tid, 'Give me two versions - one yes, one declining - and I will pick.', line_id='l-two'); general.take_kept(s, tid)
-    assert cardqueue.keep(s, tid, f'rv{rid}', 'agent')['ok']
-    o, n = s.get_review(rid), s.get_review(cardqueue.again_of(s, rid))
-    assert proposals.passed(o) and n['Status'] == 'pending'
-    assert [v['text'] for v in json.loads(n['Versions'])] == two and n['NextStep'] == 'put the panel in the calendar', (n['Versions'], n['NextStep'])
-    same = {k for k in o if k not in cardqueue.CAME_OF}
-    assert {k: n[k] for k in same} == {k: o[k] for k in same}, 'every column the card carries'
-
-
-def test_a_held_step_is_run_again_never_kept():
-    from taskuary import agenttools, conversation
-    s = MemoryStore(); tid = Factory(s).task('Fix the August export')
-    rid = _raised(s, tid, CARDS['shell_act'])
-    general.wait_line(s, tid, 'What does that push change?', line_id='l-q'); conversation.hear(s, tid, ['l-q'])
-    out = json.loads(agenttools.call(s, tid, 'keep_card', {'which': f'rv{rid}'}, {}))
-    assert not out['ok'] and 'run it again' in out['why'], out
-
-
+    assert live() == [] and proposals.passed(s.get_review(post)), 'his answer brought the old post back by itself'
 
 
 @pytest.mark.parametrize('acp', [False, True])
@@ -876,10 +802,9 @@ class TheChatMovedOn(unittest.TestCase):
         conversation.hear(self.s, self.tid, ['l-deploy'])                                          # ...its agent takes the line
         r = self.s.get_review(rid)
         self.assertTrue(proposals.passed(r), 'set aside for good as the agent hears it')
-        # ...and the agent is told, by what it is (a card of one is named, never numbered - walk 11), and can raise it again by that name
-        said = cardqueue.screen(self.s, self.tid).split(proposals.UNTIL.capitalize())[1]
+        # ...and the agent is told, by what it is (a card of one is named, never numbered - walk 11)
+        said = cardqueue.screen(self.s, self.tid).split('Greyed for good')[1]
         self.assertIn('finishing it', said); self.assertNotIn(f'rv{rid}', said)
-        self.assertEqual(cardqueue.named(self.s, self.tid, 'finishing it'), [rid])
 
     def reply_to_gail(self):
         """Gail asked on her thread, and her reply is ready."""

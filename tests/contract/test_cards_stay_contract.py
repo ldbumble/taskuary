@@ -375,20 +375,26 @@ def test_nothing_of_taskuarys_own_wakes_the_agent_while_a_card_waits(w):
 
 # ── "NOTHING COMES BACK AUTOMATICALLY" ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-def test_a_card_his_line_greyed_stays_greyed_where_it_stood_and_only_its_agent_brings_it_back(w, cards):
+def test_a_card_the_chat_moved_past_is_never_lit_or_posted_again_and_what_still_applies_is_a_new_card_at_the_foot(w, cards):
     """His live app: his line asked for a routine change, then a new post; the turn raised its own card - and at its end Taskuary raised the OLD
-    post again beside it. A greyed card stays greyed where it stood; the turn's own card stands alone; the old one stands again, under his
-    line and as it was, only where its agent keeps it."""
+    post again beside it. The owner, 2026-11-30: "it's not reposted. You can never even relight an action card once we are past it by next
+    turn.." ... "it can come back again on bottom not on top??? it's a f... chat" ... "Please make sure this never ever changes". Once the
+    chat moves past a card - his line, his answer, the agent's question, the next turn, a restart - it is over: greyed where it stood, on no
+    road lit or posted again. What still applies is the agent's own new card, at the foot."""
+    from taskuary.store import SQLiteStore
     w.read()
     w.types('First something else - then we redo these.', 'l-redo')
     assert all(proposals.passed(w.s.get_review(r)) for r in cards), 'his line greys what waited'
     new = w.post(text='Something else entirely.')
-    w.says('That is set up; the others follow your approval.')
-    got = rows(w.read())
+    w.says('That is set up.')
     assert w.waiting() == [new], f'an old card came back by itself: {w.waiting()}'
-    line = got.index(('line', 'l-redo'))
-    assert [r for r in got[:line] if r[0] == 'card' and r[2] == 'passed'] and ('card', new, 'pending') in got[line:], got
-    assert 'only where you keep it' in cardqueue.screen(w.s, w.tid), 'and its agent is told the truth of it'
-    out = w.agent('keep_card', which=' + '.join(f'rv{r}' for r in cards))
-    assert out['ok'] and all(proposals.passed(w.s.get_review(r)) for r in cards) and len(w.waiting()) == 1 + len(cards), out
-    w.read()
+    assert 'Greyed for good' in cardqueue.screen(w.s, w.tid), 'and its agent is told the truth of it'
+    for r in cards:                                  # ...no road of the database's lights it again (the store refuses the write)
+        with pytest.raises(Exception): w.s._exec("UPDATE review SET Status='pending' WHERE ReviewId=?", (r,))
+    again = SQLiteStore(w.s.cx.execute('PRAGMA database_list').fetchone()[2])          # ...a restart reads it as it stood
+    assert all(proposals.passed(again.get_review(r)) for r in cards)
+    w.press(new)
+    old = w.post(text=json.loads(w.s.get_review(cards[0])['DraftText']).get('text') or 'The ledger portal is live.')
+    got = rows(w.read())
+    assert old not in cards and got[-1] == ('card', old, 'pending'), f'the same words are a new card, at the foot: {got}'
+    assert all(r[2] != 'pending' for r in got if r[0] == 'card' and r[1] in cards), 'the old ones stay greyed above'

@@ -1482,10 +1482,11 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         question stays; one after it is refused with what to do, and nothing is drawn; once he has answered, the next turn raises it."""
         from taskuary import selfclose, taskstate
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='Three tools, compared.'); self.assertFalse(err, said)
-        tool(self.tid, 'ask_owner', question='Do you hold a position to disclose?', choices=['None'])
+        said, _ = tool(self.tid, 'ask_owner', question='Do you hold a position to disclose?', choices=['None'])
+        self.assertIn('set aside for good', said)                     # ...the question moved the chat on: the X post is over (2026-11-30)
         said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found.')
         self.assertTrue(err); self.assertIn('your question to the owner stands', said); self.assertIn('wait for his answer', said)
-        self.assertEqual([json.loads(r['DraftText'])['type'] for r in self.cards()], ['x_post'])
+        self.assertEqual(self.cards(), [])
         # ...filed unanswered, it still stands on the task for the next turn
         selfclose.take_marks(self.tid)
         with mock.patch.object(taskstate, 'open_question', return_value={'text': 'Do you hold a position to disclose?'}):
@@ -1494,7 +1495,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         from taskuary import workerstate as ws
         for q in ws.status(self.s, self.tid)['requests']: ws.record(self.s, self.tid, q.get('sid') or 'agent', 'answered', request_id=q['request_id'], text='None', source='owner')
         said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found. None.')
-        self.assertFalse(err, said); self.assertEqual(len(self.cards()), 2)
+        self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
         # ...and a question taken back in its own turn holds nothing
         tool(self.tid, 'ask_owner', question='Which subreddit?')
         self.assertIn('Withdrawn', tool(self.tid, 'ask_owner', withdraw=True)[0])
@@ -1581,7 +1582,7 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         self.assertEqual(self.s.get_review(one)['Status'], 'closed_unsent')
         listed = {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
         self.assertNotIn('reply_not_needed', listed)
-        self.assertNotIn('which', json.dumps(agenttools.TOOLS['withdraw_draft'][2])); self.assertIn('card', agenttools.TOOLS['keep_card'][2]['properties'])
+        self.assertNotIn('which', json.dumps(agenttools.TOOLS['withdraw_draft'][2])); self.assertIn('card', agenttools.TOOLS['withdraw_draft'][2]['properties'])
 
     def test_an_invite_in_place_of_the_letter_that_asked_for_times_is_one_call(self):
         "Both roads swapped the reply asking for times for the invite in two calls, withdraw_draft then set_up_meeting."

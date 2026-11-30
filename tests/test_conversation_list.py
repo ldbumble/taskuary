@@ -701,7 +701,7 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0; self.rest()
         was = self.list(); wrote = [x for x in was['items'] if x['kind'] == 'turn'][-1]
         self.assertEqual((was['letters'], was['queue']), (wrote['id'], {'live': [ray], 'held': [erin], 'line': '1 of 2 · next: the email to erin@northwind.example',
-                                                                         'asked': [], 'alone': [], 'sets': {}}))
+                                                                         'alone': [], 'sets': {}}))
         self.assertEqual([r['ReviewId'] for r in s.waiting_reviews() if r['TaskId'] == tid], [ray], 'what waits on him: the one that stands')
         next_second()
         woke, sent = [], mock.patch('taskuary.outbound.send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
@@ -760,18 +760,14 @@ class TheList(unittest.TestCase):
         now = self.list(); old = next(x for x in now['items'] if x['id'] == turn['id'])
         self.assertEqual([(c['what'], c['status'], c['was']['text']) for c in old['cards']], [('slot', 'passed', 'Paula - we are going with the Mill. Alex'),
                                                                                          ('slot', 'pending', 'Ray - call me about the Mill.')])      # ...his own stands where it stood
-        self.assertIn(f'(the email to paula@northwind.example): {proposals.UNTIL}', self.brain.calls[-1])       # ...and its agent is told
+        self.assertIn('the email to paula@northwind.example', self.brain.calls[-1])       # ...and its agent is told
         self.assertEqual(conversation.flow_breaks(now, got), [])
-        # ...AND IT STAYS GREYED WHERE IT STOOD WHEN THE TURN ENDS (the owner, 2026-11-26: "Nothing comes back automatically") - it stands again,
-        # under his line and never live above it ("Never bring back things on top. It's a chat."), only where its agent keeps it
+        # ...AND IT STAYS GREYED WHERE IT STOOD WHEN THE TURN ENDS, FOR GOOD (the owner, 2026-11-26: "Nothing comes back automatically";
+        # 2026-11-30: "You can never even relight an action card once we are past it by next turn")
         self.brain.delay = 0; self.rest()
-        self.assertTrue(proposals.passed(s.get_review(its))); self.assertIsNone(cardqueue.again_of(s, its), 'Taskuary raised it again by itself')
-        self.assertTrue(cardqueue.keep(s, self.tid, f'rv{its}', 'agent')['ok']); again = cardqueue.again_of(s, its)
-        self.assertEqual((s.get_review(again)['Status'], s.get_review(again)['DraftText']), ('pending', s.get_review(its)['DraftText']))
+        self.assertTrue(proposals.passed(s.get_review(its)))
         items = self.list()['items']
         self.assertIn((its, 'passed'), [(c['review'], c['status']) for x in items if x['id'] == turn['id'] for c in x['cards']])
-        self.assertIn((again, 'pending'), [(c['review'], c['status']) for x in items[next(i for i, x in enumerate(items) if x['id'] == turn['id']) + 1:]
-                                           for c in x.get('cards') or []])
 
 
 
@@ -815,7 +811,6 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0; self.rest()                   # ...and it stays greyed there when the turn ends: nothing comes back by itself (2026-11-26)
         turns = [x for x in self.list()['items'] if x['kind'] == 'turn']
         self.assertEqual([[(c['review'], c['status']) for c in t['cards']] for t in turns[-2:]], [[(rid - 1, 'approved'), (rid, 'passed')], []])
-        self.assertIsNone(cardqueue.again_of(self.s, rid))
 
     def test_a_reply_owed_with_no_words_is_no_card_whatever_its_record_says(self):
         """The owner, 2026-11-27: "Agents don't just draw boxes unless it needs approval to send email? why would it draw anything before that."

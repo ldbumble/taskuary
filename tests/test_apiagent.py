@@ -737,8 +737,7 @@ class TheSessionTests(unittest.TestCase):
             try: self._down_session(s, tid).send_prompt('make it a one-page PDF too', echo=False)
             except Exception: pass
         from taskuary import cardqueue
-        self.assertTrue(proposals.passed(s.get_review(rid))); self.assertIsNone(cardqueue.again_of(s, rid))
-        self.assertTrue(proposals.comes_back(s, s.get_review(rid)), 'and it is still its agent\'s to keep, once one answers')
+        self.assertTrue(proposals.passed(s.get_review(rid)))
         self.assertIn('The AI stopped before it answered - trying again at', [c['Body'] for c in s.list_comments(tid)][-1])
 
     def test_a_card_that_takes_no_tools_is_offered_only_the_ways_that_are_here(self):

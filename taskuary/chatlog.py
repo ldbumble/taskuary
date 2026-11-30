@@ -1114,7 +1114,7 @@ def advance(store, tid: int) -> None:
         # aside first or the agent's rewrite did; which came first is a race, and no race decides what he sees
         if st == 'superseded' and rv.get('DecidedBy') not in OWNER_ACTORS: st = 'passed'
         # ...(one outside the line - his own email - is offered beside it by what it IS, not by the state its row last had: drawn `pending` while
-        # no card stood in front, it read `held` and left the chat when a greyed card stood again - cardqueue.keep)
+        # no card stood in front, it read `held` and left the chat)
         if st == 'pending' and rv['ReviewId'] != lit:
             st = 'passed' if rv['ReviewId'] in q['past'] else ALSO if rv['ReviewId'] in also else 'held' if cardqueue.in_line(rv) else 'offer'
         if step and not own and front and rv['ReviewId'] == front[0]: st = 'pending'
@@ -1678,8 +1678,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
             'started': general.turn_started(tid) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...what stands lit beside its front (cardqueue.alone), and each card that is a set under tabs (cardqueue.sets) - none on a task a
             # stranger's words hold: no card waits there
-            # ...and each card that stepped back under the agent's question (cardqueue.stepped_back): greyed where it stands until he answers
-            'letters': letters, 'idle': idle, 'queue': {'live': q['live'], 'held': q['held'], 'line': cardqueue.line(q), 'asked': sorted(cardqueue.stepped_back(store, tid)),
+            'letters': letters, 'idle': idle, 'queue': {'live': q['live'], 'held': q['held'], 'line': cardqueue.line(q),
                                                          **({'alone': [], 'sets': {}} if hold_ and origin.keeps_him(store, tid) else
                                                             {'alone': cardqueue.alone(q), 'sets': cardqueue.sets(store, tid)})},
             'hold': hold_ and {**{k: hold_[k] for k in ('line', 'person', 'org')},

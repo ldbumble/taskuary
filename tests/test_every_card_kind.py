@@ -465,20 +465,17 @@ def _waiting(w, kind: str) -> list:
 
 
 @pytest.mark.parametrize('kind', WAITING)
-def test_his_answer_to_the_agents_own_question_greys_no_card_of_any_kind(w, kind):
-    """Walk 23: a LinkedIn post waited, the agent asked him about something else, he pressed its chip - and the post went grey for good while
-    the agent said it "is still waiting for your press". His answer to the question the agent asked is no moving on: every card stands."""
+def test_his_answer_to_the_agents_own_question_moves_the_chat_on_for_every_kind(w, kind):
+    """Walk 23 kept every card standing under his answer to the agent's question. The owner, 2026-11-30, replaced that: "never have action
+    card open after we moved on.." - his answer moves the chat on as any line of his does: every card that waited is over, greyed where it
+    stood, and its agent is told so (never that one "still waits"). What still applies is the agent's new card."""
     rids = _waiting(w, kind)
     ws.record(w.s, w.tid, 'run1', 'input_needed', text='Two posts are up on X - keep both?', choices=['Keep both', 'Remove the first'], source='api')
     _line(w, 'Keep both')
     if kind == proposals.ASKS:      # ...a questions card is itself the agent's question: his line answers it, never greys it
         r = w.s.get_review(rids[0]); assert r['DecideNote'] == proposals.BY_LINE and not proposals.passed(r); return
-    assert all(w.s.get_review(r)['Status'] == 'pending' for r in rids), 'his answer to the question greyed a card that waits'
-    assert proposals.written_past(w.s, w.tid) == set() and w.cards()[rids[0]]['status'] == 'pending'
-    assert 'Waiting for his press now' in cardqueue.screen(w.s, w.tid) and 'Greyed' not in cardqueue.screen(w.s, w.tid)
-    for t in ('worker_event', 'comment'): w.s._exec(f"UPDATE {t} SET CreatedAt='2026-01-01 09:00:00' WHERE TaskId=?", (w.tid,))     # ...a while later
-    _line(w, 'Now write it shorter')                                    # ...his next line, under no question, moves the chat on as ever
-    assert all(proposals.passed(w.s.get_review(r)) for r in rids)
+    assert all(proposals.passed(w.s.get_review(r)) for r in rids), 'his answer moved the chat on'
+    assert 'Waiting for his press now' not in cardqueue.screen(w.s, w.tid), 'never told that a greyed card still waits'
 
 
 def test_a_questions_card_his_line_answers_keeps_the_choice_he_picked_on_it(w):
@@ -501,71 +498,26 @@ def test_a_questions_card_his_line_answers_keeps_the_choice_he_picked_on_it(w):
     assert proposals.answered(json.loads(w.s.get_review(rid2)['FinalText'])['result']) == 'answered by his line in the chat'
 
 
-def test_a_card_its_agent_can_still_keep_is_told_whenever_its_turn_ended(w):
-    """A contract run failed one time in a few (2026-11-26): the turn's answer fell in the second after his line, and the screen fact dropped
-    the greyed card its agent could still keep - told only while both stamps shared a second, which a live turn never does."""
-    rids = _waiting(w, WAITING[0])
-    _line(w, 'First something else.')
-    ws.record(w.s, w.tid, 'run1', 'turn_end', text='That is done.', source='api')
-    w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'That is done.')
-    def said(): return 'only where you keep it' in cardqueue.screen(w.s, w.tid)
-    assert said(), "the answer in his line's own second"
-    w.s._exec("UPDATE worker_event SET CreatedAt='2099-01-01 09:00:00' WHERE TaskId=? AND Kind='turn_end'", (w.tid,))
-    w.s._exec("UPDATE comment SET CreatedAt='2099-01-01 09:00:00' WHERE TaskId=? AND ActorType=?", (w.tid, general.ASSISTANT_TYPE))
-    cardqueue._SEEN.clear()
-    assert said(), "the answer a second later: still the agent's to keep, and still told"
-    assert cardqueue.keep(w.s, w.tid, ' + '.join(f'rv{r}' for r in rids), 'agent')['ok'] and not said(), 'kept: told as the card that waits now'
-
-
 @pytest.mark.parametrize('kind', WAITING)
-def test_a_card_his_line_greyed_stays_greyed_and_stands_again_only_by_its_agents_keep(w, kind):
-    """The owner, 2026-11-26 ("Nothing comes back automatically ... if the reply is still the right choice after a clarifying question then of
-    course bring it back"): his line asked for a routine change and then a new post; at the turn's end Taskuary raised the OLD post again
-    beside the routine card - "then it showed the old post not even the new one?". Greyed the second he types, a card stays greyed where it
-    stood whatever the turn ends on; its agent is told that as a fact, and it stands again - under his line, as it was, once - only by the
-    agent's own keep (walk 23's plain-code re-raise is gone)."""
+def test_a_card_his_line_greyed_stays_greyed_for_good_and_what_still_applies_is_a_new_card(w, kind):
+    """The owner, 2026-11-26 ("Nothing comes back automatically") and 2026-11-30 ("it's not reposted. You can never even relight an action card
+    once we are past it by next turn"): his line asked for a routine change and then a new post; at the turn's end Taskuary raised the OLD post
+    again beside the routine card. Greyed the second he types, a card stays greyed where it stood whatever the turn ends on, its agent is told
+    so as a fact, and nothing brings it back: what still applies is the agent's new card, under his line."""
     rids = _waiting(w, kind)
     assert w.cards()[rids[0]]['status'] == 'pending'
     _line(w, 'The post box on the page is empty.')
     if kind == proposals.ASKS:      # ...the agent's questions card is answered by his line, never greyed (locked rule 4)
         r = w.s.get_review(rids[0]); assert r['Status'] == 'approved' and r['DecideNote'] == proposals.BY_LINE; return
     assert all(proposals.passed(w.s.get_review(r)) for r in rids), 'his line greys what waited, the second he types'
-    assert 'stands again under his newest line only where you keep it' in cardqueue.screen(w.s, w.tid), cardqueue.screen(w.s, w.tid)
+    assert 'Greyed for good' in cardqueue.screen(w.s, w.tid), cardqueue.screen(w.s, w.tid)
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='That is fixed.', source='api')
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'That is fixed.')
     n = len(w.s._rows('SELECT 1 FROM review WHERE TaskId=?', (w.tid,)))
-    assert n == len(rids) and all(proposals.passed(w.s.get_review(r)) for r in rids) and not any(cardqueue.again_of(w.s, r) for r in rids), 'Taskuary raised it again by itself'
+    assert n == len(rids) and all(proposals.passed(w.s.get_review(r)) for r in rids), 'Taskuary raised it again by itself'
     assert w.cards()[rids[0]]['status'] == 'passed', 'and it is still in the chat, greyed where it stood'
-    # ...the agent judges it still right: its keep stands it again as a new card under his line, never live again above it
-    out = cardqueue.keep(w.s, w.tid, ' + '.join(f'rv{r}' for r in rids), 'agent')
-    assert out['ok'], out
-    again = [cardqueue.again_of(w.s, r) for r in rids]
-    assert all(again) and all(w.s.get_review(n)['Status'] == 'pending' for n in again) and all(proposals.passed(w.s.get_review(r)) for r in rids)
-    assert [(w.s.get_review(n)['DraftText'], w.s.get_review(n)['Deliver']) for n in again] == [(w.s.get_review(r)['DraftText'], w.s.get_review(r)['Deliver']) for r in rids], 'as it was'
-    chatlog.advance(w.s, w.tid); cardqueue._SEEN.clear(); items = chatlog.read(w.s, w.tid)['items']
-    at = lambda rid: next(i for i, x in enumerate(items) for k in ([x] if x['kind'] == 'card' else x.get('cards') or []) if k['review'] == rid)
-    line = next(i for i, x in enumerate(items) if 'The post box on the page is empty.' in json.dumps(x))
-    assert at(rids[0]) < line < at(again[0]), [x['kind'] for x in items]
-    assert w.cards()[again[0]]['status'] == 'pending' and 'Waiting for his press now' in cardqueue.screen(w.s, w.tid)
-    assert not cardqueue.keep(w.s, w.tid, ' + '.join(f'rv{r}' for r in rids), 'agent')['ok'], 'kept once'
     _line(w, 'Make it shorter.')
-    new = _waiting(w, kind)                                             # ...the turn writes it again: the rewrite is what greys the old one for good
+    new = _waiting(w, kind)                                             # ...the agent writes it again: a new card, the old ones stay over
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='Shorter now.', source='api')
-    assert all(proposals.passed(w.s.get_review(r)) for r in again) and all(w.s.get_review(r)['Status'] == 'pending' for r in new)
+    assert all(proposals.passed(w.s.get_review(r)) for r in rids) and all(w.s.get_review(r)['Status'] == 'pending' for r in new) and not set(new) & set(rids)
 
-
-def test_a_card_kept_after_a_new_one_stands_lit_not_behind_it(w):
-    """Walk 34: his line greyed an email; the agent raised a new card to someone else, then kept the email - it stood behind the new card,
-    undrawn, while the agent said both were ready. A kept card is the front of its own run: both wait for his press, and the screen says so."""
-    old = _letter(w)
-    _line(w, 'Also ask Ray about the room.')
-    assert proposals.passed(w.s.get_review(old))
-    ray = _letter(w, to='ray@northwind.example')
-    out = cardqueue.keep(w.s, w.tid, f'rv{old}', 'agent')
-    assert out['ok'], out
-    again = cardqueue.again_of(w.s, old); cardqueue._SEEN.clear()
-    st = cardqueue.state(w.s, w.tid)
-    lit = set(st['live']) | {x for f in st['fronts'] for x in f}
-    assert {ray, again} <= lit, st
-    said = cardqueue.screen(w.s, w.tid)
-    assert said.count('Waiting for his press now') == 2 and 'behind the card in front' not in said, said

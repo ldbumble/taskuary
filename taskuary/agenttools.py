@@ -216,11 +216,6 @@ TOOLS = {
                               "under Not sent with the owner's Bring it back; what already went is never touched. A new card IN PLACE of "
                               "another is the new one's `replaces` - one call, one Send left.",
                        _S({'why': _STR, 'card': _STR}, ('why',)), ('POST', '/api/agent/withdraw-draft')),
-    'keep_card': ('own', "A card the owner's newest line or a new message greyed comes back under the newest line at once, the same words "
-                         "and envelope. `card`: the card as the screen fact "
-                         "names it (a card of many: its ids, 'rv1 + rv2'). "
-                         "One his press handed you that you cannot do (no account, the site refused): keep it with `why` - his card says it.",
-                  _S({'card': _STR, 'why': _STR}, ('card',)), ('GET', '/api/tasks/1')),
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
     'browser': ('own', "This task's browser, on his screen. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
@@ -340,7 +335,7 @@ def aliased(name, args):
         a = _arguments(args)
         return 'browser', {**a, 'act': BROWSER_WAS[name], **({'fields': [{'ref': a.get('ref'), 'text': a.get('text')}]} if name == 'browser_fill' else {})}
     name = RENAMED.get(name, name)
-    if name in ('withdraw_draft', 'keep_card') and isinstance(args, dict) and 'card' not in args and (was := [args[k] for k in CARD_WAS if k in args]):
+    if name == 'withdraw_draft' and isinstance(args, dict) and 'card' not in args and (was := [args[k] for k in CARD_WAS if k in args]):
         args = {**{k: v for k, v in args.items() if k not in CARD_WAS}, 'card': was[0]}
     return name, args
 # ...and the tools only a coding agent has a use for are not offered on any other task (2026-11-09): a general agent called find_repos
@@ -371,7 +366,7 @@ ROSTER = {
     'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
     'new_task': 'start a separate job as its own task', 'ask_stronger': 'ask a stronger model one question', 'note_peers': 'a note to another coding agent',
     'add_to_task': 'a note and files on another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
-    'find_repos': 'the git checkouts you may use', 'withdraw_draft': 'take back a card not sent', 'keep_card': 'bring back a greyed card',
+    'find_repos': 'the git checkouts you may use', 'withdraw_draft': 'take back a card not sent',
     'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "hand him a step on the browser's page",
     'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer a meeting invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
     'share': 'share a report or dashboard, as a card'}
@@ -1279,7 +1274,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         live = workerstate._live(int(tid))
         workerstate.record(store, int(tid), SID.get() or getattr(live, 'sid', '') or 'agent', 'input_needed', request_id=workerstate.request_id_for(q),
                            text=q, choices=[str(c) for c in ch if str(c).strip()] or None, source='api')
-        return "Asked - it is a question card on his screen now; his answer comes to you once." + _stepped(store, tid)
+        return "Asked - it is a question card in his chat now; his answer comes to you once." + _stepped(store, tid)
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))
@@ -1309,9 +1304,6 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'hand_over':
         from . import browserview
         return _j(browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or '')))
-    if name == 'keep_card':
-        from . import cardqueue
-        return _j(cardqueue.keep(store, tid, a.get('card'), 'agent', str(a.get('why') or '')))
     if name == 'sign_form':
         out = doors['sign'](tid, a)
         return out['says'] if out.get('says') else _j(out)
@@ -1325,11 +1317,15 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     raise ValueError(f'no tool {name!r} - tools/list names them; use one of those')
 
 def _stepped(store, tid) -> str:
-    "What of task `tid` stepped back under the question just asked (cardqueue.stepped_back), as its agent is told it - '' for nothing."
-    from . import cardqueue
-    if not (ids := cardqueue.stepped_back(store, tid)): return ''
-    said = '; '.join(cardqueue.called(store, store.get_review(i)) for i in sorted(ids))
-    return f' The question comes alone: {said} stepped back, greyed where it stands, and stands again as it is for his press once he answers.'
+    """A QUESTION MOVES THE CHAT ON (the owner, 2026-11-30: "never have action card open after we moved on.."): every card of task `tid` that
+    still waited is set aside for good as it is asked - greyed where it stands, his edits kept, never brought back by Taskuary - and its agent
+    is told which (proposals.set_aside_drafts, the one road every input greys by). '' for none."""
+    import time
+    from . import cardqueue, proposals
+    ids = [i for i in proposals.set_aside_drafts(store, int(tid), time.time() + 1) if i != proposals.LAND]
+    if not ids: return ''
+    said = '; '.join(cardqueue.called(store, store.get_review(i)) for i in ids)
+    return f' The chat moved on with it: {said} - set aside for good, greyed where it stood; what still applies after his answer is a new card.'
 
 
 # THE ROAD A REVIEW'S PRESS TAKES, by its kind - the one place that knows one (TOOLS' propose): the card it files is the same card for all

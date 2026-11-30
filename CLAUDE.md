@@ -215,9 +215,10 @@ product: fix the code, never the test.
    regular rule that it's one action card that you do not move on until all 3 are either posted or
    errored or dismissed. action cards all have the same rule..").
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
-   while you have question. It should be question card no?"): no card is raised under it, in that turn or after, and a
-   card of the task that waits steps back - greyed where it stands, his edits kept, no press of it runs - until he
-   answers; then it stands again as it was. His answer reaches the agent once.
+   while you have question. It should be question card no?"): no card is raised under it, in that turn or after. Asked,
+   it moves the chat on (the owner, 2026-11-30: "never have action card open after we moved on.."): every card of the
+   task that waited is set aside for good - greyed where it stands, his edits kept, no press of it runs - and his answer
+   brings none back; what still applies is the agent's new card. His answer reaches the agent once.
 5. **Hand-off on a page.** A step handed to him shows that step; his "I'm done" wakes the agent
    once. The agent may open and read a connected service's site, and hand him its sign-in where
    reading needs it; posting or sending there goes only through its card. Where a service is not
@@ -258,8 +259,12 @@ product: fix the code, never the test.
    or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
    mark, a click away showing what came of it, and the last one settled stays shown (the owner,
    2026-11-29: "yes of course. How else would a bulk card work if it does not move to next tab??";
-   his live app: he posted one tab of three and the others were gone, nothing below). Nothing he greyed is
-   raised again by Taskuary: only the agent brings it back. Unrelated acts are separate cards; tabs
+   his live app: he posted one tab of three and the others were gone, nothing below). A card the chat has
+   moved past - his line, his answer, the agent's question, the next turn - is over for good (the owner,
+   2026-11-30: "it's not reposted. You can never even relight an action card once we are past it by next
+   turn.." ... "Please make sure this never ever changes"): no road lights it or posts it again, and the
+   store refuses the write. What still applies the agent raises itself as a new card, at the bottom ("it's
+   a chat - what comes back comes at the bottom"). Unrelated acts are separate cards; tabs
    are only for one call's set; a bulk act is one list card with its progress.
 11. **His edit is what goes** (the owner, 2026-11-26: "never even overwrite an edit of a text for any card from
    user ... They would send email with generated email instead of their edits."). On every card with words he

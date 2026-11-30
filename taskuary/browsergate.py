@@ -1030,7 +1030,7 @@ def _written(pg: dict) -> list:
 # ...AND IT IS NEVER PUT TO HIM OVER AN EMPTY BOX (walk 24, 2026-11-25: the agent uploaded the picture, clicked Post and said "I have entered your
 # X post text" - the box was empty, and an Approve stood over it; walk 23: one approved so answered "the page did not take it"). A fact again:
 # the card he handed over has words and no box of the page holds any. The agent is answered with what is missing, and nothing is raised -
-# each time, until the words are in: an act it cannot do is its to hand back (keep_card with why - the card stands again for his press)
+# each time, until the words are in: an act it cannot do is its to hand back (withdraw_draft with why)
 def empty_box(store, tid, act: dict, pg: dict) -> bool: return bool(_handed(store, tid, act, pg)) and not _written(pg)
 
 

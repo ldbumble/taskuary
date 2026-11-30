@@ -68,10 +68,12 @@ test("a Close with a note wears its note beside the badge, at the press and afte
 test("Next's badge is Read on a report, a dashboard or an fyi it read, and Next on a task it only passed", () => {
   assert.equal(btn("next", "read"), "Read");
   for (const c of [{ kind: "report", lane: "report" }, { kind: "report", lane: "report", dashboard: true }, { kind: "report", lane: "broken", bad: true },
-    { kind: "agentdone", lane: "yours", tid: 8 }, { kind: "fyi", lane: "fyi" }]) assert.equal(nextBadge(c), "Read", JSON.stringify(c));
+    { kind: "agentdone", lane: "yours", tid: 8 }]) assert.equal(nextBadge(c), "Read", JSON.stringify(c));
   for (const c of [{ kind: "task", lane: "yours", tid: 7 }, { kind: "review", lane: "approve", tid: 3 }, { kind: "agent", lane: "blocked", tid: 5 },
     { kind: "meeting", lane: "time" }, { kind: "connection", lane: "broken" }, null]) assert.equal(nextBadge(c), "Next", JSON.stringify(c));
-  assert.equal(nextBadge({ kind: "fyis", lane: "fyi" }), btn("next", "batch"));
+  // ...and an FYI's, one or a handful, its batch's word (the owner, 2026-11-30: "it should always say All read, next even if only single fyi")
+  for (const c of [{ kind: "fyis", lane: "fyi" }, { kind: "fyi", lane: "fyi" }]) assert.equal(nextBadge(c), btn("next", "batch"), JSON.stringify(c));
+  assert.equal(nextBadge({ kind: "fyi", lane: "fyi", closed: true, tid: 4 }), "Read", "a closed task's news is no FYI to read whole");
   // ...worn the way wear() puts it, and taken off by a failed Next only when it is Next's own word
   const ms = [{ id: "a1", role: "assistant", text: "", card: { kind: "report", key: "report:4", lane: "report", title: "Weekly spend" } }, item("a2", "task:7", 7)];
   const wear = (m, key, on) => m.map((x) => (x.card?.key !== key ? x : on ? (pressedOf(x) ? x : { ...x, pressed: nextBadge(x.card) })

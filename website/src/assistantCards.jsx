@@ -115,6 +115,8 @@ const Where = ({ card, onOpenTask, label }) => card?.tid
 // below the card - the conversation's own verbs - rides INTO the card through CardNav: Next beside
 // the verb, every other word on one quiet "Also" line, so a card is never two rows of buttons.
 export const CardNav = React.createContext({ onNext: null, also: [], items: null, surface: null });
+// ...and its Next in the word the item's own chip carries (`next`): an FYI's is "All read, next", one FYI or a handful (concierge.chips_for)
+export const nextWord = (nav) => ({ label: nav?.next?.label || btn("next"), title: nav?.next?.title || btnHint("next") });
 
 // the first sentence of triage's summary - it now answers "who wants what" (triage.TASK_FIELDS)
 export const firstSentence = (s) => String(s || "").trim().split(/(?<=[.!?])\s+/)[0] || "";
@@ -381,7 +383,7 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
   useVerbs("foot", rowed ? [
     // a move that IS the way on - a batch's "All read, next" (`moves`) - is the row's Next itself (the design, phase A: the batch verb in
     // the Next group), so the batch shows one way on, and the Advisor's lit Next is it
-    ...(nav.onNext && !moves ? [{ id: "next", group: "next", label: btn("next"), disabled: nav.busy, run: () => nav.onNext(), title: btnHint("next"), ...(laid ? { laid } : {}) }] : []),
+    ...(nav.onNext && !moves ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title, ...(laid ? { laid } : {}) }] : []),
     // a Foot's move acts on the WHOLE item on the table - a batch's "All read, next", a report's, a message's - so it rides the row with
     // the task's verbs (the owner, 2026-10-06: "all read next should be on bottom no as it relates to the whole lot?"); what acts on a
     // PIECE of it (a draft under a task, YourMove's send) stays on the piece. Mark done is never behind More.
@@ -396,7 +398,7 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
       {then && <div className="tq-card-then">{then}</div>}
       <div className="tq-card-actions">
         {!rowed && (verb || (lifted && <Button size="small" variant="contained" disableElevation disabled={lifted.disabled} onClick={lifted.onClick} title={lifted.title} sx={primary}>{lifted.label}</Button>))}
-        {nav.onNext && !rowed && <Button size="small" variant="outlined" disabled={nav.busy} onClick={nav.onNext} sx={quiet}>{btn("next")}</Button>}
+        {nav.onNext && !rowed && <Button size="small" variant="outlined" disabled={nav.busy} onClick={nav.onNext} sx={quiet}>{nextWord(nav).label}</Button>}
         {more}
         {!inline && !rowed && !!words.length && (
           <Button size="small" onClick={() => setOpen((o) => !o)} sx={faint} aria-expanded={open}>
@@ -690,7 +692,7 @@ function useMade(on, card, { kind, label, title, input, source, turn, aside, sha
   const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide }),
     [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide]);   // eslint-disable-line react-hooks/exhaustive-deps
   const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", text: o.text, files: o.files, line: o.line }), [card.key, card.title]);
-  useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: btn("next"), disabled: nav.busy, run: () => nav.onNext(), title: btnHint("next") }] : null,
+  useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
     on && !!nav.row, nav.ref);
   return { ...base, turn, aside, share, start, said, came: label, navRef: nav.ref || "", moves: [...own.map((v) => ({ ...v, own: true })), ...(nav.also || [])] };
 }

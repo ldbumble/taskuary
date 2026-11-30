@@ -1147,6 +1147,8 @@ def chips_for(store, item: dict | None, first: str = None) -> list:
         elif v == 'report_off' and item.get('dashboard'): out.append(buttons.chip(v, 'dashboard'))
         # ...and Reply on an FYI with no task is HIS box (open_reply's `own`), never the agent's - its hover says so
         elif v == 'reply' and item.get('kind') == 'fyi' and not item.get('tid'): out.append(buttons.chip(v, 'own'))
+        # ...and an FYI's Next is its batch's "All read, next", one FYI or a handful (all_read)
+        elif v == 'next' and all_read(item): out.append(buttons.chip(v, 'batch'))
         else: out.append(buttons.chip(v))
     return out
 
@@ -5736,6 +5738,14 @@ def _stamp_pressed(store, dock_tid: int, op: dict, label: str) -> bool:
 # what Next READS rather than passes: a row with nothing to do - a report run, a dashboard, an agent's finished result, an fyi - is gone
 # once walked past; anything in an owner lane (a task, a reply, an ask) stays under Tasks, still yours
 READ_ON_NEXT = ('report', 'fyi')
+def all_read(card: dict) -> bool:
+    """AN FYI'S MOVE IS "All read, next", one or a handful (the owner, 2026-11-30: "it should always say All read, next even if only single
+    fyi") - its button's word and the badge it wears after. A closed task's news is not one: Next does not read it (railwalk.kind_of).
+    The page's allRead (assistantTurns.js) is the same rule."""
+    c = card or {}
+    return c.get('kind') == 'fyis' or (c.get('kind') == 'fyi' and c.get('lane') == 'fyi' and not c.get('closed'))
+
+
 def next_badge(card: dict) -> str:
     """The badge a card Next walked past wears (the owner, 2026-10-23: "should show read on reports if you go pass them when you hit next"):
     "Read" where Next settled it read, "Next" where it only passed it. The page's nextBadge (assistantTurns.js) is the same rule."""
@@ -5743,7 +5753,7 @@ def next_badge(card: dict) -> str:
     # ...a report that failed is in the broken lane, and read all the same: it has no task to stay on
     # ...and an agent's finished task, read by Next from its place under Tasks (the owner, 2026-11-02)
     read = c.get('lane') in READ_ON_NEXT or c.get('kind') == 'agentdone' or (c.get('kind') == 'report' and not c.get('tid'))
-    return buttons.label('next', 'batch' if c.get('kind') == 'fyis' else 'read' if read else None)
+    return buttons.label('next', 'batch' if all_read(c) else 'read' if read else None)
 
 
 def _row_of(p, key):

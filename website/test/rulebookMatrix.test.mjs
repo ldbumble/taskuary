@@ -21,6 +21,8 @@ const MATRIX = [
   ["agent_done", { verb: "close", label: "Mark done", line: "" }, TASK, "done"],
   ["report_ok", { verb: "next", label: "Next", line: "" }, [v("w:mine", "decide", { label: "Put it on my list" }), NEXT], "next"],
   ["fyi_batch", { verb: "next", label: "All read, next", line: "" }, [v("v:All read, next", "next", { label: "All read, next" })], "v:All read, next"],
+  // ...and one FYI's Next wears the handful's word (the owner, 2026-11-30: "it should always say All read, next even if only single fyi")
+  ["fyi_single", { verb: "next", label: "All read, next", line: "" }, [v("w:reply", "decide", { label: "Reply" }), v("next", "next", { label: "All read, next" })], "next"],
   ["invite_no_cal", { verb: "next", label: "Next", line: "" }, [...TASK, v("accept_invite", "decide", { label: "Accept" })], "next"],
   ["goal", { verb: "next", label: "Next", line: "" }, TASK, "next"],
 ];

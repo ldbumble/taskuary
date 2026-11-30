@@ -1201,6 +1201,20 @@ class FyiHandOffTests(unittest.TestCase):
         self.assertEqual(prop['params']['kind'], 'coding')
         self.assertEqual([(x['verb'], x['current']) for x in prop['alts']], [('coding_agent', True), ('regular_agent', False)])
 
+    def test_a_single_fyi_moves_on_as_a_handful_does(self):
+        """The owner, 2026-11-30: "it should always say All read, next even if only single fyi" - one FYI's Next wore "Next", a handful's
+        "All read, next". One word for every FYI, on its button and the Advisor's lit one alike; a closed task's news keeps Next."""
+        from taskuary import rulebook
+        s = store()
+        mid = s.add_message({'ExternalId': 'n2', 'Channel': 'email', 'Subject': 'Floor notice', 'FromName': 'Paula Vance',
+                             'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-30 09:00:00', 'BodyText': 'Nothing to do.', 'Status': 'filed'})
+        read_all, plain = buttons.label('next', 'batch'), buttons.label('next')
+        item = {'kind': 'fyi', 'lane': 'fyi', 'mid': mid, 'key': f'msg:{mid}', 'title': 'Floor notice'}
+        with mock.patch.object(concierge, 'no_agent', return_value=''):
+            self.assertEqual(next(c for c in concierge.chips_for(s, item) if c['verb'] == 'next')['label'], read_all)
+            self.assertEqual(next(c for c in concierge.chips_for(s, item | {'closed': True, 'tid': 4}) if c['verb'] == 'next')['label'], plain)
+        self.assertEqual(rulebook._label([], 'next', item), read_all)
+
     def test_send_to_agent_goes_where_triage_would_send_it(self):
         s = store()
         s.upsert_agent('coding', 'coding', 'cli', '{}')
@@ -1217,12 +1231,14 @@ class NextBadge(unittest.TestCase):
         read, nxt = buttons.label('next', 'read'), buttons.label('next')
         self.assertEqual(read, 'Read')
         for c in ({'kind': 'report', 'lane': 'report'}, {'kind': 'report', 'lane': 'report', 'dashboard': True}, {'kind': 'report', 'lane': 'broken', 'bad': True},
-                  {'kind': 'agentdone', 'lane': 'yours', 'tid': 8}, {'kind': 'fyi', 'lane': 'fyi'}):
+                  {'kind': 'agentdone', 'lane': 'yours', 'tid': 8}, {'kind': 'fyi', 'lane': 'fyi', 'closed': True, 'tid': 4}):
             self.assertEqual(concierge.next_badge(c), read, c)
         for c in ({'kind': 'task', 'lane': 'yours', 'tid': 7}, {'kind': 'review', 'lane': 'approve', 'tid': 3}, {'kind': 'meeting', 'lane': 'time'},
                   {'kind': 'connection', 'lane': 'broken'}, None):
             self.assertEqual(concierge.next_badge(c), nxt, c)
-        self.assertEqual(concierge.next_badge({'kind': 'fyis', 'lane': 'fyi'}), buttons.label('next', 'batch'))
+        # ...and an FYI's, one or a handful, its batch's word (the owner, 2026-11-30: "it should always say All read, next even if only single fyi")
+        for c in ({'kind': 'fyis', 'lane': 'fyi'}, {'kind': 'fyi', 'lane': 'fyi'}):
+            self.assertEqual(concierge.next_badge(c), buttons.label('next', 'batch'), c)
 
     def test_the_card_next_left_is_stamped_once_and_never_over_another_press(self):
         s = MemoryStore(); dock = general.dock_task(s)[0]['TaskId']

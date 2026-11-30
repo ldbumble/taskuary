@@ -842,7 +842,7 @@ def _at_work(store, target_kind: str, target_id) -> bool:
 
 
 def _label(verbs: list, verb: str, item: dict) -> str:
-    if verb == 'next': return buttons.label('next', 'batch') if (item or {}).get('kind') == 'fyis' else buttons.label('next')
+    if verb == 'next': return buttons.label('next', 'batch') if concierge.all_read(item) else buttons.label('next')
     return next((v['label'] for v in verbs if v['verb'] == verb), None) or buttons.label(verb) or verb
 def decide(store, key: str) -> dict:
     """The one filled button of the item keyed `key`, in the shape every surface reads: {key, state, verb, label, line, by, revision, ...};

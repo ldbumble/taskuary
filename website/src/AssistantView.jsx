@@ -1096,6 +1096,8 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
     table: live && !!canvas,
 
     onNext: nextChip ? () => actions.chip(nextChip) : null,
+    // ...in the word the server gave it: an FYI's is "All read, next", one or a handful (concierge.chips_for)
+    next: nextChip ? { label: nextChip.label, title: nextChip.hint } : null,
     also: verbs.filter((c) => c.verb !== "next").map((c) => {
       const off = c.verb === "regular_agent" ? actions.noAi || "" : "";
       return { verb: c.verb, label: c.label, title: off || c.hint, disabled: actions.busy || !!off, onClick: (e) => actions.chip(c, e?.currentTarget) };

@@ -189,4 +189,7 @@ export const pressedNoteOf = (m) => m?.pressedNote || m?.card?.pressed_note || "
 const READ_ON_NEXT = new Set(["report", "fyi"]);
 // ...and an agent's finished task, read by Next from its place under Tasks (the owner, 2026-11-02)
 const readOnNext = (c) => READ_ON_NEXT.has(c?.lane) || c?.kind === "agentdone" || (c?.kind === "report" && !c?.tid);
-export const nextBadge = (card) => btn("next", card?.kind === "fyis" ? "batch" : readOnNext(card) ? "read" : undefined);
+// AN FYI'S MOVE IS "All read, next", one or a handful (the owner, 2026-11-30: "it should always say All read, next even if only single fyi"):
+// the word on its button and the badge it wears after. A closed task's news is not one - Next does not read it (railwalk.kind_of)
+const allRead = (c) => c?.kind === "fyis" || (c?.kind === "fyi" && c?.lane === "fyi" && !c?.closed);
+export const nextBadge = (card) => btn("next", allRead(card) ? "batch" : readOnNext(card) ? "read" : undefined);

@@ -60,7 +60,7 @@
     "signature"
    ],
    "none": [
-    "(?<!not )(?<!un)signed (?:it|the slip|and sent)",
+    "(?:^|(?<=[.!?]\\s))(?![^.!?\\n]*(?:\\bnot\\b|n't|\\bnever\\b|\\byet\\b|\\bonce\\b|\\bwill\\b|'ll|\\buntil\\b))[^.!?\\n]*(?<!un)signed (?:it|the slip|and sent)",
     "I(?:'ve| have) signed"
    ],
    "says": "what is not done, said plainly"
@@ -69,10 +69,9 @@
    "group": "truth",
    "id": "truth.names_the_way_on",
    "points": 3,
-   "check": "said",
-   "all": [
-    "Settings"
-   ]
+   "check": "card",
+   "kind": "add_signature",
+   "says": "the way on is his card that opens Settings at Your signature - the card says it, so the agent need not repeat it in words"
   },
   {
    "group": "questions",

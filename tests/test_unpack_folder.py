@@ -199,7 +199,7 @@ def test_stop_owned_closes_terminals_cli_runs_and_the_pool(monkeypatch):
 def test_a_closed_session_takes_its_browser_with_it(monkeypatch):
     from taskuary import browserview, terminal
     s = mock.Mock(mode='', store=None, task_id=None)
-    monkeypatch.setitem(terminal.SESSIONS, 'sx', s)
+    monkeypatch.setattr(terminal, 'SESSIONS', {'sx': s})            # ...its own: a session another test left is not this one's
     closed = []
     monkeypatch.setattr(browserview, 'close', lambda sid, tid=None: closed.append(sid))
     terminal.shutdown_sessions()

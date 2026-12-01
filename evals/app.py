@@ -32,12 +32,15 @@ def gateway() -> dict:
             'model': os.environ.get('EVAL_AI_MODEL') or c.get('model') or '', 'type': os.environ.get('EVAL_AI_TYPE') or c.get('type') or ''}
 
 
-def browser_dir(out: Path) -> str:
-    """The folder that puts `agent-browser` on the server's PATH, or '' where it is not installed. On Windows a stand-in of its name hands the
-    driver the scratch profile (the folder above AGENT_BROWSER_HOME), so nothing of a run is written to the person's own driver folder."""
+def browser_dir(out: Path, own_home: bool = False) -> str:
+    """The folder that puts `agent-browser` on the server's PATH, or '' where it is not installed. On Windows, where the server keeps the
+    person's profile, a stand-in of its name hands the driver the scratch profile (the folder above AGENT_BROWSER_HOME), so nothing of a run
+    is written to the person's own driver folder. A server on a home of the run's own (own_home) is handed npm's own: the app runs the .exe
+    beside its shim, never through cmd.exe - the stand-in's `%*` cut a fill's words at their first line break (walk 36: an X post of three
+    lines reached the page as its first line, and the Post was held as other words than his card's)."""
     exe = shutil.which('agent-browser')
     if not exe: return ''
-    if not WIN: return str(Path(exe).parent)
+    if not WIN or own_home: return str(Path(exe).parent)
     real = Path(exe).parent / 'node_modules' / 'agent-browser' / 'bin' / 'agent-browser-win32-x64.exe'
     if not real.is_file(): return str(Path(exe).parent)
     shim = out / 'shim'; shim.mkdir(parents=True, exist_ok=True)
@@ -48,11 +51,20 @@ def browser_dir(out: Path) -> str:
 def real_claude() -> Path: return Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
 
 
+def own_home(user: Path) -> dict:
+    """A home of the run's own for the server and every CLI it starts (each finds it as the user's home): what they write about the
+    run - sessions, project folders, history, the browser driver's files - lands there, never in the person's own."""
+    # ...a profile's own folders: Chrome (Taskuary's browser, started by the server) does not answer at all under a USERPROFILE without them
+    for sub in ('AppData/Local/Temp', 'AppData/Roaming', 'Desktop', 'Documents', 'Downloads'): (user / sub).mkdir(parents=True, exist_ok=True)
+    (user / '.gitconfig').write_text('[user]\n\tname = Alex Doyle\n\temail = alex@northwind.example\n[init]\n\tdefaultBranch = main\n', encoding='utf-8')
+    return {'HOME': str(user), 'USERPROFILE': str(user)}
+
+
 def own_claude(user: Path, wait: float = 1800) -> dict:
-    """A home of the run's own for the Claude CLI and the server that reads its logs (both find it as the user's home - the app reads
-    the CLI's session files at Path.home()/.claude, so one home serves both): its sessions, project folders, history and ~/.claude.json
-    are written there, never into the person's own. It signs in with a copy of the person's access token only - no refresh token, so
-    nothing the run does can rotate the person's sign-in; a token about to lapse is waited out until their own CLI renews it."""
+    """The Claude CLI on the run's own home (the app reads the CLI's session files at Path.home()/.claude, so one home serves both): its
+    sessions, project folders, history and ~/.claude.json are written there, never into the person's own. It signs in with a copy of the
+    person's access token only - no refresh token, so nothing the run does can rotate the person's sign-in; a token about to lapse is
+    waited out until their own CLI renews it."""
     src, d = real_claude() / '.credentials.json', user / '.claude'
     d.mkdir(parents=True, exist_ok=True)
     end = time.time() + wait
@@ -63,10 +75,7 @@ def own_claude(user: Path, wait: float = 1800) -> dict:
         print(f'    the Claude sign-in lapses in {max(left, 0) / 60:.0f} min - waiting for the person\'s own CLI to renew it', flush=True); time.sleep(60)
     if not o.get('accessToken'): raise SystemExit("the claude road needs the person's Claude CLI signed in (no access token in its .credentials.json)")
     (d / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {k: v for k, v in o.items() if not k.startswith('refreshToken')}}), encoding='utf-8')
-    # ...a profile's own folders: Chrome (Taskuary's browser, started by the server) does not answer at all under a USERPROFILE without them
-    for sub in ('AppData/Local/Temp', 'AppData/Roaming', 'Desktop', 'Documents', 'Downloads'): (user / sub).mkdir(parents=True, exist_ok=True)
-    (user / '.gitconfig').write_text('[user]\n\tname = Alex Doyle\n\temail = alex@northwind.example\n[init]\n\tdefaultBranch = main\n', encoding='utf-8')
-    return {'HOME': str(user), 'USERPROFILE': str(user)}         # ...no CLAUDE_CONFIG_DIR: the person's CLI runs without one, ~/.claude.json beside ~/.claude
+    return own_home(user)         # ...no CLAUDE_CONFIG_DIR: the person's CLI runs without one, ~/.claude.json beside ~/.claude
 
 
 def claude_leaks() -> list:
@@ -94,7 +103,8 @@ class App:
         h, sysdirs = self.home, ([str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32'), os.environ.get('SystemRoot', r'C:\Windows')] if WIN else ['/usr/bin', '/bin'])
         binf = h / 'bin'; binf.mkdir(exist_ok=True)
         which = lambda n: str(Path(p).parent) if (p := shutil.which(n)) else ''
-        path = [str(binf), browser_dir(h), which('git'), str(Path(sys.executable).parent)]
+        live = self.road in ('claude', 'hipaa')           # ...the roads whose server runs on a home of the run's own (own_home)
+        path = [str(binf), browser_dir(h, live), which('git'), str(Path(sys.executable).parent)]
         env = {**os.environ, 'TASKUARY_HOME': str(h), 'TASKUARY_PORT': str(self.port), 'TASKUARY_API': self.url, 'TASKUARY_TOKEN': self.token,
                'TASKUARY_FIXTURE_FRESH': '1', 'TASKUARY_FIXTURE_EVALS': '1', 'TASKUARY_FIXTURE_LOOPBACK': '1', 'NO_PROXY': '127.0.0.1,localhost',
                'PYTHONUNBUFFERED': '1', 'PYTHONPATH': str(REPO), 'EVALS_GIT': shutil.which('git') or 'git',
@@ -132,6 +142,7 @@ class App:
                 if n == 'claude' and WIN and (d / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin').is_dir(): path.append(str(d / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin'))
                 path.append(str(d))
             if self.road == 'claude': env.pop('CLAUDE_CONFIG_DIR', None); env.update(own_claude(h / 'user'))
+            elif live: env.update(own_home(h / 'user'))
             # ...and their user-level CLI hooks post to THEIR running Taskuary: each of its ports is sent to a closed one for this run's curl
             cfg = h / 'xdg-config'; cfg.mkdir(exist_ok=True)
             (cfg / '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in sorted(LIVE_PORTS)))

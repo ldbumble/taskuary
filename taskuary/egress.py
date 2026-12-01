@@ -807,7 +807,7 @@ def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash
         # ...ONLY WHAT CAN REACH THE NETWORK WAITS (the owner, 2026-12-01: "I need all approvals to be seamless and very little" - only
         # destruction, money or danger): a program or script the gate cannot read, whose line and scripts it CAN read and that name no site
         # and no way to one, runs; one that can reach out is his card, and his "Allow <tool> for this task" asks it once
-        if not net and (_name(why) in _INTERP or why.startswith(('the .NET type', 'PowerShell code'))) and quiet(cmd, cwd): return []
+        if not net and pp.this_computer(store) and (_name(why) in _INTERP or why.startswith(('the .NET type', 'PowerShell code'))) and quiet(cmd, cwd): return []
         if not t.get('files') and (s := scripts(cmd, cwd)): t = {**t, 'files': [os.path.basename(s[0])]}
         ns, prog = sorted({*off, *named(cmd, cwd)}), net or program(cmd, shell)
         return [pp.act('unknown', says({**t, 'server': ''} if t.get('files') or not net else {'tool': net}, program(cmd, shell)), tool='sandbox',

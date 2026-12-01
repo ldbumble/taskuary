@@ -48,6 +48,7 @@ TABLE = {
     'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it', _ASK),  # settings a later session runs, services, a disk
     'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
     'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
+    'outside_folders':   Rule(PRESS, "it works outside this task's folders, and you keep agents in them (This computer, under Connections)", _ASK),
     # ── never, even on his yes - each with the way on ───────────────────────────────────────────────────────────────────────────
     'pay':               Rule(NEVER, 'a payment is his to make himself',             # (#5)
                              
@@ -68,6 +69,24 @@ TABLE = {
 KINDS = frozenset(TABLE)
 # A press that is the agent's own program asking can never be answered run by anything here (one-way: tests pin it)
 FLOOR = {'cli_safety_ask': PRESS}
+
+
+# ── THIS COMPUTER (the owner, 2026-12-01: "we should have card for local machine where you can turn off so it can't access ... but on by
+# default"): one switch, on by default - agents may read anything on this computer and work in their task's folders. Off, they stay in their
+# task's own folders: a read or a write outside them is his card (outside_folders). Secrets stay never, and what destroys, sends, pays or ships
+# waits, either way.
+THIS_COMPUTER = 'agents_this_computer'
+
+
+def this_computer(store) -> bool:
+    try: v = store.get_setting(THIS_COMPUTER) if store is not None else None
+    except Exception: v = None
+    return str(v if v is not None else '1').strip().lower() not in ('0', 'false', 'off', 'no')
+
+
+def outside(store, kind: str) -> str:
+    "The kind a step outside the task's own folders is: itself while This computer is on, else his card (outside_folders)."
+    return kind if this_computer(store) else 'outside_folders'
 
 
 def rule(kind: str) -> Rule:

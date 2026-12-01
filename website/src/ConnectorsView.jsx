@@ -6,6 +6,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
+import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
 import {
   Alert, Autocomplete, Box, Button, Chip, CircularProgress, Collapse, IconButton, InputAdornment, MenuItem, Popover, Radio, Select, Step,
   Slider, StepButton, StepContent, Stepper, Switch, TextField, Typography,
@@ -2140,6 +2141,8 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const [err, setErr] = useState("");
   const [clis, setClis] = useState(null);   // the CLIs (/api/cli/connections): what the AI CLI agents card says it is (cliCard.js)
   const [nOn, setNOn] = useState(null);     // "N connected", counted once by the server - the cards and the AI CLI agents (connectorcatalog.connected_count)
+  const [local, setLocal] = useState(true); // This computer's one switch (presspolicy.THIS_COMPUTER), on by default
+  useEffect(() => { readThisComputer().then(setLocal).catch(() => {}); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -2210,6 +2213,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const shared = conn ? { conn, reload: load, onBack: back, onCreated: (id) => setOpen({ kind: "connector", id }) } : null;
   const page = open?.kind === "agents" ? <CliConnectionsPage onBack={back} />
     : open?.kind === "builtin-voice" ? <BuiltinVoice onBack={back} />
+    : open?.kind === "this-computer" ? <ThisComputer onBack={back} onChanged={setLocal} />
     : open?.kind === "voice-vocabulary" ? <VoiceVocabulary onBack={back} />
     : open?.kind === "signins" ? <SavedSignins />
     : open?.kind === "alchemy-wallet" ? <AlchemyWalletGuide onBack={back}
@@ -2286,6 +2290,9 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       { key: "agents", title: noun("cli_agents"), desc: `Claude / Codex / Qwen Code / OpenCode / Kimi / Gemini — connect a coding CLI. Choose the default and model in ${placeName("sorting")}`,
         channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
         ...cliCardOf(clis) },
+      // ...what agents may reach on this computer: one switch, on by default (ThisComputer.jsx)
+      { key: "this-computer", type: "this_computer", title: "This computer", desc: thisComputerDesc(local), state: local ? "on" : "off", plain: true, channel: "cli",
+        haystack: "this computer local machine files folders read access agents permissions sandbox", go: () => setOpen({ kind: "this-computer" }) },
       ...channelCards(AI_SHELF),
       ...catalogCards("AI — agents & models"),
     ]},

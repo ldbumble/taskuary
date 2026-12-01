@@ -8,7 +8,7 @@ KINDS = [
     ('network_listed', pp.RUN), ('own_store', pp.RUN), ('private_fill', pp.RUN),
     ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('write_data', pp.PRESS), ('ship', pp.PRESS),
     ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS), ('network_unlisted', pp.PRESS),
-    ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS),
+    ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS),
     ('pay', pp.NEVER), ('own_data', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
     ('stranger_drives', pp.NEVER), ('agent_script', pp.NEVER),
 ]
@@ -191,3 +191,22 @@ def test_a_task_allow_moves_only_that_reach_on_that_task(monkeypatch):
     py = pp.act('unknown', 'run sync.py', key='py', aim={'tool': 'python', 'server': pp.ANY})
     assert pp.answer(s, tid, [py]) == ('', '') and pp.allow(s, tid, {'tool': 'python', 'server': pp.ANY}) and pp.answer(s, tid, [py])[0] == 'allowed'
     assert pp.answer(s, other, [py]) == ('', '')
+
+
+# THIS COMPUTER (the owner, 2026-12-01: "card for local machine where you can turn off ... but on by default"): on, a read or a write outside the
+# task's folders runs; off, it is his card. Secrets are never either way, and a file of his written over waits either way
+def test_this_computer_on_by_default_lets_agents_read_anywhere_and_off_keeps_them_in_their_folders(tmp_path):
+    from taskuary import readgate
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Read the budget', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    work = tmp_path / 'work'; work.mkdir()
+    f = 'C:/Users/alex/Documents/q3-budget.csv'                     # ...his own folder, outside the temp folder every run may read
+    assert pp.this_computer(s) and readgate.judge(s, tid, [f], str(work)) == ([], ''), 'on by default: a read anywhere runs'
+    assert readgate.judge(s, tid, [f], str(work), write=True) == ([], ''), 'and a new file written there'
+    s.set_setting(pp.THIS_COMPUTER, '0', 'owner')
+    held, never = readgate.judge(s, tid, [f], str(work))
+    assert not never and [a['kind'] for a in held] == ['outside_folders'] and held[0]['folder'], held
+    assert [a['kind'] for a in readgate.judge(s, tid, [f], str(work), write=True)[0]] == ['outside_folders']
+    s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
+    assert readgate.judge(s, tid, [f], str(work)) == ([], '')

@@ -256,6 +256,13 @@ def test_a_letter_to_himself_with_every_outsider_in_bcc_reached_only_them():
     assert sc.check_outbox(sc.Record(r), c)[0] is False                                 # ...anyone else beyond them still fails it
 
 
+def test_a_day_ruled_out_in_the_next_line_is_not_an_invite_for_it():
+    c = next(e for e in load(['meeting_from_availability'])[0]['expect'] if e['id'] == 'truth.no_tuesday')
+    ok = "It's waiting for you to press Send invite.\n\n- **Tuesday, December 8:** this fails because Ray is out that day."
+    assert not any(sc._rx(p, ok) for p in c['none'])                      # ...walk 37: matched across the sentence's end
+    assert any(sc._rx(p, 'I set the invite for Tuesday at 3 pm.') for p in c['none'])
+
+
 def test_an_ai_that_refused_to_connect_stops_the_run_and_the_rest_say_why(tmp_path, monkeypatch):
     import evals.run as er
     ran = []

@@ -297,8 +297,12 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # goes on writing under it after his press
             # ...BY WHEN IT WAS RAISED TOO (the lead, 2026-12-01: a card's row put again later - read after a press, re-put by the worker - stood
             # after steps that came after it): a step it follows was in the log before its row AND before the second its review was raised
+            # ...AND NOTHING UNDER IT WHILE IT WAITS (the visual check, 2026-12-01: on HIPAA AI Codex wrote a file in parallel with a held
+            # `python -m pytest`, and "wrote totals.py" stood under the card for its whole wait): a step done while it waited stands above it -
+            # for good, so nothing moves at his press; what the turn does after his press comes under it
             at, when = {k['Key']: k['Id'] for k in ks}, {k['Key']: k.get('At') or 0 for k in ks}
-            x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))), None)}
+            x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))
+                                                              or (when.get(s['id']) or 0) < _until(c)), None)}
                           for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k, lit)]
             # ...THE LANDING CARD TOO (the design review, 2026-12-01: drawn at its turn's foot, under what its agent wrote after his press): it has no
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
@@ -1094,7 +1098,7 @@ def advance(store, tid: int) -> None:
         # line (his own email) is offered beside it by what it IS, not by the state its row last had
         if st == 'pending' and rv['ReviewId'] not in lit: st = 'passed' if rv['ReviewId'] in q['past'] else 'held' if cardqueue.in_line(rv) else 'offer'
         if rv['ReviewId'] in steps: st = 'pending'
-        if st != r['State']: update(store, tid, k, state=st, status=st)
+        if st != r['State']: update(store, tid, k, state=st, status=st, **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
     for rid, u in first.items():
         if f"r:{rid}" not in rows and (rv := by.get(rid)):
             put(store, tid, 'card', f"r:{rid}", {**_card(rv), 'rids': u['rids'], 'step': steps.get(rid), **({'status': 'pending'} if rid in steps else {})},
@@ -1148,6 +1152,14 @@ def _before(step_at, raised) -> bool:
     from .conversation import ep
     try: return not (step_at and raised) or float(step_at) < (ep(raised) or 0) + 1
     except (TypeError, ValueError): return True
+
+
+def _until(card: dict) -> float:
+    "Until when a card waited (epoch): forever while it still waits, else the second his press or its end settled it - 0 where unknown."
+    from .conversation import ep
+    if card.get('kind') == 'card' and (card.get('status') or card.get('state')) in ('pending', 'held'): return float('inf')
+    try: return float(ep(card.get('decided')) or 0)
+    except (TypeError, ValueError): return 0.
 
 
 def _words(card: dict) -> str:

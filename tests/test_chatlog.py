@@ -131,7 +131,23 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
     assert [x['what'] for x in t['fold']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
-    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', None)]
+    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', 's:sid1:call-1')], 'a step done while it waits stands above it'
+
+
+def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing_moves_at_his_press():
+    """The visual check, 2026-12-01: on HIPAA AI Codex wrote a file in parallel with a held `python -m pytest`, and "wrote totals.py" stood
+    under the card for its whole wait. A step done while a card waits stands above it, for good; what comes after his press goes under it."""
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'Run python -m pytest'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'python -m pytest', 'what': 'Run the tests'})})
+    chatlog.advance(s, tid)
+    time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'call-2', {'k': 'tool', 'name': 'edit', 'what': 'Wrote totals.py'}, state='completed')
+    place = lambda: [(c['review'], c['after']) for c in next(x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn')['cards']]
+    assert place() == [(rid, 's:sid1:call-2')], 'the parallel write stands above the card that waits'
+    time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The tests pass.'})
+    assert place() == [(rid, 's:sid1:call-2')], 'his press moved nothing, and what came after it is under the card'
 
 
 def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():

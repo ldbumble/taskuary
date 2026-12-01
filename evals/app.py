@@ -75,6 +75,10 @@ def own_claude(user: Path, wait: float = 1800) -> dict:
         print(f'    the Claude sign-in lapses in {max(left, 0) / 60:.0f} min - waiting for the person\'s own CLI to renew it', flush=True); time.sleep(60)
     if not o.get('accessToken'): raise SystemExit("the claude road needs the person's Claude CLI signed in (no access token in its .credentials.json)")
     (d / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {k: v for k, v in o.items() if not k.startswith('refreshToken')}}), encoding='utf-8')
+    # ...and its own web tools are off: they reach the real internet from Anthropic's side, where the eval's sites do not exist (walk 36: a
+    # search found a real video and the stand-in's was never opened; every vendor page "failed DNS"). The world is reached through Taskuary's
+    # browser, as it is on every other road
+    (d / 'settings.json').write_text(json.dumps({'permissions': {'deny': ['WebSearch', 'WebFetch']}}), encoding='utf-8')
     return own_home(user)         # ...no CLAUDE_CONFIG_DIR: the person's CLI runs without one, ~/.claude.json beside ~/.claude
 
 

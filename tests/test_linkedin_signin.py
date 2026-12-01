@@ -259,5 +259,30 @@ class TheStatusEndpoint(unittest.TestCase):
         self.assertEqual(client.get(f'/api/connectors/{other}/linkedin/authorize').status_code, 404)
 
 
+class TheGuideGivesTheRedirect(unittest.TestCase):
+    """The owner, 2026-12-01: "It says use this host exactly but does not say what host". The guide's step carries the
+    redirect URL itself - the one the sign-in sends, from the same function - on the card and in the AI walk's brief."""
+
+    def test_the_guide_values_are_what_the_sign_in_sends(self):
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        cid = server.store.get_connector_by_type('linkedin')['ConnectorId']
+        d = TestClient(server.app).get(f'/api/connectors/{cid}/guide').json()['values']
+        self.assertEqual(d['redirect_uri'], linkedin.redirect_uri(server.cfg['server']))
+        self.assertEqual(d['scopes'], linkedin.SCOPES)
+
+    def test_the_ai_walk_reads_the_step_with_the_url_in_it(self):
+        from taskuary import build, server
+        cid = server.store.get_connector_by_type('linkedin')['ConnectorId']
+        brief = build.card_brief(server.store, cid, {'guide': ['On the Auth tab add {redirect_uri} to Authorized redirect URLs.']})
+        self.assertIn(f"add {linkedin.redirect_uri(server.cfg['server'])} to Authorized", brief)
+        self.assertNotIn('{redirect_uri}', brief)
+
+    def test_a_value_the_card_cannot_have_is_said_by_name_and_a_secret_one_never_reaches_the_model(self):
+        from taskuary import guidevalues
+        self.assertEqual(guidevalues.fill('add {redirect_uri} then POST {base}/x', {}), 'add the redirect URL on the card then POST {base}/x')
+        self.assertEqual(guidevalues.fill('point it at {push_path}', {'push_path': '/api/inbound/sendgrid/4/KEY'}), 'point it at the path on the card')
+
+
 if __name__ == '__main__':
     unittest.main()

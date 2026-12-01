@@ -21,7 +21,6 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import TerminalIcon from "@mui/icons-material/Terminal";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import api from "./api";
 import { takeLists } from "./connectorLists.js";
@@ -70,6 +69,8 @@ import ReasonPanel from "./ReasonNetwork.jsx";
 import { DESKTOP_HOW } from "./newTask.js";
 import { viewResult } from "./pageView.js";
 import SetupWithAi from "./SetupWithAi.jsx";
+import { CopyValue } from "./CopyCorner.jsx";
+import { guideName, stepParts } from "./guideValues.js";
 import { READ_META, READ_TYPES } from "./apiReads.js";
 import { cardKind, MAIL_CARDS } from "./connectSetup.js";
 import schema from "../../taskuary/settings_schema.json";   // the saved sign-ins' search words, the ones Settings finds the vault by
@@ -114,9 +115,9 @@ const META = {
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"]],
     secretLabel: "client secret (tenant app only)",
     desc: "Your Microsoft mailbox - work or Outlook.com - read and sorted for you, through your own Microsoft app: register it once (about five minutes), then you sign in.",
-    howto: ["Your own Microsoft app: Taskuary ships none, so nothing goes through anyone else's Azure. An Outlook.com or Hotmail account first signs up for a free Azure account with that same account (Microsoft registers apps only inside a directory since June 2024; it asks for a phone and a credit or debit card to verify you, and charges nothing). Then Microsoft Entra → App registrations → New registration - Supported account types \"Any Entra ID Tenant + Personal Microsoft accounts\" for an Outlook.com account, single tenant for a company app; Authentication → Add a platform → Mobile and desktop applications → redirect URI http://localhost/api/ms/callback (Entra ignores the port of a localhost redirect, so it covers whatever port Taskuary runs on); Allow public client flows: Yes; API permissions → Microsoft Graph → Delegated: the permissions the card lists → Grant admin consent (a company app; an Outlook.com account approves them on the sign-in page instead). No client secret - a sign-in app is public by design.",
+    howto: ["Your own Microsoft app: Taskuary ships none, so nothing goes through anyone else's Azure. An Outlook.com or Hotmail account first signs up for a free Azure account with that same account (Microsoft registers apps only inside a directory since June 2024; it asks for a phone and a credit or debit card to verify you, and charges nothing). Then Microsoft Entra → App registrations → New registration - Supported account types \"Any Entra ID Tenant + Personal Microsoft accounts\" for an Outlook.com account, single tenant for a company app; Authentication → Add a platform → Mobile and desktop applications → redirect URI {ms_redirect} (Entra ignores the port of a localhost redirect, so it covers whatever port Taskuary runs on); Allow public client flows: Yes; API permissions → Microsoft Graph → Delegated: {ms_scopes} → Grant admin consent (a company app; an Outlook.com account approves them on the sign-in page instead). No client secret - a sign-in app is public by design.",
       "Copy the app's Application (client) ID into the card (the Directory (tenant) ID too for a single-tenant company app; blank otherwise), then sign in - either in the browser (Sign in with Microsoft: Microsoft's page opens, you sign in with your own account and the tab hands you back to Taskuary) or with a code (Sign in with a code instead: a code for microsoft.com/devicelogin, for a Taskuary the browser cannot reach on localhost - some organisations block that one). Both use the same app. That is mail, sending and calendar for your mailbox.",
-      "AADSTS50011 on Microsoft's page: the app does not list http://localhost/api/ms/callback under Mobile and desktop applications yet. AADSTS700016: the client or tenant ID on the card is wrong. AADSTS50020 / AADSTS50194 with an Outlook.com account: the app was registered for one directory only - register it again for personal accounts too. AADSTS7000218: Allow public client flows is off. \"Need admin approval\": IT has not granted admin consent yet - the card's approval link does it too, once for everyone.",
+      "AADSTS50011 on Microsoft's page: the app does not list {ms_redirect} under Mobile and desktop applications yet. AADSTS700016: the client or tenant ID on the card is wrong. AADSTS50020 / AADSTS50194 with an Outlook.com account: the app was registered for one directory only - register it again for personal accounts too. AADSTS7000218: Allow public client flows is off. \"Need admin approval\": IT has not granted admin consent yet - the card's approval link does it too, once for everyone.",
       "Tenant app (admins - for Teams chat reading and for mailboxes other than your own): the same App registrations → New registration, then API permissions → APPLICATION permissions Mail.Read (Mail.ReadWrite for Outlook drafts on approve and for marking mail read or filing it there) and Calendars.Read (Calendars.ReadWrite to answer invites and book meetings from Taskuary) → Grant admin consent; Certificates & secrets → New client secret. Enter the two IDs and paste the secret under Admin?; blank = the server's AZURE_* env vars.",
       "Mailboxes: signing in adds your own automatically. A tenant app reads every mailbox you add as a UPN under Sources.",
       "Test acquires a real Graph token and reports exactly what failed if anything - and whether the calendar can be read. Enable, and mail flows through the same triage funnel as everything else."],
@@ -193,13 +194,13 @@ const META = {
     secretLabel: null,
     desc: "The Mac's own Messages — iMessage, SMS and RCS that reach this machine. Chats come into your list, approved replies go back into the same chat through Messages.app. macOS only.",
     howto: ["No token: Messages.app is the account. Taskuary reads the history macOS already keeps on this Mac (~/Library/Messages/chat.db) and asks Messages.app to send.",
-      "Reading needs Full Disk Access — a macOS permission, granted to the app Taskuary was launched from (Terminal, iTerm, your IDE, or the python binary itself). Test tells you which one it detected, and Settings usually needs that host relaunched before it takes.",
-      "System Settings → Privacy & Security → Full Disk Access → switch on (or + and add) the host Test named, then Test again. A real read of the database is the proof — not the checkbox.",
-      "Sending needs Automation: the first reply makes macOS ask whether that host may control Messages. Allow it. Test never sends anything.",
+      "Reading needs Full Disk Access — a macOS permission, granted to the app Taskuary was launched from (Terminal, iTerm, your IDE, or the python binary itself). Test tells you which one it detected, and Settings usually needs that app relaunched before it takes.",
+      "System Settings → Privacy & Security → Full Disk Access → switch on (or + and add) the app Test named, then Test again. A real read of the database is the proof — not the checkbox.",
+      "Sending needs Automation: the first reply makes macOS ask whether that app may control Messages. Allow it. Test never sends anything.",
       "New messages from the moment of the first sync; the optional look-back here reads a few days of history instead. Chat ids under Sources LIMIT which chats come in — blank means every chat that reaches this Mac.",
       "macOS 13 and later; macOS 12 best effort. On Linux and Windows the card stays here but Test says it needs a Mac."],
     agent: ["Check the platform first (`uname -s`). Not a Mac: say so and stop - there is nothing to set up here.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}) and read detail: it names the HOST that needs Full Disk Access (Terminal, iTerm, the IDE, or the python binary). That permission is the owner's to grant: System Settings > Privacy & Security > Full Disk Access, switch on (or + and add) exactly that host, then relaunch it. Ask them to do that and Test again until the read succeeds.",
+      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}) and read detail: it names the HOST that needs Full Disk Access (Terminal, iTerm, the IDE, or the python binary). That permission is the owner's to grant: System Settings > Privacy & Security > Full Disk Access, switch on (or + and add) exactly that app, then relaunch it. Ask them to do that and Test again until the read succeeds.",
       "Ask whether every chat should come in or only some; for some, add chat ids as sources (POST {base}/api/sources{hdr}, Channel imessage). Ask if they want history: lookback_days in ConfigJson reads that many days on the first sync; blank is from now on. Turn the connector on, SETUP DONE - and tell them the first reply will make macOS ask for Automation permission, which they should allow."] },
   gmail: { group: "Messaging", channel: "email", srcLabel: "Mailbox", srcPh: "you@gmail.com",
     fields: [["Email address", "address"],
@@ -1103,11 +1104,11 @@ const DATA_META = {
     connect: { label: "Connect to QuickBooks", status: (cid) => `/api/connectors/${cid}/quickbooks/status`, start: (cid) => `/api/connectors/${cid}/quickbooks/authorize`,
       text: "Opens Intuit's sign-in in a new tab. Pick the company; the token lands on this card and never reaches the browser." },
     howto: ["developer.intuit.com → Dashboard → Create an app → QuickBooks Online and Payments → scope Accounting. Keys & credentials has a Development (sandbox) and a Production tab — production keys need the app's short questionnaire; sandbox keys work the same day against Intuit's test company.",
-      "On that same page add the REDIRECT URI shown on this card (http://localhost:<port>/api/quickbooks/callback) — Intuit refuses a sign-in whose redirect is not registered, character for character.",
+      "On that same page add {redirect_uri} as a Redirect URI — Intuit refuses a sign-in whose redirect is not registered, character for character.",
       "Paste the client id and secret here, choose production or sandbox (each saves as you go), then Connect to QuickBooks: Intuit's sign-in opens, you pick the company, and the browser comes back to Taskuary with the token. Test reads the company name and a vendor list.",
       "Reads (queries, vendors, accounts) run at the card's default scope. The two WRITES — a bill, a paid expense — need scope write on this card; below that an agent can only PROPOSE one, which lands on the task with the vendor, amount and account, and approving it posts it. That is the design: nothing reaches the books without a click until you say otherwise.",
       "Build the reports on the REPORTS tab: 'QuickBooks Online' with a query in QBO's SQL (SELECT * FROM Bill WHERE TxnDate >= '2026-08-01'), or the vendor / account lists as their own reports."],
-    agent: ["GET {base}/api/connectors/{cid}/quickbooks/status{hdr}: has_app says whether the Intuit keys are saved; connected says whether a token is. Neither is yours to make - the owner creates the app at developer.intuit.com and presses Connect (a browser sign-in). Ask for the client id and secret, save them in ConfigJson, tell them the redirect URI from status to register, then ask them to press Connect on the card.",
+    agent: ["GET {base}/api/connectors/{cid}/quickbooks/status{hdr}: has_app says whether the Intuit keys are saved; connected says whether a token is. Neither is yours to make - the owner creates the app at developer.intuit.com and presses Connect (a browser sign-in). Ask for the client id and secret, save them in ConfigJson, tell them to register {redirect_uri} as the app's Redirect URI, then ask them to press Connect on the card.",
       "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 401 in the detail means the refresh token expired (100 days unused) - the owner presses Connect again.",
       "Never post a bill or an expense yourself: propose it (TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"quickbooks_bill\", \"vendor\": ..., \"amount\": ..., \"account\": ..., \"doc_number\": ...}) and say in the session what it is for. Turn the card on, SETUP DONE."] },
   // Amazon SP-API (amazon_sp.py): a seller's own reports. READ-ONLY - the card asks Amazon to build a report and reads it,
@@ -1293,7 +1294,7 @@ const DATA_META = {
   linkedin: { title: "LinkedIn", types: ["linkedin_me", "linkedin_post"],
     // IN PLAIN WORDS, each saying where it comes from (the owner, 2026-10-21: "LinkedIn is not working") - the two keys are the
     // app's, the token is what Sign in brings back, and nothing here asks for a token as if one had to be fetched by hand
-    fields: [["Client ID", "client_id", "", "developer.linkedin.com/apps → your app → Auth tab → Client ID"],
+    fields: [["Client ID", "client_id", "", "linkedin.com/developers/apps → your app → Auth tab → Client ID"],
       ["Client Secret", "client_secret", "", "The same Auth tab → Primary Client Secret. Paste both - each saves itself - then Sign in with LinkedIn above."],
       ["API version (optional)", "version", "", "Leave blank - 202609 is used. LinkedIn dates its API by month."]],
     secretLabel: "Access token — Sign in with LinkedIn fills it in",
@@ -1302,14 +1303,18 @@ const DATA_META = {
       start: (cid) => `/api/connectors/${cid}/linkedin/authorize`,
       text: "Opens LinkedIn's consent screen in a new tab. The token returns directly to Taskuary." },
     desc: "Publish to your own LinkedIn feed. A post an agent writes never goes by itself: it waits on the task for your Post.",
-    howto: ["Create an app at developer.linkedin.com/apps. It must be associated with a LinkedIn Page you are an admin of — that is LinkedIn's rule, not ours, and there is no way around it.",
-      "On the app's Products tab add BOTH: 'Share on LinkedIn' (which lets it post) and 'Sign In with LinkedIn using OpenID Connect' (which lets it read who you are). Both are self-serve and granted immediately. With only the first, the sign-in is refused with “Scope openid is not authorized for your application”.",
+    // ...walked as a first-timer reads it, in the order he does it (the owner, 2026-12-01: "the instruction for linkedin guide are terrible"):
+    // where to go, what each LinkedIn page asks, and the redirect URL itself, never "the one shown here"
+    howto: ["Open linkedin.com/developers/apps and press Create app. LinkedIn asks for an app name, the LinkedIn Page the app belongs to, a logo, and to accept its terms. The Page must be one you are an admin of — that is LinkedIn's rule, not ours. No Page of your own? Create a free one first (on LinkedIn: For Business → Create a Company Page), then come back.",
+      "If LinkedIn says the app still needs the Page to verify it, the app's Settings tab has the link: open it as the Page's admin and approve.",
+      "On the app's Products tab, request BOTH 'Share on LinkedIn' (which lets it post) and 'Sign In with LinkedIn using OpenID Connect' (which lets it read who you are). Both are self-serve and granted at once. With only the first, the sign-in is refused with “Scope openid is not authorized for your application”.",
       "Do NOT request Community Management. That one needs a registered legal entity and a narrated screencast, and a rejection is terminal for the app — you would have to make a new one.",
-      "On the Auth tab, add the redirect URL shown here EXACTLY, then paste the client id and secret below - each saves itself.",
-      "Press Sign in with LinkedIn. Consent opens in a new tab and the token comes back on its own — nothing to copy.",
+      "On the app's Auth tab, under OAuth 2.0 settings, add {redirect_uri} to Authorized redirect URLs for your app and press Update. LinkedIn refuses a sign-in whose redirect it does not list, character for character.",
+      "From the same Auth tab, copy the Client ID and the Primary Client Secret into the two boxes on the Setup tab - each saves itself.",
+      "Press Sign in with LinkedIn on the Setup tab. LinkedIn's consent page opens in a new tab: press Allow, and the token comes back on its own — nothing to copy.",
       "Tokens last 60 days and the card says how many are left. When one runs out, Reconnect is the whole of it.",
       "Your author id is never typed in: it is read from the token when a post goes out."],
-    agent: ["The LinkedIn app is the owner's to create (developer.linkedin.com/apps, associated with a Page they admin, with the 'Share on LinkedIn' product added). Ask them to paste the client id and secret and press Sign in with LinkedIn — do NOT ask for a token, and never print one.",
+    agent: ["The LinkedIn app is the owner's to create (linkedin.com/developers/apps, associated with a Page they admin, with the 'Share on LinkedIn' and 'Sign In with LinkedIn using OpenID Connect' products, and {redirect_uri} under Authorized redirect URLs on its Auth tab). Ask them to paste the client id and secret and press Sign in with LinkedIn — do NOT ask for a token, and never print one.",
       "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the member's name.",
       "You may NOT publish. Draft the post and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"<the post>\"}. Show the full text — the owner is approving something that goes out under their own name.",
       "SETUP DONE."] },
@@ -1426,7 +1431,7 @@ const DATA_META = {
     desc: "Monthly billing as a controlled workflow: copy prior invoices, enter this month's amounts, create Zoho drafts, then approve each outgoing email on the task.",
     connect: { label: "Connect to Zoho Invoice", status: (cid) => `/api/connectors/${cid}/zoho/status`, start: (cid) => `/api/connectors/${cid}/zoho/authorize`,
       text: "Opens Zoho sign-in in a new tab. The refresh token returns directly to Taskuary." },
-    howto: ["At api-console.zoho.com create a Server-based application and add the redirect URI shown here exactly.",
+    howto: ["At api-console.zoho.com create a Server-based application, with {redirect_uri} as its Authorized Redirect URI, character for character.",
       "Paste the client id and secret - each saves itself - then Connect. For a non-US account use its accounts host, such as accounts.zoho.eu.",
       "Test reads the organization and active customers. Then open Reports and create a Monthly Zoho invoices routine; its schedule opens a batch but never sends it.",
       "Confirm amounts, Prepare drafts, and approve customer emails on the task. The customer/month reference prevents duplicate invoices on retries."],
@@ -2668,7 +2673,6 @@ function MacPermissions({ conn, test, busy, runTest }) {
     catch (e) { setProbe({ ok: false, detail: e?.response?.data?.detail || "probe call failed" }); }
     setProbing(false);
   };
-  const copy = (s) => { try { navigator.clipboard.writeText(s); } catch { /* not in this context */ } };
   const host = setup.host_name || (setup.host_path ? "the Python executable" : "the process running Taskuary");
   const notMac = code === "macos_required";
   const readOk = code === "ready";
@@ -2707,8 +2711,8 @@ function MacPermissions({ conn, test, busy, runTest }) {
             {(setup.host_name || setup.host_path) && (
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 1 }}>
                 <Typography variant="caption" sx={{ color: FAINT }}>grant to:</Typography>
-                <Typography sx={{ ...mono, fontSize: 12, color: INK }} noWrap>{setup.host_name || setup.host_path}</Typography>
-                {setup.host_path && <IconButton size="small" onClick={() => copy(setup.host_path)} title="copy path"><ContentCopyIcon sx={{ fontSize: 13 }} /></IconButton>}
+                {setup.host_path ? <CopyValue value={setup.host_path} label="Copy the path"><Typography component="span" sx={{ ...mono, fontSize: 12, color: INK }} noWrap>{setup.host_name || setup.host_path}</Typography></CopyValue>
+                  : <Typography sx={{ ...mono, fontSize: 12, color: INK }} noWrap>{setup.host_name}</Typography>}
               </Box>
             )}
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
@@ -3163,7 +3167,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       {conn.Type === "whatsapp" && <Box sx={{ mb: 2 }}><WaPair conn={conn} reload={reload} onStatus={setWaSt} onTurnedAway={openPicker} /></Box>}
       <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>{m.desc}</Typography>
       <UnderTabs tabs={conn.Type === "whatsapp" ? ["Setup", "Guide"] : ["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
-      {tab === "Agent" && <AgentTab steps={m.agent} />}
+      {tab === "Agent" && <AgentTab steps={m.agent} conn={conn} />}
       {tab === "Setup" && (
         <Stepper nonLinear activeStep={step} orientation="vertical" sx={{ "& .MuiStepLabel-label": { fontSize: 13.5, fontWeight: 600 } }}>
           {/* a pick saved on the open step says so by the step's name: only the open step's body is drawn, so it is the pick's */}
@@ -3189,7 +3193,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           <HarnessPress harness={conn.Harness} onDone={reload} />
         </Box>
       )}
-      {tab === "Guide" && <Steps steps={m.howto || []} />}
+      {tab === "Guide" && <Steps steps={m.howto || []} conn={conn} />}
       {/* ...nor a sign-in card (Outlook, Teams, Gmail): under its one-button sign-in, a greyed Get AI to set it up and its Connect an AI
           were two more things to read for nothing (the setup sweep, 2026-10-28) */}
       {!NO_AI_WALK.includes(conn.Type) && <AiSetup conn={conn} steps={m.howto || []} fields={m.fields || []} secretLabel={m.secretLabel} agentSteps={m.agent || []} reload={reload} />}
@@ -3629,7 +3633,7 @@ function PushAddress({ conn }) {
   if (!path) return null;
   return (
     <Typography variant="caption" sx={{ color: FAINT, display: "block", lineHeight: 1.6, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
-      Point the vendor at your own public https address followed by <Box component="code" sx={{ ...mono, fontSize: 11, color: INK, bgcolor: "var(--tq-panel, #fff)", px: 0.6, borderRadius: 0.75, border: `1px solid ${BORDER}` }}>{path}</Box>
+      Point the vendor at your own public https address followed by <CopyValue value={path} />
       {" "}- a tunnel of yours (cloudflared, ngrok) to the Taskuary port on this computer. Only that path answers there.
     </Typography>
   );
@@ -3738,7 +3742,7 @@ function OAuthConnect({ conn, meta, reload, onConnected }) {
         <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.75, lineHeight: 1.6 }}>
           {/* named from the card, not hardcoded: three providers share this box now, and it told
               a Zoho owner their INTUIT app needed the URI. */}
-          The {meta.title} app must list this redirect URL, exactly: <Box component="code" sx={{ ...mono, fontSize: 11, color: INK, bgcolor: "var(--tq-panel, #fff)", px: 0.6, borderRadius: 0.75, border: `1px solid ${BORDER}` }}>{st.redirect_uri}</Box>
+          The {meta.title} app must list this redirect URL, exactly: <CopyValue value={st.redirect_uri} />
         </Typography>
       )}
       {err && <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", mt: 0.75 }}>✗ {err}</Typography>}
@@ -3845,8 +3849,8 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
         {meta.desc}
       </Typography>
       <UnderTabs tabs={["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
-      {tab === "Guide" && <Steps steps={meta.howto} />}
-      {tab === "Agent" && <AgentTab steps={meta.agent} />}
+      {tab === "Guide" && <Steps steps={meta.howto} conn={conn} />}
+      {tab === "Agent" && <AgentTab steps={meta.agent} conn={conn} />}
       {tab === "Setup" && (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 560, mt: 1 }}>
           {canReuse && (
@@ -4689,10 +4693,9 @@ export const msNeedsApp = (conn, cfg) => !["install", "outlook"].includes(conn.M
 export const MS_REGISTER = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade";
 export const MS_AZURE_FREE = "https://azure.microsoft.com/free";
 export const MS_AUDIENCE = "Any Entra ID Tenant + Personal Microsoft accounts";
-const MsOwnApp = ({ conn, cfg, setCfg, copy }) => {
+const MsOwnApp = ({ conn, cfg, setCfg }) => {
   const install = conn.MsApp === "install" || conn.MsApp === "outlook", steps = !["card", "install", "outlook"].includes(conn.MsApp);
   const box = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 } };   // white is the box's, not its hint's
-  const code = (t) => <Box component="code" sx={{ ...mono, fontSize: 11, color: INK, bgcolor: "var(--tq-panel, #fff)", px: 0.6, borderRadius: 0.75, border: `1px solid ${BORDER}` }}>{t}</Box>;
   return (
     <Box data-tq-ms-own-app="" sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
       {steps && (
@@ -4703,12 +4706,10 @@ const MsOwnApp = ({ conn, cfg, setCfg, copy }) => {
             and the app stays free. A work account: your company already has a directory - your IT may do these steps for you.</li>
           <li>Open <a href={MS_REGISTER} target="_blank" rel="noreferrer">App registrations → New registration</a>, name it Taskuary.
             Supported account types: <b>{MS_AUDIENCE}</b> for an Outlook.com account, or single tenant for a company app → Register.</li>
-          <li>Authentication → Add a platform → <b>Mobile and desktop applications</b> → redirect URI {code(MS_REDIRECT)}
-            <IconButton size="small" onClick={() => copy(MS_REDIRECT)} title="copy the redirect URI" aria-label="copy the redirect URI" sx={{ p: 0.25, ml: 0.25 }}>
-              <ContentCopyIcon sx={{ fontSize: 13 }} /></IconButton>
-            {conn.MsRedirect && conn.MsRedirect !== MS_REDIRECT && <> (if Microsoft asks for this install's port, add {code(conn.MsRedirect)} too)</>}</li>
+          <li>Authentication → Add a platform → <b>Mobile and desktop applications</b> → redirect URI <CopyValue value={MS_REDIRECT} />
+            {conn.MsRedirect && conn.MsRedirect !== MS_REDIRECT && <> (if Microsoft asks for this install's port, add <CopyValue value={conn.MsRedirect} /> too)</>}</li>
           <li>Authentication → Allow public client flows: <b>Yes</b> → Save.</li>
-          <li>API permissions → Add a permission → Microsoft Graph → Delegated: {code(conn.MsScopes || "")} → Add. A company app:
+          <li>API permissions → Add a permission → Microsoft Graph → Delegated: {conn.MsScopes && <CopyValue value={conn.MsScopes} />} → Add. A company app:
             then <b>Grant admin consent</b>. An Outlook.com account approves them on the sign-in page.</li>
           <li>From the app's Overview, copy the Application (client) ID into the box below. Leave the Directory (tenant) ID blank,
             unless it is a single-tenant company app. Then sign in - in the browser, or with a code.</li>
@@ -4834,7 +4835,6 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
     catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "it could not sign out"); }
     reload();
   };
-  const copy = (s) => { try { navigator.clipboard?.writeText(s); } catch { /* it is on screen anyway */ } };
   const adminLink = async () => {
     try { const { data } = await api.get(`/api/connectors/${conn.ConnectorId}/ms/adminlink`); setAdminUrl(data.url); }
     catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not build the approval link"); }
@@ -4894,9 +4894,8 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
             1. Open <a href={flow.verification_uri} target="_blank" rel="noreferrer">{String(flow.verification_uri).replace("https://", "")}</a> and enter this code:
           </Typography>
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-            <Typography sx={{ ...mono, fontSize: 26, fontWeight: 600, letterSpacing: 3, color: INK, px: 1.5, py: 0.5,
-              bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${BORDER}`, borderRadius: 1.5 }}>{flow.user_code}</Typography>
-            <IconButton size="small" onClick={() => copy(flow.user_code)} title="copy the code"><ContentCopyIcon sx={{ fontSize: 15 }} /></IconButton>
+            <CopyValue value={flow.user_code} label="Copy the code"><Typography component="span" sx={{ ...mono, fontSize: 26, fontWeight: 600, letterSpacing: 3, color: INK, px: 1.5, py: 0.5,
+              bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${BORDER}`, borderRadius: 1.5 }}>{flow.user_code}</Typography></CopyValue>
             <Button size="small" variant="contained" disableElevation component="a" href={flow.verification_uri} target="_blank" rel="noreferrer"
               endIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}>Open the sign-in page</Button>
           </Box>
@@ -4913,7 +4912,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
               company's, or one you register for free) on it below and sign in again - nothing is lost.
             </Typography>
           )}
-          {setCfg && (needsApp || legacy || !signedOut) && <Box sx={{ flexBasis: "100%" }}><MsOwnApp conn={conn} cfg={cfg} setCfg={setCfg} copy={copy} /></Box>}
+          {setCfg && (needsApp || legacy || !signedOut) && <Box sx={{ flexBasis: "100%" }}><MsOwnApp conn={conn} cfg={cfg} setCfg={setCfg} /></Box>}
           {signedOut && (
             <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>
               Microsoft signed you out{cfg.account ? ` of ${cfg.account}` : ""}. I can't see your {what} until you sign in again —
@@ -4951,8 +4950,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
             Your admin saw error AADSTS900971 ("No reply address provided")? Their link came from an older Taskuary - send them this one.
           </Typography>
           <Box sx={{ display: "flex", gap: 0.5, alignItems: "center" }}>
-            <Typography sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{adminUrl}</Typography>
-            <IconButton size="small" onClick={() => copy(adminUrl)} title="copy the link"><ContentCopyIcon sx={{ fontSize: 15 }} /></IconButton>
+            <CopyValue value={adminUrl} label="Copy the link" style={{ flex: 1, minWidth: 0 }}><Typography component="span" sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{adminUrl}</Typography></CopyValue>
             <IconButton size="small" component="a" href={adminUrl} target="_blank" rel="noreferrer" title="open it (if you are the admin)"><OpenInNewIcon sx={{ fontSize: 15 }} /></IconButton>
           </Box>
         </Box>
@@ -5166,7 +5164,7 @@ const InboundStep = ({ conn, m, mine, reload }) => {
 /* What "Get AI to set it up" hands the coding agent. The Guide is written for a person; these
    steps are written for the agent - and where a card has none, the agent works from the Guide
    under the one standing rule the caption states. */
-const AgentTab = ({ steps }) => (
+const AgentTab = ({ steps, conn }) => (
   <Box>
     <Typography variant="body2" sx={{ color: DIM, mb: 1, maxWidth: 720, mx: "auto" }}>
       What <b>Get AI to set it up</b> hands your coding agent, on top of one standing rule: anything on this machine —
@@ -5174,21 +5172,35 @@ const AgentTab = ({ steps }) => (
       browser or admin console are yours to do. {steps?.length ? "These steps are written for the agent:" :
         "This connector has no agent-specific steps yet, so the agent works from the Guide under that rule."}
     </Typography>
-    {!!steps?.length && <Steps steps={steps} />}
+    {!!steps?.length && <Steps steps={steps} conn={conn} />}
   </Box>
 );
 
-const Steps = ({ steps }) => (
-  <Box sx={{ maxWidth: 720, mx: "auto" }}>
-    {steps.map((step, i) => (
-      <Box key={i} sx={{ display: "flex", gap: 1.5, py: 1.25, borderBottom: `1px solid ${BORDER}` }}>
-        <Box sx={{ ...mono, width: 24, height: 24, borderRadius: "50%", bgcolor: "var(--tq-inset, #eae4d8)", color: "var(--tq-link, #55697a)",
-          fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</Box>
-        <Typography variant="body2" sx={{ color: INK, lineHeight: 1.55 }}>{step}</Typography>
-      </Box>
-    ))}
-  </Box>
-);
+// ...and a step that names a value - the redirect URL, the push path, the scopes - shows it, from the card's own sign-in (guideValues.js)
+const useGuideValues = (conn, steps) => {
+  const need = !!conn?.ConnectorId && (steps || []).some((s) => stepParts(s).some((p) => typeof p === "object"));
+  const [vals, setVals] = useState({});
+  const saved = savedKey(conn || {});      // a redirect address typed on the card moves the redirect URL with it
+  useEffect(() => { if (need) api.get(`/api/connectors/${conn.ConnectorId}/guide`).then((r) => setVals(r.data?.values || {}), () => setVals({})); },
+    [need, saved]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return vals;
+};
+const GuideStep = ({ step, vals }) => stepParts(step, vals).map((p, i) => typeof p === "string" ? p
+  : p.value ? <CopyValue key={i} value={p.value} /> : <i key={i}>{guideName(p.key)}</i>);
+const Steps = ({ steps, conn }) => {
+  const vals = useGuideValues(conn, steps);
+  return (
+    <Box sx={{ maxWidth: 720, mx: "auto" }}>
+      {steps.map((step, i) => (
+        <Box key={i} sx={{ display: "flex", gap: 1.5, py: 1.25, borderBottom: `1px solid ${BORDER}` }}>
+          <Box sx={{ ...mono, width: 24, height: 24, borderRadius: "50%", bgcolor: "var(--tq-inset, #eae4d8)", color: "var(--tq-link, #55697a)",
+            fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</Box>
+          <Typography variant="body2" sx={{ color: INK, lineHeight: 1.55 }}><GuideStep step={step} vals={vals} /></Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+};
 
 // TEAMS FOR A PERSONAL ACCOUNT (the owner, 2026-11-09): Graph reads only work and school chats, and Teams free has no API, so the
 // personal road signs in once in this card's own browser view and reads the chats through it (teamsweb.py). Opt-in, said plainly.

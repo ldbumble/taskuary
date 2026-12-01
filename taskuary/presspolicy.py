@@ -39,6 +39,7 @@ TABLE = {
     'overwrite_outside': Rule(PRESS, "it writes over a file of yours outside this task's folders", _ASK),
     'destroy_repo':      Rule(PRESS, 'it throws away work in a repository', _ASK),     # a force-push, reset --hard, clean -f, branch -D, a remote delete
     'destroy_data':      Rule(PRESS, 'it deletes data in a database', _ASK),               # DROP, DELETE, TRUNCATE
+    'write_data':        Rule(PRESS, 'it changes data in a database', _ASK),               # INSERT, UPDATE, CREATE, EXEC - a SELECT is a read
     'ship':              Rule(PRESS, 'it ships your work (the default branch, a merge, a release or a package)', _ASK),    # (#2)
     'post':              Rule(PRESS, 'it speaks for you to other people', _ASK),         # a pull request opened, a comment, an issue, a mail (#3)
     'send_connector':    Rule(PRESS, 'it writes or sends through one of your connections', _ASK),     # locked rule 9
@@ -139,6 +140,7 @@ def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: 
     if set(ks) & no: return 'dismissed', (f"{DISMISSED} ({what}) on an earlier card since he last wrote - it was NOT run, "
                                           "and it is not put to him again until he writes.")
     if big or floor: return '', ''
+    if all(granted(store, tid, a) for a in todo): return 'allowed', ''
     if set(ks) <= yes: return 'approved', f"The agent went on to {what} - you approved the same earlier in this task."
     return '', ''
 
@@ -149,3 +151,67 @@ def remember(store, tid: int, ks: list, said: str) -> None:
     from .shellgate import turn_of
     try: store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': said, 'turn': turn_of(store, int(tid))})
     except Exception as e: logger.warning(f'presspolicy: task {tid} - his {said} was not written down - {e}')
+
+
+# ── A TOOL ALLOWED TO A SERVER FOR THIS TASK (the owner, 2026-12-01: "same approval twice?" over four identical sqlcmd cards in one turn - "it
+# can't ask for permission 100 times"): his "Allow <tool> to this server for this task" approves the run and lets later runs of that tool
+# reaching that one server - the act a road marked with its `aim` (egress.held) - run unpressed in that task alone. What the run DOES is
+# its own act beside it (a write, a delete, a statement it cannot read) and is never covered; a step whose server cannot be read carries no
+# aim. Kept on the task's record, listed in Settings -> Agent permissions with Remove, and over when the task closes.
+GRANTABLE = frozenset({'network_unlisted'})
+ALLOWS, ALLOWS_GONE = 'act_allowed', 'act_allowed_removed'
+
+
+def aim(a: dict) -> tuple:
+    "(tool, server) a step reaches, where its road read both and its kind is one a grant can cover - else ()."
+    m = a.get('aim') if isinstance(a, dict) and a.get('kind') in GRANTABLE else None
+    return (str(m.get('tool') or '').lower(), str(m.get('server') or '').lower()) if isinstance(m, dict) and m.get('tool') and m.get('server') else ()
+
+
+def aim_of(todo) -> dict:
+    "The one {tool, server} a grant on this card would cover for EVERY one of its steps - {} where any step is not covered by it."
+    ms = {aim(a) for a in todo or ()}
+    return {'tool': next(iter(ms))[0], 'server': next(iter(ms))[1]} if len(ms) == 1 and () not in ms else {}
+
+
+def allows(store, tid) -> list:
+    "[(tool, server)] allowed on task `tid` now - none once it is closed, and none made before a reopen: a grant ends with the task."
+    if not str(tid or '').isdigit() or store is None: return []
+    t = store.get_task(int(tid)) or {}
+    if not t or t.get('Status') in ('done', 'dropped'): return []
+    out = {}
+    for r in store._rows("SELECT Action, Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action IN (?,?,'reopened') ORDER BY Id",
+                         (int(tid), str(tid), ALLOWS, ALLOWS_GONE)):
+        if r.get('Action') == 'reopened': out = {}; continue
+        try: d = json.loads(r.get('Detail') or '{}')
+        except (TypeError, ValueError): continue
+        k = (str(d.get('tool') or '').lower(), str(d.get('server') or '').lower())
+        if r.get('Action') == ALLOWS: out[k] = d.get('at') or ''
+        else: out.pop(k, None)
+    return list(out)
+
+
+def granted(store, tid, a: dict) -> bool: return bool(m := aim(a)) and m in allows(store, tid)
+
+
+def allow(store, tid: int, m: dict, actor: str = 'owner') -> bool:
+    "His press: this tool to this server runs unpressed in task `tid` from now on."
+    if not (k := aim({'kind': 'network_unlisted', 'aim': m})) or not str(tid or '').isdigit(): return False
+    from datetime import datetime
+    store.audit('task', int(tid), ALLOWS, actor, 'human', {'tool': k[0], 'server': k[1], 'at': datetime.now().strftime('%Y-%m-%d %H:%M')})
+    return True
+
+
+def disallow(store, key: dict, actor: str = 'owner') -> bool:
+    "Takes one back: that tool's next run to that server waits for his press again."
+    tid, k = str((key or {}).get('task') or ''), (str((key or {}).get('tool') or '').lower(), str((key or {}).get('server') or '').lower())
+    if k not in allows(store, tid): return False
+    store.audit('task', int(tid), ALLOWS_GONE, actor, 'human', {'tool': k[0], 'server': k[1]})
+    return True
+
+
+def allow_list(store) -> list:
+    "[{kind: 'task_allow', key, label, via}] - every tool he allowed to a server on a task still open, for Settings -> Agent permissions."
+    tids = [r['EntityId'] for r in store._rows("SELECT DISTINCT EntityId FROM audit WHERE EntityType='task' AND Action=?", (ALLOWS,))]
+    return [{'kind': 'task_allow', 'key': {'task': int(t), 'tool': tool, 'server': srv}, 'label': f'{tool} to {srv}', 'via': f'TQ-{int(t):04d} only'}
+            for t in dict.fromkeys(int(x) for x in tids if str(x).isdigit()) for tool, srv in allows(store, t)]

@@ -6,7 +6,7 @@ from taskuary import presspolicy as pp
 KINDS = [
     ('read', pp.RUN), ('write_local', pp.RUN), ('branch', pp.RUN), ('commit', pp.RUN), ('delete_local_task', pp.RUN),
     ('network_listed', pp.RUN), ('own_store', pp.RUN), ('private_fill', pp.RUN),
-    ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('ship', pp.PRESS),
+    ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('write_data', pp.PRESS), ('ship', pp.PRESS),
     ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS), ('network_unlisted', pp.PRESS),
     ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS),
     ('pay', pp.NEVER), ('own_data', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
@@ -166,3 +166,23 @@ def test_taskuarys_own_tools_asked_for_by_claude_run_with_no_card(monkeypatch):
         th.start(); th.join(5)
         assert got.get('hookSpecificOutput', {}).get('decision', {}).get('behavior') == 'allow', (name, got)
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)), 'no card for his own tools'
+
+
+# A TOOL ALLOWED TO A SERVER FOR ONE TASK (the owner, 2026-12-01: "fix 1 and 2"): it moves only the reach of that tool to that server - never
+# what the run does beside it, never a wall, never his no, and only on the task it was given on
+def test_a_task_allow_moves_only_that_reach_on_that_task(monkeypatch):
+    from taskuary import shellgate
+    from taskuary.store import MemoryStore
+    monkeypatch.setattr(shellgate, 'trusted', lambda *a: '')
+    s = MemoryStore()
+    tid, other = (s.create_task({'Title': t, 'Kind': 'general', 'Status': 'open'}, 'owner') for t in ('a', 'b'))
+    reach = lambda srv='db9.elsewhere.example', tool='sqlcmd': pp.act('network_unlisted', 'query it', key=f'k-{srv}-{tool}', aim={'tool': tool, 'server': srv})
+    assert pp.answer(s, tid, [reach()]) == ('', '')
+    assert pp.aim_of([reach()]) == {'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'} and pp.aim_of([reach(), pp.act('write_data', 'x', key='w')]) == {}
+    assert pp.allow(s, tid, {'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'})
+    assert pp.answer(s, tid, [reach()])[0] == 'allowed'
+    assert pp.answer(s, tid, [reach('db8.elsewhere.example')]) == ('', '') and pp.answer(s, tid, [reach(tool='psql')]) == ('', '')
+    assert pp.answer(s, other, [reach()]) == ('', '')
+    for k in ('write_data', 'destroy_data', 'unknown'): assert pp.answer(s, tid, [reach(), pp.act(k, 'x', key='w')]) == ('', ''), k
+    assert pp.answer(s, tid, [reach(), pp.act('pay', 'x', key='p')]) == ('', '')
+    assert pp.answer(s, tid, [pp.act('unknown', 'x', key='u', aim={'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'})]) == ('', ''), 'only a reach is grantable'

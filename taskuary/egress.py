@@ -18,7 +18,7 @@ an ask for folders alone (additionalPermissions without the network) keeps the s
 Not read, said plainly: what a program let through does on its own - a registry package's install scripts, a git hook or filter, a path a
 PowerShell line builds out of characters as it runs.
 """
-import json, os, re, shlex
+import contextvars, json, os, re, shlex
 from pathlib import Path
 
 REGISTRIES = frozenset('pypi.org files.pythonhosted.org registry.npmjs.org registry.yarnpkg.com github.com codeload.github.com '
@@ -31,6 +31,8 @@ WALLED = 'workspace-write'          # the adapter mode whose commands run in an 
 _URLS = re.compile(r'\b[a-z][\w+.-]*://(?:[^@/\s"\'<>]*@)?(\[[^\]\s]+\]|[^/:\s"\'<>?#]+)', re.I)
 _HOSTKEY = re.compile(r'(^|_)(host|hostname|server|domain|site|endpoint|url|instance|base)$', re.I)
 _DNS = re.compile(r'^(?:[a-z0-9-]+\.)+[a-z]{2,}$', re.I)
+_SERVERKEY = re.compile(r'(^|_)(host|hostname|server|instance)$', re.I)
+_ODBC = re.compile(r'(?i)(?:^|;)\s*(?:server|host|data source|address|addr)\s*=\s*([^;]+)')
 
 
 def loop(h: str) -> bool: return h in ('localhost', '::1') or bool(re.fullmatch(r'127\.\d+\.\d+\.\d+', h))
@@ -50,6 +52,9 @@ def card_hosts(c: dict, card: dict = None) -> set:
         elif isinstance(v, str) and not vault.sealed(v):
             out.update(_h(m) for m in _URLS.findall(v))
             if _HOSTKEY.search(str(k)) and _DNS.match(v.strip()): out.add(_h(v.strip()))
+            # ...and a database card's server as its client names it: a bare `SQLPROD01`, `tcp:db1,1433`, or an ODBC string's SERVER=
+            if _SERVERKEY.search(str(k)) and re.fullmatch(r'[a-z0-9][\w.-]*', h := server(v)): out.add(h)
+            out.update(h for m in _ODBC.findall(v) if (h := server(m)))
     walk('', cfg if isinstance(cfg, dict) else {})
     t = c.get('Type') or ''
     if t == 'hipaa_ai':
@@ -149,14 +154,65 @@ _ENVSET = re.compile(r'(?:\$env:|(?<![\w-]))([A-Za-z_]*(?:proxy|index_url|regist
 _HERE_EXPANDS = {False: re.compile(r'<<-?\s*([A-Za-z_][\w.-]*)[^\n]*\n(.*?)\n\s*\1\s*$', re.S | re.M), True: re.compile(r'@"[ \t]*\n(.*?)\n"@', re.S)}
 
 
+_SENT = contextvars.ContextVar('egress_sent', default=None)
+def _sends(what: str):
+    if (sent := _SENT.get()) is not None: sent.append(what)
+
+
 def reaches(cmd: str, cwd: str = '', shell: str = 'Bash') -> tuple:
     """(the hosts a shell line reaches, '' - or what the gate could not read of it, in his words, the network client that was - '' for
-    none). A program's hosts by its own grammar: an HTTP client's addresses, git's remotes (read from the checkout), gh's API, a package
-    manager's registry, the index and lockfile it is pointed at; a program known to reach nothing reaches nothing; any other is not read."""
-    got = set()
+    none, and whether any network command on it does more than read - _reads). A program's hosts by its own grammar: an HTTP client's
+    addresses, git's remotes (read from the checkout), gh's API, a package manager's registry, the index and lockfile it is pointed at; a
+    program known to reach nothing reaches nothing; any other is not read."""
+    got, tok = set(), _SENT.set(sent := [])
     try: _line(str(cmd or ''), cwd or None, _name(shell) in ('powershell', 'pwsh'), got, set(), 0)
-    except Blind as e: return got, str(e.args[0] if e.args else 'a step it cannot read'), (e.prog or program(cmd, shell)) if e.net else ''
-    return got, '', ''
+    except Blind as e: return got, str(e.args[0] if e.args else 'a step it cannot read'), (e.prog or program(cmd, shell)) if e.net else '', True
+    finally: _SENT.reset(tok)
+    return got, '', '', bool(sent)
+
+
+# ...A NETWORK COMMAND THAT ONLY READS, BY ITS GRAMMAR (the owner, 2026-12-01: "I can not use the system with current approvals" - a coding task
+# on Codex raised card after card for `gh pr list`, `gh api ... | jq` and fetches, each "Taskuary cannot read which sites it reaches"): a fetch,
+# a list or view, a GET of an address written out on the line - read, as a connector's read runs (locked rule 9). Anything that sends a body,
+# names another method, pushes or opens, changes or comments is not a read, and is held as before; so is an address the line builds as it runs.
+_GIT_READS = frozenset({'fetch', 'pull', 'ls-remote', 'clone', 'remote', 'submodule', 'archive'})
+_GH_READS = frozenset({'list', 'view', 'status', 'diff', 'checks', 'watch', 'download', 'search'})
+_GH_FIELDS = ('-f', '-F', '--field', '--raw-field', '--input')
+def _method(a: list, flags: tuple) -> str:
+    "The method a client's flags name ('' for none): `-X POST`, `-XPOST`, `--request=PUT`, `-Method Post`."
+    for i, t in enumerate(a):
+        for f in flags:
+            if t.lower() == f.lower(): return (a[i + 1] if i + 1 < len(a) else '').upper()
+            if t.lower().startswith(f.lower() + ('=' if f.startswith('--') else ':' if len(f) > 2 else '')) or (len(f) == 2 and t.startswith(f) and len(t) > 2 and f[1].isupper()):
+                return t[len(f):].lstrip('=:').upper()
+    return ''
+
+
+def _reads(name: str, a: list) -> bool:
+    "Does this one network command only read - by its own grammar, never its meaning?"
+    pos = [x for x in a if not x.startswith('-')]
+    built = any(re.search(r'[$`]|%\w+%', x) for x in a)
+    if name == 'git':
+        i = 0
+        while i < len(a) and a[i].startswith('-'): i += 2 if a[i] in ('-C', '-c') else 1
+        sub = a[i].lower() if i < len(a) else ''
+        return not sub or sub in _GIT_LOCAL or sub in _GIT_READS          # ...`remote add` and the like write only this checkout's settings
+    if name == 'gh':
+        if pos[:1] == ['api']: return _method(a, ('-X', '--method')) in ('', 'GET', 'HEAD') and not any(x == f or (x.startswith(f) and len(f) == 2) or x.startswith(f + '=') for x in a for f in _GH_FIELDS)
+        return pos[:1] in (['status'], ['search']) or (len(pos) > 1 and (pos[1] in _GH_READS or pos[:2] in (['repo', 'clone'], ['auth', 'status'])))
+    if built: return False
+    if name == 'curl':
+        if any(x.split('=')[0] in ('--data', '--data-raw', '--data-binary', '--data-urlencode', '--data-ascii', '--form', '--form-string', '--upload-file', '--json', '--post301', '--post302') for x in a): return False
+        if any(x.startswith('-') and not x.startswith('--') and set(x[1:x.find('X') if 'X' in x else None]) & set('dFT') for x in a): return False
+        return _method(a, ('-X', '--request')) in ('', 'GET', 'HEAD')
+    if name == 'wget': return not any(x.split('=')[0] in ('--post-data', '--post-file', '--body-data', '--body-file') for x in a) and _method(a, ('--method',)) in ('', 'GET', 'HEAD')
+    if name in ('invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm'):
+        if any(re.match(r'^-(bo|inf|fo)', x, re.I) for x in a): return False
+        return _method(a, ('-Method',)) in ('', 'GET', 'HEAD')
+    if name in ('http', 'https', 'xh', 'xhs'):                       # [METHOD] URL then items: a `k=v`, `k:=v` or `@file` item is a body
+        m = pos[0].lower() if pos and pos[0].lower() in ('get', 'head', 'options', 'post', 'put', 'patch', 'delete') else ''
+        return m in ('', 'get', 'head') and not any(re.search(r'[=@]', x) for x in pos[2 if m else 1:])
+    return False
 
 
 def program(cmd: str, shell: str = 'Bash') -> str:
@@ -188,12 +244,19 @@ def _line(text: str, here, ps: bool, got: set, funcs: set, depth: int):
     for m in _HERE_EXPANDS[ps].finditer(text):
         for inner in _inner(m[m.lastindex]): _line(inner, here, ps, got, funcs, depth + 1)
     text = shell_text(text.replace('\r\n', '\n'))
+    # ...each `$(...)` is a command of its own, read as one, and a value where it stands - `$_`, so an address it fills is still one the line
+    # builds as it runs (`branch=$(git rev-parse HEAD)` was read as a program named rev-parse)
+    while (k := text.find('$(')) >= 0:
+        d, j = 1, k + 2
+        while j < len(text) and d: d += (text[j] == '(') - (text[j] == ')'); j += 1
+        if d: raise Blind('a line whose brackets do not close')
+        _line(text[k + 2:j - 1], here, ps, got, funcs, depth + 1); text = text[:k] + '$_' + text[j:]
     if ps: text = re.sub(r'<#.*?#>', ' ', text, flags=re.S)
     text = re.sub(r'\$\{(\w+(?::\w+)?)\}', r'$\1', text)
     if re.search(r'/dev/(tcp|udp)/', text): raise Blind('a raw network socket', True)
     if _ENVSET.search(text): raise Blind('a proxy, registry or address setting it makes on the line', True)
     for m in _UNC.finditer(text):
-        if m[1] not in ('?', '.', ''): got.add(host_of(m[1]))
+        if m[1] not in ('?', '.', ''): got.add(host_of(m[1])); _sends('a network path')
         elif not m[1] and re.search(r'''['"](\\\\|//)['"]''', text): raise Blind('a network path it builds as it runs', True)
     if ps:
         bare = re.sub(r'\[[0-9a-f:]*:[0-9a-f:]*\]', '', re.sub(r'\]\s*::', ']', text), flags=re.I)
@@ -250,7 +313,7 @@ def _seg(argv: list, called: bool, here, ps: bool, got: set, funcs: set, depth: 
     head = re.sub(r'^(?:[@$]?\()+', '', a[0]).rstrip(')')
     if called and (head.startswith(('$', '(', '{')) or not head): raise Blind('a command it runs out of a variable')
     if not head or head.startswith(('$', '[', '@', '{', '-')) or re.fullmatch(r'[\d.]+', head):         # ...a value, not a program -
-        if ps: got.update(host_of(u) for t in a for u in _PS_URL.findall(t))   # ...but what PowerShell calls on it may load an address
+        if ps and (us := [u for t in a for u in _PS_URL.findall(t)]): got.update(map(host_of, us)); _sends('a PowerShell value')   # ...what PowerShell calls on it may load an address
         return here
     if ps and not called and a[0][:1] in '"\'' and not _known(a[0], funcs): return here       # ...a string PowerShell writes out
     if (m := re.fullmatch(r'([\w.-]+)\(\)', head)): funcs.add(m[1].lower()); return here      # ...bash's `name() {`
@@ -266,6 +329,8 @@ def _seg(argv: list, called: bool, here, ps: bool, got: set, funcs: set, depth: 
     if name in ('python', 'python3', 'py') and args[:1] == ['-m'] and args[1:2]:
         if args[1] == 'taskuary': return here
         if args[1] not in ('pip', 'pip3'): raise Blind(f'python -m {args[1]}')
+    if name in ('git', 'gh', *_HTTP, 'pip', 'pip3', 'uv', 'npm', 'pnpm', 'yarn') and not _reads(name, args) or name in ('python', 'python3', 'py') and args[:1] == ['-m']:
+        _sends(name)
     try:                                                             # ...what the gate cannot read of a network client's line is network
         if name == 'git': _git(args, here, got); return here
         if name == 'gh': _gh(args, got); return here
@@ -355,12 +420,37 @@ def _http(name: str, a: list) -> set:
 _GIT_CONF = r'^(remote\..+\.(url|pushurl|lfsurl|proxy)|url\..+\.(insteadof|pushinsteadof)|lfs\.url|https?\.proxy|http\..+\.proxy|core\.(sshcommand|gitproxy))$'
 
 
+def _config_files(here) -> str:
+    """The settings _remotes asks git for, read from the checkout's own config and his global one, in `git config --get-regexp`'s shape -
+    Blind where they include another file or the checkout cannot be found."""
+    d, cfgs = os.path.abspath(here), [os.path.expanduser('~/.gitconfig'), os.path.expanduser('~/.config/git/config')]
+    while not os.path.exists(os.path.join(d, '.git')):
+        if os.path.dirname(d) == d: raise Blind("git, whose settings could not be read")
+        d = os.path.dirname(d)
+    g = os.path.join(d, '.git')
+    if os.path.isfile(g):                                            # ...a worktree's `.git` names its folder, whose commondir holds the config
+        g = os.path.join(d, _read(g).split('gitdir:', 1)[-1].strip())
+        g = os.path.join(g, _read(os.path.join(g, 'commondir')).strip() or '.')
+    out = []
+    for p in [os.path.join(g, 'config'), *cfgs]:
+        sec = ''
+        for ln in _read(p).splitlines():
+            ln = re.sub(r'\s[#;].*$', '', ln).strip()
+            if (m := re.match(r'^\[\s*([\w.-]+)(?:\s+"([^"]*)")?\s*\]$', ln)): sec = m[1].lower() + (f'.{m[2]}' if m[2] is not None else ''); continue
+            k, eq, v = ln.partition('=')
+            if not eq or not sec: continue
+            key = f'{sec}.{k.strip().lower()}'
+            if sec.split('.')[0] in ('include', 'includeif'): raise Blind("git, whose settings include another file")
+            if re.match(_GIT_CONF, key, re.I): out.append(f'{key} {v.strip().strip(chr(34))}')
+    return '\n'.join(out)
+
+
 def _remotes(here) -> tuple:
     "({remote: [urls]}, the hosts a rewrite, an LFS address or a proxy names) of the checkout `here`, as git reads its config."
     from . import spawn
     if not here: raise Blind('git in a folder it cannot follow')
     try: out = spawn.run(['git', '-C', here, 'config', '--get-regexp', _GIT_CONF], capture_output=True, text=True, timeout=10).stdout
-    except Exception: raise Blind("git, whose settings could not be read")
+    except Exception: out = _config_files(here)        # ...git this process cannot start (not on its PATH): its settings read as files
     rem, more = {}, set()
     for ln in str(out or '').splitlines():
         k, _, v = ln.partition(' '); k = k.lower()
@@ -379,10 +469,14 @@ def _git_host(u: str) -> str:
     return ''
 
 
+_GIT_SAFE_C = re.compile(r'^(color\.[\w.]+|advice\.\w+|core\.(quotepath|autocrlf|longpaths|safecrlf)|user\.(name|email)|safe\.directory|init\.defaultbranch|'
+                         r'i18n\.\w+|column\.\w+)=', re.I)
 def _git(a: list, here, got: set):
     i = 0
     while i < len(a) and a[i].startswith('-'):
         if a[i] == '-C' and i + 1 < len(a): here = _cd(here, a[i + 1]); i += 2; continue
+        # ...a setting on the line that only shapes what git prints or who it says committed runs no program and names no address
+        if a[i] == '-c' and i + 1 < len(a) and _GIT_SAFE_C.match(a[i + 1]): i += 2; continue
         if a[i] in ('-c', '--config-env', '--exec-path', '--git-dir', '--work-tree') or a[i].startswith(('--config-env=', '--exec-path=', '--git-dir=', '--work-tree=')):
             raise Blind('git with settings of its own on the line')
         i += 1
@@ -580,12 +674,111 @@ def named(cmd: str, cwd: str = '') -> list:
     return sorted(h for h in {_h(m) for m in _URLS.findall(text)} if h and not loop(h))
 
 
+# WHAT A HELD COMMAND DOES, READ BY ITS GRAMMAR (the owner, 2026-12-01: four identical cards, "Run sqlcmd outside the sandbox", in one turn -
+# "same approval twice?" ... "it can't ask for permission 100 times"): the program, the server it connects to and the script or statement it
+# runs, by each database client's own flags - structure, never meaning. Its card is titled by what THIS run does (says), and a database
+# client's statements are judged as every connector's are (databases.kind): a read of one of his connected systems runs, as a connector's does.
+_DB = {  # program: (its server's flags, its statement's flags, its script file's flags)
+    'sqlcmd': ('-S', '-Q -q', '-i'), 'invoke-sqlcmd': ('-serverinstance -hostname', '-query', '-inputfile'),
+    'psql': ('-h --host', '-c --command', '-f --file'), 'mysql': ('-h --host', '-e --execute', ''), 'mariadb': ('-h --host', '-e --execute', ''),
+    'clickhouse-client': ('-h --host', '-q --query', '--queries-file')}
+_CDS = frozenset({'cd', 'chdir', 'set-location', 'sl', 'pushd', 'push-location'})
+# ...a client's own scripting inside a statement (sqlcmd's `:r`, `!!`, `$(var)`; psql's `\` commands and `:var`) is not SQL, so it is not read
+_SCRIPTING = re.compile(r'''(?m)^\s*(?::|!!|\\)|\$\(|(?<![:\w]):['"A-Za-z_{]''')
+_NO_OP = re.compile(r'(?is)\s*(use(\s+\w+)?|set\s+nocount\s+(on|off))\s*')
+_GO = re.compile(r'(?im);|^\s*go\s*(?:\d+\s*)?$')
+
+
+def server(v: str) -> str:
+    r"The host a client's server value names - past `tcp:`, a `,port` or `:port` and a `\instance` - '' where it is built as the line runs."
+    v = re.sub(r'^(tcp|np|lpc|admin):', '', _uq(str(v or '')).strip(), flags=re.I)
+    h = _h(re.sub(r':\d+$', '', re.split(r'[\\,]', v)[0]))
+    return '' if not h or re.search(r'[$`%{}()*<>|\s]', h) else 'localhost' if h in ('.', '(local)') else h
+
+
+def statements(texts: list) -> str:
+    "What a client's statements do, by the connectors' own reader (databases.kind): 'read', 'write_data', 'destroy_data' - '' where unread."
+    from . import databases
+    from .db import _QUOTED
+    ks = set()
+    for t in texts:
+        if t is None: return ''
+        q = _QUOTED.sub(' ', t)
+        if _SCRIPTING.search(q): return ''
+        for st in _GO.split(q):
+            if not st.strip() or _NO_OP.fullmatch(st): continue
+            k = databases.kind({'query': st})
+            ks.add('read' if k == 'read' else 'destroy_data' if k == 'destroy_data' else 'write_data')
+    return '' if not ks else 'destroy_data' if 'destroy_data' in ks else 'write_data' if 'write_data' in ks else 'read'
+
+
+def target(cmd: str, cwd: str = '', shell: str = 'Bash') -> dict:
+    """{tool, server, files, statements, db} of a line that is ONE program at work (past `cd`), by its grammar - {} for any other. A database
+    client's server, script files and statements by its own flags (statements: what they do, '' where they cannot be read); any other
+    program's server is the one address it is given, and its file the script it runs."""
+    from .browsergate import _segments, launched
+    from .shellgate import unwrap
+    segs = [a for a in (_segments(unwrap(cmd)[1], True) or []) if a and _name(a[0]) not in _CDS]
+    if len(segs) != 1 or re.match(r'^[A-Za-z_]\w*=', segs[0][0]): return {}
+    argv = launched(segs[0], lambda t: _name(t) in _DB)
+    if not argv: return {}
+    tool, a = _name(argv[0]), [_uq(x) for x in argv[1:]]
+    if tool not in _DB:
+        urls = [x for x in a if _URLS.search(x)]
+        try: h = host_of(urls[0]) if len(urls) == 1 else ''
+        except Blind: h = ''
+        return {'tool': tool, 'server': h, 'files': [os.path.basename(x) for x in a if _SCRIPT.fullmatch(x)][:1], 'statements': '', 'db': False}
+    fl, low = [f.split() for f in _DB[tool]], (str.lower if tool == 'invoke-sqlcmd' else str)
+    srv, qs, files, i = [], [], [], 0
+    while i < len(a):
+        t, i = a[i], i + 1
+        k, eq, v = t.partition('=') if t.startswith('--') else (t, '', '')
+        for got, names in zip((srv, qs, files), fl):
+            hit = low(k) in names
+            if not hit and not eq and tool != 'invoke-sqlcmd' and len(t) > 2 and t[:2] in names: hit, v, eq = True, t[2:], '='   # sqlcmd's -Sdb1
+            if not hit: continue
+            if not eq and i < len(a): v, i = a[i], i + 1
+            got.extend(v.split(',') if got is files and tool == 'sqlcmd' else [v])
+            break
+    if not srv: srv = [x for x in a if not x.startswith('-') and _URLS.search(x)][:1] or ['localhost']
+    try: h = host_of(srv[0]) if '://' in srv[0] else server(srv[0])
+    except Blind: h = ''
+    paths = [f if os.path.isabs(f) or not cwd else os.path.join(cwd, f) for f in files if f]
+    texts = [*qs, *[(_read(p) or None) if os.path.isfile(p) and os.path.getsize(p) < 1_000_000 else None for p in paths]]
+    return {'tool': tool, 'server': h, 'files': [os.path.basename(f) for f in files if f], 'statements': statements(texts), 'db': True, 'queries': bool(qs)}
+
+
+def says(t: dict, prog: str = '') -> str:
+    "What this run does, in his words - the one wording every held command's card takes its title from."
+    t = t or {}
+    tool, srv, fs = t.get('tool') or prog or 'the shell', t.get('server') or '', t.get('files') or []
+    if fs: return f"run {', '.join(fs)}" + (f' on {srv}' if srv else '')
+    if t.get('db'): return f'query {srv}' if t.get('queries') and srv else f'run {tool}' + (f' on {srv}' if srv else '')
+    return f'reach {srv} with {tool}' if srv else f'run {tool}'
+
+
+def _db(store, t: dict, cmd: str) -> list:
+    """A database client let out of the sandbox, judged as a connector's statement is: its server one of his connections - or one he allowed on
+    this task (presspolicy.allow, read off the step's `aim`) - and every statement a read, it runs. Else a step for each thing that waits."""
+    from . import presspolicy as pp
+    what, h, out, c = says(t), t['server'], [], cmd[:400]
+    if not h: out.append(pp.act('unknown', what, why='it runs outside the sandbox, and Taskuary cannot read which server it reaches', tool='sandbox', command=c))
+    elif not loop(h) and h not in allowed(store):
+        out.append(pp.act('network_unlisted', what, why=f'{h} is not one of your connected systems', tool='sandbox', command=c, aim={'tool': t['tool'], 'server': h}))
+    if not (k := t['statements']): out.append(pp.act('unknown', what, why='Taskuary cannot read the statements it runs', tool=t['tool'], command=c))
+    elif k != 'read': out.append(pp.act(k, what, tool=t['tool'], command=c))
+    return out
+
+
 def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash') -> list:
     """The step a command let out of the sandbox waits on - [] where every host it reaches is allowed, else one step for the shell_act
-    card (shellgate.check), worded once from its program: the sites off the list it reaches, or what the gate cannot read of it - a network
-    client, a script, an interpreter, a program it does not know - with the sites its line and its scripts name."""
+    card (shellgate.check), titled by what this run does (says): the sites off the list it reaches, or what the gate cannot read of it - a
+    network client, a script, an interpreter, a program it does not know - with the sites its line and its scripts name, said as why it
+    waits. A database client is judged by its server and its statements (_db)."""
     if not cmd or not leaves(cli, raw): return []
-    got, why, net = reaches(cmd, cwd, shell)
+    t = target(cmd, cwd, shell)
+    if t.get('db') and not (raw or {}).get('url'): return _db(store, t, str(cmd))
+    got, why, net, sends = reaches(cmd, cwd, shell)
     if (raw or {}).get('url'):
         try: got.add(host_of(raw['url']))
         except Blind as e: why, net = why or e.args[0], net or program(cmd, shell)
@@ -593,10 +786,13 @@ def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash
     off = [h for h in off if h not in allowed(store)] if off else []
     from . import presspolicy as pp
     if why:
-        prog = net or ' '.join([program(cmd, shell), *(os.path.basename(p) for p in scripts(cmd, cwd)[:1])])
+        if not t.get('files') and (s := scripts(cmd, cwd)): t = {**t, 'files': [os.path.basename(s[0])]}
         ns = sorted({*off, *named(cmd, cwd)})
-        what = (f"run {prog} outside the sandbox{', which names ' + ', '.join(ns[:4]) + (' and more' if len(ns) > 4 else '') if ns else ''}"
-                " - Taskuary cannot read which sites it reaches")
-    elif off: what = f"reach {', '.join(off[:4])}{' and more' if len(off) > 4 else ''} from outside the sandbox"
-    else: return []
-    return [pp.act('unknown' if why else 'network_unlisted', what, tool='sandbox', command=str(cmd)[:400])]
+        return [pp.act('unknown', says({**t, 'server': ''} if t.get('files') or not net else {'tool': net}, program(cmd, shell)), tool='sandbox',
+                       command=str(cmd)[:400], why=f"it runs outside the sandbox{', and names ' + ', '.join(ns[:4]) + (' and more' if len(ns) > 4 else '') if ns else ''}"
+                                                   " - Taskuary cannot read which sites it reaches")]
+    # ...a line whose every network command only reads (_reads) runs wherever it reads from - what it sends waits as ever
+    if not off or not sends: return []
+    one = len(off) == 1 and t.get('server') == off[0]
+    what = says(t) if one else f"reach {', '.join(off[:4])}{' and more' if len(off) > 4 else ''} from outside the sandbox"
+    return [pp.act('network_unlisted', what, tool='sandbox', command=str(cmd)[:400], **({'aim': {'tool': t['tool'], 'server': off[0]}} if one else {}))]

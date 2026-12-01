@@ -699,7 +699,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     # ...THE STANDING ANSWERS FIRST (presspolicy.answer): a repo he trusts, or the same step he already approved on this task, runs; one he
     # dismissed is his no
     how, said = pp.answer(store, tid, todo, cwd, line=cmd)
-    if how in ('trusted', 'approved'):
+    if how in ('trusted', 'approved', 'allowed'):
         store.audit('task', tid, f'shell_act_{how}', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': '; '.join(a['what'] for a in todo)})
         if said: store.add_comment_once(tid, 'taskuary', 'agent', said)
         return {}
@@ -725,6 +725,8 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)), 'why': why,
                                          'where': next((a['where'] for a in todo if a.get('where')), ''), 'keys': gate.keys(todo, cwd, cmd),
+                                         # ...the tool and server his "Allow ... for this task" would let run from now on (presspolicy.aim_of)
+                                         **({'aim': m} if (m := pp.aim_of(todo)) else {}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders} if folders else {}),
                                          **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent')
@@ -929,16 +931,22 @@ FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not 
 # ONE APPROVE FOR A TURN'S HELD STEPS (approve_steps): each step is approved through the one decide door, in order; the agent hears once, at the end
 _batch = contextvars.ContextVar('shellgate_batch', default=None)
 
-def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve') -> dict:
+def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve', allow: bool = False) -> dict:
     """The owner's one Approve on a held-steps card: each review, in the order given, through `decide` (verdicts.decide - the same checks a
     single Approve gets: pending, re-validated, run by perform). Stops at the first that does not go and says which; the rest stay waiting.
-    `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once."""
+    `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once. `allow`: his "Allow <tool> to this server for this
+    task" - the card's one tool and server (its `aim`) run unpressed on this task from now on (presspolicy.allow), and this run is approved."""
     from .timewords import plural
     rvs = [store.get_review(int(r)) for r in rids]
     if not rvs or any(not r or r.get('Kind') != 'action' or json.loads(r.get('DraftText') or '{}').get('action') != 'shell_act' for r in rvs):
         raise ValueError('only held shell steps are approved together')
     if len({r.get('TaskId') for r in rvs}) != 1: raise ValueError('held steps of one task only')
     tid, told, done, failed, refused, busy = rvs[0]['TaskId'], [], [], None, '', ''
+    if allow:
+        ms = [json.loads(r.get('DraftText') or '{}').get('aim') for r in rvs]
+        if verb != 'approve' or not all(ms) or len({json.dumps(m, sort_keys=True) for m in ms}) != 1 or any(r.get('Status') != 'pending' for r in rvs):
+            return {'ok': False, 'send_error': 'only a waiting card whose steps reach one server it names can be allowed - nothing was run', 'done': [], 'failed': None, 'left': []}
+        pp.allow(store, tid, ms[0], actor)
     tok = _batch.set(told)
     try:
         for i, rv in enumerate(rvs):

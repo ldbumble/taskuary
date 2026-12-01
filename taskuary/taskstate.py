@@ -310,9 +310,11 @@ class TaskState:
         if t.get('Status') in ('open', 'in_progress') and bulkcard.at_work(store, tid): return 'working'
         if live:
             # ...WHAT HOLDS IT ON HIM IS HIS MOVE, whatever the turn is still doing (general.needs_him: a step on a page, waiting for his input;
-            # a card its call waits at, his press)
+            # a card its call waits at, his press) - in ANY state the task is not closed in (the visual check, 2026-12-01: his press on a turn's
+            # first card sent a mail that asked Paula something, the task went `waiting` on her, and the DELETE card the same turn raised next read
+            # "agent working" on the header and "waiting for their input" on the rail for its whole wait)
             from .general import needs_him
-            if t.get('Status') in ('open', 'in_progress') and (n := needs_him(store, tid)): return 'approve' if n.get('ask') == 'approve' else 'blocked'
+            if t.get('Status') not in ('done', 'dropped') and (n := needs_him(store, tid)): return 'approve' if n.get('ask') == 'approve' else 'blocked'
             # ...by the one function every surface asks (general.working): the session's own word here, a line it was just handed (owed), or
             # an input on its way to its next turn (starting: a typed line from the press, a mail from its hand-over)
             from .general import owed, starting

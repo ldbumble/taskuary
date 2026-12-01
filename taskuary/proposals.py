@@ -713,6 +713,7 @@ def refusal_line(why) -> str:
     return f"the proposal was refused: {why or 'it did not validate'}. Fix that and propose it again."
 
 
+SQL_KEYS = ('query', 'sql', 'statement')       # every field a call names its statement by (databases.STATEMENT_KEYS where that has landed)
 def tool_words(store, p: dict) -> str:
     from . import reports, scopes, trackers
     t = str(p.get('type') or '')
@@ -729,13 +730,15 @@ def tool_words(store, p: dict) -> str:
     # ...a call that is not the read its executor is classed as (an AWS operation that changes something) is said as what it runs
     if verb == 'read' and scopes.reaches(t, p): verb = 'run'
     where = next((str(p[k]) for k in WHERE_KEYS if p.get(k)), '')
-    code = ' '.join(str(p.get('query') or p.get('script') or '').split())
-    op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
-    # ...A QUERY IS NAMED BY WHAT IT DOES, read off its own grammar (databases.statement): a DELETE is never "read this query"
+    # ...A QUERY IS NAMED BY WHAT IT DOES, read off its own grammar (databases.statement): a DELETE is never "read this query" - whichever field
+    # names the statement (walk 36: a DELETE sent as `sql` headed its card "Read postgresql")
     from .databases import READS, statement
-    if (k := statement(p.get('query')) if p.get('query') else '') and k not in READS:
+    q = next((str(p[x]) for x in SQL_KEYS if str(p.get(x) or '').strip()), '')
+    code = ' '.join((q or str(p.get('script') or '')).split())
+    op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
+    if (k := statement(q) if q else '') and k not in READS:
         verb, what = 'run', f'a {k.upper()} on {where}' if where else f'this {k.upper()}: {code[:120]}'
-    else: what = where or (f"this {'query' if p.get('query') else 'script'}: {code[:120]}" if code else op or t.replace('_', ' '))
+    else: what = where or (f"this {'query' if q else 'script'}: {code[:120]}" if code else op or t.replace('_', ' '))
     try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
     except (TypeError, ValueError): c = None
     on = (c or {}).get('Name') or ''

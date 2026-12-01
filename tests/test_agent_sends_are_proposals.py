@@ -730,6 +730,9 @@ def test_a_query_card_is_named_by_what_its_statement_does():
         'run this DELETE: DELETE FROM invoices WHERE id IN (9001, 9002)')
     assert proposals.tool_words(s, {'type': 'postgresql', 'query': "/* tidy */ update invoices set note = 'x'", 'database': 'orders'}).startswith('run a UPDATE on orders')
     assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'select * from invoices'}).startswith('read this query')
+    # ...whichever field names it (walk 36: a DELETE sent as `sql` - a routine's step, a held call - headed its card "Read postgresql")
+    for k in ('sql', 'statement'):
+        assert proposals.tool_words(s, {'type': 'postgresql', k: 'DELETE FROM invoices WHERE id IN (9001)'}).startswith('run this DELETE'), k
     assert [databases.statement(q) for q in ("with x as (select 1) delete from t", "with x as (select 1) select * from x", "  (SELECT 1)",
                                              "select 'delete from t'", '')] == ['delete', 'select', 'select', 'select', '']
 

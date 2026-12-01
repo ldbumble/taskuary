@@ -2,6 +2,27 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.31 - 2026-12-01
+
+- The eval's Claude CLI works in a home of the run's own, never the person's ~/.claude
+- A letter to himself with every outsider in Bcc reached only them
+- The run's own home has a profile's folders, and each AI connect is kept and tried again
+- A test home its last processes still held is removed once they let go
+- The live roads run their server on a home of their own, and the agents' browser is npm's own
+- An app whose AI did not connect is stopped with its task
+- A claim that the slip could not be signed is what the slip check reads, not any couldn't
+- The eval's Claude has its own web search and fetch off: the world is reached through Taskuary's browser
+- A task's own work folder is removed once its last process lets go, as its home is
+- Every SQL card judges the statement it runs, whichever field named it: a write is his card, his saved script runs for no agent
+- A tab pressed for the browser wakes nobody while another tab waits; the set is heard once, when its last tab settles
+- A filled form says it is not sent and how his press sends it; a second push ask says it is the same one card
+- A step handed to him on a page reads as his move on every surface, and the rail reads the task's one state
+- sign_form's answer says what it filled and each field it left empty, by the form's own names
+- An AI card connects once one of its models answers; a slow one is given 30 s and kept; the gateway's own error is said as itself
+- Split letters carry no note written for the one letter, and a knowledge miss answers with his mail
+- A SQL card is named by its statement whichever field holds it: a DELETE sent as `sql` is never headed "Read"
+- One list of the fields a call names its statement by: proposals reads databases'
+
 ## 0.4.6.30 - 2026-11-30
 
 - An answer filed a beat after a read ended its turn is that turn's words, said once

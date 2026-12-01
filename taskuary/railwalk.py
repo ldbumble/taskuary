@@ -55,8 +55,32 @@ def _rows(store) -> list:
     the chat, the walk's place) emptied the pile's cache, and the next press rebuilt the whole rail for them - 0.5-0.7 s a press on a
     real home of 5,600 rows, twice a Next (2026-10-31). Spec 7.3: the walk reads the rail, it never builds it."""
     # ...and no older than the pile's own cache may be: a Later row comes due with nothing written
-    if _HAND.get('store') is store and _HAND.get('mark') is not None and time.time() - _HAND['at'] < funnel.PILE_EVERY and _mark(store) == _HAND['mark']: return list(_HAND['rows'])
+    if (hand := _in_hand(store)) is not None: return hand
     return list(funnel.pile(store)['items'])
+
+
+def _in_hand(store) -> list | None:
+    "The line a move held, while nothing that moves the rail was written since (_still) - None otherwise."
+    ok = _HAND.get('store') is store and _HAND.get('mark') is not None and time.time() - _HAND['at'] < funnel.PILE_EVERY and _still(store)
+    return list(_HAND['rows']) if ok else None
+
+
+def _current(store) -> list | None:
+    "The rail as it stands now, where that is known without a build: the line in hand, or the pile's own cache while it is warm."
+    if (hand := _in_hand(store)) is not None: return hand
+    return list(funnel.cached_pile(store)['items']) if funnel.warm(store) else None
+
+
+def _still(store) -> bool:
+    """Nothing that moves the rail written since the line in hand was held: no write at all, or only the Assistant's own chat - a badge
+    stamped, a line said on its dock task (funnel._chat_only, the pile's own reading of its cache). The badge "All read, next" wears is
+    stamped after the move held its line, and the walk's peek built the whole rail again for it: 1.4 s a press (the owner, 2026-12-01)."""
+    now, was = _mark(store), _HAND['mark']
+    if now is None or now[1] != was[1]: return False
+    if now[0] != was[0]:
+        if not funnel._chat_only(store, was[0], now[0]): return False
+        _HAND['mark'] = now
+    return True
 
 
 _HAND = {}
@@ -571,7 +595,12 @@ def leave(store, key: str, how: str, actor: str = 'owner', press: str = None, no
         st, rows = state(store), _known(store)
         item = find(rows, key)
         # ...a task or a message off the line is read from its own rows (item_for_key): next_item's keyed miss builds the whole history, 8 s
-        item = as_item(store, [item]) if item is not None else (funnel.item_for_key(store, key) or _lookup(store, key))
+        # ...and an FYI batch whose every line is on the rail as it stands now is made of them: looked up, its lines were carded off a build of
+        # the rail (0.2 s). Never off an older line: a line made a task since is that task now, and the batch's read is not its read
+        now = _current(store) if item is None and str(key).startswith('fyis:') else None
+        held = [find(now, k) for k in members_of(key)] if now is not None else []
+        item = as_item(store, [item]) if item is not None else funnel.batch_item(store, key, now) if held and all(held) \
+            else (funnel.item_for_key(store, key) or _lookup(store, key))
         if not item: raise LookupError(f'nothing to leave: {key}')
         place = place_of(store, key, st, rows)
         done = _act(store, item, how, actor, note, until)

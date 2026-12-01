@@ -407,6 +407,45 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
     assert IDEA in cardqueue.screen(w.s, w.tid)
 
 
+PICK = 'Should Erin start with a sample walkthrough, or run live reviews across every site?'
+SAYS = f'I checked her access and the review schedule.\n\n{PICK}\n[[TASKUARY-ASK]]'
+def _turn_ends(w, reply: str):
+    "The turn's end filed by both roads that read asks off its words, each under its own ids: the chat's (general._file) and Codex's Stop (hooks)."
+    from taskuary import selfclose
+    asks = selfclose.asked_inline(reply)[1]
+    for g in (ws.group_key('run1:' + '|'.join(q for q, _ in asks)), ws.group_key('|'.join(q for q, _ in asks))):
+        for i, (q, ch) in enumerate(asks, 1):
+            ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.question_id(g, i), text=q, choices=ch, source='api')
+    return asks
+
+
+def _drawn_asks(w) -> list:
+    "Every question his chat draws: the questions cards' and those read off the run's record (chatlog.asked_in), in order."
+    items = chatlog.read(w.s, w.tid)['items']
+    carded = [q['question'] for r in w.s._rows("SELECT * FROM review WHERE TaskId=?", (w.tid,)) if proposals._action(r) == proposals.ASKS
+              for q in proposals.asks_of(json.loads(r['DraftText']))]
+    return carded + [q['text'] for qs in chatlog.beside(w.s, w.tid, items, False, None)['asked'].values() for q in qs]
+
+
+def test_a_question_asked_through_ask_owner_is_drawn_once_never_again_off_the_turns_own_words(w):
+    """The owner's live app, 2026-12-01 ("you broke the cards???? ... same thing twice"): the agent asked one question with two choices through
+    ask_owner, and its words ended on a sentence-question with a marker under it. The turn's end read that sentence - and the question again - as
+    asks, by two roads under their own ids, and his chat drew four questions for one. The question is what the call asked: once, on its card."""
+    q1 = "For Erin's follow-up, should we use a sample review first? I recommend starting with a sample."
+    said, err = _tool(w, 'ask_owner', questions=[{'question': q1, 'choices': ['Prepare admin access'], 'recommend': 'Sample review walkthrough'}])
+    assert not err, said
+    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
+    _turn_ends(w, f'{SAYS}\n\n[[TASKUARY-ASK]] {q1} | Sample review walkthrough | Prepare admin access')
+    assert _drawn_asks(w) == [q1], _drawn_asks(w)
+
+
+def test_a_question_asked_in_words_by_two_roads_is_one_question_on_its_card(w):
+    "With no questions card, a marker read off the turn by both its roads is still one question - the same words are one ask, whatever their id."
+    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
+    _turn_ends(w, SAYS)
+    assert _drawn_asks(w) == [PICK], _drawn_asks(w)
+
+
 def test_his_line_in_the_box_answers_the_one_question_card_once_and_the_card_stays_with_his_words(w):
     _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
     [rv] = proposals.asks_waiting(w.s, w.tid)

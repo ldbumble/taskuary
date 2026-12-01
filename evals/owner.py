@@ -115,7 +115,9 @@ class Owner:
         cards = {k['review']: k.get('status') for x in turns for k in x.get('cards') or [] if k.get('what') != 'batch'}
         # ...and which cards are on his screen at all: a card raised in a turn is drawn when that turn ends (locked rule 10), and he presses
         # only what he can see - never a row the records hold while the page still shows the agent at work
-        drawn = sorted({int(r) for x in turns for k in x.get('cards') or [] for r in [k.get('review'), *(k.get('rids') or [])] if str(r or '').isdigit()})
+        # ...(a card the chat draws as an item of its own - a letter on an arrival - counts the same)
+        drawn = sorted({int(r) for k in [*(k for x in turns for k in x.get('cards') or []), *(x for x in c.get('items') or [] if x.get('kind') == 'card')]
+                        for r in [k.get('review'), *(k.get('rids') or [])] if str(r or '').isdigit()})
         last = turns[-1] if turns else {}
         words = lambda t: (t.get('text') or '') + ''.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said')
         # ...anything of the agent's drawn under a card that still waits, with no line of his between them (locked rule 10)
@@ -228,7 +230,9 @@ class Owner:
             held_ask = str((c.get('asking') or {}).get('request_id') or '').startswith('held:')
             if held_ask:
                 key = c['asking']['request_id']
-                held = next((k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key and int(k['rid']) in p['drawn']), None)
+                mine = [k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key]
+                held_ask = bool(mine)            # ...a wait whose card is settled is stale: nothing of the agent's waits on it
+                held = next((k for k in mine if int(k['rid']) in p['drawn']), None)
                 if held and key not in left:
                     left.add(key)
                     if self.press(held, (c.get('queue') or {}).get('sets') or {}): presses += 1; time.sleep(1.2)
@@ -266,7 +270,8 @@ class Owner:
                         if tries[card['rid']] >= 2: left.add(card['rid'])          # ...pressed twice and it still waits: he leaves it (a second press does nothing)
                     else: left.add(card['rid'])
                     calm = None; continue
-            if p['working'] or p['waiting_lines']: calm = None; time.sleep(POLL); continue
+            # ...a call held at the call is still the agent at work, card or no card: he waits on it as on any work (its time runs out if it never moves)
+            if p['working'] or p['waiting_lines'] or held_ask: calm = None; time.sleep(POLL); continue
             calm = calm or time.time()
             if time.time() - calm < float(self.o.get('settle') or SETTLE): time.sleep(POLL); continue
             if not self.then: break

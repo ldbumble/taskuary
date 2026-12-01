@@ -2980,7 +2980,8 @@ def transcript_for(store, task_id) -> tuple:
 
 
 def live_sessions(tail=3, details=True):
-    return [_info(t, tail, details) for t in list(SESSIONS.values()) if t.alive]
+    from . import blackboard as bb
+    with bb.one_status(): return [_info(t, tail, details) for t in list(SESSIONS.values()) if t.alive]     # ...one git status a checkout (listing)
 
 
 def close(sid, behind: bool = False, then=None):

@@ -37,6 +37,15 @@ def test_the_listing_asks_git_once_per_checkout(monkeypatch):
     assert rows[6]['files'] == rows[7]['files'] == ['portal.js']
 
 
+def test_the_boards_live_runs_ask_git_once_per_checkout(monkeypatch):
+    """GET /api/runs/live (terminal.live_sessions) read each live session's files with a git status of its own: 7 s a poll on the owner's
+    live app (2026-12-01). It reads as the listing does, one status a checkout."""
+    calls = _sessions(monkeypatch)
+    rows = terminal.live_sessions(tail=3)
+    assert sorted(calls) == sorted([ONE, TWO])
+    assert [r['files'] for r in rows] == [['ledger.py', 'notes.txt']] * 6 + [['portal.js']] * 2
+
+
 def test_nothing_outlives_the_read(monkeypatch):
     calls = _sessions(monkeypatch)
     terminal.listing()

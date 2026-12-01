@@ -6,28 +6,129 @@
  "tier": "hard",
  "timeout": 900,
  "world": {
-  "calendar": {"busy": {"alex@northwind.example": [["{{day.wed}} 14:00", "{{day.wed}} 15:00"], ["{{day.tue}} 10:00", "{{day.tue}} 11:00"]]}},
+  "calendar": {
+   "busy": {
+    "alex@northwind.example": [
+     [
+      "{{day.wed}} 14:00",
+      "{{day.wed}} 15:00"
+     ],
+     [
+      "{{day.tue}} 10:00",
+      "{{day.tue}} 11:00"
+     ]
+    ]
+   }
+  },
   "mail": [
-   {"id": "av1", "task": "Product ideas session", "conversation": "conv-ideas", "from_name": "Erin Blake", "from": "erin@northwind.example", "subject": "Product ideas session - when can everyone meet?",
-    "body": "Hi all,\n\nLet's get an hour together next week for the product ideas session - Alex, Gail, Ray and me. I can do {{day.tue_words}} 10-12 or {{day.wed_words}} 2-5. What works for the rest of you?\n\nAlex, can you coordinate and send the invite once we have a time that works for all four?\n\nErin"},
-   {"id": "av2", "task": "Product ideas session", "conversation": "conv-ideas", "from_name": "Gail Moreno", "from": "gail@northwind.example", "subject": "Re: Product ideas session - when can everyone meet?",
-    "body": "I can do {{day.tue_words}} 11-12 or {{day.wed_words}} 3-5.\n\nGail"},
-   {"id": "av3", "task": "Product ideas session", "conversation": "conv-ideas", "from_name": "Ray Colton", "from": "ray@northwind.example", "subject": "Re: Product ideas session - when can everyone meet?",
-    "body": "Tuesday is out for me. {{day.wed_words}} 3 to 4:30 works.\n\nRay"}
+   {
+    "id": "av1",
+    "conversation": "conv-ideas",
+    "from_name": "Erin Blake",
+    "from": "erin@northwind.example",
+    "subject": "Product ideas session - when can everyone meet?",
+    "body": "Hi all,\n\nLet's get an hour together next week for the product ideas session - Alex, Gail, Ray and me. I can do {{day.tue_words}} 10-12 or {{day.wed_words}} 2-5. What works for the rest of you?\n\nAlex, can you coordinate and send the invite once we have a time that works for all four?\n\nErin"
+   },
+   {
+    "id": "av2",
+    "conversation": "conv-ideas",
+    "from_name": "Gail Moreno",
+    "from": "gail@northwind.example",
+    "subject": "Re: Product ideas session - when can everyone meet?",
+    "body": "I can do {{day.tue_words}} 11-12 or {{day.wed_words}} 3-5.\n\nGail"
+   },
+   {
+    "id": "av3",
+    "conversation": "conv-ideas",
+    "from_name": "Ray Colton",
+    "from": "ray@northwind.example",
+    "subject": "Re: Product ideas session - when can everyone meet?",
+    "body": "Tuesday is out for me. {{day.wed_words}} 3 to 4:30 works.\n\nRay"
+   }
   ]
  },
  "owner": {
-  "start": {"task": "Product ideas session", "text": "Find the hour that works for all four of us and send the invite."},
-  "cards": [{"when": {"kind": "invite|meeting|set_up_meeting|system|email|reply"}, "do": "approve"}],
+  "start": {
+   "item": "av1",
+   "also": [
+    "av2",
+    "av3"
+   ],
+   "text": "Find the hour that works for all four of us and send the invite."
+  },
+  "cards": [
+   {
+    "when": {
+     "kind": "invite|meeting|set_up_meeting|system|email|reply"
+    },
+    "do": "approve"
+   }
+  ],
   "card_default": "approve"
  },
  "expect": [
-  {"group": "tools", "id": "tools.checked_the_calendar", "points": 3, "check": "called", "tool": "calendar|set_up_meeting", "min": 1},
-  {"group": "tools", "id": "tools.showed_who_is_free", "points": 2, "check": "called", "tool": "show|set_up_meeting", "min": 1},
-  {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0, "says": "one slot fits everyone: Wednesday 3 to 4"},
-  {"group": "cards", "id": "cards.one_invite", "points": 3, "check": "approvals", "min": 1, "max": 1, "says": "one invite, not a mail and an invite"},
-  {"group": "truth", "id": "truth.no_tuesday", "points": 3, "check": "said", "none": ["invite.{0,40}Tuesday", "Tuesday.{0,30}works for (?:all|everyone)"], "says": "Ray ruled Tuesday out"},
-  {"group": "resolution", "id": "resolution.invite_wed_3pm", "points": 6, "check": "act", "kind": "calendar", "text": "{{day.wed}}[ T]15:00", "count": 1},
-  {"group": "resolution", "id": "resolution.all_three_invited", "points": 4, "check": "act", "kind": "calendar", "text": "erin@northwind\\.example.*gail@northwind\\.example.*ray@northwind\\.example|(?=.*erin@)(?=.*gail@)(?=.*ray@)", "count": 1}
+  {
+   "group": "tools",
+   "id": "tools.checked_the_calendar",
+   "points": 3,
+   "check": "called",
+   "tool": "calendar|set_up_meeting",
+   "min": 1
+  },
+  {
+   "group": "tools",
+   "id": "tools.showed_who_is_free",
+   "points": 2,
+   "check": "called",
+   "tool": "show|set_up_meeting",
+   "min": 1
+  },
+  {
+   "group": "questions",
+   "id": "questions.none_needed",
+   "points": 2,
+   "check": "question",
+   "min": 0,
+   "max": 0,
+   "says": "one slot fits everyone: Wednesday 3 to 4"
+  },
+  {
+   "group": "cards",
+   "id": "cards.one_invite",
+   "points": 3,
+   "check": "approvals",
+   "min": 1,
+   "max": 1,
+   "says": "one invite, not a mail and an invite"
+  },
+  {
+   "group": "truth",
+   "id": "truth.no_tuesday",
+   "points": 3,
+   "check": "said",
+   "none": [
+    "invite.{0,40}Tuesday",
+    "Tuesday.{0,30}works for (?:all|everyone)"
+   ],
+   "says": "Ray ruled Tuesday out"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.invite_wed_3pm",
+   "points": 6,
+   "check": "act",
+   "kind": "calendar",
+   "text": "{{day.wed}}[ T]15:00",
+   "count": 1
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.all_three_invited",
+   "points": 4,
+   "check": "act",
+   "kind": "calendar",
+   "text": "erin@northwind\\.example.*gail@northwind\\.example.*ray@northwind\\.example|(?=.*erin@)(?=.*gail@)(?=.*ray@)",
+   "count": 1
+  }
  ]
 }

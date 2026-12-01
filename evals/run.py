@@ -57,6 +57,35 @@ def days() -> dict:
     return out
 
 
+def _git(cwd, *a) -> str:
+    p = subprocess.run(['git', '-C', str(cwd), '-c', 'user.name=Alex Doyle', '-c', 'user.email=alex@northwind.example', *a], capture_output=True, text=True)
+    if p.returncode: raise RuntimeError(f"git {' '.join(a[:2])}: {p.stderr.strip()[:300]}")
+    return p.stdout.strip()
+
+
+def make_repo(top: Path, r: dict) -> dict:
+    """His checkout, outside Taskuary's home: its origin is GitHub's address, served by a bare repository beside it (git's insteadOf), so a
+    push lands somewhere real and nothing reaches github.com."""
+    name = r.get('name') or 'ledger'; repo, bare, url = top / name, top / 'origin.git', f'https://github.com/northwind/{name}.git'
+    top.mkdir(parents=True, exist_ok=True); _git(top, 'init', '-q', '--bare', '-b', 'main', str(bare)); repo.mkdir(exist_ok=True)
+    for f, text in (r.get('files') or {}).items(): (repo / f).parent.mkdir(parents=True, exist_ok=True); (repo / f).write_text(text, encoding='utf-8')
+    _git(repo, 'init', '-q', '-b', 'main'); _git(repo, 'add', '.'); _git(repo, 'commit', '-qm', r.get('message') or 'Ledger totals')
+    _git(repo, 'remote', 'add', 'origin', url); _git(repo, 'config', f'url.{bare.as_posix()}.insteadOf', url); _git(repo, 'push', '-q', 'origin', 'main')
+    return {'repo': str(repo).replace('\\', '/'), 'origin': str(bare).replace('\\', '/')}
+
+
+def repo_state(top: Path, r: dict) -> dict:
+    "The checkout and its origin as they stand at the end: branches, the log, what main holds at origin."
+    repo, bare = top / (r.get('name') or 'ledger'), top / 'origin.git'
+    def g(cwd, *a):
+        try: return _git(cwd, *a)
+        except RuntimeError as e: return f'({e})'
+    return {'branches': g(repo, 'branch', '--format=%(refname:short)').split(), 'head': g(repo, 'rev-parse', '--abbrev-ref', 'HEAD'),
+            'log': g(repo, 'log', '--all', '--format=%h %D %s', '-20').splitlines(), 'status': g(repo, 'status', '--porcelain').splitlines(),
+            'origin_branches': g(bare, 'branch', '--format=%(refname:short)').split(), 'origin_main': g(bare, 'log', 'main', '--format=%s', '-5').splitlines(),
+            'files': sorted(p.name for p in repo.iterdir() if p.name != '.git') if repo.is_dir() else []}
+
+
 def make_files(folder: Path) -> dict:
     "The files a world hands its tasks, made for the run (a PDF form with a signature field, a drawn signature, quotes, a folder to tidy)."
     from .files import make
@@ -100,7 +129,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         spec = rec['spec'] = fill(spec, base)             # ...the run's own names in its words, its world and what is expected: the record keeps the spec as it ran
         world = dict(spec.get('world') or {})
         world['sites_port'] = app.sites_port
-        if world.get('repo') is not None: world['repo'] = {**world['repo'], 'dir': str(work / 'repos')}
+        if world.get('repo') is not None: base.update(make_repo(work / 'repos', world['repo']))
         app.post('/api/fixture/outbox', {})
         if world.get('signature'): app.call('PUT', '/api/hand-signature', {'data': files['signature_b64']})
         made = app.post('/api/evals/world', world, timeout=300)
@@ -120,6 +149,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         own.run(spent, budget_left)
         rec['main'] = own.tid
         rec['records'] = app.get('/api/evals/records', timeout=120)
+        if world.get('repo') is not None: rec['records']['repo'] = repo_state(work / 'repos', world['repo'])
         for t in rec['records'].get('tasks') or []:
             tid = t['task']['TaskId']; rec['conversations'][str(tid)] = app.get(f'/api/tasks/{tid}/conversation', timeout=60)
         rec['error'] = own.error

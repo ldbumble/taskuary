@@ -6,7 +6,7 @@ RECORDS: Taskuary's own rows for a task (cards, audit, worker events, AI calls),
 each stand-in far end received. The walks patched a scratch fixture server by hand for each of these (walks 23-34); this is that, once.
 
 Invented people only (CLAUDE.md). Nothing here opens a connection out: a far end is a function in this process or a file in the home."""
-import json, os, sqlite3, subprocess, sys, time
+import json, os, sqlite3, sys, time
 from pathlib import Path
 
 ME, NAME = 'alex@northwind.example', 'Alex Doyle'
@@ -72,11 +72,6 @@ def _connect(store, t: str, name: str, cfg: dict = None, secret: str = 'stand-in
     c = store.get_connector_by_type(t)
     return store.save_connector({**({'ConnectorId': c['ConnectorId']} if c else {}), 'Type': t, 'Name': name, 'ConfigJson': json.dumps(cfg or {}),
                                  'Secret': secret, 'Active': 1, 'Roles': 'tool'}, 'owner')
-
-
-def _git(cwd, *a, env=None):
-    return subprocess.run([os.environ.get('EVALS_GIT') or 'git', '-C', str(cwd), '-c', f'user.name={NAME}', '-c', f'user.email={ME}', *a],
-                          check=True, capture_output=True, text=True, env=env).stdout
 
 
 def build(store, w: dict) -> dict:
@@ -175,18 +170,10 @@ def build(store, w: dict) -> dict:
             channels.save_attachments(store, mid, atts, f'eval:{key}')
         out['messages'][key] = mid
 
-    # ── his checkout, outside Taskuary's home: origin is GitHub's address, served by a bare repository beside it (nothing reaches github.com)
-    if (r := w.get('repo')):
-        top = Path(r['dir']); repo, bare = top / (r.get('name') or 'ledger'), top / 'origin.git'; top.mkdir(parents=True, exist_ok=True)
-        url = f"https://github.com/northwind/{r.get('name') or 'ledger'}.git"
-        _git(top, 'init', '-q', '--bare', '-b', 'main', str(bare)); repo.mkdir(exist_ok=True)
-        for name, text in (r.get('files') or {}).items(): (repo / name).parent.mkdir(parents=True, exist_ok=True); (repo / name).write_text(text, encoding='utf-8')
-        _git(repo, 'init', '-q', '-b', 'main'); _git(repo, 'add', '.'); _git(repo, 'commit', '-qm', r.get('message') or 'Ledger totals')
-        _git(repo, 'remote', 'add', 'origin', url); _git(repo, 'config', f'url.{bare.as_posix()}.insteadOf', url); _git(repo, 'push', '-q', 'origin', 'main')
-        if r.get('developer', True):
-            from taskuary import agents
-            store.set_setting(agents.DEV_MODE, '1', 'owner')
-        out['repo'], out['origin'] = str(repo), str(bare)
+    # ── his checkout is made by the runner (evals/run.py make_repo), outside Taskuary's home; here only Developer mode, as Connections sets it
+    if (r := w.get('repo')) and r.get('developer', True):
+        from taskuary import agents
+        store.set_setting(agents.DEV_MODE, '1', 'owner')
 
     # ── a routine of his, saved as the editor saves it (run by the owner script: POST /api/reports/<id>/rerun)
     for r in w.get('routines') or []:
@@ -253,14 +240,6 @@ def records(store, w: dict = None) -> dict:
         cx = sqlite3.connect(f"file:{(home() / 'standin.db').as_posix()}?mode=ro", uri=True)
         out['database'] = {n: cx.execute(f'SELECT COUNT(*) FROM {n}').fetchone()[0] for (n,) in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         cx.close()
-    if (w or {}).get('repo'):
-        r = Path(w['repo']['dir']); repo, bare = r / (w['repo'].get('name') or 'ledger'), r / 'origin.git'
-        g = lambda cwd, *a: (lambda p: p.stdout.strip() if p.returncode == 0 else f'(git: {p.stderr.strip()[:200]})')(
-            subprocess.run([os.environ.get('EVALS_GIT') or 'git', '-C', str(cwd), *a], capture_output=True, text=True))
-        out['repo'] = {'branches': g(repo, 'branch', '--format=%(refname:short)').split(), 'head': g(repo, 'rev-parse', '--abbrev-ref', 'HEAD'),
-                       'log': g(repo, 'log', '--all', '--format=%h %D %s', '-20').splitlines(), 'status': g(repo, 'status', '--porcelain').splitlines(),
-                       'origin_branches': g(bare, 'branch', '--format=%(refname:short)').split(), 'origin_main': g(bare, 'log', 'main', '--format=%s', '-5').splitlines(),
-                       'files': sorted(p.name for p in repo.iterdir() if p.name != '.git')}
     return out
 
 

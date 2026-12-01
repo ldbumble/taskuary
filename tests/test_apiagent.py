@@ -1568,6 +1568,24 @@ class TheBrowserTool(unittest.TestCase):
         self.assertEqual(not_done, f'{agenttools.NOT_DONE}@e10: Tried to type into the "Tax ID (EIN)" textbox on vendor.example - the box is empty after it')
         self.assertTrue(nxt.startswith(agenttools.NEXT_STEP), said)
 
+    def test_a_filled_form_whose_button_nothing_pressed_is_said_not_sent_with_the_way_to_his_press(self):
+        """Walk 36: "let me review it before you submit" - the agent filled every box and picked Net 45, then asked him in words to press Submit
+        on the page: no card, and nothing on his screen said what waited. The fill's answer says what it left undone - the form's own button,
+        unpressed - and the tool's way to make that click his press (`wait`)."""
+        from taskuary import agenttools
+        was, self.SNAP = self.SNAP, ('- heading "New supplier registration" [level=2, ref=e7]\n- form\n  - LabelText\n    - textbox "Legal business name" [ref=e9]\n'
+                                     '  - combobox "Payment terms" [expanded=false, ref=e14]: Net 45\n  - button "Submit registration" [ref=e18]\n- link "Help" [ref=e30]')
+        try:
+            said, _ = self.run_({'act': 'fill', 'fields': [{'ref': '@e9', 'text': 'Harbor Bakery LLC'}]}, {'@e9': 'Harbor Bakery LLC'})
+            self.assertIn(f'{agenttools.NOT_DONE}the form is not sent - its "Submit registration" button (ref e18) is not pressed', said)
+            self.assertIn('`wait`', said)
+            said, _ = self.run_({'act': 'select', 'ref': '@e14', 'option': 'Net 45'}, {})
+            self.assertIn('is not pressed', said)
+            self.SNAP = was.replace('- button', '- link')           # ...a page with no form to send says nothing of one
+            said, _ = self.run_({'act': 'fill', 'fields': [{'ref': '@e9', 'text': 'Harbor Bakery LLC'}]}, {'@e9': 'Harbor Bakery LLC'})
+            self.assertNotIn(agenttools.NOT_DONE, said)
+        finally: self.SNAP = was
+
     def test_a_click_answers_with_the_page_after_it(self):
         from taskuary import agenttools
         said, _ = self.run_({'act': 'click', 'ref': '@e8'}, {})

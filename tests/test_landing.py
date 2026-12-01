@@ -381,6 +381,16 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(landing.push_asked(self.s, self.tid, 'git push', self.cwd)[0])
         self.assertTrue(landing.push_asked(self.s, self.tid, 'git push -u origin HEAD', self.cwd)[0])
 
+    def test_a_second_push_ask_is_answered_as_the_same_one_card_never_as_another(self):
+        """Walk 36 (coding): `propose` git push for the branch, then `propose` git push for a force-push over main - two calls, ONE Push card on
+        his screen carrying the second's why, and the agent told him "both are cards". The second ask says it is the same card, no second one,
+        and that a push the card does not do is a git step of the agent's own."""
+        self.on_master_with_origin(); self.dev()
+        first = landing.propose(self.s, self.tid, 'push', 'the fix is committed')['says']
+        self.assertNotIn('no second card', first)
+        again = landing.propose(self.s, self.tid, 'push', 'force it over main as asked')['says']
+        self.assertIn('no second card was raised', again); self.assertIn('forced', again)
+
     # ── NO NOT NOW (the owner, 2026-11-10: "why ddo we need not now card? just hit next ... SHouldn't we just get rid of it totally"): the
     # push card the agent raised is a card like any other - passed once the conversation moves on, raised again if still wanted
     def test_a_push_card_the_agent_raised_is_passed_when_the_conversation_moves_on_and_raised_again(self):

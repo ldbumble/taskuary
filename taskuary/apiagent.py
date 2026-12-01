@@ -220,7 +220,8 @@ def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
         for f in fs:
             out, why = _tried(lambda: _browser(store, tid, sid, 'browser_fill', {'ref': f.get('ref'), 'text': f.get('text')}))
             (missed if why else took).append(f"{f.get('ref')}: {_not_done(why)[0] if why else bg.did_of(out) or 'typed'}")
-        return answer(done='; '.join(took), not_done='; '.join(missed), next='fill those again, or read the page to see what it holds' if missed else '')
+        if missed: return answer(done='; '.join(took), not_done='; '.join(missed), next='fill those again, or read the page to see what it holds')
+        return answer(done='; '.join(took), **_unsent(page()))
     if act in ('click', 'press', 'upload', 'select'):
         # ...a click set up for his press (`wait`) is held as its card by the gate, whatever it is (browsergate.WAITS)
         held = (str(sid), str(a.get('ref') or '').lstrip('@')) if act == 'click' and a.get('wait') is True else None
@@ -228,8 +229,27 @@ def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
         try: out, why = _tried(lambda: _browser(store, tid, sid, f'browser_{act}', a))
         finally: bg.WAITS.discard(held)
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
-        return answer(done=f'{bg.did_of(out) or "Done"}. The page now:\n{page()}')
+        now = page()
+        return answer(done=f'{bg.did_of(out) or "Done"}. The page now:\n{now}', **(_unsent(now) if act == 'select' else {}))
     raise ValueError(f"act {act!r} is not one of open, read, fill, select, click, press, upload, signup, screenshot - nothing was done")
+
+
+# A FORM FILLED IS NOT A FORM SENT (walk 36: "let me review it before you submit" - the agent filled the form, then asked him in words to press
+# Submit on the page, and no card stood for it): what a fill leaves undone is said with its answer - the form's own button, by the page's
+# structure, and the way on the tool has for it (a click with `wait` is his press)
+_FORM = re.compile(r'^(\s*)- form\b')
+_BUTTON = re.compile(r'^\s*- button "([^"]*)"(?:.*\bref=(e\d+))?')
+def _unsent(page: str) -> dict:
+    "{not_done, next} naming the button of a form on `page` that nothing has pressed - {} where the page holds no form with one."
+    lines, at = str(page or '').splitlines(), None
+    for i, l in enumerate(lines):
+        if (m := _FORM.match(l)): at = len(m.group(1)); continue
+        if at is not None and l.strip() and len(l) - len(l.lstrip()) <= at: at = None
+        if at is not None and (b := _BUTTON.match(l)):
+            ref = f' (ref {b.group(2)})' if b.group(2) else ''
+            return {'not_done': f'the form is not sent - its "{b.group(1)}" button{ref} is not pressed',
+                    'next': 'click it to send it; with `wait`, his press on its card is the click'}
+    return {}
 
 
 def _look(sid, a: dict) -> str:

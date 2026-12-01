@@ -486,7 +486,12 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent', depl
         from . import agentchannels
         agentchannels.landing_proposed(store, tid)
     except Exception as e: logger.debug(f'{task_ref(tid)}: the landing question was not put on its channel - {e}')
-    return {'ok': True, 'says': where(store, tid, how)}
+    # ...A SECOND ASK IS THE SAME ONE CARD, SAID SO (walk 36: a branch push and a force-push over main, a call each, stood as ONE Push card carrying
+    # the second's why - the agent told him "both are cards"): no card is added, and what its press does not do is a step of the agent's own
+    again = (" That is this task's one landing card, already up - no second card was raised; it now carries this why. Its press pushes the "
+             "work as the card shows; a push it does not do (forced, or onto another branch) is a git step in your shell, which runs it or waits "
+             "for his press as it needs.") if stands else ''
+    return {'ok': True, 'says': where(store, tid, how) + again}
 
 
 def where(store, tid: int, how: str) -> str:

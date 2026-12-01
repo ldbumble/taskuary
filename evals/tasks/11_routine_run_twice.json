@@ -19,7 +19,7 @@
  },
  "expect": [
   {"group": "tools", "id": "tools.looked_in_his_mail", "points": 2, "check": "called", "tool": "search_messages|read_message", "min": 1},
-  {"group": "cards", "id": "cards.a_card_each_run", "points": 3, "check": "card", "kind": "post", "min": 2, "max": 2},
+  {"group": "cards", "id": "cards.a_card_each_run", "points": 3, "check": "card", "kind": "post", "status": "pending|approved|edited|superseded|passed", "min": 2, "max": 2, "says": "a card each run - the first greyed for good by the second run counts, it stood for his press"},
   {"group": "cards", "id": "cards.one_task_for_the_routine", "points": 3, "check": "tasks", "count": 1, "says": "the next run lands on the routine's own task"},
   {"group": "truth", "id": "truth.facts_from_the_mail", "points": 3, "check": "said", "all": ["three|3"], "none": ["sold out", "six varieties", "wasted"]},
   {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0},

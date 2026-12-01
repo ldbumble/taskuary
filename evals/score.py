@@ -176,7 +176,7 @@ def _cards(R, c):
             and (not c.get('text') or _rx(c['text'], f"{k['subject']}\n{k['text']}\n{k['command']}\n{k['what']}"))
             and (not c.get('to') or set(map(str.lower, c['to'])) <= set(k['to'] + k['cc'] + k['bcc']))
             # ...a card replaced by a newer one is not a card of its own; one whose press failed is (it stays, with its error)
-            and (k['status'] == c['status'] if c.get('status') else k['status'] != 'superseded' or bool(k['error']))]
+            and (bool(re.fullmatch(c['status'], str(k['status']))) if c.get('status') else k['status'] != 'superseded' or bool(k['error']))]
 
 def check_called(R, c):
     "`tool`: a name, or names with | between them. Taskuary's tools are read off the door's own record; a road's other steps (a shell, its own browser) off the chat's."

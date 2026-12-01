@@ -67,13 +67,14 @@ class Camera:
             (self.out / shot['file']).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png'}, timeout=30)['data']))
             shot['text'] = str(self.c.js('document.querySelector("[data-tq-task-page] .tq-aui-viewport")?.innerText || ""') or '')[-6000:]
             for i, b in enumerate((self.c.js(f"""[...document.querySelectorAll({json.dumps(CARDS)})].map((e) => {{ e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect();
-                    return {{ x: r.x, y: r.y + window.scrollY, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, what: [...e.attributes].filter((a) => a.name.startsWith('data-tq-')).map((a) => a.name).join(' '), words: (e.innerText || '').length }}; }})""") or []) if cards else []):
+                    return {{ x: r.x, y: r.y + window.scrollY, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, what: [...e.attributes].filter((a) => a.name.startsWith('data-tq-')).map((a) => a.name).join(' '), words: Math.max((e.innerText || '').length, (e.textContent || '').trim().length) }}; }})""") or []) if cards else []):
                 if b['w'] < 20 or b['h'] < 20: continue
                 self.c.js(f"document.querySelectorAll({json.dumps(CARDS)})[{i}].scrollIntoView({{block: 'center'}})"); time.sleep(0.25)
                 r = self.c.js(f"(() => {{ const r = document.querySelectorAll({json.dumps(CARDS)})[{i}].getBoundingClientRect(); return {{ x: r.x, y: r.y, w: r.width, h: r.height }}; }})()")
                 f = f'{name}-card{i}.png'
                 (self.out / f).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png', 'clip': {'x': max(0, r['x'] - 8), 'y': max(0, r['y'] - 8), 'width': r['w'] + 16, 'height': min(r['h'] + 16, 4000), 'scale': 1}}, timeout=30)['data']))
-                # ...clipped: its words run wider than its box; empty: a box with no words and no picture in it
+                # ...clipped: its words run wider than its box; empty: a box with no words and no picture in it (its text read both ways - a LinkedIn
+                # post card read 0 by innerText alone while its words stood on the screen, walk 35)
                 shot['cards'].append({'file': f, 'what': b['what'], 'height': round(b['h']), 'clipped': b['sw'] > b['cw'] + 4, 'empty': b['words'] == 0 and b['h'] > 60})
             self.shots.append(shot); return shot
         except Exception as e:

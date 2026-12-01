@@ -107,7 +107,8 @@ def build(store, w: dict) -> dict:
                 for r in rows: cx.execute(f"INSERT INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' * len(r))})", list(r.values()))
             cx.commit(); cx.close()
         def run(cfg):
-            q = str(cfg.get('query') or cfg.get('sql') or '')
+            # ...a call with no statement fails as the real executor's does (db.run_query: "`query` was not given"), never "ok, 0 rows" (walk 37)
+            q = str(cfg['query'])
             _jl('acts.jsonl', {'kind': 'database query', 'ok': True, 'cfg': {'query': q[:2000]}})
             # ...its card says Postgres, so it answers as one where an agent looks first: information_schema, and its tables as public.<name>
             # (walk 35: "no such table: information_schema.tables" cost a model a call a real Postgres never would)

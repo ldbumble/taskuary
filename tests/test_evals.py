@@ -250,3 +250,16 @@ def test_a_letter_to_himself_with_every_outsider_in_bcc_reached_only_them():
     assert sc.check_outbox(sc.Record(r), c)[0] is True
     r['records']['outbox'][0]['kw']['cc'].append('ray@vendor.example')
     assert sc.check_outbox(sc.Record(r), c)[0] is False                                 # ...anyone else beyond them still fails it
+
+
+def test_the_stand_in_database_answers_a_call_with_no_statement_as_the_real_executor_does(tmp_path, monkeypatch):
+    """Walk 37: run_system with no query answered "ok, 0 rows" off the stand-in, where the real executor (db.run_query) says the query was not
+    given - a world that tells the agent less truth than the product measures nothing."""
+    from evals import world
+    from taskuary import agenttools, reports
+    from taskuary.store import MemoryStore
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path)); monkeypatch.setattr(reports, 'REGISTRY', dict(reports.REGISTRY))
+    w = load(['database_overdue_report'])[0]['world']
+    world.build(MemoryStore(), {'database': w['database']})
+    with pytest.raises(KeyError) as e: reports.REGISTRY['postgresql']({'type': 'postgresql'})
+    assert '`query` was not given' in agenttools.failed('postgresql', e.value)

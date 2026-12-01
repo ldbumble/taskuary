@@ -69,7 +69,8 @@ TOOLS = {
                              "the sentences of their mail that state a number (a seat count, a price, a total) with the message id and date, "
                              "and what Taskuary's record holds on them. `who`: a name, company or address. Read-only.",
                      _S({'who': _STR}, ('who',)), ('GET', '/api/agent/messages')),
-    'search_knowledge': ('read', "Search the owner's knowledge base (indexed folders, SharePoint libraries). Read-only.",
+    'search_knowledge': ('read', "Search the owner's knowledge base - his documents in indexed folders and SharePoint libraries, not his mail "
+                                 "(search_messages). Read-only.",
                          _S({'text': _STR}, ('text',)), ('GET', '/api/knowledge/search')),
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
                              "it is kept under), the facts about their people, and what was learned from what they did that they confirmed. "
@@ -770,7 +771,9 @@ def _apart(store, a: dict) -> dict:
         t, c = on(to), on(cc)
         if not any(addr[x].lower() in party for x in t): t, c = t + [x for x in c if addr[x].lower() in party], [x for x in c if addr[x].lower() not in party]
         return {'to': t, 'cc': c}
-    return {**{k: v for k, v in a.items() if k not in ('to', 'cc')}, 'items': [letter(i) for i in range(len(outs))]}
+    # ...and the agent's note to him, written for the one letter it raised, is no note of theirs (walk 36: each of six letters said "they will
+    # see each other's addresses"): the card shows each letter alone, and its answer says the note was left off (_card_call)
+    return {**{k: v for k, v in a.items() if k not in ('to', 'cc', 'why')}, 'items': [letter(i) for i in range(len(outs))]}
 
 
 def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
@@ -780,7 +783,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
                                  'give the versions alone, or each person their own item'))
     if name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post': args = _networks(args)
     apart = name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and args.get('items') is None and not args.get('versions')         and (split := _apart(store, args)) is not args and len(split['items'])
-    if apart: args = split
+    if apart: note, args = str(args.get('why') or '').strip(), split
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
     # inside it; the one beside them went nowhere, one card stood with one version and the agent said "both")
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and (its := [x for x in args['items'] if isinstance(x, dict)]) \
@@ -831,7 +834,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
         out = _j(got)
     if apart and isinstance(got, dict) and got.get('ok'):
         got = {**got, 'apart': f"The email named {apart} outside parties, so it stands as {apart} letters, one to each with the same words - none sees "
-                               "another's address; the owner's own people are on each as you put them."}
+                               "another's address; the owner's own people are on each as you put them."
+                               + (" Your note (`why`) was written for one letter to all of them, so it is on none of these." if note else '')}
         out = _j(got)
     from . import cardqueue
     if not (line := cardqueue.screen(store, tid)): return out
@@ -1169,7 +1173,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'search_knowledge':
         from . import knowledge
         hits = knowledge.search(store, a.get('text', ''))
-        return _out(_j(hits) if hits else 'nothing in the knowledge base matches that', fence_it=bool(hits))
+        if hits: return _out(_j(hits), fence_it=True)
+        # ...A MISS THERE IS NOT A MISS IN HIS MAIL (walk 36: a knowledge search came back empty and both posts went out generic, while a
+        # colleague's mail held every fact): his saved mail is searched for the same words, by the road search_messages takes
+        mail = [h for h in mailsearch.search(store, words=str(a.get('text') or ''), limit=5, tid=tid) if not h.get('missing')]
+        return _out('Nothing in the knowledge base matches that.' + (f' His saved mail does - the same words, as search_messages finds them:\n\n'
+                                                                    f'{mailsearch.says(mail, store)}' if mail else ''), fence_it=bool(mail))
     if name == 'owner_memory':
         from . import memory
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))

@@ -158,6 +158,18 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text)
         self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
 
+    def test_split_letters_carry_no_note_written_for_the_one_letter_they_replaced(self):
+        """Walk 36: six letters, one each, every one carrying the agent's note "Sent as one email, so they will see each other's addresses" -
+        untrue of each. The note written for the one letter is on none of them, and the answer says so."""
+        self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+        note = "One email to all three, so they will see each other's addresses"
+        text, err = tool(self.tid, 'propose', kind='email', to=['cafe@harborcafe.example', 'orders@pierdeli.example'], subject='Friday',
+                         text='Friday it comes to the back door. Alex', why=note)
+        self.assertFalse(err, text); self.assertIn('on none of these', json.loads(text)['apart'])
+        rows = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.assertEqual(len(rows), 2)
+        self.assertFalse([r for r in rows if note in json.dumps(r, default=str)], 'no letter carries the note written for the one')
+
     def test_a_post_set_says_how_each_tabs_press_goes(self):
         """Walk 35, D9: a set of posts for X and LinkedIn, X not connected, and the agent told him he would have to connect X or post that tab by
         hand - the set's answer dropped what each tab's own card says (card_roads): its press posts it through the browser."""
@@ -503,6 +515,9 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text); self.assertIn('Renewal terms', text)
         text, err = tool(self.tid, 'search_knowledge', text='renewal')
         self.assertFalse(err, text)
+        # ...A MISS IN HIS DOCUMENTS IS NO MISS IN HIS MAIL (walk 36: an empty knowledge search, and both posts went out generic while a
+        # colleague's mail held the facts): the same words found in his saved mail come back with it
+        self.assertIn('Nothing in the knowledge base matches', text); self.assertIn('Renewal terms', text); self.assertIn(f'[{self.mid}]', text)
         text, err = tool(self.tid, 'calendar', days=3)
         self.assertFalse(err, text)
 

@@ -1,0 +1,181 @@
+"""ONE APP ON A TEST HOME, per task (the walks' run.sh + harness.mjs, in Python): the real server (website/browser/fixture_server.py, a fresh
+home, its outbound guard on) with the eval's world installed, the stand-in sites beside it, and the AI of the road under test.
+
+Never the owner's home or port: the home is a new temp folder, the port a free one that is none of Taskuary's live ports, and the guard
+lets the server reach this computer and - on an AI card's road - that card's gateway, nothing else. A gateway's address and key are read
+from the environment or ~/.taskuary-eval.json at run time and are never written into the run's folder (seccheck in run.py)."""
+import json, os, secrets, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
+from pathlib import Path
+from urllib.parse import urlparse
+
+REPO = Path(__file__).resolve().parents[1]
+LIVE_PORTS = {7787, 7790, 7796, 7797}
+ROADS = {'standin': 'the stand-in model (tests/fake_claude.py, scripted by the task: free, proves the runner)',
+         'hipaa': 'the HIPAA AI card (its gateway from EVAL_AI_URL / EVAL_AI_KEY or ~/.taskuary-eval.json; models Neon and Hydrogen)',
+         'codex': "the owner's Codex CLI", 'claude': "the owner's Claude CLI",
+         'api': "an API card on Taskuary's own loop (EVAL_AI_TYPE, EVAL_AI_URL, EVAL_AI_KEY)"}
+WIN = os.name == 'nt'
+
+
+def free_port() -> int:
+    while True:
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0)); p = s.getsockname()[1]
+        if p not in LIVE_PORTS: return p
+
+
+def gateway() -> dict:
+    "The AI card's address, key and model for this run: the environment first, else the file the walks use. Never from the repository."
+    f = Path.home() / '.taskuary-eval.json'
+    c = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
+    return {'url': os.environ.get('EVAL_AI_URL') or c.get('url') or '', 'key': os.environ.get('EVAL_AI_KEY') or c.get('key') or '',
+            'model': os.environ.get('EVAL_AI_MODEL') or c.get('model') or '', 'type': os.environ.get('EVAL_AI_TYPE') or c.get('type') or ''}
+
+
+def browser_dir(out: Path) -> str:
+    """The folder that puts `agent-browser` on the server's PATH, or '' where it is not installed. On Windows a stand-in of its name hands the
+    driver the scratch profile (the folder above AGENT_BROWSER_HOME), so nothing of a run is written to the person's own driver folder."""
+    exe = shutil.which('agent-browser')
+    if not exe: return ''
+    if not WIN: return str(Path(exe).parent)
+    real = Path(exe).parent / 'node_modules' / 'agent-browser' / 'bin' / 'agent-browser-win32-x64.exe'
+    if not real.is_file(): return str(Path(exe).parent)
+    shim = out / 'shim'; shim.mkdir(parents=True, exist_ok=True)
+    (shim / 'agent-browser.cmd').write_text(f'@echo off\r\nfor %%I in ("%AGENT_BROWSER_HOME%\\..") do set "USERPROFILE=%%~fI"\r\nset "HOME=%USERPROFILE%"\r\n"{real}" %*\r\n')
+    return str(shim)
+
+
+class App:
+    def __init__(self, road: str, out: Path, model: str = ''):
+        assert road in ROADS, f'no road {road!r}: {", ".join(ROADS)}'
+        self.road, self.model, self.out = road, model, Path(out)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.home = Path(tempfile.mkdtemp(prefix='tq-eval-'))
+        self.port, self.sites_port = free_port(), free_port()
+        self.url, self.token = f'http://127.0.0.1:{self.port}', secrets.token_urlsafe(18)
+        self.director = self.home / 'director'; self.director.mkdir()
+        self.proc = self.sites = None
+        self.pick = ''                         # the AI every start of this run names (StartBody.pick)
+        self.env = self._env()
+
+    # ── the environment ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+    def _env(self) -> dict:
+        h, sysdirs = self.home, ([str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32'), os.environ.get('SystemRoot', r'C:\Windows')] if WIN else ['/usr/bin', '/bin'])
+        binf = h / 'bin'; binf.mkdir(exist_ok=True)
+        which = lambda n: str(Path(p).parent) if (p := shutil.which(n)) else ''
+        path = [str(binf), browser_dir(h), which('git'), str(Path(sys.executable).parent)]
+        env = {**os.environ, 'TASKUARY_HOME': str(h), 'TASKUARY_PORT': str(self.port), 'TASKUARY_API': self.url, 'TASKUARY_TOKEN': self.token,
+               'TASKUARY_FIXTURE_FRESH': '1', 'TASKUARY_FIXTURE_EVALS': '1', 'TASKUARY_FIXTURE_LOOPBACK': '1', 'NO_PROXY': '127.0.0.1,localhost',
+               'PYTHONUNBUFFERED': '1', 'PYTHONPATH': str(REPO), 'EVALS_GIT': shutil.which('git') or 'git',
+               'AGENT_BROWSER_HOME': str(h / 'user' / '.agent-browser'), 'OPENAI_API_KEY': '', 'ANTHROPIC_API_KEY': ''}
+        for k in ('TASKUARY_DEMO', 'TASKUARY_FIXTURE_ALLOW', 'GH_TOKEN', 'GITHUB_TOKEN'): env.pop(k, None)
+        for k in [k for k in env if k.lower().startswith('npm_')]: env.pop(k)
+        (h / 'user' / '.agent-browser').mkdir(parents=True, exist_ok=True)
+        # ...the taskuary command of THIS checkout, first on PATH: a CLI agent's `taskuary --reply` is the code under test, never an installed build
+        (binf / 'taskuary.cmd' if WIN else binf / 'taskuary').write_text(f'@echo off\r\nset "PYTHONPATH={REPO}"\r\n"{sys.executable}" -m taskuary.cli %*\r\n' if WIN
+                                                                        else f"#!/bin/sh\nPYTHONPATH='{REPO}' exec '{sys.executable}' -m taskuary.cli \"$@\"\n")
+        if not WIN: os.chmod(binf / 'taskuary', 0o755)
+        if self.road in ('standin', 'api'):
+            # ...a profile of its own: nothing of the machine's CLIs or sign-ins is seen
+            for k, sub in (('APPDATA', 'appdata'), ('LOCALAPPDATA', 'localappdata'), ('HOME', 'user'), ('USERPROFILE', 'user'), ('CODEX_HOME', 'codex'), ('CLAUDE_CONFIG_DIR', 'claude')):
+                (h / sub).mkdir(exist_ok=True); env[k] = str(h / sub)
+            (h / 'appdata' / 'npm').mkdir(exist_ok=True)
+        if self.road == 'standin':
+            (binf / ('claude.cmd' if WIN else 'claude')).write_text('@echo off\r\nrem stand-in: evals/world.py runs tests/fake_claude.py for this name\r\n' if WIN else '#!/bin/sh\n')
+            if not WIN: os.chmod(binf / 'claude', 0o755)
+            # ...its one answer outside a task's turn: the first run's proof that this AI can sort a mail (firstrun.PROOF)
+            (h / 'standin-script.json').write_text(json.dumps([{'when': 'Q3 vendor invoice', 'anywhere': True, 'first': json.dumps(
+                {'intent': 'task', 'kind': 'general', 'title': 'Approve the Q3 vendor invoice', 'sender_class': 'person', 'asks_owner': True, 'why': 'a colleague asks for an approval'})}]))
+            env.update(EVALS_STANDIN='1', FAKE_CLAUDE_SCRIPT=str(h / 'standin-script.json'), FAKE_DIRECTOR=str(self.director), FAKE_DIRECTOR_WAIT='180', FAKE_CLAUDE_SPAWN='0.3', FAKE_CLAUDE_THINK='0.1', FAKE_CLAUDE_TPS='2000')
+            (h / '.fake-director').write_text(str(self.director), encoding='utf-8')      # ...where a stranger's launch, its environment stripped, finds it (fake_director.marker)
+        else:
+            # ...the person's own CLIs sign in from their own profile; each one's folder, node's and npx's (an ACP adapter is launched through it)
+            names = {'claude': ['claude', 'npx', 'node'], 'codex': ['codex', 'npx', 'node'], 'hipaa': ['codex', 'npx', 'node'], 'api': []}[self.road]
+            for n in names:
+                p = shutil.which(n)
+                if not p and n != 'node': raise SystemExit(f'the {self.road} road needs `{n}` on PATH, and it is not here')
+                if not p: continue
+                d = Path(p).parent
+                # ...Claude's own folder on Windows is the package's bin beside its .cmd (website/browser/real-run.mjs)
+                if n == 'claude' and WIN and (d / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin').is_dir(): path.append(str(d / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin'))
+                path.append(str(d))
+            # ...and their user-level CLI hooks post to THEIR running Taskuary: each of its ports is sent to a closed one for this run's curl
+            cfg = h / 'xdg-config'; cfg.mkdir(exist_ok=True)
+            (cfg / '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in sorted(LIVE_PORTS)))
+            env['CURL_HOME'] = str(cfg)
+            if self.road in ('hipaa', 'api'):
+                g = gateway()
+                if not g['url'] or not g['key']: raise SystemExit(f'the {self.road} road needs EVAL_AI_URL and EVAL_AI_KEY (or ~/.taskuary-eval.json)')
+                env['TASKUARY_FIXTURE_ALLOW'] = urlparse(g['url']).hostname or ''
+        env['PATH'] = os.pathsep.join(dict.fromkeys(p for p in [*path, *sysdirs] if p))
+        if WIN: env.pop('Path', None)
+        return env
+
+    # ── start, stop, restart ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    def _spawn(self):
+        log = open(self.out / 'server.log', 'ab')
+        self.proc = subprocess.Popen([sys.executable, str(REPO / 'website' / 'browser' / 'fixture_server.py')], cwd=str(REPO), env=self.env, stdout=log, stderr=subprocess.STDOUT)
+        end = time.time() + 120
+        while time.time() < end:
+            if self.proc.poll() is not None: raise RuntimeError(f'the app exited at start ({self.proc.returncode}) - see {self.out / "server.log"}')
+            try:
+                if self.get('/api/health', timeout=3) is not None: return
+            except Exception: time.sleep(0.4)
+        raise RuntimeError(f'the app did not answer within 120 s - see {self.out / "server.log"}')
+
+    def start(self, sites: bool = True):
+        if sites:
+            self.sites = subprocess.Popen([sys.executable, '-m', 'evals.sites', str(self.sites_port), str(self.out / 'sites.jsonl')], cwd=str(REPO),
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            line = self.sites.stdout.readline()
+            if 'EVAL_SITES_READY' not in line: raise RuntimeError(f'the stand-in sites did not start: {line}{self.sites.stdout.read()[:2000]}')
+        self._spawn(); self.ai()
+        return self
+
+    def ai(self):
+        "The road's AI connected as a new owner's first run connects it, and made the brain of every start."
+        if self.road in ('standin', 'claude', 'codex'):
+            name = 'codex' if self.road == 'codex' else 'claude'
+            r = self.post('/api/setup/first-run/ai', {'name': name}, timeout=300); self.pick = f'cli:{name}'
+        else:
+            g = gateway(); t = 'hipaa_ai' if self.road == 'hipaa' else (g['type'] or 'openai')
+            m = self.model or g['model']
+            r = self.post('/api/setup/first-run/key', {'type': t, 'key': g['key'], 'config': {'base_url': g['url'], **({'model': m, 'strong_model': m} if m else {})}}, timeout=900)
+            cid = next((c['ConnectorId'] for c in (self.get('/api/connectors') or {}).get('data', []) if c.get('Type') == t and c.get('Active')), None)
+            self.pick = f'connector:{cid}' if cid else ''
+        if not r.get('ok'): raise RuntimeError(f"the {self.road} road's AI did not connect: {str(r.get('why') or r)[:300]}")
+        self.post('/api/setup/dismiss', {'dismissed': True})
+
+    def restart(self, down: float = 1.5):
+        "The server stopped (its own Quit first) and started again on the same home and port - an update, a crash."
+        self._quit(); time.sleep(down); self._spawn()
+
+    def _quit(self):
+        if not self.proc or self.proc.poll() is not None: return
+        try: self.post('/api/quit', {}, timeout=5)
+        except Exception: pass
+        try: self.proc.wait(30)
+        except subprocess.TimeoutExpired:
+            if WIN: subprocess.run(['taskkill', '/PID', str(self.proc.pid), '/T', '/F'], capture_output=True)
+            else: self.proc.kill()
+
+    def stop(self, keep_home: bool = False):
+        self._quit()
+        if self.sites: self.sites.kill()
+        if not keep_home: shutil.rmtree(self.home, ignore_errors=True)
+
+    # ── the routes, as the page calls them ───────────────────────────────────────────────────────────────────────────────────────
+    def call(self, method: str, path: str, body=None, timeout: float = 120, headers: dict = None, raw: bytes = None):
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(self.url + path, data=data, method=method,
+                                     headers={'Content-Type': 'application/json', 'X-Taskuary-Token': self.token, **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r: t = r.read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as e:
+            t = e.read().decode('utf-8', 'replace')
+            try: return {'_status': e.code, **(j if isinstance((j := json.loads(t)), dict) else {'detail': j})}
+            except ValueError: return {'_status': e.code, 'detail': t[:500]}
+        try: return json.loads(t) if t else {}
+        except ValueError: return {'_text': t}
+    def get(self, path, **k): return self.call('GET', path, **k)
+    def post(self, path, body=None, **k): return self.call('POST', path, body if body is not None else {}, **k)

@@ -719,6 +719,10 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_GALLERY") == "1":
         from fixture_gallery import install as install_gallery
         install_gallery(app, store)
+    # ...the eval set (evals/README.md): a task's stand-in world and the records its scorer reads, never set in CI
+    if FRESH and os.environ.get("TASKUARY_FIXTURE_EVALS") == "1":
+        from evals.world import install as install_evals
+        install_evals(app, store)
     if not FRESH:
         from fixture_changes import install_processing_changes
         install_processing_changes(app, store)

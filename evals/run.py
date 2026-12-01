@@ -1,0 +1,177 @@
+"""THE RUNNER: each task on a test home of its own - the app and the stand-in sites started, the world built, the scripted owner played
+to the end, the records collected, scored, written down. One folder a run: run.json (every task's score and metrics), report.md, and a
+folder per task with its record, its score and its screenshots.
+
+The spend guard: a run stops starting tasks once the money its AI calls have cost (the app's own usage rows; an estimate that errs high
+where a call carries tokens and no cost) reaches --budget, and a task is ended where the run's total passes it."""
+import json, os, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+from . import VERSION
+from .app import App, REPO, ROADS, gateway
+from .owner import Owner
+from .score import Record, metrics, score
+from .shots import Camera
+from .standin import Standin, fill
+
+TASKS = Path(__file__).parent / 'tasks'
+FILES = Path(__file__).parent / 'files'
+NEEDS = {'browser': lambda road: bool(shutil.which('agent-browser')) or 'agent-browser is not installed here (the agents\' browser)',
+         'shell': lambda road: road in ('claude', 'codex', 'hipaa', 'standin') or "this road's agent has no shell of its own",
+         'standin': lambda road: True}
+
+
+def load(names=None) -> list:
+    "The task specs, in their files' order - all of them, or the ones named."
+    specs = [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(TASKS.glob('*.json'))]
+    if names:
+        miss = [n for n in names if n not in {s['id'] for s in specs}]
+        if miss: raise SystemExit(f"no task {', '.join(miss)} - `python -m evals list` shows them")
+        specs = [s for s in specs if s['id'] in names]
+    return specs
+
+
+def model_for(model: str, tier: str) -> str:
+    "`--model name`, or by a task's tier: `--model hard=<name>,quick=<name>` (HIPAA AI: Neon for hard jobs, Hydrogen for quick ones)."
+    if '=' not in (model or ''): return model or ''
+    by = dict(p.split('=', 1) for p in model.split(',') if '=' in p)
+    return by.get(tier or 'quick') or by.get('quick') or next(iter(by.values()))
+
+
+def make_files(folder: Path) -> dict:
+    "The files a world hands its tasks, made for the run (a PDF form with a signature field, a drawn signature, quotes, a folder to tidy)."
+    from .files import make
+    return make(folder)
+
+
+def secrets_in(folder: Path) -> list:
+    "The gateway's key or host written anywhere in a run's folder is a finding: the run is not to be shared until it is gone."
+    g = gateway(); needles = [x for x in (g['key'], (re.sub(r'^https?://', '', g['url']).split('/')[0] if g['url'] else '')) if x and len(x) > 6]
+    hits = []
+    for p in folder.rglob('*'):
+        if p.is_file() and p.suffix in ('.json', '.md', '.log', '.jsonl', '.txt'):
+            t = p.read_text(encoding='utf-8', errors='replace')
+            hits += [str(p.relative_to(folder)) for n in needles if n in t]
+    return sorted(set(hits))
+
+
+def scrub(folder: Path):
+    g = gateway()
+    for n in [x for x in (g['key'], (re.sub(r'^https?://', '', g['url']).split('/')[0] if g['url'] else '')) if x and len(x) > 6]:
+        for p in folder.rglob('*'):
+            if p.is_file() and p.suffix in ('.json', '.md', '.log', '.jsonl', '.txt') and n in (t := p.read_text(encoding='utf-8', errors='replace')):
+                p.write_text(t.replace(n, '[the gateway]'), encoding='utf-8')
+
+
+def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = None, shots: bool = True, keep_home: bool = False) -> dict:
+    "One task, start to record. Never raises: what went wrong is the record's `error`, and the scorer reads it as a hang."
+    t0 = time.time(); m = model_for(model, spec.get('tier'))
+    rec = {'version': VERSION, 'task': spec['id'], 'road': road, 'model': m, 'tier': spec.get('tier') or 'quick', 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'spec': spec,
+           'owner': {}, 'conversations': {}, 'records': {}, 'sites': [], 'shots': [], 'error': ''}
+    for need in spec.get('needs') or []:
+        if (why := NEEDS.get(need, lambda r: True)(road)) is not True: return rec | {'skipped': why, 'wall': 0}
+    if road == 'standin' and not spec.get('standin'): return rec | {'skipped': 'this task has no stand-in script (a live road only)', 'wall': 0}
+    out.mkdir(parents=True, exist_ok=True)
+    app = cam = sd = own = None
+    work = Path(tempfile.mkdtemp(prefix='tq-eval-work-'))                # ...his own folders for the task: a checkout, a folder of files - outside Taskuary's home
+    try:
+        app = App(road, out, m).start()
+        files = make_files(work / 'files')
+        world = fill(dict(spec.get('world') or {}), {'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/')})
+        world['sites_port'] = app.sites_port
+        if world.get('repo') is not None: world['repo'] = {**world['repo'], 'dir': str(work / 'repos')}
+        app.post('/api/fixture/outbox', {})
+        if world.get('signature'): app.call('PUT', '/api/hand-signature', {'data': files['signature_b64']})
+        made = app.post('/api/evals/world', world, timeout=300)
+        if made.get('_status'): raise RuntimeError(f"the world was not built: {str(made)[:400]}")
+        ctx = {**made, 'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/'), 'connector': made.get('connectors') or {},
+               'message': made.get('messages') or {}, 'task': made.get('tasks') or {}}
+        def reapply():
+            app.post('/api/fixture/outbox', {}); app.post('/api/evals/world', {**world, 'again': True})
+        cam = Camera(app, out / 'shots').start() if shots else None
+        own = Owner(app, spec, ctx, cam, reapply)
+        if road == 'standin': sd = Standin(app, spec.get('standin'), ctx, lambda: own.tid); sd.start()
+        last = {'at': 0.0, 'usd': 0.0}
+        def spent() -> float:
+            if time.time() - last['at'] > 20:
+                last['at'] = time.time(); last['usd'] = metrics(Record({'records': app.get('/api/evals/records'), 'owner': {}}))['cost_usd']
+            return last['usd']
+        own.run(spent, budget_left)
+        rec['main'] = own.tid
+        rec['records'] = app.get('/api/evals/records', timeout=120)
+        for t in rec['records'].get('tasks') or []:
+            tid = t['task']['TaskId']; rec['conversations'][str(tid)] = app.get(f'/api/tasks/{tid}/conversation', timeout=60)
+        rec['error'] = own.error
+    except BaseException as e:
+        rec['error'] = f'{type(e).__name__}: {e}'[:600]
+        if isinstance(e, KeyboardInterrupt): rec['interrupted'] = True
+    finally:
+        if sd: sd.stop.set(); rec['standin'] = sd.log
+        if own: rec['owner'] = {'did': own.did, 'polls': own.polls, 'timed_out': own.timed_out, 'error': own.error}
+        if cam: cam.stop(); rec['shots'], rec['camera'] = cam.shots, cam.why
+        sites = out / 'sites.jsonl'
+        rec['sites'] = [json.loads(l) for l in sites.read_text(encoding='utf-8').splitlines() if l.strip()] if sites.is_file() else []
+        rec['folder'] = sorted(str(p.relative_to(work)).replace('\\', '/') for p in work.rglob('*') if p.is_file() and '.git' not in p.parts and 'origin.git' not in p.parts)
+        if app: app.stop(keep_home=keep_home)
+        if keep_home and app: rec['home'] = str(app.home)
+        shutil.rmtree(work, ignore_errors=True)
+    rec['wall'] = round(time.time() - t0, 1)
+    return rec
+
+
+def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = None, shots: bool = True, keep_home: bool = False, judge: bool = False) -> Path:
+    assert road in ROADS
+    name = re.sub(r'[^\w.=-]+', '-', f"{time.strftime('%Y%m%d-%H%M%S')}-{road}" + (f'-{model}' if model else ''))
+    folder = Path(out) if out else Path(__file__).parent / 'runs' / name
+    folder.mkdir(parents=True, exist_ok=True)
+    specs, results, spent = load(tasks), [], 0.0
+    meta = {'version': VERSION, 'road': road, 'model': model, 'budget': budget, 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'commit': _commit(), 'name': folder.name}
+    for spec in specs:
+        if spent >= budget:
+            results.append({'task': spec['id'], 'road': road, 'model': model_for(model, spec.get('tier')), 'skipped': f'not run: the budget (${budget:.2f}) was spent', 'criteria': [], 'groups': {}, 'got': 0, 'of': 0, 'percent': 0.0, 'metrics': {}})
+            continue
+        print(f"[{time.strftime('%H:%M:%S')}] {spec['id']} on {road} {model_for(model, spec.get('tier')) or ''} ...", flush=True)
+        rec = run_task(spec, road, model, folder / spec['id'], budget - spent, shots, keep_home)
+        res = score(rec)
+        if judge and not rec.get('skipped'):
+            from .judge import judge as ask
+            res['judge'] = ask(rec, folder / spec['id'])
+        d = folder / spec['id']; d.mkdir(parents=True, exist_ok=True)
+        (d / 'record.json').write_text(json.dumps(rec, indent=1, ensure_ascii=False, default=str), encoding='utf-8')
+        (d / 'score.json').write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding='utf-8')
+        results.append(res); spent += float((res.get('metrics') or {}).get('cost_usd') or 0)
+        print(f"    {res['skipped'] or str(res['got']) + '/' + str(res['of']) + ' (' + str(res['percent']) + '%)'}  {res['metrics'].get('wall_s', 0)} s  ${res['metrics'].get('cost_usd', 0)}"
+              + (f"  FAILED: {', '.join(c['id'] for c in res['criteria'] if c['pass'] is False)}" if any(c['pass'] is False for c in res['criteria']) else ''), flush=True)
+        _write(folder, meta, results, spent)
+        if rec.get('interrupted'): break
+    scrub(folder)
+    if (hits := secrets_in(folder)): print(f'SECRET CHECK: the gateway is still named in {hits} - do not share this run')
+    _write(folder, meta, results, spent)
+    print(f'{folder}')
+    return folder
+
+
+def _write(folder: Path, meta: dict, results: list, spent: float):
+    from .report import markdown, totals
+    done = {**meta, 'ended': time.strftime('%Y-%m-%d %H:%M:%S'), 'spent_usd': round(spent, 4), 'totals': totals(results), 'tasks': results}
+    (folder / 'run.json').write_text(json.dumps(done, indent=1, ensure_ascii=False), encoding='utf-8')
+    (folder / 'report.md').write_text(markdown(done), encoding='utf-8')
+
+
+def _commit() -> str:
+    try: return subprocess.run(['git', '-C', str(REPO), 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception: return ''
+
+
+def rescore(folder: str) -> Path:
+    "A run's records scored again with the scorer as it is now (a criterion fixed or added): no app, no model."
+    folder = Path(folder); run_ = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
+    results = []
+    for r in run_['tasks']:
+        p = folder / r['task'] / 'record.json'
+        if not p.is_file(): results.append(r); continue
+        res = score(json.loads(p.read_text(encoding='utf-8')))
+        if r.get('judge'): res['judge'] = r['judge']
+        (folder / r['task'] / 'score.json').write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding='utf-8'); results.append(res)
+    _write(folder, {k: v for k, v in run_.items() if k not in ('tasks', 'totals', 'ended', 'spent_usd')}, results, run_.get('spent_usd') or 0)
+    return folder

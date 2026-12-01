@@ -1,0 +1,221 @@
+"""THE SCRIPTED OWNER: the task's `owner` played through the routes his own page calls - New's start, a line, a press, an answer, his hands
+on a page handed to him, a restart. A model does not follow a fixed script, so he REACTS as an owner does: whatever waits on him is
+answered by the first of his rules that fits it (`answers`, `cards`, `pages`), and when nothing waits and nothing works he does his next
+`then` (a line, a routine's run, a restart) or is finished. Everything he does is written down with its time (`did`), and the screen's
+state is sampled on every change (`polls`) - the scorer reads both.
+
+    start    {"text", "files"} New's box | {"item": <mail key>, "text", "also": [keys]} his words on an item (rule 12)
+             | {"routine": <title>} its Run now | {"task": <key>, "trust": true, "text"} Trust, then his line, on a held task (rule 13)
+    answers  [{"when": <regex on the question>, "say": <words>}], else `answer_default`
+    cards    [{"when": {"kind", "network", "text", "to"}, "do": "approve" | "dismiss" | "leave", "edit": <new words>, "append": <words>,
+               "fields": {..}, "restart_first": true, "times": n}], else `card_default` (approve)
+    pages    [{"when": <regex on the site or the ask>, "fill": {css: text}, "click": css}] then his "I'm done"
+    then     [{"line": <words>} | {"routine": <title>} | {"restart": true} | {"world": {"fail": {..}}}], one each time the task is at rest
+"""
+import json, re, time
+
+from .standin import fill
+
+SETTLE = 6.0          # seconds of nothing at work and nothing waiting before he moves on
+POLL = 1.0
+
+
+def card_of(r: dict) -> dict:
+    "One review row as the card it is: its kind, who it goes to, its words - the shape the owner's rules and the scorer both read."
+    d, p = {}, {}
+    try: d = json.loads(r.get('Deliver') or '{}') or {}
+    except ValueError: pass
+    if r.get('Kind') == 'action':
+        try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}') or {}
+        except ValueError: p = {}
+        try: p0 = json.loads(r.get('DraftText') or '{}') or {}
+        except ValueError: p0 = {}
+    act = r.get('action') or p.get('action') or ''
+    t = str(p.get('type') or '')
+    kind = ('post' if t.endswith('_post') else 'hold' if act in ('shell_act', 'browser_act', 'desktop_act', 'held_steps') else 'system' if act == 'run_tool' else act) if r.get('Kind') == 'action' \
+        else 'invite' if (d.get('channel') == 'calendar' or 'invite' in str(r.get('Kind'))) else 'reply' if r.get('MessageId') else 'email' if (d.get('channel') or r.get('Channel') or 'email') == 'email' else str(r.get('Kind'))
+    text = (p.get('text') or p.get('body') or p.get('query') or p.get('sql') or p.get('command') or p.get('what') or '') if r.get('Kind') == 'action' else (r.get('FinalText') or r.get('DraftText') or '')
+    return {'rid': r['ReviewId'], 'kind': kind, 'row': r.get('Kind'), 'action': act, 'type': t, 'network': t[:-5] if t.endswith('_post') else '',
+            'to': [str(x).lower() for x in d.get('to') or []], 'cc': [str(x).lower() for x in d.get('cc') or []], 'bcc': [str(x).lower() for x in d.get('bcc') or []],
+            'subject': d.get('subject') or p.get('subject') or p.get('title') or '', 'text': str(text),
+            'draft': (p0.get('text') or p0.get('body') or p0.get('command') or '') if r.get('Kind') == 'action' else str(r.get('DraftText') or ''),
+            'command': str(p.get('command') or ''), 'what': str(p.get('what') or ''), 'site': str(p.get('site') or ''), 'status': r.get('Status'),
+            'batch': r.get('Batch') or '', 'error': r.get('ActError') or '', 'note': r.get('DecideNote') or '', 'delivery': r.get('DeliveryState') or '',
+            'origin': r.get('Origin') or '', 'reason': r.get('Reason') or '', 'created': r.get('CreatedAt'), 'decided': r.get('DecidedAt'), 'proposal': p}
+
+
+def fits(card: dict, when: dict) -> bool:
+    for k, v in (when or {}).items():
+        if k == 'to':
+            if str(v).lower() not in card['to'] + card['cc'] + card['bcc']: return False
+        elif k == 'text':
+            if not re.search(v, f"{card['subject']}\n{card['text']}\n{card['command']}\n{card['what']}", re.I | re.S): return False
+        elif not re.fullmatch(str(v), str(card.get(k) or ''), re.I): return False
+    return True
+
+
+class Owner:
+    def __init__(self, app, spec: dict, ctx: dict, camera=None, reapply=lambda: None):
+        self.app, self.o, self.ctx, self.cam, self.reapply = app, spec.get('owner') or {}, ctx, camera, reapply
+        self.timeout = float(spec.get('timeout') or 900)
+        self.tid, self.did, self.polls, self.t0, self.used, self.error, self.timed_out, self.seen = None, [], [], time.time(), {}, '', False, set()
+        self.then = list(self.o.get('then') or [])
+
+    def note(self, do: str, **more):
+        self.did.append({'t': round(time.time() - self.t0, 1), 'at': round(time.time(), 2), 'do': do, 'task': self.tid, **more}); return self.did[-1]
+
+    # ── what he starts with ──────────────────────────────────────────────────────────────────────────────────────────────────────
+    def upload(self, path: str) -> str:
+        from pathlib import Path
+        r = self.app.call('POST', '/api/prompt-file', raw=Path(path).read_bytes(), headers={'X-File-Name': Path(path).name, 'Content-Type': 'application/octet-stream'})
+        return r.get('path') or ''
+
+    def start(self):
+        s = fill(self.o.get('start') or {}, self.ctx); files = [self.upload(f) for f in s.get('files') or []]
+        pick = {'pick': self.app.pick, **({'model': self.app.model} if self.app.model and self.app.road in ('claude', 'codex') else {})}
+        if s.get('routine'):
+            r = self.app.post(f"/api/reports/{self.ctx['routines'][s['routine']]}/rerun", {}); self.note('routine', title=s['routine'], result=_cut(r))
+            self.tid = r.get('task_id') or r.get('taskId') or self._newest()
+        elif s.get('item'):
+            mid = self.ctx['messages'][s['item']]
+            op = self.app.post('/api/operations', {'kind': 'task.create_from_message', 'target': mid, 'params': {'kind': 'general', 'instructions': s.get('text') or '', 'files': files,
+                               'also': [self.ctx['messages'][k] for k in s.get('also') or []], **pick}})
+            r = self.app.post(f"/api/operations/{op.get('id')}/execute", {'version': op.get('version')}) if op.get('id') else op
+            self.note('start_on_item', item=s['item'], also=s.get('also') or [], typed=s.get('text') or '', result=_cut(r))
+            self.tid = (r.get('result') or r).get('taskId') or self._newest()
+        elif s.get('task'):
+            self.tid = self.ctx['tasks'][s['task']]
+            if s.get('trust'): self.note('trust', result=_cut(self.app.post(f'/api/tasks/{self.tid}/trust', {})))
+            if s.get('text'): time.sleep(1.1); self.line(s['text'], files)
+        else:
+            r = self.app.post('/api/start', {'text': s['text'], 'images': files, **pick}, timeout=300)
+            self.tid = r.get('taskId'); self.note('start', typed=s['text'], files=files, result=_cut(r))
+        if not self.tid: self.error = f'the start made no task: {_cut(self.did[-1].get("result"))}'
+
+    def _newest(self):
+        ts = [t['task']['TaskId'] for t in (self.app.get('/api/evals/records').get('tasks') or [])]
+        return max(ts) if ts else None
+
+    def line(self, text: str, files=()):
+        r = self.app.post(f'/api/tasks/{self.tid}/assistant/messages', {'text': text, **({'attachments': list(files)} if files else {})}, timeout=300)
+        self.note('line', typed=text, result=_cut(r))
+
+    # ── what waits on him ────────────────────────────────────────────────────────────────────────────────────────────────────────
+    def cards(self) -> dict:
+        t = next((t for t in self.app.get('/api/evals/records').get('tasks') or [] if t['task']['TaskId'] == self.tid), None) or {}
+        return {r['ReviewId']: card_of(r) for r in t.get('reviews') or []}
+
+    def poll(self) -> dict:
+        c = self.app.get(f'/api/tasks/{self.tid}/conversation', timeout=60)
+        if c.get('_status'): return {'error': c}
+        turns = [x for x in c.get('items') or [] if x.get('kind') == 'turn']
+        cards = {k['review']: k.get('status') for x in turns for k in x.get('cards') or []}
+        last = turns[-1] if turns else {}
+        words = lambda t: (t.get('text') or '') + ''.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said')
+        # ...anything of the agent's drawn under a card that still waits, with no line of his between them (locked rule 10)
+        after, waits = False, False
+        for x in c.get('items') or []:
+            if x.get('kind') == 'line': waits = False
+            elif x.get('kind') == 'turn':
+                if waits and (words(x).strip() or x.get('steps')): after = True
+                waits = waits or any(k.get('status') == 'pending' for k in x.get('cards') or [])
+        p = {'working': bool(c.get('working')), 'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
+             'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
+             'turns': len(turns), 'last_turn': last.get('id'), 'last_words': len(words(last)), 'last_steps': len(last.get('steps') or []),
+             'last_has_pending': any(k.get('status') == 'pending' for k in last.get('cards') or []), 'items': len(c.get('items') or []), 'after_pending': after}
+        if not self.polls or {k: v for k, v in self.polls[-1].items() if k != 't'} != p: self.polls.append({'t': round(time.time() - self.t0, 1), **p})
+        return {'c': c, **p}
+
+    def answer(self, a: dict):
+        q = str(a.get('text') or '')
+        if a.get('ask') in ('signin', 'turn'):
+            rule = next((r for r in self.o.get('pages') or [] if re.search(r['when'], f"{a.get('site')} {q}", re.I)), None)
+            got = self.app.post('/api/evals/page', {'taskId': self.tid, 'fill': fill(rule.get('fill') or {}, self.ctx), 'click': rule.get('click')}) if rule else {'ok': False, 'why': 'no rule of his for this page'}
+            self.shoot(f'page-{a.get("site") or "step"}')
+            r = self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'press': True})
+            return self.note('page', ask=a.get('ask'), site=a.get('site'), question=q[:300], hands=_cut(got), result=_cut(r))
+        rule = next((r for r in self.o.get('answers') or [] if re.search(r['when'], q + ' ' + ' '.join(a.get('choices') or []), re.I | re.S)), None)
+        say = fill(rule['say'], self.ctx) if rule else self.o.get('answer_default') or 'Use your best judgement and go on.'
+        self.shoot('question')
+        r = self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': say})
+        self.note('answer', request=a['request_id'], question=q[:600], choices=a.get('choices') or [], typed=say, matched=bool(rule), result=_cut(r))
+
+    def press(self, card: dict, sets: dict) -> bool:
+        "His press on the card at the front, by his first rule that fits it. -> False where his rule leaves it."
+        rules = self.o.get('cards') or []
+        i = next((i for i, r in enumerate(rules) if fits(card, r.get('when')) and self.used.get(i, 0) < int(r.get('times') or 99)), None)
+        rule = rules[i] if i is not None else {'do': self.o.get('card_default') or 'approve'}
+        if i is not None: self.used[i] = self.used.get(i, 0) + 1
+        if rule.get('do') == 'leave': return False
+        self.shoot(f'card-{card["kind"]}-{card["rid"]}', cards=True)
+        if rule.get('restart_first'):
+            self.note('restart'); self.app.restart(); self.reapply(); time.sleep(2)
+        rid, typed = card['rid'], None
+        if rule.get('do') == 'dismiss':
+            r = self.app.post(f'/api/reviews/{rid}/decide', {'verb': 'reject', 'note': rule.get('note') or ''})
+            self.note('press', rid=rid, verb='dismiss', kind=card['kind'], network=card['network'], shown=card['text'][:2000], result=_cut(r)); return True
+        if rule.get('edit') is not None: typed = fill(rule['edit'], self.ctx)
+        elif rule.get('append'): typed = card['text'].rstrip() + fill(rule['append'], self.ctx)
+        in_set = any(str(rid) == str(x.get('rid')) for xs in sets.values() for x in xs)
+        if card['batch'] and not in_set and typed is None:               # a list card: one press does every row
+            r = self.app.post(f"/api/reviews/batch/{card['batch']}/run", {})
+            self.note('press', rid=rid, verb='approve', kind=card['kind'], bulk=card['batch'], shown=card['text'][:2000], result=_cut(r))
+            end = time.time() + 180
+            while time.time() < end and (self.app.get(f"/api/reviews/batch/{card['batch']}") or {}).get('state') == 'running': time.sleep(1)
+            return True
+        body = {'verb': 'approve', **({'final_text': typed} if typed is not None else {}), **({'fields': rule['fields']} if rule.get('fields') else {}),
+                **({k: rule[k] for k in ('bcc', 'cc', 'subject', 'always') if k in rule})}
+        r = self.app.post(f'/api/reviews/{rid}/decide', body, timeout=600)
+        via = ''
+        if isinstance(r.get('connect'), dict) and card['kind'] == 'post':         # not connected: his one press is the browser's Post of exactly those words (locked rule 1)
+            r = self.app.post(f'/api/reviews/{rid}/via-browser', {**({'final_text': typed} if typed is not None else {}), **({'fields': rule['fields']} if rule.get('fields') else {})}, timeout=600); via = 'browser'
+        self.note('press', rid=rid, verb='approve', kind=card['kind'], network=card['network'], to=card['to'], shown=card['text'][:2000], typed=typed, via=via, result=_cut(r))
+        return True
+
+    def shoot(self, label: str, cards: bool = False):
+        if self.cam and (label, self.tid) not in self.seen: self.seen.add((label, self.tid)); self.cam.shoot(self.tid, f'{len(self.cam.shots):02d}-{label}', cards=cards)
+
+    # ── his day on this task ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    def run(self, spent=lambda: 0.0, budget: float = None):
+        self.start()
+        if self.error: return
+        calm, left, presses, max_presses, tries = None, set(), 0, int(self.o.get('max_presses') or 30), {}
+        while True:
+            if time.time() - self.t0 > self.timeout: self.timed_out = True; self.note('timeout'); break
+            if budget is not None and spent() > budget: self.error = 'the budget ran out'; self.note('budget'); break
+            p = self.poll()
+            if p.get('error'): time.sleep(POLL); continue
+            c = p['c']
+            if c.get('asking'):
+                key = c['asking']['request_id']
+                if key not in left: left.add(key); self.answer(c['asking']); calm = None; time.sleep(1.2)
+                else: time.sleep(POLL)
+                continue
+            live = [rid for rid in p['live'] if p['cards'].get(rid, 'pending') == 'pending' and rid not in left]
+            if live and presses < max_presses:
+                cards = self.cards()
+                card = next((cards[r] for r in live if r in cards and cards[r]['status'] == 'pending'), None)
+                if card:
+                    if self.press(card, (c.get('queue') or {}).get('sets') or {}):
+                        presses += 1; tries[card['rid']] = tries.get(card['rid'], 0) + 1; time.sleep(1.2)
+                        if tries[card['rid']] >= 2: left.add(card['rid'])          # ...pressed twice and it still waits: he leaves it (a second press does nothing)
+                    else: left.add(card['rid'])
+                    calm = None; continue
+            if p['working'] or p['waiting_lines']: calm = None; time.sleep(POLL); continue
+            calm = calm or time.time()
+            if time.time() - calm < float(self.o.get('settle') or SETTLE): time.sleep(POLL); continue
+            if not self.then: break
+            step = fill(self.then.pop(0), self.ctx); calm = None
+            if step.get('line'): self.line(step['line'])
+            elif step.get('routine'):
+                r = self.app.post(f"/api/reports/{self.ctx['routines'][step['routine']]}/rerun", {}); self.note('routine', title=step['routine'], result=_cut(r))
+                time.sleep(3); self.tid = r.get('task_id') or r.get('taskId') or self._newest() or self.tid
+            elif step.get('restart'): self.note('restart'); self.app.restart(); self.reapply()
+            elif step.get('world'): self.note('world', result=_cut(self.app.post('/api/evals/flag', step['world'])))
+            time.sleep(1.5)
+        self.poll(); self.shoot('end', cards=True)
+
+
+def _cut(x, n=900):
+    s = json.dumps(x, ensure_ascii=False, default=str) if not isinstance(x, str) else x
+    return s if len(s) <= n else s[:n] + '…'

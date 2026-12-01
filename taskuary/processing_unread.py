@@ -471,6 +471,9 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
         # Stop - from_agents makes no row for it, and this fell through to working): the one sentence (funnel.live_session_state)
         elif (said := funnel.live_session_state(tid, shown_agent(worker))) and said[1] == lanes.word('stopped'):
             card.update(kind='agent', lane='stopped', agent=shown_agent(worker), sid=worker.get('sid'), mode=worker.get('mode') or 'terminal', why=said[0])
+        # ...and "working" only where the task's own state says so (taskstate - walk 35: "An agent is working on this" beside a header's "agent
+        # done"): otherwise the task's row stands, and the state every surface reads is laid on it (funnel.one_state)
+        elif taskstate.TaskState(store, task, session=worker).key != 'working': pass
         else:
             card.update(kind='agent', lane='working', working=shown_agent(worker), agent=shown_agent(worker), sid=worker.get('sid'),   # Taskuary, never the profile
                         mode=worker.get('mode') or 'terminal', tail=worker.get('tail') or [],

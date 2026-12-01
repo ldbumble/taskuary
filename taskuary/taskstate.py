@@ -310,6 +310,10 @@ class TaskState:
         from . import bulkcard
         if t.get('Status') in ('open', 'in_progress') and bulkcard.at_work(store, tid): return 'working'
         if live:
+            # ...A STEP HANDED TO HIM ON A PAGE IS HIS MOVE, whatever the turn that handed it is still doing (walk 36: "agent working" over "Your
+            # turn ... Sign in"): waiting for his input, as its card says (pagestep.front)
+            from . import pagestep
+            if t.get('Status') in ('open', 'in_progress') and pagestep.front(store, tid): return 'blocked'
             # ...by the one function every surface asks (general.working): the session's own word here, a line it was just handed (owed), or
             # an input on its way to its next turn (starting: a typed line from the press, a mail from its hand-over)
             from .general import owed, starting
@@ -407,6 +411,9 @@ def done_for_now(store, t: dict, session: dict) -> bool:
     if (session.get('state') or 'parked') != 'parked' or session.get('request') or session.get('held'): return False
     tid = t['TaskId']
     if waits_press(store, t): return False
+    # ...nor over any other card of his that waits - a landing question among them - as where it stands reads it (walk 36: the rail said "agent
+    # done - type to carry on" beside the header's "waiting for your input" over the push it asked about). A stranger's Trust is no agent's ask
+    if (st := standing(store, tid, 'agentdone'))['waits_on'] == 'you' and not st.get('trust'): return False
     from . import landing
     from .general import handles
     last = last_word(store, tid, session.get('sid'))

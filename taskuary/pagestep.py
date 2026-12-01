@@ -80,6 +80,16 @@ def shown(store, tid: int, ask: dict | None) -> dict | None:
     return None if c and c['ReviewId'] in cardqueue.held(store, tid) else ask
 
 
+def front(store, tid: int) -> dict | None:
+    """THE STEP HANDED TO HIM THAT IS HIS MOVE NOW (walk 36: "agent working" in the header and the rail while the page said "Your turn ... Sign
+    in"): an open step on a page whose card waits at the front of the line - its request as every surface draws an ask, else None. Who moves
+    next is him, whether or not the turn that handed it over is still ending (taskstate.base, funnel.from_agents)."""
+    from . import cardqueue, workerstate as ws
+    if not (cards := _cards(store, tid)): return None
+    held, by = cardqueue.held(store, tid), {json.loads(c['DraftText']).get('request'): c for c in cards}
+    return next((ws._public_request(r) for r in reversed(_open(store, tid)) if (c := by.get(r['RequestId'])) and c['ReviewId'] not in held), None)
+
+
 def place(store, tid: int, request_id) -> str:
     "Where the step's card stands, as its agent is told it: on his screen with its page, or in line behind what waits."
     from . import cardqueue

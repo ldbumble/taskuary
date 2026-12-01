@@ -209,6 +209,21 @@ class DoneIsAPress(unittest.TestCase):
             got = browserview.hand_over(self.s, self.tid, 'sign in', 'vendor.example', 'run1', watch=None)
         self.assertTrue(got['ok'] and not got.get('auto')); self.assertEqual([ws.ask_of(r)['ask'] for r in self.open()], ['signin'])
 
+    def test_a_step_handed_over_mid_turn_is_his_move_on_every_surface_while_the_turn_ends(self):
+        """Walk 36: the agent handed him the vendor portal's sign-in and its turn went on ending - the header read "agent working", the rail "An
+        agent is working on this", while the page said "Your turn ... Sign in". Who moves next is him: one state, every surface."""
+        from taskuary import agenttools, funnel, pagestep, taskstate
+        busy = {'sid': 'run1', 'taskId': self.tid, 'alive': True, 'waiting': False, 'busy': True, 'mode': 'assistant', 'state': None, 'request': None}
+        self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'working')
+        json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {}))
+        pagestep.sync(self.s, self.tid)
+        self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'blocked')
+        rows = funnel.from_agents(self.s, live_state=[busy])
+        self.assertEqual([(r['lane'], r['request_id']) for r in rows], [('blocked', pagestep.front(self.s, self.tid)['request_id'])])
+        ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
+        self.assertIsNone(pagestep.front(self.s, self.tid))
+        self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'working', 'his I am done hands the move back')
+
     def test_a_saved_sign_in_typed_mid_turn_never_takes_back_the_turn_s_own_answer(self):
         """Walk 10 (2026-11-23): the agent called hand_over mid-turn, a saved sign-in was typed, and the road written for a turn that ENDED on
         a sign-in marker took back "the next answer" as a step - the turn's closing words (what it did, why it stopped) never reached the chat.

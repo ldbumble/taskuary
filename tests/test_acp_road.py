@@ -29,7 +29,7 @@ def run(prof, prompt='go', env=None, store=None, task_id=None):
 
 class pressing:
     """His press on the task's held card, from his screen, while the call waits at the call (presswait): `verb` 'approve' or 'reject'."""
-    def __init__(self, s, tid, verb): self.s, self.tid, self.verb, self.pressed = s, tid, verb, []
+    def __init__(self, s, tid, verb): self.s, self.tid, self.verb, self.pressed, self.cards = s, tid, verb, [], []
     def __enter__(self):
         import time
         def go():
@@ -38,6 +38,7 @@ class pressing:
                 rows = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
                 if rows:
                     from taskuary import verdicts
+                    self.cards.extend(rows)              # ...the cards as they stood under the waiting call, read before his press
                     self.pressed.append(verdicts.decide(self.s, rows[0], self.verb)); return
                 time.sleep(.05)
         self.t = threading.Thread(target=go, daemon=True); self.t.start(); return self
@@ -123,18 +124,13 @@ def test_a_held_step_is_the_tasks_one_action_card_at_once_on_every_agent_kind(ki
     held step is the same card at once: it stands until he presses it, and nothing times out into a no he never saw."""
     s = MemoryStore()
     tid = s.create_task({'Title': 'Tidy the exports folder', 'Kind': kind, 'Status': 'open'}, 'owner')
-    seen = []
-    def look():                      # ...what stands while the call waits: the one card, pending
-        import time
-        end = time.time() + 30
-        while time.time() < end and not seen:
-            seen.extend(s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))); time.sleep(.05)
-    threading.Thread(target=look, daemon=True).start()
-    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(agents, 'developer_mode', return_value=True), pressing(s, tid, 'reject'):
+    # ...what stood while the call waited is read by his press itself: a second watcher polling beside it raced the press (a slow runner saw
+    # the card only after his reject)
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(agents, 'developer_mode', return_value=True), pressing(s, tid, 'reject') as p:
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main'}, store=s, task_id=tid)
     assert next(d for k, _n, d in ev if k == 'permission')['answer'] == gate.HELD
-    [rv] = seen
-    assert rv['Status'] == 'pending' and json.loads(rv['DraftText'])['action'] == 'shell_act' and 'git push origin main' in rv['DraftText']
+    [rv] = p.cards
+    assert len(s._rows("SELECT 1 FROM review WHERE TaskId=? AND Kind='action'", (tid,))) == 1 and json.loads(rv['DraftText'])['action'] == 'shell_act' and 'git push origin main' in rv['DraftText']
     assert not hasattr(gate, 'owner_asks') and not hasattr(gate, 'put_to_owner')
 
 

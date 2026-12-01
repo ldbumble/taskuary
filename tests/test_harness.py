@@ -61,6 +61,27 @@ def test_an_api_cards_agent_launches_codex_on_the_cards_provider_with_the_key_in
     assert all(f'{k}=true' in agenttools.codex_args(5) for k in harness.TOOL_KEYS)
 
 
+def test_a_general_tasks_agent_on_the_cards_codex_runs_without_codexs_coding_persona_and_a_coding_task_keeps_it(here):
+    """Walk 35, D5/D9: every HIPAA turn carried Codex's ~26K-character base instructions (its coding style, frontend design, skills, "start with a
+    message in the commentary channel" - the card's model narrated "I'll look up the tools ..." above its cards). A general task's Codex on a card
+    runs on one line in their place (model_instructions_file); a coding task keeps Codex's own, and his own Codex is left as it is."""
+    s = MemoryStore(); cid = _card(s)
+    gen = s.create_task({'Title': 'Tell the customers', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    code = s.create_task({'Title': 'Fix the rounding', 'Kind': 'coding', 'Status': 'open'}, 'owner')
+    def args_of(tid):
+        seen = {}
+        def run(prof, prompt, trace, **k): seen['args'] = list(prof.get('args') or []); return 'ok', 'sid-1', None
+        with mock.patch.object(agents, 'run_cli', run):
+            llm.make_cli_llm(s, f'card-{cid}', task_id=tid, keep=f'general:{tid}', cli_tools=True, gear='main')('brief', 'go')
+        return seen['args']
+    key = lambda a: [a[i + 1] for i in range(len(a) - 1) if a[i] == '-c' and a[i + 1].startswith('model_instructions_file=')]
+    [k] = key(args_of(gen))
+    f = tomllib.loads(k)['model_instructions_file']
+    assert open(f, encoding='utf-8').read() == harness.GENERAL_BASE
+    assert agents.codex_acp_config(['-c', k])['model_instructions_file'] == f          # ...and the ACP road hands it to Codex as the same key
+    assert key(args_of(code)) == []
+
+
 def test_the_relays_address_is_loopback_wherever_the_server_listens_there_else_its_one_address():
     at = lambda h: relay.base({'host': h, 'port': 7799}, 3)
     for h in ('0.0.0.0', '::', '', None, 'localhost'): assert at(h) == 'http://127.0.0.1:7799/relay/card-3', h

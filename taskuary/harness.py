@@ -237,6 +237,19 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     return '\n'.join(out) + '\n'
 
 
+# A GENERAL TASK'S AGENT ON A CARD'S CODEX WORKS ON TASKUARY'S INSTRUCTIONS ALONE (walk 35, D5/D9): Codex's base instructions - ~26K characters
+# written for OpenAI's own model, its coding style, frontend design, skills and plugins, and "start with a message in the commentary channel"
+# before calling tools, which the card's model did as "I'll look up the tools ..." above every card - rode every turn of every task. A coding
+# task keeps them, as Codex is its coding harness; a general one's are Codex's own first line alone (model_instructions_file, Codex 0.170:
+# the turn's developer message went from 25,941 characters to 34 against a stand-in endpoint), and what it is told is Taskuary's brief
+GENERAL_BASE = 'You are an agent running in Codex.'
+def general_args() -> list:
+    "The -c key that runs a general task's Codex on GENERAL_BASE in place of Codex's own base instructions."
+    from . import config
+    f = config.home() / 'harness' / 'general-base.md'; f.parent.mkdir(parents=True, exist_ok=True); _write(f, GENERAL_BASE)
+    return ['-c', f'model_instructions_file={_toml(str(f))}']
+
+
 def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '') -> dict:
     """opencode.json for a card: the card as its one provider, its models with the efforts the gears ask for, and its own roads out closed
     (sharing, auto-update) - the rest is closed by its environment (row)."""

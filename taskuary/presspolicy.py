@@ -158,7 +158,8 @@ def remember(store, tid: int, ks: list, said: str) -> None:
 # reaching that one server - the act a road marked with its `aim` (egress.held) - run unpressed in that task alone. What the run DOES is
 # its own act beside it (a write, a delete, a statement it cannot read) and is never covered; a step whose server cannot be read carries no
 # aim. Kept on the task's record, listed in Settings -> Agent permissions with Remove, and over when the task closes.
-GRANTABLE = frozenset({'network_unlisted'})
+GRANTABLE = frozenset({'network_unlisted', 'unknown'})     # ...an unknown step only where its road read the tool and named its aim (egress)
+ANY = '*'                                                   # ...an aim whose sites cannot be read: that tool, any site, this task
 ALLOWS, ALLOWS_GONE = 'act_allowed', 'act_allowed_removed'
 
 
@@ -191,7 +192,7 @@ def allows(store, tid) -> list:
     return list(out)
 
 
-def granted(store, tid, a: dict) -> bool: return bool(m := aim(a)) and m in allows(store, tid)
+def granted(store, tid, a: dict) -> bool: return bool(m := aim(a)) and bool({m, (m[0], ANY)} & set(allows(store, tid)))
 
 
 def allow(store, tid: int, m: dict, actor: str = 'owner') -> bool:
@@ -213,5 +214,5 @@ def disallow(store, key: dict, actor: str = 'owner') -> bool:
 def allow_list(store) -> list:
     "[{kind: 'task_allow', key, label, via}] - every tool he allowed to a server on a task still open, for Settings -> Agent permissions."
     tids = [r['EntityId'] for r in store._rows("SELECT DISTINCT EntityId FROM audit WHERE EntityType='task' AND Action=?", (ALLOWS,))]
-    return [{'kind': 'task_allow', 'key': {'task': int(t), 'tool': tool, 'server': srv}, 'label': f'{tool} to {srv}', 'via': f'TQ-{int(t):04d} only'}
+    return [{'kind': 'task_allow', 'key': {'task': int(t), 'tool': tool, 'server': srv}, 'label': f'{tool} to {srv}' if srv != ANY else f'{tool}, wherever it reaches', 'via': f'TQ-{int(t):04d} only'}
             for t in dict.fromkeys(int(x) for x in tids if str(x).isdigit()) for tool, srv in allows(store, t)]

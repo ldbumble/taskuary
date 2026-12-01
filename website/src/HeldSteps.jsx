@@ -16,7 +16,8 @@ import { safeHref } from "./shownPages.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
-export const allowLabel = (aim) => `Allow ${aim.tool} to this server for this task`;
+// ...a server it names, or ("*") a tool whose sites cannot be read (presspolicy.ANY)
+export const allowLabel = (aim) => (aim.server === "*" ? `Allow ${aim.tool} for this task` : `Allow ${aim.tool} to this server for this task`);
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 export default function HeldSteps({ reviews, onChanged, toRow = false, past = false }) {
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
@@ -59,7 +60,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
             startIcon={busy === "approve" ? <CircularProgress size={12} color="inherit" /> : null}>
             {busy === "approve" ? "running…" : btn("approve", "action")}</Button>
           {c.aim && <Button size="small" variant="outlined" data-tq-held-allow="" disabled={!!busy} onClick={() => go("approve", true)}
-            title={`Runs this now, and later runs of ${c.aim.tool} against ${c.aim.server} in this task without asking - take it back in Settings, under Agent permissions`}>
+            title={`Runs this now, and later runs of ${c.aim.tool}${c.aim.server === "*" ? "" : ` against ${c.aim.server}`} in this task without asking - take it back in Settings, under Agent permissions`}>
             {busy === "allow" ? "running…" : allowLabel(c.aim)}</Button>}
           <Button size="small" disabled={!!busy} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: ALERT_INK }}>Dismiss</Button>
           {!!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}

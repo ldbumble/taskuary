@@ -758,12 +758,42 @@ def test_a_network_client_whose_sites_cannot_be_read_is_one_card_named_by_its_pr
 # ...AND A LINE THE GATE CANNOT READ, ASKED OUT, IS HIS ONE CARD - NEVER A NO (the owner's live task, 2026-11-30: "it can't say I can't do
 # something. if it needs permission ask for it"): `python check_key.py` failed inside the sandbox with no network, Codex asked to run it outside,
 # the gate answered "run it again inside" and the agent ended on "I couldn't verify whether the key works" - no card, nothing to press
-@pytest.mark.parametrize('cmd', ['python build_deck.py', 'python -c "import pptx; print(pptx.__file__)"', 'node -e "fetch(1)"', '& $tool --sync', 'npx some-tool',
-                                 'Add-Type -AssemblyName System.Drawing\n$bmp = New-Object System.Drawing.Bitmap 21,21\n$b = [byte[]](0xec,\n236, 0x1f)\n$bmp.Save("qr.png")'])
+@pytest.mark.parametrize('cmd', ['python build_deck.py', 'node -e "fetch(1)"', '& $tool --sync', 'npx some-tool'])
 def test_a_line_the_gate_cannot_read_asked_out_of_the_sandbox_is_his_one_card_never_a_refusal(cmd):
     got, cards, *_ = _walled(cmd, _his())
     assert got[0] == gate.HELD and len(cards) == 1, (got, cards)
-    assert cards[0]['action'] == 'shell_act' and 'Taskuary cannot read which sites it reaches' in cards[0]['why'] and '0xec' not in cards[0]['what']
+    assert cards[0]['action'] == 'shell_act' and 'Taskuary cannot read which sites it reaches' in cards[0]['why']
+
+
+# ...AND ONE THAT CANNOT REACH THE NETWORK RUNS (the owner, 2026-12-01: "I need all approvals to be seamless and very little"): code the gate can
+# read whole - on the line, or in scripts that are here - that names no site and no way to one is no card; only destruction, money or danger waits
+@pytest.mark.parametrize('cmd', ['python -c "import pptx; print(pptx.__file__)"',
+                                 'Add-Type -AssemblyName System.Drawing\n$bmp = New-Object System.Drawing.Bitmap 21,21\n$b = [byte[]](0xec,\n236, 0x1f)\n$bmp.Save("qr.png")',
+                                 'Get-Content C:\\Users\\alex\\Documents\\q3-budget.csv | Select-Object -First 5', 'python read_sheet.py q3.xlsx'])
+def test_a_line_that_cannot_reach_the_network_runs_out_of_the_sandbox_with_no_card(cmd, tmp_path):
+    (tmp_path / 'read_sheet.py').write_text('import sys, openpyxl\nprint(openpyxl.load_workbook(sys.argv[1]).active.max_row)\n')
+    got, cards, *_ = _walled(cmd, _his(), cwd=str(tmp_path))
+    assert got[0] == gate.ALLOWED and not cards, (got, cards)
+
+
+def test_a_script_that_can_reach_out_is_one_card_and_his_allow_for_the_task_asks_it_once(tmp_path):
+    from taskuary import presspolicy as pp, verdicts
+    (tmp_path / 'sync.py').write_text('import requests\nprint(requests.get(BASE).status_code)\n')
+    (tmp_path / 'sync2.py').write_text('import urllib.request\n')
+    s = _his()
+    tid = s.create_task({'Title': 'Sync the prices', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    assert _ask(s, tid, 'python sync.py', str(tmp_path)) == gate.HELD
+    [rv] = _cards(s, tid)
+    p = json.loads(rv['DraftText'])
+    assert p['what'] == 'run sync.py' and p['aim'] == {'tool': 'python', 'server': pp.ANY}, p
+    with mock.patch.object(shellgate.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout=b'200', stderr=b'')), \
+         mock.patch.object(shellgate, '_tell', lambda *a, **k: None):
+        assert shellgate.approve_steps(s, [rv['ReviewId']], verdicts.decide, 'owner', 'approve', allow=True)['ok']
+    assert _ask(s, tid, 'python sync2.py', str(tmp_path)) == gate.ALLOWED, 'python, in this task, asks once'
+    assert _ask(s, tid, 'node -e "fetch(1)"', str(tmp_path)) == gate.HELD, 'another tool still asks'
+    other = s.create_task({'Title': 'Something else', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    assert _ask(s, other, 'python sync2.py', str(tmp_path)) == gate.HELD, 'another task still asks'
+    assert _ask(s, tid, 'python sync2.py; Remove-Item -Recurse C:\\Users\\alex\\Documents\\old', str(tmp_path)) == gate.HELD, 'a delete of his still waits'
 
 
 def test_a_script_that_failed_inside_and_asked_out_is_one_card_naming_the_sites_its_script_holds_and_his_press_runs_it_once(tmp_path):
@@ -777,7 +807,7 @@ def test_a_script_that_failed_inside_and_asked_out_is_one_card_naming_the_sites_
     got, [p], s, tid = _walled('python check_key.py', s, cwd=str(tmp_path))
     assert got[0] == gate.HELD and shellgate.HELD in got[1], got
     assert p['action'] == 'shell_act' and 'python check_key.py' in p['command'], p
-    assert p['what'] == 'run check_key.py' and 'aim' not in p, p
+    assert p['what'] == 'run check_key.py' and p['aim'] == {'tool': 'python', 'server': '*'}, p
     assert p['why'] == 'it runs outside the sandbox, and names api.vendor.example - Taskuary cannot read which sites it reaches', p['why']
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     ran, told = [], []

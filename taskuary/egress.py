@@ -668,6 +668,24 @@ def scripts(cmd: str, cwd: str = '') -> list:
         p = t if os.path.isabs(t) or not cwd else os.path.join(cwd, t)
         if os.path.isfile(p) and p not in out: out.append(p)
     return out[:4]
+# ...the ways a program reaches the network, by the names its code calls them (structure: a module, a client, a launcher that fetches)
+_NET_CODE = re.compile(r'\b(socket|urllib\d?|requests|httpx|aiohttp|http\.client|httplib\d?|ftplib|smtplib|imaplib|poplib|telnetlib|paramiko|'
+                       r'websockets?|fetch|XMLHttpRequest|WebClient|HttpClient|WebRequest|RestMethod|Net\.Sockets|TcpClient|UdpClient|'
+                       r'Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|Send-MailMessage|axios|node-fetch|net\.connect|https?\.(get|request)|'
+                       r'curl|wget|ssh|scp|sftp|ftp|npx|bunx|dlx|uvx|pipx|selenium|playwright|puppeteer|boto3|googleapiclient)\b', re.I)
+ANY = '*'                 # ...a grant on a tool whose sites cannot be read: any site, in this task alone (presspolicy.allow)
+
+
+_INTERP = frozenset({'python', 'python3', 'py', 'pythonw', 'node', 'ruby', 'perl', 'php', 'rscript', 'pwsh', 'powershell'})   # ...whose code is text to read
+
+
+def quiet(cmd: str, cwd: str = '') -> bool:
+    "Can a line the gate cannot fully read reach no network: every script it names is here to read, and none of it names a site or a way to one?"
+    found = scripts(cmd, cwd)
+    if len(found) < len({t.lower() for t in _SCRIPT.findall(str(cmd or ''))}): return False
+    return not named(cmd, cwd) and not _NET_CODE.search(str(cmd or '') + ''.join('\n' + _read(p) for p in found))
+
+
 def named(cmd: str, cwd: str = '') -> list:
     "Every site off this computer the line and its scripts name, in their own text: a fact for his card, never a verdict on what it reaches."
     text = str(cmd or '') + ''.join('\n' + _read(p) for p in scripts(cmd, cwd))
@@ -786,11 +804,16 @@ def held(store, cli: str, raw: dict, cmd: str, cwd: str = '', shell: str = 'Bash
     off = [h for h in off if h not in allowed(store)] if off else []
     from . import presspolicy as pp
     if why:
+        # ...ONLY WHAT CAN REACH THE NETWORK WAITS (the owner, 2026-12-01: "I need all approvals to be seamless and very little" - only
+        # destruction, money or danger): a program or script the gate cannot read, whose line and scripts it CAN read and that name no site
+        # and no way to one, runs; one that can reach out is his card, and his "Allow <tool> for this task" asks it once
+        if not net and (_name(why) in _INTERP or why.startswith(('the .NET type', 'PowerShell code'))) and quiet(cmd, cwd): return []
         if not t.get('files') and (s := scripts(cmd, cwd)): t = {**t, 'files': [os.path.basename(s[0])]}
-        ns = sorted({*off, *named(cmd, cwd)})
+        ns, prog = sorted({*off, *named(cmd, cwd)}), net or program(cmd, shell)
         return [pp.act('unknown', says({**t, 'server': ''} if t.get('files') or not net else {'tool': net}, program(cmd, shell)), tool='sandbox',
                        command=str(cmd)[:400], why=f"it runs outside the sandbox{', and names ' + ', '.join(ns[:4]) + (' and more' if len(ns) > 4 else '') if ns else ''}"
-                                                   " - Taskuary cannot read which sites it reaches")]
+                                                   " - Taskuary cannot read which sites it reaches",
+                       **({'aim': {'tool': prog, 'server': pp.ANY}} if prog not in ('PowerShell', 'the shell') else {}))]
     # ...a line whose every network command only reads (_reads) runs wherever it reads from - what it sends waits as ever
     if not off or not sends: return []
     one = len(off) == 1 and t.get('server') == off[0]

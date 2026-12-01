@@ -185,4 +185,9 @@ def test_a_task_allow_moves_only_that_reach_on_that_task(monkeypatch):
     assert pp.answer(s, other, [reach()]) == ('', '')
     for k in ('write_data', 'destroy_data', 'unknown'): assert pp.answer(s, tid, [reach(), pp.act(k, 'x', key='w')]) == ('', ''), k
     assert pp.answer(s, tid, [reach(), pp.act('pay', 'x', key='p')]) == ('', '')
-    assert pp.answer(s, tid, [pp.act('unknown', 'x', key='u', aim={'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'})]) == ('', ''), 'only a reach is grantable'
+    assert pp.answer(s, tid, [pp.act('unknown', 'x', key='u')]) == ('', ''), 'a step its road named no aim for is never covered'
+    assert pp.answer(s, tid, [pp.act('write_data', 'x', key='w', aim={'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'})]) == ('', ''), 'a write is never grantable'
+    # ...a tool whose sites cannot be read, allowed for the task: any site, that tool, that task (ANY)
+    py = pp.act('unknown', 'run sync.py', key='py', aim={'tool': 'python', 'server': pp.ANY})
+    assert pp.answer(s, tid, [py]) == ('', '') and pp.allow(s, tid, {'tool': 'python', 'server': pp.ANY}) and pp.answer(s, tid, [py])[0] == 'allowed'
+    assert pp.answer(s, other, [py]) == ('', '')

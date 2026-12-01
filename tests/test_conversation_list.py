@@ -862,11 +862,11 @@ class TheList(unittest.TestCase):
         self.at_work()
         rid2 = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, Leeds it is. Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']
         got = self.list()
-        self.assertEqual((got['items'][-1]['cards'], got['working']), ([], True))                                     # held back while the turn works
+        self.assertEqual(([c['review'] for c in got['items'][-1]['cards']], got['working']), ([rid2], True))           # drawn at once, where it was raised (2026-12-01)
         self.brain.delay = 0; self.rest()
         got = self.list()
         self.assertEqual([x['id'] for x in got['items']][:len(ids)], ids)                                             # nothing drawn moved
-        self.assertEqual([(c['review'], c['status']) for c in got['items'][-1]['cards']], [(rid2, 'pending')])         # ...its last thing
+        self.assertEqual([(c['review'], c['status']) for c in got['items'][-1]['cards']], [(rid2, 'pending')])         # ...where it stood
         self.assertEqual(verdicts.withdraw(self.s, self.tid, 'she wrote that she will call instead', 'assistant')['ok'], True)
         got = self.list()
         self.assertEqual([(c['review'], c['status'], c['was']['text'][:25]) for c in got['items'][-1]['cards']], [(rid2, 'withdrawn', 'Hi Gail, Leeds it is. Alex'[:25])])
@@ -1017,8 +1017,6 @@ class TheList(unittest.TestCase):
         self.assertTrue(any(b.startswith('b:') for b in conversation.flow_breaks(dots)))                 # a live card above it
         gone = {'items': [mail, turn('t:m:1:0'), line, turn('t:l-2:0', 'working', '')], 'working': True}
         self.assertTrue(any(b.startswith('c:') for b in conversation.flow_breaks(gone, good)))           # the card went from the chat
-        early = {'items': [mail, turn('t:m:1:0', 'working', '', [card('pending')])], 'working': True}
-        self.assertTrue(any(b.startswith('g:') for b in conversation.flow_breaks(early)))                # a card drawn while its turn works
         above = {'items': [mail, {'id': 'p:9', 'kind': 'press', 'text': 'You sent the reply.'}, turn('t:m:1:0', cards=[card('approved')])], 'working': False}
         was = {'items': [mail, turn('t:m:1:0', cards=[card('pending')])], 'working': False}
         self.assertTrue(any(b.startswith('f:') for b in conversation.flow_breaks(above, was)))           # a press's line above the card pressed

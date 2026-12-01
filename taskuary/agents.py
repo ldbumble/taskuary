@@ -201,8 +201,8 @@ def child_env(base: dict = None, home: str = None, windows: bool = None) -> dict
     # ...and NO CLI KEEPS A MEMORY OF ITS OWN (the recorded walk, 2026-11-11: an agent saved a "skill" into Claude Code's memory folder,
     # where no card held it and no other agent reads it). It was switched off for chat agents only; a coding agent in a pane, over ACP, or a
     # one-shot with tools still wrote there. Every CLI Taskuary starts takes its environment from here, so here it is off for all of them
-    from .clis import NO_MEMORY
-    env.update(NO_MEMORY)
+    from .clis import HELD_CALLS, NO_MEMORY
+    env.update({**NO_MEMORY, **HELD_CALLS})
     env['PYTHONUTF8'] = '1'          # ...and a Python it runs reads and writes UTF-8, never the code page (shellgate.PS_UTF8 says what broke)
     if home is None:
         try: home = str(Path.home())

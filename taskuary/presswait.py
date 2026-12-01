@@ -58,3 +58,56 @@ def release(token, answer: str, said: str = '') -> bool:
         w['answer'], w['said'] = answer, said
         w['ev'].set()
     return True
+
+
+# A CARD THE AGENT RAISED HOLDS IT AT THE CALL TOO (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
+# that's clear then move on"): a call that put a card to him - an email, a post, an act, his step on a page, a questions card - waits here until
+# every card it raised is settled, however: pressed and done or failed, dismissed, set aside because the chat moved past it, withdrawn. What
+# came of it is read from the store (`settled`), so there is no second road that has to remember to let it go.
+_HELD: dict = {}                 # review id -> how many calls wait on it now
+SETTLE_EVERY = 0.5
+HOLD_MAX = None                  # seconds a card call is held at most - none: his press may come days later (the tests cap it, conftest)
+
+
+def holding(rid) -> bool:
+    "Is a call waiting on card `rid` right now? Its press is then that call's answer - nobody is woken for it."
+    with _LOCK: return bool(rid) and _HELD.get(int(rid), 0) > 0
+
+
+def hold(rids, settled, gone=None, timeout: float = None) -> bool:
+    """Wait while the cards `rids` stand: True once `settled()` says every one of them is, False when the wait ended first (`gone()`: the
+    call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on."""
+    import time
+    from .workerstate import STOP
+    rids = [int(r) for r in rids]
+    with _LOCK:
+        for r in rids: _HELD[r] = _HELD.get(r, 0) + 1
+    try:
+        timeout = HOLD_MAX if timeout is None else timeout
+        end = None if timeout is None else time.time() + timeout
+        while not settled():
+            if end is not None and time.time() > end:
+                from loguru import logger; logger.warning(f'presswait: the hold on cards {rids} ran out after {timeout:.0f}s')
+                return False
+            if STOP.is_set() or (gone and gone()): return False
+            STOP.wait(SETTLE_EVERY)
+        return True
+    finally:
+        with _LOCK:
+            for r in rids:
+                if (n := _HELD.get(r, 0) - 1) > 0: _HELD[r] = n
+                else: _HELD.pop(r, None)
+
+
+def task_held(store, tid) -> bool:
+    "Is a call of task `tid`'s agent waiting on a card of it now? The task is then his to move (taskstate), whatever its session says."
+    with _LOCK: rids = list(_HELD)
+    if not rids: return False
+    return bool(store._one(f"SELECT 1 AS x FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))}) LIMIT 1",
+                           (int(tid), *rids)))
+
+
+def holds_task(store, tid) -> bool:
+    "Is a call of task `tid`'s agent held at one of its cards, settled or not yet let go? What Taskuary tells it then is that call's answer."
+    with _LOCK: rids = list(_HELD)
+    return bool(rids) and bool(store._one(f"SELECT 1 AS x FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(rids))}) LIMIT 1", (int(tid), *rids)))

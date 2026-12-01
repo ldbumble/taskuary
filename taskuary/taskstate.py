@@ -312,8 +312,10 @@ class TaskState:
         if live:
             # ...A STEP HANDED TO HIM ON A PAGE IS HIS MOVE, whatever the turn that handed it is still doing (walk 36: "agent working" over "Your
             # turn ... Sign in"): waiting for his input, as its card says (pagestep.front)
-            from . import pagestep
+            from . import pagestep, presswait
             if t.get('Status') in ('open', 'in_progress') and pagestep.front(store, tid): return 'blocked'
+            # ...AND A CALL HELD AT ITS CARD IS HIS PRESS WAITED ON (agenttools.held): the session is busy inside the call, the move is his
+            if t.get('Status') in ('open', 'in_progress') and presswait.task_held(store, tid): return 'approve'
             # ...by the one function every surface asks (general.working): the session's own word here, a line it was just handed (owed), or
             # an input on its way to its next turn (starting: a typed line from the press, a mail from its hand-over)
             from .general import owed, starting

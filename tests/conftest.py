@@ -56,6 +56,9 @@ os.environ.update({
     'TMP': str(_TEMP_HOME), 'TEMP': str(_TEMP_HOME), 'TMPDIR': str(_TEMP_HOME),
 })
 tempfile.tempdir = str(_TEMP_HOME)
+# ...a card call held for a press no test makes lets go, never hangs the run (presswait.hold): a test that means the hold presses in time
+from taskuary import presswait as _presswait
+_presswait.HOLD_MAX = 3.0
 os.environ.pop('TASKUARY_ALLOW_TEST_HOME', None)
 os.environ.pop('TASKUARY_DEMO', None)
 os.environ.pop('TASKUARY_API', None)

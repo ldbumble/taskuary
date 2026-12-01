@@ -12,8 +12,7 @@ export const lineAt = (tabs, shown = null) => {
   const w = tabs.findIndex((t) => !t.done);
   return w >= 0 ? w : Math.max(0, tabs.length - 1);
 };
-// ...kept by the card's own key for as long as the page is open: the card set down under a later turn (chatStream.waitsLast) is drawn anew there,
-// and still shows the tab he was on
+// ...kept by the card's own key for as long as the page is open: a card drawn anew (a reload of its turn) still shows the tab he was on
 const SHOWN = new Map();
 export const shownTab = (tabs, pick) => {
   const k = tabs[0]?.key;

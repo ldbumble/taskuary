@@ -730,8 +730,6 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
             'the folder is yours to read for the rest of this task and you are told to go on')
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
     if not (waits and presswait.live(token)): return out
-    from . import chatlog
-    chatlog.paused(store, tid)                    # ...the call waits on his card: the card is the turn's last thing, drawn now
     _waits_on_him(store, tid, sid, token, what)  # ...and the task waits on him while it does
     return {**out, 'wait': token, 'task': int(tid)}
 
@@ -744,7 +742,8 @@ def _waits_on_him(store, tid, sid, token, what) -> None:
     try: ws.record(store, int(tid), _run_sid(tid, sid), 'approval_needed', request_id=f'held:{token}', text=str(what or '')[:600], source='api')
     except Exception as e: logger.debug(f'shellgate: the wait on task {tid} was not recorded - {e}')
 def _answered(store, tid, p: dict, said: str) -> None:
-    from . import workerstate as ws
+    from . import chatlog, workerstate as ws
+    chatlog.resumed(store, tid)                   # ...its turn goes on, under the card it waited at
     try: ws.record(store, int(tid), _run_sid(tid, p.get('sid')), 'answered', request_id=f"held:{p.get('wait')}", text=said, source='owner')
     except Exception as e: logger.debug(f'shellgate: his answer on task {tid} was not recorded - {e}')
 
@@ -910,9 +909,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     readgate.grant(store, tid, p.get('reads'))
     # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears
     if presswait.release(p.get('wait'), presswait.APPROVED):
-        from . import chatlog
         _answered(store, tid, p, 'approved')
-        chatlog.resumed(store, tid, str(p.get('sid') or ''))        # ...its turn goes on under the card
         gate.remember(store, tid, p.get('keys'), 'approved')
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}

@@ -187,19 +187,31 @@ class DoneIsAPress(unittest.TestCase):
         self.assertEqual(general.PRESSES['browser_act_pressed']({}), 'did the step on the page')
         self.assertIn('browser_act_not_pressed', general.QUIET)
 
-    def test_a_step_only_he_can_do_is_one_card_raised_mid_turn_and_his_im_done_wakes_the_agent_once(self):
+    def held_hand_over(self, what):
+        "The agent's hand_over call, held at its card on a thread of its own (agenttools.held) - (the thread, what it answered once let go)."
+        import threading
+        from taskuary import agenttools
+        got, self.sess.waiting = {}, lambda: False           # ...its session at work in its turn, inside the call
+        t = threading.Thread(target=lambda: got.update(json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': what}, {}))), daemon=True)
+        t.start()
+        end = time.time() + 5
+        while not self.open() and time.time() < end: time.sleep(.02)
+        return t, got
+
+    def test_a_step_only_he_can_do_is_one_card_and_the_call_waits_there_until_his_im_done(self):
         """Walk 7, 2026-11-23, and the owner: "Anything for sign in etc should be handed to users with a card ... I need the agent to do its
-        job." Ten prompt places told the agent to END ITS TURN with a marker, and three robot checks stood at once with one shown. One call
-        mid-turn: a card for him, the turn goes on (nobody is woken), a second is refused while the first waits, and his I'm done wakes it once."""
-        from taskuary import agenttools, signin
-        out = json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': 'tick the "I\'m not a robot" box'}, {}))
-        self.assertTrue(out['ok'] and 'you are told then' in out['says'].lower(), out)
-        rid = bv_open = self.open()
-        self.assertEqual(len(rid), 1); self.assertEqual(self.told, [], 'raised mid-turn: the agent is not woken, it goes on')
-        again = json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': 'enter the card number'}, {}))
-        self.assertFalse(again['ok']); self.assertIn('one at a time', again['why']); self.assertEqual(self.open(), bv_open)
+        job." The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move on". One call:
+        a card for him, the call waits at it (nothing of the agent's comes after it, no second step is handed under it), and his I'm done is
+        that call's answer - nobody is woken."""
+        from taskuary import signin
+        t, got = self.held_hand_over('tick the "I\'m not a robot" box')
+        rid = self.open()
+        self.assertEqual(len(rid), 1); time.sleep(.5)
+        self.assertTrue(t.is_alive() and not got, 'the call waits at its card'); self.assertEqual(self.told, [], 'nobody is woken')
         ws.answer(self.s, self.tid, rid[0], '', press=True)
-        self.assertEqual(len(self.heard()), 1); self.assertIn("I'm done", self.told[0][0])
+        t.join(10)
+        self.assertFalse(t.is_alive()); self.assertTrue(got['ok'], got)
+        self.assertIn("I'm done", got['came_of_it']); self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
         # ...a sign-in Taskuary can do itself is done with no card; one it cannot is his card
         with mock.patch.object(signin, 'saved', return_value={'Secret': 'x'}), mock.patch.object(signin, '_auto'), \
                 mock.patch.object(signin, 'shows_signin', return_value=True):
@@ -215,12 +227,12 @@ class DoneIsAPress(unittest.TestCase):
         from taskuary import agenttools, funnel, pagestep, taskstate
         busy = {'sid': 'run1', 'taskId': self.tid, 'alive': True, 'waiting': False, 'busy': True, 'mode': 'assistant', 'state': None, 'request': None}
         self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'working')
-        json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {}))
+        t, got = self.held_hand_over('sign in to the vendor portal')
         pagestep.sync(self.s, self.tid)
         self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'blocked')
         rows = funnel.from_agents(self.s, live_state=[busy])
         self.assertEqual([(r['lane'], r['request_id']) for r in rows], [('blocked', pagestep.front(self.s, self.tid)['request_id'])])
-        ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
+        ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid); t.join(10)
         self.assertIsNone(pagestep.front(self.s, self.tid))
         self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'working', 'his I am done hands the move back')
 

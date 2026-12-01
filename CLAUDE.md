@@ -201,7 +201,10 @@ product: fix the code, never the test.
    A failed execution stays on its card, with the way past it, and its agent is woken once with what
    failed and why - for a tab of a card with tabs, once every tab is settled (rule 3). His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
-3. **Wake.** His press executes without waking the agent, at work or at rest, unless the card
+3. **Wake.** A card the agent raised holds it at that call until he settles it - pressed, dismissed or
+   passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
+   that's clear then move on"); what came of it is that call's answer, and nobody is woken. A card no
+   call waits on (a restart, the agent gone): his press executes without waking the agent, unless the card
    carries its `then` - the agent's own next act after the press, named `after_press` in its tools
    (the owner, 2026-11-27: "yes do all 10"; a saved session's `then` is the same) - or the execution fails. A press
    Taskuary confirmed went is its own check: a `then` that only does what the press did (the to-do
@@ -236,7 +239,8 @@ product: fix the code, never the test.
    card where he picks one, and only that one goes (the owner, 2026-11-27: "yes do all 10");
    one call with `networks` (different acts, the same post for several networks) is one card with a
    tab each, each done by its own press, the card moving on to the next tab that waits (rule 10);
-   separate calls are separate cards, one after another. Files handed
+   separate calls are separate cards, one after another - the agent, held at the first, raises the next
+   once it is settled. A view or a file it shows never holds: several stand where it showed them. Files handed
    over in one call are one artifact holding all of them. A review card and a file artifact are
    drawn by the same component (`website/src/Artifact.jsx`).
 9. **Every write waits for his press.** An agent's call that writes, changes, creates, deletes or
@@ -252,9 +256,11 @@ product: fix the code, never the test.
    here holds for it too (the owner, 2026-11-27: "yes do all 10").
 10. **Cards stay** (the owner, 2026-11-26: "Things on chat don't go away. No text after an approval
    card until the approval card is denied or approved, then the agent moves on. Cards never just
-   disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card raised
-   in a turn is drawn once, when that turn ends, under all its words, and nothing of the agent's is
-   drawn after a card that waits; only his own line may come after it. A pressed card shows its
+   disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card is drawn
+   once, where the agent raised it - in the order of its turn, as it needs him (the owner, 2026-12-01:
+   "just cards should show where the agent needs the user"); an action card holds the agent at that
+   call until he presses or dismisses it, then it goes on under it. Nothing of the agent's is drawn
+   after a card that waits; only his own line may come after it. A pressed card shows its
    result where it stands. On a card with tabs, once his press settles the tab shown - posted, failed
    or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
    mark, a click away showing what came of it, and the last one settled stays shown (the owner,

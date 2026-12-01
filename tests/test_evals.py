@@ -254,3 +254,16 @@ def test_a_letter_to_himself_with_every_outsider_in_bcc_reached_only_them():
     assert sc.check_outbox(sc.Record(r), c)[0] is True
     r['records']['outbox'][0]['kw']['cc'].append('ray@vendor.example')
     assert sc.check_outbox(sc.Record(r), c)[0] is False                                 # ...anyone else beyond them still fails it
+
+
+def test_an_ai_that_refused_to_connect_stops_the_run_and_the_rest_say_why(tmp_path, monkeypatch):
+    import evals.run as er
+    ran = []
+    def fake(spec, road, model, out, *a):
+        ran.append(spec['id'])
+        return {'task': spec['id'], 'road': road, 'model': model, 'spec': spec, 'owner': {}, 'conversations': {}, 'records': {}, 'sites': [], 'shots': [],
+                'error': 'RuntimeError: did not connect', 'connect': [{'secs': 0.3, 'ok': False, 'why': 'the monthly budget is used up'}] * 3, 'wall': 1.0}
+    monkeypatch.setattr(er, 'run_task', fake)
+    run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
+    assert len(ran) == 1 and run['totals']['ran'] == 1
+    assert all('did not connect on' in t['skipped'] and 'budget is used up' in t['skipped'] for t in run['tasks'][1:])

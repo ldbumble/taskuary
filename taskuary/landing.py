@@ -520,6 +520,12 @@ def from_proposal(store, tid: int, p: dict) -> dict | None:
         raise ValueError(refusal('this task has no checkout to push from', 'give `cwd`: the git checkout the owner named for this work'))
     if s and s.get('noRemote'): return propose(store, tid, 'push')        # ...refused with why, and the way past
     if not (s and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
+    # ...AND A PUSH THE ONE RULEBOOK RUNS IS NO CARD (walk 37: "push fix-rounding" stood as a Push card beside the push to main - the owner, 2026-11-30:
+    # "create a new branch i don't care about"): the push asked, read as the shell's own would be (shellgate.acts, presspolicy)
+    from . import presspolicy as pp, shellgate
+    if GIT_ACTS[a] == 'push' and not (p.get('deploy') or p.get('target')) and pp.decide(shellgate.acts(f"git push origin {s['branch']}", s['cwd']))[0] == pp.RUN:
+        from .agenttools import refusal
+        raise ValueError(refusal(f"no card was raised: a push of {s['branch']} waits for nobody's press", f"run `git push origin {s['branch']}` in your shell"))
     how = 'pr' if s['own'] and GIT_ACTS[a] in ('', 'pr') else 'push' if not s['own'] else GIT_ACTS[a]
     if s['own'] and how == 'push': how = 'pr'                     # a branch of its own goes out as a pull request, never straight over the base
     return propose(store, tid, how, str(p.get('why') or ''), deploy=str(p.get('deploy') or p.get('target') or '') if not s['own'] else '')

@@ -166,8 +166,10 @@ def told(store, key: str, st: dict, actor: str = 'owner') -> str:
     if not st.get('tid'): return ''
     # ...WOKEN ONLY WHERE SOMETHING FAILED OR ITS CARD NAMES A NEXT STEP (the owner, 2026-11-25: his approval "sends it without further
     # triggering the agent unless it fails of course or there are next steps") - general.approved's rule; else it is said in its next turn
-    from . import card, events
+    from . import card, events, presswait
     rs = rows(store, key)
+    # ...and a run a call of its agent waits on is that call's answer, its rows' events (agenttools.held): said, never a wake
+    if any(presswait.holding(r['ReviewId']) for r in rs): return ''
     if not any(v not in ('ok', 'left') for v in st.get('rows', {}).values()) and not any(card.carries_on(r, store) for r in rs):
         events.note(store, int(st['tid']), summary(store, key, st)); return ''
     return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard)

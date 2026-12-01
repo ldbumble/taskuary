@@ -588,18 +588,64 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
         was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
+        since = _newest_card(store, tid) if (holds := holder(store, tid, n)) else 0
         try:
-            if (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
+            # ...a call that may hold for his press has no deadline: his press is its answer, whenever it comes (held)
+            if holds: out = _card_call(store, tid, n, a, doors, skip)
+            elif (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
         except ValueError as e:
             _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
             if n in TOOLS and usage(n) in str(e): give()
             raise
         _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
+        if holds: out = held(store, tid, out, since, holds)
         out = answered(out) if was is None else pictured(store, tid, out, was)
         if not new: return out
         out, gave = handed(out, n)
         if gave: give()
         return out
+
+
+# A CALL THAT PUTS SOMETHING TO HIM WAITS FOR HIM (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
+# clear then move on"; "just cards should show where the agent needs the user"): a card raised by the agent's own live session - an email, a
+# post, an act, his step on a page, a questions card - holds that call until every card it raised is settled (presswait.hold), and the call
+# answers with what came of them. So nothing of the agent's is written after a card that waits, and a second card is never raised under the
+# first: no rule has to arrange it. A view or a file it shows never holds. A wait that ends first (its session gone) leaves the card as it
+# stands; his press then wakes the agent once, as for any card no call waits on.
+HOLD_TOOLS = ('ask_owner', 'hand_over')
+HELD_FOR = 7 * 24 * 3600         # seconds a CLI's MCP client lets one call of ours run - his press may come days later
+def holder(store, tid, name: str):
+    "The live session of task `tid` a call of `name` holds for his press - None where it raises nothing to wait on, or no session waits."
+    if name not in TOOLS or not (TOOLS[name][0] == 'propose' or name in HOLD_TOOLS) or not str(tid or '').isdigit(): return None
+    from . import general
+    # ...a session at work in its turn: one that reads as waiting on him is at rest - nothing of it is inside a call to hold
+    return s if (s := general._live_of(int(tid))) is not None and not general.waits(store, s) else None
+def _newest_card(store, tid) -> int:
+    return (store._one('SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
+def held(store, tid, out, since: int, s):
+    "`out` once every card the call raised past review `since` is settled - with what came of each, as its card's event says it - else `out`."
+    from . import events, presswait, verdicts
+    rids = [r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND ReviewId>? AND Status IN ('pending','held')", (int(tid), since))]
+    if not rids: return out
+    from . import pagestep
+    marks, began = ','.join('?' * len(rids)), events.top(store, tid)
+    # ...his step on a page is settled with its card as he presses I'm done (pagestep.sync), never only at the chat's next read
+    settled = lambda: pagestep.sync(store, tid) or all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
+                          for r in store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)))
+    if not presswait.hold(rids, settled, gone=lambda: not getattr(s, 'alive', False)): return out
+    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most
+    told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and e.get('status') not in ('pending', 'held')]
+    for _ in range(int(3 / presswait.SETTLE_EVERY)):
+        if {e['rid'] for e in told()} >= set(rids): break
+        time.sleep(presswait.SETTLE_EVERY)
+    # ...and what Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done") is said with them
+    rows = sorted(told() + [e for e in events.pending(store, tid) if e['kind'] == 'note' and e['id'] > began], key=lambda e: e['id'])
+    said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip() or 'He has settled it.'
+    events.commit(store, tid, ids=[e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows])     # ...told here, once
+    try: got = json.loads(out) if isinstance(out, str) else None
+    except ValueError: got = None
+    if not isinstance(got, dict): return f'{out}\n\nWhat came of it:\n{said}'
+    return _j({**{k: v for k, v in got.items() if k not in ('after_press', 'your_cards')}, 'came_of_it': said})
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -2019,7 +2065,9 @@ def codex_args(task_id) -> list:
     # ...and its commands run in a Windows sandbox that works here (harness.windows_sandbox): his own elevated one stands where his home holds
     # its setup - never named here, as an AI card's own home holds none and runs MXC from its config.toml
     win = ['-c', f'windows.sandbox="{harness.MXC}"'] if harness.windows_sandbox(codex_home()) == harness.MXC else []
-    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}', *harness.tool_args(), *win],
+    # ...and a call of ours may wait days for his press (held): Codex's own tool timeout would cut it at once
+    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
+                        '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', *harness.tool_args(), *win],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

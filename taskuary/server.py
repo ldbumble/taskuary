@@ -6843,7 +6843,11 @@ async def mcp_rpc(request: Request, task: int = 0):
     if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER: skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)
     told = []
     def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
-    out = await run_in_threadpool(lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None])   # the doors are sync
+    go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync
+    # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
+    named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
+    holds = any(agenttools.holder(store, task, agenttools.aliased(n, {})[0]) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
+    out = await (asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else run_in_threadpool(go))
     if not out: return Response(status_code=202)
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     if told and 'text/event-stream' in request.headers.get('accept', ''):

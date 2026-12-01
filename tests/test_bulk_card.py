@@ -699,3 +699,50 @@ def test_eight_emails_that_ask_wait_once_for_any_of_them_and_never_on_a_name_mad
     assert not any(w.title() in said for w in boxes) and said.startswith(waiton.word('them', 'the 8 people it went to')), said
     assert waiton.awaits(s, t, {'from_email': 'kitchen@dockside1.example'}) and not waiton.awaits(s, t, {'from_email': 'erin@northwind.example'})
     assert waiton.name_of('buy@dockside0.example', s, tid) == 'buy@dockside0.example', 'never "Buy" made out of the address'
+
+
+def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_answers_with_what_came_of_it():
+    """The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move on". A card raised by the
+    task's live session holds that call (agenttools.held): nothing of the agent's can come after it while it waits, and no second card is raised
+    under it. His press - here his no - is the call's answer, and wakes nobody. With no live session the call answers at once, as ever."""
+    from taskuary import presswait, terminal as term
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose', kind='email', to='erin@northwind.example', subject='The ledger portal', text='It is live. Alex')
+    assert out['ok'] and 'came_of_it' not in out, 'no live session: it answers at once'
+    for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False)
+    got, woken = {}, []
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), \
+            mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append(a) or 'woke'), mock.patch.object(presswait, 'HOLD_MAX', None):
+        t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to='gail@northwind.example',
+                                                            subject='The ledger portal', text='It is live. Alex')), daemon=True)
+        t.start()
+        end = time.time() + 10
+        while not (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))) and time.time() < end: time.sleep(.05)
+        [rv] = rows
+        time.sleep(1.5)
+        assert t.is_alive() and not got and presswait.holding(rv['ReviewId']), 'the call waits at the card'
+        assert presswait.task_held(s, tid), 'and the task is his to move while it does (taskstate)'
+        assert verdicts.decide(s, rv, 'reject')['ok']
+        t.join(10)
+    assert not t.is_alive() and 'turned it down' in got['came_of_it'] and 'after_press' not in got, got
+    assert woken == [] and not presswait.holding(rv['ReviewId']) and not presswait.task_held(s, tid), 'his no is the call answer - nobody is woken'
+    assert f"rv{rv['ReviewId']}" not in events.take(s, tid)[0], 'and it is not told a second time'
+
+
+def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():
+    from taskuary import presswait, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False)
+    got = {}
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(presswait, 'HOLD_MAX', None):
+        t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to='gail@northwind.example',
+                                                            subject='The ledger portal', text='It is live. Alex')), daemon=True)
+        t.start()
+        end = time.time() + 10
+        while not s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,)) and time.time() < end: time.sleep(.05)
+        sess.alive = False
+        t.join(10)
+    assert not t.is_alive() and got['ok'] and 'came_of_it' not in got, got
+    assert s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'the card stands for his press'

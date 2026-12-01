@@ -15,6 +15,7 @@ import UpgradeIcon from "@mui/icons-material/Upgrade";
 import api from "./api";
 import { FAINT } from "./theme.jsx";
 import { connectorLine } from "./cliConnector.js";
+import { harnessPress } from "./cliCard.js";
 
 const POLL_MS = 1500, GIVE_UP_MS = 12 * 60 * 1000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,6 +33,7 @@ export const useCliInstall = ({ terminal = false } = {}) => {
   const [busy, setBusy] = useState("");
   const [pane, setPane] = useState(null);
   const [note, setNote] = useState(null);              // { bad, text }
+  const [noteFor, setNoteFor] = useState("");          // ...the CLI it is about: said on that card, where it was pressed
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
@@ -39,7 +41,7 @@ export const useCliInstall = ({ terminal = false } = {}) => {
     const v = VERBS[verb], name = recipeOf(cli);
     if (!name) { setNote({ bad: true, text: `Taskuary has no ${v.noun} for that one` }); return null; }
     const put = (fn, x) => { if (alive.current) fn(x); };
-    put(setBusy, name); put(setNote, { text: `${v.ing} ${name}…` });
+    put(setBusy, name); put(setNoteFor, name); put(setNote, { text: `${v.ing} ${name}…` });
     try {
       if (terminal) {
         const { data } = await api.get('/api/version');
@@ -79,7 +81,26 @@ export const useCliInstall = ({ terminal = false } = {}) => {
   const install = useCallback((cli) => run(cli, "install"), [run]);
   const update = useCallback((cli) => run(cli, "update"), [run]);
   const connector = useCallback((cli) => run(cli, "connector"), [run]);
-  return { install, update, connector, busy, note, setNote, pane, setPane };
+  return { install, update, connector, busy, note, noteFor, setNote, pane, setPane };
+};
+
+// THE CARD'S OWN REINSTALL (the owner, 2026-12-01: "this is how all cards should work. If something doesn't work you go to card to try to
+// reinstall"): an AI card's harness - Install where it is not here, Update where it is - pressed on the card, on the one installer every CLI
+// card presses, its progress and its result said under it. `harness` is the card's own account of it (harness.line).
+export const HarnessPress = ({ harness, onDone, sx = {} }) => {
+  const { install, update, busy, note } = useCliInstall();
+  const p = harnessPress(harness);
+  if (!p) return null;
+  const Icon = p.verb === "update" ? UpgradeIcon : DownloadIcon;
+  const go = async () => { if (await (p.verb === "update" ? update : install)(harness)) onDone?.(); };
+  return (
+    <Box data-tq-harness-press={p.verb} sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mt: 1, ...sx }}>
+      <Button size="small" variant={p.loud ? "outlined" : "text"} disabled={!!busy} onClick={go}
+        startIcon={<Icon sx={{ fontSize: 15 }} />} sx={{ fontSize: 12, whiteSpace: "nowrap" }}>{busy ? p.ing : p.label}</Button>
+      {note && <Typography variant="caption" data-tq-harness-note={note.bad ? "bad" : "ok"} sx={{ color: note.bad ? "error.main" : FAINT, flex: 1, minWidth: 0 }}>
+        {note.text}</Typography>}
+    </Box>
+  );
 };
 
 // "not on this machine — Install". Drawn only where there is a way in: `installable` is the

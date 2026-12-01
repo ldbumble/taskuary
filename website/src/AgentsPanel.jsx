@@ -8,7 +8,7 @@ import { noun, placeName } from "./words.js";
 import { BORDER, DIM, ROLES, card, mono } from "./theme.jsx";
 import { Crumb, TaskuaryMark } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
-import { useCliInstall, InstallLine, UpdateLine, ConnectorLine } from "./cliInstall.jsx";
+import { useCliInstall, InstallLine, UpdateLine, ConnectorLine, recipeOf } from "./cliInstall.jsx";
 import { useCliSetup, SetupButton, CliPane } from "./cliSetup.jsx";
 import { toolUpdateLine } from "./cliCard.js";
 
@@ -27,7 +27,9 @@ export const CliConnectionsPage = ({ onBack }) => {
     try { await removeNow(() => api.delete(`/api/cli/connections/${encodeURIComponent(cli.name)}?detach=1`), "cli", cli.label || cli.name, "Disconnected"); await load(); }
     catch (e) { setErr(failure(e)); }
   };
-  const { install, update, connector, busy, note, pane: installPane, setPane: setInstallPane } = useCliInstall({ terminal: true });
+  const { install, update, connector, busy, note, noteFor, pane: installPane, setPane: setInstallPane } = useCliInstall({ terminal: true });
+  // ...an install's progress and result said on the card it was pressed on (the owner, 2026-12-01: "you go to card to try to reinstall")
+  const onCard = (cli) => !!note && !!noteFor && noteFor === recipeOf(cli);
   const installerRef = useRef(null);
   useEffect(() => { if (installPane) installerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [installPane]);
   const { openSetup, opening, pane, note: setupNote } = useCliSetup();
@@ -123,11 +125,12 @@ export const CliConnectionsPage = ({ onBack }) => {
           {cli.configured && <Button size="small" color="error" onClick={() => disconnect(cli)}>Disconnect</Button>}
         </Box>
         <ConnectorLine cli={cli} busy={busy} onInstall={async () => { if (await connector(cli)) await load(); }} />
+        {onCard(cli) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
         {tests[cli.name] && !tests[cli.name].busy && <Alert severity={tests[cli.name].ok ? "success" : "error"} sx={{ mt: 1 }}>{tests[cli.name].ok ? tests[cli.name].result || "Connection works" : tests[cli.name].error}</Alert>}
       </Box>)}
     </Box>
     {(behind || []).map((l) => <Typography key={l} variant="caption" data-tool-update="" sx={{ color: DIM, display: "block", mt: 1.5 }}>{l}</Typography>)}
-    {[note, setupNote].filter(Boolean).map((message, i) => <Alert key={i} severity={message.bad ? "error" : "success"} sx={{ mt: 2 }}>{message.text}</Alert>)}
+    {[(clis || []).some(onCard) ? null : note, setupNote].filter(Boolean).map((message, i) => <Alert key={i} severity={message.bad ? "error" : "success"} sx={{ mt: 2 }}>{message.text}</Alert>)}
     {installPane && <Box ref={installerRef} sx={{ mt: 2, ...card, p: 2 }}>
       <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}>
         <Typography sx={{ flex: 1, fontWeight: 600 }}>{installPane.verb === "connector" ? "Agent connector for" : installPane.verb === "update" ? "Update" : "Install"} {installPane.name} — terminal</Typography>

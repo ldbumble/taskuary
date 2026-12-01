@@ -54,6 +54,7 @@ import { DraftProvider, Tick, useBoxesSave, useCardDraft, useSaveConnector, useS
 import { cfgPatch, editedBoxes, savedKey, syncState } from "./connectorDraft.js";
 import { AI_SHELF, needsGateway } from "./aiShelf.js";
 import { cliCardOf, toolUpdateLine } from "./cliCard.js";
+import { HarnessPress } from "./cliInstall.jsx";
 import SavedSignins from "./SavedSignins.jsx";
 import { hint as btnHint, label as btnLabel } from "./buttons.js";
 import { noun, placeName } from "./words.js";
@@ -3183,6 +3184,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
             onChange={(e) => setCfg({ ...cfg, harness: e.target.value })} InputProps={{ endAdornment: boxes.tick("harness") }}
             sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 260 }} helperText={conn.Harness.line}>
             {conn.Harness.choices.map((c) => <MenuItem key={c.value} value={c.value} sx={{ fontSize: 13 }}>{c.label}</MenuItem>)}</TextField>
+          {/* ...and ITS OWN INSTALL / UPDATE, here on the card (the owner, 2026-12-01: "If something doesn't work you go to card to try to
+              reinstall"): a task whose harness is missing or will not start waits for this press, and its line names this card */}
+          <HarnessPress harness={conn.Harness} onDone={reload} />
         </Box>
       )}
       {tab === "Guide" && <Steps steps={m.howto || []} />}

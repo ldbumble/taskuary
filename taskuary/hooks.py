@@ -42,7 +42,7 @@ REASON_MARK, REASON_MATCH = '/api/hooks/claude/reason', 'mcp__reason-network__.*
 BROWSER_MARK, BROWSER_MATCH = '/api/hooks/claude/browser', 'Bash|PowerShell|Read|Glob|Grep|LS|NotebookRead|mcp__.*'
 # Claude's events. The last five arrived 2026-09-20 and are the ones the screen could never tell apart:
 # a turn that died on a wall (StopFailure: rate_limit, max_output_tokens, overloaded, billing_error...),
-# the agent asking inside its own TUI (Notification agent_needs_input / idle_prompt), the permission
+# the notices Claude sends (a permission's sentence, a quota's resume - never an ask of its own: _events), the permission
 # decision itself (PermissionRequest), an MCP server asking (Elicitation), and the session ending.
 # SessionStart names the session id before a word is said, so the binding never has to guess.
 EVENTS = ('PostToolUse', 'PostToolUseFailure', 'Stop', 'UserPromptSubmit', 'Notification',
@@ -508,21 +508,11 @@ def _events(t, p: dict) -> None:
                 if not ws.open_requests(ws.events(st, tid, sid)):
                     text = msg or 'Claude needs your permission'
                     ws.record(st, tid, sid, 'approval_needed', request_id=ws.request_id_for(text), text=text, source='hook')
-            elif kind in ('agent_needs_input', 'idle_prompt'):
-                # the agent asking INSIDE its TUI - a chooser, a prompt - which no tool hook ever reports. Not the idle
-                # notice a minute after a turn that left a shell running, though: Claude wakes itself when that job
-                # reports, so it is waiting on its own work, not on you - and it flipped a working agent to "on you"
-                # every turn (TQ-1059, 2026-10-13). A real ask (agent_needs_input) still counts.
-                evs = ws.events(st, tid, sid)
-                # ...nor the idle notice over an ask that already stands (the recorded coding walk, 2026-11-12: a minute after the agent asked to
-                # be signed in, "Claude is waiting for your input" took the sign-in's place - no page shown, nothing to press), as the
-                # permission notice already gives way to the request it follows
-                # ...nor the idle notice a minute after a turn that ENDED (the same walk: every coding turn's answer was followed by "Agent asked
-                # you: Claude is waiting for your input"): the turn's end already says the next move is his, in its own words
-                if kind == 'idle_prompt' and (ws.open_requests(evs) or (evs and evs[-1]['Kind'] == 'turn_end')): pass
-                elif not (kind == 'idle_prompt' and evs and ws.background_jobs(evs[-1])):
-                    text = msg or 'Claude is waiting for your input'
-                    ws.record(st, tid, sid, 'input_needed', request_id=ws.request_id_for(text), text=text, source='hook')
+            # ...AND CLAUDE'S "WAITING FOR YOUR INPUT" IS NEVER AN ASK (the owner's live app, 2026-12-01: he pressed Trust, and under the agent's
+            # "working 4s" stood a card "Claude is waiting for your input" with nothing to answer or press, the box asking him to answer it).
+            # idle_prompt and agent_needs_input carry no question of their own: every ask Taskuary needs comes as its own card (AskUserQuestion,
+            # the permission hook, propose / ask_owner / hand_over), and a chooser of the CLI's own TUI is read off its screen with its options
+            # (workerstate.reconcile_screen_request). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
             elif kind == 'quota_auto_resume_fired': close(('stalled',), 'resumed after the limit lifted')
         elif ev == 'StopFailure':
             # THE WALL. A rate limit, a token ceiling, an overloaded API: the turn ends, the CLI sits at its

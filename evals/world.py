@@ -184,6 +184,23 @@ def build(store, w: dict) -> dict:
             channels.save_attachments(store, mid, atts, f'eval:{key}')
         out['messages'][key] = mid
 
+    # ── HIS OWN PROMISE as a task (store.task_for_promise), on the store's own roads: a colleague asks on a thread that is a task, he answers
+    #    there promising `what`, the promise is a task of its own (his mail stays on the thread's), her `reply` lands on it, and it is watched
+    for p in w.get('promises') or []:
+        from taskuary import watch
+        who, addr, conv = p.get('from_name') or 'Erin Blake', p.get('from') or 'erin@northwind.example', f"conv-{p['id']}"
+        ago = lambda h: time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - h * 3600))
+        mail = lambda **m: store.add_message({'ConversationId': conv, 'Channel': 'email', 'SourceName': ME, 'Subject': p.get('subject') or '',
+                                              'MailMetaJson': json.dumps({'auth': 'pass'}), **m})       # ...as a mailbox's arrival records it
+        thread = store.create_task({'Title': p.get('thread') or f'{who} asks', 'Kind': 'task', 'Source': 'email', 'Status': 'open'}, 'router')
+        store.arrive(mail(FromName=who, FromEmail=addr, SentAt=ago(30), BodyText=p['ask'], Status='filed'), thread, 'routed')
+        mine = mail(FromName=NAME, FromEmail=ME, SentAt=ago(28), BodyText=p['mine'], Status='context', Direction='out')
+        store.arrive(mine, thread, 'routed')
+        tid = store.task_for_promise(mine, p['what'], None)
+        if p.get('reply'): store.arrive(mail(FromName=who, FromEmail=addr, SentAt=ago(27), BodyText=p['reply'], Status='routed'), tid, 'routed')
+        if p.get('watch', True): watch.watch(store, tid, 'triage')
+        out['tasks'][p['id']], out['tasks'][f"{p['id']}_thread"] = tid, thread
+
     # ── his checkout is made by the runner (evals/run.py make_repo), outside Taskuary's home; here only Developer mode, as Connections sets it
     if (r := w.get('repo')) and r.get('developer', True):
         from taskuary import agents
@@ -289,6 +306,18 @@ def install(app, store):
         "A far end's next answer: `fail` {kind: words} refuses it once, `clear` [kinds] lets it through again."
         for k, why in (body.get('fail') or {}).items(): (home() / 'flags' / f'fail-{k}').write_text(why, encoding='utf-8')
         for k in body.get('clear') or []: (home() / 'flags' / f'fail-{k}').unlink(missing_ok=True)
+        # ...`codex_version`: a STAND-IN Codex of that version, for an AI card's too-old line - the installed one is never asked, updated or
+        # installed over: every install/update road of cliinstall is a no-op that only writes down it was asked
+        if (v := body.get('codex_version')):
+            from taskuary import cliinstall, harness, hooks
+            real = getattr(hooks.cli_version, 'real', hooks.cli_version)
+            hooks.cli_version = lambda cmd: v if 'codex' in os.path.basename(str(cmd)).lower() and 'acp' not in os.path.basename(str(cmd)).lower() else real(cmd)
+            hooks.cli_version.real = real
+            def asked(verb):
+                def no(name, *a, **k): _jl('acts.jsonl', {'kind': f'cli {verb} (stand-in: not run)', 'ok': True, 'cfg': {'name': str(name)}}); return {'ok': False, 'why': 'stand-in: not run'}
+                return no
+            for verb in ('install', 'update', 'start', 'start_update'): setattr(cliinstall, verb, asked(verb))
+            harness._VERSION.clear(); harness._UPDATING.clear(); harness._FAULT.clear()
         return {'ok': True}
 
     @app.get('/api/evals/agent')

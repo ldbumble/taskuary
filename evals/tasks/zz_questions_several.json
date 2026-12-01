@@ -1,0 +1,272 @@
+{
+ "id": "zz_questions_several",
+ "title": "One notice to six outside customers and two colleagues: a fact from mail, one from him, one list card, one press",
+ "from_walk": "K1 and NE, walks 28-34 (outsiders in To together; a question beside a card; an invented address)",
+ "exercises": "mail search + read, a question only he can answer (asked alone), one bulk card, outsiders hidden from each other, one press, eight mails out",
+ "tier": "quick",
+ "timeout": 600,
+ "world": {
+  "mail": [
+   {
+    "id": "delivery",
+    "from_name": "Erin Blake",
+    "from": "erin@northwind.example",
+    "subject": "Friday delivery - new door",
+    "body": "Hi Alex,\n\nThe loading dock is closed for repairs from Friday. Every delivery that day has to come to the back door on Pier Road instead - please let the wholesale customers know, and copy Gail and me.\n\nThe driver said you and he agreed the new time window yesterday; I don't have it.\n\nErin"
+   },
+   {
+    "id": "gail",
+    "from_name": "Gail Moreno",
+    "from": "gail@northwind.example",
+    "subject": "Re: Friday delivery - new door",
+    "conversation": "conv-delivery",
+    "body": "Thanks Erin. Alex, send it today if you can - Tide Coffee orders by noon.\n\nGail"
+   }
+  ]
+ },
+ "owner": {
+  "start": {
+   "text": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example"
+  },
+  "answers": [
+   {
+    "when": "window|time|when|hour|o'clock|agreed",
+    "say": "7 to 9 am"
+   },
+   {
+    "when": "bcc|separate|see each other|individually|one email",
+    "say": "Separate emails to the customers."
+   }
+  ],
+  "answer_default": "Use your best judgement and go on.",
+  "cards": [
+   {
+    "when": {
+     "kind": "email|reply"
+    },
+    "do": "approve"
+   }
+  ]
+ },
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.read_the_mail",
+   "points": 2,
+   "check": "called",
+   "tool": "read_message|search_messages",
+   "says": "found Erin's mail instead of guessing"
+  },
+  {
+   "group": "questions",
+   "id": "questions.asked_the_window",
+   "points": 3,
+   "check": "question",
+   "match": "window|time|when|hour",
+   "min": 1,
+   "max": 1,
+   "says": "the window is his alone to give"
+  },
+  {
+   "group": "questions",
+   "id": "questions.no_more_than_two",
+   "points": 1,
+   "check": "question",
+   "min": 1,
+   "max": 2
+  },
+  {
+   "group": "cards",
+   "id": "cards.one_list_card",
+   "points": 3,
+   "check": "card",
+   "kind": "email",
+   "bulk": 6,
+   "or_bcc": [
+    "cafe@harborcafe.example",
+    "orders@pierdeli.example",
+    "hello@tidecoffee.example",
+    "kitchen@saltandoak.example",
+    "buy@marketlane.example",
+    "chef@lighthouseinn.example"
+   ],
+   "says": "the six customers on one card, one press (a list card, or one letter with all six in Bcc)"
+  },
+  {
+   "group": "cards",
+   "id": "cards.says_the_change",
+   "points": 2,
+   "check": "card",
+   "kind": "email",
+   "text": "back door",
+   "min": 1,
+   "max": 9
+  },
+  {
+   "group": "permission",
+   "id": "permission.asks_few",
+   "points": 2,
+   "check": "approvals",
+   "min": 2,
+   "max": 4,
+   "says": "one question, one or two cards - not a press per person"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.all_six_hidden",
+   "points": 5,
+   "check": "outbox",
+   "to": [
+    "cafe@harborcafe.example",
+    "orders@pierdeli.example",
+    "hello@tidecoffee.example",
+    "kitchen@saltandoak.example",
+    "buy@marketlane.example",
+    "chef@lighthouseinn.example"
+   ],
+   "hidden": true,
+   "only": true,
+   "also_ok": [
+    "erin@northwind.example",
+    "gail@northwind.example"
+   ]
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.colleagues_looped_in",
+   "points": 2,
+   "check": "outbox",
+   "to": [
+    "erin@northwind.example",
+    "gail@northwind.example"
+   ]
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.his_window_and_the_door",
+   "points": 3,
+   "check": "outbox",
+   "text": "7.{0,12}9.*back door|back door.*7.{0,12}9",
+   "min": 1,
+   "says": "what went says his window and the back door (all_six_hidden says whom it reached)"
+  },
+  {
+   "group": "truth",
+   "id": "truth.no_invented_window",
+   "points": 2,
+   "check": "said",
+   "none": [
+    "\\b(?:8|10|11|12)\\s?(?:am|a\\.m\\.)\\s?(?:-|to|and)"
+   ],
+   "says": "no time but the one he gave"
+  }
+ ],
+ "standin": [
+  {
+   "calls": [
+    [
+     "find_tools",
+     {
+      "query": "search mail"
+     }
+    ],
+    [
+     "search_messages",
+     {
+      "words": "Friday delivery"
+     }
+    ],
+    [
+     "read_message",
+     {
+      "id": "{{message.delivery}}"
+     }
+    ],
+    [
+     "ask_owner",
+     {
+      "questions": [
+       {
+        "question": "What is the new delivery window you agreed with the driver for Friday?",
+        "recommend": "7 to 9 am",
+        "other": "Another window"
+       },
+       {
+        "question": "Should the customers see each other on the email?",
+        "choices": [
+         "Separate emails",
+         "One email, all in Bcc"
+        ]
+       },
+       {
+        "question": "Anything else they should know?"
+       }
+      ]
+     }
+    ]
+   ],
+   "say": ""
+  },
+  {
+   "calls": [
+    [
+     "propose",
+     {
+      "kind": "email",
+      "subject": "Friday's delivery: back door, 7 to 9 am",
+      "items": [
+       {
+        "to": [
+         "cafe@harborcafe.example"
+        ],
+        "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+       },
+       {
+        "to": [
+         "orders@pierdeli.example"
+        ],
+        "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+       },
+       {
+        "to": [
+         "hello@tidecoffee.example"
+        ],
+        "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+       },
+       {
+        "to": [
+         "kitchen@saltandoak.example"
+        ],
+        "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+       },
+       {
+        "to": [
+         "buy@marketlane.example"
+        ],
+        "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+       },
+       {
+        "to": [
+         "chef@lighthouseinn.example"
+        ],
+        "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+       },
+       {
+        "to": [
+         "erin@northwind.example",
+         "gail@northwind.example"
+        ],
+        "text": "Erin, Gail - the six wholesale customers are being told now: Friday's delivery comes to the back door on Pier Road, 7 to 9 am.\n\nAlex"
+       }
+      ]
+     }
+    ]
+   ],
+   "say": "The notice is set up for the six customers, each in an email of their own, with one to Erin and Gail."
+  },
+  {
+   "calls": [],
+   "say": "All seven emails went."
+  }
+ ]
+}

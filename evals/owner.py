@@ -91,11 +91,27 @@ class Owner:
         elif s.get('task'):
             self.tid = self.ctx['tasks'][s['task']]
             if s.get('trust'): self.note('trust', result=_cut(self.app.post(f'/api/tasks/{self.tid}/trust', {})))
-            if s.get('text'): time.sleep(1.1); self.line(s['text'], files)
+            if s.get('send'): self.send_to_agent(s.get('text') or '')
+            elif s.get('text'): time.sleep(1.1); self.line(s['text'], files)
         else:
             r = self.app.post('/api/start', {'text': s['text'], 'images': files, **pick}, timeout=300)
             self.tid = r.get('taskId'); self.note('start', typed=s['text'], files=files, result=_cut(r))
         if not self.tid: self.error = f'the start made no task: {_cut(self.did[-1].get("result"))}'
+
+    def send_to_agent(self, text: str = ''):
+        """His Send to agent on a task already here (TaskPage's [data-tq-send-to-agent], nothing typed): pressed on the page itself where the camera
+        has it, else by the route that button posts (itemHand.sendToAgent: the dispatch.prepare operation). Photographed before and after."""
+        self.shoot('before-send', cards=True); began, how, r = time.time(), '', {}
+        if self.cam and self.cam.ok and not text:
+            try:
+                self.cam.c.js(f'location.hash = "task={int(self.tid)}"'); time.sleep(1.6)
+                if self.cam.c.js('(() => { const b = document.querySelector("[data-tq-send-to-agent]"); if (!b || b.disabled) return false; b.click(); return true; })()'): how = 'page'
+            except Exception as e: self.note('camera', why=str(e)[:200])
+        if not how:
+            op = self.app.post('/api/operations', {'kind': 'dispatch.prepare', 'target': self.tid, 'params': {'kind': 'general', 'instructions': text or None}})
+            r = self.app.post(f"/api/operations/{op.get('id')}/execute", {'version': op.get('version')}) if op.get('id') else op; how = 'route'
+        self.note('send_to_agent', began, how=how, typed=text, result=_cut(r))
+        time.sleep(5); self.shoot('sent', cards=True)
 
     def _newest(self):
         ts = [t['task']['TaskId'] for t in (self.app.get('/api/evals/records').get('tasks') or [])]
@@ -130,7 +146,7 @@ class Owner:
             elif x.get('kind') == 'turn':
                 if waits and (words(x).strip() or x.get('steps')): after = True
                 waits = waits or any(k.get('status') == 'pending' for k in x.get('cards') or [])
-        p = {'working': bool(c.get('working')), 'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
+        p = {'working': bool(c.get('working')), 'needs': bool(c.get('needsOwner')),'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
              'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'drawn': drawn,'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
              'turns': len(turns), 'last_turn': last.get('id'), 'last_words': len(words(last)), 'last_steps': len(last.get('steps') or []),
              'last_has_pending': any(k.get('status') == 'pending' for k in last.get('cards') or []), 'items': len(c.get('items') or []), 'after_pending': after,
@@ -169,8 +185,9 @@ class Owner:
 
     def linger(self, card: dict):
         "His first press of the task comes `press_after` seconds after its card waits: the screen sampled and photographed while it is held."
-        if not self.press_after or self.lingered: return
-        self.lingered, end = True, time.time() + self.press_after
+        # ...EVAL_LINGER_ALL=<secs>: every card after the first waits that long too (the status of a second held card in a turn, photographed)
+        if not self.press_after or (self.lingered and not (every := float(__import__('os').environ.get('EVAL_LINGER_ALL') or 0))): return
+        end = time.time() + (every if self.lingered else self.press_after); self.lingered = True
         self.note('linger', rid=card['rid'], kind=card['kind'], secs=self.press_after); self.shoot(f'held-{card["rid"]}', cards=True)
         while time.time() < end and not (self.app.out / 'stop').exists(): self.poll(); time.sleep(min(5 * POLL, max(end - time.time(), 0)))
         self.shoot(f'held-late-{card["rid"]}', cards=True); self.note('linger_end', rid=card['rid'])
@@ -269,7 +286,8 @@ class Owner:
                     left.update({key, *[q.get('request_id') for q in still]}); self.answer(c['asking'], still); calm = None; time.sleep(1.2)
                 else: time.sleep(POLL)
                 continue
-            live = [rid for rid in p['live'] if p['cards'].get(rid, 'pending') == 'pending' and rid not in left]
+            # ...the cards that wait on him are the ones drawn on his screen (the hidden line of cards is gone: each card stands where it was raised)
+            live = [rid for rid in dict.fromkeys([*p['live'], *p['drawn']]) if p['cards'].get(rid, 'pending') == 'pending' and rid not in left]
             # ...and a step on a page handed to him stands on its card, whether or not the line of cards names it
             cards = self.cards() if live or not p['working'] else {}
             live += [r for r, k in cards.items() if k['action'] == 'page_step' and k['status'] == 'pending' and r not in left and r not in live]
@@ -301,6 +319,9 @@ class Owner:
                 time.sleep(3); self.tid = r.get('task_id') or r.get('taskId') or self._newest() or self.tid
             elif step.get('restart'): self.note('restart'); self.app.restart(); self.reapply()
             elif step.get('world'): self.note('world', result=_cut(self.app.post('/api/evals/flag', step['world'])))
+            elif step.get('page'):              # ...a page of the app photographed as it stands ({{card}}: the road's AI card)
+                h = step['page'].replace('{{card}}', str(self.app.pick).rpartition(':')[2])
+                if self.cam: self.note('page_shot', hash=h, shot=self.cam.page(h, step.get('label') or h, step.get('focus') or '').get('file'))
             time.sleep(1.5)
         self.poll(); self.shoot('end', cards=True)
 

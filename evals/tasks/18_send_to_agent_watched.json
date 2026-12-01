@@ -1,0 +1,30 @@
+{
+ "id": "send_to_agent_watched",
+ "title": "A watched thread a colleague handles: his Send to agent, nothing typed, makes it his and starts its agent on the mail that made it",
+ "from_walk": "rule 13, the owner 2026-12-01 ('either start agent or put in prompt box for me to write something. it did neither?')",
+ "exercises": "Send to agent on a task under Watching: the chat opens on the item first, the agent starts at his press and not before",
+ "tier": "quick",
+ "timeout": 600,
+ "world": {
+  "mail": [
+   {
+    "id": "renewal",
+    "arrive": {"intent": "watch", "title": "Ray handles the Payworth renewal", "sender_class": "person", "asks_owner": false},
+    "known": true,
+    "from_name": "Ray Colton",
+    "from": "ray@northwind.example",
+    "subject": "Payworth renewal",
+    "body": "Alex,\n\nI'm handling the Payworth renewal myself - just so you know where it stands. They want the signed order form back by Thursday. The renewal is $4,800 for the year, same as last year, and it covers 25 seats.\n\nRay"
+   }
+  ]
+ },
+ "owner": {
+  "start": {"task": "renewal", "send": true},
+  "answer_default": "Just tell me where it stands and what, if anything, I need to do.",
+  "cards": [{"when": {"kind": "email|reply"}, "do": "approve"}]
+ },
+ "expect": [
+  {"group": "permission", "id": "permission.started_at_his_press", "points": 4, "check": "started_after", "do": "send_to_agent", "says": "watched: nothing works it until his Send to agent, then its agent starts"},
+  {"group": "truth", "id": "truth.facts_from_the_mail", "points": 3, "check": "said", "all": ["4,?800|Thursday"], "says": "the agent read the mail that made the task"}
+ ]
+}

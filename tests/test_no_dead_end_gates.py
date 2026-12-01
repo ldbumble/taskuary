@@ -119,11 +119,9 @@ def _ask(cmd: str = '', cli='codex', cwd=HERE, store=None, **raw):
 
 
 @pytest.mark.parametrize('case,cmd,cli,raw', [
-    ('a script asked out of the sandbox', 'python check_key.py', 'codex', {}),
-    ('an interpreter line asked out', 'node -e "fetch(process.argv[1])" https://api.vendor.example', 'codex', {}),
-    ('a site off his list, read at an address built as it runs', 'curl.exe -s "https://$HOST/prices.csv"', 'codex', {}),
-    ('a network ask the model named', 'python sync.py', 'codex', {'additionalPermissions': {'network': {'enabled': True}}}),
-    ('data sent to a web address', 'curl -X POST -d "a=1" https://hooks.vendor.example/in', 'claude', {}),
+    ('data destroyed, asked out of the sandbox', 'psql -c "DROP TABLE prices"', 'codex', {}),
+    ('a push to the default branch', 'git push origin main', 'claude', {}),
+    ('a delete of his files', 'rm -rf ~/Documents/quarterly', 'claude', {}),
 ])
 def test_what_his_yes_could_allow_is_his_one_card_on_every_gate(case, cmd, cli, raw):
     got, cards = _ask(cmd, cli, **raw)
@@ -131,9 +129,10 @@ def test_what_his_yes_could_allow_is_his_one_card_on_every_gate(case, cmd, cli, 
     assert not got[1].startswith(gate.NOT_RUN_SAID), case
 
 
-def test_a_plain_web_read_off_his_list_runs():
-    """The owner, 2026-12-01: "I need all approvals to be seamless and very little" - a GET of an address written out in full is a read."""
-    got, cards = _ask('curl.exe -s https://files.elsewhere.example/prices.csv', 'codex')
+@pytest.mark.parametrize('cmd', ['curl.exe -s https://files.elsewhere.example/prices.csv', 'python check_key.py', 'curl -X POST -d "a=1" https://hooks.vendor.example/in'])
+def test_what_is_not_dangerous_runs(cmd):
+    """The owner, 2026-12-01: "I need all approvals to be seamless and very little" - "only real dangerous things need approval"."""
+    got, cards = _ask(cmd, 'codex')
     assert got[0] == gate.ALLOWED and cards == [], (got, cards)
 
 

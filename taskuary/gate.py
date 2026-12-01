@@ -35,7 +35,7 @@ def brief(road: str) -> str:
     if road == 'desktop':
         return (f'A PRESS THAT {_whys(("post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
                 'he presses it in the app, and you are told what happened. ')
-    return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'network_unlisted', 'dangerous_system'))} "
+    return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'dangerous_system'))} "
             "waits for the owner's press: running it raises his action card - Taskuary's hold, never his no - and the call waits there; his "
             "Approve runs it and you get its result, his Dismiss is its answer.")
 
@@ -48,11 +48,10 @@ def reason(out: dict) -> str: return ((out or {}).get('hookSpecificOutput') or {
 
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
-          paths: list = None, run: bool = False, brain=None, write: bool = False, out: list = (), replaces: bool = False, waits: bool = False) -> dict:
+          paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False) -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason. Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
-        outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line); `out`: the
-        sites a line let out of its sandbox reaches off the allowlist (egress.held), held on the same card;
+        outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line);
       - `run`: where an `agent-browser` / `agent-desktop` command runs (the launcher, the API agent's browser): its press, judged on the page
         or the app it lands on - never before, when the line's earlier commands have not yet moved the page."""
     from . import agentdesktop, browsergate, readgate, shellgate
@@ -62,8 +61,8 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(wall(never, NEVER_INSTEAD))
-    if pp.decide([*reads, *out, *(shellgate.acts(cmd, cwd) if cmd else [])])[0] == pp.RUN: return {}
-    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out], argv=argv, waits=waits)
+    if pp.decide([*reads, *(shellgate.acts(cmd, cwd) if cmd else [])])[0] == pp.RUN: return {}
+    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=reads, argv=argv, waits=waits)
 
 
 def judge(store, tid: int, sid: str, cmd: str, cwd: str = '', brain=None) -> str:
@@ -266,13 +265,12 @@ def _paths(tc: dict, cwd: str):
 
 
 def tool_call(tc: dict, ctx: dict) -> tuple:
-    """(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid. A line its CLI asks to run outside its sandbox goes out only
-    to the sites on the allowlist (egress.held); any other is one more step on its card."""
+    "(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid - a line its CLI asks to run outside its sandbox is judged as any other."
     t, store = tool_of(tc), ctx.get('store')
     if t['server']:
         raw = _raw(tc)
         return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'], ctx.get('task_id'), raw.get('arguments') if 'arguments' in raw else raw)
-    from . import browsergate, egress, readgate, shellgate
+    from . import browsergate, readgate, shellgate
     raw = _raw(tc)
     cwd, tid = str(raw.get('cwd') or ctx.get('cwd') or ''), ctx.get('task_id')
     paths, w = _paths(tc, cwd), _writes(tc)
@@ -281,8 +279,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
     reads, never = readgate.judge(store, tid, paths, cwd, w, replaces=over) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
     if never: return REFUSED, wall(never, NEVER_INSTEAD)
-    away = egress.held(store, ctx.get('cli') or '', raw, t['command'], cwd, t['shell'])
-    todo = pp.held((shellgate.acts(t['command'], cwd) if t['command'] else []) + reads + away)
+    todo = pp.held((shellgate.acts(t['command'], cwd) if t['command'] else []) + reads)
     if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
@@ -294,8 +291,8 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
         # a push of the task's own work is the landing card's Push (landing.push_asked) - before any other button is drawn for it
         if t['command'] and (lands := landing.push_asked(store, int(tid), t['command'], cwd, str(raw.get('description') or ''))): return (CARD if lands[0] else REFUSED), lands[1]
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
-                paths=paths, write=w, out=away, replaces=over, waits=bool(ctx.get('waits')))
-    if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own', 'allowed': 'the owner allowed this tool to this server for this task'}.get(
+                paths=paths, write=w, replaces=over, waits=bool(ctx.get('waits')))
+    if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own'}.get(
         how, 'the owner approved the same earlier in this task')
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
     return HELD, reason(out)

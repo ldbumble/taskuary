@@ -1,7 +1,6 @@
 // WHO YOU TRUSTED (Settings -> Agent permissions; the readiness review, 2026-11-14): a Trust press was kept for good and nothing listed or undid
 // it. Each sender and organisation the owner trusted (senders.trusted), with Remove: their next message waits behind Trust again - and each
-// routine step he always approved (flow.standing_list), whose next write waits for his press once removed - and each tool he allowed to a
-// server on an open task (presspolicy.allow_list), "on TQ-0012 only".
+// routine step he always approved (flow.standing_list), whose next write waits for his press once removed.
 import React, { useEffect, useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";

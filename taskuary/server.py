@@ -640,7 +640,6 @@ class DecideBody(BaseModel):
     steps: list[int] | None = None   # a turn's held steps pressed as one card: this one first, the rest in order (shellgate.approve_steps)
     shown: dict | None = None        # the card as the page drew it - an action's proposal, a letter's {to}: the press runs only that (press_review)
     always: bool = False             # "Always approve this step": a routine's write card, run now and unpressed from then on (verdicts.decide)
-    allow: bool = False              # "Allow <tool> to this server for this task": a held step's card, run now and its tool+server unpressed on the task (presspolicy.allow)
 class CodeBody(BaseModel):
     repo: str | None = None; agent: str | None = None
     model: str | None = None; instruction: str | None = None
@@ -2330,13 +2329,19 @@ def _vouch(task_id: int, scope: str = '') -> tuple:
     return org, others
 
 
+@app.get('/api/rulebook')
+def rulebook_rows():
+    "What waits for his press and what never runs, as the one rulebook says it (presspolicy.rows) - This computer's table."
+    from . import presspolicy
+    return {'data': presspolicy.rows()}
+
+
 @app.get('/api/trusted')
 def trusted_list():
     "Every sender and organisation the owner trusted (senders.trusted) - Settings -> Agent permissions, with Remove."
     from . import flow, senders
-    from . import presspolicy
-    # ...and every routine step he always approved (flow.grant), and every tool he allowed to a server on an open task (presspolicy.allow)
-    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.allow_list(store)}
+    # ...and every routine step he always approved (flow.grant)
+    return {'data': senders.trusted(store) + flow.standing_list(store)}
 
 class UntrustBody(BaseModel):
     kind: str
@@ -2347,9 +2352,7 @@ def trusted_remove(body: UntrustBody, request: Request):
     from . import senders
     _owner_only(request, "taking back a trust is the owner's")
     from . import flow
-    from . import presspolicy
-    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.disallow(store, body.key, ACTOR) if body.kind == 'task_allow'
-            else senders.untrust(store, body.kind, body.key, ACTOR)):
+    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else senders.untrust(store, body.kind, body.key, ACTOR)):
         raise HTTPException(404, 'that trust is not on file - it was taken back already')
     return {'ok': True}
 
@@ -5534,7 +5537,7 @@ def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = N
     if body.steps:
         from . import shellgate
         if body.verb not in ('approve', 'reject'): raise HTTPException(422, 'held steps are approved or dismissed')
-        try: return shellgate.approve_steps(st, [rid, *[i for i in body.steps if i != rid]], land, ACTOR, body.verb, allow=body.allow)
+        try: return shellgate.approve_steps(st, [rid, *[i for i in body.steps if i != rid]], land, ACTOR, body.verb)
         except ValueError as e: raise HTTPException(422, str(e))
     # ...in the demo a card can be put down and never sent (demo.refuse_verdict - the path alone cannot tell Dismiss from Send)
     if (why := demo.refuse_verdict(body.verb, rv.get('Kind'))):

@@ -85,7 +85,7 @@ KNOWN = [
 #           WebFetch and WebSearch each asked, 2026-11-06). Its other modes answer for us: auto, acceptEdits, bypassPermissions.
 #   codex   `workspace-write`: commands run in Codex's own sandbox without asking, and whatever needs the network or a folder
 #           outside the workspace is blocked and then ASKED for - a push, a fetch, an upload. `agent-full-access` asks nothing. What is
-#           let out of the sandbox reaches only the sites on the allowlist (egress.py, keyed on this mode).
+#           let out of the sandbox is judged as any other command is (presspolicy).
 #           No mode of codex-acp 2.5.0 asks for every command WITHOUT the sandbox, and it sends the mode's policies with each turn, so
 #           CODEX_CONFIG cannot say so either (docs/acp-transport.md). What the sandbox cannot do - launch a browser - it asks Taskuary
 #           for (`taskuary --browser`, browserview.ask_open).

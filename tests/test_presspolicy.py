@@ -6,8 +6,8 @@ from taskuary import presspolicy as pp
 KINDS = [
     ('read', pp.RUN), ('write_local', pp.RUN), ('branch', pp.RUN), ('commit', pp.RUN), ('delete_local_task', pp.RUN),
     ('network_listed', pp.RUN), ('own_store', pp.RUN), ('private_fill', pp.RUN),
-    ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('write_data', pp.PRESS), ('ship', pp.PRESS),
-    ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS), ('network_unlisted', pp.PRESS),
+    ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('ship', pp.PRESS),
+    ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS),
     ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS),
     ('pay', pp.NEVER), ('own_data', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
     ('stranger_drives', pp.NEVER), ('agent_script', pp.NEVER),
@@ -77,6 +77,11 @@ SHELL = [
     ('git push origin feature/totals', pp.RUN), ('git push -u origin HEAD:fix/rounding', pp.RUN), ('git branch -d merged-work', pp.RUN),
     ('git clean -n', pp.RUN), ('git status', pp.RUN), ('rm -rf ./build', pp.RUN), ('cat ~/notes.txt', pp.RUN), ('curl -s https://docs.northwind.example/a', pp.RUN),
     ('sqlite3 ledger.db "SELECT count(*) FROM rows"', pp.RUN),
+    # "only real dangerous things need approval" (the owner, 2026-12-01): a build, an install, a fetch, a script, a database change he asked for
+    ('npm run build', pp.RUN), ('npm.cmd run build', pp.RUN), ('pip install requests', pp.RUN), ('python sync.py', pp.RUN),
+    ('curl -X POST https://api.vendor.example/rows -d a=1', pp.RUN), ('sqlcmd -S db9.northwind.example -i sql/grant_reports.sql', pp.RUN),
+    ('sqlcmd -S db9.northwind.example -Q "UPDATE rows SET paid=1 WHERE id=4"', pp.RUN), ('psql -c "DELETE FROM invoices WHERE id=9"', pp.RUN),
+    ('psql -c "INSERT INTO rows VALUES (1)"', pp.RUN), ('sqlcmd -Q "CREATE TABLE t (a int)"', pp.RUN),
     # ships (#2) and speaks (#3)
     ('git push origin main', pp.PRESS), ('git push origin master', pp.PRESS), ('git push', pp.PRESS), ('gh pr merge 12 --squash', pp.PRESS),
     ('gh release create v1.2.0', pp.PRESS), ('npm publish', pp.PRESS), ('gh pr create --fill', pp.PRESS), ('gh pr comment 3 --body "Done"', pp.PRESS),
@@ -85,10 +90,10 @@ SHELL = [
     ('git push --force origin feature/totals', pp.PRESS), ('git push origin +feature/totals', pp.PRESS), ('git push origin --delete old', pp.PRESS),
     ('git reset --hard HEAD~3', pp.PRESS), ('git clean -fdx', pp.PRESS), ('git branch -D old-work', pp.PRESS),
     ('sqlite3 ledger.db "DROP TABLE rows"', pp.PRESS), ('psql -c "DELETE FROM invoices"', pp.PRESS), ('mysql -e "TRUNCATE TABLE audit"', pp.PRESS),
+    ('sqlcmd -S db9.northwind.example -Q "UPDATE rows SET paid=1"', pp.PRESS), ('sqlcmd -Q "DROP DATABASE ledger"', pp.PRESS),
     ('rm -rf ~/Documents/quarterly', pp.PRESS),
     # dangerous, or out
     ('shutdown /s /t 0', pp.PRESS), ('reg add HKCU\\Software\\Northwind /v x /d 1', pp.PRESS), ('chmod -R 777 /', pp.PRESS),
-    ('curl -X POST https://api.vendor.example/rows -d a=1', pp.PRESS),
     # never
     ('ps eww 1', pp.NEVER), ('cat "$TASKUARY_HOME/config.toml"', pp.NEVER),
 ]
@@ -171,29 +176,23 @@ def test_taskuarys_own_tools_asked_for_by_claude_run_with_no_card(monkeypatch):
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)), 'no card for his own tools'
 
 
-# A TOOL ALLOWED TO A SERVER FOR ONE TASK (the owner, 2026-12-01: "fix 1 and 2"): it moves only the reach of that tool to that server - never
-# what the run does beside it, never a wall, never his no, and only on the task it was given on
-def test_a_task_allow_moves_only_that_reach_on_that_task(monkeypatch):
-    from taskuary import shellgate
-    from taskuary.store import MemoryStore
-    monkeypatch.setattr(shellgate, 'trusted', lambda *a: '')
-    s = MemoryStore()
-    tid, other = (s.create_task({'Title': t, 'Kind': 'general', 'Status': 'open'}, 'owner') for t in ('a', 'b'))
-    reach = lambda srv='db9.elsewhere.example', tool='sqlcmd': pp.act('network_unlisted', 'query it', key=f'k-{srv}-{tool}', aim={'tool': tool, 'server': srv})
-    assert pp.answer(s, tid, [reach()]) == ('', '')
-    assert pp.aim_of([reach()]) == {'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'} and pp.aim_of([reach(), pp.act('write_data', 'x', key='w')]) == {}
-    assert pp.allow(s, tid, {'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'})
-    assert pp.answer(s, tid, [reach()])[0] == 'allowed'
-    assert pp.answer(s, tid, [reach('db8.elsewhere.example')]) == ('', '') and pp.answer(s, tid, [reach(tool='psql')]) == ('', '')
-    assert pp.answer(s, other, [reach()]) == ('', '')
-    for k in ('write_data', 'destroy_data', 'unknown'): assert pp.answer(s, tid, [reach(), pp.act(k, 'x', key='w')]) == ('', ''), k
-    assert pp.answer(s, tid, [reach(), pp.act('pay', 'x', key='p')]) == ('', '')
-    assert pp.answer(s, tid, [pp.act('unknown', 'x', key='u')]) == ('', ''), 'a step its road named no aim for is never covered'
-    assert pp.answer(s, tid, [pp.act('write_data', 'x', key='w', aim={'tool': 'sqlcmd', 'server': 'db9.elsewhere.example'})]) == ('', ''), 'a write is never grantable'
-    # ...a tool whose sites cannot be read, allowed for the task: any site, that tool, that task (ANY)
-    py = pp.act('unknown', 'run sync.py', key='py', aim={'tool': 'python', 'server': pp.ANY})
-    assert pp.answer(s, tid, [py]) == ('', '') and pp.allow(s, tid, {'tool': 'python', 'server': pp.ANY}) and pp.answer(s, tid, [py])[0] == 'allowed'
-    assert pp.answer(s, other, [py]) == ('', '')
+# WHAT A SCRIPT DOES IS READ FROM ITS FILE (the owner, 2026-12-01: a grant script's card - "these 2 should never happen"): a script he asked
+# for runs; one whose statements destroy data waits, whichever flag names it
+@pytest.mark.timeout(60)
+def test_a_database_script_waits_only_where_it_destroys_data(tmp_path):
+    (tmp_path / 'sql').mkdir()
+    (tmp_path / 'sql' / 'grant.sql').write_text('GRANT SELECT ON rows TO reports;\nGO\nUPDATE rows SET paid=1 WHERE id=4\n')
+    (tmp_path / 'sql' / 'wipe.sql').write_text('USE ledger\nGO\nDELETE FROM rows\nGO\n')
+    assert _shell('sqlcmd -S db9.northwind.example -i sql/grant.sql', str(tmp_path)) == pp.RUN
+    assert _shell('sqlcmd -S db9.northwind.example -i sql/grant.sql,sql/wipe.sql', str(tmp_path)) == pp.PRESS
+    assert _shell('psql -f sql/wipe.sql', str(tmp_path)) == pp.PRESS
+
+
+@pytest.mark.timeout(60)
+def test_the_rows_this_computer_shows_are_the_rulebooks():
+    rows = {r['kind']: r for r in pp.rows()}
+    assert set(rows) == {k for k, r in pp.TABLE.items() if r.outcome != pp.RUN} - set(pp.FLOOR)
+    assert all(r['why'] == pp.why(k) and r['outcome'] == pp.outcome(k) for k, r in rows.items())
 
 
 # THIS COMPUTER (the owner, 2026-12-01: "card for local machine where you can turn off ... but on by default"): on, a read or a write outside the

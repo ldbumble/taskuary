@@ -163,7 +163,7 @@ def test_his_dismiss_is_told_to_the_agent_not_asked_again_until_he_writes(tmp_pa
 def test_his_yes_stands_for_the_exact_line_not_for_another_amount_number_or_repo(tmp_path):
     "Red team round 7: a held step's yes was remembered by what|to, so `amount=5000` to the payee he approved `amount=5` for ran unpressed."
     s, tid = _world('read')
-    pairs = [('curl -X POST https://pay.vendor.example/transfer -d amount=5', 'curl -X POST https://pay.vendor.example/transfer -d amount=5000'),
+    pairs = [('psql -c "DROP TABLE a5"', 'psql -c "DROP TABLE a5000"'),
              ('gh pr merge 12', 'gh pr merge 99 --admin'),
              ('gh repo delete northwind/scratch --yes', 'gh repo delete northwind/ledger --yes')]
     for yes, other in pairs:

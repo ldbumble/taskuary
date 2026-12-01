@@ -126,7 +126,7 @@ Further rules for tools:
 
 **THE RULEBOOK IS `taskuary/presspolicy.py`** - one table, act kind -> run / press / never, and `decide()` the only place an
 outcome comes from (`tests/test_presspolicy_invariant.py` fails the build when a gate decides on its own). Each road only reads its
-step into kinds: shellgate (a shell line, by each tool's grammar), readgate (paths), egress (hosts let out of a sandbox), browsergate and
+step into kinds: shellgate (a shell line, by each tool's grammar), readgate (paths), browsergate and
 agentdesktop (the guard model only classifies a click into the closed list), scopes (a connector's executor), the send filter and an MCP
 tool's own annotations. The owner changes a rule there: one line, and its row in `tests/test_presspolicy.py`.
 
@@ -151,14 +151,7 @@ API loop. A wait lost to a restart leaves the card deferred: his press then runs
 Standing answers can move a press to run (a repo he trusts, the same exact step he approved, a routine's "Always approve") or to his no;
 never a wall, never the CLI's own ask.
 
-**What the wall around the network is, per road** (2026-11-29). Codex and the AI card that runs on it: Codex's OS sandbox
-(`workspace-write`) blocks every socket, and a command it asks to run outside the sandbox goes only where every host it reaches is
-on the allowlist - his active connections' own addresses, the AI card's gateway as its connection names it, the package registries,
-Taskuary's loopback (`egress.py`). What the wall cannot verify waits for his press - never refused: any other host, or one the gate
-cannot read from the line (a variable, a script, an interpreter), is one shell_act card that names the command, the sites its line and
-its script name, and that Taskuary cannot read the rest; his press runs that exact line once and the agent is told what it printed. A
-script that needs nothing outside runs inside the sandbox and never asks. The grammar's holds stay on top. Claude over ACP: the grammar gate only - its own sandbox is not on native Windows
-(unverified), and its WebFetch reaches any site, so an allowlist there would slow it without walling it. His own terminal CLIs: unchanged.
+**What runs** (the owner, 2026-12-01: "only real dangerous things need approval" - "It's a npm build who cares"). A build, an install, a test, a script, a fetch, a database change he asked for (a GRANT, a CREATE, an UPDATE or DELETE with its WHERE) run with no card on every road - a command Codex asks to run outside its sandbox included. What waits for his press is only what destroys (his files outside the task's folders, data in a database, work in a repository), what ships (the default branch, a merge, a release, a package), what speaks for him, and what changes the system; paying is never an agent's. This computer (Connections) shows those rows from the rulebook.
 
 Security also has rules about how it is built:
 

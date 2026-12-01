@@ -535,6 +535,18 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
+    config.addinivalue_line('markers', 'timeout(seconds): a hard limit - past it every thread is dumped and the run ends, never a hang')
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    "A test marked timeout(s) that runs past s seconds ends the run with every thread's stack (faulthandler) - no test may hang."
+    import faulthandler
+    m = item.get_closest_marker('timeout')
+    if m: faulthandler.dump_traceback_later(float(m.args[0]), exit=True)
+    try: yield
+    finally:
+        if m: faulthandler.cancel_dump_traceback_later()
 
 
 @pytest.fixture(autouse=True)

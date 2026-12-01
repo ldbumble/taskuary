@@ -3062,7 +3062,9 @@ class GeneralSession:
             # A session with none of Taskuary's tools writes its acts as marks in its answer instead (marker_lines) - its only road
             tooled = hands and _cli_of_pick(self.store, run) in REPLY_TOOL_CLIS and _origin_of(self.store, self.task_id) != 'stranger'
             markers = '' if tooled or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
-            if markers and not api_hands: system = f'{system}\n\n{markers}'
+            # ...and only what it was told is read off its answer as its acts (_file): words are no question from a session with ask_owner
+            self.worded = bool(markers) and not api_hands
+            if self.worded: system = f'{system}\n\n{markers}'
             # ...HIS SYSTEMS ARE FOUND ON DEMAND where the session has the tool for it (list_systems; walk 9, 2026-11-23: the Company Hub's
             # seven tools and its authority rule rode every task, whatever it was) - said here only to a session with no tools to ask with
             if hands and not tooled:
@@ -3189,7 +3191,7 @@ class GeneralSession:
                     late.append(capabilities.fact(self.store, ('all' if full_hands(self.store) else 'look') if looped else 'none', self.pick,
                                                   tools=[t['function']['name'] for t in api_tools or ()] if looped else ()))
             # ...a card whose toolbox has the reply and email tools acts by them; one without writes its acts as marks (marker_lines)
-            if api_hands and markers and not (looped and 'propose' in api_box): system = f'{system}\n\n{markers}'
+            if api_hands and markers and not (looped and 'propose' in api_box): system, self.worded = f'{system}\n\n{markers}', True
             kept_conv = bool(self.cli_sid or (looped and self.card_msgs))
             if kept_conv and self.frozen is None: self.frozen = self._told()
             head, system, news = system, *freeze(self, system, [*late, unlearned(self.store, self.frozen)] if kept_conv else late, kept_conv, by_line=True)
@@ -3505,13 +3507,9 @@ class GeneralSession:
                     self.store.tag_task(self.task_id, browserview.WANTS, actor='assistant'); self.browser_wanted = True
             except Exception as e: logger.debug(f'could not keep the page of task {self.task_id}: {e}')
         reply, closing = selfclose.chat_marker(reply)
-        reply, signing = selfclose.signin_marker(reply)      # a sign-in it needs: Taskuary's to do, never the agent's (signin.py)
-        reply, turn = selfclose.turn_marker(reply)           # a step only the owner can do on the page: handed over on the browser view
-        reply, asks = selfclose.asked_inline(could_not(self, reply))
+        reply, asks = selfclose.asked_inline(could_not(self, reply)) if getattr(self, 'worded', False) else (could_not(self, reply), [])
         reply = selfclose.unmark(reply)                     # ...and any tag no road above read is never his to see
         reply = reply or closing or ''
-        if signing is not None and not reply: reply = 'Signing up on the site.' if str(signing).startswith('new:') else 'I need the site signed in to go on.'
-        if turn is not None and not reply: reply = turn or 'Your turn in the browser.'
         # the worker's own lifecycle, as events (PW-225): the turn ended; and if it asked, the exact question
         try:
             from . import workerstate as ws
@@ -3528,22 +3526,19 @@ class GeneralSession:
         # ...AND ONE IT ONLY SAID IN WORDS (the owner, 2026-11-05, an agent that wrote "the sign-in page is open" and ended its turn: the browser
         # shows only for an open sign-in ask, so nothing showed): a turn that ends with its browser on a page asking for a password raises the
         # ask itself - the vault's sign-in first, else the page beside the chat
-        from .browserview import handing
-        if signing is None and turn is None and not asks:
-            from .browserview import left_on_signin
-            try:
-                if left_on_signin(self.store, self.task_id, self.sid): signing = ''
+        from . import browserview
+        signing = False
+        if not asks:
+            try: signing = browserview.left_on_signin(self.store, self.task_id, self.sid)
             except Exception as e: logger.debug(f'task {self.task_id}: the browser could not be read for a sign-in - {e}')
-        # ...a marker a session still writes (the road before hand_over) goes the one road hand_over takes
-        if signing is not None or turn is not None:
-            from . import browserview
-            try: browserview.hand_over(self.store, self.task_id, turn or '', signing or '', self.sid, sign_in=signing is not None, ended=True)
-            except Exception as e: logger.warning(f'task {self.task_id}: the step the agent handed over was not raised - {e}')
+        if signing:
+            try: browserview.hand_over(self.store, self.task_id, '', '', self.sid, sign_in=True, ended=True)
+            except Exception as e: logger.warning(f'task {self.task_id}: the sign-in it left was not raised - {e}')
         # A TURN THAT ENDED SHORT is not one waiting on the owner: read by the turn judge (hooks.judge_ended), it wakes the agent once to
         # do what it said it would - never a failure in the chat (the owner, 2026-11-05: "failure means nothing to the user")
         # ...nor one that handed him a step mid-turn (hand_over): it waits on his I'm done, which wakes it
-        if (not asks and signing is None and turn is None and closing is None and not is_dock(self.store.get_task(self.task_id))
-                and not handing(self.store, self.task_id)):
+        if (not asks and not signing and closing is None and not is_dock(self.store.get_task(self.task_id))
+                and not browserview.handing(self.store, self.task_id)):
             from . import background, hooks, sessionrecord
             try: path = sessionrecord.READERS['claude'][0](self.cli_sid) if self.cli_sid and self.pick.startswith('cli:') and _cli_of_pick(self.store, self.pick) == 'claude' else None
             except Exception as e: logger.debug(f'task {self.task_id}: its CLI log was not found - {e}'); path = None

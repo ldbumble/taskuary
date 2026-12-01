@@ -557,42 +557,17 @@ ASK_LINE = (f'ASKING THE OWNER: {ASK_MARKER} on its own line at the end of the r
             f'for; his answer comes to you. A card\'s Send, Post or Approve is already its own question.')
 
 
+# ONE ROAD FOR A QUESTION (the owner, 2026-12-01: "remove all second way of doing things"): a session with Taskuary's tools asks through
+# ask_owner (and Claude's AskUserQuestion), never in words. Only a session with none of them is told the marker and has it read off its turn
+def asks_in_words(cli: str, mode: str) -> bool: return cli == 'codex' and mode != 'full'
+
+
 def without_ask(text: str) -> str:
     """The marker taken out of anything the owner READS. It was stripped from the filed reply and
     nowhere else, so a CLI that put its question in a progress line printed Taskuary's own plumbing
     into the middle of the agent's thinking - `[[TASKUARY-ASK]] Have you signed in? | Signed in |
     Login failed`, verbatim, on screen (2026-09-15). The question itself is shown as a question."""
-    return _TURN_RE.sub('', _SIGNIN_RE.sub('', _ASK_RE.sub('', str(text or '')))).rstrip()
-
-
-# ── ...and a sign-in it needs (signin.py) ────────────────────────────────────────────────────
-# The browser agent's "sign me in here". Its domain is only the agent's WORD, shown to the owner - what gets signed in is the page
-# the browser is on (signin.needs), so a marker a mail talked the agent into writing can name anything and fill nothing.
-# ...and its "sign me UP here" (signin.new_account): the same marker with UP, its claim then signin.NEW before the site
-_SIGNIN_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?SIGN[-_ ]?(IN|UP)\s*(?::\s*([^\]]*))?\]\][^\n]*', re.I)
-
-
-def signin_marker(text: str) -> tuple:
-    """(cleaned reply, the domain the agent named - '' when it named none) - or (text, None) when it asked for no sign-in."""
-    t = str(text or '')
-    m = _SIGNIN_RE.search(t)
-    if not m: return text, None
-    site = ' '.join((m.group(2) or '').split())[:200]
-    return _SIGNIN_RE.sub('', t).rstrip(), (f'new:{site}' if m.group(1).lower() == 'up' else site)
-
-
-# ── ...and a step only the owner can do on the page (browserview.TURN_PREFIX) ────────────────────────────────────────────────
-# A CAPTCHA, a sign-in the agent cannot finish, a card number: the agent stops and HANDS THE PAGE OVER, and the owner does it in the
-# browser view and hands it back. The owner's words in the marker are shown on the view; the page is the browser's, never the marker's.
-_TURN_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?YOUR[-_ ]?TURN\s*(?::\s*([^\]]*))?\]\][^\n]*', re.I)
-
-
-def turn_marker(text: str) -> tuple:
-    """(cleaned reply, what the owner is to do on the page - '' when it named nothing) - or (text, None) when it handed nothing over."""
-    t = str(text or '')
-    m = _TURN_RE.search(t)
-    if not m: return text, None
-    return _TURN_RE.sub('', t).rstrip(), ' '.join((m.group(1) or '').split())[:300]
+    return _ASK_RE.sub('', str(text or '')).rstrip()
 
 
 # the done line as a progress line carries it: its sentence is filed as the task's comment (or is the answer), never progress
@@ -663,14 +638,14 @@ def ask_markers(text: str) -> tuple:
 
 def carried(earlier: str, last: str) -> str:
     """What the turn wrote FOR THE APP before its last message, which that message does not carry: a question (its paragraph and its marker),
-    a reply or draft block, a tick, attach, show, withdraw, done, sign-in or hand-over line - and its summary where the last message has none.
+    a reply or draft block, a tick, attach, show, withdraw or done line - and its summary where the last message has none.
     The answer is the last message (acp.prompt); read off it alone, a question asked before one more tool call was never recorded, and the
     turn read "agent done" over it (the agent audit, 2026-11-22). One reader of markers (general._file) then reads them all."""
     e, out = str(earlier or ''), []
     held = lambda x: x.strip() and x.strip() not in str(last or '')
     for rx in (_REPLY_RE, _DRAFT_RE): out += [m.group(0) for m in rx.finditer(e) if held(m.group(0))]
     if not _SUMMARY_RE.search(str(last or '')): out += [m.group(0) for m in _SUMMARY_RE.finditer(e)][-1:]
-    for rx in (_ATTACH_RE, _SHOW_RE, _TICK_RE, _WITHDRAW_RE, _DONE_LINE, _SIGNIN_RE, _TURN_RE):
+    for rx in (_ATTACH_RE, _SHOW_RE, _TICK_RE, _WITHDRAW_RE, _DONE_LINE):
         out += [m.group(0).strip() for m in rx.finditer(e) if held(m.group(0))]
     # ...a question: the marker's own line, and the paragraph above it where the marker stands bare (ASK_LINE: asked in its own words)
     bare = without_summary(e)
@@ -693,29 +668,13 @@ def asked_inline(text: str) -> tuple:
     return '\n\n'.join(x for x in (reply, said) if x), asks
 
 
-def ask_marker(text: str) -> tuple:
-    """(cleaned reply, question, choices) - or (text, None, []) when the reply asks nothing structurally."""
-    m = _ASK_RE.search(text or '')
-    if not m: return text, None, []
-    parts = [' '.join(p.split()) for p in m.group(1).split('|')]
-    return text[:m.start()].rstrip(), (parts[0] or None), [p for p in parts[1:] if p]
-
-
-# WHAT A TOOL CALL SAYS FOR THE TURN'S END (the owner, 2026-11-23: "everything else the agent can do is a tool"): a turn's summary and its one
-# question were protocols taught in prose; called as tools (agenttools end_turn, ask_owner) each is kept here as the marker the one reader of a
-# turn's end (general._file) already reads, and handed over with the answer. A second end_turn replaces the first
+# WHAT end_turn SAYS FOR THE TURN'S END (the owner, 2026-11-23: "everything else the agent can do is a tool"): kept here as the summary marker the
+# one reader of a turn's end (general._file) already reads, and handed over with the answer. A second end_turn replaces the first
 _MARKS: dict = {}
-def keep_mark(tid, kind: str, line: str) -> None:
-    got = _MARKS.setdefault(int(tid), [])
-    if kind == 'summary': got[:] = [x for x in got if x[0] != 'summary']
-    got.append((kind, line))
-def asks_now(tid) -> bool: return any(k == 'ask' for k, _l in _MARKS.get(int(tid), ()))
-def drop_asks(tid) -> None: _MARKS[int(tid)] = [x for x in _MARKS.get(int(tid), []) if x[0] != 'ask']
+def keep_mark(tid, kind: str, line: str) -> None: _MARKS[int(tid)] = [x for x in _MARKS.get(int(tid), []) if x[0] != kind] + [(kind, line)]
 def take_marks(tid) -> str:
     "The marks this task's tool calls left since the last take, as lines to end the answer with - '' with none."
     return '\n\n'.join(l for _k, l in _MARKS.pop(int(tid), []))
 def summary_mark(a: dict) -> str:
     import json
     return f'{SUMMARY_OPEN}{json.dumps(a, ensure_ascii=False)}{SUMMARY_CLOSE}'
-def ask_mark(question: str, choices=()) -> str:
-    return f"{ASK_MARKER} {' '.join(str(question).split())}" + ''.join(f' | {c}' for c in choices or () if str(c).strip())

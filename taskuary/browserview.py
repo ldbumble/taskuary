@@ -1026,8 +1026,8 @@ def left_on_signin(store, tid: int, sid: str) -> bool:
 
 def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False) -> dict:
     """Hand task `tid`'s owner the step `what` on its browser's page - done by Taskuary itself where it can (a saved sign-in), else one card.
-    `site`: the domain the agent names for a sign-in ('new:<site>' a sign-up, as the old marker claimed it). `sign_in`: a sign-in that names no
-    site - a bare marker, or a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it (a marker),
+    `site`: the domain the agent names for a sign-in. `sign_in`: a sign-in that names no
+    site - a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it,
     so its answer only handed the step over; called mid-turn (the tool), the turn goes on and its answer is its own. -> {ok, says} or {ok: False, why}."""
     from . import signin, workerstate as ws
     what, site = ' '.join(str(what or '').split())[:300], ' '.join(str(site or '').split())[:200]
@@ -1056,7 +1056,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...AND ONLY A PAGE THAT SHOWS A PASSWORD OR A CODE BOX (walk 11, 2026-11-23: a post's submit page, its title box read as a user name and an
     # unreadable page taken on the agent's word, took the saved sign-in's road - the user name went into the title and the post was sent). A
     # page that cannot be read is never a sign-in: it is his turn, and nothing is typed
-    if sign_in or signin.signing_up(site) or (site and signin.shows_signin(sid)): signin.needs(store, tid, sid, site, what=what, watch=watch, ended=ended)
+    if sign_in or (site and signin.shows_signin(sid)): signin.needs(store, tid, sid, site, what=what, watch=watch, ended=ended)
     else: your_turn(store, tid, sid, what, watch=watch, ended=ended)
     # ...nothing raised for him: the saved sign-in is going in (signin._auto), and its end tells the agent
     if not (h := handing(store, tid)): return {'ok': True, 'auto': True, 'says': SIGNING.format(site=signin.clean_claim(site) or 'the site')}
@@ -1257,7 +1257,6 @@ def launch(sid: str, url: str) -> bool:
 # sandbox and died - "Auto-launch failed: CDP response channel closed" on every open, so no page ever opened on that AI. `taskuary
 # --browser <url>` reaches the server, which is outside the sandbox, and it opens the page by the same launch; the agent goes on with
 # agent-browser against the browser that is then up.
-ASK_LINE = ''
 OPEN_HOOK = 'the `browser` tool opens one at its first open'
 def ask_open(sid: str, url: str) -> dict:
     "The agent asked for a page: launch the session's browser on it, or point the one already up at it. {url, launched} - ValueError says why not."
@@ -1681,7 +1680,7 @@ def how() -> str:
     "How to drive the browser: the guide's text, read when the work needs a page (guides.py)."
     return ('The `browser` tool drives this task\'s tab - already bound and restored. Searching and reading PUBLIC pages needs no '
             'browser (your own web search and fetch read them); a page behind a sign-in (a portal, an account) opens here. '
-            + ASK_LINE + OWN_ONLY + TABS_LINE + DOWNLOADS_LINE.format(folder=downloads()) +
+            + OWN_ONLY + TABS_LINE + DOWNLOADS_LINE.format(folder=downloads()) +
             'Taskuary itself is already running, with its own server. '
             'A password, a 2FA code or a card number is not an agent\'s to type or to ask for. '
             # THE SIGN-IN IS TASKUARY'S (signin.py): the agent only says WHERE. The server types it - from the owner's vault or
@@ -1710,7 +1709,7 @@ SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, call `browser
                "signed in. A code the site emails is typed by Taskuary. ")
 SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`, on its sign-in page in this browser, has Taskuary sign in with "
                "what it keeps, else the owner. A password, or where one is kept, is not asked of him here; a sign-in worked from a shell has none. "
-               # ...AND A SIGN-UP (signin.new_account, 2026-11-16): nine forms were handed back for him to type a password into
+               # ...AND A SIGN-UP (signin.signup, 2026-11-16): nine forms were handed back for him to type a password into
                + SIGNUP_LINE)
 # ...AND AN ANSWER THAT ASKED FOR ONE ALL THE SAME IS TAKEN BACK BY ITS AGENT (hooks.judge_ended; five recorded walks, 2026-11-11: with the
 # line above in its prompt an agent still fetched the form from its shell and asked the owner to paste the password, four times of five)

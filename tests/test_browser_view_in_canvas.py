@@ -25,11 +25,9 @@ def on_page(url=PAGE): return mock.patch.object(browserview, 'state', return_val
 
 
 class TheMarker(unittest.TestCase):
-    def test_it_is_read_and_never_shown(self):
+    def test_a_marker_no_road_reads_is_never_shown(self):
+        "A step on the page is handed over by hand_over alone; a marker an agent still writes is no hand-over, and never his to read."
         said = 'The form is filled in.\n[[TASKUARY-YOURTURN: tick the "I\'m not a robot" box]]'
-        self.assertEqual(selfclose.turn_marker(said), ('The form is filled in.', 'tick the "I\'m not a robot" box'))
-        self.assertEqual(selfclose.turn_marker('[[TASKUARY-YOURTURN]]'), ('', ''))
-        self.assertEqual(selfclose.turn_marker('nothing here'), ('nothing here', None))
         self.assertNotIn('YOURTURN', selfclose.for_screen(said))
 
 
@@ -64,45 +62,6 @@ class YourTurn(unittest.TestCase):
             req = ws.status(self.s, self.tid)['requests'][0]
         self.assertEqual(req['choices'], [])                                 # a pty is answered in words, never by typing "1"
         self.assertEqual(req['text'], 'Your turn in the browser: the agent needs you to do a step on the page')
-
-    def test_the_stop_hook_raises_it(self):
-        s, tid = self.s, self.tid
-        pty = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd=r'C:\code\repo', agent='general', label='general', argv=['claude'],
-                              last=1.0, ext_id='c-sess', started='2026-10-28 09:00:00', typed=[], files=lambda: [], tail=lambda n=3: [],
-                              idle=lambda: 0.0, witness=SimpleNamespace(note=lambda n: None), store=s, bg={})
-        with mock.patch.dict(terminal.SESSIONS, {'run1': pty}, clear=True), mock.patch.object(terminal, 'bind_ext', lambda t, sid: None), \
-                on_page():
-            hooks.receive({'hook_event_name': 'Stop', 'session_id': 'c-sess', 'cwd': r'C:\code\repo',
-                           'last_assistant_message': 'Filled in.\n[[TASKUARY-YOURTURN: tick the robot box]]'}, cli='claude')
-            st = ws.status(s, tid)
-        self.assertEqual(len(st['requests']), 1)
-        self.assertTrue(st['requests'][0]['request_id'].startswith(browserview.TURN_PREFIX))
-        self.assertNotIn('YOURTURN', st['said'])
-
-
-class AGeneralTurn(unittest.TestCase):
-    def test_a_turn_ending_on_the_marker_waits_on_the_owner_and_is_not_judged_short(self):
-        from taskuary import agents
-        real, conns = config.load, {'claude': {'cmd': 'claude', 'args': ['-p']}}
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Sign me up for the Trainly webinar', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-        reply = 'I filled in your name and email.\n[[TASKUARY-YOURTURN: tick the "I\'m not a robot" box]]'
-        ended = []
-        with mock.patch.object(config, 'load', side_effect=lambda: {**real(), 'cli_connections': conns}), \
-                mock.patch.object(agents, 'connection_brains', getattr(agents.connection_brains, 'real', agents.connection_brains)), \
-                mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch('taskuary.agents.run_cli', return_value=(reply, None, None)), \
-                mock.patch.object(hooks, 'judge_ended', side_effect=lambda *a, **k: ended.append(a)), on_page():
-            sess = general.start_session(s, tid, pick='cli:claude')
-            out = sess.send_prompt('Sign me up from the invite', pick='cli:claude')
-            req = ws.status(s, tid)['requests']
-            info = sess.info()
-        self.assertEqual(out, 'I filled in your name and email.')
-        self.assertEqual(ended, [])                                          # handed over, not ended short
-        self.assertEqual(len(req), 1)
-        self.assertTrue(req[0]['request_id'].startswith(browserview.TURN_PREFIX))
-        self.assertIn('tick the "I\'m not a robot" box', req[0]['text'])
-        self.assertEqual(req[0]['choices'], [browserview.TURN_DONE])
-        self.assertTrue(info['waiting'])
 
 
 class TheLastFrame(unittest.TestCase):

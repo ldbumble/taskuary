@@ -13,11 +13,11 @@ from taskuary.testing import Factory
 
 
 class AskMarker(unittest.TestCase):
-    def test_the_ask_marker_parses_question_and_choices(self):
-        self.assertEqual(selfclose.ask_marker('I compared them.\n[[TASKUARY-ASK]] Which vendor? | Acme | Globex'),
-                         ('I compared them.', 'Which vendor?', ['Acme', 'Globex']))
-        self.assertEqual(selfclose.ask_marker('[[TASKUARY-ASK]]: Go ahead?'), ('', 'Go ahead?', []))
-        self.assertEqual(selfclose.ask_marker('plain reply'), ('plain reply', None, []))
+    def test_only_a_session_with_no_question_tool_asks_in_words(self):
+        "The owner, 2026-12-01: 'remove all second way of doing things' - a Codex told the marker beside ask_owner asked twice."
+        self.assertTrue(selfclose.asks_in_words('codex', 'look'))
+        self.assertFalse(selfclose.asks_in_words('codex', 'full'))
+        self.assertFalse(selfclose.asks_in_words('claude', 'auto'))
 
     def test_the_prompt_line_teaches_the_marker_and_only_for_a_real_blocker(self):
         self.assertIn(selfclose.ASK_MARKER, selfclose.ASK_LINE)

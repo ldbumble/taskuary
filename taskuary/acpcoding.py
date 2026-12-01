@@ -479,12 +479,12 @@ class ACPCoding:
             ws.record(self.store, self.task_id, self.sid, 'stopped', text=said[:4000], source='acp')
             if again and not str(said or '').strip(): self._owed = [asked[len(STOPPED_ON):].strip()]
             return self._unanswered() or self._idle(said, turn=False)
-        # ...ITS END_TURN AND ask_owner FILED AS A CHAT'S ARE (general.read_summary, summary_ends, file_summary): its summary is the task's, its
-        # question the turn end's below (hooks: Stop) - kept and filed nowhere, its nothing_left was read by nothing
+        # ...ITS END_TURN FILED AS A CHAT'S IS (general.read_summary, summary_ends, file_summary): kept and filed nowhere, its nothing_left was read
+        # by nothing. Its questions are ask_owner's card, never read off its words
         if ok and self.store and self.task_id:
             try:
                 said, summ = general.read_summary(self.store, self.task_id, general.with_marks(self.task_id, said))
-                general.summary_ends(self.store, self.task_id, summ, selfclose.ask_markers(said)[1])
+                general.summary_ends(self.store, self.task_id, summ)
                 general.file_summary(self.store, self.task_id, summ)
             except Exception as e: logger.warning(f'acp coding {self.sid}: its turn summary was not filed - {e}')     # ...its turn still ends
         # ...and a turn that said nothing takes the chat's road (general.could_not, woke_for_silence): woken once, then its one question

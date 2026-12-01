@@ -164,11 +164,11 @@ class RegularAgentTests(unittest.TestCase):
 
 
 class CodexTests(Base):
-    """Codex has no question tool and its hooks cannot wait on us (they only write a spool file): it is told the marker,
-    its Stop hook turns the marker lines into one group, and its answers go back as ONE turn through codex queue."""
+    """A Codex with none of Taskuary's tools (a stranger's, read-only) has no question tool and its hooks cannot wait on us: it is told the
+    marker, its Stop hook turns the marker lines into one group, and its answers go back as ONE turn through codex queue."""
     def setUp(self):
         super().setUp()
-        self.t.argv, self.t.cli = ['codex'], 'codex'
+        self.t.argv, self.t.cli, self.t.mode = ['codex'], 'codex', 'look'
 
     def test_its_last_message_is_read_for_every_question(self):
         said = 'Found the cap.\n[[TASKUARY-ASK]] Which branch? | main | release\n[[TASKUARY-ASK]] Backfill September? | Yes | No'
@@ -188,9 +188,11 @@ class CodexTests(Base):
         self.assertEqual(queued.call_args[0][1], '1. Which branch? - main\n2. Backfill September? - Yes')
         keys.assert_not_called()
 
-    def test_only_codex_is_told_the_marker(self):
+    def test_a_cli_with_ask_owner_is_never_told_the_marker(self):
+        """The owner, 2026-12-01 ("remove all second way of doing things"): the owner's Codex has ask_owner, and told the marker as well it asked
+        one question by both. Only a Codex with none of Taskuary's tools is told it (selfclose.asks_in_words)."""
         from taskuary import agents
-        for cli, told in (('codex', True), ('claude', False)):
+        for cli, told in (('codex', False), ('claude', False)):
             s = MemoryStore(); tid = Factory(s).task(title='Fix the export', kind='coding')
             s.upsert_agent(cli, 'coding', 'cli', json.dumps({'cmd': cli, 'args': []}))
             with mock.patch.object(agents, '_resolve_cmd', return_value=[cli]), mock.patch.dict(term.SESSIONS, {}, clear=True), \

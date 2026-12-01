@@ -208,6 +208,7 @@ def test_each_answer_is_read_against_the_letters_once_not_on_every_poll():
     s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': LETTER, 'Status': 'pending', 'Reason': 'the agent drafted it'})
     assert general.history(s, tid)[-1]['content'][0]['text'] == 'I drafted your yes to Erin.\n\nShould I add the time?'
 
+@mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
 def test_a_question_waits_on_the_owner():
     s = home(); tid, _ = arrived(s)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
@@ -295,6 +296,7 @@ def test_a_turn_writes_its_hand_over_down_so_a_draft_the_owner_answered_past_is_
     assert not general.working(s, tid)
     assert proposals.passed(s.get_review(rv['ReviewId'])) and conversation.heard(s, tid, 'mail', [own]) and not s.waiting_on_owner(tid)
 
+@mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
 def test_a_turn_that_ends_with_the_reply_owed_and_unwritten_draws_no_card_and_the_task_says_a_reply_is_owed():
     """The owner, 2026-11-27: a reply card appears only when the agent writes a reply, with words, for his press. A turn that ends with the
     reply owed and unwritten draws nothing in the agent's name and writes nothing on the record: its question is what stands where it asked

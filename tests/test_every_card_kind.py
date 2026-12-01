@@ -428,14 +428,22 @@ def _drawn_asks(w) -> list:
 
 
 def test_a_question_asked_through_ask_owner_is_drawn_once_never_again_off_the_turns_own_words(w):
-    """The owner's live app, 2026-12-01 ("you broke the cards???? ... same thing twice"): the agent asked one question with two choices through
-    ask_owner, and its words ended on a sentence-question with a marker under it. The turn's end read that sentence - and the question again - as
-    asks, by two roads under their own ids, and his chat drew four questions for one. The question is what the call asked: once, on its card."""
+    """The owner's live app, 2026-12-01 ("you broke the cards???? ... same thing twice"): the owner's Codex asked one question through ask_owner,
+    and - told the marker as well - its words ended on a sentence-question with a marker under it. Its turn's end read those words as more asks,
+    and his chat drew four questions for one. One road (the owner: "remove all second way of doing things"): the question is what the call
+    asked, on its card; the words of a session with ask_owner are never read as asks (its Stop hook: selfclose.asks_in_words)."""
+    from types import SimpleNamespace
+    from taskuary import hooks, terminal as term
     q1 = "For Erin's follow-up, should we use a sample review first? I recommend starting with a sample."
     said, err = _tool(w, 'ask_owner', questions=[{'question': q1, 'choices': ['Prepare admin access'], 'recommend': 'Sample review walkthrough'}])
     assert not err, said
     chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
-    _turn_ends(w, f'{SAYS}\n\n[[TASKUARY-ASK]] {q1} | Sample review walkthrough | Prepare admin access')
+    pane = SimpleNamespace(sid='run1', alive=True, task_id=w.tid, cwd=r'C:\code\repo', agent='coding', label='coding', argv=['codex'], cli='codex',
+                           mode='full', last=1.0, ext_id='thr-1', started='2026-12-01 09:00:00', typed=[], files=lambda: [], tail=lambda n=3: [],
+                           idle=lambda: 0.0, witness=SimpleNamespace(note=lambda n: None), store=w.s, bg={})
+    with mock.patch.dict(term.SESSIONS, {'run1': pane}, clear=True):
+        hooks.receive({'hook_event_name': 'Stop', 'session_id': 'thr-1', 'cwd': pane.cwd,
+                       'last_assistant_message': f'{SAYS}\n\n[[TASKUARY-ASK]] {q1} | Sample review walkthrough | Prepare admin access'}, cli='codex')
     assert _drawn_asks(w) == [q1], _drawn_asks(w)
 
 

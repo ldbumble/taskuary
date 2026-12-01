@@ -477,12 +477,13 @@ class TheSessionTests(unittest.TestCase):
         seen.clear(); self._turn(Brain())
         self.assertIn("NONE OF TASKUARY'S TOOLS", seen[0])         # ...a card without them writes its acts as marks
 
-    def test_a_sign_in_the_looped_agent_asks_for_goes_to_the_vault_road(self):
-        # the agent never types a password: its marker raises signin.needs, which fills a saved vault login or asks the owner to
+    def test_a_sign_in_is_hand_over_alone_never_a_marker_read_off_its_words(self):
+        # ONE ROAD (the owner, 2026-12-01: "remove all second way of doing things"): a sign-in is the hand_over call; a marker it writes anyway
+        # raises nothing beside it
         class Brain:
             def chat(self, msgs, tools, max_tokens, **kw): return {'content': 'The sign-in page is open.\n[[TASKUARY-SIGNIN: portal.example]]'}
         with mock.patch('taskuary.signin.needs') as needs: self._turn(Brain())
-        self.assertEqual(needs.call_args[0][3], 'portal.example')
+        needs.assert_not_called()
 
     def test_its_second_turn_is_the_turn_alone_on_the_conversation_it_kept(self):
         from taskuary import general, llm as llm_mod

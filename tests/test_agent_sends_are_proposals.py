@@ -462,6 +462,56 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     assert cardqueue.state(s, tid)['live'] == [rd]
 
 
+def test_a_tab_pressed_for_the_browser_wakes_nobody_while_another_tab_waits_and_the_set_is_heard_once():
+    """Walk 36 (both roads), the live order: one call's set - LinkedIn (connected), X (not: Post via the browser), Reddit (connected, its post
+    refused). LinkedIn went; X's press for the browser woke the agent at once with Reddit still waiting (locked rule 3: a card with tabs is one
+    card - no wake until every tab is settled); Reddit's press 4.8 s later failed, unheard, and the agent told him Reddit still waited. Now X's
+    words wait as the task's event; Reddit's press still runs, and its failure is the set's one wake - X's post and Reddit's failure both in it."""
+    from taskuary import cardqueue, events, general, proposals, verdicts
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the weekend baker job', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    for net in ('linkedin', 'reddit'):
+        c = s.get_connector_by_type(net) or {'ConnectorId': s.save_connector({'Type': net, 'Name': net}, 'test')}
+        s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': 'stand-in', 'ConfigJson': json.dumps({'member_name': 'Alex Doyle'})}, 'test')
+    def tab(t, **more):
+        r = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'the agent proposes to post on {t}',
+                          'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'We are hiring a weekend baker.', **more})})
+        s._exec("UPDATE review SET Batch='set-1' WHERE ReviewId=?", (r,)); return r
+    li, x, rd = tab('linkedin_post'), tab('x_post'), tab('reddit_post', title='Hiring a weekend baker', subreddit='smallbusiness')
+    woken = []
+    wake = lambda st, t, said='', actor='owner', heard=None, **k: (woken.append(said), heard and heard('woke'), 'woke')[-1]
+    def refused(cfg): raise RuntimeError('Reddit refused the post: r/smallbusiness does not allow hiring posts.')
+    with mock.patch.object(general, 'to_agent', wake), mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '[{"url": "https://www.linkedin.example/1"}]'),
+                                                                                'reddit_post': refused}):
+        assert verdicts.decide(s, s.get_review(li), 'approve')['ok'] and woken == []
+        out = proposals.via_browser(s, x, '')
+        assert out['ok'] and out['told'] == '' and woken == [], 'a tab pressed for the browser woke the agent while Reddit still waited'
+        got = verdicts.decide(s, s.get_review(rd), 'approve')
+        assert not got['ok'] and got.get('act_failed'), got           # ...the later tab's press still ran
+        assert len(woken) == 1, f'every tab settled: woken once - {woken}'
+    told = events.take(s, tid)[0]
+    assert 'We are hiring a weekend baker.' in told and 'browser' in told, told        # ...X's post to put up
+    assert 'refused' in told or 'failed' in told, told                                  # ...and Reddit's failure, in the same wake
+    assert cardqueue.unheard_failures(s, tid) == [], 'each tab told once'
+
+
+def test_the_last_tab_pressed_for_the_browser_is_the_sets_one_wake():
+    "...and where the browser's tab is the last to settle, its press is the one wake - a tab dismissed before it woke nobody."
+    from taskuary import general, proposals, verdicts
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the week', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    def tab(t):
+        r = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'the agent proposes to post on {t}',
+                          'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'A good week at Northwind.'})})
+        s._exec("UPDATE review SET Batch='set-2' WHERE ReviewId=?", (r,)); return r
+    x, bs, md = tab('x_post'), tab('bluesky_post'), tab('mastodon_post')
+    woken = []
+    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: (woken.append(said), heard and heard('woke'), 'woke')[-1]):
+        assert proposals.via_browser(s, x, '')['told'] == '' and woken == []
+        assert verdicts.decide(s, s.get_review(bs), 'reject')['ok'] and woken == []
+        assert proposals.via_browser(s, md, '')['told'] == 'woke' and len(woken) == 1 and 'Mastodon' in woken[0]
+
+
 def test_a_handed_post_that_cannot_go_is_taken_back_with_why_and_the_line_moves_on():
     """Walk 7, 2026-11-23: Post via the browser on the X card; there was no X account to sign in with. withdraw_draft answered "nothing unsent",
     the Reddit card behind it waited for good, and the agent ended on "the earlier X step is blocking it". A handed act its agent cannot do is

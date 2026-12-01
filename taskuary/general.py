@@ -1153,6 +1153,11 @@ def failed(store, tid: int, review: int, actor: str = 'owner', also=()) -> str:
     for x in rs if got else ():
         if x.get('ActError') and 'The agent was told' not in str(x['ActError']): store.review_act_failed(x['ReviewId'], f"{str(x['ActError'])[:250].rstrip('. ')}. {AGENT_TOLD}", x.get('DecidedBy') or actor)
     return got
+def hands_over(store, tid: int, rs: list, actor: str = 'owner') -> str:
+    """Wake task `tid`'s agent once on the presses `rs` that handed it work (a set's tabs he pressed for the browser, their words already its
+    events - proposals.via_browser): 'told', 'woke' or '' - each marked told, as `approved` marks it."""
+    heard = lambda how: [store.audit('review', int(x['ReviewId']), TOLD, actor, 'system', {'task': int(tid), 'how': how}) for x in rs]
+    return to_agent(store, tid, '', actor, pressed=True, heard=heard)
 def last_turn_began(store, tid: int) -> str | None:
     """When the turn task `tid`'s agent last answered BEGAN - the owner's line or Taskuary's brief it answered, or its start on the worker record,
     where a coding turn begun on a mail keeps it (no brief is filed for one); None before any answer."""

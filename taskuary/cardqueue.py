@@ -316,17 +316,25 @@ def sets(store, tid: int) -> dict:
 # the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
 # press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled
 def tabs_wait(store, rv: dict) -> bool:
-    "Is review `rv` a tab of a set (is_set) another tab of which still waits for his press, or is handed to its agent and not done?"
+    """Is review `rv` a tab of a set (is_set) another tab of which still waits for his press, or is handed to its agent, told, and not done?
+    A tab he pressed for the browser while another waited is settled by his press - its hand-over is held for the set's one wake (held_hands)."""
     if not rv or not rv.get('Batch'): return False
     rs = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],))
-    return is_set(rs) and any(r['ReviewId'] != rv['ReviewId'] and (r['Status'] == 'pending' or handed(r)) for r in rs)
+    return is_set(rs) and any(r['ReviewId'] != rv['ReviewId'] and (r['Status'] == 'pending' or handed(r) and _told(store, r)) for r in rs)
+
+
+def _told(store, r: dict) -> bool:
+    "Was review `r`'s agent told of his press on it (general.TOLD), since that press?"
+    from .general import TOLD
+    return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or '')))
 
 
 def unheard_failures(store, tid: int) -> list:
-    "The tabs of task `tid`'s sets whose press failed while another tab still waited, its agent not yet told (general.TOLD) - oldest first."
-    from .general import TOLD, failed_act
-    told = lambda r: store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or ''))
-    return [r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and failed_act(r) and not told(r)]
+    """The tabs of task `tid`'s sets whose press failed - or that he pressed for the browser (handed) - while another tab still waited, its agent
+    not yet told (general.TOLD): each owed to the set's one wake, oldest first. (walk 36: X's Post via the browser woke the agent with Reddit's
+    tab still waiting - it told him Reddit waited, and Reddit's press then failed unheard)"""
+    from .general import failed_act
+    return [r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and (failed_act(r) or handed(r)) and not _told(store, r)]
 
 
 def tab(store, r: dict) -> str:

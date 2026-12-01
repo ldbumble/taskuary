@@ -224,10 +224,16 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
-    from . import general, outputs
-    pic = f" with the picture {outputs.folder(int(rv['TaskId'])) / p['image']}" if p.get('image') else ''
-    told = general.to_agent(store, int(rv['TaskId']), BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=words), actor, start=True)
-    return {'ok': True, 'status': 'approved', 'told': told}
+    from . import cardqueue, events, general, outputs
+    tid, pic = int(rv['TaskId']), f" with the picture {outputs.folder(int(rv['TaskId'])) / p['image']}" if p.get('image') else ''
+    said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=words)
+    # ...A TAB OF A SET IS ONE CARD FOR WAKING (locked rule 3; walk 36: X's tab pressed for the browser woke the agent with Reddit's tab still
+    # waiting - it told him Reddit waited, and Reddit's press then failed unheard): his words are the task's event now, and the set's one wake,
+    # once its last tab is settled, hands them over (verdicts._row_ended)
+    if cardqueue.tabs_wait(store, rv): events.note(store, tid, said); return {'ok': True, 'status': 'approved', 'told': ''}
+    owed = [r for r in cardqueue.unheard_failures(store, tid) if r['ReviewId'] != int(rid)]
+    mark = lambda how: [store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how}) for x in (int(rid), *(r['ReviewId'] for r in owed))]
+    return {'ok': True, 'status': 'approved', 'told': general.to_agent(store, tid, said, actor, start=True, heard=mark)}
 
 
 # THE PICTURE HE SAW IS THE PICTURE THAT GOES (red team round 6: a card kept its picture by name alone, so a file written over under that

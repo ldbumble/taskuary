@@ -2,6 +2,7 @@
 // through the server relay (/api/terminals/:sid/browser/ws) and are drawn on a canvas; the
 // owner can take the keyboard and mouse when a page asks for something an agent must never
 // type - a password, a 2FA code - and hand it back. Snapshot files the frame on the task.
+import { label as btnLabel } from "./buttons.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -280,7 +281,7 @@ Take over to drive it yourself; close the session to close it."
           sx={{ ...mono, fontSize: 10.5, color: live ? "var(--tq-muted, #c9c3b9)" : FAINT, letterSpacing: 0.3, flexShrink: 0 }}>
           {live ? "LIVE" : "…"}
         </Typography>
-        {[["back", ArrowBackIcon, "Back"], ["forward", ArrowForwardIcon, "Forward"], ["reload", RefreshIcon, "Reload"]].map(([act, Icon, name]) => (
+        {[["back", ArrowBackIcon], ["forward", ArrowForwardIcon], ["reload", RefreshIcon]].map(([act, Icon]) => [act, Icon, btnLabel(`browser_${act}`)]).map(([act, Icon, name]) => (
           <Box key={act} component="button" type="button" aria-label={name} title={name} data-tq-browser-nav={act} onClick={() => nav(act)} sx={navBtn}>
             <Icon sx={{ fontSize: 15 }} /></Box>))}
         {/* the URL is a FIELD showing the real address: click it and type somewhere else, Enter goes */}

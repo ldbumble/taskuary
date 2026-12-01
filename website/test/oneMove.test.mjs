@@ -31,5 +31,5 @@ test("a close that comes in after another row was opened leaves the table, and t
   assert.match(view, /const away = closedElsewhere\(pileRef\.current\?\.items, how, fromKey, currentRef\.current\);/);
   assert.match(view, /\.\.\.\(pageReads\.length \? \{ read: pageReads \} : \{\}\), \.\.\.\(away \? \{ away: true \} : \{\}\) \}\);/, "the server is told, so its walk stays too");
   assert.match(view, /off = \(\) => away \|\| rowsDrawn\.current !== drawn0;/, "its answer never draws over the table");
-  assert.match(view, /\.\.\.\(body\.away \? \{ away: true \} : \{\}\) \}\)\)\.data;/);
+  assert.match(view, /\.\.\.\(body\.away \? \{ away: true \} : \{\}\),[^\n]*\}\)\)\.data;/);
 });

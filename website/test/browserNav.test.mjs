@@ -5,13 +5,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import btns from "../../taskuary/buttons.json" with { type: "json" };
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
 test("the view's bar drives the real Chrome: Back, Forward, Reload, a tab closed or opened", () => {
   const pane = src("BrowserPane.jsx");
   assert.match(pane, /api\.post\(`\/api\/terminals\/\$\{sid\}\/browser\/nav`, \{ act, tab: t\?\.id \|\| "", url: t\?\.url \|\| "" \}\)/);
-  for (const act of ["back", "forward", "reload"]) assert.match(pane, new RegExp(`\\["${act}", \\w+Icon, "\\w+"\\]`), `${act} is on the bar`);
+  for (const act of ["back", "forward", "reload"]) {
+    assert.match(pane, new RegExp(`\\["${act}", \\w+Icon\\]`), `${act} is on the bar`);
+    assert.ok(btns.verbs[`browser_${act}`]?.label, `${act}'s words are buttons.json's`);
+  }
   assert.match(pane, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); nav\("close", t\); \}\}/, "each tab closes by its x");
   assert.match(pane, /onClick=\{\(\) => nav\("new"\)\}/, "a new tab by +");
   assert.match(pane, /value=\{typed \?\? /, "the address bar shows the real address until he types over it");

@@ -137,6 +137,27 @@ class TheServer(unittest.TestCase):
         said = json.loads(text)['files_say']
         self.assertIn('60.00', said); self.assertEqual(said.count('Invoice INV-2026-10.docx'), 1)
 
+    def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
+        """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
+        several outside parties is raised as their letters, one each with the same words, on one list card - his own people kept on each;
+        who is inside is his stored addresses and trusted organisations. One party (two people at one company) stays one letter."""
+        self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+        self.s.set_setting('trusted_orgs', json.dumps([{'domain': 'vendor.example'}]), 'owner')
+        outs = ['cafe@harborcafe.example', 'orders@pierdeli.example', 'Tide Coffee <hello@tidecoffee.example>']
+        text, err = tool(self.tid, 'propose', kind='email', to=outs, cc=['erin@northwind.example', 'pat@vendor.example'],
+                         subject='Friday delivery', text='Friday it comes to the back door. Alex')
+        self.assertFalse(err, text); self.assertIn('stands as 3 letters, one to each', json.loads(text)['apart'])
+        rows = self.s._rows("SELECT Deliver, Batch, DraftText FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.assertEqual(len(rows), 3, rows); self.assertEqual(len({r['Batch'] for r in rows}), 1, 'one list card, one press')
+        for r, o in zip(rows, ['cafe@harborcafe.example', 'orders@pierdeli.example', 'hello@tidecoffee.example']):
+            d = json.loads(r['Deliver']); seen = ' '.join(map(str, [d.get('to'), d.get('cc')]))
+            self.assertIn(o, seen); self.assertEqual(sum(x.split('@')[0] in seen for x in ('cafe', 'orders', 'hello')), 1, d)
+            self.assertIn('erin@northwind.example', seen); self.assertIn('pat@vendor.example', seen)
+            self.assertEqual(r['DraftText'], 'Friday it comes to the back door. Alex')
+        text, err = tool(self.tid, 'propose', kind='email', to=['ann@harborcafe.example', 'bo@harborcafe.example'], subject='Hi', text='Hi. Alex')
+        self.assertFalse(err, text)
+        self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
+
     def test_an_email_whose_card_says_connect_is_told_so_never_send(self):
         """The walk, 2026-11-21: with no mailbox connected the agent told him "press Send" over a card that said "Connect email". What the
         agent hears of its card is the card's own answer (outbound.review_connect); with a mailbox, nothing of the kind."""

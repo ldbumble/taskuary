@@ -752,12 +752,34 @@ def _networks(a: dict) -> dict:
     return {**keep, 'kind': 'post', 'items': [{**shared, **{k: v for k, v in e.items() if k != 'kind'}} for e in es]}
 
 
+# ONE LETTER TO SEVERAL OUTSIDE PARTIES IS THEIR LETTERS, ONE EACH (walk 35, D3: six customers in one To saw each other's addresses; the owner's
+# ruling: "Bcc or separate emails for outside recipients"): the same words, a letter per outside party on ONE list card with one press (`items`,
+# _many), his own people where the agent put them on each. Read off his stored addresses and organisations (senders.parties); Bcc is unseen already
+def _apart(store, a: dict) -> dict:
+    from .senders import parties
+    from .slots import split
+    ls = lambda v: [str(x) for x in (v if isinstance(v, list) else str(v or '').replace(';', ',').split(',')) if str(x).strip()]
+    to, cc = ls(a.get('to')), ls(a.get('cc'))
+    addr = {x: split(x)[1] for x in to + cc}
+    _, outs = parties(store, list(dict.fromkeys(addr.values())))
+    if len(outs) < 2: return a
+    party = {x.lower(): i for i, g in enumerate(outs) for x in g}
+    def letter(i):
+        on = lambda xs: [x for x in xs if party.get(addr[x].lower(), i) == i]
+        t, c = on(to), on(cc)
+        if not any(addr[x].lower() in party for x in t): t, c = t + [x for x in c if addr[x].lower() in party], [x for x in c if addr[x].lower() not in party]
+        return {'to': t, 'cc': c}
+    return {**{k: v for k, v in a.items() if k not in ('to', 'cc')}, 'items': [letter(i) for i in range(len(outs))]}
+
+
 def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     args = _arguments(args)
     if name == 'propose' and args.get('versions') not in (None, '', []) and args.get('items') is not None:
         raise ValueError(refusal("`items` is one act to many people and `versions` one card's words to pick from - nothing was raised",
                                  'give the versions alone, or each person their own item'))
     if name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post': args = _networks(args)
+    apart = name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and args.get('items') is None and not args.get('versions')         and (split := _apart(store, args)) is not args and len(split['items'])
+    if apart: args = split
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
     # inside it; the one beside them went nowhere, one card stood with one version and the agent said "both")
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and (its := [x for x in args['items'] if isinstance(x, dict)]) \
@@ -805,6 +827,10 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if isinstance(got, dict) and got.get('ok') and str(then or '').strip():
         got = {**got, 'after_press': f"You are woken when he presses it (once every card of this task that waits is settled), to: {' '.join(str(then).split())}. "
                                      f"What the press itself did - went, or failed and why - Taskuary tells you then; a failure wakes you even with no after_press."}
+        out = _j(got)
+    if apart and isinstance(got, dict) and got.get('ok'):
+        got = {**got, 'apart': f"The email named {apart} outside parties, so it stands as {apart} letters, one to each with the same words - none sees "
+                               "another's address; the owner's own people are on each as you put them."}
         out = _j(got)
     from . import cardqueue
     if not (line := cardqueue.screen(store, tid)): return out

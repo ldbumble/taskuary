@@ -159,6 +159,21 @@ def own_addresses(store) -> set:
     return {x for x in xs if '@' in x}
 
 
+# OUTSIDERS ARE NOT SHOWN TO EACH OTHER (walk 35, D3: six customers in one letter's To, every one seeing the others' addresses): who is inside is
+# a stored fact - his own addresses and domains, the organisations he trusted - never a word list. One outside organisation is one party (its
+# people already share a domain); a public mailbox is a party of its own
+def parties(store, addrs) -> tuple:
+    """(inside, outside) of `addrs`: inside - his own and his trusted organisations' addresses, and anything that is no address (a name, read
+    later by the draft's own door); outside - the rest as parties, [[address, ...]], in the order first named."""
+    own, mine = own_addresses(store), own_domains(store) - PUBLIC_MAIL
+    inside, out = [], {}
+    for a in addrs:
+        d = _domain(a)
+        if not d or a.lower() in own or d in mine or (d not in PUBLIC_MAIL and org_of(store, domain=d)): inside.append(a)
+        else: out.setdefault(a.lower() if d in PUBLIC_MAIL else d, []).append(a)
+    return inside, list(out.values())
+
+
 def auth(msg: dict) -> str:
     "The From verification ingest recorded (mailauth.verdict): on the msg dict, its mail_meta, or a row's MailMetaJson."
     if msg.get('auth'): return msg['auth']

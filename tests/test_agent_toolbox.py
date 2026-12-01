@@ -1934,6 +1934,14 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         agenttools.FOUND.clear(); said, _ = tool(self.tid, 'find_tools', query='read_attachment')
         self.assertNotIn('Microsoft SQL Server (connector_id', said)
 
+    def test_a_tool_a_found_manual_sends_him_to_is_listed_with_it(self):
+        """Walk 37: find_tools "browser" handed the browser's how-to - "a payment is his ... Call hand_over with that page" - and listed the
+        browser alone; hand_over was no function of the session, and the agent told him it "couldn't hand the payment page over"."""
+        agenttools.FOUND.clear(); agenttools.find(self.s, self.tid, 'browser')
+        self.assertIn('hand_over', agenttools.found_on(self.tid))
+        agenttools.FOUND.clear(); agenttools.find(self.s, self.tid, 'browser', skip=('hand_over',))
+        self.assertNotIn('hand_over', agenttools.found_on(self.tid), 'a tool this road does not offer is never listed')
+
     def test_what_a_task_found_is_listed_again_after_a_restart(self):
         """His live log, 2026-11-30: the app restarted between two turns of a kept Codex conversation, which reopened listing only the core -
         my_task and run_system, found on that task before, answered "is not a function" for the rest of the day."""

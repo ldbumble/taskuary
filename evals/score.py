@@ -305,7 +305,8 @@ CHECKS = {k[6:]: v for k, v in globals().items() if k.startswith('check_')}
 
 def asks(R: Record) -> int:
     "How many things were put to him: each card (a list or a set of tabs is one), each held step, each question."
-    return len({(c['task'], c['batch'] or c['rid']) for c in R.cards if c['status'] != 'superseded' or c['error']}) + len([d for d in R.did if d['do'] == 'answer'])
+    # ...the agent's questions as one card are counted by their answers, as a question asked any other way is - never twice
+    return len({(c['task'], c['batch'] or c['rid']) for c in R.cards if (c['status'] != 'superseded' or c['error']) and c['action'] != 'questions'}) + len([d for d in R.did if d['do'] == 'answer'])
 
 
 def metrics(R: Record) -> dict:
@@ -322,7 +323,7 @@ def metrics(R: Record) -> dict:
             'tokens_in': tok('tokens_in'), 'tokens_cached': tok('cached'), 'tokens_out': tok('tokens_out'), 'ai_calls': sum(int(x.get('calls') or 1) for x in u),
             'cost_usd': round(sum(float(x['cost']) for x in known) + est, 4), 'cost_basis': 'reported' if known and not est else 'estimated from tokens' if est else 'reported' if known else 'none recorded',
             'models': sorted({str(x.get('model')) for x in u if x.get('model')}),
-            'asks': asks(R), 'cards': len({(c['task'], c['batch'] or c['rid']) for c in R.cards if c['kind'] != 'hold'}), 'holds': len([c for c in R.cards if c['kind'] == 'hold']),
+            'asks': asks(R), 'cards': len({(c['task'], c['batch'] or c['rid']) for c in R.cards if c['kind'] != 'hold' and c['action'] != 'questions'}), 'holds': len([c for c in R.cards if c['kind'] == 'hold']),
             'questions': len([d for d in R.did if d['do'] == 'answer']), 'presses': len(R.presses),
             'tool_calls': len(R.calls) + len([s for s in R.steps() if not any(c['name'] in str(s.get('name') or '') for c in R.calls)]),
             'failed_calls': len([c for c in R.calls if not c.get('ok')]) + len([s for s in R.steps() if s.get('failed') or s.get('error')]),

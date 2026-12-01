@@ -145,9 +145,7 @@ class Owner:
             r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve'}) if card else \
                 self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': 'Done', 'press': a.get('ask') == 'turn'})
             return self.note('page', began, ask=a.get('ask'), site=a.get('site'), question=q[:300], hands=_cut(got), result=_cut(r))
-        def his(question: str, choices=()) -> tuple:
-            rule = next((r for r in self.o.get('answers') or [] if re.search(r['when'], question + ' ' + ' '.join(choices or []), re.I | re.S)), None)
-            return (fill(rule['say'], self.ctx) if rule else self.o.get('answer_default') or 'Use your best judgement and go on.'), bool(rule)
+        his = self.his
         self.shoot('question')
         if len(more or []) > 1:               # several questions on one card: his one typed line answers them all, each by its number (proposals.settle)
             got = [his(str(x.get('text') or ''), x.get('choices')) for x in more]
@@ -159,10 +157,23 @@ class Owner:
         r = self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': say})
         self.note('answer', request=a['request_id'], question=q[:600], choices=a.get('choices') or [], typed=say, matched=ok, result=_cut(r))
 
+    def his(self, question: str, choices=()) -> tuple:
+        "(his answer to a question, whether a rule of his fitted it)"
+        rule = next((r for r in self.o.get('answers') or [] if re.search(r['when'], question + ' ' + ' '.join(choices or []), re.I | re.S)), None)
+        return (fill(rule['say'], self.ctx) if rule else self.o.get('answer_default') or 'Use your best judgement and go on.'), bool(rule)
+
     def press(self, card: dict, sets: dict) -> bool:
         "His press on the card at the front, by his first rule that fits it. -> False where his rule leaves it."
         if card['action'] == 'page_step':          # a step on a page handed to him: his hands on the page first, then the card's I'm done
             self.answer({'ask': 'turn', 'site': card['site'], 'text': card['what'] or card['text'], 'request_id': card['proposal'].get('request')}); return True
+        if card['action'] == 'questions':          # the agent's questions as one card (ask_owner): he types an answer under each and presses Send answers
+            qs = [q for q in card['proposal'].get('questions') or [] if isinstance(q, dict)]
+            got = [self.his(str(q.get('question') or ''), q.get('choices')) for q in qs]
+            self.shoot(f'question-{card["rid"]}', cards=True); began = time.time()
+            r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve', 'fields': {'answers': [s for s, _ in got]}})
+            for q, (s, ok) in zip(qs, got):
+                self.note('answer', began, request=f"card:{card['rid']}", question=str(q.get('question'))[:600], choices=q.get('choices') or [], typed=s, matched=ok, result=_cut(r))
+            return True
         rules = self.o.get('cards') or []
         i = next((i for i, r in enumerate(rules) if fits(card, r.get('when')) and self.used.get(i, 0) < int(r.get('times') or 99)), None)
         # ...with no rule of his for it: what the job needs goes (a letter, a post, an invite, a held step); an offer beside the job (a skill, a

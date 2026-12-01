@@ -307,9 +307,15 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     from . import acp, presswait, readgate
     def permit(params):
         tc, c = params.get('toolCall') or {}, {**ctx, 'waits': True}
-        answer, why = tool_call(tc, c)
+        tok = presswait.RAISED.set(raised := [])
+        try: answer, why = tool_call(tc, c)
+        finally: presswait.RAISED.reset(tok)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
+        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once
+        if answer == HELD and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
+            if held is not None: held[iid] = why
+            return acp.Later(lambda gone: _settled(raised[-1], gone, params, iid, t, held, told, ctx, trace, why))
         # ...HELD, IT WAITS AT THE CALL FOR HIS PRESS (presswait): his Approve lets this very call run, his Dismiss answers it with his no
         if answer == HELD and (token := c.get('wait')):
             if held is not None: held[iid] = why
@@ -337,6 +343,39 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     return permit
 
 
+def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
+    "The ACP answer to a call that raised his card, once that card is settled: refused - his press did it - and told what came of it."
+    from . import acp
+    from .agenttools import wait_for
+    said = wait_for(ctx['store'], int(ctx['task_id']), [rid], gone=gone)
+    if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': 'settled' if said else 'unanswered', 'why': said or why})
+    step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
+    if not said:
+        if told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
+        return acp.pick(params.get('options'), False)
+    return _no(params, iid, held, told, ctx, f"{step} was the owner's card, and Taskuary did it at his press - you do not run it. What came of it:\n{said}")
+
+
+def _no(params, iid, held, told, ctx, words: str) -> dict:
+    """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
+    turn go on (acp.pick: "No, continue without running it" before a cancel), and `words` put into that turn at once where the turn takes
+    words (ctx `steer`) - else told as its turn ends (`told`: a cancelled turn goes on told them) or by the one road. Never both."""
+    from . import acp
+    if held is not None: held[iid] = words
+    entry = {'words': words, 'tell': True}
+    if told is not None: told.append(entry)
+    elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
+        from .browsergate import _tell
+        _tell(ctx['store'], int(ctx['task_id']), words)
+    if told is not None and callable(steer := ctx.get('steer')):
+        def go():
+            try:
+                if steer(words) == 'injected' and entry in told: told.remove(entry)
+            except Exception as e: logger.debug(f'acp: his answer was not put into the turn - {e}')
+        __import__('threading').Timer(0.3, go).start()          # ...once the reject has gone back: the call answered, then his words
+    return acp.pick(params.get('options'), False)
+
+
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
     "The ACP answer to a call held for his press, once he pressed (or the turn ended first: refused, and the card stays deferred)."
     from . import acp, presswait, readgate
@@ -349,12 +388,7 @@ def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
             readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
         return acp.pick(params.get('options'), True)
     if got == presswait.DISMISSED and said:
-        step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
-        if held is not None: held[iid] = said
-        if told is not None: told.append({'words': f'{step} was not run - {said}', 'tell': True})
-        elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
-            from .browsergate import _tell
-            _tell(ctx['store'], int(ctx['task_id']), f'{step} was not run - {said}')
+        return _no(params, iid, held, told, ctx, f"`{t['command'][:200]}` was not run - {said}" if t['command'] else f'That step was not run - {said}')
     return acp.pick(params.get('options'), False)
 
 

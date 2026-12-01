@@ -985,6 +985,16 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     step that leaves the machine, deletes outside its folder, reads outside the task's folders or sends through an outside tool is held for
     the owner. Not our pane, not one of those tools: {} at once - the call is Claude's. (A press in the browser or on the desktop is held
     where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold)."""
+    from . import presswait
+    tok = presswait.RAISED.set(raised := [])
+    try: out = _browser(payload, sid, task, own)
+    finally: presswait.RAISED.reset(tok)
+    # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
+    # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
+    # call's answer (pressed); a shell line's own wait carries its token instead
+    if raised and out and not out.get('wait') and (t := _gated(payload, sid, task)) is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
+    return out
+def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
     from . import gate, readgate, shellgate
     tool, inp = str(payload.get('tool_name') or ''), payload.get('tool_input') or {}
     cmd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else ''
@@ -1013,12 +1023,20 @@ def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = ''
     stays for his press to run the step later."""
     from . import gate, presswait, readgate
     t = _gated(payload, sid, task)
+    bare = {k: v for k, v in held.items() if k not in ('wait', 'hold', 'task')}
+    if held.get('hold'):
+        # ...HIS PRESS DID IT (his click, his outside call): what came of it is this call's answer - the CLI never runs it a second time
+        from .agenttools import wait_for
+        said = wait_for(t.store, t.task_id, [held['hold']], gone=lambda: getattr(t, 'alive', True) is False) if t is not None and getattr(t, 'store', None) else None
+        if not said: return bare
+        came = f"Not run by you - it was the owner's card, and Taskuary did it at his press. What came of it:\n{said}"     # ...his press's result, not a no
+        return gate.deny(came)
     got, said = presswait.wait(token, PRESS_WAIT - 30, gone=lambda: t is not None and getattr(t, 'alive', True) is False)
     if got == presswait.APPROVED:
         if str(payload.get('tool_name') or '') in readgate.WRITE_TOOLS:        # ...what it was let write is its own work (readgate.wrote)
             readgate.wrote(getattr(t, 'task_id', None), readgate.tool_paths(payload.get('tool_input') or {}, cwd=str(payload.get('cwd') or '')))
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': 'the owner approved it on his card'}}
-    return gate.deny(said) if got == presswait.DISMISSED and said else {k: v for k, v in held.items() if k not in ('wait', 'task')}
+    return gate.deny(said) if got == presswait.DISMISSED and said else bare
 
 
 def _outside(tool: str):

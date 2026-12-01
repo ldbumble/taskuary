@@ -757,7 +757,16 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     # (pagestep) reads done; a trigger line filed here stood under it as "You pressed Signed in on <site>"
     # THE ASK IS OVER THE MOMENT THE SIGN-IN IS PAST, not when the agent's next turn ends (the recorded walk, 2026-11-11: a chat agent's turn
     # runs inside this call, so all the while it worked the task still read "Sign in to ... to continue" and the page beside it "your turn")
+    # ...AND WHERE A CALL OF ITS AGENT IS HELD AT THE STEP'S CARD, THAT CALL'S ANSWER IS ALL IT HEARS (the hold probe, 2026-12-01: his "I'm done"
+    # steered into the busy session, and Claude dropped the held hand_over call to take the line - "The tool call was interrupted"; elsewhere
+    # the agent was told twice): said with what came of the card (agenttools.wait_for), never steered or prompted beside it - noted before
+    # the ask closes, so the call it lets go has it
+    from . import events, presswait
+    if (held := presswait.holds_task(store, tid)): events.note(store, tid, said)
     ws.record(store, tid, sess.sid, 'answered', request_id=rid, text=DONE, source='owner' if actor == 'owner' else 'api')
+    if held:
+        store.add_comment(tid, actor, 'agent', f'{did} - the agent goes on.')
+        return True
     try:
         # ...once: a turn that ends after this moment - his line's, begun while the sign-in went in - has worked the page signed in
         from .general import GeneralSession

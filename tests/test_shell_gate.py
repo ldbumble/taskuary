@@ -367,6 +367,36 @@ class Hook(unittest.TestCase):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         self.assertEqual(len(calls), 1); self.assertEqual(calls[0][-1], 'git push origin main')
 
+    def test_the_same_call_made_again_after_a_restart_waits_on_its_standing_card_and_his_press_is_its_answer(self):
+        """The design review, 2026-12-01 (C9): a retried call after a restart found its card, took its dead token and was answered at once -
+        and his press then ran Taskuary's replay of a step the agent might run again itself. Made again, the call waits on that standing card;
+        his press lets that very call run, and Taskuary runs nothing beside it."""
+        from taskuary import presswait
+        out = self.hook(self.push)
+        presswait._W.clear()                                                        # ...the app restarted under the card
+        again = self.hook(self.push)
+        self.assertEqual(again.get('wait'), out['wait'], 'the call made again waits on its standing card'); self.assertEqual(len(self.held()), 1)
+        self.press('approve')
+        with mock.patch.object(sg.subprocess, 'run', side_effect=AssertionError('Taskuary replayed it beside the call')):
+            got = hooks.pressed(self.push, again['wait'], again)
+        self.assertEqual(got['hookSpecificOutput']['permissionDecision'], 'allow')
+
+    def test_two_waiters_on_one_call_both_hear_his_press_when_one_gives_up(self):
+        """The hook and the ACP gate can hold the same call (shellgate's one filing): the first to give up marked the token dead, so his press
+        ran the replay while the other waiter never returned. Each waiter that is still there hears his press."""
+        import threading
+        from taskuary import presswait
+        out, got = self.hook(self.push), {}
+        th = threading.Thread(target=lambda: got.update(w=presswait.wait(out['wait'], 10)), daemon=True); th.start()
+        time.sleep(.1)
+        self.assertEqual(presswait.wait(out['wait'], gone=lambda: True), (None, ''), 'the other waiter gives up')
+        self.assertTrue(presswait.live(out['wait']), 'still waited on')
+        [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
+        with mock.patch.object(sg.subprocess, 'run', side_effect=AssertionError('Taskuary replayed it beside the call')):
+            self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
+        th.join(5)
+        self.assertEqual(got['w'][0], presswait.APPROVED)
+
     def test_where_nobody_answers_the_cli_it_is_held_for_approve(self):
         for why, pane in (("a stranger's task", {'mode': 'auto'}), ('a CLI whose hook cannot ask', {'cli': 'devin', 'argv': ['claude']})):
             self.assertEqual(self.hook(self.push, **pane)['hookSpecificOutput']['permissionDecision'], 'deny', why)

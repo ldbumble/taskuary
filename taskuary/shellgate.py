@@ -712,7 +712,11 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
     from . import presswait
     with _FILING:
-        if (old := _pending(store, tid, sid, cmd, folders)): token = json.loads(old.get('DraftText') or '{}').get('wait') or ''
+        # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
+        # press then ran Taskuary's replay beside the agent's own call): its token is waited on again, so his press is that call's answer
+        if (old := _pending(store, tid, sid, cmd, folders)):
+            token = json.loads(old.get('DraftText') or '{}').get('wait') or ''
+            if token and waits: presswait.new(token)
         else:
             from . import proposals
             token = presswait.new() if waits else ''

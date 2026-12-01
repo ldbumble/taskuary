@@ -172,6 +172,24 @@ def test_claudes_own_ask_over_acp_is_answered_by_its_acp_permit_alone_never_a_se
     assert [d['answer'] for k, _n, d in ev if k == 'permission'][0] == gate.HELD
 
 
+def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and_a_new_prompt():
+    """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why - work in flight lost and a
+    slow gateway paid twice. codex-acp offers "No, continue without running it" (decline) beside its cancel: his no is that reject, and his words
+    go into the same turn at once (steer) - the call's own answer, as on every road. Told once: never again at the turn's end."""
+    import time
+    from taskuary import presswait
+    opts = [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]
+    tok, told, steered = presswait.new(), [], []
+    presswait.release(tok, presswait.DISMISSED, 'The owner did not approve it.')
+    out = gate._pressed(tok, lambda: False, {'options': opts, 'toolCall': {}}, 'c1', {'command': 'git push origin main', 'kind': 'execute', 'name': ''},
+                        {}, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
+    assert out == {'outcome': 'selected', 'optionId': 'decline'}, out
+    end = time.time() + 3
+    while time.time() < end and not steered: time.sleep(.02)
+    time.sleep(.05)
+    assert steered and 'did not approve it' in steered[0] and told == [], (steered, told)
+
+
 def test_the_step_says_whose_no_it_was():
     opts = [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]
     for said, reads in (('it writes off this machine', 'Taskuary refused it: it writes off this machine'),):

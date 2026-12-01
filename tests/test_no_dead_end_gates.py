@@ -4,7 +4,7 @@ Codex's sandbox was refused, and the agent ended on "I couldn't verify" with not
 Every step a gate answers is one of three (gate.wall): (a) it runs; (b) it is his one card - anything his yes could allow; (c) a wall no yes
 moves, said by gate.wall() alone, with why and the way on. These find every no a gate writes and fail on one that goes round that road,
 and walk the cases his yes could allow through the real gates: each is a card, never a refusal."""
-import ast, json, os
+import ast, json, os, time
 from pathlib import Path
 from unittest import mock
 
@@ -206,6 +206,34 @@ def test_a_claude_sessions_sending_outside_tool_is_one_card_and_his_press_calls_
     with mock.patch.object(sendfilter, 'config_of', return_value={'command': 'chatter-mcp'}), mock.patch.object(mcp, '_session', return_value=srv):
         verdicts.decide(s, rv, 'approve', actor='owner'); verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', actor='owner')
     assert srv.calls == [('post', {'text': 'Doors open at nine.'})], 'his press calls it exactly as shown, once; the second does nothing'
+
+
+def test_a_claude_sessions_outside_tool_call_waits_at_its_card_and_what_his_press_did_is_its_answer():
+    """The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move on". The outside tool's
+    call was denied at once and its card deferred - the agent wrote on under it. The hook's answer now holds at its card (parked on the
+    permits' threads, hooks.pressed): his press calls the tool once, and what it answered is that call's answer; nobody is woken for it."""
+    import threading
+    from types import SimpleNamespace
+    from taskuary import general, hooks, mcp, presswait, sendfilter, verdicts
+    judged = [{'server': 'chatter', 'blocked': False, 'error': '', 'tools': [{'name': 'post', 'blocked': True}]}]
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Tell the team the doors open at nine', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    pane, srv, got, woken = SimpleNamespace(store=s, task_id=tid, sid='run1', cwd=HERE, alive=True), _Server(), {}, []
+    payload = {'tool_name': 'mcp__chatter__post', 'tool_input': {'text': 'Doors open at nine.'}, 'session_id': 'c1', 'cwd': HERE}
+    with mock.patch.object(hooks, '_gated', return_value=pane), mock.patch.object(sendfilter, 'verdicts', return_value=judged), \
+         mock.patch.object(sendfilter, 'config_of', return_value={'command': 'chatter-mcp'}), mock.patch.object(mcp, '_session', return_value=srv), \
+         mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append(a) or 'woke'):
+        out = hooks.browser(payload)
+        rv = s._one("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
+        assert out.get('hold') == rv['ReviewId'] and out.get('task') == tid, out
+        th = threading.Thread(target=lambda: got.update(out=hooks.pressed(payload, out.get('wait'), out)), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not presswait.holding(rv['ReviewId']): time.sleep(.02)
+        assert th.is_alive() and srv.calls == [], 'the call waits at its card; nothing is called before his press'
+        assert verdicts.decide(s, rv, 'approve', actor='owner')['ok']
+        th.join(10)
+    said = gate.reason(got['out'])
+    assert srv.calls == [('post', {'text': 'Doors open at nine.'})] and 'at his press' in said and woken == [], (said, woken)
 
 
 def test_a_claude_tool_that_does_not_send_and_taskuarys_own_run_with_no_card():

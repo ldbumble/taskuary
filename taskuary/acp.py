@@ -82,7 +82,9 @@ class Later:
 def pick(options: list, allow: bool) -> dict:
     "The outcome for a permission request: the first option of the wanted kind, in ALLOW_KINDS/REJECT_KINDS order."
     kinds = ALLOW_KINDS if allow else REJECT_KINDS
-    o = next((o for k in kinds for o in options or [] if o.get('kind') == k), None)
+    # ...A NO THAT LETS THE TURN GO ON BEFORE ONE THAT CANCELS IT (codex-acp: "No, continue without running it" beside "No, and tell Codex what
+    # to do differently", both reject_once - the second aborts the turn, HIPAA AI's Dismiss then a new prompt)
+    o = next((o for k in kinds for last in (False, True) for o in options or [] if o.get('kind') == k and (str(o.get('optionId')) == 'cancel') == last), None)
     return {'outcome': 'selected', 'optionId': o['optionId']} if o else {'outcome': 'cancelled'}
 
 

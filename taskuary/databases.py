@@ -16,6 +16,7 @@ or an agent runs SELECTs. Changing data in a production database is not somethin
 be talked into, whatever the query says, because the engine's own user is the ceiling - so point
 these at a read-only account and the ladder holds even if everything above it fails.
 """
+import re
 from urllib.parse import quote_plus
 
 from .config import port_number
@@ -34,6 +35,19 @@ ENGINES = {
     'duckdb': ('duckdb', None, 'duckdb-engine'),
 }
 PROBE = {'oracle': 'SELECT 1 FROM DUAL'}           # the card's Test: Oracle has no FROM-less SELECT
+
+
+# WHAT A SQL STATEMENT DOES IS ITS GRAMMAR (walk 35: a DELETE's card read "Read this query: DELETE FROM ..."): its own leading keyword, past
+# comments and brackets - a WITH's by the statement its CTEs lead into. Structure, never meaning.
+READS = frozenset({'select', 'show', 'describe', 'desc', 'explain', 'values', 'table', 'pragma'})
+_LEADS = re.compile(r'^(?:\s+|--[^\n]*(?:\n|$)|/\*.*?\*/|\()*([A-Za-z]+)', re.S)
+_WRITES = re.compile(r'\b(insert|update|delete|merge)\b', re.I)
+def statement(query) -> str:
+    "The statement's kind, lower-case ('select', 'delete', 'update', 'drop' ...) - '' where the text has no leading keyword."
+    q = re.sub(r"'(?:[^']|'')*'", "''", str(query or ''))
+    if not (m := _LEADS.match(q)): return ''
+    k = m.group(1).lower()
+    return (w.group(1).lower() if (w := _WRITES.search(q, m.end())) else 'select') if k == 'with' else k
 
 
 def url_for(engine: str, cfg: dict) -> str:

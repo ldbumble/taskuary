@@ -197,6 +197,22 @@ def tool_of(tc: dict) -> dict:
             'argv': argv, 'shell': shell}
 
 
+_LEAD = ('command', 'file_path', 'path', 'url', 'query', 'pattern', 'title', 'subject', 'name', 'description', 'prompt')
+def call_words(name, args=None) -> str:
+    """A TOOL CALL IN PLAIN WORDS - the one naming every card, line and record of a call uses (walk 35: "Mcp__taskuary__end_turn {"name": ...}"
+    titled a card): a shell line is the line it runs; any other call its tool's own name in words, the server it is on where that is not
+    Taskuary's, and the one field a person reads first - a draft by what it is - never its raw arguments."""
+    import re
+    from .sessionrecord import DRAFT_SHOWN, drafting
+    a = args if isinstance(args, dict) else {}
+    t = tool_of({'name': str(name or ''), 'rawInput': a})
+    if t['command'] and not t['server']: return f"run {' '.join(str(t['command']).split())}"
+    tool = ' '.join(re.sub(r'[_\-.]+', ' ', t['tool'] or str(name or '').rsplit('__', 1)[-1] or 'a tool').split())
+    on = f" on {t['server']}" if t['server'] and t['server'] != OWN_SERVER else ''
+    lead = DRAFT_SHOWN if drafting(name, a) else next((' '.join(a[k].split()) for k in _LEAD if isinstance(a.get(k), str) and a[k].strip()), '')
+    return f'{tool}{on}' + (f': {lead[:140]}' if lead else '')
+
+
 def own_tool(server: str) -> bool:
     "Is this Taskuary's own MCP server - its tools write only Taskuary's own records (own_store), and a step of theirs that writes is its own card?"
     return server == OWN_SERVER and pp.decide([pp.act('own_store', '')])[0] == pp.RUN

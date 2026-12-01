@@ -725,7 +725,11 @@ def tool_words(store, p: dict) -> str:
     where = next((str(p[k]) for k in WHERE_KEYS if p.get(k)), '')
     code = ' '.join(str(p.get('query') or p.get('script') or '').split())
     op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
-    what = where or (f"this {'query' if p.get('query') else 'script'}: {code[:120]}" if code else op or t.replace('_', ' '))
+    # ...A QUERY IS NAMED BY WHAT IT DOES, read off its own grammar (databases.statement): a DELETE is never "read this query"
+    from .databases import READS, statement
+    if (k := statement(p.get('query')) if p.get('query') else '') and k not in READS:
+        verb, what = 'run', f'a {k.upper()} on {where}' if where else f'this {k.upper()}: {code[:120]}'
+    else: what = where or (f"this {'query' if p.get('query') else 'script'}: {code[:120]}" if code else op or t.replace('_', ' '))
     try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
     except (TypeError, ValueError): c = None
     on = (c or {}).get('Name') or ''
@@ -870,6 +874,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         return None
     # a close-out is not the agent's ask ("proposes to merge the pull request this task opened" was said of a stranger's PR), and
     # neither is a workflow's own repair or write, raised by the run itself (flow.py) with no agent anywhere on the task
+    from .gate import call_words
     said = (tool_words(store, p) if p['action'] == 'run_tool' else break_out_words(p) if p['action'] == 'break_out'
             else (f"save a script as the routine \"{p['title']}\", to run {p['runs']}" if p.get('script') else
                   f"create the {p.get('kind') or 'routine'} \"{p['title']}\", to run {p['runs']}" + (f" - built from {p['based_on']}" if p.get('based_on') else ''))
@@ -882,7 +887,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             else f"work in {p['path']} on this task" if p['action'] == 'use_repo'
             else f"move this task to {p.get('name') or p['profile']}" if p['action'] == 'move_profile'
             else f"send {p['to']} over Reason Network: \"{p['message']}\"" if p['action'] == 'reason_message'
-            else f"call {p['server']}/{p['tool']} with {json.dumps(p.get('arguments') or {}, ensure_ascii=False)}" if p['action'] == 'outside_tool' else why)
+            else call_words(f"mcp__{p['server']}__{p['tool']}", p.get('arguments')) if p['action'] == 'outside_tool' else why)
     # ...nor a held browser act: the agent did not propose it, it tried it, and the hook stopped it (browsergate.check)
     # ...a shell step by what it does, never its raw line: the card folds the command under "Show the command"
     # ...and the agent's own why is read as the plain line it is drawn as (walk 25: a pull request's card title showed its code marks raw)

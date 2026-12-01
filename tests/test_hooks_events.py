@@ -122,7 +122,7 @@ class QuestionAndPermissionTests(Base):
         self.fire('PermissionRequest', tool_name='Bash', tool_input={'command': 'rm -rf build'}, tool_use_id='tu1')
         st = self.state()
         self.assertEqual(st['state'], 'approval_needed')
-        self.assertIn('Bash', st['requests'][0]['text']); self.assertIn('rm -rf build', st['requests'][0]['text'])
+        self.assertEqual(st['requests'][0]['text'], 'run rm -rf build')        # ...the act in plain words (gate.call_words), never the tool's name
         # ...and the tool then RUNNING is the permission having been granted in the pane
         self.fire('PostToolUse', tool_name='Bash', tool_input={'command': 'rm -rf build'}, tool_response={})
         self.assertEqual(self.state()['requests'], [])

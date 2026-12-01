@@ -93,4 +93,15 @@ def test_a_claude_hook_on_the_draft_call_keeps_its_body_out_of_the_worker_and_th
         notes = witness.claude_notes({'hook_event_name': ev, 'tool_name': 'mcp__taskuary__propose_reply', 'tool_input': inp})
         assert notes[0]['target'] == sessionrecord.DRAFT_SHOWN and SECRET not in json.dumps(notes)
     said = hooks._describe('mcp__taskuary__propose_reply', inp)
-    assert said == f'mcp__taskuary__propose_reply {sessionrecord.DRAFT_SHOWN}' and SECRET not in said
+    assert said == f'propose reply: {sessionrecord.DRAFT_SHOWN}' and SECRET not in said
+
+
+def test_a_held_call_is_named_in_plain_words_never_its_raw_name_or_arguments():
+    """Walk 35 (Claude): held cards read "Mcp__taskuary__end_turn {"name": ...}" and "mcp__taskuary__find_tools person" - the tool's raw name
+    and its arguments as JSON. Every card, line and record of a call is named by one function (gate.call_words)."""
+    from taskuary import gate, hooks
+    said = hooks._describe('mcp__taskuary__end_turn', {'about': 'Overdue invoices', 'did': ['made a table']})
+    assert said == 'end turn' and '{' not in said and 'mcp__' not in said
+    assert hooks._describe('mcp__github__create_issue', {'title': 'Fix rounding', 'body': 'x'}) == 'create issue on github: Fix rounding'
+    assert hooks._describe('Bash', {'command': 'rm -rf  build'}) == 'run rm -rf build'
+    assert gate.call_words('mcp__taskuary__find_tools', {'query': 'person'}) == 'find tools: person'

@@ -668,3 +668,17 @@ class ACallOnAnotherProfilesAccountIsTheMoveCard(unittest.TestCase):
 
     def test_no_agent_may_raise_the_move_itself(self):
         self.assertIn('move_profile', proposals.NOT_ASKED)
+
+
+def test_a_query_card_is_named_by_what_its_statement_does():
+    """Walk 35 (both roads): a DELETE's card read "Read this query: DELETE FROM invoices ..." - every database query was named "read". What a
+    statement does is its own grammar (databases.statement): a write is said as the statement it runs; a SELECT stays a read."""
+    from taskuary import databases
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'DELETE FROM invoices WHERE id IN (9001, 9002)'}).startswith(
+        'run this DELETE: DELETE FROM invoices WHERE id IN (9001, 9002)')
+    assert proposals.tool_words(s, {'type': 'postgresql', 'query': "/* tidy */ update invoices set note = 'x'", 'database': 'orders'}).startswith('run a UPDATE on orders')
+    assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'select * from invoices'}).startswith('read this query')
+    assert [databases.statement(q) for q in ("with x as (select 1) delete from t", "with x as (select 1) select * from x", "  (SELECT 1)",
+                                             "select 'delete from t'", '')] == ['delete', 'select', 'select', 'select', '']

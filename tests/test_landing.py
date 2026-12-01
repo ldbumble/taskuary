@@ -332,10 +332,8 @@ class LandingTests(unittest.TestCase):
         commit(self.cwd, 'totals.py', 'x\n'); landing.saw(self.s, self.tid, 'Bash', {'command': 'git commit -q -m totals'})
         with self.assertRaises(ValueError) as no: landing.from_proposal(self.s, self.tid, {'action': 'push_direct', 'why': 'push the branch'})
         self.assertIn('git push origin fix-rounding', str(no.exception)); self.assertFalse(landing.asked(self.s, self.tid), 'no card was raised')
-        git(self.cwd, 'checkout', '-q', 'master')
-        t2 = Factory(self.s).task(title='Round the totals', kind='coding'); landing.mark_start(self.s, t2, self.cwd)
-        commit(self.cwd, 'rounding.py', 'x\n'); landing.saw(self.s, t2, 'Bash', {'command': 'git commit -q -m rounding'})
-        self.assertTrue(landing.from_proposal(self.s, t2, {'action': 'push_direct', 'why': 'ship it'})['ok'], 'a push to the default branch is his press')
+        # ...its push to the default branch is still his press: the next test (push_direct on master). A second task committing in this
+        # checkout within the same second could not say which commit was its own
 
     def test_a_push_proposed_through_propose_or_a_mark_is_the_cards_buttons_whatever_the_push_switch(self):
         # with "Agents may push / deploy" off a `land` proposal was refused - the agent, left with no road, asked in words

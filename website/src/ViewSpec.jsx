@@ -24,7 +24,7 @@ import "./diffView.css";
 import "./viewSpec.css";
 import { Bars, Line, PieBody, Stacked } from "./dashboard/charts.jsx";
 import { Md } from "./md.jsx";
-import { fmtNum, numOf, places, reportShape } from "./reportRows.js";
+import { fmtNum, isCode, numOf, places, reportShape } from "./reportRows.js";
 import { run as pageRun } from "./pageView.js";
 import { openAppLink } from "./appLinks.js";
 import api from "./api.js";
@@ -61,7 +61,8 @@ const withSym = (raw, n) => { const m = typeof raw === "string" && raw.trim().ma
 function Table({ columns, rows }) {
   const names = useMemo(() => labels(columns), [columns]), fmts = useMemo(() => columns.map((c) => c.format || null), [columns]);
   const objs = useMemo(() => rows.map((r) => Object.fromEntries(names.map((c, i) => [c, r[i]]))), [names, rows]);
-  const nums = useMemo(() => new Set([...reportShape(objs).nums, ...names.filter((c, i) => fmts[i] && objs.every((r) => r[c] == null || numOf(r[c]) !== null))]), [objs, names, fmts]);
+  // ...a column of codes (reportRows.isCode) is no measure: written as it is, never grouped, unless the agent named its format
+  const nums = useMemo(() => new Set([...reportShape(objs).nums.filter((c) => !isCode(objs, c)), ...names.filter((c, i) => fmts[i] && objs.every((r) => r[c] == null || numOf(r[c]) !== null))]), [objs, names, fmts]);
   const p = useMemo(() => Object.fromEntries(names.map((c, i) => [c, fmts[i] ? placesOf(objs.map((r) => numOf(r[c])), fmts[i]) : places(objs, c)])), [names, objs, fmts]);
   // ...and a cell written with its money's symbol keeps it (round 4, 2026-11-22: "$1,234" read as a number drew as "1,234" - the price lost its "$")
   const show = (r, c, i) => (r[c] == null ? "" : !nums.has(c) ? String(r[c]) : fmts[i] ? fmtAs(numOf(r[c]), fmts[i], p[c]) : withSym(r[c], fmtNum(numOf(r[c]), p[c])));

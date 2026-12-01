@@ -20,6 +20,10 @@ export function reportShape(rows) {
   const dated = !!lab && rows.length >= 5 && rows.every((r) => DATED.test(String(r[lab] ?? "")));
   return { cols, nums, lab, val, dated, chart: !val || rows.length < 2 ? null : dated ? "line" : "bars" };
 }
+// A COLUMN OF CODES IS WRITTEN AS IT IS (walk 35: invoice ids drew as "1,001"): by its data's shape, never its name - whole numbers all one
+// width of four digits or more (an id, an invoice number, a year, a zip), or any with a leading zero. Grouping is for measures
+export const isCode = (rows, c) => { const s = (rows || []).map((r) => r?.[c]).filter((v) => v != null && v !== "").map((v) => String(v).trim());
+  return s.length > 0 && s.every((x) => /^\d+$/.test(x)) && (s.some((x) => x.length > 1 && x[0] === "0") || (s[0].length >= 4 && s.every((x) => x.length === s[0].length))); };
 // one column, one number of decimals (at most two): 9,310 and 18,420.55 in one column read as 9,310.00 and 18,420.55, so they align
 export const places = (rows, c) => Math.min(2, Math.max(0, ...rows.map((r) => { const n = numOf(r[c]); return n === null ? 0 : (String(n).split(".")[1] || "").length; })));
 const NF = [0, 1, 2].map((p) => new Intl.NumberFormat("en-US", { minimumFractionDigits: p, maximumFractionDigits: p }));

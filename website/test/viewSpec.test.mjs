@@ -246,4 +246,8 @@ test("drawn, the tile reads the slider's value; a bad expression is a line in th
   assert.doesNotMatch(broken, /data-tq-view-failed/, "never the whole view lost");
   // ...off a task there is no agent to answer: its buttons are drawn, greyed
   assert.match(at(40), /data-tq-view-pick="Go with this"[^>]*disabled|disabled[^>]*data-tq-view-pick="Go with this"/);
+  // ...A COLUMN OF CODES IS WRITTEN AS IT IS (walk 35: invoice ids drew as "1,001"), by its data's shape: measures stay grouped
+  const inv = html(normalise({ root: "t", elements: { t: { type: "table", props: { columns: ["Invoice", "Customer", "Units", "Days"],
+    rows: [[1001, "Payworth", 1200, 95], [1002, "Payworth", 15000, 64], [1004, "Spendly", 300, 71]] } } } }));
+  assert.match(inv, />1001</); assert.doesNotMatch(inv, /1,001/); assert.match(inv, />15,000</); assert.match(inv, />95</);
 });

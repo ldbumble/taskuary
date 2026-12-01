@@ -22,7 +22,7 @@ test("the explicit direct-chat wildcard never opens every group", () => {
   assert.equal(gate.shouldIgnore("other@g.us"), true);
 });
 
-test("reconnects back off, stop after the budget, and reset after a stable connection", () => {
+test("reconnects back off, keep trying at the longest wait, and reset after a stable connection", () => {
   let attempt = 0;
   for (const delayMs of RECONNECT_DELAYS_MS) {
     const decision = nextReconnect(attempt, 0);
@@ -30,7 +30,11 @@ test("reconnects back off, stop after the budget, and reset after a stable conne
     assert.equal(decision.delayMs, delayMs);
     attempt = decision.attempt;
   }
-  assert.equal(nextReconnect(attempt, 0).paused, true);
+  for (let i = 0; i < 10; i++) {            // a link WhatsApp refuses all afternoon is never given up on (2026-12-01)
+    const decision = nextReconnect(attempt, 0);
+    assert.deepEqual([decision.paused, decision.delayMs], [false, RECONNECT_DELAYS_MS.at(-1)]);
+    attempt = decision.attempt;
+  }
   assert.deepEqual(nextReconnect(attempt, STABLE_CONNECTION_MS), {
     paused: false, attempt: 1, delayMs: RECONNECT_DELAYS_MS[0]
   });

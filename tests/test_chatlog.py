@@ -1172,6 +1172,28 @@ def test_an_answer_filed_is_never_read_without_its_turn():
     assert not r.is_alive() and gaps == [], gaps
 
 
+def test_an_answer_filed_a_beat_after_a_read_ended_its_turn_is_that_turns_words_said_once():
+    """Walk 35, every Claude task: the turn said its words as a step, its session read idle a beat before their answer was filed, and a read
+    ended the turn (chat_of). The answer then stood as a turn of its own under it - every paragraph drawn twice. One text, one turn: the answer
+    is the words of the turn that said them, while nothing was heard after it. Invented people."""
+    from taskuary import conversation, general
+    s, tid = world()
+    general.wait_line(s, tid, 'Post the weekend baker job', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
+    conversation.items(s, tid)
+    words = 'I drafted the post as one card with a tab each.\n\nThe X version is shortened to fit.'
+    chatlog.step(s, tid, 'sid1', 'm1', {'k': 'said', 'text': words})
+    chatlog.update(s, tid, chatlog.open_turn(s, tid)['Key'], state='done')       # ...the read that found its session idle
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words)
+    got = chatlog.read(s, tid, 'everything')['items']
+    assert [x['kind'] for x in got] == ['line', 'turn'], [x['id'] for x in got]
+    drawn = ' '.join([*(x['text'] for x in got[1]['steps'] if x['k'] == 'said'), got[1].get('tail') or ''])
+    assert drawn.count('shortened to fit') == 1 and got[1]['text'] == words
+    # ...a later answer, after his next line, is still a turn of its own
+    general.wait_line(s, tid, 'Thanks', line_id='l-2'); conversation.hear(s, tid, ['l-2'])
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The X version is shortened to fit.')
+    assert [x['kind'] for x in chatlog.read(s, tid, 'everything')['items']][-1] == 'turn'
+
+
 def test_an_answer_filed_while_a_chat_is_first_read_keeps_its_turn():
     """Windows CI, 2026-11-26: a task's first read built the list to freeze (chatlog.migrate), the turn's answer was filed on its own thread,
     and the freeze then cleared the log and wrote the list built before it - the turn without its answer, for good ("answer comment-2 ...

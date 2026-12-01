@@ -495,8 +495,10 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
         text = '' if text.strip() == raw or (raw[:1] in '{[' and raw in text) else text
         fail = say.owner({'kind': 'turn_failed', 'raw': raw})
     done = {'text': text, 'ended': _when(created), 'answer': f'comment-{cid}', **({'fail': fail.strip()} if fail else {})}
-    # ...the turn at work, or one his stop or a failure ended that has not said its last words yet
-    if t and (t['State'] in LIVE or t['State'] in ('failed', 'stopped') and not json.loads(t['Body'] or '{}').get('answer')):
+    # ...the turn at work, or one his stop or a failure ended that has not said its last words yet - or one a read ended a beat before its
+    # answer was filed (walk 35, every Claude task: its session idle between its last words and their comment, the read set the turn done and
+    # the answer stood again as a turn of its own, every paragraph drawn twice): words its own steps already said, nothing heard since, are its
+    if t and (t['State'] in LIVE or t['State'] in ('failed', 'stopped') and not json.loads(t['Body'] or '{}').get('answer') or _unfiled(store, t, text)):
         if t['State'] == 'stopped': done = {**done, 'text': ''}       # ...an answer filed after his stop is the record's, never the stopped turn's words
         update(store, tid, t['Key'], state='failed' if fail or t['State'] == 'failed' else t['State'] if t['State'] == 'stopped' else 'done', **done)
     else:
@@ -528,6 +530,17 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
     bs = [dict(b) for b in bs if b['Ref'] == str(cid) or b['Ref'][1:].isdigit() and int(b['Ref'][1:]) < cid and first(int(b['Ref'][1:])) == cid]
     if bs:
         took_back(store, tid, cid, next((b['Sid'] for b in reversed(bs) if b['Sid']), '') or TOOK_BACK)
+
+
+def _unfiled(store, t, text: str) -> bool:
+    "A turn that ended with no answer filed, nothing heard after it, whose own said steps hold words of this answer: one text, one turn."
+    if t['State'] != 'done' or json.loads(t['Body'] or '{}').get('answer') or not str(text or '').strip(): return False
+    from .conversation import unsaid
+    with store.lock:
+        if store.cx.execute(f"SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? AND Kind IN ({','.join('?' * len(INPUTS))}) LIMIT 1",
+                            (t['TaskId'], t['Id'], *INPUTS)).fetchone(): return False
+        steps = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (t['Id'],))]
+    return unsaid(str(text), steps) != str(text)
 
 
 @_safe

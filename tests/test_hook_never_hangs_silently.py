@@ -164,3 +164,25 @@ class TheGateThatCannotAnswer(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+
+def test_a_gate_hook_taskuary_does_not_answer_holds_the_step_in_taskuarys_words_never_its_address(tmp_path, monkeypatch):
+    """Walk 35, D10: a CLI session outlived the server's restart, its gate hook's curl found nobody, and the agent told the owner the hook had
+    failed at `http://127.0.0.1:<port>/api/hooks/claude/browser`. A hook of ours that gets no answer prints Taskuary's own refusal - the step
+    held, as before, with what happened and the way on - for the PreToolUse gate and Claude's own permission ask alike. (Run in bash and in
+    cmd against a dead port, 2026-11-30: both printed this decision and exited 0; the tests here run no shell.)"""
+    import json, re
+    from urllib.parse import unquote
+    from taskuary import config
+    home = tmp_path / 'tq home'; monkeypatch.setattr(config, 'home', lambda: home)          # ...a home whose name holds a space
+    dead = 'http://127.0.0.1:9'
+    for ev, h in (('PreToolUse', hooks._browser_hold('s1')['hooks'][0]), ('PermissionRequest', hooks.safety_hold(dead, 'tok-1234567890')['hooks'][0])):
+        ask, _, down = h['command'].rpartition(' || ')
+        assert '/api/hooks/claude/' in ask and h['onFailure'] == 'block'
+        [url] = re.fullmatch(r'curl(?:\.exe)? -s "(file:///?[^"]+)"', down).groups()
+        assert '127.0.0.1' not in down and '/api/' not in down
+        out = json.loads(open(unquote(re.sub(r'^file:///?(?=[A-Za-z]:)|^file://', '', url)), encoding='utf-8').read())['hookSpecificOutput']
+        assert out['hookEventName'] == ev
+        assert (out.get('permissionDecision') or out['decision']['behavior']) == 'deny'
+        assert (out.get('permissionDecisionReason') or out['decision']['message']) == hooks.DOWN

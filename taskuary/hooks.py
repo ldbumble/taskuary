@@ -183,7 +183,27 @@ GATE_WAIT = BROWSER_WAIT - 15
 # ...AND A HELD CALL OF OURS WAITS AT THE CALL FOR HIS PRESS (presswait; the owner, 2026-11-30): as long as the permit hook does - he answers when
 # he answers - the judging itself still answering within GATE_WAIT
 PRESS_WAIT = 604800
-def _ours(cmd: str) -> dict: return {'type': 'command', 'command': cmd, 'timeout': PRESS_WAIT + 10, 'onFailure': 'block'}
+# ...AND A GATE THAT DID NOT ANSWER SAYS SO IN TASKUARY'S WORDS, STILL HOLDING (walk 35, D10: a CLI that outlived the server's restart had its
+# hook fail, and told the owner the hook's raw address). Where curl gets no answer the hook prints the decision Taskuary left for that case:
+# the step is refused - fail closed, as before - with what happened and the way on, and no command or address reaches the agent
+DOWN = ('This step did not run: Taskuary, which checks each step before it runs, gave no answer - it may be restarting. Try the step once '
+        'more; if it fails again, end your turn: Taskuary starts you again once it is back.')
+_DOWN = {'PreToolUse': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': DOWN},
+         'PermissionRequest': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': DOWN}}}
+def down_file(event: str = 'PreToolUse', home: str = None) -> str:
+    "The decision a gate hook prints when Taskuary does not answer, in a file of Taskuary's home - a file:// address for curl."
+    from urllib.parse import quote
+    from . import config
+    p = Path(home or config.home()) / 'hooks' / f'down-{event}.json'
+    want = json.dumps({'hookSpecificOutput': _DOWN[event]})
+    try: same = p.read_text(encoding='utf-8') == want
+    except OSError: same = False
+    if not same: p.parent.mkdir(parents=True, exist_ok=True); p.write_text(want, encoding='utf-8')
+    u = quote(p.as_posix(), safe='/:')
+    return f"file://{u}" if u.startswith('/') else f"file:///{u}"
+def _ours(cmd: str, event: str = 'PreToolUse') -> dict:
+    curl = 'curl.exe' if os.name == 'nt' else 'curl'
+    return {'type': 'command', 'command': f'{cmd} || {curl} -s "{down_file(event)}"', 'timeout': PRESS_WAIT + 10, 'onFailure': 'block'}
 
 
 def spool_path(home: str = None) -> str:
@@ -817,7 +837,7 @@ def gate_hold() -> dict:
 SAFETY_MARK = '/api/hooks/claude/safety'
 def safety_hold(base: str = None, token: str = None) -> dict:
     cmd = browser_command(base or base_url(), agent_token() if token is None else token, wait=PRESS_WAIT).replace(BROWSER_MARK, SAFETY_MARK, 1)
-    return {'matcher': '*', 'hooks': [_ours(cmd)]}
+    return {'matcher': '*', 'hooks': [_ours(cmd, 'PermissionRequest')]}
 
 
 def safety(payload: dict, sid: str = '', task: str = '') -> dict:

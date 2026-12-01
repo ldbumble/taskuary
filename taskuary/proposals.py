@@ -713,7 +713,7 @@ def refusal_line(why) -> str:
     return f"the proposal was refused: {why or 'it did not validate'}. Fix that and propose it again."
 
 
-SQL_KEYS = ('query', 'sql', 'statement')       # every field a call names its statement by (databases.STATEMENT_KEYS where that has landed)
+from .databases import STATEMENT_KEYS as SQL_KEYS     # every field a call names its statement by - one list, databases'
 def tool_words(store, p: dict) -> str:
     from . import reports, scopes, trackers
     t = str(p.get('type') or '')

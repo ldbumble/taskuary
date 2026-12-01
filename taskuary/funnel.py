@@ -1993,6 +1993,15 @@ def settle(store, key: str, verb: str, by: str = 'owner', hours: float = None, n
     return {'key': key, 'verb': verb, 'until': until, **({'says': says} if says else {})}
 
 
+def bring_back(store, key: str) -> bool:
+    """AN ITEM BROUGHT BACK IS ON THE RAIL, UNREAD (the owner, 2026-12-01: "if you bring back a fyi through search it should not go away
+    again unless you hit all read next ... same for report or anything"): whatever the key names - an FYI, a report run, a dashboard, an
+    idea, a closed task's news - is as it was when it arrived, and stays on the rail until his own read of it. One rule for every kind."""
+    back = store.unread_funnel_item(key)
+    invalidate()
+    return back
+
+
 def later_until(store, now: datetime = None, hours: float = None) -> tuple:
     """When Later brings it back, and the sentence that says so. Three hours on - unless the calendar shows her in
     meetings: then five minutes after the run of them she is in now, or the one the three hours would land in (the

@@ -3554,6 +3554,29 @@ class SQLiteStore:
                 self.cx.commit(); self._writes += 1
             except BaseException: self.cx.rollback(); raise
             finally: cur.close()
+    def unread_funnel_item(self, key) -> bool:
+        """BROUGHT BACK, UNREAD (the owner, 2026-12-01: "if you search to bring back it resets the status to back on rail"): the item `key`
+        names loses its read receipts, its deferrals and its funnel_state - it is on the rail again as it was when it arrived, until his own
+        read of it (Next, All read) puts it down. Any item the rail can hold, by one rule. False where no item answers to the key."""
+        from . import processing_reads
+        with self.lock:
+            self._clear_stale(); cur = self.cx.cursor()
+            cur.execute('BEGIN IMMEDIATE')
+            try:
+                clean = bool(processing_reads.active_version(cur)) and not self._processing_reconcile_status_cursor(cur)['pending']
+                target = self._processing_read_target(cur, key)
+                if target is None: self.cx.rollback(); return False
+                picture = self._picture(cur, target[0])
+                cur.executemany('DELETE FROM processing_read_receipt WHERE EntityKind=? AND LocalId=?',
+                                {(u['entity_kind'], u['local_id']) for u in _units_of(picture)})
+                for d in picture['view']['processing_read']['deferrals']: cur.execute('DELETE FROM processing_read_defer WHERE Key=?', (d['key'],))
+                cur.execute('DELETE FROM funnel_state WHERE Key=?', (key,))
+                self._processing_finish_funnel_write(cur, clean)
+                self.cx.commit(); self._writes += 1
+            except BaseException: self.cx.rollback(); raise
+            finally: cur.close()
+        self._poke('feed-changed')
+        return True
     def clear_funnel_state(self, key):
         """Forget one row's state entirely - it is new again. A new chat does this to an agent
         that is still waiting on you: shown once yesterday is not an answer."""

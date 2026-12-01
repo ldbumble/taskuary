@@ -280,3 +280,26 @@ def test_next_on_a_batch_reads_it_after_the_other_surface_moved_the_walk(world):
     out = railwalk.next(s, batch)
     assert sorted(out['read']) == sorted(railwalk.members_of(batch)), f'the batch Next left was not read: {out["read"]}'
     assert not any(walkworld.matches(r, src[f'F{n}']) for r in walkworld.rows(s) for n in range(1, 5))
+
+
+@pytest.mark.parametrize('sym', ['F7', 'R1', 'R3', 'I1'])
+def test_a_search_pick_brings_it_back_until_he_reads_it(world, sym):
+    """The owner, 2026-12-01: "if you bring back a fyi through search it should not go away again unless you hit all read next ... if you
+    click another task the fyi stays on the rail... same for report or anything". An FYI, a report, a dashboard, an idea - read off the
+    rail by Next, found again by search: the pick puts it back on the rail unread, another task opened and walked past leaves it there,
+    and only his own read of it takes it off. A plain open (a link, a card's Based on) shows it and brings nothing back."""
+    from taskuary import railwalk
+    s, src = world
+    w = Walk(s, src)
+    on = lambda: any(walkworld.matches(r, src[sym]) for r in walkworld.rows(s))
+    w.do(f'open {sym}'); w.do('next')
+    assert not on(), f'{sym}: Next did not read it off the rail'
+    key = f"idea:{src[sym]['idea']}" if 'idea' in src[sym] else f"msg:{src[sym]['mid']}"       # the key a search hit opens by
+    assert railwalk.open(s, key)['item'] and (walkworld.reconcile(s) or not on()), f'{sym}: a plain open brought it back'
+    picked = w.land(railwalk.open(s, key, back=True))['item']['key']
+    walkworld.reconcile(s)
+    assert on(), f'{sym}: the search pick did not bring it back onto the rail'
+    w.do('open T1'); w.do('next'); walkworld.reconcile(s)
+    assert on(), f'{sym}: opening another task and its Next took it off the rail again'
+    out = railwalk.next(s, picked); walkworld.reconcile(s)
+    assert picked in out['read'] and not on(), f'{sym}: his own read of it did not take it off'

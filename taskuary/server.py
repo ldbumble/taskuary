@@ -5745,9 +5745,9 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     out = await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
                         hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
     # ...HELD, THE CALL WAITS HERE FOR HIS PRESS (presswait), parked on the permits' threads: his Approve lets it run, his Dismiss is its answer
-    if isinstance(out, dict) and out.get('wait'):
-        bare = {k: v for k, v in out.items() if k not in ('wait', 'task')}
-        return await _parked(int(out.get('task') or 0), partial(hooks.pressed, payload, out['wait'], out, sid, task), lambda: bare)
+    if isinstance(out, dict) and (out.get('wait') or out.get('hold')):
+        bare = {k: v for k, v in out.items() if k not in ('wait', 'hold', 'task')}
+        return await _parked(int(out.get('task') or 0), partial(hooks.pressed, payload, out.get('wait'), out, sid, task), lambda: bare)
     return out
 
 
@@ -9521,11 +9521,6 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     # ...A WRITE ASKED THROUGH run_system IS HANDED BACK TO propose'S ROAD (agenttools; the design audit, 2026-11-27): one road to the card, whose
     # rules - its step after the press, its `replaces`, nothing raised under a standing question - hold for it too
     if (body or {}).get('_hand'): return {'ok': True, 'write': p}
-    # ...and a shell's call that comes here is held by the question all the same (locked rule 4)
-    from . import cardqueue
-    if cardqueue.asking(store, tid):
-        from .agenttools import refusal
-        raise HTTPException(409, refusal('your question to the owner stands - nothing was raised', 'wait for his answer, then call it again'))
     q = proposals.queue(store, tid, p, 'agent', refused=(miss := []))
     if not q: raise HTTPException(403, proposals.refusal_line(miss[0] if miss else ''))
     store.audit('tool', conn['ConnectorId'], 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})

@@ -3571,6 +3571,8 @@ class GeneralSession:
         if not self.alive: return 'ended'
         if is_dock(self.store.get_task(self.task_id)): return "the dock is the app's own chat"
         if self.busy or getattr(self, 'waiting_turns', 0) or (not locked and self._lock.locked()): return 'a turn is on'
+        from . import presswait            # ...and never under a call of it held at his card: its press is that call's answer (agenttools.held)
+        if presswait.holds_task(self.store, self.task_id): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
         from . import ingest, workerstate as ws
         if starting(self.task_id) or self.task_id in ingest._PASSING: return 'an input is on its way'
@@ -3808,14 +3810,22 @@ def _at_work(s) -> bool:
     # CLI kept the turn open behind the browser it had started, and the chat read "working 15m" over the sign-in ask): a request its agent
     # raised that stands - a sign-in, a question, a press it is stopped at - is the turn's state, whatever its process says
     return busy and not _asks(s)
+def needs_him(store, tid) -> dict | None:
+    """WHAT HOLDS TASK `tid` ON HIM NOW, WHATEVER ITS TURN IS STILL DOING - ONE FUNCTION FOR THE HEADER, THE RAIL AND THE CHAT (the design review,
+    2026-12-01: "agent working" on the header and the rail over a card its call waited at; walk 37: over "Your turn ... Sign in"): a step handed
+    to him on a page (pagestep.front), or a card a call of its agent waits at (presswait) - as a request every surface draws, else None."""
+    from . import pagestep, presswait
+    if (step := pagestep.front(store, tid)): return step
+    if not (r := presswait.task_held(store, tid)): return None
+    from .cardqueue import what
+    return {'request_id': f"rv{r['ReviewId']}", 'kind': 'approval_needed', 'ask': 'approve', 'review': r['ReviewId'], 'text': what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)}
 def _asks(s) -> bool:
-    """Does the session's agent have a request of the owner's standing - a step handed to him on a page, whatever the turn that handed it is
-    still doing (pagestep.front: walk 37, a chat's header and turn read "agent working" over "Your turn ... Sign in", where the rail said it
-    waited on him); a CLI session's sign-in, question or press it is stopped at too (its worker record)?"""
+    """Does the session's agent have a request of the owner's standing - whatever holds the task on him (needs_him); a CLI session's sign-in,
+    question or press it is stopped at too (its worker record)?"""
     if s is None or getattr(s, 'store', None) is None: return False
     try:
-        from . import pagestep, workerstate as ws
-        if pagestep.front(s.store, s.task_id): return True
+        from . import workerstate as ws
+        if needs_him(s.store, s.task_id): return True
         if isinstance(s, GeneralSession): return False
         return bool(ws.open_requests(ws.events(s.store, s.task_id, s.sid)))
     except Exception as e:
@@ -3955,8 +3965,12 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
     if text and not built:
-        from . import workerstate as ws
-        ws.line_answers(store, tid, text, actor)
+        from . import presswait, workerstate as ws
+        # ...AND WHERE A CALL WAITS ON THAT QUESTION (agenttools.held) HIS LINE IS ITS ANSWER: heard as it answers it, drawn under its card,
+        # and never a turn or a steer of its own besides
+        if any(presswait.holding(x[2:]) for x in ws.line_answers(store, tid, text, actor) if str(x).startswith('rv')):
+            take_kept(store, tid, [wid]); answered(tid, every=True)
+            return {'kept': wid, 'answered': True}
     if not wait:
         threading.Thread(target=lambda: _start_behind(store, tid, t, text, files, actor, line_id, wid, kw), daemon=True, name=f'line-{tid}').start()
         return {'kept': wid}

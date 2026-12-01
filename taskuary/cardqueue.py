@@ -191,14 +191,6 @@ def called(store, r: dict) -> str:
     return w if (t := tab(store, r)).casefold() in w.casefold() else f'{w} (its {t} tab)'
 
 
-def asking(store, tid: int) -> bool:
-    """Whether the task's agent's own question to the owner stands: asked in this turn (ask_owner's mark), or asked before and not yet answered.
-    WHILE IT STANDS NOTHING IS RAISED UNDER IT, ON ANY ROAD (locked rule 4; walk 24, 2026-11-25: the agent's propose was refused under its
-    question and Taskuary's own re-raise then stood a live card there) - the agent's call (agenttools) and `keep` both ask this."""
-    from . import proposals, selfclose, taskstate
-    return selfclose.asks_now(tid) or bool(taskstate.open_question(store, tid)) or bool(proposals.asks_waiting(store, tid))
-
-
 def _card_status(r) -> str:
     from .conversation import _card
     return {'pending': 'it still waits for his press', 'superseded': 'taken back or replaced'}.get(s := _card(r)['status'], s.replace('_', ' '))

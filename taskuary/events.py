@@ -150,6 +150,7 @@ def _card(e) -> str:
     elif s == 'pending': said = ('up for his press again' if e.get('back') else 'up for his press') + (f": {e['words']}" if e.get('words') else '')
     elif s in ('approved', 'edited'):
         said = ('he changed your words and sent it' if s == 'edited' else 'he pressed Send - it was sent') if d == 'sent' else \
+               f"{CARD[s]} for your browser - nothing is posted until the site's own Post goes" if e.get('browser') else \
                f'{CARD[s]} - it was done' if e.get('act') else CARD[s]
         if d == 'sent' and e.get('to'): said += f" to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '')
         if e.get('answers'): said = f"he answered:\n{e['answers']}"
@@ -252,13 +253,22 @@ def card(store, r: dict) -> None:
     answers = proposals.answered(result)             # ...a questions card's: each answer whole, never a cut of its record
     body = dict(rid=rid, act=r.get('Kind') == 'action', what=label, status=r.get('Status'), delivery=r.get('DeliveryState'), error=err.rstrip('. '),
                 cut=err.startswith(ACT_CUT), note=r.get('DecideNote'), reason=r.get('Reason') if r.get('DeliveryState') in general.NOT_GONE else '',
-                by=r.get('DecidedBy'), final=final, result=str(result)[:300] if result and not answers else '', **({'answers': answers} if answers else {}), words=_words(r) if r.get('Status') == 'pending' else '',
+                by=r.get('DecidedBy'), final=final, **_said_result(result, answers), **({'answers': answers} if answers else {}), words=_words(r) if r.get('Status') == 'pending' else '',
                 back=bool(olds) and r.get('Status') == 'pending' and not r.get('DeliveryState') and not err, **_went(r))
     if olds and _card(olds[-1]) == _card(body): return
     # ...ITS OWN CALL'S, where a turn at work wrote it - NEVER WHAT AN INPUT GREYED (walk 25, 2026-11-26: his press marks the task at work before
     # his line is heard, so the greying that line did was filed as the turn's own and never said - it answered "waiting for your Send" over a
     # greyed card): that is the input's doing, told to the turn the input begins
     add(store, tid, 'card', f'card:{rid}:{len(olds)}:{_card(body)[:200]}', **body, own=general.at_work(tid) and not (r.get('Status') == 'superseded' and r.get('DecideNote') == proposals.SET_ASIDE))
+
+
+def _said_result(result, answers) -> dict:
+    """WHAT AN ACT GAVE BACK, IN WORDS - and a post handed to the browser said as handed, never as done (the hold probe, 2026-12-01: "he approved it
+    - it was done ({'browser': True})" before anything was posted, and a connector's raw row dict beside a LinkedIn post)."""
+    if not result or answers: return {}
+    if isinstance(result, dict) and result.get('browser'): return {'browser': True}
+    from .verdicts import in_words
+    return {'result': in_words(result, 300)}
 
 
 def _went(r: dict) -> dict:

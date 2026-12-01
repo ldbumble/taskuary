@@ -11,14 +11,14 @@ browser, no model. The people and the company are invented.
 THIS FILE IS THE OWNER'S: no agent edits it, or tests/contract/LOCK, without his written OK (tests/test_contract_lock.py holds its hash).
 A test here that fails is a broken product, never a test to adjust.
 """
-import json, time
+import json, threading, time
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import config, flow, general, guard, reports, server, terminal as term
+from taskuary import config, flow, general, guard, presswait, reports, server, terminal as term
 from taskuary.store import SQLiteStore
 
 c = TestClient(server.app)
@@ -77,6 +77,12 @@ class World:
 
     def cards(self, tid=None):
         return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (tid or self.tid,))
+    def newest(self): return (self.s._one('SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?', (self.tid,)) or {}).get('m') or 0
+
+    def held(self, name, **args):
+        """A call of its agent's at work, on a thread of its own as its CLI makes it (the owner, 2026-12-01: "for action cards or approval cards
+        it can hold up writing until that's clear then move on"): it holds at the card it raised until he settles it. -> the call (Held)."""
+        return Held(self, name, args)
 
     def press(self, rid, **more):
         "His press on a card, as his page sends it (the card as drawn rides along as `shown`): the route's answer."
@@ -97,6 +103,21 @@ class World:
         return flow.execute(self.s, src, tid, llm=lambda *a, **k: ''), tid
 
 
+class Held:
+    "One held call: `rid` the card it holds at, `answer()` what it was answered once he settled it."
+    def __init__(self, w, name, args):
+        before, self.out = w.newest(), {}
+        self.th = threading.Thread(target=lambda: self.out.update(said=w.agent(name, **args)), daemon=True); self.th.start()
+        end = time.time() + 5
+        while time.time() < end and self.th.is_alive() and not (w.newest() > before and presswait.holding(w.newest())): time.sleep(.02)
+        self.rid = w.newest() if w.newest() > before else None
+        assert self.th.is_alive() and self.rid, f"{name} raised no card that holds it: {self.out}"
+    def answer(self):
+        self.th.join(10)
+        assert not self.th.is_alive(), 'the call still waits after he settled its card'
+        return self.out['said']
+
+
 @pytest.fixture
 def w(tmp_path):
     world = World(tmp_path / 'taskuary.db')
@@ -112,13 +133,14 @@ BILL = {'type': 'quickbooks_bill', 'vendor': 'Payworth', 'amount': 1200, 'accoun
 def test_a_connector_write_an_agent_raises_is_a_card_and_nothing_runs_before_his_press(w):
     """Mechanically, at any Authority - the card here is FULL: the bill is a card on the agent's own task and QuickBooks is not touched until
     he presses; his press posts it, once."""
-    said, err = w.agent('run_system', connector_id=w.qb, **BILL)
-    assert not err and w.books.posted == [], said
+    call = w.held('run_system', connector_id=w.qb, **BILL)
+    assert w.books.posted == []
     [rv] = w.cards()
     assert json.loads(rv['DraftText'])['type'] == 'quickbooks_bill'
     out = w.press(rv['ReviewId'])
     assert out['ok'], out
-    assert w.books.posted == [{'vendor': 'Payworth', 'amount': 1200}]
+    said, err = call.answer()
+    assert not err and w.books.posted == [{'vendor': 'Payworth', 'amount': 1200}], said
 
 
 def test_a_connector_read_runs_at_once_with_no_card(w):
@@ -128,35 +150,49 @@ def test_a_connector_read_runs_at_once_with_no_card(w):
     assert w.cards() == []
 
 
-def test_a_write_through_run_system_is_the_one_card_road_and_waits_under_his_question(w):
+def test_a_write_through_run_system_is_the_one_card_road_and_holds_its_call_as_a_question_does(w):
     """The owner, 2026-11-27 ("yes do all 10"): run_system filed its own write card around the card road - and could raise one under the
-    agent's standing question (rule 4). A write asked there is the card propose raises, by its road: refused while the question stands."""
-    from taskuary import selfclose
-    w.agent('ask_owner', questions=[{'question': 'Which account should the bill go under?'}])
-    try: said, err = w.agent('run_system', connector_id=w.qb, **BILL)
-    finally: selfclose.take_marks(w.tid)                    # ...his answer, as the turn's end files it
-    assert err and 'your question to the owner stands' in said and w.cards() == [] and w.books.posted == [], said
+    agent's standing question (rule 4). The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear
+    then move on". A write asked there is the card propose raises, by its road, and holds its call as every card does: the agent, held at its
+    question, raises nothing under it; answered, its next call is the bill's card, held until his press."""
+    ask = w.held('ask_owner', questions=[{'question': 'Which account should the bill go under?'}])
+    assert [r['ReviewId'] for r in w.cards()] == [ask.rid] and w.books.posted == [], 'held at its question: nothing under it'
+    rv = w.s.get_review(ask.rid)
+    assert c.post(f'/api/reviews/{ask.rid}/decide', headers=OWNER, json={'verb': 'approve', 'shown': json.loads(rv['DraftText']),
+                                                                         'fields': {'answers': ['Payroll services']}}).json()['ok']
+    said, err = ask.answer()
+    assert not err and 'Payroll services' in said and w.woken == [], said
+    bill = w.held('run_system', connector_id=w.qb, **BILL)
+    assert [r['ReviewId'] for r in w.cards()] == [bill.rid] and w.books.posted == []
+    assert w.press(bill.rid)['ok'] and not bill.answer()[1] and w.books.posted == [{'vendor': 'Payworth', 'amount': 1200}]
 
 
 # ── 2. HIS PRESS DOES IT; THE AGENT IS WOKEN ONLY BY A NEXT STEP OR A FAILURE ─────────────────────────────────────────────────────────────
 
 def test_a_press_with_no_then_that_succeeds_wakes_nobody_even_while_its_agent_works(w):
     "The approval sends it without further triggering the agent: no `then`, it went - nobody is woken, at work or at rest."
-    w.agent('run_system', connector_id=w.qb, **BILL)
-    [rv] = w.cards()
-    assert w.press(rv['ReviewId'])['ok'] and w.books.posted
-    assert w.woken == [], 'a press with no then that went wakes nobody'
+    call = w.held('run_system', connector_id=w.qb, **BILL)
+    assert w.press(call.rid)['ok'] and w.books.posted
+    said, err = call.answer()
+    assert not err and w.woken == [], 'a press with no then that went wakes nobody: what came of it is the call\'s answer'
 
 
 def test_a_press_whose_execution_fails_wakes_its_agent_once_with_the_reason(w):
-    "Unless it fails: the failure stays on its card, with why, and its agent is woken once to set up what goes next."
-    w.agent('run_system', connector_id=w.qb, **BILL)
-    [rv] = w.cards()
+    """Unless it fails: the failure stays on its card, with why, and its agent is told once to set up what goes next - the answer of the call
+    held at it (the owner, 2026-12-01), or woken once where no call waits on it any more."""
+    call = w.held('run_system', connector_id=w.qb, **BILL)
     w.books.fail = 'the vendor Payworth is inactive in QuickBooks'
-    out = w.press(rv['ReviewId'])
+    out = w.press(call.rid)
     assert not out['ok'] and 'inactive' in out['send_error'], out
-    assert 'inactive' in (w.s.get_review(rv['ReviewId'])['ActError'] or '')
-    assert len(w.woken) == 1, w.woken
+    assert 'inactive' in (w.s.get_review(call.rid)['ActError'] or '')
+    said, _ = call.answer()
+    assert 'inactive' in said and w.woken == [], (said, w.woken)
+    w.books.fail = ''
+    w.live.waiting = lambda: True                                                  # ...a card no call waits on: woken once
+    w.agent('run_system', connector_id=w.qb, **{**BILL, 'amount': 900})
+    later = w.newest()
+    w.books.fail = 'the vendor Payworth is inactive in QuickBooks'
+    assert not w.press(later)['ok'] and len(w.woken) == 1, w.woken
 
 
 # ── 3. A ROUTINE'S WRITE: A CARD, UNLESS HE ALWAYS APPROVED EXACTLY THAT CALL ─────────────────────────────────────────────────────────────

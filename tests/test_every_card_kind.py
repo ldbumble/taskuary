@@ -323,7 +323,7 @@ def _tool(w, name, **args):
     return r['content'][0]['text'], r['isError']
 
 
-def test_several_questions_are_one_card_nothing_is_raised_under_it_and_one_press_tells_its_agent_every_answer_once(w):
+def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answer_once(w):
     from taskuary import events
     said, err = _tool(w, 'ask_owner', question='Before I build the site', questions=ASKED)
     assert not err and 'one card' in said, said
@@ -331,10 +331,6 @@ def test_several_questions_are_one_card_nothing_is_raised_under_it_and_one_press
     assert [q['question'] for q in proposals.asks_of(json.loads(rv['DraftText']))] == [q['question'] for q in ASKED]
     drawn = w.cards()
     assert list(drawn) == [rid] and drawn[rid]['status'] == 'pending', 'one card, drawn to press'
-    # ...it is the agent's question (locked rule 4): no card under it, and no second set of questions
-    said, err = _tool(w, 'propose', kind='post', network='x', text='Harbor Bakery opens Saturday.')
-    assert err and 'your question to the owner stands' in said, said
-    assert _tool(w, 'ask_owner', questions=ASKED[:2])[1] and len(w.s._rows('SELECT 1 FROM review WHERE TaskId=?', (w.tid,))) == 1
     # ...his one press answers them all - the card as the page drew it, his answers beside it
     answers = ['Locals and visitors to the harbour', 'Home, Menu, Contact', '']
     out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'shown': json.loads(rv['DraftText']), 'fields': {'answers': answers}}).json()
@@ -348,8 +344,20 @@ def test_several_questions_are_one_card_nothing_is_raised_under_it_and_one_press
     assert '1. Who is the site for? - Locals and visitors to the harbour' in told and '3. What tone? - (left empty)' in told, told
     c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['other', 'other', 'other']}})
     assert len(w.woken) == 1 and [a['answer'] for a in json.loads(w.s.get_review(rid)['FinalText'])['result']['answers']] == answers, 'a second press changed nothing'
-    # ...answered, the question no longer stands: the next card is raised
-    assert not cardqueue.asking(w.s, w.tid) and not _tool(w, 'propose', kind='post', network='x', text='Harbor Bakery opens Saturday.')[1]
+    assert not proposals.asks_waiting(w.s, w.tid), 'answered, the question no longer stands'
+
+
+def test_what_he_attaches_in_a_questions_cards_own_words_box_goes_with_his_answer(w):
+    """The owner, 2026-12-01: the card's own-words box "should match the prompt box with voice note and attachments allowed. It should be the
+    same code". It is the one prompt box, so a file he attaches there goes with his answer, as any line of his carries its files."""
+    from taskuary import events
+    _tool(w, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes'], 'other': 'Change something first'}])
+    [rv] = proposals.asks_waiting(w.s, w.tid)
+    out = c.post(f"/api/reviews/{rv['ReviewId']}/decide", headers=OWNER, json={'verb': 'approve', 'shown': json.loads(rv['DraftText']),
+                 'fields': {'answers': ['Change something first - use the layout in this sketch'], 'files': ['C:/uploads/sketch.png']}}).json()
+    assert out.get('ok'), out
+    told = events.render(events.pending(w.s, w.tid), fresh=True)
+    assert 'use the layout in this sketch' in told and 'C:/uploads/sketch.png' in told, told
 
 
 def test_his_line_in_the_box_answers_the_questions_card_and_never_greys_it(w):
@@ -363,7 +371,7 @@ def test_his_line_in_the_box_answers_the_questions_card_and_never_greys_it(w):
     r = w.s.get_review(rid)
     assert r['Status'] == 'approved' and w.cards()[rid]['status'] == 'approved', (r['Status'], r['DecideNote'])
     assert [a['answer'] for a in json.loads(r['FinalText'])['result']['answers']] == ['Locals and visitors', 'One page', 'Warm']
-    assert not w.woken and not cardqueue.asking(w.s, w.tid)
+    assert not w.woken and not proposals.asks_waiting(w.s, w.tid)
     told = events.render(events.pending(w.s, w.tid), fresh=True)
     assert told.count('Locals and visitors') == 1 and 'answered by his line' in told, told
     out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['x', 'y', 'z']}}).json()
@@ -385,56 +393,63 @@ def test_a_line_taskuary_builds_from_his_press_never_answers_the_questions_card(
 def test_questions_the_agent_takes_back_or_gives_wrongly_leave_nothing_standing(w):
     for bad in ([{'question': 'Only one?'}, {'choices': ['a']}], [{'question': f'Question {i}?'} for i in range(7)]):
         said, err = _tool(w, 'ask_owner', questions=bad)
-        assert err and '2-6' in said and not proposals.asks_waiting(w.s, w.tid), said
-    # ...one question in the list is the plain question it always was, never a card
-    assert not _tool(w, 'ask_owner', questions=[{'question': 'Which domain?', 'choices': ['harborbakery.example']}])[1] and not proposals.asks_waiting(w.s, w.tid)
-    _tool(w, 'ask_owner', withdraw=True)
-    assert not _tool(w, 'ask_owner', questions=ASKED)[1]
-    [rv] = proposals.asks_waiting(w.s, w.tid)
-    said, err = _tool(w, 'ask_owner', withdraw=True)
-    assert not err and 'Withdrawn' in said and not cardqueue.asking(w.s, w.tid), said
-    assert w.s.get_review(rv['ReviewId'])['Status'] == 'superseded' and w.cards()[rv['ReviewId']]['status'] != 'pending', 'greyed where it stood, never gone'
-
-
-def _ends(w) -> list:
-    "The turn's end as its one reader files it (general._file): each question its tool asked is his open question on the run."
-    from taskuary import selfclose
-    _said, asks = selfclose.ask_markers(selfclose.take_marks(w.tid))
-    for q, ch in asks: ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.request_id_for(q), text=q, choices=ch, source='api')
-    return asks
-
-
-def _asked(w) -> dict:
-    items = chatlog.read(w.s, w.tid)['items']
-    return items, chatlog.beside(w.s, w.tid, items, False, None)['asked']
+        assert err and '1-6' in said and not proposals.asks_waiting(w.s, w.tid), said
+    for asked in ([{'question': 'Which domain?', 'choices': ['harborbakery.example']}], ASKED):
+        assert not _tool(w, 'ask_owner', questions=asked)[1]
+        [rv] = proposals.asks_waiting(w.s, w.tid)
+        said, err = _tool(w, 'ask_owner', withdraw=True)
+        assert not err and 'Withdrawn' in said and not proposals.asks_waiting(w.s, w.tid), said
+        assert w.s.get_review(rv['ReviewId'])['Status'] == 'superseded' and w.cards()[rv['ReviewId']]['status'] != 'pending', 'greyed where it stood, never gone'
 
 
 IDEA = 'What idea should the posts be about today?'
-def test_the_agents_one_question_is_a_card_in_his_chat_at_the_foot_of_the_turn_that_asked_it(w):
-    """The owner's live routine, 2026-11-27: its agent asked through its question tool and his chat drew a plain line - no card - and the agent,
-    told its question "stands on the task", said it was "on the task card". The question is a card in the turn that asked it, and the agent is
-    told so, and told it again on every later turn while it waits."""
+def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the_moment_it_is_asked(w):
+    """The owner's live routine, 2026-11-27: its agent asked through its question tool and his chat drew a plain line - no card. And one
+    question was a worker's event drawn by a component of its own while several were a card (the design review, 2026-12-01: four roads, three
+    components). One question or six is the one questions card, drawn at once, its suggested answer first among his picks."""
     said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
     assert not err and 'in his chat' in said and 'on the task' not in said, said
-    _ends(w)
-    items, asked = _asked(w)
-    turn = [x for x in items if x['kind'] == 'turn'][-1]
-    assert list(asked) == [turn['id']], asked
-    [q] = asked[turn['id']]
-    assert (q['text'], q['choices'], q['open'], q['answer']) == (IDEA, ['Skip today'], True, ''), q
-    assert f'Your question, waiting for his answer as its card in his chat (on the card or in his box): {IDEA}' in cardqueue.screen(w.s, w.tid)
+    [rv] = proposals.asks_waiting(w.s, w.tid)
+    assert proposals.asks_of(json.loads(rv['DraftText'])) == [{'question': IDEA, 'choices': ['Skip today']}]
+    assert w.cards()[rv['ReviewId']]['status'] == 'pending' and not ws.left_asking(w.s, w.tid), 'a card, never a worker event beside it'
+    assert IDEA in cardqueue.screen(w.s, w.tid)
 
 
-def test_his_line_in_the_box_answers_the_question_card_once_and_the_card_stays_with_his_words(w):
-    _tool(w, 'ask_owner', question=IDEA, choices=['Skip today']); _ends(w)
+def test_his_line_in_the_box_answers_the_one_question_card_once_and_the_card_stays_with_his_words(w):
+    _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
+    [rv] = proposals.asks_waiting(w.s, w.tid)
     _line(w, 'Approvals that wait for a press')
-    items, asked = _asked(w)
-    [q] = [q for qs in asked.values() for q in qs]
-    assert (q['open'], q['answer']) == (False, 'Approvals that wait for a press'), 'the card stays where it stood, answered with his words'
-    got = [e for e in ws.events(w.s, w.tid) if e['Kind'] == 'answered' and e['RequestId'] == q['request_id']]
-    assert len(got) == 1 and got[0]['Text'] == 'Approvals that wait for a press', got
-    assert not ws.answer(w.s, w.tid, q['request_id'], 'Approvals')['delivered'], 'answered once: a second answer is not handed over'
-    assert not cardqueue.asking(w.s, w.tid) and 'Your question' not in cardqueue.screen(w.s, w.tid)
+    r = w.s.get_review(rv['ReviewId'])
+    assert r['Status'] == 'approved' and w.cards()[rv['ReviewId']]['status'] == 'approved', 'the card stays where it stood, answered'
+    assert [a['answer'] for a in json.loads(r['FinalText'])['result']['answers']] == ['Approvals that wait for a press']
+    _line(w, 'Approvals')
+    assert json.loads(w.s.get_review(rv['ReviewId'])['FinalText'])['result']['answers'][0]['answer'] == 'Approvals that wait for a press', 'answered once'
+    assert not proposals.asks_waiting(w.s, w.tid)
+
+
+def test_a_question_asked_by_a_session_at_work_holds_its_call_and_his_typed_line_is_that_calls_answer(w):
+    """The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move on" - one question was a
+    worker event that answered the agent at once, and his typed answer came back as a second turn. Asked mid-turn, the question card holds the
+    call; his line in the box settles it, and the call answers with his words - his line taken as that answer, never handed over again."""
+    import threading
+    from types import SimpleNamespace
+    from taskuary import presswait, terminal as term
+    live = SimpleNamespace(sid='run1', task_id=w.tid, alive=True, waiting=lambda: False, status_tail=lambda n=8: [], send_prompt=lambda text, **k: w.woken.append(text))
+    with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False):
+        box = {}
+        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
+        [rv] = asks
+        while time.time() < end and not presswait.holding(rv['ReviewId']): time.sleep(.02)
+        assert th.is_alive() and presswait.holding(rv['ReviewId']), 'the call waits at its card'
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
+            got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
+        th.join(10)
+    said, err = box['out']
+    assert not th.is_alive() and not err and 'Approvals that wait for a press' in said, said
+    assert got.get('answered') and w.woken == [], 'his line is the call\'s answer, never a turn or a wake of its own'
+    assert not general.waiting_lines(w.s, w.tid), 'his line is heard as it answers'
 
 
 def test_the_landing_question_wakes_its_agent_only_where_its_proposal_named_a_step_after_it(w):

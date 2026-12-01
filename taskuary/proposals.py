@@ -130,7 +130,7 @@ ACTIONS = {
     'move_profile': ('move this task to another profile', ('profile',), None),
     # THE AGENT'S QUESTIONS, ASKED TOGETHER (the owner, 2026-11-26: "one that includes interview ... and asks you questions"): raised by the
     # ask_owner door, never an agent's marker - one card holding each question with its box or its choices, his one press his answer to all of
-    # them; nothing is raised under it while it waits (cardqueue.asking), and its agent hears every answer once (card.carries_on)
+    # them, one question or six; its call waits for that press (agenttools.held), and its agent hears every answer once (card.carries_on)
     'questions': ('answer its questions', ('questions',), None),
     # WHAT ONLY HIS YES COULD LET THROUGH IS HIS CARD (the owner, 2026-11-30: "yes always cards"): raised by the gate that stopped it, never an
     # agent's marker - a message over Reason Network to someone not on his trusted list (reasonnet.card_for), and an outside tool's call that sends
@@ -318,7 +318,7 @@ def cards_waiting(store) -> int:
 
 
 # ── the agent's questions, one card (ACTIONS 'questions') ────────────────────────────────────────────────────────────────────────────────
-ASKS, ASKS_MIN, ASKS_MAX = 'questions', 2, 6
+ASKS, ASKS_MIN, ASKS_MAX = 'questions', 1, 6
 def asks_of(p: dict) -> list:
     """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. ITS CHOICE FOR HIS OWN
     WORDS (`other`, its label; the owner, 2026-11-30: "If you write change something it should be input box to type in what"): picked, the card
@@ -333,7 +333,7 @@ def asks_card(question, qs) -> tuple:
     "(the card ask_owner's `questions` make, '') - or (None, what to give instead)."
     p = {'action': ASKS, ASKS: asks_of({ASKS: qs}), **({'title': t} if (t := ' '.join(str(question or '').split())[:200]) else {})}
     n = len(p[ASKS])
-    if n < (1 if any(q.get('other') for q in p[ASKS]) else ASKS_MIN) or n > ASKS_MAX or n != len(qs):
+    if n < ASKS_MIN or n > ASKS_MAX or n != len(qs):
         return None, (f'`questions` holds {ASKS_MIN}-{ASKS_MAX}, each {{question, choices}} with its `question` in words - {len(qs)} came, {n} of them readable; '
                       'one question alone is a list of one, and more than six are the six the work hangs on')
     return p, ''
@@ -347,6 +347,7 @@ BY_LINE = 'answered by his line'
 def by_line(store, tid, text: str, actor: str = 'owner') -> list:
     """Settle each questions card task `tid` waits on with his line `text`: the review ids. A question he picked a choice for on the card (his
     held edit) is answered by that pick - the box answers a card with a question that has no choices, and his picks go with it."""
+    from . import presswait
     from .general import TOLD
     from .store import his_edit
     from .workerstate import split_answers
@@ -355,8 +356,9 @@ def by_line(store, tid, text: str, actor: str = 'owner') -> list:
         qs, held = asks_of(_draft(r)), his_edit(r).get('answers') or []
         got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
         pick = lambda i, q: str(held[i]).strip() if i < len(held) and str(held[i] or '').strip() in q['choices'] else ''
+        # ...`waited`: a call waits on this card (agenttools.held) - his line is that call's answer and goes nowhere else, so it is said whole here
         res = {'answers': [{'question': q['question'], **({'answer': p, 'picked': True} if (p := pick(i, q)) else {'answer': got[i][:2000]})}
-                           for i, q in enumerate(qs)], 'by_line': True}
+                           for i, q in enumerate(qs)], 'by_line': True, **({'waited': True} if presswait.holding(r['ReviewId']) else {})}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out
@@ -368,18 +370,24 @@ def answers_of(p: dict, fields: dict = None) -> list:
     # agent was told "Change something first" and had to ask again what)
     bare = lambda q, a: q.get('other') and a in (q['other'], q['other'] + OTHER_SEP.rstrip())
     return [('' if bare(q, a := got[i] if i < len(got) else '') else a) for i, q in enumerate(asks_of(p))]
+def files_of(fields) -> list:
+    "What he attached in the card's own-words box (the one prompt box's saved uploads) - paths, as every door sends `files`."
+    got = (fields or {}).get('files') if isinstance(fields, dict) else None
+    return [str(f) for f in got if isinstance(f, str) and f.strip()][:10] if isinstance(got, list) else []
 def answered(result) -> str:
     "What he answered, a line a question - as its agent is told it and its card keeps it (the receipt's result)."
     rows = (result or {}).get('answers') if isinstance(result, dict) else None
-    if rows and result.get('by_line'):
+    if rows and result.get('by_line') and not result.get('waited'):
         picked = [f"{i}. {a.get('question')} - {a.get('answer')}" for i, a in enumerate(rows, 1) if isinstance(a, dict) and a.get('picked')]
         return 'answered by his line in the chat' + (', and on the card he picked:\n' + '\n'.join(picked) if picked else '')
-    return '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows or [], 1) if isinstance(a, dict))
+    said = '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows or [], 1) if isinstance(a, dict))
+    fs = (result or {}).get('files') if isinstance(result, dict) else None
+    return said + (f"\nWith his answer he attached: {', '.join(map(str, fs))}" if said and fs else '')
 
 
 def as_left(p: dict, final_text, fields: dict = None) -> dict:
     "The proposal as he left its card at the press: a change's boxes (workflows.edit_change), else an act's words and choices (_edited)."
-    if p.get('action') == ASKS: return {**p, 'answers': answers_of(p, fields)}
+    if p.get('action') == ASKS: return {**p, 'answers': answers_of(p, fields), **({'files': fs} if (fs := files_of(fields)) else {})}
     if p.get('action') in CHANGES:
         from . import workflows
         return workflows.edit_change(p, fields)
@@ -909,7 +917,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
               f"held before it ran, {HELD_IN[p['action']]}: {p.get('what') or ('a step' if p['action'] == 'shell_act' else p.get('command'))}"
               + (f" - {p['why']}" if p.get('why') else '') if p['action'] in HELD_ACTS else
               f"finishing it: {'merge pull request #' + str(p.get('number')) if p['action'] == 'merge_pr' else trackers.words(p) if p['action'] == 'close_item' else 'close the issue it came from'}"
-              if p.get('closeout') else p.get('title') or f"{len(asks_of(p))} questions from the agent" if p['action'] == ASKS       # ...its own heading: no act is proposed
+              if p.get('closeout') else p.get('title') or (f"{n} questions from the agent" if (n := len(asks_of(p))) > 1 else asks_of(p)[0]['question']) if p['action'] == ASKS       # ...its own heading: no act is proposed
               else f"the {'workflow asks' if actor == 'workflow' else 'agent proposes'} to {said}" + (f" - {plain_text(p['why'])[:200]}" if p.get('why') else ''))
     rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then[:300] or None})
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
@@ -1345,7 +1353,8 @@ def go_on(store, rv: dict, out: dict) -> None:
 
 def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks: bool) -> dict:
     "The act itself, for execute."
-    if a == ASKS: return {'answers': [{'question': q['question'], 'answer': w} for q, w in zip(asks_of(p), p.get('answers') or answers_of(p))]}
+    if a == ASKS: return {'answers': [{'question': q['question'], 'answer': w} for q, w in zip(asks_of(p), p.get('answers') or answers_of(p))],
+                          **({'files': p['files']} if p.get('files') else {})}
     if a in ('land', 'open_pr', 'push_direct'):
         from . import ci
         fn = {'land': ci.land, 'open_pr': ci.open_for_task, 'push_direct': ci.push_direct}[a]

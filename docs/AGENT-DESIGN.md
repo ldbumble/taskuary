@@ -177,8 +177,9 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 - **Approve or Send does exactly what was shown, once.** It says what came of it on the card, never as a chat line.
 - **His edit is what goes.** Nothing ever writes over what he typed.
 - **Nothing in the chat disappears, hides or moves by itself.** Nothing of the agent's is drawn after a card that waits.
-- **One thing is asked at a time.** A question stands alone until he answers it. Asked, it moves the chat on: every card
-  that waited is set aside for good. His answer reaches the agent once.
+- **One thing is asked at a time.** Every card holds the agent at the call that raised it (2026-12-01), a question too -
+  one question or six is one questions card - so nothing is raised under a card that waits. His answer, pressed or typed,
+  is that call's answer, once.
 - **A card the chat has moved past is over.** Greyed where it stood, never lit or posted again by any road; what still
   applies is the agent's new card, at the bottom.
 - **A failed press stays on its card** with the way past it, and its agent is woken once with what failed.
@@ -321,20 +322,22 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
 
 - "for 3 it should never happen. Card should not wait while you have question. It should be question card no?" (an agent
   raised an email card and then, in the same turn, asked him a question - both stood at once)
-  - The question card is the one live ask at the foot; nothing is raised under it until he answers.
+  - The question card is a card like every card: its call holds there until he answers (agenttools.held), so nothing is
+    raised under it - a fact of the agent's state, no rule (2026-12-01).
 
 ### Once the chat moves on, a card is over (2026-11-30, his written OK to change locked rules 4 and 10)
 
 - "why is this not graying out?? also a question and an action card?" / "never have action card open after we moved on.."
   / "it's not reposted. You can never even relight an action card once we are past it by next turn.." / "it can come back
   again on bottom not on top??? it's a f... chat..." / "Please make sure this never ever changes."
-  - His line, his answer to the agent's question, the agent's own question: each sets aside every card that waited, for
-    good - greyed where it stands, his edits kept (proposals.set_aside_drafts, the one road; agenttools._stepped).
+  - His line sets aside every card that waited, for good - greyed where it stands, his edits kept (proposals.set_aside_drafts,
+    the one road); the call held at it is answered so. The agent's own question cannot follow a card that waits: it is held
+    at that card (2026-12-01).
   - Nothing brings one back: keep_card and the question's "stands again" are gone, and the store refuses any write that
     lights a settled card again (store NEVER_RELIT). What still applies is the agent's own new card (propose), at the
     bottom; it is told the greyed card's words, his edits in them, to carry.
   - Guarded by tests/contract/test_cards_stay_contract.py (never lit or posted again, a new card at the foot),
-    tests/contract/test_agent_job_contract.py (a question moves the chat on) and tests/test_cards_never_relit.py (the
+    tests/contract/test_agent_job_contract.py (his line moves the chat on) and tests/test_cards_never_relit.py (the
     database refuses it; no code names a road back or writes a card back to waiting).
 
 ### Ask through the card, and stop there (2026-11-30, his written OK to change templates/agents.md)
@@ -343,7 +346,8 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   don't ask in words or type anywhere while it needs approval."
   - agents.md: "When you need their yes or something only they have, ask through its card and stop there - never ask in
     words, and write nothing while it waits."
-  - A question is his card the moment it is asked, on every road (ask_owner records it at the call).
+  - A question is his card the moment it is asked, on every road (ask_owner raises its questions card at the call, and
+    the call holds there).
 
 ### Choices are rows, and "something else" is a box (2026-11-30)
 

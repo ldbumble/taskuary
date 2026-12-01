@@ -56,9 +56,10 @@ os.environ.update({
     'TMP': str(_TEMP_HOME), 'TEMP': str(_TEMP_HOME), 'TMPDIR': str(_TEMP_HOME),
 })
 tempfile.tempdir = str(_TEMP_HOME)
-# ...a card call held for a press no test makes lets go, never hangs the run (presswait.hold): a test that means the hold presses in time
+# ...a SAFETY NET only: a card call held for a press no test makes lets go after this, never hangs the run (presswait.hold). A test that
+# raises a card from a session at work presses it from another thread, as he would; one that leans on this limit is wrong
 from taskuary import presswait as _presswait
-_presswait.HOLD_MAX = 3.0
+_presswait.HOLD_MAX = 30.0
 os.environ.pop('TASKUARY_ALLOW_TEST_HOME', None)
 os.environ.pop('TASKUARY_DEMO', None)
 os.environ.pop('TASKUARY_API', None)

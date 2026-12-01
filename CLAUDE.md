@@ -218,10 +218,13 @@ product: fix the code, never the test.
    regular rule that it's one action card that you do not move on until all 3 are either posted or
    errored or dismissed. action cards all have the same rule..").
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
-   while you have question. It should be question card no?"): no card is raised under it, in that turn or after. Asked,
-   it moves the chat on (the owner, 2026-11-30: "never have action card open after we moved on.."): every card of the
-   task that waited is set aside for good - greyed where it stands, his edits kept, no press of it runs - and his answer
-   brings none back; what still applies is the agent's new card. His answer reaches the agent once.
+   while you have question. It should be question card no?"): one question or six is one question card, and it holds
+   the agent at that call like every card (the owner, 2026-12-01: "just cards should show where the agent needs the
+   user") - so no card is raised under it, and none it raised still waits beside it. His answer, pressed on the card or
+   typed in his box, is that call's answer; his line that moves the chat on sets aside a card that waited for good (the
+   owner, 2026-11-30: "never have action card open after we moved on..") - greyed where it stands, his edits kept, no
+   press of it runs - and nothing brings it back; what still applies is the agent's new card. His answer reaches the
+   agent once.
 5. **Hand-off on a page.** A step handed to him shows that step; his "I'm done" wakes the agent
    once. The agent may open and read a connected service's site, and hand him its sign-in where
    reading needs it; posting or sending there goes only through its card. Where a service is not

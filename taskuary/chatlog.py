@@ -14,6 +14,7 @@ KINDS = ('line', 'arrival', 'press', 'note', 'turn', 'step', 'card', 'fail', 'ha
 TOP = ('line', 'arrival', 'press', 'note', 'turn', 'card', 'fail', 'handover')     # ...a card or a failure with no turn above it stands alone
 INPUTS = ('line', 'arrival', 'press')          # ...what a turn heard: one appended after a turn begun ends that turn's run of steps
 LIVE = ('starting', 'working')
+WAITS = 'waiting'                # a turn held at his card, as it is drawn (serve): its row stays at work in the log
 
 
 class Frozen(ValueError):
@@ -292,8 +293,10 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
             # after alike: each after the step it came after in the log (`after`, None before them all) - nothing moves when the turn ends or
             # goes on writing under it after his press
-            at = {k['Key']: k['Id'] for k in ks}
-            x['cards'] = [{**_item(k), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id']), None)}
+            # ...BY WHEN IT WAS RAISED TOO (the lead, 2026-12-01: a card's row put again later - read after a press, re-put by the worker - stood
+            # after steps that came after it): a step it follows was in the log before its row AND before the second its review was raised
+            at, when = {k['Key']: k['Id'] for k in ks}, {k['Key']: k.get('At') or 0 for k in ks}
+            x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))), None)}
                           for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k, lit)]
             if r['State'] not in LIVE: x['ran'] = run_of(x, ks)
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
@@ -1128,6 +1131,13 @@ def advance(store, tid: int) -> None:
         put(store, tid, 'card', f'r:{rid}', c, parent=t, state=c['status'], src=f'review:{rid}')
 
 
+def _before(step_at, raised) -> bool:
+    "Did a step logged at `step_at` (epoch) come before a card raised at `raised` (its review's stamp, a whole second)? Unknown either way: yes."
+    from .conversation import ep
+    try: return not (step_at and raised) or float(step_at) < (ep(raised) or 0) + 1
+    except (TypeError, ValueError): return True
+
+
 def _words(card: dict) -> str:
     "The words a card's row stood with (`was`, conversation._card) - '' for one raised empty."
     return str((card.get('was') or {}).get('text') or '')
@@ -1430,6 +1440,12 @@ def _serve(store, tid: int, level: str = None) -> dict:
         waits = lambda c: c.get('kind') == 'card' and (c.get('status') or c.get('state')) in ('pending', 'offer')
         out = [x if x['kind'] != 'turn' else {**x, 'cards': [c for c in x.get('cards') or [] if not waits(c)]} for x in out if not waits(x)]
     closed(store, tid, out)
+    # ...A TURN HELD AT HIS CARD WAITS ON HIM, IT DOES NOT WORK (the hold probe, 2026-12-01: "agent working" on the header and "working 3m 58s"
+    # counting under a card that only waited for his press): read by the one function every surface asks (general.needs_him) - the turn stays
+    # one row, at work in the log, and is drawn and said as waiting; its call's answer puts it back at work in place
+    if at_work and general.needs_him(store, tid):
+        out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
+        at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
     return {'rev': hashlib.sha1(json.dumps(body, default=str).encode()).hexdigest()[:16], **body}

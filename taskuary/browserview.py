@@ -994,8 +994,9 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     if not (h := handing(store, tid)): return {'ok': True, 'auto': True, 'says': SIGNING.format(site=signin.clean_claim(site) or 'the site')}
     # ...and where its card stands, as the line has it (pagestep: on his screen with its page, or in line behind what waits) - never a card
     # claimed that is not drawn
-    from . import pagestep
+    from . import pagestep, presswait
     pagestep.sync(store, tid)
+    presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
     return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', place=pagestep.place(store, tid, h['RequestId']))}
 
 

@@ -5737,6 +5737,8 @@ class SQLiteStore:
             fields['TaskId'] = self.create_task(
                 {'Title': str(title)[:140], 'Kind': kind or 'task', 'Status': 'open', 'Source': 'review'}, 'system')
         rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now()})
+        from . import presswait
+        presswait.raised(rid)                   # ...a card the agent's call raised holds that call (agenttools.held)
         self._poke_review({**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both

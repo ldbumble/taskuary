@@ -203,7 +203,9 @@ class SkillToolTests(unittest.TestCase):
         said = selfclose.take_marks(tid)
         text, summ = selfclose.summary_marker('Matched it.\n\n' + said)
         self.assertEqual(summ['did'], 'Matched the vendor'); self.assertEqual(summ['name'], 'Post the card charge')
-        self.assertEqual(selfclose.ask_markers(text)[1], [('Which card should it go on?', [])])
+        self.assertEqual(selfclose.ask_markers(text)[1], [], 'the question is its card, never a mark the turn files')
+        from taskuary import proposals
+        self.assertEqual([q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(json.loads(r['DraftText']))], ['Which card should it go on?'])
         self.assertEqual(selfclose.take_marks(tid), '')                  # taken once
 
     def test_a_question_asked_mid_turn_is_his_card_at_once_whatever_ends_the_turn(self):
@@ -216,15 +218,15 @@ class SkillToolTests(unittest.TestCase):
         with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
             ws.record(s, tid, 'run1', 'working', source='hook')
             chatlog.put(s, tid, 'turn', 't:1', {'started': 1e9}, state='working')
-            said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
-            self.assertIn('in his chat now', said)
-            [q] = ws.status(s, tid)['requests']
-            self.assertEqual((q['text'], q['choices']), ('What should change in the plan?', ['The wage spread', 'The access']))
-            turns = [{'id': 't:1', 'started': 1e9}]
-            self.assertEqual([x['text'] for x in chatlog.asked_in(s, tid, turns).get('t:1', [])], ['What should change in the plan?'], 'its card, in the turn at work')
+            from taskuary import proposals
+            with mock.patch.object(agenttools, 'holder', return_value=None):         # ...its call answered at once here: the hold is pinned beside it
+                said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
+            self.assertIn('in his chat', said)
+            [rv] = proposals.asks_waiting(s, tid)
+            self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}])
             hooks._events(sess, {'hook_event_name': 'Stop', 'last_assistant_message': 'I need one thing from you first.'})       # ...Claude's own Stop
             hooks._events(sess, {'hook_event_name': 'Stop', 'last_assistant_message': selfclose.take_marks(tid)})               # ...a road that files the mark
-            self.assertEqual([r['text'] for r in ws.status(s, tid)['requests']], ['What should change in the plan?'], 'one question, standing')
+            self.assertEqual(ws.status(s, tid)['requests'], [], 'one question, its card - never a second one filed as the turn ends')
 
 
 # ── 6b. a turn that stopped before it answered leaves its ask owed (walk 8, 2026-11-23) ───────────────────────────────────────

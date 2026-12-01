@@ -1529,42 +1529,6 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         li, x = (json.loads(r['DraftText']) for r in self.cards())
         self.assertEqual((li['alt'], x['alt']), ('Three bars, one per tool',) * 2); self.assertNotIn('title', x)
 
-    def test_a_question_to_him_holds_the_turn_no_card_is_raised_under_it_until_his_answer(self):
-        """The owner's live task, 2026-11-25: the agent asked whether he held a position to disclose, then raised three post cards under the
-        question in the same turn - and his answer greyed them all ("if it asks a question it has to wait there"). A card raised before the
-        question stays; one after it is refused with what to do, and nothing is drawn; once he has answered, the next turn raises it."""
-        from taskuary import selfclose, taskstate
-        said, err = tool(self.tid, 'propose', kind='post', network='x', text='Three tools, compared.'); self.assertFalse(err, said)
-        said, _ = tool(self.tid, 'ask_owner', question='Do you hold a position to disclose?', choices=['None'])
-        self.assertIn('set aside for good', said)                     # ...the question moved the chat on: the X post is over (2026-11-30)
-        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found.')
-        self.assertTrue(err); self.assertIn('your question to the owner stands', said); self.assertIn('wait for his answer', said)
-        self.assertEqual(self.cards(), [])
-        # ...filed unanswered, it still stands on the task for the next turn
-        selfclose.take_marks(self.tid)
-        with mock.patch.object(taskstate, 'open_question', return_value={'text': 'Do you hold a position to disclose?'}):
-            self.assertTrue(tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found.')[1])
-        # ...his answer: the turn it wakes raises the card
-        from taskuary import workerstate as ws
-        for q in ws.status(self.s, self.tid)['requests']: ws.record(self.s, self.tid, q.get('sid') or 'agent', 'answered', request_id=q['request_id'], text='None', source='owner')
-        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='smallbusiness', title='Three tools', text='What we found. None.')
-        self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
-        # ...and a question taken back in its own turn holds nothing
-        tool(self.tid, 'ask_owner', question='Which subreddit?')
-        self.assertIn('Withdrawn', tool(self.tid, 'ask_owner', withdraw=True)[0])
-        self.assertFalse(tool(self.tid, 'propose', kind='post', network='linkedin', text='We compared three tools.')[1])
-
-    def test_his_answer_mid_turn_answers_the_question_at_once(self):
-        """Walk 35 (HIPAA AI, bulk mail): he answered the agent's question while its turn still ran; its next card was refused "your question
-        to the owner stands" - the question counted as asked until the turn's end - and the agent took back a question already answered."""
-        from taskuary import selfclose, workerstate as ws
-        tool(self.tid, 'ask_owner', question='What is the new delivery window?')
-        self.assertTrue(tool(self.tid, 'propose', kind='post', network='linkedin', text='Friday deliveries use the back door.')[1])
-        for q in ws.status(self.s, self.tid)['requests']: ws.record(self.s, self.tid, q.get('sid') or 'agent', 'answered', request_id=q['request_id'], text='7 to 9 am', source='owner')
-        said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='Friday deliveries use the back door, 7 to 9 am.')
-        self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
-        self.assertNotIn(selfclose.ASK_MARKER, selfclose.take_marks(self.tid), 'filed at the turn\'s end, an answered question is never asked again')
-
     def test_a_network_with_no_post_card_says_which_there_are(self):
         said, err = tool(self.tid, 'propose', kind='post', network='myspace', text='Hi')
         self.assertTrue(err); self.assertIn('no post card', said); self.assertIn('linkedin', said); self.assertFalse(self.cards())
@@ -1737,11 +1701,6 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_a_write_through_run_system_is_the_propose_card_with_its_rules(self):
         card = self.s.get_connector_by_type('linkedin')
         self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
-        tool(self.tid, 'ask_owner', question='Should it name the customer?')
-        with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '')}):
-            said, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.')
-        self.assertTrue(err, said); self.assertIn('your question to the owner stands', said); self.assertEqual(self.cards(), [])
-        tool(self.tid, 'ask_owner', withdraw=True)
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '')}):
             said, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.', after_press='reply to Gail that it is up')
         self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
@@ -1751,12 +1710,12 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_ask_owner_takes_questions_always_with_a_suggested_answer(self):
         s = self.listed()['ask_owner']['inputSchema']['properties']
         self.assertNotIn('question', s); self.assertIn('recommend', s['questions']['items']['properties'])
-        from taskuary import selfclose
+        from taskuary import proposals
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'How many seats?', 'choices': ['10', '40'], 'recommend': '20'}])
         self.assertFalse(err, said)
-        [line] = [m[1] for m in selfclose._MARKS.get(self.tid, []) if m[0] == 'ask']
-        self.assertIn('How many seats? | 20 | 10 | 40', line)
-        selfclose.take_marks(self.tid)
+        [rv] = proposals.asks_waiting(self.s, self.tid)
+        self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'How many seats?', 'choices': ['20', '10', '40']}])
+        tool(self.tid, 'ask_owner', withdraw=True)
         self.assertFalse(tool(self.tid, 'ask_owner', question='Which plan?')[1], 'the old one-question call still asks')
 
     def test_a_choice_for_his_own_words_is_its_card_and_his_pick_alone_answers_nothing(self):
@@ -1767,7 +1726,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
         self.assertIn('box for his own words', o['description'])
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
-        self.assertFalse(err, said); self.assertIn('your 1 question stands as one card', said)
+        self.assertFalse(err, said); self.assertIn('your question stands as one card', said)
         [rv] = proposals.asks_waiting(self.s, self.tid)
         p = json.loads(rv['DraftText'])
         self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])

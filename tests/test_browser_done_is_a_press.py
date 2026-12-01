@@ -239,16 +239,48 @@ class DoneIsAPress(unittest.TestCase):
     def test_a_chat_turn_that_handed_over_its_sign_in_is_not_at_work_on_the_header_or_in_the_chat(self):
         """Walk 37: the rail said "Agent is waiting on you", the header "agent working" and the chat "working 23s" with the step drawn as the
         typing line - a chat's own session (GeneralSession) read its turn as at work, since only a CLI session's requests counted."""
-        from taskuary import agenttools, pagestep
+        import threading, time
+        from taskuary import agenttools, pagestep, presswait
         chat = general.GeneralSession.__new__(general.GeneralSession)
         chat.store, chat.task_id, chat.sid, chat.alive, chat.busy, chat.spoke = self.s, self.tid, 'run1', True, True, True
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True):
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True), mock.patch.object(chat, 'waiting', lambda: False, create=True):
             self.assertTrue(general.working(self.s, self.tid)); self.assertTrue(general.line_state(self.s, self.tid, rows=[])['working'])
-            agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {}); pagestep.sync(self.s, self.tid)
+            # ...the hand-over's call holds at its card (agenttools.held) until his I'm done - as the agent's own CLI makes it, on a thread
+            got = {}
+            th = threading.Thread(target=lambda: got.update(out=agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {})), daemon=True)
+            th.start()
+            end = time.time() + 5
+            while time.time() < end and not (pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.task_held(self.s, self.tid)): time.sleep(.02)
+            self.assertTrue(th.is_alive(), 'the call waits at his step')
             self.assertFalse(general.working(self.s, self.tid), 'the header: his move')
             self.assertFalse(general.line_state(self.s, self.tid, rows=[])['working'], 'the chat: no turn at work drawn over his step')
             ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
+            th.join(10)
+            self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('came_of_it', got['out'])
             self.assertTrue(general.working(self.s, self.tid), 'his I am done hands the move back')
+
+    def test_his_signed_in_on_a_step_whose_call_is_held_is_that_calls_answer_and_never_steered_beside_it(self):
+        """The hold probe, 2026-12-01 (Claude, payment hand-over): his press on the step's card steered "The owner pressed Signed in ..." into
+        the busy session while its hand_over call was held at that card - Claude dropped the held call to take the line ("The tool call was
+        interrupted before a result was received"), and elsewhere the agent was told twice. With a call held, his press is that call's answer
+        only: noted for it, never steered or prompted beside it."""
+        import threading
+        from taskuary import events, presswait, signin
+        steered = []
+        chat = general.GeneralSession.__new__(general.GeneralSession)
+        chat.store, chat.task_id, chat.sid, chat.alive, chat.busy = self.s, self.tid, 'run1', True, True
+        rid, done = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'}), threading.Event()
+        th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
+        try:
+            end = time.time() + 5
+            while time.time() < end and not presswait.holding(rid): time.sleep(.02)
+            with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True), \
+                    mock.patch.object(chat, 'steer', lambda said=None: steered.append(said) or True, create=True), \
+                    mock.patch.object(chat, 'send_prompt', lambda *a, **k: steered.append(a), create=True):
+                self.assertTrue(signin._continue(self.s, self.tid, 'signin:vendor.example', 'vendor.example', 'owner'))
+        finally: done.set(); th.join(5)
+        self.assertEqual(steered, [], 'nothing steered into the turn whose call is held')
+        self.assertTrue(any(e['kind'] == 'note' and signin.DONE in str(e) for e in events.pending(self.s, self.tid)), 'said with the call\'s answer')
 
     def test_a_saved_sign_in_typed_mid_turn_never_takes_back_the_turn_s_own_answer(self):
         """Walk 10 (2026-11-23): the agent called hand_over mid-turn, a saved sign-in was typed, and the road written for a turn that ENDED on

@@ -591,17 +591,17 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
         was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
-        since = _newest_card(store, tid) if (holds := holder(store, tid, n)) else 0
+        from . import presswait
+        holds, tok = holder(store, tid, n), presswait.RAISED.set(raised := [])
         try:
-            # ...a call that may hold for his press has no deadline: his press is its answer, whenever it comes (held)
-            if holds: out = _card_call(store, tid, n, a, doors, skip)
-            elif (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
+            if (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
         except ValueError as e:
             _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
             if n in TOOLS and usage(n) in str(e): give()
             raise
+        finally: presswait.RAISED.reset(tok)
         _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
-        if holds: out = held(store, tid, out, since, holds)
+        if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
         out = answered(out) if was is None else pictured(store, tid, out, was)
         if not new: return out
         out, gave = handed(out, n)
@@ -611,31 +611,33 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
 
 # A CALL THAT PUTS SOMETHING TO HIM WAITS FOR HIM (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
 # clear then move on"; "just cards should show where the agent needs the user"): a card raised by the agent's own live session - an email, a
-# post, an act, his step on a page, a questions card - holds that call until every card it raised is settled (presswait.hold), and the call
-# answers with what came of them. So nothing of the agent's is written after a card that waits, and a second card is never raised under the
-# first: no rule has to arrange it. A view or a file it shows never holds. A wait that ends first (its session gone) leaves the card as it
-# stands; his press then wakes the agent once, as for any card no call waits on.
-HOLD_TOOLS = ('ask_owner', 'hand_over')
+# post, an act, his step on a page, a question, a click the browser's gate held, a write through run_system - holds that call until every
+# card it raised is settled (presswait.hold), and the call answers with what came of them. Which calls hold is no list: whatever call raised
+# a card holds. So nothing of the agent's is written after a card that waits, and a second card is never raised under the first: no rule has
+# to arrange it. A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
+# it stands; his press then wakes the agent once, as for any card no call waits on.
 HELD_FOR = 7 * 24 * 3600         # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 def holder(store, tid, name: str):
-    "The live session of task `tid` a call of `name` holds for his press - None where it raises nothing to wait on, or no session waits."
-    if name not in TOOLS or not (TOOLS[name][0] == 'propose' or name in HOLD_TOOLS) or not str(tid or '').isdigit(): return None
+    "The live session of task `tid` at work in its turn, whose call of `name` holds if it raises a card - None for a read, or no session at work."
+    if TOOLS.get(name, ('',))[0] == 'read' or not str(tid or '').isdigit(): return None
     from . import general
     # ...a session at work in its turn: one that reads as waiting on him is at rest - nothing of it is inside a call to hold
     return s if (s := general._live_of(int(tid))) is not None and not general.waits(store, s) else None
-def _newest_card(store, tid) -> int:
-    return (store._one('SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
-def held(store, tid, out, since: int, s):
-    "`out` once every card the call raised past review `since` is settled - with what came of each, as its card's event says it - else `out`."
-    from . import events, presswait, verdicts
-    rids = [r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND ReviewId>? AND Status IN ('pending','held')", (int(tid), since))]
-    if not rids: return out
-    from . import pagestep
+def wait_for(store, tid, rids, gone=None) -> str | None:
+    """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
+    what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
+    says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
+    and his press wakes the agent once."""
+    from . import events, pagestep, presswait, verdicts
+    if not rids: return None
+    rids = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))})",
+                                               (int(tid), *rids))]
+    if not rids: return None
     marks, began = ','.join('?' * len(rids)), events.top(store, tid)
     # ...his step on a page is settled with its card as he presses I'm done (pagestep.sync), never only at the chat's next read
     settled = lambda: pagestep.sync(store, tid) or all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
                           for r in store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)))
-    if not presswait.hold(rids, settled, gone=lambda: not getattr(s, 'alive', False)): return out
+    if not presswait.hold(rids, settled, gone=gone): return None
     # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most
     told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and e.get('status') not in ('pending', 'held')]
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
@@ -645,10 +647,18 @@ def held(store, tid, out, since: int, s):
     rows = sorted(told() + [e for e in events.pending(store, tid) if e['kind'] == 'note' and e['id'] > began], key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip() or 'He has settled it.'
     events.commit(store, tid, ids=[e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows])     # ...told here, once
+    return said
+def held(store, tid, out, raised: list, s):
+    """`out` once every card the call raised (`raised`, as the store filed them - and the standing card a call made again was answered with)
+    is settled - with what came of each (wait_for) - else `out`."""
     try: got = json.loads(out) if isinstance(out, str) else None
     except ValueError: got = None
-    if not isinstance(got, dict): return f'{out}\n\nWhat came of it:\n{said}'
-    return _j({**{k: v for k, v in got.items() if k not in ('after_press', 'your_cards')}, 'came_of_it': said})
+    named = [v for k in ('review', 'review_id') if isinstance(got, dict) and isinstance(v := got.get(k), int) and not isinstance(v, bool)]
+    if not (cand := list(dict.fromkeys([*raised, *named]))): return out
+    if (said := wait_for(store, tid, cand, lambda: not getattr(s, 'alive', False))) is None: return out
+    # ...AND ONLY THAT (the hold probe, 2026-12-01: "it waits and nothing went" beside "he changed your words and sent it" - one answer saying
+    # two opposite things): what the call said before his press is over once he has pressed
+    return _j({**{k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got}, 'came_of_it': said})
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -852,12 +862,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
         return _j({'ok': True, 'item': it, 'done': False, 'says': f"Not ticked yet: it ticks when his press on the card {_named_cards(store, tid, tied)} goes; "
                                                                   'his no leaves it open.'})
     raises = TOOLS[name][0] == 'propose'
-    # A QUESTION TO HIM HOLDS THE TURN THERE (the owner's live task, 2026-11-25: "it asked a question, then underneath it created the post that was
-    # greyed out ... if it asks a question it has to wait there"): a card raised under the agent's own standing question was greyed by his answer
-    # to it. Nothing is raised while it stands; a card raised before it stays as it is
-    if raises and cardqueue.asking(store, tid):
-        raise ValueError(refusal('your question to the owner stands - nothing was raised', 'wait for his answer, then raise it; if this card does '
-                                 'not hang on the question, take the question back with ask_owner withdraw: true and raise it'))
     then, todo, args = ((args or {}).get('after_press') or (args or {}).get('then'), (args or {}).get('todo'),
                         {k: v for k, v in (args or {}).items() if k not in ('after_press', 'then', 'todo')}) if raises else (None, None, args)
     # ...an email's to-do IS the line it fills (`slot` folded into `todo`, the card-tool design 2026-11-27; `slot` still read for a saved session)
@@ -1327,43 +1331,24 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
         return 'Kept - it shows on the task when your answer is filed.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
     if name == 'ask_owner':
-        from . import selfclose, workerstate
-        from . import cardqueue, proposals
+        from . import cardqueue, proposals, workerstate
         if a.get('withdraw') is True:
-            had, gone = selfclose.asks_now(tid), workerstate.let_go(store, tid, 'the agent took the question back')
-            selfclose.drop_asks(tid)
+            gone = workerstate.let_go(store, tid, 'the agent took the question back')
             # ...and its questions card, greyed where it stood as any card its agent takes back
             gone += [cardqueue.what(store, {'rids': [r['ReviewId']], 'rows': [r]}) for r in proposals.asks_waiting(store, tid)
                      if store.decide_review(r['ReviewId'], 'superseded', None, 'agent', note='the agent took its questions back')]
-            if had and not gone: gone = ['the question you asked in this turn']
             return f"Withdrawn: {'; '.join(gone)}" if gone else 'No question of yours stands on the task - nothing to withdraw.'
-        # SEVERAL, ASKED TOGETHER, ARE ONE CARD (proposals 'questions'): his one press answers them all, and it is the question that stands -
-        # one alone is the plain question it always was
+        # ONE QUESTION OR SIX IS ONE CARD (proposals 'questions'; the owner, 2026-12-01: "just cards should show where the agent needs the user"):
+        # raised as every card is, and held as every card is (held) - his answer, pressed on it or typed in the box, is this call's answer
         # ...EACH WITH ITS SUGGESTED ANSWER FIRST AMONG HIS PICKS: one press takes it
         qs = [{**q, 'choices': ([q['recommend']] if str(q.get('recommend') or '').strip() else []) + [c for c in (q.get('choices') if isinstance(q.get('choices'), list) else []) if c != q.get('recommend')]}
               for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
-        # ...one with a choice for his own words is its card, where that choice opens his box (proposals.asks_of `other`)
-        if len(qs) == 1 and not str(qs[0].get('other') or '').strip(): a, qs = {**a, **qs[0]}, None
-        if isinstance(qs, list) and qs:
-            if cardqueue.asking(store, tid):
-                raise ValueError(refusal('a question of yours to the owner already stands - nothing was raised', 'wait for his answer, or take it back with withdraw: true and ask these'))
-            p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
-            if not p: raise ValueError(refusal(why, 'call ask_owner again with them so'))
-            if not (q := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
-                raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
-            return (f"Asked - your {(n := len(p[proposals.ASKS]))} question{'s' if n > 1 else ''} stand{'' if n > 1 else 's'} as one card in his chat for his answers; they come to you together "
-                    "at his press, and nothing is raised under it until then." + _stepped(store, tid))
-        if not str(a.get('question') or '').strip(): raise ValueError('`questions` holds no question - write the one thing you need from the owner')
-        ch = a.get('choices') if isinstance(a.get('choices'), list) else ()
-        selfclose.keep_mark(tid, 'ask', selfclose.ask_mark(a['question'], ch))
-        # ...ON HIS SCREEN THE MOMENT IT IS ASKED, ON EVERY ROAD (the owner's written OK, 2026-11-30: "don't say I'm asking then ask 5 minutes
-        # later"; his coding task: Claude over ACP ends its turn by its own Stop hook, which never saw this mark - "asked you a question" stood
-        # with no card under it). Its id is the one each turn's end files it by, so that filing finds it standing (workerstate.record)
-        q = ' '.join(str(a['question']).split())
-        live = workerstate._live(int(tid))
-        workerstate.record(store, int(tid), SID.get() or getattr(live, 'sid', '') or 'agent', 'input_needed', request_id=workerstate.request_id_for(q),
-                           text=q, choices=[str(c) for c in ch if str(c).strip()] or None, source='api')
-        return "Asked - it is a question card in his chat now; his answer comes to you once." + _stepped(store, tid)
+        p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
+        if not p: raise ValueError(refusal(why, 'call ask_owner again with them so'))
+        if not proposals.queue(store, int(tid), p, 'agent', refused=(miss := [])):
+            raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
+        n = len(p[proposals.ASKS])
+        return f"Asked - {'your question stands' if n == 1 else f'your {n} questions stand'} as one card in his chat; {'his answer comes' if n == 1 else 'his answers come'} to you once."
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))
@@ -1404,17 +1389,6 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'share': return _j(doors['share'](tid, a))
     if name == 'propose': return _versioned(store, tid, a, doors)
     raise ValueError(f'no tool {name!r} - tools/list names them; use one of those')
-
-def _stepped(store, tid) -> str:
-    """A QUESTION MOVES THE CHAT ON (the owner, 2026-11-30: "never have action card open after we moved on.."): every card of task `tid` that
-    still waited is set aside for good as it is asked - greyed where it stands, his edits kept, never brought back by Taskuary - and its agent
-    is told which (proposals.set_aside_drafts, the one road every input greys by). '' for none."""
-    import time
-    from . import cardqueue, proposals
-    ids = [i for i in proposals.set_aside_drafts(store, int(tid), time.time() + 1) if i != proposals.LAND]
-    if not ids: return ''
-    said = '; '.join(cardqueue.called(store, store.get_review(i)) for i in ids)
-    return f' The chat moved on with it: {said} - set aside for good, greyed where it stood; what still applies after his answer is a new card.'
 
 
 # THE ROAD A REVIEW'S PRESS TAKES, by its kind - the one place that knows one (TOOLS' propose): the card it files is the same card for all

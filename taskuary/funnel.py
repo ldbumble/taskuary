@@ -1058,9 +1058,9 @@ def from_agents(store, live_state=_LIVE_UNSET, now: datetime = None) -> list:
         # (the 2026-09-03 break test). It comes back as a blocked row only once it has been left.
         if task.get('SourceRef') == 'assistant:setup' and _ts(t.get('started')) >= fresh_setup: continue
         waiting = t.get('waiting') if t.get('waiting') is not None else (t.get('idle') or 0) >= term.IDLE_WAITING
-        # ...and a step handed to him on a page is his move while the turn that handed it ends (pagestep.front, as the task's state reads it)
-        from . import pagestep
-        if not waiting and not (hand := pagestep.front(store, tid)): continue
+        # ...and what holds it on him is his move while its turn goes on (general.needs_him, as the task's state reads it)
+        from .general import needs_him
+        if not waiting and not (hand := needs_him(store, tid)): continue
         if not waiting: t = {**t, 'request': hand}
         # ...A CHAT SESSION THAT NEVER RAN A TURN IS NO AGENT ROW (2026-11-17: a held task's, its first turn refused for the hold, read "agent
         # waiting on you"): the task's own row stands, as its state reads it (taskstate.never_ran)

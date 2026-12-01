@@ -69,6 +69,51 @@ def test_a_card_stands_where_its_turn_raised_it_at_work_and_after_and_never_move
     assert place()[1] == [('r:7', 's:sid1:call-1')], 'the turn ended: nothing moved'
 
 
+CARD_KINDS = {
+    'a gate-held shell line': {'Kind': 'action', 'DraftText': {'action': 'shell_act', 'sid': 'sid1', 'command': 'sqlcmd -Q "DELETE FROM t"', 'what': 'Run sqlcmd outside the sandbox'}},
+    "Claude's own permission ask": {'Kind': 'action', 'DraftText': {'action': 'shell_act', 'sid': 'sid1', 'command': '', 'what': 'Write C:/work/plan.md', 'kind': 'cli_safety_ask'}},
+    'a reply raised through propose': {'Kind': 'draft_reply', 'Channel': 'email', 'DraftText': 'Hi Erin - Thursday works. Alex'},
+    'an email raised through propose': {'Kind': 'action', 'DraftText': {'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Review', 'text': 'Attached.'}},
+    'a post': {'Kind': 'action', 'DraftText': {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'}},
+    'a questions card': {'Kind': 'action', 'DraftText': {'action': 'questions', 'questions': [{'question': 'Which band?', 'choices': ['90-110k']}]}},
+    'a hand-over': {'Kind': 'action', 'DraftText': {'action': 'page_step', 'request': 'yourturn:pay', 'what': 'Pay the invoice'}},
+}
+@pytest.mark.parametrize('kind', list(CARD_KINDS))
+def test_every_kind_of_card_stands_after_the_step_that_raised_it_never_at_the_top(kind):
+    """The lead, 2026-12-01: the owner's live app drew EVERY card at the top of its turn. Through the real read (chatlog.advance puts the card,
+    chatlog.read places it): each kind of card stands after the step it came after - a gate's held line, Claude's own ask, a reply, an email,
+    a post, a question, a hand-over alike."""
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Looking at the vendor sheet first.'})
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose', 'what': 'Raise it'}, state='in_progress')
+    f = CARD_KINDS[kind]
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', **f, 'DraftText': f['DraftText'] if isinstance(f['DraftText'], str) else json.dumps(f['DraftText'])})
+    chatlog.advance(s, tid)
+    [t] = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
+    assert [(c['review'], c['after']) for c in t['cards']] == [(rid, 's:sid1:call-1')], (kind, t['cards'])
+
+
+def test_a_card_of_a_turn_before_stays_after_its_step_and_one_taskuary_raised_stands_where_it_was_raised_in_time():
+    "A card from an earlier turn keeps its place in that turn; a card raised by Taskuary, with no call of the agent's, stands in time order."
+    import time
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose', 'what': 'Raise the post'}, state='completed')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Live.'})})
+    chatlog.advance(s, tid)
+    chatlog.update(s, tid, 't:1', state='done', text='It is set up.')
+    s.decide_review(rid, 'rejected', None, 'owner'); chatlog.advance(s, tid)
+    chatlog.put(s, tid, 'line', 'l-2', {'text': 'Now the reply to Erin', 'at': time.time()})
+    chatlog.put(s, tid, 'turn', 't:2', {'started': time.time()}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-2', {'k': 'tool', 'name': 'Read', 'what': 'Read her mail'}, state='completed')
+    own = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'draft_reply', 'Channel': 'email', 'Origin': 'triage', 'DraftText': 'Hi Erin - yes. Alex'})
+    chatlog.advance(s, tid)
+    turns = {x['id']: x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn'}
+    assert [(c['review'], c['after']) for c in turns['t:1']['cards']] == [(rid, 's:sid1:call-1')], 'the earlier turn keeps its card where it stood'
+    assert [(c['review'], c['after']) for c in turns['t:2']['cards']] == [(own, 's:sid1:call-2')], "Taskuary's own card, in time order - never the top"
+
+
 def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its_work_shut():
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')

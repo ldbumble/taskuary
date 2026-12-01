@@ -15,6 +15,7 @@ from .shots import Camera
 from .standin import Standin, fill
 
 TASKS = Path(__file__).parent / 'tasks'
+PROBES = Path(__file__).parent / 'probes'          # narrow checks run by name, never in the scored set (the owner: 10-20 complex tasks)
 FILES = Path(__file__).parent / 'files'
 NEEDS = {'browser': lambda road: bool(shutil.which('agent-browser')) or 'agent-browser is not installed here (the agents\' browser)',
          'shell': lambda road: road in ('claude', 'codex', 'hipaa', 'standin') or "this road's agent has no shell of its own",
@@ -24,6 +25,7 @@ NEEDS = {'browser': lambda road: bool(shutil.which('agent-browser')) or 'agent-b
 def load(names=None) -> list:
     "The task specs, in their files' order - all of them, or the ones named."
     specs = [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(TASKS.glob('*.json'))]
+    if names: specs += [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(PROBES.glob('*.json'))]
     if names:
         miss = [n for n in names if n not in {s['id'] for s in specs}]
         if miss: raise SystemExit(f"no task {', '.join(miss)} - `python -m evals list` shows them")

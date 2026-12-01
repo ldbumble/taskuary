@@ -390,7 +390,9 @@ def _git(a: list, here, got: set):
     pos = [x for x in rest if not x.startswith('-')]
     if not sub or sub in _GIT_LOCAL: return
     if sub not in ('fetch', 'pull', 'push', 'clone', 'ls-remote', 'submodule', 'lfs', 'remote', 'archive'): raise Blind(f'git {sub}')
-    if any(x.startswith(('--upload-pack', '--receive-pack', '--exec', '--config', '--bundle-uri')) or x in ('-c', '-u') for x in rest):
+    # ...`-u` is a program of its own only where it is --upload-pack (clone, ls-remote): on a push it is --set-upstream (the visual check,
+    # 2026-12-01: `git push -u origin fix-rounding` read as unreadable on HIPAA AI and became a Push card, while it ran free on Claude)
+    if any(x.startswith(('--upload-pack', '--receive-pack', '--exec', '--config', '--bundle-uri')) or x == '-c' or x == '-u' and sub in ('clone', 'ls-remote') for x in rest):
         raise Blind(f'git {sub} running a program of its own')
     if sub == 'remote' and (not pos or pos[0] not in ('update', 'show', 'prune') or '-n' in rest): return
     if sub == 'archive' and not any(x.startswith('--remote') for x in rest): return

@@ -137,7 +137,8 @@ def kind_of(row: dict | None) -> str:
     Advisor ideas and FYI - and an agent's finished task, though it sits in Tasks (2026-11-02) - `stays` under Watching too, `none` for a
     For later row or a closed task opened by name."""
     if not row: return 'none'
-    if row.get('kind') in ('agentdone', 'fyis'): return 'reads'
+    # ...and a closed task he brought back from search (funnel.bring_back): on the rail until his read, as any item brought back
+    if row.get('kind') in ('agentdone', 'fyis') or row.get('brought'): return 'reads'
     level = lanes.level_of(row)
     # ...a CLOSED TASK opened by name is `none` whatever lane its card speaks through (a closed task's card reads as its last message, FYI):
     # taken for an FYI, Next read it - and once he had typed it open again, its agent at work, Next took it off the rail (the owner, live)

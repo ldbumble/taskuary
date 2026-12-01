@@ -144,6 +144,13 @@ def owner_ended_at(store, tid):
     return max((processing_all._stamp(a) for a in at if processing_all._stamp(a)), default=None)
 
 
+def brought_at(store, tid):
+    "When he last brought this closed task back from search (funnel.bring_back) - None if he never did."
+    from .funnel import BROUGHT_BACK
+    r = store._one("SELECT MAX(CreatedAt) At FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=?", (int(tid), str(tid), BROUGHT_BACK))
+    return processing_all._stamp((r or {}).get('At'))
+
+
 def _agent_finished(store, tid, active, review, read_at, now):
     """{'who', 'summary', 'unread'} when this task was closed by its agent or its upstream item ending - not the owner.
     NEVER SEEN BY A PERSON STAYS ON THE RAIL (the owner, 2026-09-24): there is no age limit any more - it was
@@ -280,6 +287,10 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
     # AFTER the close is new: closing a task ends the work on it, it does not deafen the thread.
     closed = not active and not review and (not row.get('MessageId') or row.get('Channel') == 'assistant'
                                             or not _arrived_after_close(task, view))
+    # ...but one he picked in search is BACK on the rail (funnel.bring_back), still closed, until his own read of it after the pick
+    again = brought_at(store, tid) if closed and tid else None
+    brought = bool(again) and not ((processing_all._stamp(read.get('last_read_at')) or processing_all._stamp(read.get('read_at')) or datetime.min) >= again)
+    if brought: closed = False
     # DECIDED IS OFF, WHEREVER IT WAS DECIDED (R4, 2026-09-25): a draft sent, rejected or answered "no reply" on the
     # Review page, or an idea dismissed in the chat, stayed on the rail as an unread fyi. Off until THEY write again.
     if not tid and not review and not closed: closed = _decided(view, allowed) or _idea_off(store, view, compact, now)
@@ -575,6 +586,7 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
     card['promoted'] = bool(card.get('urgent_request')) or (card['lane'] == 'asked' and (card['kind'] == 'idea' or row.get('Channel') == 'assistant'))
     from . import processing_reads
     processing_reads.drawn(store, item['item_id'], item['view_revision'], view.get('processing_read', {}).get('units', ()))
+    if brought: card['brought'] = True              # ...a closed task back from search: Next reads it off (railwalk.kind_of)
     card.update(key='processing:' + item['item_id'], processing_id=item['item_id'],
                 member_ids=list(item['member_ids']), context_revision=item['context_revision'],
                 view_revision=item['view_revision'], aliases=names(item)[1:],

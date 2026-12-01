@@ -1993,11 +1993,23 @@ def settle(store, key: str, verb: str, by: str = 'owner', hours: float = None, n
     return {'key': key, 'verb': verb, 'until': until, **({'says': says} if says else {})}
 
 
+BROUGHT_BACK = 'brought_back'          # ...a closed task picked in search: on the rail until his read after it
+
+
 def bring_back(store, key: str) -> bool:
     """AN ITEM BROUGHT BACK IS ON THE RAIL, UNREAD (the owner, 2026-12-01: "if you bring back a fyi through search it should not go away
     again unless you hit all read next ... same for report or anything"): whatever the key names - an FYI, a report run, a dashboard, an
-    idea, a closed task's news - is as it was when it arrived, and stays on the rail until his own read of it. One rule for every kind."""
-    back = store.unread_funnel_item(key)
+    idea, a closed task's news - is as it was when it arrived, and stays on the rail until his own read of it. One rule for every kind:
+    a task closed - by him or its agent - is on the rail again too, still closed (BROUGHT_BACK, read by processing_unread.brought_at),
+    until his read of it after the pick (the owner, 2026-12-01: "it should put it back on rail like it never left for all items")."""
+    try: it = next_item(store, key, include_surfaced=True) or {}
+    except Exception as e: logger.debug(f'funnel: {key} could not be looked up to bring back - {e}'); it = {}
+    back = store.unread_funnel_item(key) or bool(it.get('key') and it['key'] != key and store.unread_funnel_item(it['key']))
+    if (tid := it.get('tid')) and (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'):
+        store.audit('task', int(tid), BROUGHT_BACK, 'owner', 'human', {}); back = True
+        # ...and the task is touched, so its kept card is made again (processing_unread._kept_cards keeps a task's card until a write moves
+        # it) - its UpdatedAt only: UpdatedBy says whose close it was (processing_unread.finish_evidence)
+        store._exec('UPDATE task SET UpdatedAt=? WHERE TaskId=?', (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), int(tid)))
     invalidate()
     return back
 

@@ -282,23 +282,29 @@ def test_next_on_a_batch_reads_it_after_the_other_surface_moved_the_walk(world):
     assert not any(walkworld.matches(r, src[f'F{n}']) for r in walkworld.rows(s) for n in range(1, 5))
 
 
-@pytest.mark.parametrize('sym', ['F7', 'R1', 'R3', 'I1'])
+# ...ONE RULE FOR EVERY KIND (the owner, 2026-12-01: "for search if you click on it, it should put it back on rail like it never left for all
+# items. one rule for all correct?"): an FYI, a report, a dashboard, an idea, a task its agent closed (D1) and a task HE closed (C1, never on it)
+@pytest.mark.parametrize('sym', ['F7', 'R1', 'R3', 'I1', 'D1', 'C1'])
 def test_a_search_pick_brings_it_back_until_he_reads_it(world, sym):
     """The owner, 2026-12-01: "if you bring back a fyi through search it should not go away again unless you hit all read next ... if you
-    click another task the fyi stays on the rail... same for report or anything". An FYI, a report, a dashboard, an idea - read off the
-    rail by Next, found again by search: the pick puts it back on the rail unread, another task opened and walked past leaves it there,
-    and only his own read of it takes it off. A plain open (a link, a card's Based on) shows it and brings nothing back."""
+    click another task the fyi stays on the rail... same for report or anything". Any item off the rail, found again by search: the pick
+    puts it back on the rail unread, another task opened and walked past leaves it there, and only his own read of it takes it off - a
+    closed task stays closed. A plain open (a link, a card's Based on) shows it and brings nothing back."""
     from taskuary import railwalk
     s, src = world
     w = Walk(s, src)
     on = lambda: any(walkworld.matches(r, src[sym]) for r in walkworld.rows(s))
-    w.do(f'open {sym}'); w.do('next')
+    if sym != 'C1': w.do(f'open {sym}'); w.do('next')
     assert not on(), f'{sym}: Next did not read it off the rail'
-    key = f"idea:{src[sym]['idea']}" if 'idea' in src[sym] else f"msg:{src[sym]['mid']}"       # the key a search hit opens by
+    key = (f"idea:{src[sym]['idea']}" if 'idea' in src[sym] else f"task:{src[sym]['tid']}" if 'tid' in src[sym]
+           else f"msg:{src[sym]['mid']}")                                                   # the key a search hit opens by
     assert railwalk.open(s, key)['item'] and (walkworld.reconcile(s) or not on()), f'{sym}: a plain open brought it back'
     picked = w.land(railwalk.open(s, key, back=True))['item']['key']
     walkworld.reconcile(s)
     assert on(), f'{sym}: the search pick did not bring it back onto the rail'
+    row = next(r for r in walkworld.rows(s) if walkworld.matches(r, src[sym]))
+    assert row.get('unread'), f'{sym}: back on the rail but not unread'
+    if 'tid' in src[sym]: assert s.get_task(src[sym]['tid'])['Status'] == 'done', f'{sym}: bringing it back reopened the task'
     w.do('open T1'); w.do('next'); walkworld.reconcile(s)
     assert on(), f'{sym}: opening another task and its Next took it off the rail again'
     out = railwalk.next(s, picked); walkworld.reconcile(s)

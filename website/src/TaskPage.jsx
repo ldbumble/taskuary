@@ -2689,7 +2689,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         onAnswered={() => { findTerm(selected); loadTasks(); loadDetail(selected); onChanged?.(); }}
                         noAiSaid={!notDone || (failedRun && runFix?.href === place("ai").href)} noTools={!liveSession} chat
                         opening={agentOpening} seed={chatSeed}
-                        came={{ label: detail?.origin?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
+                        came={{ label: detail?.madeBy?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
                           title: "Where this came from - opens it", onOpen: twoUp ? () => openSection("from") : null }}
                         closedLine={closedSaid} term={term}
                         turnCards={made ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : turnCards} made={made}

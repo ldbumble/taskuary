@@ -2549,7 +2549,7 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
             # task's reply source, so Close out says "Answering <them>" and the row leads with Reply (store.promised_in, 2026-10-26)
             'owed': _owed(d),
             # ...and WHAT MADE IT, said once (conversation.started_by): the chat's first row and the box's chip name the same item
-            'origin': conversation.started_by(store, d['task']),
+            'madeBy': conversation.started_by(store, d['task']),
             'artifacts': [_artifact_row(a) for a in d.get('artifacts') or []],
             # The detail page only needs lifecycle here; its terminal pane loads its own rich data.
             # Do not block selecting a task on git status.

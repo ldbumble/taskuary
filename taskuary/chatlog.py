@@ -549,7 +549,7 @@ def summarized(store, tid: int, body: str) -> None:
     if t: update(store, tid, t['Key'], summary=sm)
 
 
-WAITS = 'w'
+KEPT_WAITS = 'w'                 # left_on_him's mark: settled as waiting, not yet said
 def left_on_him(store, tid: int, out: list, ask: dict = None, letters: str = None) -> None:
     """"FOR YOU TO DO" IS THE TURN'S OWN, SAID ONCE AND KEPT (design round 5, I3, the owner's): whether a finished turn says what it left on him
     (its summary's `on_you`) is settled the first read that can - its summary filed, its own question, letters and cards pressed, or his line
@@ -563,19 +563,19 @@ def left_on_him(store, tid: int, out: list, ask: dict = None, letters: str = Non
         # are the app's, true as they stand - the agent's "Press Send on the notes" outlived both presses (the real-Claude walk, 2026-11-19)
         mine = [str(s) for s in sm.get('on_you') or [] if str(s).strip()] if not sm.get('nothing_left') and not x.get('cards') else []
         was = x.get('on_you_kept')
-        if was in (None, WAITS):
+        if was in (None, KEPT_WAITS):
             waits = (ask and ask.get('turn') == x['id']) or letters == x['id'] or any(c.get('status') == 'pending' for c in x.get('cards') or [])
             under = any(y['kind'] in ('line', 'arrival') for y in out[i + 1:])
             if waits and not under:
-                if was is None: update(store, tid, x['id'], on_you_kept=WAITS)
+                if was is None: update(store, tid, x['id'], on_you_kept=KEPT_WAITS)
                 continue
             if not sm and len(out) == i + 1: continue
             # ...SETTLED FROM WHAT IS STILL OWED (the real walk, 2026-11-19: "Press Send on the notes to Erin and Marcus" drawn under one sent and
             # one not-sent card): a turn that waited on his press or answer left THAT on him - its cards and question say it, and once they are
             # settled nothing of it is owed; its to-do is never drawn late over what is done
-            was = '1' if mine and mine != said and not waits and was != WAITS else ''
+            was = '1' if mine and mine != said and not waits and was != KEPT_WAITS else ''
             update(store, tid, x['id'], on_you_kept=was)
-        if was and was != WAITS: x['on_you'], said = True, mine
+        if was and was != KEPT_WAITS: x['on_you'], said = True, mine
 
 
 @_safe

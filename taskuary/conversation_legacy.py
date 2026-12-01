@@ -393,8 +393,11 @@ def _items(store, tid: int) -> dict:
     # ...from its first read on: a chat drawn without it (from before this) never gets it under what was already there
     # ...AND ABOVE HIS OWN LINE when he started it from the item with words (the owner, 2026-11-30: "it should have the advisor idea and then what i
     # typed in"): the item first, then what he typed
+    # ...AND ABOVE WHAT CAME IN where no message of the task is that item (started_by `message` - his promise, an idea): the chat opens on what
+    # made the task, never on the thread's newest line (the owner, 2026-12-01)
     begun = once_s or not was_shown and (at_work or work is not None and out[work]['kind'] in ('turn', 'step', 'line'))
-    if begun and (work is None or out[work]['kind'] in ('turn', 'step', 'line')) and (by := started_by(store, store.get_task(tid) or {})):
+    lead = begun and (work is None or out[work]['kind'] in ('turn', 'step', 'line'))
+    if (lead or once_s or not was_shown) and (by := started_by(store, store.get_task(tid) or {})) and (lead or not by.get('message')):
         at = ep((store.get_task(tid) or {}).get('CreatedAt'))
         out.insert(0, {'id': f's:{tid}', 'kind': 'arrival', 'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False,
                        'at': stamp(at), 'files': 0, 'words': by['words'], '_hm': at})

@@ -470,6 +470,7 @@ const OP_DOORS = {
   "task.set_kind": (t, p) => ["patch", `/api/tasks/${t}`, { Kind: p.kind }],
   "task.check": (t, p) => p.id && ["patch", `/api/tasks/${t}/checklist/${p.id}`, { done: String(p.done) !== "false" }],
   "task.defer": (t, p) => ["post", `/api/tasks/${t}/remind`, { until: p.until }],
+  "dispatch.prepare": (t, p) => ["post", `/api/tasks/${t}/dispatch`, { kind: p.kind, instruction: p.instructions }],   // ...Send to agent (itemHand.sendToAgent)
 };
 const write = (method, url, body) => {
   const p = path(url);

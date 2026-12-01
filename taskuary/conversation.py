@@ -207,7 +207,8 @@ def _after(body) -> float:
 # chat began with the agent's turn - nothing said what started it): a routine's run, a report's or a dashboard's run that started its agent,
 # drawn at the top as an arrival is - where it came from, named, and what the agent was asked. Read from the task's own facts, never a model
 def started_by(store, t: dict) -> dict | None:
-    """{head, channel, words} for task `t` begun by a routine, a report/dashboard run or an Advisor idea - drawn above his line where he typed one
+    """{head, channel, words[, message]} for task `t` begun by a routine, a report/dashboard run, an Advisor idea or his own promise - THE ITEM
+    THAT MADE IT, the chat's first row, the box's chip and (origin_material) the agent's first material - drawn above his line where he typed one
     on the item - None where a person's message or his words alone began it."""
     if not t: return None
     if t.get('Source') == 'workflow':
@@ -223,6 +224,13 @@ def started_by(store, t: dict) -> dict | None:
         from .assistant import raised_by
         r = raised_by(store, t, store.list_messages(t['TaskId']))
         return {'head': f"From the {r['by']}", 'channel': 'assistant', 'words': r['text']} if r else None
+    # ...AND HIS OWN PROMISE (the owner, 2026-12-01: Send to agent on a "you told her you would go through the reports" task opened on the
+    # thread's newest line, "ok, sure"): what he promised, to whom and when - and his own words where the mail is not on this task (store.made_from)
+    if (ref := str(t.get('SourceRef') or '')).startswith('promise:') and ref[8:].isdigit():
+        m = store.get_message(int(ref[8:])) or {}
+        mine = '' if not m or m.get('TaskId') == t['TaskId'] else _flat(m.get('BodyText'))
+        said = '\n\n'.join(x for x in (_flat(t.get('Summary')) or _flat(t.get('Title')), mine and f'You wrote: "{mine}"') if x)
+        return {'head': 'From your promise', 'channel': m.get('Channel') or 'email', 'words': said}
     m = next((m for m in store.list_messages(t['TaskId']) if (m.get('Channel') or '') == 'report'), None) if t.get('Source') == 'report' else None
     if not m: return None
     from .dashboards import is_dashboard
@@ -233,7 +241,19 @@ def started_by(store, t: dict) -> dict | None:
     kind, name = 'dashboard' if dash else 'report', str(m.get('SourceName') or m.get('Subject') or '').strip()
     # ...what it was asked: the job its start read off the run (the task's own ask), else what the run said
     said = _flat(t.get('Summary')) or _flat(m.get('Subject')) or name
-    return {'head': f'From the {kind} {name}'.strip(), 'channel': kind, 'words': said}
+    # ...`message`: the run's own message on the task is that item, drawn as it came - this line goes above only a turn or his line, never it
+    return {'head': f'From the {kind} {name}'.strip(), 'channel': kind, 'words': said, 'message': True}
+
+
+def origin_material(store, tid: int) -> str:
+    """WHAT MADE TASK `tid`, as its agent's material, read first on every turn before his words (general.prompt_parts): the Advisor idea it was
+    taken up from (assistant.idea_material), or his own promise (started_by) - whose summary the brief otherwise drops once the task has
+    messages. '' where a message, a report or his words made it: those are the task's own material already."""
+    from .assistant import idea_material
+    if (idea := idea_material(store, tid)): return idea
+    t = store.get_task(tid) or {}
+    by = started_by(store, t) if str(t.get('SourceRef') or '').startswith('promise:') else None
+    return f"WHAT MADE THIS TASK - the owner's own promise:\n{by['words']}" if by else ''
 
 
 def came(x: dict) -> tuple:

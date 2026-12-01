@@ -2135,9 +2135,9 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
             continue
         sources.append(f"FROM {who} ({m.get('SentAt') or ''}) [m{m['MessageId']}]{where}{EARLIER if m.get('_earlier') else ''}\n{wrote(m)}")
     # ...and THE ADVISOR IDEA IT WAS TAKEN UP FROM, the item first as a mail is (the owner, 2026-11-30: "it should have the advisor idea and then
-    # what i typed in")
-    from .assistant import idea_material
-    if not dock and (idea := idea_material(store, tid)): sources.insert(0, idea)
+    # what i typed in") - or his own promise: what made the task, first (conversation.origin_material)
+    from .conversation import origin_material
+    if not dock and (made := origin_material(store, tid)): sources.insert(0, made)
     # ...and a STRANGER's task has no hub read to carry the record of what came in (context.for_prompt is closed to it): whom each message
     # went to, the addresses behind its words, how each reached the task - facts about these very messages, so they ride in their file
     if stranger and (came := _ctx_came(store, tid)): sources.append(came)

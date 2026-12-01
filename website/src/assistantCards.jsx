@@ -50,7 +50,7 @@ import { connError, openBugReport } from "./bugReportOpen.js";
 import { dayLabel, fmtTime } from "./dates.js";
 import { useShare } from "./Share.jsx";
 import ItemSections, { ItemLay, ItemPart, startItem } from "./ItemSections.jsx";
-import { arrivalHand, arrivalMoves, cardCovers, handToItem, ownReplies, whoName } from "./itemHand.js";
+import { arrivalHand, arrivalMoves, cardCovers, handToItem, ownReplies, sendToAgent, whoName } from "./itemHand.js";
 import TaskPage from "./TaskPage.jsx";   // what Taskuary made is drawn by the one task page (useMade)
 import { TYPE_LABELS } from "./reportWords.js";
 import { SECTIONS as STEPS } from "./taskLayout.js";   // a task's sections, by name (ItemSections)
@@ -1041,8 +1041,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
   const startTask = async (o) => {
     setBusy("agent"); setErr("");
     try {
-      await runOperation(api, "dispatch.prepare", card.tid, { kind: o.kind, agent: o.agent || null, brain: o.brain || null, model: o.model || null,
-                                                             instructions: o.text || null });
+      await sendToAgent(api, card.tid, { kind: o.kind || null, agent: o.agent || null, brain: o.brain || null, model: o.model || null, text: o.text });
       onDone?.(btn(o.verb));
     } catch (e) { setErr(failOf(e)); }
     setBusy("");

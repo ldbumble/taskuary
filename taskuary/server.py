@@ -2449,7 +2449,7 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     d = store.task_detail(task_id)
     if not d: raise HTTPException(404, 'task not found')
     # ONE CARD AT A TIME (cardqueue): what waits behind the card that stands is not the page's to draw yet
-    from . import cardqueue
+    from . import cardqueue, conversation
     q = cardqueue.state(store, task_id)
     held = cardqueue.behind(q)
     d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in held and not cardqueue.obsolete_read(store, task_id, r)]
@@ -2543,6 +2543,8 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
             # ...and on a promise task, the owner's own mail the promise was made in, with whom it was made to: the page answers it as a
             # task's reply source, so Close out says "Answering <them>" and the row leads with Reply (store.promised_in, 2026-10-26)
             'owed': _owed(d),
+            # ...and WHAT MADE IT, said once (conversation.started_by): the chat's first row and the box's chip name the same item
+            'origin': conversation.started_by(store, d['task']),
             'artifacts': [_artifact_row(a) for a in d.get('artifacts') or []],
             # The detail page only needs lifecycle here; its terminal pane loads its own rich data.
             # Do not block selecting a task on git status.

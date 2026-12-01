@@ -35,6 +35,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import api from "./api";
 import { useViewExtras } from "./pageView.js";
 import { opError, runOperation } from "./taskOps.js";
+import { sendToAgent } from "./itemHand.js";
 import { demoNo } from "./apiError.js";
 import { completeTask } from "./closeAgent.jsx";
 import { agentName } from "./agentWork.js";
@@ -1513,8 +1514,19 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // Continue or Run another agent press, no result pane - the chat is all of them
   // ...a to-do no agent has touched is ONE section: what came in (taskLayout.soloTodo) - no "Agent - not started" column. AND NO BOX IN IT, EVER
   // (the owner, 2026-11-22: "that belongs in the agent section. if they hit send to agent it goes there"): its Send to agent adds the Agent
-  // section and opens it, where the box is - typing there starts the agent
+  // section and opens it, where the box is
+  // ...AND STARTS ITS AGENT (locked rule 13; the owner, 2026-12-01: "either start agent or put in prompt box for me to write something. it did
+  // neither?"): the task is his, out of Watching, its agent at work on what made it - the chat opens on that item, then the turn
+  // (itemHand.sendToAgent, the one door a card's hand-off takes too). A start that cannot happen stays on the line with its way past it
   const [toAgent, setToAgent] = useState(null);
+  const sendToAgentPress = async () => {
+    const id = selected;
+    if (!beginStart(id, "general")) return;
+    setErr(""); setStartFail(null); setToAgent(id);
+    try { await sendToAgent(api, id); }
+    catch (e) { if (!stale(id)) { const msg = opError(e, "The agent did not start"); setErr(msg); setStartFail({ ...failOf(e), text: msg, again: sendToAgentPress }); } }
+    finally { endStart(id); if (!stale(id)) { setChatRead((n) => n + 1); loadDetail(id); } loadTasks(); onChanged?.(); }
+  };
   const solo = toAgent !== selected && soloTodo({ kind: t?.Kind, started: !!(term || hasRecord || generalStarted || hasGeneralHistory || queuedRow || agentOpening || failedRun) }),
     secs = solo ? SECTIONS.slice(0, 1) : SECTIONS;
   // THE RESULT (the redesign, owner-approved 2026-10-21): an agent that has stopped and saved - or finished, or stopped - with a record
@@ -2582,11 +2594,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         {fromFacts()}{fromConvs()}</Part> : (sources.length || !fromWorkflow) && fromLinks()}
                       {!twoUp && fromSorted()}
                     </Box>
-                    {/* A TO-DO NO AGENT HAS TOUCHED (the owner, 2026-11-06: no "Agent - not started" column): the one box at the foot of what came
-                        in - typing there starts the agent, whose chat then opens beside it; what the chat would hold (a draft, an email owed) over it */}
+                    {/* A TO-DO NO AGENT HAS TOUCHED (the owner, 2026-11-06: no "Agent - not started" column): its one press at the foot of what
+                        came in starts the agent, whose chat then opens beside it (sendToAgentPress) */}
                     {solo && !closedSaid && <Box data-tq-solo-box="" sx={{ mt: "auto", position: "sticky", bottom: 0, zIndex: 1, bgcolor: SHADE, pt: 1, pb: 0.5 }}>
-                      <Button variant="contained" disableElevation size="small" data-tq-send-to-agent=""
-                        title={btnHint("regular_agent")} onClick={() => setToAgent(selected)}>{btn("regular_agent")}</Button></Box>}
+                      <Button variant="contained" disableElevation size="small" data-tq-send-to-agent="" disabled={!!startingAgent}
+                        title={btnHint("regular_agent")} onClick={sendToAgentPress}>{btn("regular_agent")}</Button></Box>}
                   </Box>
                 )}
                 {/* THE WORK COLUMN: the agent's chat, the reply's cards in it - full width while it works; in ONE scroller, the column's (TQ-1215:
@@ -2677,7 +2689,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         onAnswered={() => { findTerm(selected); loadTasks(); loadDetail(selected); onChanged?.(); }}
                         noAiSaid={!notDone || (failedRun && runFix?.href === place("ai").href)} noTools={!liveSession} chat
                         opening={agentOpening} seed={chatSeed}
-                        came={{ label: cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
+                        came={{ label: detail?.origin?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
                           title: "Where this came from - opens it", onOpen: twoUp ? () => openSection("from") : null }}
                         closedLine={closedSaid} term={term}
                         turnCards={made ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : turnCards} made={made}

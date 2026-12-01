@@ -950,18 +950,19 @@ def _inputs(store, tid: int) -> bool:
 
 
 @_safe
-def opener(store, tid: int, at: float = None) -> None:
+def opener(store, tid: int, at: float = None, above: bool = False) -> None:
     """THE FIRST TURN'S INPUT, where nothing he typed and nothing that came in opens the chat: his own ask (New - `a:`, his line) or what
-    started it (a routine, a report - `s:`). Appended before the turn it began, once."""
+    started it (a routine, a report, his promise - `s:`). Appended before the turn it began, once. `above`: what came in is about to be drawn
+    first (came_in) - the item goes above it, unless a message of the task is that item itself (started_by `message`)."""
     from . import ownwork
     from .conversation import started_by, stamp, _mail
     if _inputs(store, tid): return
     t = store.get_task(int(tid)) or {}
     row = next((x for x in _mail(store, int(tid)) if (x.get('Channel') or '') == OWN), None)
-    if (said := ownwork.ask(store, t, row)):
+    if not above and (said := ownwork.ask(store, t, row)):
         when = row['T'] if row else _when(t.get('CreatedAt'))
         put(store, tid, 'line', f'a:{tid}', {'at': stamp(when), **said}, src='ask', at=at)
-    elif (by := started_by(store, t)):
+    elif (by := started_by(store, t)) and not (above and by.get('message')):
         put(store, tid, 'arrival', f's:{tid}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False,
                                                'at': t.get('CreatedAt'), 'files': 0, 'words': by['words']}, src='started', at=at)
 
@@ -996,6 +997,9 @@ def came_in(store, tid: int) -> None:
     # what comes in waits by the box with it, and the hand-over that takes them writes each in the order it came
     if (first := _waits_from(store, tid)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) < first]      # ...by when it CAME, never its Date
     if not new: return
+    # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
+    # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)
+    opener(store, tid, above=True)
     # ...older by its OWN time (sent, else filed) - joined now, a thread from last week reads as now by when it joined
     # ...by more than a mail held up on its way takes (EARLIER): one a sender's clock or a slow server put a minute back stands as it came
     older = [x for x in new if foot and _when(x.get('SentAt') or x.get('CreatedAt')) < foot - EARLIER]

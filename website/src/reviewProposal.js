@@ -1,6 +1,6 @@
 import { label } from "./buttons.js";
 import { whyFailed } from "./stepWhy.js";
-import { asksLine, asksOf, isAsks } from "./questionsCard.js";
+import { asksLine, asksOf, asksTitle, isAsks } from "./questionsCard.js";
 
 export const proposalFrom = (review) => {
   if (review?.Kind !== "action") return null;
@@ -417,8 +417,8 @@ export const proposalPresentation = (review) => {
   // THE AGENT'S QUESTIONS, ASKED TOGETHER (proposals 'questions'): each its own field, one press that sends every answer
   if (isAsks(proposal)) return {
     kind: "questions",
-    title: proposal.title || "The agent has a few questions",
-    lead: proposal.title || "The agent has a few questions",
+    title: asksTitle(proposal),
+    lead: asksTitle(proposal),
     leadWhy: asksLine(proposal),
     destination: "",
     asks: asksOf(proposal),

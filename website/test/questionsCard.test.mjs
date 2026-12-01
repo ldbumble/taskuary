@@ -30,6 +30,8 @@ test("it reads as a card of questions - its heading, one press named for what it
   assert.equal(p.lead, "Before I build the site"); assert.equal(p.approveLabel, "Send answers"); assert.equal(p.asks.length, 3);
   assert.match(p.leadWhy, /^3 questions/); assert.equal(p.bare, true); assert.equal(reviewText(rv()), "");
   assert.equal(proposalPresentation(rv({ DraftText: JSON.stringify({ ...P, title: "" }) })).lead, "The agent has a few questions");
+  // ...one question is one question (walk 35: a lone question stood under "The agent has a few questions") - asked in words or on the tool
+  assert.equal(proposalPresentation(rv({ DraftText: JSON.stringify(askedCard([{ text: "What is the new window?" }])) })).lead, "The agent has a question");
   assert.deepEqual([outcomeOf(pressed).mark, outcomeOf(pressed).label], ["approved", "✓ Answered"]);
 });
 

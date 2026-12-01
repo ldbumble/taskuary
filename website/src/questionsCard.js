@@ -30,6 +30,8 @@ export const askFields = (p, answers = [], onChange = null, said = false) => ask
 // ...a questions card answered by his line in the chat (proposals.by_line marks its receipt)
 export const byLine = (receipt) => !!receipt?.result?.by_line;
 export const picksAnswer = (p) => { const qs = asksOf(p); return qs.length > 0 && qs.every((q) => q.choices.length > 0 || !!q.other); };
+// ...its head by its count (walk 35: one question stood under "The agent has a few questions"), unless the agent named the card
+export const asksTitle = (p) => String(p?.title || "").trim() || (asksOf(p).length === 1 ? "The agent has a question" : "The agent has a few questions");
 export const asksLine = (p) => { const n = asksOf(p).length, s = n === 1 ? "" : "s";
   return picksAnswer(p) ? `${n} question${s} · your answers go to the agent together` : `${n} question${s} · answer in the box below`; };
 // the answers as the press sends them: one per question, trimmed, "" where he left one empty

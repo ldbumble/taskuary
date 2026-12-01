@@ -531,11 +531,11 @@ def _events(t, p: dict) -> None:
             ws.record(st, tid, sid, 'answered', request_id=ws.request_id_for(text), text=str(p.get('response') or 'answered'), source='hook')
         elif ev == 'Stop':
             close(('stalled',), 'the run spoke again')
-            # a CLI with no question tool (codex) asks with the marker: every line of it is a question, one group
+            # a session with no question tool asks with the marker: every line of it is a question, one group. One with ask_owner was never
+            # told it, and nothing of its words is read as a question (selfclose.asks_in_words)
             from . import selfclose
-            said, signing = selfclose.signin_marker(str(p.get('last_assistant_message') or ''))
-            said, turn = selfclose.turn_marker(said)
-            said, asks = selfclose.ask_markers(said)
+            said, asks = str(p.get('last_assistant_message') or ''), []
+            if selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')): said, asks = selfclose.ask_markers(said)
             ws.record(st, tid, sid, 'turn_end', text=said[:4000], source='hook', asks=bool(asks))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
@@ -543,10 +543,6 @@ def _events(t, p: dict) -> None:
                 from . import general
                 general.answered(tid, 0)
             except Exception as e: logger.debug(f'task {tid}: the start in flight was not let go of - {e}')
-            if signing is not None or turn is not None:     # a marker a session still writes: the one road hand_over takes
-                from . import browserview
-                try: browserview.hand_over(st, tid, turn or '', signing or '', sid, sign_in=signing is not None, ended=True)
-                except Exception as e: logger.warning(f'task {tid}: the step the agent handed over was not raised - {e}')
             try:                                        # the ledger: what the owner does next after a stop (outcomes.py); never breaks a hook
                 from . import ci, outcomes
                 agent = getattr(t, 'agent', '') or 'agent'

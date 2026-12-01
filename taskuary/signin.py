@@ -556,20 +556,15 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     if not site:
         # no page to sign in on (or not one a password goes to): the owner reads the agent's words, and no fill is ever offered
         # ...said as what to DO (2026-10-25): "a sign-in page Taskuary can fill" explained the app, and plain-http portals are common
-        # ...and a sign-up is asked as one: "Sign in to ... then say Signed in" stood over a sign-up form on plain http
-        up = signing_up(claimed)
-        do, then, page = ('Sign up on', 'Signed up', 'sign-up') if up else ('Sign in to', DONE, 'sign-in')
-        text = (f"{do} {said or 'the site'} yourself in the browser pane, then say {then} - Taskuary only types passwords into "
+        text = (f"Sign in to {said or 'the site'} yourself in the browser pane, then say {DONE} - Taskuary only types passwords into "
                 "secure (https) pages" if st.get('open') and st.get('url') and not str(st.get('url')).startswith('about:') else
-                f"{do} {said or 'the site'} to continue - the agent has no {page} page open; ask it to open one")
-        ws.record(store, tid, sid, 'input_needed', request_id=ws.request_id_for(text), text=text, choices=[then] if _chat(sid) else None,
+                f"Sign in to {said or 'the site'} to continue - the agent has no sign-in page open; ask it to open one")
+        ws.record(store, tid, sid, 'input_needed', request_id=ws.request_id_for(text), text=text, choices=[DONE] if _chat(sid) else None,
                   source='api')
         return {'site': '', 'auto': False}
-    # A SIGN-UP (the agent's own marker said so - signing_up): Taskuary makes the password, types it and keeps it - nobody is asked
-    # ...A FRESH ID FOR A SIGN-IN ASKED AGAIN (round 3, 2026-11-22: a second hand-over on the same site was recorded under the answered one -
+    # A FRESH ID FOR A SIGN-IN ASKED AGAIN (round 3, 2026-11-22: a second hand-over on the same site was recorded under the answered one -
     # "nothing waits on you" on screen while the agent waited on him, a dead end)
     rid = ws.fresh_id(store, tid, f'{PREFIX}{site}')
-    if signing_up(claimed): return new_account(store, tid, sid, site, rid, fill, watch)
     name = site_name(site, sid)
     what = ' '.join(str(what or '').split()).rstrip('.')
     text = f'{ws.NAMED_STEP} on {name}: {what}' if what else step_words(sid, name, usable(store, site))     # ...named: the page says these words (workerstate)
@@ -1447,9 +1442,6 @@ def type_in(sid: str, site: str, user: str, pw: str, code=None, extra=None) -> d
 #   kept once the site takes it (settled) - so nothing a site was sent is lost.
 # - HELD (a sign-up he did not ask for, or one that costs) it is one card, tied to the job: the form's boxes are kept with it, and his press fills
 #   the page again in a tab of Taskuary's own when the agent has moved on, then sends it (send_held). Nothing he presses fails on a page gone.
-NEW = 'new:'                    # signin_marker's claim for a sign-up: this, then the site the agent named
-def signing_up(claimed) -> bool: return str(claimed or '').startswith(NEW)
-ENDED_WAIT = 30                 # the marker's answer waits this long for the turn that asked to end
 CODE_INLINE = 60.0              # inside the command: how long a code the site emails is waited for
 _USERS = {}                     # (task, site) -> the user name a box of the site named on a page the agent pressed on (a wizard's first step)
 _PRESSED = {}                   # session -> (task, site, the row it replaced): a press that sent a password, until the site answered it
@@ -1754,13 +1746,15 @@ def _bare(a) -> str:
 
 def _dead_inbox(store, tid, site: str, addr: str) -> str:
     from .ingest import owner_addresses
-    from . import selfclose
+    from . import proposals
     boxes = sorted(owner_addresses(store))
     head = f'Nothing was sent: {addr} is an inbox an agent made that Taskuary does not read, so a code {site} emails there would reach nobody. '
     if boxes: return head + f"The mailboxes Taskuary reads: {', '.join(boxes)} - put one in the form and call `browser` with act signup again."
-    q = selfclose.ask_mark('Which email address should the accounts I make use? Taskuary reads none of your mailboxes yet, so a code a site emails '
-                           'could not come back by itself - connect your mailbox under Connections, or name an address you read.')
-    if q not in [l for _k, l in selfclose._MARKS.get(int(tid), [])]: selfclose.keep_mark(tid, 'ask', q)
+    # ...asked as every question is, on its one card (proposals 'questions', ask_owner's road), once
+    q = ('Which email address should the accounts I make use? Taskuary reads none of your mailboxes yet, so a code a site emails could not come '
+         'back by itself - connect your mailbox under Connections, or name an address you read.')
+    if not any(a['question'] == q for r in proposals.asks_waiting(store, tid) for a in proposals.asks_of(proposals._draft(r))):
+        proposals.queue(store, int(tid), proposals.asks_card('', [{'question': q}])[0], 'agent')
     return head + 'Taskuary reads no mailbox, so the owner is asked once on this task which address to use; go on with what does not hang on it.'
 
 
@@ -1972,21 +1966,6 @@ def _answered(store, tid, sid, site, c, user, kept) -> str:
     _audit(store, tid, site, 'vault', True, 'sent', saved=not kept)
     return (f'Sent{who}; the page now shows {there}, not signed in. Not an account yet: open its sign-in page and hand_over with site '
             f'{site} - an account counts once that sign-in goes in.{coded}{kept}')
-
-
-# ── the marker, for an agent that still ends its turn with [[TASKUARY-SIGNUP]]: the same command, answered once that turn has ended ──
-def new_account(store, tid, sid, site, rid, fill=None, watch=...) -> dict:
-    from . import general, workerstate as ws
-    general.hand(tid)
-    def run():
-        try:
-            end = time.time() + ENDED_WAIT
-            while time.time() < end and getattr(ws._live(tid), 'busy', False): time.sleep(.1)
-            ok, line = signup(store, tid, sid)
-            _continue(store, tid, rid, site, 'taskuary', words=(line.split(':')[0].split(',')[0] if ok else f'The sign-up on {site} did not go through', line))
-        finally: general.hand(tid, -1)
-    threading.Thread(target=run, daemon=True, name=f'signup-{tid}').start()
-    return {'site': site, 'auto': False}
 
 
 def send_held(store, tid, sid, p) -> dict:

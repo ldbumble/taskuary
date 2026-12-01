@@ -94,8 +94,7 @@ class AskMarkerIsNotProseTests(unittest.TestCase):
         said = ('The login page is open.\n\n'
                 '[[TASKUARY-ASK]] Have you signed in successfully? | Signed in | Login failed')
         self.assertEqual(selfclose.without_ask(said), 'The login page is open.')
-        _, question, choices = selfclose.ask_marker(said)
-        self.assertEqual((question, choices), ('Have you signed in successfully?', ['Signed in', 'Login failed']))
+        self.assertEqual(selfclose.ask_markers(said)[1], [('Have you signed in successfully?', ['Signed in', 'Login failed'])])
         self.assertEqual(selfclose.without_ask('nothing to strip'), 'nothing to strip')
 
 

@@ -825,6 +825,7 @@ class TheList(unittest.TestCase):
             self.assertTrue(conversation.unwritten({'Kind': 'draft', 'Status': 'pending', 'DraftText': '  ', **said}), said)
         self.assertFalse(conversation.unwritten({'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Friday works. Alex'}))
 
+    @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
     def test_a_missing_fact_is_one_question_with_no_empty_reply_card_under_it(self):
         """Recorded on the real CLI, 2026-11-15: a sender asked for the owner's car plate. The agent could not find it and asked - and under
         its question stood the reply card it could not write yet, captioned with the same question, an empty box over a greyed Send. The
@@ -1427,6 +1428,7 @@ class TheList(unittest.TestCase):
         # ...one the turn did not say - a sign-in it waits on, a step handed over - is the page's own line still
         with mock.patch('taskuary.taskstate.asking', return_value={**ask, 'text': 'Sign in to the portal to continue', 'ask': 'signin'}): self.assertNotIn('said', self.list()['asking'])
 
+    @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
     def test_an_open_question_stands_in_the_turn_that_asked_it_and_never_follows_the_chat_s_foot(self):
         """Recorded on the real CLI, 2026-11-13: the agent asked which city, the sender wrote again, and the turn that mail woke answered
         without asking again. The question - still open, nobody had answered - was drawn a second time under the new turn, as a line of

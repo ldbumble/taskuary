@@ -61,9 +61,7 @@ class Sites(unittest.TestCase):
         self.assertFalse(signin.on_site('https://mallory.github.io/', 'alice.github.io'))
         self.assertEqual(signin.registrable('co.uk'), '')                                  # a bare suffix belongs to nobody
 
-    def test_the_marker_is_read_and_never_shown(self):
-        self.assertEqual(selfclose.signin_marker('Opened the portal.\n[[TASKUARY-SIGNIN: bank.example]]'), ('Opened the portal.', 'bank.example'))
-        self.assertEqual(selfclose.signin_marker('nothing here'), ('nothing here', None))
+    def test_a_sign_in_marker_is_no_hand_over_and_never_shown(self):
         self.assertNotIn('SIGNIN', selfclose.for_screen('going to sign in [[TASKUARY-SIGNIN: bank.example]]'))
 
 
@@ -789,25 +787,6 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertFalse(signin.said_done('abc123', 'done'))
 
 
-class FromAHook(unittest.TestCase):
-    """A CLI's Stop hook carries the marker in its last message: it becomes the sign-in ask, and no judge reads the turn for one."""
-    def test_the_stop_hook_raises_the_sign_in(self):
-        from types import SimpleNamespace
-        from taskuary import hooks, terminal as term
-        s = MemoryStore(); tid = Factory(s).task('Pay the toll', kind='coding'); signin._TRIED.clear()
-        pty = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd=r'C:\code\repo', agent='coding', label='coding', argv=['claude'],
-                              last=1.0, ext_id='c-sess', started='2026-10-24 09:00:00', typed=[], files=lambda: [], tail=lambda n=3: [],
-                              idle=lambda: 0.0, witness=SimpleNamespace(note=lambda n: None), store=s, bg={})
-        with mock.patch.dict(term.SESSIONS, {'run1': pty}, clear=True), mock.patch.object(term, 'bind_ext', lambda t, sid: None), \
-                on_page('https://login.bank.example/'):
-            hooks.receive({'hook_event_name': 'Stop', 'session_id': 'c-sess', 'cwd': r'C:\code\repo',
-                           'last_assistant_message': 'The toll portal wants a sign-in.\n[[TASKUARY-SIGNIN: bank.example]]'}, cli='claude')
-            st = ws.status(s, tid)
-        self.assertEqual([r['request_id'] for r in st['requests']], ['signin:bank.example'])
-        self.assertEqual(st['requests'][0]['choices'], [])                    # a pty is answered in words, never by typing "1"
-        self.assertNotIn('SIGNIN', st['said'])
-
-
 class Removing(unittest.TestCase):
     def test_remove_takes_the_password_and_the_sites_cookies(self):
         s = MemoryStore()
@@ -1134,7 +1113,7 @@ def test_a_sign_up_never_sends_a_code_to_an_inbox_nobody_reads():
     """Walk 9 (CLI 2-6): an agent made a web-mail inbox for tests, then put it on five sign-ups - every site emailed its code there, Taskuary
     reads no such inbox and the owner cannot open it, so each code was handed to him to type. The form goes only with an address a code can
     come back to: the mailboxes Taskuary reads are named; reading none, the owner is asked once which address to use. Nothing is typed."""
-    from taskuary import selfclose
+    from taskuary import proposals
     made = 'alex.testbox26@tutamail.example'
     s = MemoryStore(); tid = Factory(s).task('Canva account')
     signin.save(s, 'tuta.example', 'alex.testbox26', PW, by='taskuary', task=tid)            # its form took a bare name; its mail is @tutamail
@@ -1144,10 +1123,13 @@ def test_a_sign_up_never_sends_a_code_to_an_inbox_nobody_reads():
     selfclose._MARKS.pop(int(tid), None)
     ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
     assert not ok and not typed and not sent and made in said and 'reach nobody' in said, said
-    assert selfclose.ASK_MARKER in selfclose.take_marks(tid)                        # ...his one question, on the task
+    asked = [q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(proposals._draft(r))]
+    assert len(asked) == 1 and asked[0].startswith('Which email address'), asked             # ...his one question, on its card
+    signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
+    assert len(proposals.asks_waiting(s, tid)) == 1                                           # ...asked once
     s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'o', 'Active': 1, 'ConfigJson': '{}'}, 'o')
     ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert not ok and not sent and 'alex@northwind.example' in said and not selfclose.take_marks(tid), said
+    assert not ok and not sent and 'alex@northwind.example' in said, said
     page.fields_ = [{'k': 'email', 't': 'email', 'v': 'alex+canvas@northwind.example'}]; page.user = 'alex+canvas@northwind.example'
     ok, said = signing_up(s, tid, page, lambda sid, site, c: c.go('data', 'https://www.canvas.example/home') or {'ok': True}, typed)
     assert ok and typed, said                                                        # a mailbox it reads: the form goes
@@ -1376,26 +1358,6 @@ def test_a_held_sign_up_is_sent_on_its_own_tab_only_never_the_tab_shown():
         browsergate.perform(s, tid, p)
     assert any(x.startswith(signin.REFILL) and 'Alex Doyle' in x for x in again.ran), 'the boxes kept with the card filled back'
     assert told[0].startswith('The owner approved the sign-up on rentscope.example. rentscope.example took the sign-up as'), told
-
-
-def test_an_agent_that_still_ends_its_turn_with_the_sign_up_marker_gets_the_commands_answer():
-    s = MemoryStore(); tid = Factory(s).task('Market data'); told = []
-    with on_page('https://www.rentscope.example/signup'), mock.patch.object(signin, 'signup', return_value=(True, f'Signed up on rentscope.example as {USER}, and signed in: x')), \
-         mock.patch.object(signin, '_continue', lambda *a, **k: told.append(k['words'])):
-        signin.needs(s, tid, 'sess1', 'new:rentscope.example', watch=None)
-        end = time.time() + 5
-        while not told and time.time() < end: time.sleep(.02)
-    assert told[0] == (f'Signed up on rentscope.example as {USER}', f'Signed up on rentscope.example as {USER}, and signed in: x'), told
-
-
-def test_a_sign_up_with_no_page_a_password_goes_to_is_asked_as_a_sign_up():
-    """A sign-up marker over a plain-http form (or no page at all) was asked of the owner as "Sign in to ... then say Signed in"."""
-    s = MemoryStore(); tid = Factory(s).task('Market data')
-    for url in ('http://rentscope.example/signup', 'about:blank'):
-        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': url}):
-            signin.needs(s, tid, 'sess1', 'new:rentscope.example', watch=None)
-        said = ws.status(s, tid)['requests'][-1]['text']
-        assert said.startswith('Sign up on rentscope.example') and 'Sign in' not in said, said
 
 
 def test_a_browser_socket_that_times_out_is_a_browser_that_did_not_answer():

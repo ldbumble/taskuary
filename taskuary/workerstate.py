@@ -139,17 +139,10 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
     if kind in REQUESTS:
         request_id = request_id or request_id_for(text)
         if any(r['request_id'] == request_id for r in status(store, tid)['requests']): return False
-        if kind == 'input_needed' and source != RESUMED and asked_already(store, tid, request_id, text, source): return False
     store.add_worker_event({'TaskId': tid, 'Sid': str(sid), 'Kind': kind, 'RequestId': request_id, 'Text': str(text or '')[:4000],
                             'ChoicesJson': json.dumps(list(choices)) if choices else None, 'Source': source, 'EventId': event_id})
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
-    # ...AN ANSWERED QUESTION IS ANSWERED THE MOMENT HIS ANSWER LANDS (walk 35: answered mid-turn, the agent's next card was refused "your question
-    # to the owner stands" - ask_owner's mark stood until the turn's end, and filed there it would have asked again): with no question of its own
-    # left open, the turn holds none
-    if kind == 'answered' and not any(own_question(r) for r in status(store, tid)['requests']):
-        from . import selfclose
-        selfclose.drop_asks(tid)
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton
@@ -227,20 +220,6 @@ def in_words(e: dict) -> bool:
 def words_of(text) -> str:
     "A question as its words alone - case, spacing and emphasis aside: what makes two asks the same ask."
     return ' '.join(re.sub(r'[*_`]', '', str(text or '')).split()).casefold()
-
-
-# A QUESTION IS WHAT THE AGENT ASKED THROUGH ITS QUESTION CALL, ONCE (the owner's live app, 2026-12-01: "you broke the cards???? ... same thing
-# twice"): ask_owner raised its questions card, and the turn's end read its closing sentence and a marker off its words as more questions - by
-# two roads (the chat's filing, Codex's Stop), each under its own id - so one card drew four asks for two. While a questions card waits it IS
-# the turn's question: nothing read off the agent's words is asked beside it; and words already asked and open are never asked again
-def asked_already(store, tid: int, rid: str, text: str, source: str = '') -> bool:
-    "Is an ask in words `text` already put to him - a questions card waits on the task, or the same words stand open under another id?"
-    if not in_words({'Kind': 'input_needed', 'RequestId': rid, 'Source': source}): return False
-    from .proposals import asks_waiting
-    if asks_waiting(store, int(tid)): return True
-    w = words_of(text)
-    return bool(w) and any(in_words({'Kind': r['kind'], 'RequestId': r['request_id'], 'Source': r.get('source')}) and words_of(r.get('text')) == w
-                           for r in status(store, int(tid))['requests'])
 
 
 def let_go(store, tid: int, why: str) -> list:

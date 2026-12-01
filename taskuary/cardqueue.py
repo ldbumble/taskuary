@@ -508,6 +508,14 @@ def _each(u: dict) -> list:
     return out
 
 
+def _answer_before(store, tid: int, last: str) -> str:
+    "The agent's answer before its last one ('' when none): where the turn that last answered began hearing."
+    from .general import ASSISTANT_TYPE
+    r = store._one("SELECT MAX(at) AS at FROM (SELECT CreatedAt AS at FROM comment WHERE TaskId=? AND ActorType=? UNION ALL "
+                   "SELECT CreatedAt FROM worker_event WHERE TaskId=? AND Kind='turn_end') WHERE at<?", (tid, ASSISTANT_TYPE, tid, last)) or {}
+    return str(r.get('at') or '') if last else ''
+
+
 def screen(store, tid: int, skip=()) -> str:
     """THE ONE FACT OF WHAT STANDS ON THE OWNER'S SCREEN FOR TASK `tid`, AND WHAT CAME OF EACH CARD (the design round, 2026-11-18: an agent told
     him "each has its own Post button" when one stood and his next line had greyed it): the line the page draws (state), each card greyed
@@ -522,6 +530,9 @@ def screen(store, tid: int, skip=()) -> str:
     live, held, past, front = set(st['live']), set(st['held']), st['past'], set(st['units'][0]['rids'] if st['units'] else [])
     fronts = {x for f in st['fronts'] for x in f}
     since = str(general._last_answer(store, int(tid)) or '')
+    # ...A CARD THE CHAT MOVED PAST IS TOLD THROUGH THE TURN THAT MOVED PAST IT, AND ITS END: his line greys it a beat before that turn's answer,
+    # and a window from the last answer alone lost it once the two fell in different seconds (CI, 2026-11-30)
+    grey_since = _answer_before(store, int(tid), since)
     waiting, settled, seen = [], [], set()
     def name(u, r):
         # ...a card of one by what it is, never its number (named); a card of many by the ids its tools take, its name beside them. ...A TAB OF A SET
@@ -557,7 +568,7 @@ def screen(store, tid: int, skip=()) -> str:
             elif ids & held: waiting.append(f'Raised, and behind the card in front - it comes forward at his press on that one: {n}')
             continue
         s, at = (_card(r)['status'] if r else 'approved'), clock(r.get('DecidedAt')) if r else ''
-        if s == 'passed': str(r.get('DecidedAt') or '') >= since and greyed(r, n)
+        if s == 'passed': str(r.get('DecidedAt') or '') >= grey_since and greyed(r, n)
         elif s == 'failed': settled.append((r['DecidedAt'], f"Failed {at}, nothing went ({_flat(r.get('ActError') or r.get('DecideNote'))}{connection_now(store, r)}): {n}"))
         elif s in ('approved', 'edited', 'sent'):
             got = _result(r) if r else ''
@@ -566,10 +577,10 @@ def screen(store, tid: int, skip=()) -> str:
         elif s == 'rejected': settled.append((r['DecidedAt'], f'Turned down by him {at}: {n}'))
         elif s == 'closed_unsent' and r.get('DecidedBy') not in ('agent', 'assistant'): settled.append((r['DecidedAt'], f'Closed by him without sending {at}: {n}'))
     # ...and Taskuary's own cards the chat moved past (a close-out, the landing question): greyed on his screen as the agent's are
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='superseded' AND DecideNote=? AND DecidedAt>=?", (int(tid), SET_ASIDE, since)):
+    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='superseded' AND DecideNote=? AND DecidedAt>=?", (int(tid), SET_ASIDE, grey_since)):
         if r['ReviewId'] not in seen | set(skip): greyed(r, name({'rids': [r['ReviewId']], 'rows': [r]}, r))
     q = landing.record(store, int(tid)).get('proposal') or {}
-    if (gone := str(q.get('passed') or '')) and gone >= since:
+    if (gone := str(q.get('passed') or '')) and gone >= grey_since:
         settled.append((gone, f"Greyed, will not go (the chat moved on past it): the {landing.HOW.get(q.get('how'), 'push').lower()} question you raised"))
     # ...AND A STEP HANDED TO HIM ON A PAGE IS WAITING ON HIM TOO (walk 9, 2026-11-23: "Nothing waits for his press" while the robot check it had
     # handed him was still owed - the agent lost it): read off the one record of what he was asked (workerstate's open requests), as the page is

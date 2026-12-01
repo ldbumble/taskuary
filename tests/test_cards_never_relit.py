@@ -74,3 +74,16 @@ def test_no_code_writes_a_card_back_to_waiting():
 def test_the_agent_is_offered_no_tool_that_brings_a_card_back():
     from taskuary import agenttools
     assert 'keep_card' not in agenttools.TOOLS and not any('keep_card' in str(v[1]) for v in agenttools.TOOLS.values())
+
+
+from tests.contract.test_cards_stay_contract import w, cards, SHAPES  # noqa: F401  (the contract's world, its cards in every shape)
+
+
+def test_a_card_his_line_greyed_is_still_told_after_the_turn_it_began_ends_a_second_later(w, cards):
+    # CI, 2026-11-30: his line greyed the card, the turn answered in the NEXT second, and the agent's screen dropped the greyed card -
+    # the window ran from the last answer alone, so it held only when the two fell in one second
+    import time
+    from taskuary import cardqueue
+    w.read(); w.types('First something else - then we redo these.', 'l-redo')
+    time.sleep(1.1); w.post(text='Something else entirely.'); w.says('That is set up.')
+    assert 'Greyed for good' in cardqueue.screen(w.s, w.tid)

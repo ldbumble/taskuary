@@ -222,18 +222,20 @@ class Owner:
             p = self.poll()
             if p.get('error'): time.sleep(POLL); continue
             c = p['c']
-            if c.get('asking'):
+            # ...a call held at the call for his press stands as `asking` too, but on his screen it is a card with Approve and Dismiss: he presses
+            # it by his card rules, never types an answer into the box (a typed line moves the chat on and greys every card). Its card not on his
+            # screen, he does what is: the cards that are (below)
+            held_ask = str((c.get('asking') or {}).get('request_id') or '').startswith('held:')
+            if held_ask:
                 key = c['asking']['request_id']
-                # ...a call held at the call for his press stands as `asking` too, but on his screen it is a card with Approve and Dismiss:
-                # he presses it by his card rules, never types an answer into the box (a typed line moves the chat on and greys every card)
-                held = next((k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key and int(k['rid']) in p['drawn']), None) \
-                    if str(key).startswith('held:') else None
-                if str(key).startswith('held:') and not held: time.sleep(POLL); continue          # ...its card is not on his screen yet
+                held = next((k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key and int(k['rid']) in p['drawn']), None)
                 if held and key not in left:
                     left.add(key)
                     if self.press(held, (c.get('queue') or {}).get('sets') or {}): presses += 1; time.sleep(1.2)
                     else: left.add(held['rid'])
                     calm = None; continue
+            elif c.get('asking'):
+                key = c['asking']['request_id']
                 if key not in left:
                     still = [q for qs in (c.get('asked') or {}).values() for q in qs if q.get('open')]
                     left.update({key, *[q.get('request_id') for q in still]}); self.answer(c['asking'], still); calm = None; time.sleep(1.2)

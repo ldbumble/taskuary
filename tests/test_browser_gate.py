@@ -457,6 +457,22 @@ class Holding(unittest.TestCase):
         self.assertIn('The owner approved it', self.heard()[0]); self.assertIn('agent-browser click @e12', self.told[0])
         self.assertEqual(self.pending(), [])
 
+    def test_his_press_is_never_greyed_by_the_page_its_own_click_leaves(self):
+        """WALK 37 (locked rules 2, 7): his Submit after a restart ran - the portal got the form - but the click left the page, the window
+        watcher (left_page) greyed the card under its own running press, and the press read it back as "already replaced": no result on the
+        card, and its agent could not say whether it went."""
+        self.held(); [rv] = self.pending()
+        def click(sid, args, wait, tag):
+            if args[0] == 'snapshot': return 0, SNAP
+            with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': 'https://pay.toll.example/receipt'}]):
+                bg.left_page(self.s, self.tid, 'run1'); bg.left_now(self.s, self.tid)
+            return 0, '✓ Done'
+        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': CHECKOUT}), \
+                mock.patch('taskuary.workerstate._live', return_value=self.sess), mock.patch.object(bg, '_run', click):
+            out = verdicts.decide(self.s, rv, 'approve')
+        self.assertTrue(out['ok'], out)
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+
     def test_his_yes_runs_only_on_the_tab_it_was_held_on_while_that_tab_is_on_its_page(self):
         """Walk 5, 2026-11-19: a sign-up held on one site's tab stayed lit while another site's tab was shown, and his Approve ran on that other
         site's page. A held step names its tab; Approve runs there only (switched to it if another is shown), and refuses where that tab left

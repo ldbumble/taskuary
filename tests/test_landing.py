@@ -324,6 +324,19 @@ class LandingTests(unittest.TestCase):
         # ...and the next task in this repo is offered the same deploy branch without the agent naming it
         self.assertEqual(landing._deploy_to(self.s, None, 'northwind/ledger'), 'deploy')
 
+    def test_a_push_of_a_branch_the_rulebook_runs_is_no_card(self):
+        """Walk 37: told to fix on a new branch, push it, then put it over main, the agent proposed "push fix-rounding" - and a Push card stood
+        for a feature-branch push the rulebook runs free (presspolicy 'branch', the owner 2026-11-30), with no Dismiss beside it. Its push to
+        the default branch is still his press."""
+        self.on_master_with_origin(); git(self.cwd, 'checkout', '-q', '-b', 'fix-rounding'); self.dev()
+        commit(self.cwd, 'totals.py', 'x\n'); landing.saw(self.s, self.tid, 'Bash', {'command': 'git commit -q -m totals'})
+        with self.assertRaises(ValueError) as no: landing.from_proposal(self.s, self.tid, {'action': 'push_direct', 'why': 'push the branch'})
+        self.assertIn('git push origin fix-rounding', str(no.exception)); self.assertFalse(landing.asked(self.s, self.tid), 'no card was raised')
+        git(self.cwd, 'checkout', '-q', 'master')
+        t2 = Factory(self.s).task(title='Round the totals', kind='coding'); landing.mark_start(self.s, t2, self.cwd)
+        commit(self.cwd, 'rounding.py', 'x\n'); landing.saw(self.s, t2, 'Bash', {'command': 'git commit -q -m rounding'})
+        self.assertTrue(landing.from_proposal(self.s, t2, {'action': 'push_direct', 'why': 'ship it'})['ok'], 'a push to the default branch is his press')
+
     def test_a_push_proposed_through_propose_or_a_mark_is_the_cards_buttons_whatever_the_push_switch(self):
         # with "Agents may push / deploy" off a `land` proposal was refused - the agent, left with no road, asked in words
         from taskuary import proposals

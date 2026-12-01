@@ -469,8 +469,11 @@ def find(store, tid, query, skip=()) -> str:
         try: named = systems_named(store, q, tid)
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
         if named and 'run_system' not in hits: hits = ['run_system', *hits]
-    note_found(tid, (n for n in hits if n not in CORE))
     parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + [system_manual(c, k) for c, k in named] + _kept(store, tid, q, skip)
+    # ...AND A TOOL ITS MANUAL SENDS HIM TO IS LISTED WITH IT (walk 37: the browser's how-to said "Call hand_over with that page" for a payment,
+    # hand_over was never listed, and the agent told him it "couldn't hand the payment page over") - by its name as written, never a word for it
+    said = '\n'.join([x for n, x in zip(hits, parts) if n not in CORE] + parts[len(hits):])     # ...the core's own manuals are listed whole already
+    note_found(tid, [n for n in hits if n not in CORE] + [n for n in TOOLS if '_' in n and n not in CORE and n not in skip and re.search(rf'\b{n}\b', said)])
     # ...A CONNECTOR'S OPERATIONS AND FIELDS COME WITH THE TOOLS THAT REACH IT, never up front (the owner, 2026-11-29: "Even connectors should be
     # progressive disclosure no?"): what list_systems answers - each system's operations, what goes out on each card and what it takes
     if store is not None and set(hits) & set(SYSTEM_TOOLS):

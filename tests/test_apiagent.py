@@ -1586,6 +1586,16 @@ class TheBrowserTool(unittest.TestCase):
             self.assertNotIn(agenttools.NOT_DONE, said)
         finally: self.SNAP = was
 
+    def test_the_unsent_form_is_named_by_the_button_that_sends_it(self):
+        """Walk 37: a post's form read "its "Add photo" button (ref e10) is not pressed" - the first button drawn - where "Post" (e11) sends it."""
+        from taskuary import apiagent
+        was, self.SNAP = self.SNAP, ('- form\n  - textbox "What is happening?" [ref=e9]\n  - button "Add photo" [ref=e10]\n  - button "Post" [ref=e11]')
+        try:
+            with mock.patch.object(apiagent, '_sends', return_value={'Post'}):
+                said, _ = self.run_({'act': 'fill', 'fields': [{'ref': '@e9', 'text': 'Hiring a baker'}]}, {'@e9': 'Hiring a baker'})
+            self.assertIn('its "Post" button (ref e11) is not pressed', said)
+        finally: self.SNAP = was
+
     def test_a_click_answers_with_the_page_after_it(self):
         from taskuary import agenttools
         said, _ = self.run_({'act': 'click', 'ref': '@e8'}, {})

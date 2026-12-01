@@ -60,6 +60,14 @@ const CHARTS = { title: "Invoices this quarter", root: "g", elements: { g: { typ
 const one = (title, ask, names, text, press) => async () => { const t = await task(title, ask); await agent(t, "show", { files: await files(t, ...names) }); await end(t, text); return { ...t, press }; };
 const SHAPES = {
   view: async () => { const t = await task("Payworth seats, worked out", "What would Payworth cost us by seats?"); await agent(t, "show", VIEW); await end(t, "Move the slider - the cost follows it."); return t; },
+  // ...a table whose column is codes (reportRows.isCode, walk 35: invoice ids drew as "1,001") beside measures that stay grouped
+  ids: async () => { const t = await task("Overdue invoices", "Show me the overdue invoices.");
+    await agent(t, "show", { title: "Overdue invoices", root: "t", elements: { t: { type: "table", props: { columns: ["Invoice", "Customer", { label: "Amount", format: "currency" }, "Units", "Days overdue"],
+      rows: [[1001, "Payworth", 1200, 1500, 95], [1002, "Payworth", 480.5, 15000, 64], [1004, "Spendly", 2210, 300, 71]] } } } });
+    await end(t, "Three invoices are more than 60 days overdue."); return t; },
+  // ...one question asked is headed as one (questionsCard.asksTitle)
+  onequestion: async () => { const t = await task("Friday delivery window", "Tell the customers about Friday's delivery change.");
+    await agent(t, "ask_owner", { question: "What is the new delivery window on Friday?" }); await end(t, ""); return t; },
   charts: async () => { const t = await task("Invoices this quarter", "Chart the open invoices."); await agent(t, "show", CHARTS); await end(t, "Open invoices are down to 5, most of them Payworth's."); return t; },
   pdf: one("Offsite budget as a PDF", "Make the offsite budget a PDF.", ["offsite-budget.pdf"], "The budget is a two-page PDF."),
   markdown: one("Expense tools write-up", "Write up the three expense tools.", ["expense-tools.md"], "The write-up is ready."),

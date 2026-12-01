@@ -556,7 +556,12 @@ class LandingTests(unittest.TestCase):
             held = {}
             out = gate.answerer(ctx, held=held)({'toolCall': tc('git push origin master'), 'options': [
                 {'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]})
-            self.assertEqual(out.get('optionId'), 'n'); self.assertTrue(held['c'].startswith(shellgate.HELD), held)
+            # ...AND ITS CALL WAITS AT THE PUSH CARD, as the hook holds it on Claude (the visual check, 2026-12-01: on HIPAA AI it was answered at
+            # once, and the agent's closing paragraphs were drawn under the Push card that waited)
+            from taskuary import acp
+            self.assertIsInstance(out, acp.Later); self.assertTrue(held['c'].startswith(shellgate.HELD), held)
+            self.assertTrue(landing.asked(self.s, self.tid), 'the Push card stands')
+            self.assertEqual(out.run(lambda: True).get('optionId'), 'n', 'a turn over before his press: refused, the card stays')
             self.assertEqual(gate.tool_call(tc('git add -A && git commit -m x && git push'), ctx)[0], gate.REFUSED)
             # ...the hook's road and an API agent's run_command (shellgate.check): the same answer, and no Approve card filed beside it
             said = shellgate.check(self.s, self.tid, 'run1', 'git push origin master', cwd=self.cwd)['hookSpecificOutput']['permissionDecisionReason']

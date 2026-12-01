@@ -312,8 +312,10 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         finally: presswait.RAISED.reset(tok)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
-        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once
-        if answer == HELD and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
+        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once. The
+        # landing card a shell push raised too (CARD), as the hook holds it on Claude (the visual check, 2026-12-01: on HIPAA AI the push was
+        # answered at once, and the agent's closing paragraphs were drawn under the Push card that waited)
+        if answer in (HELD, CARD) and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
             if held is not None: held[iid] = why
             return acp.Later(lambda gone: _settled(raised[-1], gone, params, iid, t, held, told, ctx, trace, why))
         # ...HELD, IT WAITS AT THE CALL FOR HIS PRESS (presswait): his Approve lets this very call run, his Dismiss answers it with his no

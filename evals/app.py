@@ -202,7 +202,11 @@ class App:
     def stop(self, keep_home: bool = False):
         self._quit()
         if self.sites: self.sites.kill()
-        if not keep_home: shutil.rmtree(self.home, ignore_errors=True)
+        # ...a file its last processes still held a moment after the Quit kept the home on disk: tried again while they let go
+        for _ in range(10 if not keep_home else 0):
+            shutil.rmtree(self.home, ignore_errors=True)
+            if not self.home.exists(): break
+            time.sleep(3)
 
     # ── the routes, as the page calls them ───────────────────────────────────────────────────────────────────────────────────────
     def call(self, method: str, path: str, body=None, timeout: float = 120, headers: dict = None, raw: bytes = None):

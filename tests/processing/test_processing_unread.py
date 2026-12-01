@@ -492,7 +492,9 @@ def test_working_to_waiting_uses_same_root_and_never_writes_read_state(store, ag
     add(store, 'Work source', tid=tid, status='routed')
     both(store)
     worker = {'taskId': tid, 'agent': agent, 'sid': 'synthetic-worker', 'waiting': False}
-    before = list(store.cx.iterdump())
+    # ...read state is the marks; origin_hold is a derived cache a read may fill (the row now asks the task's one state - walk 36, F5)
+    dump = lambda: [l for l in store.cx.iterdump() if 'origin_hold' not in l]
+    before = dump()
     working = processing_unread.build(store, live_state=[worker])['items'][0]
     waiting = processing_unread.build(store, live_state=[{**worker, 'waiting': True}])['items'][0]
     assert working['key'] == waiting['key']
@@ -501,7 +503,7 @@ def test_working_to_waiting_uses_same_root_and_never_writes_read_state(store, ag
     assert waiting['order_band'] == 2 and waiting['actionable']
     # an agent on it does not change where it came from: the row keeps its source's mark (2026-09-25)
     assert working['kind'] == 'agent' and working['channel'] == waiting['channel'] == 'email'
-    assert list(store.cx.iterdump()) == before
+    assert dump() == before
 
 
 def test_waiting_selection_ignores_idle_clock_but_retains_worker_facts(store, monkeypatch):

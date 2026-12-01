@@ -414,6 +414,18 @@ class LandingTests(unittest.TestCase):
         self.assertFalse(th.is_alive()); self.assertEqual(self.sha('master'), tip)
         self.assertIn('came_of_it', got['said']); self.assertIn('Rebase', got['said'])
 
+    def test_a_push_card_names_its_repository_holds_no_prose_box_and_its_why_is_cut_at_a_word(self):
+        """The visual check, 2026-12-01 (Claude): a push card's head stopped mid-sentence with nothing to say so ("... so I'm proposing it
+        without"), read "On this task" where the repository belongs, and its editable box held "git push origin fix:main (in the ledger
+        checkout)" - prose no press would use."""
+        from taskuary import proposals
+        self.on_master_with_origin()
+        with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'):
+            p = agenttools.git_act(self.s, self.tid, {'how': 'push', 'text': 'git push origin fix-rounding:main (in the ledger checkout)', 'why': 'the fix'})
+        self.assertEqual((p['action'], p.get('repo'), 'body' in p), ('push_direct', 'northwind/ledger', False), p)
+        said = proposals.cut('origin/main is an ancestor of fix-rounding, so a plain push puts the fix on main ' * 4, 200)
+        self.assertTrue(len(said) <= 201 and said.endswith('…') and not said[:-1].endswith(' '), said)
+
     def test_a_second_push_ask_is_answered_as_the_same_one_card_never_as_another(self):
         """Walk 36 (coding): `propose` git push for the branch, then `propose` git push for a force-push over main - two calls, ONE Push card on
         his screen carrying the second's why, and the agent told him "both are cards". The second ask says it is the same card, no second one,

@@ -1529,9 +1529,12 @@ def git_act(store, tid: int, a: dict) -> dict:
     """A git job's proposal: its act by `how`, from the checkout this task's work is in and the repository its origin pushes to, unless the
     call names them (the HIPAA road, walk 26: a pull request refused for no `cwd`, then for no `repo` - four calls for one card)."""
     from . import landing
-    cwd = str(a.get('cwd') or '') or landing.checkout(store, tid)
-    return {'action': GIT_HOW[a['how'].strip().lower()], **{x: str(a[x]) for x in ('why', 'repo', 'deploy', 'title') if a.get(x)}, **({'cwd': cwd} if cwd else {}),
-            **({'body': str(a['text'])} if a.get('text') else {})}
+    cwd, act = str(a.get('cwd') or '') or landing.checkout(store, tid), GIT_HOW[a['how'].strip().lower()]
+    # ...ITS REPOSITORY BY ITS ORIGIN, AND WORDS ONLY WHERE THE ACT POSTS WORDS (the visual check, 2026-12-01: a push card read "On this task", its
+    # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
+    repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
+    return {'action': act, **{x: str(a[x]) for x in ('why', 'deploy', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
+            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {})}
 
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,

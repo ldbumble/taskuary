@@ -282,10 +282,8 @@ def what(store, u: dict, addr: bool = False) -> str:
         p = _p(r)
         from .proposals import SKILL
         if p.get('action') == SKILL: return 'the skill'
-        from .proposals import act_words
-        why = act_words(r.get('Reason'))
-        # ...cut at a word, never mid-word ("so its effect is u" stood on the line, design round 6)
-        return (why if len(why) <= 90 else why[:90].rsplit(' ', 1)[0].rstrip(',;:') + '…') or 'the next step'
+        from .proposals import act_words, cut
+        return cut(act_words(r.get('Reason')), 90) or 'the next step'
     try: own = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): own = {}
     if isinstance(own, dict) and own.get('kind') == 'calendar': return 'the calendar answer'

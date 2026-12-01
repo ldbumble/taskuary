@@ -34,16 +34,28 @@ def _general_waiting(store, t) -> bool:
     return funnel.general_not_started(t, talked, store.list_routes(t['TaskId']) or [])
 
 
-def chat_moved_on(store, tid: int) -> bool:
+def chat_moved_on(store, tid: int) -> dict:
     """THE CHAT AGENT IS DONE FOR NOW (the owner, 2026-11-06: one cycle - agent working, agent waiting on you, and after you Send "agent done"
     until you type again): the owner answered the agent's newest turn - its reply sent from here, or their own answer on the thread - and
     nothing is pending. The rail (funnel.from_agents), the task's state and the page's chip all read this, so they cannot disagree."""
-    if store.waiting_on_owner(tid): return False
+    if store.waiting_on_owner(tid): return {}
     from .general import ASSISTANT_TYPE
     last = (store._one('SELECT MAX(CreatedAt) AS at FROM comment WHERE TaskId=? AND ActorType=?', (tid, ASSISTANT_TYPE)) or {}).get('at') or ''
-    sent, own = store.sent_reply(task_id=tid), store.own_reply_on_thread(task_id=tid)
-    went = max(str((sent or {}).get('DecidedAt') or (sent or {}).get('CreatedAt') or ''), str((own or {}).get('SentAt') or ''))
-    return bool(went) and went >= str(last)
+    return w if (w := went(store, tid)) and w['at'] >= str(last).replace('T', ' ')[:19] else {}     # ...what went (went), truthy
+
+
+def went(store, tid: int) -> dict:
+    """WHAT OF HIS LAST WENT FROM THE TASK, AND WHETHER IT ANSWERED ANYBODY (walk 35: a new email to six customers read "Your reply went" on the
+    rail): {at, reply} - a card's sent receipt, a reply where it answers a mail; his own outgoing message (sent from here, or typed outside),
+    a reply where it is on a thread something came in on. {} where nothing went. Read from the records, the same two reads as ever."""
+    sent = store.sent_reply(task_id=tid)
+    own = store._one("SELECT m.SentAt, EXISTS(SELECT 1 FROM message i WHERE i.TaskId=m.TaskId AND i.ConversationId=m.ConversationId AND "
+                     "i.Status NOT IN ('context','history') AND IFNULL(i.Direction,'in')<>'out') AS re FROM message m "
+                     "WHERE (m.Status='context' OR IFNULL(m.Direction,'')='out') AND m.TaskId=? ORDER BY m.SentAt DESC LIMIT 1", (tid,))
+    at = lambda v: str(v or '').replace('T', ' ')[:19]
+    a, b = at((sent or {}).get('DecidedAt') or (sent or {}).get('CreatedAt')), at((own or {}).get('SentAt'))
+    if not (a or b): return {}
+    return {'at': a, 'reply': bool(sent.get('MessageId') or sent.get('AnswersMid'))} if a >= b else {'at': b, 'reply': bool(own['re'])}
 
 
 def open_question(store, tid: int) -> dict | None:

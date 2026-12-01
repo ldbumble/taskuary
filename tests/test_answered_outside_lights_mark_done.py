@@ -44,6 +44,21 @@ def test_where_the_owner_answered_in_teams_nothing_is_lit_and_the_reply_is_said(
     assert r['verb'] is None and re.search(r'^Your reply went .*nothing since', r['why']), 'the reply that went is said'
 
 
+def test_a_new_message_that_went_is_said_as_a_message_never_a_reply():
+    """Walk 35: the task's one send was a NEW email to six customers, and the rail read "Your reply went". A reply is what answers a mail of the
+    task - on a thread something came in on, or a card's answered mail (taskstate.went); anything else that went is his message."""
+    from taskuary import funnel, taskstate
+    s = MemoryStore(); tid = teams_task(s, answered=False)
+    s.attach_message(s.add_message({'ExternalId': 'sent:9', 'ConversationId': 'mid-new', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                                    'Subject': 'Friday delivery change', 'FromName': 'You', 'SentAt': at(10), 'BodyText': 'Use the back door.',
+                                    'Status': 'context', 'Direction': 'out'}), tid)
+    assert taskstate.went(s, tid)['reply'] is False
+    assert re.search(r'^Your message went .*nothing since', rulebook.recommended_task(s, tid)['why'])
+    assert funnel.chat_done(s, s.get_task(tid))['why'].startswith('your message went out')
+    s = MemoryStore(); tid = teams_task(s)
+    assert taskstate.went(s, tid)['reply'] is True and funnel.chat_done(s, s.get_task(tid))['why'].startswith('your reply went out')
+
+
 def test_nothing_answered_or_asked_again_is_not_over_and_names_no_section():
     s = MemoryStore(); tid = teams_task(s, answered=False)
     d = read(s, tid)

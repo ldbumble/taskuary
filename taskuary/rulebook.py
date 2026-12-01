@@ -271,16 +271,16 @@ def state(store, item: dict, verbs: list) -> tuple:
         elif waits: return 'agent_done', {'what': '', 'when': ''}
     if kind in ('agentdone', 'wrapup') and lane != 'theirs':
         # ...its reason the newest of what ended it - the agent's last word, or the owner's reply that went - with nothing come in since
-        try: sent = store.sent_reply(task_id=int(tid)) if tid else None
-        except Exception: sent = None
         # ...sent from here, or TYPED OUTSIDE TASKUARY (channels.ingest_own_message: the owner's own line, Direction out): a Teams answer is
-        # as much the reply as a Send here, and with neither counted the wrap card of a task answered in Teams lit nothing
-        try: own = (store._one("SELECT MAX(IFNULL(SentAt,CreatedAt)) AS at FROM message WHERE TaskId=? AND Direction='out'", (int(tid),)) or {}).get('at') if tid else None
-        except Exception: own = None
-        went = max(str((sent or {}).get('DecidedAt') or '')[:19], str(own or '').replace('T', ' ')[:19])
+        # as much the reply as a Send here, and with neither counted the wrap card of a task answered in Teams lit nothing. A reply where it
+        # answered somebody, else his message (taskstate.went - the one fact)
+        from . import taskstate
+        try: w = taskstate.went(store, int(tid)) if tid else {}
+        except Exception: w = {}
+        went = w.get('at') or ''
         work = str(last_word(store, tid) or '')[:19] if tid else ''
         if not tid or not (went or work): return 'agent_done', {'what': '', 'when': ''}
-        if went > work: return 'agent_done', {'what': 'Your reply went', 'when': finished_quiet(store, tid, went)}
+        if went > work: return 'agent_done', {'what': 'Your reply went' if w['reply'] else 'Your message went', 'when': finished_quiet(store, tid, went)}
         return 'agent_done', {'what': 'Finished', 'when': finished_quiet(store, tid, work)}
     # an agent stopped, saved, or paused when Taskuary stopped - its card, or the task's own row in an agent's stopped lane: its work is kept
     if kind == 'agent' or (tid and lane in ('stopped', 'saved')):
@@ -328,7 +328,8 @@ def state(store, item: dict, verbs: list) -> tuple:
         # THE OWNER ALREADY ANSWERED (trust audit A3, 2026-10-28): their own reply went after the sender's newest message, so nobody is
         # waiting - Mark done, as the model's prompt says ("someone is waiting only when they wrote again after it"); Reply lit there
         # offered to say twice what was said
-        if (went := answered(store, it, ins[-1])): return 'answered', {'when': when(went)}
+        went, reply = went_after(store, it, ins[-1])
+        if went: return 'answered', {'what': 'Your reply went' if reply else 'Your message went', 'when': when(went)}
         return 'asked', {'who': _name(ins[-1]), 'ago': ago(ins[-1].get('SentAt') or ins[-1].get('CreatedAt'))}
     if t and (cl := _checklist(t)) and all(c.get('done') for c in cl): return 'done_list', {'n': len(cl)}
     return 'own', {}
@@ -371,19 +372,28 @@ def answered(store, item: dict, last_in: dict):
     """When the owner's own reply - one sent from here (its review) or typed anywhere (an outgoing message) - went after `last_in`, the
     newest such; None when none did. An answer with no words is one too (walk 25, 2026-11-26: Accept on an invite told the calendar, and
     the task read "asked you" on): a card of the task that went, whatever it carried - never an agent's act or a routine's email."""
+    return went_after(store, item, last_in)[0]
+
+
+def went_after(store, item: dict, last_in: dict) -> tuple:
+    """(when, reply) of the newest of his that went after `last_in` - (None, False) where none did. `reply`: it answered a mail of the item (a
+    card's answered mail; his message on a thread something came in on), else it was a message of his own (walk 35: a new email to six
+    customers read "Your reply went"). The same reads as answered always made."""
     tid, mid = item.get('tid'), item.get('mid')
     # ...a task's every card that went, with words or none, in ONE read (sent_reply's receipt is among them): the rail asks this per task
     try: r = None if tid else store.sent_reply(message_id=int(mid)) if mid else None
     except Exception: r = None
-    try: outs = [m for m in _msgs(store, item, 'task' if tid else 'message', tid or mid) if str(m.get('Direction') or 'in') == 'out']
-    except Exception: outs = []
+    try: ms = _msgs(store, item, 'task' if tid else 'message', tid or mid)
+    except Exception: ms = []
+    outs = [m for m in ms if str(m.get('Direction') or 'in') == 'out']
+    convs = {m.get('ConversationId') for m in ms if str(m.get('Direction') or 'in') != 'out' and m.get('Status') not in ('context', 'history')} - {None, ''}
     last = _dt(last_in.get('SentAt') or last_in.get('CreatedAt'))
-    try: took = store._rows("SELECT DecidedAt, CreatedAt FROM review WHERE TaskId=? AND (DeliveryState='sent' OR (DeliveryState IS NULL AND Status IN"
-                            " ('approved','edited','sent'))) AND Kind NOT IN ('action','slot')", (int(tid),)) if tid else []
+    try: took = store._rows("SELECT DecidedAt, CreatedAt, MessageId, AnswersMid FROM review WHERE TaskId=? AND (DeliveryState='sent' OR (DeliveryState IS NULL AND "
+                            "Status IN ('approved','edited','sent'))) AND Kind NOT IN ('action','slot')", (int(tid),)) if tid else []
     except Exception: took = []
-    ats = [_dt((x or {}).get('DecidedAt') or (x or {}).get('CreatedAt')) for x in (r, *took)] + [_dt(m.get('SentAt') or m.get('CreatedAt')) for m in outs]
-    went = [a for a in ats if a and last and a > last]
-    return max(went) if went else None
+    xs = [(_dt(x.get('DecidedAt') or x.get('CreatedAt')), bool(x.get('MessageId') or x.get('AnswersMid'))) for x in (r, *took) if x] +          [(_dt(m.get('SentAt') or m.get('CreatedAt')), m.get('ConversationId') in convs) for m in outs]
+    went = [x for x in xs if x[0] and last and x[0] > last]
+    return max(went, key=lambda x: x[0]) if went else (None, False)
 
 
 def slipped(store, item: dict, t: dict) -> tuple:

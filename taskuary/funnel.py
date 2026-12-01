@@ -973,7 +973,7 @@ def chat_done(store, task: dict, when=None) -> dict:
     moment its reply went, then left the rail at the next Next as a report that had been read (the agent walk, 2026-11-09)."""
     from . import taskstate
     tid = task['TaskId']
-    why = ('your reply went out - the agent is done for now, and the task is still open' if taskstate.chat_moved_on(store, tid)
+    why = (f"your {'reply' if w['reply'] else 'message'} went out - the agent is done for now, and the task is still open" if (w := taskstate.chat_moved_on(store, tid))
            else 'the agent is done for now - type to carry on, and the task is still open')
     return _item(f"wrap:{tid}", 'wrapup', 'yours', task.get('Title') or f'task {tid}', who='you', when=when, tid=tid,
                  priority=task.get('Priority'), chat_done=True, why=why)

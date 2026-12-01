@@ -18,7 +18,7 @@ Push (origin/<base> up to its newest own commit) and, where a deploy branch is k
 this repo - Push & deploy (that commit pushed to the deploy branch too). Never forced: a branch that moved refuses, and says so.
 """
 from .timewords import plural
-import json, os, re, time
+import bisect, json, os, re, time
 from loguru import logger
 
 from .store import task_ref
@@ -31,12 +31,12 @@ DIFF_CAP = 400_000
 
 
 def _run(cwd, *args, timeout=60) -> tuple:
-    "(exit code, stdout, stderr) - landing reads git's own exit, never an empty string."
+    "(exit code, stdout, stderr) - landing reads git's own exit, never an empty string; -1 where git could not be run at all."
     from . import spawn
     try:
         p = spawn.run(['git', '-C', cwd, *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
         return p.returncode, (p.stdout or '').strip(), (p.stderr or '').strip()
-    except Exception as e: return 1, '', str(e)
+    except Exception as e: return -1, '', str(e)
 
 
 def _push_as_agent(cwd, *args, timeout=180) -> tuple:
@@ -54,11 +54,11 @@ def _ok(r: tuple) -> str: return r[1] if r[0] == 0 else ''
 
 
 def head_branch(cwd) -> str:
-    b = _git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD')
+    b = _said(cwd, 'rev-parse', '--abbrev-ref', 'HEAD')
     return '' if b in ('', 'HEAD') else b
 
 
-def sha(cwd, ref) -> str: return _git(cwd, 'rev-parse', '--verify', '--quiet', f'{ref}^{{commit}}')
+def sha(cwd, ref) -> str: return _said(cwd, 'rev-parse', '--verify', '--quiet', f'{ref}^{{commit}}')
 # ...by name, never by `status --porcelain`'s columns: _git strips its output, and the first line's " M " lost a character of the file's name
 def dirty(cwd) -> list:
     return [l for l in [*_git(cwd, 'diff', '--name-only', 'HEAD').splitlines(), *_git(cwd, 'ls-files', '--others', '--exclude-standard').splitlines()] if l.strip()]
@@ -70,11 +70,70 @@ def _fixed(cwd, *args) -> tuple:
     """`_run`, kept where every ref it names is a commit's own sha: what git says of those never changes. A coding task's card asked git the
     same eight questions of its commits on every poll, ~0.1 s a process on Windows (the owner's live app, 2026-11-19: /landing 23 s)."""
     refs = [x for x in args if not x.startswith('-')][1:]
-    if not refs or not all(_SHA.fullmatch(x) for x in refs): return _run(cwd, *args)
-    k = (os.path.normcase(os.path.abspath(cwd)), args)
+    if not refs or not all(_SHA.fullmatch(x.removeprefix('^')) for x in refs): return _run(cwd, *args)
+    k = (_path(cwd), args)
     if k not in _FIXED and (got := _run(cwd, *args))[0] in (0, 1): _FIXED[k] = got        # ...an answer, never a failure to give one
     return _FIXED.get(k) or _run(cwd, *args)
 def conflicted(cwd) -> list: return [l for l in _git(cwd, 'diff', '--name-only', '--diff-filter=U').splitlines() if l.strip()]
+
+
+# ── WHAT GIT SAID OF A CHECKOUT, KEPT WHILE IT HOLDS STILL (the owner's live app, 2026-12-01: GET /landing 14.8 s a poll). A card's every read
+# asked git a dozen questions, ~0.1 s a process on Windows, about refs nobody had moved. An answer is kept against what it rests on, read off
+# the files themselves: refs, HEAD and config for a ref's answer; with `paths`, the index, those files and the ignores over them too. Nothing
+# is kept while any of it changed in the last RACY seconds: a second write in one tick of the file clock would read as no change.
+_DIRS, _KEPT, RACY = {}, {}, 1.0
+def _path(p) -> str: return os.path.normcase(os.path.abspath(p))
+
+
+def _st(p):
+    try: s = os.stat(p); return s.st_mtime_ns, s.st_size
+    except OSError: return None
+
+
+def _dirs(cwd):
+    "(git dir, common git dir, top folder) of `cwd`'s checkout, asked once - None where it is none."
+    if (k := _path(cwd)) not in _DIRS:
+        ls = _git(cwd, 'rev-parse', '--git-dir', '--git-common-dir', '--show-toplevel').splitlines()
+        if len(ls) != 3: return None
+        _DIRS[k] = tuple(_path(os.path.join(cwd, x)) for x in ls)
+    return _DIRS[k]
+
+
+def _mark(cwd, paths=None):
+    "What git's answers on `cwd` rest on, as the files say it now (see above) - None where it cannot be told, or moved too lately to tell."
+    if not (d := _dirs(cwd)): return None
+    g, c, top = d
+    fs = [os.path.join(g, 'HEAD'), os.path.join(c, 'packed-refs'), os.path.join(c, 'config'), os.path.join(g, 'config.worktree'),
+          os.path.expanduser('~/.gitconfig')]
+    for root in dict.fromkeys(os.path.join(d, x) for x in ('refs', 'reftable') for d in (c, g)):
+        for r, _, ns in os.walk(root): fs += [os.path.join(r, n) for n in ns]
+    if paths is not None:
+        ign = {os.path.join(top, '.gitignore'), os.path.join(c, 'info', 'exclude'), os.path.expanduser('~/.config/git/ignore')}
+        for p in paths:
+            at = _path(os.path.dirname(os.path.join(cwd, p)))
+            while at.startswith(top):
+                ign.add(os.path.join(at, '.gitignore'))
+                if at == top or (up := os.path.dirname(at)) == at: break
+                at = up
+        fs += [os.path.join(g, 'index'), *(os.path.join(cwd, p) for p in paths), *sorted(ign)]
+    got = tuple((f, _st(f)) for f in fs)
+    if time.time() - max((s[0] for _, s in got if s), default=0) / 1e9 < RACY: return None
+    return got
+
+
+def _held(cwd, key, read, paths=None, ok=lambda got: True):
+    "`read()`, its answer kept under `key` while what it rests on holds still (_mark) - `paths` for an answer about those files of the tree."
+    if (m := _mark(cwd, paths)) is None: return read()
+    k = (_path(cwd), key, tuple(paths) if paths is not None else None)
+    if (hit := _KEPT.get(k)) and hit[0] == m: return hit[1]
+    got = read()
+    if ok(got):
+        if len(_KEPT) > 2000: _KEPT.clear()
+        _KEPT[k] = (m, got)
+    return got
+# ...git's answer, never a failure to give one (-1: git not run; 128: it could not read the checkout)
+def _kept(cwd, *args, paths=None) -> tuple: return _held(cwd, args, lambda: _run(cwd, *args), paths, lambda got: got[0] in (0, 1, 2))
+def _said(cwd, *args, paths=None) -> str: return _ok(_kept(cwd, *args, paths=paths))
 
 
 def record(store, tid: int) -> dict:
@@ -169,7 +228,7 @@ def _alone(tid, cwd) -> bool:
 
 def _stat(cwd, a, b) -> list:
     out = []
-    for l in _git(cwd, 'diff', '--numstat', a, b).splitlines():
+    for l in _said(cwd, 'diff', '--numstat', a, b).splitlines():
         p = l.split('\t')
         if len(p) >= 3: out.append({'path': p[2], 'plus': int(p[0]) if p[0].isdigit() else 0, 'minus': int(p[1]) if p[1].isdigit() else 0})
     return out
@@ -249,14 +308,18 @@ def own(store, tid: int, r: dict = None) -> dict:
     if not cwd or not os.path.isdir(cwd): return {'commits': [], 'paths': {}, 'at': ''}
     if r.get('named'):                            # ...his checkout, adopted after its commits were made: what no remote has, made since the task began
         since = _stamp(_epoch((store.get_task(int(tid)) or {}).get('CreatedAt') or r.get('at')) + 1)   # ...not one in the second it was made: before it
-        cs = _git(cwd, 'rev-list', '--reverse', f'--since={since}', '--max-count=200', 'HEAD', '--not', '--remotes').split()
-        return {'commits': cs, 'paths': r.get('paths', {}), 'at': _stamp(int(_git(cwd, 'log', '-1', '--format=%ct', cs[-1]) or 0)) if cs else ''}
+        cs = _said(cwd, 'rev-list', '--reverse', f'--since={since}', '--max-count=200', 'HEAD', '--not', '--remotes').split()
+        return {'commits': cs, 'paths': r.get('paths', {}), 'at': _stamp(int(_said(cwd, 'log', '-1', '--format=%ct', cs[-1]) or 0)) if cs else ''}
     calls, seen_ = _acp_seen(tid)
     calls, paths = [*calls, *r.get('calls', [])], {**{q: t for k, t in seen_.items() if (q := _rel(cwd, k))}, **r.get('paths', {})}
-    hist = [(x[0], int(x[1])) for l in _git(cwd, 'log', '--branches', '-n', '5000', '--format=%H %ct').splitlines()
+    hist = [(x[0], int(x[1])) for l in _said(cwd, 'log', '--branches', '-n', '5000', '--format=%H %ct').splitlines()
             if len(x := l.split()) == 2 and x[1].isdigit()] if calls else []
-    mine = {}
-    for c in calls: mine.update([(h, t) for h, t in hist if c['t0'] - SLACK <= t <= c['t1'] + SLACK and h not in mine][:c['n']])   # newest first
+    # ...each call's window found by its times, never by reading the whole history again (600 calls x 5,000 commits: 0.25 s a read)
+    mine, by = {}, sorted(range(len(hist)), key=lambda i: hist[i][1])
+    ts = [hist[i][1] for i in by]
+    for c in calls:
+        got = sorted(by[bisect.bisect_left(ts, c['t0'] - SLACK):bisect.bisect_right(ts, c['t1'] + SLACK)])     # ...in the history's order: newest first
+        mine.update([hist[i] for i in got if hist[i][0] not in mine][:c['n']])
     return {'commits': [h for h, _ in sorted(mine.items(), key=lambda x: x[1])], 'paths': paths, 'at': _stamp(max([*mine.values(), *paths.values()], default=0))}
 
 
@@ -272,21 +335,44 @@ def _numstat(out: str, got: dict = None) -> dict:
 
 def _edited(cwd, paths) -> list:
     "Of the files the task's edits wrote, those still uncommitted in the checkout."
-    d = set(dirty(cwd)) if paths else set()
-    return [p for p in paths if p in d]
+    if not paths: return []
+    # ...the whole tree's changes asked, the answer kept by those files alone: what is dirty of them is all it says
+    return _held(cwd, 'edited', lambda: (lambda d: [p for p in paths if p in d])(set(dirty(cwd))), paths)
 
 
 def _untracked(cwd, paths) -> list:
-    return [l for l in _git(cwd, 'ls-files', '--others', '--exclude-standard', '--', *paths).splitlines() if l.strip()][:NEW_N] if paths else []
+    return [l for l in _said(cwd, 'ls-files', '--others', '--exclude-standard', '--', *paths, paths=paths).splitlines() if l.strip()][:NEW_N] if paths else []
 
 
 def _new_diff(cwd, f) -> str: return _run(cwd, 'diff', '--no-index', '--', '/dev/null', f)[1]    # git exits 1 when they differ: its output is the diff
 
 
+_EACH = '\x01\x02'
+def _each(cwd, commits, *opts, n=200) -> dict:
+    """{sha: what `git show <opts> --format= <sha>` says} for every commit of `commits`, asked in one process a few hundred at a time: a
+    process a commit was ~0.1 s each, and a task of 600 commits sat 55 s on its first read after a restart. Where git refuses a part, its
+    commits are left out: the caller asks each of those alone, as before."""
+    got, hs = {}, [h for h in dict.fromkeys(commits) if _SHA.fullmatch(h)]
+    for i in range(0, len(hs), n):
+        rc, out, _ = _run(cwd, 'show', *opts, '--format=%x01%x02%H', *(asked := hs[i:i + n]))
+        if rc != 0: continue
+        for part in out.split(_EACH)[1:]:
+            h, _, rest = part.partition('\n')
+            if h.strip() in asked: got[h.strip()] = rest.strip()
+    return got
+
+
+def _shown(cwd, commits):
+    "Every commit's `show --numstat` not yet known (_fixed), known now - asked together (_each)."
+    key = lambda h: (_path(cwd), ('show', '--numstat', '--format=', h))
+    for h, out in _each(cwd, [h for h in commits if key(h) not in _FIXED], '--numstat').items(): _FIXED[key(h)] = (0, out, '')
+
+
 def _own_files(cwd, o) -> list:
     got, ed = {}, _edited(cwd, list(o['paths']))
+    _shown(cwd, o['commits'])
     for h in o['commits']: _numstat(_ok(_fixed(cwd, 'show', '--numstat', '--format=', h)), got)
-    if ed: _numstat(_git(cwd, 'diff', '--numstat', 'HEAD', '--', *ed), got)
+    if ed: _numstat(_said(cwd, 'diff', '--numstat', 'HEAD', '--', *ed, paths=ed), got)
     for n in _untracked(cwd, ed):
         try:
             with open(os.path.join(cwd, n), encoding='utf-8', errors='replace') as f: lines = sum(1 for _ in f)
@@ -311,13 +397,14 @@ def merged(diffs) -> str:
 
 def _own_diff(cwd, o) -> str:
     ed = _edited(cwd, list(o['paths']))
-    return merged([*(_git(cwd, 'show', '--format=', '-p', h) for h in o['commits']), _git(cwd, 'diff', 'HEAD', '--', *ed) if ed else '',
+    ps = _each(cwd, o['commits'], '-p')
+    return merged([*(ps[h] if h in ps else _git(cwd, 'show', '--format=', '-p', h) for h in o['commits']), _git(cwd, 'diff', 'HEAD', '--', *ed) if ed else '',
                    *(_new_diff(cwd, f) for f in _untracked(cwd, ed))])
 
 
 def _fork(cwd, base, br, start) -> str:
     "Where the agent's own branch left its base - what a pull request of it starts from; the task's start where git cannot say."
-    return _git(cwd, 'merge-base', base, br) or start
+    return _said(cwd, 'merge-base', base, br) or start
 
 
 def state(store, tid: int, full: bool = False) -> dict | None:
@@ -333,13 +420,13 @@ def state(store, tid: int, full: bool = False) -> dict | None:
     mine = bool(br) and bool(sha(cwd, f'refs/heads/{br}'))
     o = None if mine else own(store, tid, r)
     files = (_stat(cwd, _fork(cwd, base, br, start), br) if mine else _own_files(cwd, o)) if sha(cwd, br if mine else base) else []
-    ahead = int(_git(cwd, 'rev-list', '--count', f'{base}..{br}') or 0) if mine else 0
+    ahead = int(_said(cwd, 'rev-list', '--count', f'{base}..{br}') or 0) if mine else 0
     out = {'task': task_ref(tid), 'cwd': cwd, 'repo': _repo(cwd), 'base': base, 'branch': br if mine else base, 'own': mine, 'ahead': ahead,
            'shared': not mine, 'commits': ahead if mine else len(o['commits']),
            # ...WHERE IT STANDS IN THE CHAT: when its newest change came in - and once pushed on the shared base, where none of its own is
            # left to date it by, when it landed (the card gallery, 2026-11-25: the Push card had no place from its press on and was gone
            # from the chat - a line under the turn said what the card should have)
-           'at': _stamp(int(_git(cwd, 'log', '-1', '--format=%ct', br) or 0)) if mine else o['at'] or (r.get('landed') or {}).get('at', ''),
+           'at': _stamp(int(_said(cwd, 'log', '-1', '--format=%ct', br) or 0)) if mine else o['at'] or (r.get('landed') or {}).get('at', ''),
            'files': files, 'changed': len(files), 'plus': sum(f['plus'] for f in files), 'minus': sum(f['minus'] for f in files),
            'landed': r.get('landed'), 'proposal': r.get('proposal')}
     out['name'] = out['repo'] or os.path.basename(os.path.normpath(cwd))      # ...the card names the repository it pushes to
@@ -408,14 +495,46 @@ def _unpushed(store, cwd, base, commits, prop, repo) -> dict | None:
     # ...an origin with no copy of the base here yet (added, never fetched - the agent's `git remote add`): its push makes it
     if not (commits and (up or has_origin(cwd))): return None
     tip, on = '', sha(cwd, base) or base        # the newest by the graph, not the clock: two commits in one second sort either way
+    under = _graph(cwd, commits, on) or (lambda a, b: is_ancestor(cwd, a, b))
     for c in commits:
-        if is_ancestor(cwd, c, on) and (not tip or is_ancestor(cwd, tip, c)): tip = c
+        if under(c, on) and (not tip or under(tip, c)): tip = c
     if not tip or (up and is_ancestor(cwd, tip, up)): return None
-    ahead = int(_git(cwd, 'rev-list', '--count', f'{up}..{tip}') or 0) if up else sum(is_ancestor(cwd, c, tip) for c in commits)
+    ahead = int(_said(cwd, 'rev-list', '--count', f'{up}..{tip}') or 0) if up else sum(under(c, tip) for c in commits)
     return {'tip': tip, 'ahead': ahead, 'to': base, 'deploy': _deploy_to(store, prop, repo)}
 
 
-def has_origin(cwd) -> bool: return _run(cwd, 'remote', 'get-url', 'origin')[0] == 0
+def _graph(cwd, shas, top, n=200):
+    """`is_ancestor(a, b)` for two of `shas` (commits by their sha), b being `top` or below it - from ONE walk of the history between `top` and
+    a base all of them share. Asked a pair a process, a task's 600 commits cost 1,225 processes, ~80 s, each time its base moved. None where
+    git cannot say."""
+    if not _SHA.fullmatch(top) or not all(_SHA.fullmatch(h) for h in shas): return None
+    shas, bases = list(dict.fromkeys([*shas, top])), []
+    for i in range(0, len(shas), n):                      # ...a common base of the bases of each part is a base of all: the command line stays short
+        if not (b := _ok(_fixed(cwd, 'merge-base', '--octopus', *shas[i:i + n])).split()): return None
+        bases.append(b[0])
+    while len(bases) > 1:
+        if not (b := _ok(_fixed(cwd, 'merge-base', '--octopus', *bases[:n])).split()): return None
+        bases = [b[0], *bases[n:]]
+    m = bases[0]
+    # ...every commit below `top` and above the base: a path between two of them never leaves it (each is the base or above it)
+    rc, out, _ = _fixed(cwd, 'rev-list', '--parents', '--topo-order', top, f'^{m}')
+    if rc != 0: return None
+    up = {(p := l.split())[0]: p[1:] for l in out.splitlines() if l.strip()}
+    at = {h: i for i, h in enumerate(up)}                 # ...in topological order: a commit's ancestors all stand after it
+    def under(a, b) -> bool:
+        if a == b or a == m: return True
+        if b == m or a not in up or b not in up or at[a] < at[b]: return False
+        if b == top: return True                          # ...the walk is top's own ancestors
+        seen, todo = set(), [b]
+        while todo:
+            x = todo.pop()
+            if x == a: return True
+            if x not in seen: seen.add(x); todo += [p for p in up[x] if p in up and at[p] <= at[a]]
+        return False
+    return under
+
+
+def has_origin(cwd) -> bool: return _kept(cwd, 'remote', 'get-url', 'origin')[0] == 0
 NO_REMOTE = "this checkout has no remote to push to"
 
 
@@ -434,7 +553,7 @@ def said(s: dict) -> str:
 
 def _repo(cwd) -> str:
     from . import shellgate
-    return shellgate.repo_of(cwd)
+    return shellgate.repo_of(cwd, said=_kept(cwd, 'remote', 'get-url', 'origin'))      # ...origin's URL as has_origin read it
 
 
 NO_GITHUB = "this checkout's origin is not a GitHub repository"          # ...one sentence for the raise (propose) and the press (_pr)

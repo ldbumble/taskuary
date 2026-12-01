@@ -758,6 +758,7 @@ NO_AI = 'No AI is connected'
 
 
 DRAFTED = 'The reply is drafted - it waits for your Send under Next steps.'
+_OWN = {}                                             # (an answer's words, its task's letters) -> the words without the letters (_split)
 def _split(store, tid: int) -> tuple[list, list]:
     "The task's chat as (before the current run, the current run), split at the last RUN_TYPE row if there is one."
     from . import selfclose
@@ -769,8 +770,13 @@ def _split(store, tid: int) -> tuple[list, list]:
     # it, in the owner's voice, under Taskuary (2026-11-03). Every draft the task has had, its words and what was sent
     letters = [x for r in store._rows("SELECT DraftText, FinalText FROM review WHERE TaskId=? AND Kind IN ('draft_reply', 'draft', 'clarification', 'slot')",
                                       (tid,)) for x in (r.get('DraftText'), r.get('FinalText')) if x] if any(c.get('ActorType') == ASSISTANT_TYPE for c in rows) else []
+    lk = tuple(letters)
     def own(text):
+        # ...each answer against each letter is the same work every read: kept by its words and the letters (300 turns x 60 letters, 0.3 s a poll)
+        if (k := (text, lk)) in _OWN: return _OWN[k]
         for x in letters: text = selfclose.without_draft(text, x) or DRAFTED
+        if len(_OWN) > 20000: _OWN.clear()
+        _OWN[k] = text
         return text
     said = lambda c: {**c, 'Body': own(report_of(c.get('Body')))} if c.get('ActorType') == ASSISTANT_TYPE else c
     chat = lambda rs: [said(c) for c in rs if c.get('ActorType') in (USER_TYPE, ASSISTANT_TYPE)]

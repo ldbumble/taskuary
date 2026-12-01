@@ -620,9 +620,9 @@ ADMIN_OK = WRITE_OK | {'merge a pull request', 'close a pull request', 'close an
 RANK = {'read': 0, 'write': 1, 'admin': 2}
 
 
-def repo_of(cwd: str) -> str:
-    "owner/repo of the checkout the command runs in, from its origin - '' when it is not one."
-    return next((r for _, r in _remote(cwd)), '')
+def repo_of(cwd: str, said: tuple = None) -> str:
+    "owner/repo of the checkout the command runs in, from its origin - '' when it is not one. `said`: git's (exit, url) for it, read already."
+    return next((r for _, r in _remote(cwd, said=said)), '')
 
 
 _URL = re.compile(r'^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?[:/]+(.+?)(?:\.git)?/*$', re.I)
@@ -636,11 +636,12 @@ def host_repo(url: str) -> tuple:
     return (m.group(1).lower(), '/'.join(parts[-2:])) if len(parts) >= 2 else ('', '')
 
 
-def _remote(cwd: str, push: bool = False) -> list:
+def _remote(cwd: str, push: bool = False, said: tuple = None) -> list:
     "[(host, owner/name)] of origin's URLs, insteadOf rewrites applied by git itself - every push URL when `push`, else only a code host's."
     if not cwd: return []
     from . import spawn
-    try: out = spawn.run(['git', '-C', cwd, 'remote', 'get-url', *(['--push', '--all'] if push else []), 'origin'], capture_output=True, text=True, timeout=5).stdout
+    try: out = (said[1] if said[0] == 0 else '') if said is not None else \
+        spawn.run(['git', '-C', cwd, 'remote', 'get-url', *(['--push', '--all'] if push else []), 'origin'], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError): return []
     urls = [u.strip() for u in str(out or '').splitlines() if u.strip()]
     return [host_repo(u) for u in urls if push or 'github' in u or 'gitlab' in u]       # a push's every URL counts: the card's host decides

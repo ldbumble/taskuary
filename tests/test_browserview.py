@@ -603,6 +603,25 @@ def test_google_s_own_refusal_page_is_said_with_the_way_past_it():
     assert told == [bv.REFUSED_WHAT] and 'email and password' in told[0]
 
 
+# A HELD STEP'S BROWSER THAT IS GONE IS NOT DIALLED (the owner's live app, 2026-12-01: GET /assistant 10-22 s a poll). Every read of a task
+# asked the browser of each held browser step whether its tab was still on its page; a browser an earlier run of the app had opened was gone,
+# and a connect to a port nobody listens on is retried for ~2 s on Windows - five held steps, 10 s a read. The answer is the same: unread, lit.
+def test_a_gone_browsers_tabs_are_read_without_dialling_it():
+    port = _free_port()
+    with mock.patch.dict(bv._PORTS, {'gone-1': port}):
+        if os.name == 'nt': assert bv.listens(port) is False
+        with socket.socket() as so:
+            so.bind(('127.0.0.1', 0)); so.listen()
+            assert bv.listens(so.getsockname()[1]) is (True if os.name == 'nt' else None)
+        t = time.perf_counter()
+        assert bv.pages('gone-1') == [] and bv.tab_url('gone-1') == ''
+        assert time.perf_counter() - t < 1.0, 'a browser nobody runs is read as unread at once'
+        with mock.patch.object(bv, 'listens', return_value=False), mock.patch('urllib.request.build_opener', side_effect=AssertionError('dialled')):
+            assert bv.pages('gone-1') == [] and not bv._listening(port)
+        from taskuary import browsergate
+        assert browsergate.held_on('gone-1', {'url': 'https://vendor.example/form'}) is None        # ...unread: its card stays lit, as before
+
+
 # A DOWNLOAD IS TOLD BY ITS PATH (the owner, 2026-11-19: "the browser must work like a regular user's; no dead ends")
 def test_a_finished_download_is_told_by_its_path(tmp_path):
     told = []

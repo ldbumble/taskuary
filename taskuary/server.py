@@ -157,9 +157,21 @@ def _walk_settled(timeout: float = WALK_WAIT) -> bool:
     logger.warning(f'the new chat was not ready after {timeout:.0f}s - going on without it'); return False
 
 
+def quiet_resets(loop) -> None:
+    """A BROWSER THAT DROPS ITS CONNECTION IS NO ERROR (the owner's live log, 2026-12-01): Python 3.10's Windows proactor loop logs a traceback,
+    "Exception in callback _ProactorBasePipeTransport._call_connection_lost ... ConnectionResetError: [WinError 10054]", each time a page
+    closes a socket under it. Exactly that one is let go; everything else goes to the handler the loop had."""
+    was = loop.get_exception_handler()
+    def handler(lp, ctx):
+        if isinstance(ctx.get('exception'), ConnectionResetError) and '_call_connection_lost' in str(ctx.get('handle') or ctx.get('message') or ''): return
+        was(lp, ctx) if was else lp.default_exception_handler(ctx)
+    loop.set_exception_handler(handler)
+
+
 @asynccontextmanager
 async def _lifespan(_app):
     live_bus.bind(asyncio.get_running_loop())
+    quiet_resets(asyncio.get_running_loop())
     try:                                              # Taskuary's own browser, where a CLI agent's shell finds it by name
         from . import browserruntime; browserruntime.on_path()
     except Exception as e: logger.warning(f'browser folder not put on PATH: {e}')

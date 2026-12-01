@@ -1806,13 +1806,13 @@ def shut(store, it):
     return it if not it or not it.get('tid') or (store.get_task(int(it['tid'])) or {}).get('Status') not in ('done', 'dropped') else it | {'closed': True}
 
 
-def batch_item(store, key: str) -> dict | None:
+def batch_item(store, key: str, rows: list = None) -> dict | None:
     """The fyi batch as ONE item, so words said about it land on something. next_item could not
     resolve a `fyis:` key at all, so after a batch came out "next", "done" and "not ours" were dead
-    until a button was clicked (the 2026-09-03 break test)."""
+    until a button was clicked (the 2026-09-03 break test). `rows`: the rail in hand, where it holds them."""
     if not key or not key.startswith('fyis:'): return None
     want = [k for k in key[5:].split(',') if k]
-    have = {alias: i for i in build(store, keep_surfaced=True, keys=want)['items']
+    have = {alias: i for i in (rows if rows is not None else build(store, keep_surfaced=True, keys=want)['items'])
             for alias in [i['key'], *i.get('aliases', [])]}
     seen = set()
     got = [have[k] for k in want if k in have

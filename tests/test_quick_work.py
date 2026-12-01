@@ -196,6 +196,18 @@ def test_a_turn_stored_with_its_letter_reads_without_it():
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, LETTER)
     assert general.history(s, tid)[-1]['content'][0]['text'] == general.DRAFTED
 
+def test_each_answer_is_read_against_the_letters_once_not_on_every_poll():
+    """Every read of the chat took each answer out of each letter again (300 turns x 60 letters: 0.3 s of the owner's every poll, 2026-12-01).
+    The same answer and the same letters read the same: kept, the next read does none of that work - and a new letter is read at once."""
+    s = home(); tid, _ = arrived(s)
+    s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, ASK)
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I drafted your yes to Erin.\n\n' + LETTER + '\n\nShould I add the time?')
+    s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': 'Something else entirely.', 'Status': 'pending', 'Reason': 'drafted'})
+    first = general.history(s, tid)
+    with mock.patch.object(selfclose, 'without_draft', side_effect=AssertionError('read again')): assert general.history(s, tid) == first
+    s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': LETTER, 'Status': 'pending', 'Reason': 'the agent drafted it'})
+    assert general.history(s, tid)[-1]['content'][0]['text'] == 'I drafted your yes to Erin.\n\nShould I add the time?'
+
 def test_a_question_waits_on_the_owner():
     s = home(); tid, _ = arrived(s)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True):

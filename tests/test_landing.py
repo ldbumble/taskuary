@@ -118,6 +118,64 @@ class LandingTests(unittest.TestCase):
         s = landing.state(self.s, self.tid, full=True)
         self.assertEqual([f['path'] for f in s['files']], ['ledger.py']); self.assertIn('+four', s['diff']); self.assertNotIn('peer.txt', s['diff'])
 
+    # A CARD READ AGAIN ASKS GIT NOTHING WHILE THE CHECKOUT HOLDS STILL (the owner's live app, 2026-12-01: GET /landing 14.8 s a poll, a dozen
+    # git processes a read, ~0.1 s each on Windows). What git said is kept against the refs, HEAD, index and the task's own files - and a
+    # commit, an edit or a new branch is read at once.
+    def git_calls(self):
+        n, run = [], landing._run
+        p = mock.patch.object(landing, '_run', side_effect=lambda cwd, *a, **k: n.append(a) or run(cwd, *a, **k)); p.start(); self.addCleanup(p.stop)
+        return n
+
+    def test_a_card_read_again_asks_git_nothing_until_the_checkout_moves(self):
+        git(self.cwd, 'remote', 'add', 'origin', tempfile.mkdtemp())
+        for k in range(3):
+            commit(self.cwd, 'ledger.py', f'one\ntwo {k}\nthree\n')
+            landing.saw(self.s, self.tid, 'Bash', {'command': 'git commit -q -m "edit ledger.py"'})
+        with open(os.path.join(self.cwd, 'notes.md'), 'w', encoding='utf-8') as f: f.write('n\n')
+        landing.saw(self.s, self.tid, 'Write', {'file_path': os.path.join(self.cwd, 'notes.md')})
+        p = mock.patch.object(landing, 'RACY', 0); p.start(); self.addCleanup(p.stop)
+        first, n = landing.state(self.s, self.tid), self.git_calls()
+        self.assertEqual(landing.state(self.s, self.tid), first); self.assertEqual(n, [], 'nothing moved: no git process')
+        self.assertEqual((first['commits'], first['changed'], first['push']['ahead']), (3, 2, 3))
+        with open(os.path.join(self.cwd, 'notes.md'), 'a', encoding='utf-8') as f: f.write('more\nlines\n')
+        self.assertEqual({f['path']: f['plus'] for f in landing.state(self.s, self.tid)['files']}['notes.md'], 3, 'its edit is read at once')
+        commit(self.cwd, 'rounding.py', 'r\n'); landing.saw(self.s, self.tid, 'Bash', {'command': 'git commit -q -m round'})
+        s = landing.state(self.s, self.tid)
+        self.assertEqual((s['commits'], s['push']['ahead'], s['push']['tip']), (4, 4, self.sha('HEAD')), 'a new commit is read at once')
+
+    def test_nothing_is_kept_while_the_checkout_moved_within_a_tick(self):
+        "A second write in one tick of the file clock reads as no change: an answer about a checkout that just moved is never kept."
+        landing.state(self.s, self.tid); n = self.git_calls()
+        with mock.patch.object(landing, 'RACY', 3600): landing.state(self.s, self.tid)
+        self.assertTrue(n, 'asked again')
+
+    def test_one_walk_of_the_history_says_what_asking_each_pair_says(self):
+        "_graph against is_ancestor, pair by pair, over branches and a merge: who is below whom, the newest on the base, how many under it."
+        commit(self.cwd, 'ledger.py', 'a\n'); base0 = self.sha('HEAD')
+        git(self.cwd, 'checkout', '-q', '-b', 'side'); commit(self.cwd, 'side.py', 's1\n'); commit(self.cwd, 'side.py', 's2\n'); side = self.sha('HEAD')
+        git(self.cwd, 'checkout', '-q', 'master'); commit(self.cwd, 'ledger.py', 'b\n')
+        git(self.cwd, 'merge', '-q', '--no-ff', '-m', 'merge side', 'side'); commit(self.cwd, 'ledger.py', 'c\n')
+        git(self.cwd, 'checkout', '-q', '-b', 'off', base0); commit(self.cwd, 'off.py', 'o\n'); off = self.sha('HEAD')
+        git(self.cwd, 'checkout', '-q', 'master')
+        every = git(self.cwd, 'rev-list', '--all').split()
+        top, n = self.sha('master'), self.git_calls()
+        under = landing._graph(self.cwd, [*every, side, off], top)
+        self.assertLessEqual(len(n), 3, n)
+        for a in every:
+            for b in [top, *(c for c in every if landing.is_ancestor(self.cwd, c, top))]:
+                self.assertEqual(under(a, b), landing.is_ancestor(self.cwd, a, b), (a[:7], b[:7]))
+
+    def test_commits_shown_together_read_as_each_shown_alone(self):
+        commit(self.cwd, 'ledger.py', 'one\nTWO\nthree\n'); git(self.cwd, 'checkout', '-q', '-b', 'side', 'HEAD~1')
+        commit(self.cwd, 'side.py', 's\n'); git(self.cwd, 'checkout', '-q', 'master'); git(self.cwd, 'merge', '-q', '--no-ff', '-m', 'merge', 'side')
+        every = git(self.cwd, 'rev-list', '--all').split()
+        for opts in (('--numstat',), ('-p',)):
+            got = landing._each(self.cwd, every, *opts)
+            self.assertEqual(got, {h: landing._git(self.cwd, 'show', *opts, '--format=', h) for h in every}, opts)
+        landing._FIXED.clear(); n = self.git_calls()
+        landing._shown(self.cwd, every)
+        self.assertEqual(len(n), 1, 'one process for every commit')
+
     def test_an_acp_sessions_own_record_says_what_it_committed_and_edited(self):
         import json
         from pathlib import Path

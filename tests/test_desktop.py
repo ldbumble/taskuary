@@ -230,3 +230,29 @@ def test_an_agents_launcher_draws_no_splash_over_his_screen():
     assert env['PYINSTALLER_SUPPRESS_SPLASH_SCREEN'] == '1'
     assert os.environ.get('PYINSTALLER_SUPPRESS_SPLASH_SCREEN') is None, "the app's own environment - its own start - is left as it was"
     assert env['PATH'].split(os.pathsep)[0] and terminal.session_env('assistant', 7, sid='s1', stranger=True)['PYINSTALLER_SUPPRESS_SPLASH_SCREEN'] == '1'
+
+
+def test_a_page_dropping_its_connection_logs_nothing_and_every_other_loop_error_still_shows():
+    """The owner's live log (2026-12-01): Python 3.10's Windows proactor loop printed "Exception in callback
+    _ProactorBasePipeTransport._call_connection_lost(None) ... ConnectionResetError: [WinError 10054]" each time a page closed a socket.
+    Exactly that one is let go (server.quiet_resets); a reset anywhere else, and any other error, reaches the handler the loop had."""
+    import asyncio
+    from taskuary import server
+    loop, seen = asyncio.new_event_loop(), []
+    try:
+        loop.set_exception_handler(lambda lp, ctx: seen.append(ctx))
+        server.quiet_resets(loop)
+        class Handle:
+            def __init__(self, what): self.what = what
+            def __repr__(self): return f'<Handle {self.what}>'
+        drop = {'message': 'Exception in callback _ProactorBasePipeTransport._call_connection_lost(None)',
+                'exception': ConnectionResetError(10054, 'An existing connection was forcibly closed by the remote host'),
+                'handle': Handle('_ProactorBasePipeTransport._call_connection_lost(None)')}
+        loop.call_exception_handler(drop)
+        assert seen == []
+        other = [{**drop, 'exception': ValueError('a real bug')},
+                 {'message': 'Exception in callback poll()', 'exception': ConnectionResetError('reset'), 'handle': Handle('poll()')},
+                 {'message': 'Task exception was never retrieved', 'exception': RuntimeError('lost')}]
+        for ctx in other: loop.call_exception_handler(ctx)
+        assert seen == other
+    finally: loop.close()

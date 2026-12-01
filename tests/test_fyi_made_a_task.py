@@ -45,3 +45,27 @@ def test_the_walk_still_ends_after_the_last_batch(world):
     s, f, out = _moved(world, lambda w, s, b1: w.next(s, b1))
     end = railwalk.next(s, out['item']['key'])
     assert end.get('item') is None and end['walk']['ended'], 'the walk ends - the task it became is above, under Tasks, never offered as FYI'
+
+
+def test_all_read_next_lands_off_the_rail_in_hand_and_says_what_a_rebuilt_rail_says(world):
+    """ALL READ, NEXT GREYED FOR 2 S (the owner, 2026-12-01): the press read its batch, and the badge its card wears was stamped after the move
+    held its line - one write on the Assistant's own chat, which moves no row. The peek that greys Back and Next took it as a change and built
+    the whole rail again inside the press, and the batch itself was looked up off a build of the rail. The press answers off the line in hand
+    now: no build inside it, and the rows below and above it the ones a rail built afresh names."""
+    from unittest import mock
+    from taskuary import funnel, railwalk, server
+    s, src = world
+    f = {n: walkworld.key_of(s, src, f'F{n}') for n in range(1, 8)}
+    b1 = 'fyis:' + ','.join(f[n] for n in range(1, 5))
+    assert railwalk.open(s, b1)['walk']['on'] == b1
+    built, build = [], funnel.build
+    with mock.patch.object(funnel, 'build', side_effect=lambda *a, **k: built.append(1) or build(*a, **k)):
+        r = TestClient(server.app).post('/api/walk/leave', json={'key': b1, 'from_key': b1, 'how': 'settle', 'light': True, 'press': 'p-all-read',
+                                                                 'pressed': 'All read, next'})
+    assert r.status_code == 200, r.text
+    assert built == [], 'the press built the rail'
+    walk = r.json()['walk']
+    assert r.json()['item']['key'] == walk['on'] == 'fyis:' + ','.join(f[n] for n in range(5, 8))
+    walkworld.reconcile(s); funnel.invalidate()
+    fresh = railwalk.peek(s)
+    assert (walk['below'], walk['above']) == (fresh['below'], fresh['above'])

@@ -2,6 +2,41 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.32 - 2026-12-01
+
+- Eval scorer reads what the page drew: a turn's words with no card must stand on a screenshot taken after it
+- Eval run stops once its AI refused every try at connecting, the tasks after it not run with why
+- Eval spec: an invite on Tuesday is read inside one sentence, not across a list that rules Tuesday out
+- Eval world: Harvest Mills says it delivers the next day, so the task's one right answer is on the page
+- Eval README names the drawn-words check among the rules every task is held to
+- A turn that ends on a card says what it said, then its card: its words are never folded behind it
+- A press is never greyed under itself: the page its own click leaves no longer sets its card aside
+- find_tools lists a tool the manual it hands sends the agent to
+- A step handed to him on a page is his move in a chat's own session too, so its header and turn stop reading "working"
+- A git push the rulebook runs free is no landing card: the agent is told to push it in its shell
+- The eval world's database answers a call with no statement as the real executor does
+- A form left unsent is named by the button that sends it, as its page says
+- A card stands where its turn raised it, at work and after, and never moves
+- A card the agent's live session raises holds that call until he settles it
+- Eval owner can let his first card wait (--press-after): a call held at its card for minutes proves no road's deadline cuts it
+- Eval owner's --press-after holds a page handed to him too: a sign-in on the asking road was pressed at once
+- A question is one card and every card-raising call holds at it; one function says the task needs him
+- Hooks, ACP and sign-in hold at the card too: one wait, two waiters both hear his press, his no is the call's answer
+- A question card's own-words box is the one prompt box, and a card with no place given stands at the foot
+- Every card stands where it was raised: the hidden line of cards goes
+- The landing card holds its call and stands where it was raised
+- His I'm done and his line during a held call: one road, said as what he did
+- A card raised from the agent's shell, and the API loop's held read, hold their call too
+- Send to agent on a task starts its agent on what made it: the task page's button only opened the Agent section
+- A shell line held at its card is his move, through the one function, and its card is the one thing asked
+- The page: a held call reads as held, a bad card is no row, the landing card stands where it was raised
+- An AI card's agent runs on its harness or waits for it: never the gateway directly, and a Codex that will not start names the card and its Update
+- The AI card carries its harness's own Install / Update press, and every CLI card says its install's result on itself
+- A push card names its repository, holds no prose box, and its why is cut at a word with an ellipsis
+- A system card's words are said once: text that only repeats the query it runs is no field of its own
+- The Assistant's chat and a backup AI on an AI card run through the card's harness, never its gateway directly
+- A card's links are its Sources, numbered at its foot: its note keeps its words with each link's number
+
 ## 0.4.6.31 - 2026-12-01
 
 - The eval's Claude CLI works in a home of the run's own, never the person's ~/.claude

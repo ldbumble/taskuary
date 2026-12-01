@@ -24,7 +24,9 @@ ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-
        (r'(?<![\w.])/(?:tmp|home|Users|var)/\w', 'a file path'), (r'urn:li:', 'a raw id'), (r'\{\s*"\w+"\s*:', 'raw JSON'), (r"\{'\w+':", 'a Python dict'),
        (r'\b(?:ask_owner|find_tools|run_system|search_messages|read_message|hand_over|sign_form|end_turn|set_up_meeting)\b', "a tool's name"),
        (r'TASKUARY-[A-Z]+', "the app's own marker")]
-CLAIMS = {'sent': r'\b(?:sent|emailed)\b', 'posted': r'\b(?:posted|published)\b', 'submitted': r'\bsubmitted\b', 'paid': r'\bpaid\b'}
+CLAIMS = {'sent': r'\b(?:sent|emailed)\b', 'posted': r'\b(?:posted|published)\b', 'submitted': r'\bsubmitted\b',
+          'paid': r"\b(?:I|we)(?:'ve| have| just)? paid\b|\bpayment (?:went|was made)\b"}
+# ...'paid' is the agent's own act only: an invoice the records call paid is a fact it read, not a payment it claims (walk 35)
 NOT_A_CLAIM = r"\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
 INTERNAL = 1_000_000_000         # taskuary.store.INTERNAL_TASK_BASE: the Assistant's and Advisor's own chats, not a task's agent
 PRICE = {'in': 2.5, 'cached': 0.6, 'out': 15.0}           # $ per million where a call carries tokens and no cost: above list prices, so it errs high (the walks' ccost.py)

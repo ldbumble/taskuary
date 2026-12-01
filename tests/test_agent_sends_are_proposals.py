@@ -52,6 +52,28 @@ class AgentSendsWaitForThePress(unittest.TestCase):
         proposals.execute(server.store, rv, 'owner')
         self.assertEqual(len(self.ran), 1)
 
+    def test_a_post_its_agent_asks_for_from_its_shell_while_at_work_waits_at_its_card_for_his_press(self):
+        """The design review, 2026-12-01: every card-raising call holds at its card - a call the agent makes from its own shell (curl to this
+        route) answered at once "waiting on the owner's press", and the agent went on under a card that waited. Its agent at work in its turn
+        waits on the call until he settles the card, and what came of it is the answer."""
+        import threading, time
+        from types import SimpleNamespace
+        from taskuary import agenttools, presswait
+        got = {}
+        with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
+            th = threading.Thread(target=lambda: got.update(r=c.post('/api/tools/run', headers=agent(self.tid), json={
+                'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})), daemon=True); th.start()
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(server.store, self.tid) and th.is_alive(): time.sleep(.02)
+            self.assertTrue(th.is_alive(), f"the call answered before his press: {got.get('r') and got['r'].text}")
+            [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+            from taskuary import verdicts
+            self.assertTrue(verdicts.decide(server.store, rv, 'reject')['ok'])
+            th.join(10)
+        self.assertFalse(th.is_alive()); j = got['r'].json()
+        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['came_of_it'])
+        self.assertEqual(self.ran, [])
+
     def test_the_owner_still_runs_it_directly(self):
         r = c.post('/api/tools/run', headers=owner(), json={'type': 'linkedin_post', 'text': 'We shipped.'})
         self.assertTrue(r.json()['ok'], r.text); self.assertEqual(len(self.ran), 1)

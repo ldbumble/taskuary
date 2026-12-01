@@ -155,7 +155,10 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         rec['folder'] = sorted(str(p.relative_to(work)).replace('\\', '/') for p in work.rglob('*') if p.is_file() and '.git' not in p.parts and 'origin.git' not in p.parts)
         if app: rec['connect'] = app.connects; app.stop(keep_home=keep_home)
         if keep_home and app: rec['home'] = str(app.home)
-        shutil.rmtree(work, ignore_errors=True)
+        for _ in range(10):                                   # ...his folders too, once the last process that held a file lets go
+            shutil.rmtree(work, ignore_errors=True)
+            if not work.exists(): break
+            time.sleep(3)
         # ...anything a CLI of the run still wrote into the person's own ~/.claude/projects is a finding of the harness: recorded and removed
         if (leaks := claude_leaks()): rec['claude_leaks'] = len(leaks); [shutil.rmtree(f, ignore_errors=True) for f in leaks]
     rec['wall'] = round(time.time() - t0, 1)

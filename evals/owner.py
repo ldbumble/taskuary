@@ -183,7 +183,14 @@ class Owner:
         if card['action'] == 'questions':          # the agent's questions as one card (ask_owner): he types an answer under each and presses Send answers
             qs = [q for q in card['proposal'].get('questions') or [] if isinstance(q, dict)]
             got = [self.his(str(q.get('question') or ''), q.get('choices')) for q in qs]
-            self.shoot(f'question-{card["rid"]}', cards=True); began = time.time()
+            self.shoot(f'question-{card["rid"]}', cards=True)
+            # ...and its own-words pick opened, where the agent gave one: the box it opens is the shared prompt box (paperclip, mic) - photographed
+            if self.cam and self.cam.ok and any(str(q.get('other') or '').strip() for q in qs):
+                try:
+                    self.cam.c.js('(() => { const b = [...document.querySelectorAll("[data-tq-ask-choice=\'tq:own-words\']")].pop(); if (b) { b.scrollIntoView({block: "center"}); b.click(); } })()')
+                    time.sleep(0.8); self.shoot(f'question-own-{card["rid"]}', cards=True)
+                except Exception as e: self.note('camera', why=str(e)[:200])
+            began = time.time()
             r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve', 'fields': {'answers': [s for s, _ in got]}})
             for q, (s, ok) in zip(qs, got):
                 self.note('answer', began, request=f"card:{card['rid']}", question=str(q.get('question'))[:600], choices=q.get('choices') or [], typed=s, matched=ok, result=_cut(r))

@@ -339,6 +339,10 @@ def world(backend: str, tmp: Path, monkeypatch):
     from taskuary import acpcoding, agents, clipool, general, session_artifacts, terminal
     from taskuary.store import MemoryStore
     d = tmp / 'director'; d.mkdir(); (tmp / 'artifacts').mkdir()
+    # ...ITS DIRECTOR PRESSES AFTER THE CALL HAS GONE ON (rule 2: a press after the agent stopped still runs, and wakes it once): the
+    # scripted session raises a card and is pressed later on the same thread, so its hold lets go at once instead of sitting out the net
+    from taskuary import presswait
+    monkeypatch.setattr(presswait, 'HOLD_MAX', 0.05)
     monkeypatch.setenv('FAKE_DIRECTOR', str(d))
     from fake_director import marker
     monkeypatch.setattr(session_artifacts, 'root', lambda: tmp / 'artifacts')

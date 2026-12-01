@@ -853,13 +853,16 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
             picks.append(candidate); identities.add(identity)
 
     from . import origin as origin_mod, harness
+    # AN AGENT'S TURN - a task's (`general:`) or the Assistant's chat (`dock:`) - on an AI card runs on that card's harness, its backups' too (a
+    # backup starts no conversation of its own, so it carries none of `keep`): never the card's endpoint directly (the owner, 2026-12-01)
+    agent = str(keep or '').startswith(('general:', 'dock:'))
 
     def one(candidate, first=False):
         # the conversation - its resume id and its live process - belongs to the FIRST brain only; a failover
         # brain starts its own
         chosen_model, chosen_resume, chosen_keep = (model, resume, keep) if first else (None, None, None)
         # ...AN AI CARD'S AGENT RUNS ON ITS HARNESS OR WAITS FOR IT (harness.ensure): never on the card's endpoint directly
-        if candidate.startswith('cli:') or str(chosen_keep or '').startswith('general:'):
+        if candidate.startswith('cli:') or agent:
             try: harness.ensure(store, candidate)
             except harness.NotReady:
                 if first: raise
@@ -878,7 +881,7 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
                 if first: raise
                 return None
         # AN API CARD'S AGENT WORK RUNS ON ITS HARNESS CLI (harness.py): the Codex road, pointed at the card - its gear in the card's own models
-        if str(chosen_keep or '').startswith('general:') and (to := harness.road(store, candidate)) != candidate:
+        if agent and (to := harness.road(store, candidate)) != candidate:
             return _Cooling(store, candidate, make_cli_llm(
                 store, to[4:], harness.spell(store, to, chosen_model) or None, trace=trace, cancel=cancel, resume=chosen_resume, cli_tools=cli_tools,
                 extra_env=extra_env, research=research, gear=gear, keep=chosen_keep, task_id=task_id, hold_sid=hold_sid))

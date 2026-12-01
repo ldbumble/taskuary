@@ -208,6 +208,68 @@ def test_a_card_whose_harness_is_not_here_never_runs_its_agent_on_the_gateway_it
     assert harness.line(s, _row(s, cid))['updatable'] is True
 
 
+def _missing(monkeypatch):
+    harness._TRIED.clear(); harness._FAULT.clear(); monkeypatch.setattr(harness, 'ON', True)
+    monkeypatch.setattr(cliinstall, 'find', lambda n: '')
+    monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [{'how': 'npm'}])
+    monkeypatch.setattr(cliinstall, 'start', lambda n, **k: None)
+    monkeypatch.setattr(cliinstall, 'state', lambda: {})
+
+
+def _assistant_on(monkeypatch, cid):
+    from taskuary import concierge
+    monkeypatch.setattr(concierge, 'pick', lambda store: f'connector:{cid}'); monkeypatch.setattr(concierge, 'model_of', lambda store: '')
+    return concierge
+
+
+def test_the_assistants_chat_on_a_card_speaks_through_the_cards_codex_never_its_gateway(here, monkeypatch):
+    """The owner, 2026-12-01: "it can't talk to gateway directly" - the Assistant's own chat on HIPAA AI ran on the card's endpoint, while
+    every task's agent on it ran on its Codex. It is the card's Codex now, as a CLI Assistant is - its own conversation kept (keep)."""
+    s = MemoryStore(); cid = _card(s); concierge = _assistant_on(monkeypatch, cid)
+    assert concierge.is_cli(s) and concierge.waits(s) is None
+    with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
+        assert concierge.brain(s, keep='concierge:3')
+    assert cli.call_args.args[1] == f'card-{cid}' and cli.call_args.kwargs['keep'] == 'concierge:3' and not api.called
+    monkeypatch.setattr(concierge, 'model_of', lambda store: 'hydrogen')          # ...nor its quick look-up pass, which was the card's flash
+    with mock.patch.object(llm, 'make_llm') as api: assert concierge.look_brain(s) is None and not api.called
+    # ...and the dock's own session (the chat on a phone) the same, by build_llm's agent road
+    with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
+        llm._build_llm(s, f'connector:{cid}', keep='dock:3', task_id=3, gear='light')
+    assert cli.call_args.args[1] == f'card-{cid}' and not api.called
+
+
+def test_the_assistants_chat_on_a_card_whose_codex_is_missing_says_the_cards_line_and_its_press(monkeypatch):
+    "Its harness missing, the chat never falls back to the card's endpoint, nor says \"connect an AI\" over a card that is connected."
+    _missing(monkeypatch)
+    from taskuary import funnel, terminal
+    s = MemoryStore(); cid = _card(s); concierge = _assistant_on(monkeypatch, cid)
+    for k in ('calendar_enabled', 'coding_auto_enabled', 'auto_draft_enabled'): s.set_setting(k, '0', 't')
+    funnel.invalidate(); funnel.forget_states()
+    line = "HIPAA AI's Codex isn't on this computer yet. Open HIPAA AI on Connections and press Install Codex - ask me again once it is ready."
+    with mock.patch.object(llm, 'make_cli_llm') as cli, mock.patch.object(llm, 'make_llm') as api, \
+         mock.patch.object(terminal, 'live_sessions', return_value=[]), mock.patch('taskuary.server.store', s):
+        assert concierge.brain(s) is None and str(concierge.waits(s)) == line
+        out = concierge.say(s, 'what is on my plate?')
+    assert not cli.called and not api.called
+    assert out['say'] == line and out['chips'][0] == {'verb': 'go', 'label': 'Open HIPAA AI', 'href': f'#connector={cid}'} and not out.get('no_brain')
+
+
+def test_a_card_as_a_tasks_backup_ai_runs_on_its_codex_and_one_whose_codex_is_missing_is_no_backup(here, monkeypatch):
+    """A general task's backup AI (the fallback chain) on an AI card was called on the card's endpoint directly, without tools - the one road
+    its own agent may not take. As a backup it is the card's Codex, fresh (no conversation of the first AI's); with no Codex here, none."""
+    s = MemoryStore(); cid = _card(s)
+    first = s.save_connector({'Type': 'anthropic', 'Name': 'Claude', 'ConfigJson': json.dumps({'model': 'm'}), 'Secret': 'k', 'Active': 1}, 't')
+    go = lambda: llm._build_llm(s, f'connector:{first}', keep='general:7', task_id=7, gear='main', cli_tools=True, backups=[f'connector:{cid}'])
+    with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm', return_value=lambda *a, **k: 'ok') as api:
+        go()
+    assert api.call_count == 1 and api.call_args.args[0] == 'anthropic'
+    assert cli.call_args.args[1] == f'card-{cid}' and cli.call_args.kwargs['keep'] is None and cli.call_args.kwargs['cli_tools'] is True
+    _missing(monkeypatch)
+    with mock.patch.object(llm, 'make_cli_llm') as cli, mock.patch.object(llm, 'make_llm', return_value=lambda *a, **k: 'ok') as api:
+        go()
+    assert api.call_count == 1 and api.call_args.args[0] == 'anthropic' and not cli.called
+
+
 def test_a_cards_codex_that_cannot_read_the_settings_taskuary_wrote_waits_for_its_update(here, monkeypatch):
     """Measured 2026-12-01 on Codex 0.170-0.172: a config.toml it cannot read is dropped whole ("Invalid configuration; using defaults."), it
     runs on OpenAI's own provider, and codex-acp answers session/new "Authentication required" before a call is made - every task failed in 3 s.

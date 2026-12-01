@@ -1903,11 +1903,25 @@ def no_message(mid) -> str:
     return refusal(f'Taskuary has no saved message m{mid}', see=('search_messages', 'finds a message and its id'))
 
 
+def fields_of(name: str) -> set:
+    "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."
+    def walk(o):
+        if isinstance(o, dict): return set(o.get('properties') or {}) | {k for v in o.values() for k in walk(v)}
+        return {k for v in o for k in walk(v)} if isinstance(o, list) else set()
+    return walk(TOOLS[name][2]) if name in TOOLS else set()
 def failed(name: str, e: Exception) -> str:
     """A tool's failure in plain words the agent can pass on - never a Python type name or traceback (a picture post came back as a raw
     "ValueError: ... is not in the subpath of ...", and the agent read the owner that)."""
     detail = getattr(e, 'detail', None)                      # an HTTPException from a door: its words are the refusal
-    if isinstance(e, KeyError): return refusal(f'`{echo(e.args[0] if e.args else "?")}` was not given', f'call {name} again with it')
+    # ...a KeyError is the agent's missing field only when the key IS one of the tool's fields: one raised inside Taskuary's own reading (walk 35:
+    # the calendar answered a bare `'status'`, a record lacking the key) is Taskuary's failure, said so, with the way on - never "you left it out"
+    if isinstance(e, KeyError):
+        k = e.args[0] if e.args else '?'
+        if k in fields_of(name): return refusal(f'`{echo(k)}` was not given', f'call {name} again with it')
+        logger.warning(f'mcp tool {name} failed inside Taskuary: {e!r}')
+        return refusal(f'{name} failed inside Taskuary - a record it read had no `{echo(k)}`; your call was not at fault',
+                       'go on without it and tell the owner it could not be read' if TOOLS.get(name, ('',))[0] == 'read'
+                       else 'my_task shows what came of it; do not call it again')
     # ...and a door's own model refusing a field says which and how, never a Pydantic dump with its web address
     if callable(getattr(e, 'errors', None)) and type(e).__name__ == 'ValidationError':
         bad = '; '.join(f"`{'.'.join(map(str, x.get('loc') or ())) or '?'}` {str(x.get('msg') or 'is not right').lower()}" for x in e.errors()[:5])

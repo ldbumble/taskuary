@@ -268,8 +268,9 @@ def render(ag: dict) -> str:
         if not evs: lines.append(f'  {dow} {d}: free all day'); continue
         lines.append(f'  {dow} {d}:')
         for e in evs:
-            when = 'all day' if e['all_day'] else span(e['start'], e['end'])
-            lines.append(f"    {when} · {e['subject']}" + (f" ({e['status']})" if e['status'] not in ('busy', '') else '') + (f" · {e['where']}" if e['where'] else ''))
+            when = 'all day' if e.get('all_day') else span(e['start'], e['end'])
+            st, at = e.get('status') or '', e.get('where') or ''     # a reader that has no RSVP or place leaves them out
+            lines.append(f"    {when} · {e.get('subject') or '(no title)'}" + (f" ({st})" if st not in ('busy', '') else '') + (f" · {at}" if at else ''))
     for err in ag['errors']: lines.append(f'  COULD NOT READ: {err}')
     return '\n'.join(lines)
 

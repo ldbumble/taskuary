@@ -1933,6 +1933,21 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         self.assertFalse(err, said); self.assertTrue(said.startswith(agenttools.DONE), said)
         self.assertIn('act (needed): open/read/fill/select/click/press/upload/signup/screenshot', said)
 
+    def test_a_failure_inside_a_tool_is_said_as_taskuarys_with_the_way_on_never_a_bare_key(self):
+        """Walk 35: `calendar {"days": 12}` answered `'status'` - a record its reader built lacked a key, and the door read every KeyError as a
+        field the agent left out. A key the tool does not take is Taskuary's own failure, said so with the way on; and the agenda reads an
+        event without an RSVP or a place."""
+        from taskuary import calendar as cal
+        ev = [{'start': '2026-12-08 10:00', 'end': '2026-12-08 11:00', 'subject': 'busy', 'all_day': False}]
+        with mock.patch.object(cal, 'reachable', lambda st: True), mock.patch.object(cal, 'agenda', lambda *a, **k: {
+                'events': ev, 'errors': [], 'sources': ['outlook'], 'start': '2026-12-08T00:00', 'end': '2026-12-09T00:00', 'tz': 'UTC'}):
+            said, err = tool(self.tid, 'calendar', days=1)
+        self.assertFalse(err, said); self.assertIn('10:00-11:00 AM · busy', said)
+        with mock.patch.object(cal, 'run_calendar', side_effect=KeyError('status')), mock.patch.object(cal, 'reachable', lambda st: True):
+            said, err = tool(self.tid, 'calendar', days=1)
+        self.assertTrue(err and said.startswith(agenttools.NOT_DONE), said)
+        self.assertIn('failed inside Taskuary', said); self.assertNotIn('was not given', said); self.assertEqual(said.count(agenttools.NEXT_STEP), 1, said)
+
     def test_a_read_past_its_deadline_is_dropped_and_a_write_is_said_still_running(self):
         import time
         from taskuary import mailsearch

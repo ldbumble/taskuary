@@ -1894,11 +1894,19 @@ def done(store, tid: int, rid: str) -> bool:
     # ...ON THE TAB IT WAS HANDED OVER ON (the owner, 2026-11-15): he may have shown another tab meanwhile, and the agent's next command works
     # the tab shown - so the browser goes back to the step's own tab before the agent is told to look
     if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
-    step = f"the step you handed them ({h.get('what') or 'on the page'})"
     _DONE_AT[int(tid)] = time.time()
     store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
-    _tell(store, tid, f"The owner pressed {browserview.TURN_DONE}: they say they finished {step} on the page. Taskuary did not see the page move.", wake=True)
+    _tell(store, tid, pressed_done(h.get('what')), wake=True)
     return True
+
+
+def pressed_done(step: str = '', site: str = '') -> str:
+    """HIS I'M DONE ON A STEP HANDED TO HIM ON A PAGE, IN ONE SENTENCE FOR EVERY STEP (the hold probe, 2026-12-01: a payment handed over on a
+    page that asked for a card's code took the sign-in road, and its agent was told "The owner pressed Signed in" - he had pressed I'm done on
+    a payment): what he pressed, and the step it was, in the agent's own words."""
+    from . import browserview
+    return (f"The owner pressed {browserview.TURN_DONE}: they say they finished the step you handed them ({step or 'on the page'})"
+            f"{f' on {site}' if site else ' on the page'}. Taskuary did not see the page move - look at it before you go on.")
 
 
 def not_pressed(store, tid: int, rid: str, why: str, his: bool = False) -> bool:

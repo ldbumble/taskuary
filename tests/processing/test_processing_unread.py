@@ -492,8 +492,10 @@ def test_working_to_waiting_uses_same_root_and_never_writes_read_state(store, ag
     add(store, 'Work source', tid=tid, status='routed')
     both(store)
     worker = {'taskId': tid, 'agent': agent, 'sid': 'synthetic-worker', 'waiting': False}
-    # ...read state is the marks; origin_hold is a derived cache a read may fill (the row now asks the task's one state - walk 36, F5)
-    dump = lambda: [l for l in store.cx.iterdump() if 'origin_hold' not in l]
+    # ...where the task came from is stamped once, as its mail's arrival does, before the reads (the row asks the task's one state - walk 36)
+    from taskuary import origin
+    origin.hold(store, tid)
+    dump = lambda: list(store.cx.iterdump())
     before = dump()
     working = processing_unread.build(store, live_state=[worker])['items'][0]
     waiting = processing_unread.build(store, live_state=[{**worker, 'waiting': True}])['items'][0]

@@ -92,8 +92,8 @@ def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape)
     from taskuary.conversation import _card
     assert _card(w.s.get_review(first))['status'] == became
     stands(w, ids, {first})
-    # ...the browser road hands its post to the agent to put up - that is its job, not a wake to hear a press (proposals.via_browser)
-    assert len(w.woken) == ('browser' in shape), f'a press on one tab of three woke its agent: {w.woken}'
+    # ...on the browser road too: a card with tabs is one action card, heard once its last tab settles (locked rule 3; walk 36, F4)
+    assert w.woken == [], f'a press on one tab of three woke its agent: {w.woken}'
     if shape.startswith('edit') and 'X' not in shape: assert w.net.posted == [MINE], 'his edit is what went'
 
 

@@ -48,15 +48,50 @@ def test_one_action_box_per_task_by_construction():
     assert [(c['id'], c['state']) for c in chatlog.read(s, tid, 'everything')['items'][0]['cards']] == [('r:7', 'sent'), ('r:8', 'pending')]
 
 
-def test_a_turn_at_work_draws_its_steps_and_holds_its_card_back():
+def test_a_card_stands_where_its_turn_raised_it_at_work_and_after_and_never_moves():
+    """The owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you". The card stands after the step it came after -
+    while its turn works, once it waits at the call, after his press as the agent writes on under it, and once the turn has ended."""
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
-    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
+    chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The reply to Erin is ready for your Send.'})
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose', 'what': 'Raise the reply'}, state='in_progress')
     chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
+    def place():
+        t = chatlog.read(s, tid, 'everything')['items'][0]
+        return [s_['id'] for s_ in t['steps']], [(c['id'], c['after']) for c in t['cards']]
+    assert place() == (['s:sid1:m-1', 's:sid1:call-1'], [('r:7', 's:sid1:call-1')]), 'at work: drawn at once, after the call that raised it'
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose', 'what': 'Raise the reply'}, state='completed')
+    assert place()[1] == [('r:7', 's:sid1:call-1')], 'the call answered in place: the card where it stood'
+    chatlog.update(s, tid, 'r:7', state='sent')
+    chatlog.step(s, tid, 'sid1', 'm-2', {'k': 'said', 'text': 'Sent. Erin has it.'})
+    assert place() == (['s:sid1:m-1', 's:sid1:call-1', 's:sid1:m-2'], [('r:7', 's:sid1:call-1')]), 'what it writes after his press goes under it'
+    chatlog.update(s, tid, 't:1', state='done', text='Sent. Erin has it.')
+    assert place()[1] == [('r:7', 's:sid1:call-1')], 'the turn ended: nothing moved'
+
+
+def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its_work_shut():
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
-    assert [x['what'] for x in t['fold']] == ['Read the vendor sheet'] and t['level'] == 'live' and t['cards'] == [], 'at work: its work counted, shut'
+    assert [x['what'] for x in t['fold']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
+    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', None)]
+
+
+def test_a_held_call_answered_puts_its_turn_back_at_work_in_place():
+    "presswait: the read ended the turn while its call waited on his press; his answer lets the same turn go on, never a new one under the card."
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'Bash', 'what': 'Delete the old exports'}, state='in_progress')
+    chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
     chatlog.update(s, tid, 't:1', state='done')
-    assert [c['id'] for c in chatlog.read(s, tid, 'everything')['items'][0]['cards']] == ['r:7']
+    chatlog.resumed(s, tid)
+    got = chatlog.read(s, tid, 'everything')['items']
+    assert [(x['id'], x.get('state')) for x in got] == [('t:1', 'working')] and [c['after'] for c in got[0]['cards']] == ['s:sid1:call-1']
+    chatlog.update(s, tid, 't:1', state='done', text='Deleted.', answer='comment-1')
+    chatlog.resumed(s, tid)
+    assert chatlog.get(s, tid, 't:1')['state'] == 'done', 'a turn that filed its answer is over'
 
 
 def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():
@@ -443,7 +478,7 @@ def test_no_reply_card_stands_until_its_agent_writes_one():
 def _drawn(s, tid) -> list:
     "The chat as it is drawn, flat: (kind, review, status) for his lines, each turn and each card under it, in order."
     chatlog.advance(s, tid); out = []
-    for x in chatlog.waits_last(chatlog.read(s, tid)['items']):
+    for x in chatlog.read(s, tid)['items']:
         out.append((x['kind'], x.get('review'), x.get('status')))
         out += [('card', c['review'], c['status']) for c in x.get('cards') or []]
     return out
@@ -1317,20 +1352,6 @@ def test_a_step_held_on_a_cards_road_that_the_agent_went_on_without_ends_with_th
     assert chatlog.live_card(s, tid) is None
 
 
-# ── A CARD THAT WAITS IS THE LAST THING IN THE CHAT (the owner, 2026-11-26) ──────────────────────────────────────────────────────────────
-from pathlib import Path
-WAITS = json.loads((Path(__file__).parent / 'fixtures' / 'waits_last.json').read_text(encoding='utf-8'))
-def shape(items): return [f"{x['id']}[{','.join(c['id'] for c in x.get('cards') or [])}]" if x['kind'] == 'turn' else x['id'] for x in items]
-
-
-@pytest.mark.parametrize('case', WAITS, ids=[c['name'] for c in WAITS])
-def test_a_card_that_waits_is_set_down_under_what_was_said_after_it(case):
-    "The one rule, read by the page too (website/test/chatStream.test.mjs, the same cases): chatlog.waits_last."
-    got = chatlog.waits_last(case['items'])
-    assert shape(got) == case['want']
-    assert shape(chatlog.waits_last(got)) == case['want'], 'set down once: the same list again'
-
-
 def posts_world():
     "Alex asked for three posts; the agent raised them in one call - one card with a tab each (cardqueue.sets) - and said so."
     from taskuary import general
@@ -1355,31 +1376,24 @@ def chat(s, tid):
     return out
 
 
-def test_what_the_agent_says_after_a_waiting_card_is_drawn_above_it_and_it_stays_there_once_settled():
-    """The owner's live app, 2026-11-26 ("you put text under the card which is never allowed ... if text goes after the card it makes the card look
-    useless"): X, Reddit and LinkedIn stood as one card; he dismissed X, the agent was woken and wrote "X draft declined. Reddit and LinkedIn
-    are still available for review." UNDER the card still waiting for him. Whatever a later turn says while a card waits stands above it -
-    while that turn works too - and the card is the last thing; settled, it stays where he last saw it and later words go under it."""
+def test_a_card_stays_where_it_was_raised_whatever_comes_after_it():
+    """The owner, 2026-12-01: "just cards should show where the agent needs the user" - "don't do gymnastics". X, Reddit and LinkedIn stood as
+    one card in the turn that raised them. Whatever comes after - a turn's words, a turn at work, the card settled - goes under it in the order
+    it came; the card is never set down anywhere else, and the next read is the same."""
     from unittest import mock
     from taskuary import general
     s, tid, (x, reddit, li) = posts_world()
     ask, card = 'post about the portal on X, Reddit and LinkedIn', lambda st: [(x, st)]       # ...the one card of the three, by its first item
     assert chat(s, tid) == [ask, 'Three posts are set up.', card('pending')]
-    s.decide_review(x, 'rejected', None, 'owner')
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'X draft declined. Reddit and LinkedIn are still available for review.')
-    said = 'X draft declined. Reddit and LinkedIn are still available for review.'
-    assert chat(s, tid) == [ask, 'Three posts are set up.', said, card('pending')], 'the words came after the card: drawn above it - it waits while any tab does'
-    # ...a turn at work says more: the card that waits is under that too, from its first word
     chatlog.put(s, tid, 'turn', 't:9', {'started': 2e9}, state='working')
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Looking at Reddit again.'})
     with mock.patch.object(general, 'working', return_value=True): got = chat(s, tid)
-    assert got == [ask, 'Three posts are set up.', said, 'Looking at Reddit again.', card('pending')], got
+    assert got == [ask, 'Three posts are set up.', card('pending'), 'Looking at Reddit again.'], got
     chatlog.update(s, tid, 't:9', state='done')
-    # ...the rest settled: the card stays under the words it waited under, and what is said now goes under it
-    s.decide_review(reddit, 'rejected', None, 'owner'); s.decide_review(li, 'rejected', None, 'owner')
+    for r in (x, reddit, li): s.decide_review(r, 'rejected', None, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'All three were turned down.')
     got = chat(s, tid)
-    assert got == [ask, 'Three posts are set up.', said, 'Looking at Reddit again.', card('rejected'), 'All three were turned down.'], got
+    assert got == [ask, 'Three posts are set up.', card('rejected'), 'Looking at Reddit again.', 'All three were turned down.'], got
     assert chat(s, tid) == got, 'and the same on the next read: a refresh, the phone'
 
 

@@ -252,9 +252,11 @@ product: fix the code, never the test.
    here holds for it too (the owner, 2026-11-27: "yes do all 10").
 10. **Cards stay** (the owner, 2026-11-26: "Things on chat don't go away. No text after an approval
    card until the approval card is denied or approved, then the agent moves on. Cards never just
-   disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card raised
-   in a turn is drawn once, when that turn ends, under all its words, and nothing of the agent's is
-   drawn after a card that waits; only his own line may come after it. A pressed card shows its
+   disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card is drawn
+   once, where the agent raised it - in the order of its turn, as it needs him (the owner, 2026-12-01:
+   "just cards should show where the agent needs the user"); an action card holds the agent at that
+   call until he presses or dismisses it, then it goes on under it. Nothing of the agent's is drawn
+   after a card that waits; only his own line may come after it. A pressed card shows its
    result where it stands. On a card with tabs, once his press settles the tab shown - posted, failed
    or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
    mark, a click away showing what came of it, and the last one settled stays shown (the owner,

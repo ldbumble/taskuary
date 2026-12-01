@@ -17,7 +17,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, waitsLast, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { LINE_MOVED } from "./cardLine.js";
 export { checkBackDue };
@@ -230,6 +230,9 @@ const Fold = ({ k, label, quiet = false, children }) => {
 const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(parts);
   return n ? <Fold k={k} quiet={quiet} label={foldLine(parts)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
     : <>{parts.filter((p) => p.type !== "said").map((p, i) => draw(p, i, "everything"))}</>; };
+// ...a card the agent raised, where it raised it: the nodes Conversation drew for it (CardsCtx, by the card's id)
+const CardsCtx = React.createContext(null);
+const CardPart = ({ p }) => { const got = React.useContext(CardsCtx)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
 const TurnWorkView = ({ data, now, k }) => {
   const at = React.useContext(WorkCtx);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
@@ -244,9 +247,11 @@ const TurnWorkView = ({ data, now, k }) => {
     .map((p) => (p.type === "work" ? { ...p, steps: p.steps.filter((st) => !(chat && st.status === "recovered")).map(calm) } : p))
     .filter((p) => p.type !== "work" || p.steps.length);
   // ...where nothing sums a turn up (the dock), its trail as ever: one line a step, its edits among them
-  if (!at) return <AgentSteps data={{ steps: parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
-    : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />;
+  if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} />
+    : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
+      : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
   const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={p.text} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
+    : p.type === "card" ? <CardPart key={p.id} p={p} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
     : p.type === "view" ? (viewAt(outs?.views, k, p) ? <ViewSpec key={p.id} spec={p.spec} was={outs?.views?.get(p.spec.id)?.was} taskId={outs?.tid} /> : null)
@@ -395,9 +400,11 @@ const useWaitClock = (on) => {
   return on ? now : 0;
 };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
-const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
+const ConvTurn = ({ t, more, ran = 0, cards, foot = null, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
-  const base = useMemo(() => turnParts(eventsOf(turnSteps(t), live), { live }), [t.steps, t.fail, live]);
+  // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
+  const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}`).join("|");
+  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
   const key = t.answer || t.id, at = useTurnOutputs(key), shown = React.useContext(ShownCtx)[key];
   const sum = t.summary, words = answerOf(t, base), filed = words && t.text && t.tail != null ? t.tail : words;
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
@@ -407,7 +414,7 @@ const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onA
   const names = new Set(made.map((f) => f.name));
   const rest = shownOnce(at ? outputRefs(words, at.tid, at.listed).files : [], shown).rest.filter((p) => !names.has(p.name) && !skip.has(p.name));
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
-  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !cards?.length && !made.length && !rest.length && !ask && !asked?.length;
+  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !marks.length && !foot && !made.length && !rest.length && !ask && !asked?.length;
   // ...and never under the turn's own open question (the audit, 2026-11-15: "What is your plate number?" in its words, then "For you to do:
   // Tell me your plate number"): what it asks him IS what is left to him, said once. THE TURN'S OWN, KEPT (design round 5, I3): the list says
   // which turns say it (`on_you`, conversation.left_on_him), settled once - it never leaves a turn for the next one
@@ -431,7 +438,7 @@ const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onA
     {!!words && !live && <CopyCorner text={words} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
-      <TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} />
+      <CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider>
       {/* ...WHAT IT MADE, WHERE IT STOOD WHILE IT WORKED (the API walk, 2026-11-20): under its work, above its words - an answer that comes at the
           turn's end was drawn over a picture already on screen, and the picture jumped down */}
       {!!rest.length && <PublishedPages pages={rest} open />}
@@ -453,12 +460,11 @@ const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onA
           drawn in the middle of what was already there */}
       {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line that keeps its place (workingLine) -
           LAST in the turn, under what it has made and asked so far: a chat's newest word is at its foot (the owner, 2026-11-18) */}
-      {live && <div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
+      {live && !(drawn.at(-1)?.type === "card" && drawn.at(-1).card.status === "pending" && !said) && <div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
         ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
         : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div>}
-      {/* ...AND ITS CARDS ARE ITS LAST THING, a turn at work's too (the owner, 2026-11-26): one still waiting from before this turn stands under
-          all the turn says while it works, its working line too - nothing is ever drawn under a card he has yet to press */}
-      {!!cards?.length && <div data-tq-turn-cards="">{cards}</div>}
+      {/* ...and the work's card, where its change landed (landing.landingTurn) */}
+      {!!foot && <div data-tq-turn-cards="">{foot}</div>}
       {/* ...AND WHAT IT ASKED HIM IN WORDS, THE QUESTIONS CARD AT ITS FOOT (the owner, 2026-11-27: "shouldn't all questions if possible be a card?"):
           answered on it or in the box, and kept there with his answer (chatlog.asked_in) */}
       {!!asked?.length && <div data-tq-turn-asked=""><AskedCard qs={asked} onAnswer={asked.some((q) => q.open) ? onAnswer : null} /></div>}
@@ -508,12 +514,10 @@ const wasCard = (c, rv) => <ReviewDecision key={c.id} past review={c.what !== "a
   : rv || { ReviewId: c.review, Kind: "action", DraftText: JSON.stringify({ what: c.was.text }) }} />;
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `nodes`: the cards the page draws, by the review each is of ([{key, rid, node}]); `next`: the reply that waits, at the card it is. */
-function Conversation({ items: served, nodes = [], posts = [], reviews = [], next = null, landing: landed = null, landAt, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, queue = null }) {
+function Conversation({ items, nodes = [], posts = [], reviews = [], next = null, landing: landed = null, landAt, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, queue = null }) {
   // ONE CARD AT A TIME (cardqueue.py): what waits behind the card that stands is drawn nowhere until it comes forward - the landing question
   // too. Separate calls are separate cards, one after another, never tabs of one another (the owner, 2026-11-26); a set raised in one call is
   // its own one card (BulkCard.jsx: tabs, or the list)
-  // ...and a card that waits is the last thing: what the agent said after it stands above it (chatStream.waitsLast, the server's own rule)
-  const items = useMemo(() => waitsLast(served), [served]);
   const held = new Set(queue?.held || []), landing = held.has("land") ? null : landed;
   // THE WORK'S CARD IS PART OF THE AGENT TURN THAT DID IT, or not drawn at all (the owner, 2026-11-13: "stop putting worked on master at the
   // bottom ... it's part of the agent turn or doesn't belong at all"): the turn its newest change came in (landing.landingTurn); until the card
@@ -555,8 +559,8 @@ function Conversation({ items: served, nodes = [], posts = [], reviews = [], nex
     return out;
   };
   const draw = (cs) => (cs || []).flatMap((c) => one(c, alone.has(String(c.review))));
-  // A TURN'S CARDS, ITS LAST THING: what the log placed in it - a reply, a letter, an act - then the work's card
-  const cardsOf = (x) => [...draw(x.cards), ...(x.id === landIn ? [<React.Fragment key="landing">{landing}</React.Fragment>] : [])];
+  // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn); the work's card at its foot
+  const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
   const runs = runFold(items);
   const rows = items.map((x, i) => {
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
@@ -565,7 +569,7 @@ function Conversation({ items: served, nodes = [], posts = [], reviews = [], nex
     // ...AND NEVER INTO ONE THAT FAILED (the Continue round, 2026-11-18): Try again's turn stands under the failure it is past, and folded, its head
     // went the moment it answered - its words left under the failure's head, with no time of their own
     if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={folds(prev, x)} ran={ranUnder(items, i)} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
-      cards={cardsOf(x)} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
+      cards={cardsOf(x)} foot={x.id === landIn ? landing : null} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} /></div>;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }

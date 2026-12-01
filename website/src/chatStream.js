@@ -27,6 +27,15 @@ const ended = (s, output) => (s.status && !OVER.includes(s.status) ? { result: o
 // A TURN WITH ITS FAILED LINE SAYS THE FAILURE ONCE (chatlog.read's rule, on the steps the open chat patched in as they came - walk 19: "No AI is
 // connected" stood twice, the error step pushed live and the turn's own line under it)
 export const turnSteps = (t) => (t?.fail ? (t.steps || []).filter((s) => s.k !== "error") : t?.steps || []);
+// A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you"): each of
+// `cards` among the turn's steps right after the step it came after (chatlog.read `after`; none: before them all) - a card whose step is not
+// among them at its foot. Drawn there at work and after alike, so nothing moves when the turn ends or writes on under it
+export const withCards = (steps, cards) => {
+  if (!cards?.length) return steps;
+  const mark = (c) => ({ k: "card", id: `card:${c.id}`, card: c }), at = new Set((steps || []).map((s) => s.id));
+  const after = (id) => (cards || []).filter((c) => (c.after ?? null) === id || (id === undefined && c.after != null && !at.has(c.after))).map(mark);
+  return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
+};
 export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) => {
   const id = s.id || `t${i}`, output = String(s.output || "").trim();
   if (s.k === "tool") return [{ type: "tool_call", name: s.name, detail: { tool_call_id: id, args: argsOf(s), output,
@@ -41,6 +50,7 @@ export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) =>
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];
   if (s.k === "said") return [{ type: "progress", name: "text", detail: s.text, ...(s.id ? { id: s.id } : {}) }];
   if (s.k === "thought") return [];                    // ...a model's private reasoning is never a step (conversation._said)
+  if (s.k === "card") return [{ type: "card", id: s.id, card: s.card }];
   if (s.k === "error") return [{ type: "error", ...(s.name ? { name: s.name } : {}), detail: { result: s.text } }];      // ...by the call it came from
   return s.text ? [{ type: "progress", name: "note", detail: s.text }] : [];
 });
@@ -100,6 +110,7 @@ export function turnParts(events, { keepStart = false, live = false } = {}) {
   };
   for (const e of evs) {
     if (e.type === "tool_result") continue;
+    if (e.type === "card") { flush(); parts.push({ type: "card", id: e.id, card: e.card }); continue; }
     // ...and a VIEW the agent showed (agenttools `show`) is its own part, drawn as the UI it describes (ViewSpec.jsx)
     // ...and the FILES it showed with it (viewSpec.filesOf): the pictures themselves, over any view the same call drew
     // ...each part by the call it is of (its row's own id in the log), never by where it falls: one drawn later never re-keys those after it
@@ -138,9 +149,8 @@ export const workCount = (parts) => workRows(parts).length;
 // ONE LAYOUT, AT WORK AND FILED (the owner, 2026-11-23: "the live layout IS the finished layout"): a turn's parts in the order they came, what it
 // said and showed standing where it said it, each run of work between them one fold of its own - keyed by its first part, so a run that grows,
 // and the turn's end, leave every fold where it was and as he left it (open or shut). A grouping that wraps rows, never one that moves them
-export const SHOWN_PARTS = ["said", "view", "files"];
-// ...AND A TURN THAT ENDS ON A CARD SAYS WHAT IT SAID, THEN ITS CARD (the owner, 2026-12-01: "if it's useful for the user say it then bring the
-// card"): its words stand where it said them, its answer under its work, as on every turn - the card is drawn under all of it (locked rule 10)
+// ...and a card is one of them: it stands where it was raised, between the folds of work before and after it
+export const SHOWN_PARTS = ["said", "view", "files", "card"];
 export const runsOf = (parts) => (parts || []).reduce((out, p) => {
   if (SHOWN_PARTS.includes(p.type) && !p.fold) out.push({ id: p.id, parts: [p] });
   else if (out.at(-1)?.fold) out.at(-1).parts.push(p);
@@ -269,27 +279,7 @@ export const isPastCard = (c) => ["superseded", "passed", "withdrawn", "rejected
 // reviews that still have a card of their own in the list, whatever earlier versions of them stand above it
 export const standing = (items) => new Set((items || []).flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []))
   .filter((c) => !isPastCard(c)).map((c) => c.review));
-// A CARD THAT WAITS IS THE LAST THING IN THE CHAT (taskuary/chatlog.py waits_last - THE SAME FUNCTION, both read against
-// tests/fixtures/waits_last.json; the owner, 2026-11-26: "if text goes after the card it makes the card look useless"): what the agent says or
-// does after a card while it waits is drawn ABOVE it - the card stands at the foot of the newest row before his next line, never across that
-// line; once settled it stays under the row he last saw it wait under (`under`). The server's list comes so; this holds it for whatever the
-// page merges in. The same list back where nothing moves
 const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []);
-export const waitsLast = (items) => {
-  const at = new Map(items.map((x, i) => [x.id, i])), to = new Map(), moved = new Map();
-  // ...at one foot in the order they were raised, whatever was set down first
-  const seq = (a, b) => (a.review || 0) - (b.review || 0) || String(a.id).localeCompare(String(b.id));
-  for (let i = items.length - 1, foot = -1; i >= 0; i -= 1) {
-    const x = items[i];
-    if (x.kind === "line") { foot = -1; continue; }
-    if (x.kind !== "card" && foot < 0) foot = i;
-    for (const c of cardsIn(x)) { const j = c.status === "pending" ? foot : at.get(c.under) ?? -1; if (i < j && j <= foot) to.set(c, j); }
-  }
-  if (!to.size) return items;
-  for (const x of items) for (const c of cardsIn(x)) if (to.has(c)) moved.set(to.get(c), [...(moved.get(to.get(c)) || []), c]);
-  return items.flatMap((x, i) => (x.kind === "card" && to.has(x) ? []
-    : x.kind === "turn" ? [{ ...x, cards: [...(x.cards || []).filter((c) => !to.has(c)), ...(moved.get(i) || [])].sort(seq) }] : [x, ...(moved.get(i) || []).sort(seq)]));
-};
 // ...AND NOTHING OF TASKUARY'S IS DRAWN AFTER A CARD THAT WAITS (locked rule 10; the owner, 2026-11-27): while one does, the page's own pieces
 // under the chat - its trailing block, a start's why, the queued line - are not drawn; only his own line may come after the card
 export const cardWaits = (items) => (items || []).some((x) => cardsIn(x).some((c) => c.status === "pending"));

@@ -459,25 +459,22 @@ test("a failed turn says its failure once: the error step the open chat patched 
   assert.equal(rows({ ...failed, fail: undefined, state: "done" }).length, 1, "a turn with no failed line keeps the step");
 });
 
-// A CARD THAT WAITS IS THE LAST THING IN THE CHAT (the owner, 2026-11-26: "you put text under the card which is never allowed ... if text goes
-// after the card it makes the card look useless"): the server's rule (taskuary/chatlog.py waits_last), the same cases read by both
-test("a card that waits is set down under what the agent said after it, never across his line - the server's own cases", async () => {
-  const { waitsLast } = await import("../src/chatStream.js");
-  const cases = JSON.parse(fs.readFileSync(new URL("../../tests/fixtures/waits_last.json", import.meta.url), "utf8"));
-  const shape = (items) => items.map((x) => (x.kind === "turn" ? `${x.id}[${(x.cards || []).map((c) => c.id).join(",")}]` : x.id));
-  for (const c of cases) {
-    const got = waitsLast(c.items);
-    assert.deepEqual(shape(got), c.want, c.name);
-    assert.deepEqual(shape(waitsLast(got)), c.want, `${c.name} - set down once`);
-  }
-  const still = [{ id: "l1", kind: "line" }, { id: "tA", kind: "turn", cards: [{ id: "r1", kind: "card", status: "pending" }] }];
-  assert.equal(waitsLast(still), still, "nothing to move: the same list, so nothing redraws");
-});
-
-test("the chat draws its list through that rule, and a turn's cards are its last thing while it works too", () => {
-  const view = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(view, /const items = useMemo\(\(\) => waitsLast\(served\), \[served\]\)/);
-  assert.ok(view.indexOf("data-tq-working=") < view.indexOf("<div data-tq-turn-cards"), "the working line stands above a card that waits, never under it");
+// A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you"): among
+// its turn's steps after the step it came after (chatlog.read `after`) - at work and after, and what it writes after his press goes under it
+test("a turn's card stands among its parts after the step it came after, and nothing moves as the turn writes on", async () => {
+  const { withCards, eventsOf, turnParts, runsOf } = await import("../src/chatStream.js");
+  const said = (id, text) => ({ id, k: "said", text }), card = { id: "r:7", review: 7, status: "pending", after: "s:call" };
+  const steps = [said("s:m1", "The reply to Erin is ready for your Send."), { id: "s:call", k: "tool", name: "propose", status: "running" }];
+  const types = (ss, live) => turnParts(eventsOf(withCards(ss, [card]), live), { live }).map((p) => (p.type === "card" ? `card:${p.card.review}` : p.type));
+  assert.deepEqual(types(steps, true), ["said", "work", "card:7"], "at work: drawn at once, after the call that raised it");
+  const on = [...steps, said("s:m2", "Sent. Erin has it.")];
+  assert.deepEqual(types(on, true), ["said", "work", "card:7", "said"], "what it writes after his press goes under it");
+  assert.deepEqual(types(on, false), ["said", "work", "card:7", "said"], "the turn ended: the same place");
+  const parts = turnParts(eventsOf(withCards([{ id: "a", k: "tool", name: "Read" }, { id: "b", k: "tool", name: "Read" }], [{ ...card, after: "a" }]), false));
+  assert.deepEqual(runsOf(parts).map((r) => [r.fold || false, r.parts.map((p) => p.type)]), [[true, ["work"]], [false, ["card"]], [true, ["work"]]], "a card splits the work it stands in");
+  assert.deepEqual(withCards(steps, [{ ...card, after: null }]).map((s) => s.id), ["card:r:7", "s:m1", "s:call"], "raised before any step: first");
+  assert.deepEqual(withCards(steps, [{ ...card, after: "gone" }]).map((s) => s.id), ["s:m1", "s:call", "card:r:7"], "its step not drawn: at the foot");
+  assert.equal(withCards(steps, []), steps, "no card: the same steps");
 });
 
 // The owner's live routine, 2026-11-29 ("it did not move to the next card?? ... it deadended again???"): three posts raised one after another; his

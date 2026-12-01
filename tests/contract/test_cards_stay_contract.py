@@ -1,10 +1,11 @@
-"""WHAT STANDS IN A CHAT STAYS, AND A CARD THAT WAITS IS THE LAST THING (the owner, 2026-11-26, in his words):
+"""WHAT STANDS IN A CHAT STAYS, AND A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-11-26 and 2026-12-01, in his words):
 
     "Things on chat don't go away."
     "No text after an approval card until the approval card is denied or approved, then agent moves on."
     "Cards never just disappear."
     "A click on a card only wakes an agent if there is an error or if the agent has to do something next."
     "Nothing comes back automatically."
+    "just cards should show where the agent needs the user" - "card is not hard coded at bottom, it's where the agent needs you"
 
 Pinned through the real code, as tests/contract/ pins the basic interactions: a stand-in agent calls Taskuary's own tools over the route
 every CLI uses (/api/mcp), the owner presses through the routes his page uses, and what comes of it is read off the store and the chat's own
@@ -115,7 +116,7 @@ class World:
 
     # ── the chat ──
     def read(self):
-        "The chat as the page is served it. Every read is checked against the two rules that hold at ALL times: it stays, and a waiting card is last."
+        "The chat as the page is served it. Every read is checked against the two rules that hold at ALL times: it stays, and nothing of the agent's comes after a card that waits."
         cardqueue._SEEN.clear()
         got = c.get(f'/api/tasks/{self.tid}/conversation', headers=OWNER).json()
         now = {r[:2] for r in rows(got)}
@@ -142,12 +143,12 @@ def drawn(got) -> list: return [r for r in rows(got) if r[0] == 'card']
 
 
 def under_a_waiting_card(got) -> list:
-    "What is drawn after a card that still waits, this side of his next line: by the rule, nothing but cards."
+    "What of the agent's is drawn after a card that still waits, this side of his next line: by the rule, nothing - a turn of its own least of all."
     bad, waits = [], False
     for r in rows(got):
         if r[0] == 'line': waits = False
         elif r[0] == 'card': waits = waits or r[2] == 'pending'
-        elif waits: bad.append(r)
+        elif waits and r[0] == 'turn': bad.append(r)
     return bad
 
 
@@ -211,12 +212,13 @@ def test_one_call_of_one_act_to_many_is_one_list_card_never_tabs_and_one_press_d
 
 def test_nothing_drawn_in_the_chat_goes_whatever_he_presses_and_whatever_is_said_after(w, cards):
     """Every read through a timeline - a no, the agent's later words, a yes, more words, his own line, the turn it starts - holds every row and
-    every card the read before it held (World.read checks each one), and nothing of the agent's under a card that still waits."""
+    every card the read before it held (World.read checks each one), and nothing of the agent's under a card that still waits - its agent
+    speaks again once nothing waits on his press (an action card holds it at the call until then)."""
     w.read()
     assert w.press(cards[0], 'reject')['ok']; w.read()
-    w.says('Noted.'); w.read()
+    if not w.waiting(): w.says('Noted.'); w.read()
     for rid in w.waiting()[:1]: w.press(rid); w.read()
-    w.says('That is done.'); w.read()
+    if not w.waiting(): w.says('That is done.'); w.read()
     w.types('Hold the rest - what is on my calendar?', 'l-cal'); w.read()
     w.says('Nothing today.'); w.read()
     assert cards[0] in {r[1] for r in drawn(w.read())}, 'the card he said no to is still in the chat'
@@ -229,7 +231,7 @@ def test_a_pressed_card_stays_where_it_stood_saying_what_came_of_it(w):
     assert w.press(a)['ok']
     after = rows(w.read())
     assert [r[:2] for r in after] == [r[:2] for r in before] and ('card', a, 'approved') in after, 'the same rows, the card now saying it went'
-    b = w.post(text='A second post.'); w.says('One more.'); w.read()
+    w.says('One more.'); b = w.post(text='A second post.'); w.read()
     w.net.fail = True
     assert not w.press(b)['ok']
     assert b in {r[1] for r in drawn(w.read())} and w.s.get_review(b)['ActError'], 'a failed press stays on its card, with why'
@@ -254,54 +256,49 @@ def test_a_tab_he_pressed_is_still_a_tab_of_the_same_card_with_what_came_of_it(w
 
 # ── "NO TEXT AFTER AN APPROVAL CARD UNTIL IT IS DENIED OR APPROVED" ──────────────────────────────────────────────────────────────────────
 
-def test_a_card_is_drawn_once_when_its_turn_has_ended_under_all_the_turn_said_and_never_moves_after(w):
-    """The owner, 2026-11-26: "there should be no text writing above card. If you want to say something say it before you render the card."
-    A card raised during a turn is not drawn while the turn works - the read says the agent is at work, so the page shows it working - and
-    stands once the turn has ended, under everything the turn said before AND after raising it. From then on its place in the read never
-    changes: not at his press, not at what is said once it is settled."""
+def test_a_card_is_drawn_once_where_its_turn_raised_it_and_never_moves_after(w):
+    """The owner, 2026-12-01: "just cards should show where the agent needs the user" - "card is not hard coded at bottom, it's where the agent
+    needs you". A card raised during a turn is drawn at once, while the turn works, after what the turn said before raising it; what the agent
+    says after his press goes under it, in the same turn. From then on its place in the read never changes: not at his press, not at the
+    turn's end, not at what is said once it is settled."""
     from taskuary import chatlog
     w.read()
     chatlog.put(w.s, w.tid, 'turn', 't:9', {'started': 2e9}, state='working')
     chatlog.step(w.s, w.tid, 'run1', 'm-1', {'k': 'said', 'text': 'Setting the post up.'})
     a = w.post()
-    chatlog.step(w.s, w.tid, 'run1', 'm-2', {'k': 'said', 'text': 'Tell me if you want it shorter.'})
     with mock.patch.object(general, 'working', return_value=True): got = w.read()
-    assert drawn(got) == [] and got['working'], 'while its turn works: no card yet, and the chat says the agent is at work'
+    turn = next(x for x in got['items'] if x['id'] == 't:9')
+    assert rows(got)[-1] == ('card', a, 'pending') and got['working'], 'while its turn works: drawn at once, and the chat says the agent is at work'
+    assert [(k['review'], k['after']) for k in turn['cards']] == [(a, 's:run1:m-1')], 'after what the turn said before raising it'
+    place = [r[:2] for r in rows(got)]
+    w.press(a)
+    chatlog.step(w.s, w.tid, 'run1', 'm-2', {'k': 'said', 'text': 'It is posted.'})
+    with mock.patch.object(general, 'working', return_value=True): got = w.read()
+    turn = next(x for x in got['items'] if x['id'] == 't:9')
+    assert [r[:2] for r in rows(got)] == place and [k['after'] for k in turn['cards']] == ['s:run1:m-1'], 'his press: the same place'
+    assert [st['text'] for st in turn['steps']] == ['Setting the post up.', 'It is posted.'], 'what it said after his press is under the card, in its turn'
     chatlog.update(w.s, w.tid, 't:9', state='done')
     got = w.read(); turn = next(x for x in got['items'] if x['id'] == 't:9')
-    assert rows(got)[-1] == ('card', a, 'pending') and [k['review'] for k in turn['cards']] == [a], rows(got)
-    assert [st['text'] for st in turn['steps']] == ['Setting the post up.', 'Tell me if you want it shorter.'], 'all it said, before and after raising it, is above its card'
-    place = [r[:2] for r in rows(got)]
+    assert [r[:2] for r in rows(got)] == place and [k['after'] for k in turn['cards']] == ['s:run1:m-1'], 'its turn ended: the same place'
     assert [r[:2] for r in rows(w.read())] == place, 'a refresh: the same place'
-    w.press(a)
-    assert [r[:2] for r in rows(w.read())] == place, 'his press: the same place'
-    w.says('It is posted.')
+    w.says('Anything else?')
     assert [r[:2] for r in rows(w.read())][:len(place)] == place, 'and what is said once it is settled goes under it'
 
 
-def test_what_can_still_arrive_while_a_card_waits_is_never_drawn_under_it(w, cards):
-    """THE NET. Nothing wakes the agent while a card waits (the tests under "a click on a card ..."), so nothing of its own comes after the card.
-    What can still arrive - a turn a message or a failed press started, a note of Taskuary's - is never drawn UNDER the card (his live app:
-    "X draft declined. Reddit and LinkedIn are still available for review." stood under the one still waiting): the card is the last thing.
-    Settled, it stays where he last saw it wait and what comes later goes under it."""
+def test_what_can_still_arrive_while_a_card_waits_goes_under_it_and_the_card_never_moves(w, cards):
+    """Nothing wakes the agent while a card waits (the tests under "a click on a card ..."), so nothing of its own comes after the card. What
+    can still arrive - a note of Taskuary's - is drawn where it came, under the card; the card is never set down anywhere else (the owner,
+    2026-12-01: "dont' hide things from the user, don't do gymnastics"). Settled, it stays where it stood and what comes later goes under it."""
     from taskuary import chatlog
     front = cards[0]
-    assert rows(w.read())[-1] == ('card', front, 'pending')
-    w.says('One more thought on these.')
-    got = rows(w.read())
-    assert got[-1] == ('card', front, 'pending') and [r[0] for r in got].count('turn') == 2, got
-    chatlog.put(w.s, w.tid, 'turn', 't:9', {'started': 2e9}, state='working')
-    chatlog.step(w.s, w.tid, 'run1', 'm-1', {'k': 'said', 'text': 'Looking at it again.'})
-    with mock.patch.object(general, 'working', return_value=True): got = rows(w.read())
-    assert got[-1] == ('card', front, 'pending') and ('turn', 't:9') in got, f'under a turn at work too: {got}'
-    chatlog.update(w.s, w.tid, 't:9', state='done')
+    got = rows(w.read()); at = next(i for i, r in enumerate(got) if r[:2] == ('card', front))
     chatlog.put(w.s, w.tid, 'note', 'n-1', {'text': 'Taskuary checked the connection.'})
-    assert rows(w.read())[-1] == ('card', front, 'pending')
+    got = rows(w.read())
+    assert got[at] == ('card', front, 'pending') and got.index(('note', 'n-1')) > at, f'the note under the card, the card where it stood: {got}'
     while w.waiting(): w.press(w.waiting()[0], 'reject'); w.read()
     w.says('All turned down.')
     got = rows(w.read())
-    at = next(i for i, r in enumerate(got) if r[:2] == ('card', front))
-    assert got[-1][0] == 'turn' and got.index(('note', 'n-1')) < at and got[at][2] != 'pending', f'settled: it stays, and later words go under it: {got}'
+    assert got[at][:2] == ('card', front) and got[at][2] != 'pending' and got.index(('note', 'n-1')) > at and got[-1][0] == 'turn', f'settled: it stays, and later words go under it: {got}'
     assert rows(w.read()) == got, 'the same on the next read - a refresh, the phone'
 
 

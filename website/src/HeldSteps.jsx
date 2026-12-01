@@ -20,7 +20,9 @@ const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 export default function HeldSteps({ reviews, onChanged, toRow = false, past = false }) {
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
-  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [open, setOpen] = useState(false);
+  // ...WHAT IT RUNS IS SHOWN WHILE IT WAITS (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
+  // command he could not see): open until he folds it
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [open, setOpen] = useState(!c.pressed);
   const go = async (verb) => {
     setBusy(verb); setErr("");
     const o = await pressSteps(api, c.waiting, verb), data = o.data;

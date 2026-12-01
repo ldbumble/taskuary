@@ -134,6 +134,20 @@ test("a failed or still-running call says so on its row", () => {
   assert.deepEqual(steps.map((s) => s.status), ["error", "running"]);
 });
 
+// A BAD CARD IS NEVER SHOWN (locked rule 1; the hold probe, 2026-12-01: "asked for your yes, could not set up the step for your yes" for a
+// malformed propose the agent fixed at once): the refusal and its fix are the agent's - no row of it in his chat, whichever way it came back
+test("a card-raising call Taskuary refused is no row of his chat; the card that stood is", () => {
+  const call = (id, name, args) => ({ type: "tool_call", name, detail: { tool_call_id: id, args } });
+  const steps = stepsOf([
+    call("a", "mcp__taskuary__propose", { kind: "system", type: "run_tool" }),
+    { type: "tool_result", name: "a", detail: { result: JSON.stringify({ ok: false, not_done: "run_tool needs type" }), is_error: false } },
+    call("b", "mcp__taskuary__ask_owner", { question: "" }), { type: "error", name: "mcp__taskuary__ask_owner", error: "a question needs words" },
+    call("c", "mcp__taskuary__propose", { kind: "system", type: "sql" }),
+    { type: "tool_result", name: "c", detail: { result: JSON.stringify({ ok: true, review: 7 }) } },
+  ]);
+  assert.deepEqual(steps.map((s) => [s.summary, s.status]), [["Asked for your yes", "done"]]);
+});
+
 // A RETRY THAT WORKED IS NO FAILURE (the stress test, 2026-11-02): the agent's own retried steps wore red "failed" though it recovered
 test("a failed step the agent retried with success reads as recovered; one never retried stays failed", () => {
   const call = (id, name, args) => ({ type: "tool_call", name, detail: { tool_call_id: id, args } });
@@ -219,7 +233,7 @@ test("each ACP tool kind reads as one plain step, the way the same act reads fro
     ["web", "Searched the web for 'northwind budget review policy'", "done"],
     ["tool", "Look up Payworth invoice", "done"],
     ["run", "Ran pytest tests/test_budget.py", "error"],
-    ["run", "Ran git push origin main", "held"],
+    ["run", "Held for your press", "held"],               // ...never "Ran" over what has not run
     ["said", "The total is fixed; the push waits for your Approve.", "done"],
     ["run", "Ran npm test", "done"],
   ]);

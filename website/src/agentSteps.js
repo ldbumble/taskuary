@@ -401,6 +401,12 @@ const API_HANDS = {
 };
 // A STEP'S LINE IS WRITTEN FROM WHAT IT GAVE BACK (HIPAA walk 6: a `show` refused for its spec read "showed you 'Print Run Cost Comparison'"):
 // one of Taskuary's own tools that answered {ok: false} did not do it, and a failed step says what it could not do (`tried`), never what it did
+// A BAD CARD IS NEVER SHOWN (locked rule 1): a call of ours that raises a card for him, answered with a refusal, is the agent's to fix - told
+// the exact fix, and no row of his chat (one never answered is not a refusal) (the hold probe, 2026-12-01: "could not set up the step for your yes" over a card the agent raised right after)
+const CARD_CALLS = new Set(["propose", "proposereply", "proposeemail", "proposepost", "askowner", "handover"]);
+const badCard = (s) => s.status === "error" && !s.never && s.own && CARD_CALLS.has(key(String(s.tool || "").split("__").pop()));
+// ...said for what it is, never what it would do (the visual check, 2026-12-01: "clicked on the page" over a held Submit that had not clicked)
+export const HELD_SAY = "Held for your press";
 const refusedOwn = (out) => { try { const j = JSON.parse(String(out || "")); return !!j && typeof j === "object" && j.ok === false; } catch { return false; } };
 const KIND = Object.fromEntries(Object.entries(TOOLS).flatMap(([k, names]) => names.map((n) => [n, k])));
 
@@ -594,9 +600,13 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       if (!step) continue;
       step.output = String(e.detail?.result || "") || step.erred || "";
       if (step.erred) continue;
+      if (e.detail?.never) step.never = true;
+      // ...one held at its card waits for his press - never failed, never done before he pressed (chatStream.eventsOf)
+      if (e.detail?.held) { step.status = "held"; step.summary = HELD_SAY; continue; }
       // a step Taskuary HELD for the owner's yes (shellgate, browsergate) did not fail: it waits - red "failed" over a held delete read
       // as something gone wrong (the desktop stress test, 2026-11-03); a call the server marked as put to the owner says how it stands (`state`)
       step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : "error");
+      if (step.status === "held") step.summary = HELD_SAY;
       if (step.status === "error" && step.tried) [step.did, step.summary] = [step.summary, step.tried];
       if (step.kind === "mail" && step.q !== undefined) { const n = countOf(step.output); if (n !== null) step.count = n; }
     } else if (e.type === "progress" && e.detail) {
@@ -626,6 +636,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       steps.push({ id: `error-${steps.length}`, kind: "error", summary: `⚠ ${forOwner(e.detail?.result || e.error, ownTool(e.name)) || "Taskuary could not answer."}`, detail: "", status: "error" });
     }
   }
+  for (let i = steps.length - 1; i >= 0; i -= 1) if (badCard(steps[i])) steps.splice(i, 1);
   // A RETRY THAT WORKED IS NO FAILURE (the stress test, 2026-11-02): the agent's own retried steps wore red "failed" though it recovered.
   // A failed call the same step later did without error is `recovered` - a quiet word; red stays for a failure nothing made good
   steps.forEach((s, i) => { if (s.status === "error" && "raw" in s
@@ -635,7 +646,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
   // ...and WHAT IT SAID STAYS WHERE IT SAID IT, at work and filed alike: the answer's own repeat of it is the server's to leave out (chatlog `tail`)
   return group(steps).map(tidy);
 }
-const tidy = ({ src, raw, output, live, q, host, file, pattern, count, asked, retry, kids, task, ...s }) => {
+const tidy = ({ src, raw, output, live, q, host, file, pattern, count, asked, retry, kids, task, never, ...s }) => {
   if (s.kind !== "helper" || !(kids?.length || task)) return s;
   // ...a helper reads by its own work: at it, "Handing part of the work to a helper: …"; done, the work itself in plain words - "Fetch Boston
   // catering prices · 4 steps" (walk 5, 2026-11-19: "helper: … (done)" said the machinery, not the work) - its steps under it

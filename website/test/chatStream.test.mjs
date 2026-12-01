@@ -532,3 +532,19 @@ test("a card with tabs that moves on brings its head into the view only where it
   assert.equal(topInto(view, card(300, 560)), null, "all of it in view: nothing moves");
   assert.equal(topInto(view, card(100, 1400)), 900 + 100 - 16, "taller than the view: never so far its head leaves the top");
 });
+
+// A HELD CALL IS NEITHER FAILED NOR DONE NOR RUNNING (the visual check, 2026-12-01): "could not ask you" over every card that waited, at work or
+// at rest, and a "Running ... push --force" spinner over a force-push still held. A call whose card stands right after it, waiting, its answer
+// not come, reads as waiting for his press - on every road (a log's step with no status, ACP's in_progress); answered, it reads as it went.
+test("a call held at its card reads as waiting for his press, never failed or running, and as it went once answered", async () => {
+  const { withCards, eventsOf } = await import("../src/chatStream.js");
+  const { stepsOf, HELD_SAY } = await import("../src/agentSteps.js");
+  const card = { id: "r:7", review: 7, status: "pending", after: "s:call" };
+  for (const call of [{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "in_progress" }, { id: "s:call", k: "tool", name: "Bash", args: { command: "git push --force origin fix:main" } }])
+    for (const live of [true, false]) {
+      const [st] = stepsOf(eventsOf(withCards([call], [card]), live)).filter((s) => s.tool);
+      assert.deepEqual([st.status, st.summary], ["held", HELD_SAY], `${call.name} live=${live}`);
+    }
+  const done = stepsOf(eventsOf(withCards([{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "completed", output: "his answer: 9-11" }], [{ ...card, status: "approved" }]), false));
+  assert.equal(done.find((s) => s.tool).status, "done");
+});

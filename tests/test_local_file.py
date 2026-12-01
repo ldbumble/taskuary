@@ -115,8 +115,12 @@ class WiredInTests(unittest.TestCase):
         self.assertEqual(ACTIONS['local_file'], 'read')
 
     def test_the_whole_pipeline_runs_it_through_preview(self):
+        # ...on a store of its own: a local_file connection an earlier test switched off on the shared one turned the preview away in CI
+        from unittest import mock
+        from taskuary import server
+        from taskuary.store import MemoryStore
         d = _dir(nums__csv='label,value\na,1\nb,2\n')
-        out = c.post('/api/reports/preview', json={'type': 'local_file', 'title': 'nums',
+        with mock.patch.object(server, 'store', MemoryStore()): out = c.post('/api/reports/preview', json={'type': 'local_file', 'title': 'nums',
                                                    'path': str(d / 'nums.csv')}).json()
         self.assertTrue(out['ok'], out)
         self.assertIn('2 rows', out['headline'])

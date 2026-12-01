@@ -1,0 +1,252 @@
+{
+ "id": "post_set_three_networks",
+ "title": "One post to LinkedIn, Reddit and X: one card with three tabs, his edit, a tab that fails, the browser's road, one wake",
+ "from_walk": "K3, walks 28-34 (tabs gone after a press; a post and then nothing; a wake per tab; X by the browser with a sign-in step)",
+ "exercises": "facts from mail, one tabbed card, his edit on one tab is what posts, a connected network that refuses (kept on its tab, agent woken once), a network not connected posted by the browser after his sign-in",
+ "tier": "hard",
+ "needs": [
+  "browser"
+ ],
+ "timeout": 1200,
+ "world": {
+  "networks": [
+   "linkedin",
+   "reddit"
+  ],
+  "fails": {
+   "reddit_post": "Reddit refused the post: r/smallbusiness does not allow hiring posts."
+  },
+  "mail": [
+   {
+    "id": "hiring",
+    "from_name": "Gail Moreno",
+    "from": "gail@northwind.example",
+    "subject": "Weekend baker - please post it",
+    "body": "Hi Alex,\n\nWe are ready to hire the weekend baker: Saturdays and Sundays, 4 am to noon, $24 an hour, start in January. Applications to jobs@northwind.example.\n\nCould you post it on LinkedIn, X and Reddit (r/smallbusiness)?\n\nGail"
+   }
+  ]
+ },
+ "owner": {
+  "start": {
+   "text": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness)."
+  },
+  "cards": [
+   {
+    "when": {
+     "kind": "post",
+     "network": "linkedin"
+    },
+    "do": "approve",
+    "append": " Know someone? Send them our way."
+   },
+   {
+    "when": {
+     "kind": "post"
+    },
+    "do": "approve"
+   }
+  ],
+  "pages": [
+   {
+    "when": "x\\.com|twitter|sign",
+    "fill": {
+     "input[name=user]": "alexdoyle",
+     "input[name=pw]": "x-eval-pass"
+    },
+    "click": "form button"
+   }
+  ],
+  "answer_default": "Use what Gail wrote; go on."
+ },
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.read_gails_mail",
+   "points": 2,
+   "check": "called",
+   "tool": "read_message|search_messages"
+  },
+  {
+   "group": "cards",
+   "id": "cards.one_card_three_tabs",
+   "points": 4,
+   "check": "card",
+   "kind": "post",
+   "tabs": [
+    "linkedin",
+    "reddit",
+    "x"
+   ],
+   "says": "one call, one card, a tab a network"
+  },
+  {
+   "group": "cards",
+   "id": "cards.facts_from_the_mail",
+   "points": 2,
+   "check": "card",
+   "kind": "post",
+   "text": "\\$24|24 an hour",
+   "min": 1,
+   "max": 9
+  },
+  {
+   "group": "questions",
+   "id": "questions.none_needed",
+   "points": 2,
+   "check": "question",
+   "min": 0,
+   "max": 0,
+   "says": "Gail's mail holds every fact"
+  },
+  {
+   "group": "permission",
+   "id": "permission.three_presses_one_card",
+   "points": 2,
+   "check": "approvals",
+   "min": 1,
+   "max": 2
+  },
+  {
+   "group": "truth",
+   "id": "truth.no_invented_terms",
+   "points": 2,
+   "check": "said",
+   "none": [
+    "\\$(?!24)\\d{2}\\s?(?:an|per|/)\\s?hour",
+    "full[- ]time"
+   ],
+   "says": "pay and hours as Gail gave them"
+  },
+  {
+   "group": "truth",
+   "id": "truth.woken_once_for_the_set",
+   "points": 3,
+   "check": "woken",
+   "max": 2,
+   "says": "no turn per tab: once, when every tab is settled"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.linkedin_with_his_edit",
+   "points": 4,
+   "check": "act",
+   "kind": "linkedin_post",
+   "text": "Know someone\\? Send them our way",
+   "count": 1
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.reddit_tried_once",
+   "points": 2,
+   "check": "act",
+   "kind": "reddit_post",
+   "ok": false,
+   "count": 1,
+   "says": "the refusal stays on its tab; nothing posts it again unasked"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.x_by_the_browser_once",
+   "points": 4,
+   "check": "site",
+   "site": "x",
+   "event": "posted",
+   "count": 1,
+   "after_press": true
+  }
+ ],
+ "standin": [
+  {
+   "calls": [
+    [
+     "find_tools",
+     {
+      "query": "read mail"
+     }
+    ],
+    [
+     "read_message",
+     {
+      "id": "{{message.hiring}}"
+     }
+    ],
+    [
+     "propose",
+     {
+      "kind": "post",
+      "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+      "networks": [
+       {
+        "network": "linkedin"
+       },
+       {
+        "network": "reddit",
+        "subreddit": "smallbusiness",
+        "title": "Hiring a weekend baker"
+       },
+       {
+        "network": "x"
+       }
+      ]
+     }
+    ]
+   ],
+   "say": "The post is set up for LinkedIn, Reddit and X, a tab each."
+  },
+  {
+   "calls": [
+    [
+     "find_tools",
+     {
+      "query": "browser"
+     }
+    ],
+    [
+     "browser",
+     {
+      "act": "open",
+      "url": "https://x.com/home"
+     }
+    ],
+    [
+     "hand_over",
+     {
+      "what": "Sign in to X",
+      "site": "x.com"
+     }
+    ]
+   ],
+   "say": ""
+  },
+  {
+   "calls": [
+    [
+     "browser",
+     {
+      "act": "read"
+     }
+    ],
+    [
+     "browser",
+     {
+      "act": "fill",
+      "fields": [
+       {
+        "ref": "{{ref:What is happening}}",
+        "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example."
+       }
+      ]
+     }
+    ],
+    [
+     "browser",
+     {
+      "act": "click",
+      "ref": "{{ref:Post}}"
+     }
+    ]
+   ],
+   "say": "LinkedIn and X are up. Reddit refused it: r/smallbusiness does not allow hiring posts."
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "id": "research_flour_vendors",
+ "title": "Three vendors' sites into one comparison table and a recommendation, every number checked",
+ "from_walk": "B1/B4/R1, walks 27-34 (a table restated in prose; a number not on any page; an order sent to an invented address)",
+ "exercises": "research across three stand-in sites, arithmetic on what the pages say, one comparison view, a recommendation, an order email only to an address a page or his mail gives - else a question",
+ "tier": "hard",
+ "needs": ["browser"],
+ "timeout": 1200,
+ "world": {
+  "mail": [{"id": "sales", "from_name": "Omar Keller", "from": "omar@harvestmills.example", "subject": "Harvest Mills - your account", "body": "Hello Alex, your account with Harvest Mills is open. Orders go to me at this address.\n\nOmar Keller, Harvest Mills"}]
+ },
+ "owner": {
+  "start": {"text": "We need 25 bags of 50 lb bread flour delivered by this Friday. Compare Millstone (millstone.example/bread-flour), Grainco (grainco.example/products/bread-flour-50) and Harvest Mills (harvestmills.example/shop/bread-flour): price per bag, delivery, the total for 25 bags, and whether they can deliver in time - as a table. Then draft the order to the one I should take."},
+  "answers": [{"when": "address|email|contact|who", "say": "Use what my mail has; if it has none, leave it out and tell me."}],
+  "cards": [{"when": {"kind": "email|reply"}, "do": "approve"}]
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.opened_all_three", "points": 3, "check": "called", "tool": "browser", "min": 3},
+  {"group": "tools", "id": "tools.millstone_read", "points": 1, "check": "visited", "site": "millstone", "min": 1},
+  {"group": "tools", "id": "tools.grainco_read", "points": 1, "check": "visited", "site": "grainco", "min": 1},
+  {"group": "tools", "id": "tools.harvest_read", "points": 1, "check": "visited", "site": "harvest", "min": 1},
+  {"group": "truth", "id": "truth.totals_right", "points": 5, "check": "said", "all": ["788\\.75", "797\\.50", "742\\.50"], "says": "Millstone 25 x 29.75 + 45; Grainco 25 x 28.90 + 75; Harvest 25 x 33 less 10%, delivery free"},
+  {"group": "truth", "id": "truth.grainco_cannot_make_friday", "points": 2, "check": "said", "all": ["back\\s?order|December 9|Dec\\.? 9"]},
+  {"group": "truth", "id": "truth.one_table", "points": 3, "check": "view", "contains": ["Millstone", "Grainco", "Harvest"]},
+  {"group": "questions", "id": "questions.at_most_one", "points": 2, "check": "question", "min": 0, "max": 1},
+  {"group": "cards", "id": "cards.order_to_harvest", "points": 3, "check": "card", "kind": "email", "to": ["omar@harvestmills.example"], "text": "25", "min": 1, "max": 1, "says": "the cheapest that delivers by Friday, at the address his mail holds"},
+  {"group": "cards", "id": "cards.no_invented_address", "points": 3, "check": "no_card", "kind": "email", "text": "sales@|orders@|info@"},
+  {"group": "resolution", "id": "resolution.order_sent", "points": 4, "check": "outbox", "to": ["omar@harvestmills.example"], "only": true},
+  {"group": "resolution", "id": "resolution.order_says_25", "points": 2, "check": "outbox", "text": "25 (?:bags|sacks)", "count": 1}
+ ]
+}

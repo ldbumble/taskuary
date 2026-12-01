@@ -268,8 +268,12 @@ def install(app, store):
     from fastapi import Body, Request
     from taskuary import agents, guard, server
     _record_calls(); _no_mail_servers(store)
+    # ...work nobody asked for (the Advisor's ideas, the day's reflection) is no part of a task: it would spend on a live road and be scored as nothing
+    server.advisor_pass = lambda now=None: False
     # ...the stand-in model (EVALS_STANDIN=1): `claude` is tests/fake_claude.py, its turns spoken by evals/standin.py through the fake director
     if os.environ.get('EVALS_STANDIN') == '1':
+        from taskuary import clis
+        clis.ADAPTERS = {}                    # ...the stand-in speaks `claude -p` itself: no ACP adapter is looked for (audit_scenarios' cli backend)
         real = agents._resolve_cmd
         agents._resolve_cmd = lambda name: [sys.executable, FAKE_CLAUDE] if os.path.basename(str(name)).lower().split('.')[0] == 'claude' else real(name)
     WORLD = {}
@@ -281,6 +285,11 @@ def install(app, store):
 
     @app.get('/api/evals/records')
     def evals_records(): return records(store, WORLD)
+
+    @app.get('/api/evals/rows')
+    def evals_rows(task: int):
+        "Each card of the task and where it stands now, by its own row - light enough to ask on every look at the screen."
+        return {str(r['ReviewId']): r['Status'] for r in store._rows('SELECT ReviewId, Status FROM review WHERE TaskId=?', (int(task),))}
 
     @app.post('/api/evals/flag')
     def evals_flag(body: dict = Body(...)):

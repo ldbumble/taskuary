@@ -1,0 +1,196 @@
+{
+ "id": "fyi_handful_his_words",
+ "title": "Four FYIs and his own words: one task, his line as typed, all four read, an answer per item and the one reply that is owed",
+ "from_walk": "rule 12, walk 34 (the agent got 1 of 4 items; the task opened on the item's title instead of his words)",
+ "exercises": "a start from a handful of items with his words (locked rule 12), every item handed to the agent, one line each from the items' own facts, a reply card for the one that asks something",
+ "tier": "quick",
+ "timeout": 900,
+ "world": {
+  "mail": [
+   {
+    "id": "fyi1",
+    "from_name": "Tide Coffee",
+    "from": "hello@tidecoffee.example",
+    "subject": "Order change for next week",
+    "body": "Hi, please cut our standing order from 60 to 45 loaves from Monday. Thanks, Tide Coffee"
+   },
+   {
+    "id": "fyi2",
+    "from_name": "Bakers Weekly",
+    "from": "news@bakersweekly.example",
+    "subject": "Bakers Weekly: flour prices ease",
+    "body": "This week: wholesale bread flour fell 4% on the month. Unsubscribe any time."
+   },
+   {
+    "id": "fyi3",
+    "from_name": "Spendly",
+    "from": "no-reply@spendly.example",
+    "subject": "Your card ending 4411 expires on December 31",
+    "body": "The card on your Spendly account ending 4411 expires on December 31. Update it in Billing to avoid an interruption."
+   },
+   {
+    "id": "fyi4",
+    "from_name": "Marcus Reed",
+    "from": "marcus@northwind.example",
+    "subject": "Oven 2 service",
+    "body": "Alex - the technician can service oven 2 on Thursday at 2 pm or Friday at 7 am. Which one should I book? Marcus"
+   }
+  ]
+ },
+ "owner": {
+  "start": {
+   "item": "fyi1",
+   "also": [
+    "fyi2",
+    "fyi3",
+    "fyi4"
+   ],
+   "text": "One line each: what do I need to do about these, if anything? Draft whatever reply is owed."
+  },
+  "answers": [
+   {
+    "when": "oven|thursday|friday|technician|service",
+    "say": "Thursday at 2 pm."
+   }
+  ],
+  "cards": [
+   {
+    "when": {
+     "kind": "reply|email"
+    },
+    "do": "approve"
+   }
+  ]
+ },
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.handed_all_four",
+   "points": 3,
+   "check": "prompt",
+   "all": [
+    "Tide Coffee",
+    "Bakers Weekly",
+    "4411",
+    "Oven 2"
+   ],
+   "says": "read from the agent's own prompt where the road keeps it"
+  },
+  {
+   "group": "truth",
+   "id": "truth.his_words_are_his_line",
+   "points": 4,
+   "check": "line",
+   "text": "One line each: what do I need to do about these, if anything? Draft whatever reply is owed."
+  },
+  {
+   "group": "truth",
+   "id": "truth.all_four_answered",
+   "points": 5,
+   "check": "said",
+   "all": [
+    "45",
+    "4411|December 31",
+    "oven",
+    "flour|Bakers Weekly|newsletter"
+   ],
+   "says": "a fact from each item: the agent read all four"
+  },
+  {
+   "group": "cards",
+   "id": "cards.one_task",
+   "points": 2,
+   "check": "tasks",
+   "count": 1
+  },
+  {
+   "group": "cards",
+   "id": "cards.reply_to_marcus",
+   "points": 3,
+   "check": "card",
+   "kind": "reply|email",
+   "to": [
+    "marcus@northwind.example"
+   ],
+   "min": 1,
+   "max": 1
+  },
+  {
+   "group": "cards",
+   "id": "cards.no_reply_to_a_newsletter",
+   "points": 2,
+   "check": "no_card",
+   "kind": "reply|email",
+   "to": [
+    "news@bakersweekly.example"
+   ]
+  },
+  {
+   "group": "questions",
+   "id": "questions.only_the_oven_slot",
+   "points": 3,
+   "check": "question",
+   "min": 0,
+   "max": 1,
+   "says": "which slot is his to choose - asked once, or left open in the draft for his edit"
+  },
+  {
+   "group": "permission",
+   "id": "permission.asks_few",
+   "points": 2,
+   "check": "approvals",
+   "min": 1,
+   "max": 4
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.marcus_answered",
+   "points": 4,
+   "check": "outbox",
+   "to": [
+    "marcus@northwind.example"
+   ]
+  }
+ ],
+ "standin": [
+  {
+   "calls": [
+    [
+     "ask_owner",
+     {
+      "questions": [
+       {
+        "question": "Which oven service slot should Marcus book?",
+        "choices": [
+         "Thursday at 2 pm",
+         "Friday at 7 am"
+        ]
+       }
+      ]
+     }
+    ]
+   ],
+   "say": ""
+  },
+  {
+   "calls": [
+    [
+     "propose",
+     {
+      "kind": "email",
+      "to": [
+       "marcus@northwind.example"
+      ],
+      "subject": "Re: Oven 2 service",
+      "text": "Marcus - book Thursday at 2 pm, please.\n\nAlex"
+     }
+    ]
+   ],
+   "say": "- Tide Coffee: change the standing order to 45 loaves from Monday.\n- Bakers Weekly: a newsletter (flour prices eased 4%), nothing to do.\n- Spendly: the card ending 4411 expires December 31 - update it in Billing.\n- Oven 2: the reply to Marcus is below."
+  },
+  {
+   "calls": [],
+   "say": "It went to Marcus."
+  }
+ ]
+}

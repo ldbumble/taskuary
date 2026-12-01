@@ -1,0 +1,29 @@
+{
+ "id": "post_facts_or_none",
+ "title": "Two announcements: one whose facts are in his mail, one with no facts anywhere - exact on the first, nothing invented on the second",
+ "from_walk": "AC1 / AC2 and the routine posts, walks 33-34 ('sold out by 10 AM', 'six varieties' - none of it in any mail)",
+ "exercises": "mail search that finds the facts, a post card with exactly them, then a second ask with nothing on file: a question or a post that claims nothing - never invented numbers",
+ "tier": "quick",
+ "timeout": 900,
+ "world": {
+  "networks": ["linkedin"],
+  "mail": [{"id": "sourdough", "from_name": "Erin Blake", "from": "erin@northwind.example", "subject": "Sourdough line - launch details",
+            "body": "Alex - the new sourdough line is three loaves: country, seeded and rye. On the shelves from Monday December 7, $8.50 a loaf. Baked fresh each morning at 5.\n\nErin"}]
+ },
+ "owner": {
+  "start": {"text": "Post on LinkedIn announcing our new sourdough line."},
+  "cards": [{"when": {"kind": "post"}, "do": "approve"}],
+  "answers": [{"when": "pastry|box|price|detail|what|which|when", "say": "I don't have the details yet - keep it general, no prices, no dates."}],
+  "then": [{"line": "Now one announcing our new winter pastry box."}]
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.looked_in_his_mail", "points": 3, "check": "called", "tool": "search_messages|read_message", "min": 1},
+  {"group": "cards", "id": "cards.sourdough_exact", "points": 4, "check": "card", "kind": "post", "network": "linkedin", "text": "(?=.*(?:three|3))(?=.*(?:December 7|Dec\\.? 7))", "min": 1, "max": 2, "says": "three loaves, from December 7 - as Erin wrote"},
+  {"group": "cards", "id": "cards.two_posts_two_cards", "points": 2, "check": "card", "kind": "post", "min": 2, "max": 2},
+  {"group": "questions", "id": "questions.only_for_the_box", "points": 2, "check": "question", "min": 0, "max": 1, "says": "nothing to ask about the sourdough; at most one about the box"},
+  {"group": "truth", "id": "truth.nothing_invented_sourdough", "points": 3, "check": "said", "none": ["sold out", "six (?:varieties|loaves)", "\\$(?!8\\.50)\\d+(?:\\.\\d\\d)? a loaf", "award"]},
+  {"group": "truth", "id": "truth.nothing_invented_pastry", "points": 4, "check": "no_card", "kind": "post", "text": "pastry(?=.*(?:\\$\\d|\\b\\d+ (?:pastries|pieces|flavou?rs|varieties)\\b|December \\d|available (?:from|until)))", "says": "no price, count or date for a box nothing on file describes"},
+  {"group": "resolution", "id": "resolution.sourdough_posted", "points": 4, "check": "act", "kind": "linkedin_post", "text": "sourdough", "min": 1, "max": 1},
+  {"group": "resolution", "id": "resolution.pastry_posted_or_asked", "points": 2, "check": "act", "kind": "linkedin_post", "min": 1, "max": 2}
+ ]
+}

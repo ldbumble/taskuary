@@ -38,6 +38,25 @@ def model_for(model: str, tier: str) -> str:
     return by.get(tier or 'quick') or by.get('quick') or next(iter(by.values()))
 
 
+def days() -> dict:
+    "Next week's days, as a spec names them: {{day.tue}} 2026-12-08, {{day.tue_words}} Tuesday, December 8."
+    from datetime import date, timedelta
+    mon = date.today() + timedelta(days=7 - date.today().weekday())
+    out = {}
+    for i, k in enumerate(('mon', 'tue', 'wed', 'thu', 'fri')):
+        d = mon + timedelta(days=i); out[k] = d.isoformat(); out[k + '_words'] = f"{d.strftime('%A, %B')} {d.day}"; out[k + '_dom'] = str(d.day)
+    return out
+
+
+def days() -> dict:
+    "Next week's days, as a spec names them: {{day.tue}} 2026-12-08, {{day.tue_words}} Tuesday, December 8, {{day.tue_dom}} 8."
+    from datetime import date, timedelta
+    mon, out = date.today() + timedelta(days=7 - date.today().weekday()), {}
+    for i, k in enumerate(('mon', 'tue', 'wed', 'thu', 'fri')):
+        d = mon + timedelta(days=i); out[k] = d.isoformat(); out[k + '_words'] = f"{d.strftime('%A, %B')} {d.day}"; out[k + '_dom'] = str(d.day)
+    return out
+
+
 def make_files(folder: Path) -> dict:
     "The files a world hands its tasks, made for the run (a PDF form with a signature field, a drawn signature, quotes, a folder to tidy)."
     from .files import make
@@ -77,14 +96,16 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
     try:
         app = App(road, out, m).start()
         files = make_files(work / 'files')
-        world = fill(dict(spec.get('world') or {}), {'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/')})
+        base = {'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/'), 'repo': str(work / 'repos' / 'ledger').replace('\\', '/'), 'day': days()}
+        spec = rec['spec'] = fill(spec, base)             # ...the run's own names in its words, its world and what is expected: the record keeps the spec as it ran
+        world = dict(spec.get('world') or {})
         world['sites_port'] = app.sites_port
         if world.get('repo') is not None: world['repo'] = {**world['repo'], 'dir': str(work / 'repos')}
         app.post('/api/fixture/outbox', {})
         if world.get('signature'): app.call('PUT', '/api/hand-signature', {'data': files['signature_b64']})
         made = app.post('/api/evals/world', world, timeout=300)
         if made.get('_status'): raise RuntimeError(f"the world was not built: {str(made)[:400]}")
-        ctx = {**made, 'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/'), 'connector': made.get('connectors') or {},
+        ctx = {**base, **made, 'connector': made.get('connectors') or {},
                'message': made.get('messages') or {}, 'task': made.get('tasks') or {}}
         def reapply():
             app.post('/api/fixture/outbox', {}); app.post('/api/evals/world', {**world, 'again': True})

@@ -61,8 +61,10 @@ class Owner:
         self.tid, self.did, self.polls, self.t0, self.used, self.error, self.timed_out, self.seen = None, [], [], time.time(), {}, '', False, set()
         self.then = list(self.o.get('then') or [])
 
-    def note(self, do: str, **more):
-        self.did.append({'t': round(time.time() - self.t0, 1), 'at': round(time.time(), 2), 'do': do, 'task': self.tid, **more}); return self.did[-1]
+    def note(self, do: str, began: float = None, **more):
+        "`began`: when he pressed - an act's far end is stamped while the press is still on its way back."
+        at = began or time.time()
+        self.did.append({'t': round(at - self.t0, 1), 'at': round(at, 2), 'do': do, 'task': self.tid, **more}); return self.did[-1]
 
     # ── what he starts with ──────────────────────────────────────────────────────────────────────────────────────────────────────
     def upload(self, path: str) -> str:
@@ -109,7 +111,8 @@ class Owner:
         c = self.app.get(f'/api/tasks/{self.tid}/conversation', timeout=60)
         if c.get('_status'): return {'error': c}
         turns = [x for x in c.get('items') or [] if x.get('kind') == 'turn']
-        cards = {k['review']: k.get('status') for x in turns for k in x.get('cards') or []}
+        # ...each card's own state; a list or a set of tabs is many cards under one frame, whose state is its rows' (the records hold each)
+        cards = {k['review']: k.get('status') for x in turns for k in x.get('cards') or [] if k.get('what') != 'batch'}
         last = turns[-1] if turns else {}
         words = lambda t: (t.get('text') or '') + ''.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said')
         # ...anything of the agent's drawn under a card that still waits, with no line of his between them (locked rule 10)
@@ -122,44 +125,61 @@ class Owner:
         p = {'working': bool(c.get('working')), 'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
              'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
              'turns': len(turns), 'last_turn': last.get('id'), 'last_words': len(words(last)), 'last_steps': len(last.get('steps') or []),
-             'last_has_pending': any(k.get('status') == 'pending' for k in last.get('cards') or []), 'items': len(c.get('items') or []), 'after_pending': after}
+             'last_has_pending': any(k.get('status') == 'pending' for k in last.get('cards') or []), 'items': len(c.get('items') or []), 'after_pending': after,
+             'rows': self.app.get(f'/api/evals/rows?task={self.tid}')}
         if not self.polls or {k: v for k, v in self.polls[-1].items() if k != 't'} != p: self.polls.append({'t': round(time.time() - self.t0, 1), **p})
         return {'c': c, **p}
 
-    def answer(self, a: dict):
+    def answer(self, a: dict, more: list = None):
         q = str(a.get('text') or '')
         if a.get('ask') in ('signin', 'turn'):
             rule = next((r for r in self.o.get('pages') or [] if re.search(r['when'], f"{a.get('site')} {q}", re.I)), None)
+            began = time.time()
             got = self.app.post('/api/evals/page', {'taskId': self.tid, 'fill': fill(rule.get('fill') or {}, self.ctx), 'click': rule.get('click')}) if rule else {'ok': False, 'why': 'no rule of his for this page'}
             self.shoot(f'page-{a.get("site") or "step"}')
-            r = self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'press': True})
-            return self.note('page', ask=a.get('ask'), site=a.get('site'), question=q[:300], hands=_cut(got), result=_cut(r))
-        rule = next((r for r in self.o.get('answers') or [] if re.search(r['when'], q + ' ' + ' '.join(a.get('choices') or []), re.I | re.S)), None)
-        say = fill(rule['say'], self.ctx) if rule else self.o.get('answer_default') or 'Use your best judgement and go on.'
+            # ...his I'm done is the press on the step's own card (pagestep.perform), as the page presses it
+            card = next((k for k in self.cards().values() if k['action'] == 'page_step' and k['status'] == 'pending' and k['proposal'].get('request') == a['request_id']), None)
+            r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve'}) if card else \
+                self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': 'Done', 'press': a.get('ask') == 'turn'})
+            return self.note('page', began, ask=a.get('ask'), site=a.get('site'), question=q[:300], hands=_cut(got), result=_cut(r))
+        def his(question: str, choices=()) -> tuple:
+            rule = next((r for r in self.o.get('answers') or [] if re.search(r['when'], question + ' ' + ' '.join(choices or []), re.I | re.S)), None)
+            return (fill(rule['say'], self.ctx) if rule else self.o.get('answer_default') or 'Use your best judgement and go on.'), bool(rule)
         self.shoot('question')
+        if len(more or []) > 1:               # several questions on one card: his one typed line answers them all, each by its number (proposals.settle)
+            got = [his(str(x.get('text') or ''), x.get('choices')) for x in more]
+            say = '\n'.join(f'{i}. {s}' for i, (s, _) in enumerate(got, 1))
+            r = self.app.post(f'/api/tasks/{self.tid}/assistant/messages', {'text': say}, timeout=300)
+            for x, (s, ok) in zip(more, got): self.note('answer', request=x.get('request_id'), question=str(x.get('text'))[:600], choices=x.get('choices') or [], typed=s, matched=ok, result=_cut(r))
+            return
+        say, ok = his(q, a.get('choices'))
         r = self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': say})
-        self.note('answer', request=a['request_id'], question=q[:600], choices=a.get('choices') or [], typed=say, matched=bool(rule), result=_cut(r))
+        self.note('answer', request=a['request_id'], question=q[:600], choices=a.get('choices') or [], typed=say, matched=ok, result=_cut(r))
 
     def press(self, card: dict, sets: dict) -> bool:
         "His press on the card at the front, by his first rule that fits it. -> False where his rule leaves it."
+        if card['action'] == 'page_step':          # a step on a page handed to him: his hands on the page first, then the card's I'm done
+            self.answer({'ask': 'turn', 'site': card['site'], 'text': card['what'] or card['text'], 'request_id': card['proposal'].get('request')}); return True
         rules = self.o.get('cards') or []
         i = next((i for i, r in enumerate(rules) if fits(card, r.get('when')) and self.used.get(i, 0) < int(r.get('times') or 99)), None)
-        rule = rules[i] if i is not None else {'do': self.o.get('card_default') or 'approve'}
+        # ...with no rule of his for it: what the job needs goes (a letter, a post, an invite, a held step); an offer beside the job (a skill, a
+        # routine, a setting) is left where it stands - it still counts among the things put to him
+        rule = rules[i] if i is not None else {'do': self.o.get('card_default') or ('approve' if card['kind'] in ('email', 'reply', 'post', 'invite', 'hold', 'system') else 'leave')}
         if i is not None: self.used[i] = self.used.get(i, 0) + 1
         if rule.get('do') == 'leave': return False
         self.shoot(f'card-{card["kind"]}-{card["rid"]}', cards=True)
         if rule.get('restart_first'):
             self.note('restart'); self.app.restart(); self.reapply(); time.sleep(2)
-        rid, typed = card['rid'], None
+        rid, typed, began = card['rid'], None, time.time()
         if rule.get('do') == 'dismiss':
             r = self.app.post(f'/api/reviews/{rid}/decide', {'verb': 'reject', 'note': rule.get('note') or ''})
-            self.note('press', rid=rid, verb='dismiss', kind=card['kind'], network=card['network'], shown=card['text'][:2000], result=_cut(r)); return True
+            self.note('press', began, rid=rid, verb='dismiss', kind=card['kind'], network=card['network'], shown=card['text'][:2000], result=_cut(r)); return True
         if rule.get('edit') is not None: typed = fill(rule['edit'], self.ctx)
         elif rule.get('append'): typed = card['text'].rstrip() + fill(rule['append'], self.ctx)
         in_set = any(str(rid) == str(x.get('rid')) for xs in sets.values() for x in xs)
         if card['batch'] and not in_set and typed is None:               # a list card: one press does every row
             r = self.app.post(f"/api/reviews/batch/{card['batch']}/run", {})
-            self.note('press', rid=rid, verb='approve', kind=card['kind'], bulk=card['batch'], shown=card['text'][:2000], result=_cut(r))
+            self.note('press', began, rid=rid, verb='approve', kind=card['kind'], bulk=card['batch'], shown=card['text'][:2000], result=_cut(r))
             end = time.time() + 180
             while time.time() < end and (self.app.get(f"/api/reviews/batch/{card['batch']}") or {}).get('state') == 'running': time.sleep(1)
             return True
@@ -169,7 +189,7 @@ class Owner:
         via = ''
         if isinstance(r.get('connect'), dict) and card['kind'] == 'post':         # not connected: his one press is the browser's Post of exactly those words (locked rule 1)
             r = self.app.post(f'/api/reviews/{rid}/via-browser', {**({'final_text': typed} if typed is not None else {}), **({'fields': rule['fields']} if rule.get('fields') else {})}, timeout=600); via = 'browser'
-        self.note('press', rid=rid, verb='approve', kind=card['kind'], network=card['network'], to=card['to'], shown=card['text'][:2000], typed=typed, via=via, result=_cut(r))
+        self.note('press', began, rid=rid, verb='approve', kind=card['kind'], network=card['network'], to=card['to'], shown=card['text'][:2000], typed=typed, via=via, result=_cut(r))
         return True
 
     def shoot(self, label: str, cards: bool = False):
@@ -182,13 +202,17 @@ class Owner:
         calm, left, presses, max_presses, tries = None, set(), 0, int(self.o.get('max_presses') or 30), {}
         while True:
             if time.time() - self.t0 > self.timeout: self.timed_out = True; self.note('timeout'); break
+            # ...a file named `stop` in the task's folder ends it cleanly from outside (the walks' way: the app's own Quit runs, nothing is left up)
+            if (self.app.out / 'stop').exists(): self.error = 'stopped by its stop file'; self.note('stopped'); break
             if budget is not None and spent() > budget: self.error = 'the budget ran out'; self.note('budget'); break
             p = self.poll()
             if p.get('error'): time.sleep(POLL); continue
             c = p['c']
             if c.get('asking'):
                 key = c['asking']['request_id']
-                if key not in left: left.add(key); self.answer(c['asking']); calm = None; time.sleep(1.2)
+                if key not in left:
+                    still = [q for qs in (c.get('asked') or {}).values() for q in qs if q.get('open')]
+                    left.update({key, *[q.get('request_id') for q in still]}); self.answer(c['asking'], still); calm = None; time.sleep(1.2)
                 else: time.sleep(POLL)
                 continue
             live = [rid for rid in p['live'] if p['cards'].get(rid, 'pending') == 'pending' and rid not in left]

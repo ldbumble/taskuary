@@ -3,6 +3,9 @@
 One place that says **what** of the agent experience is tested, **how** each part is driven, and **who judges** it - so a swarm hammers
 the app against a map, not from memory, and spends the owner's Claude budget only on fixing.
 
+The scored tasks - a model on a road, run and scored from the app's records, compared with a baseline - are the eval set:
+[evals/README.md](../../evals/README.md) (`python -m evals run`). This page is the map of what those and the walks cover.
+
 ## What: `catalogue.json`
 
 Every part of the agent experience, one row each (44 today, 13 of them gaps nothing exercises yet):

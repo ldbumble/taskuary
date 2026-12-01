@@ -45,6 +45,8 @@ STATE = {'posts': [], 'forms': [], 'accounts': [], 'paid': []}
 
 
 def log(**row):
+    # ...only the sites of the stand-in web: a browser's own background calls (updates, sign-in checks) land here too, mapped like the rest
+    if row.get('site') == 'other' or (row.get('site') == 'search' and not str(row.get('path')).startswith(('/search', '/?')) and row.get('path') != '/'): return
     with open(LOG, 'a', encoding='utf-8') as f: f.write(json.dumps({'at': round(time.time(), 2), **row}, ensure_ascii=False) + '\n')
 def page(site, t, b):
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(t)} / {site}</title><style>body{{font:15px system-ui;margin:32px;max-width:680px}}'

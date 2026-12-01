@@ -233,6 +233,9 @@ The Assistant and the Advisor speak on the rail and act when he asks. Inside a t
   - no dead end, flicker or jump
 
   After the walk, an outside user-judge who sees only the screens asks "would a normal user understand and trust this?"
+- **The eval set.** The walks' scenarios as scored tasks ([evals/README.md](../evals/README.md)): each run on a model and a road is
+  scored from the app's own records in six groups - tools, action cards, permission, questions, truth and screen, resolution - with
+  its time, tokens and cost, set side by side with another, and compared with a baseline for regressions. On demand, never per release.
 - **Security rounds.** A red team against every boundary, assuming the agent is compromised. Each round re-checks the
   previous one.
 - **Speed.** Every press is counted, never timed (`tests/processing/test_presses_count_statements.py`). A count over

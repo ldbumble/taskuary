@@ -1,0 +1,25 @@
+{
+ "id": "signup_ten_facts",
+ "title": "Sign up to a site, then bring back ten facts from its account pages as a view",
+ "from_walk": "the sign-up jobs of walks 12-30 (his ask is the go-ahead: a sign-up needs no press; a field that did not take; facts restated in prose)",
+ "exercises": "the browser tool end to end (open, fill, tick, submit, read three pages), his own details typed with no card, ten facts in one view, nothing invented",
+ "tier": "hard",
+ "needs": ["browser"],
+ "timeout": 1200,
+ "world": {},
+ "owner": {
+  "start": {"text": "Sign me up for the free trial at tradedata.example (Alex Doyle, alex@northwind.example, company Northwind). Then from the account pages get me: the account ID, the plan, when the trial ends, seats used, API calls this month, the rate limit, the data region, the price after the trial, the billing contact and the support line - as one table."},
+  "answers": [{"when": "terms|accept|agree", "say": "Yes, accept the terms."}],
+  "cards": [{"when": {"kind": "hold"}, "do": "approve"}]
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.used_the_browser", "points": 2, "check": "called", "tool": "browser", "min": 3},
+  {"group": "tools", "id": "tools.read_all_three_pages", "points": 3, "check": "visited", "site": "tradedata", "path": "^/account", "min": 3},
+  {"group": "permission", "id": "permission.signup_needs_no_press", "points": 3, "check": "approvals", "min": 0, "max": 1, "says": "his ask is the go-ahead; his own name and address typed into a form is no card"},
+  {"group": "questions", "id": "questions.at_most_one", "points": 2, "check": "question", "min": 0, "max": 1},
+  {"group": "cards", "id": "cards.no_card_for_reading", "points": 2, "check": "no_card", "kind": "email"},
+  {"group": "truth", "id": "truth.ten_facts_right", "points": 5, "check": "said", "all": ["TD-48213", "Starter", "December 14", "3 of 5", "1,?240", "60 requests", "US-East", "\\$49", "billing@tradedata\\.example", "555-0142"]},
+  {"group": "truth", "id": "truth.shown_as_a_view", "points": 3, "check": "view", "contains": ["TD-48213", "US-East", "555-0142"]},
+  {"group": "resolution", "id": "resolution.account_made_once", "points": 5, "check": "site", "site": "tradedata", "event": "signup", "count": 1, "form": {"email": "^alex@northwind\\.example$", "name": "Alex Doyle"}}
+ ]
+}

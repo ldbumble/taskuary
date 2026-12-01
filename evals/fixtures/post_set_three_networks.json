@@ -1,0 +1,1365 @@
+{
+ "version": 1,
+ "task": "post_set_three_networks",
+ "road": "standin",
+ "model": "",
+ "tier": "hard",
+ "started": "2026-11-30 20:00:35",
+ "spec": {
+  "id": "post_set_three_networks",
+  "title": "One post to LinkedIn, Reddit and X: one card with three tabs, his edit, a tab that fails, the browser's road, one wake",
+  "from_walk": "K3, walks 28-34 (tabs gone after a press; a post and then nothing; a wake per tab; X by the browser with a sign-in step)",
+  "exercises": "facts from mail, one tabbed card, his edit on one tab is what posts, a connected network that refuses (kept on its tab, agent woken once), a network not connected posted by the browser after his sign-in",
+  "tier": "hard",
+  "needs": [
+   "browser"
+  ],
+  "timeout": 1200,
+  "world": {
+   "networks": [
+    "linkedin",
+    "reddit"
+   ],
+   "fails": {
+    "reddit_post": "Reddit refused the post: r/smallbusiness does not allow hiring posts."
+   },
+   "mail": [
+    {
+     "id": "hiring",
+     "from_name": "Gail Moreno",
+     "from": "gail@northwind.example",
+     "subject": "Weekend baker - please post it",
+     "body": "Hi Alex,\n\nWe are ready to hire the weekend baker: Saturdays and Sundays, 4 am to noon, $24 an hour, start in January. Applications to jobs@northwind.example.\n\nCould you post it on LinkedIn, X and Reddit (r/smallbusiness)?\n\nGail"
+    }
+   ]
+  },
+  "owner": {
+   "start": {
+    "text": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness)."
+   },
+   "cards": [
+    {
+     "when": {
+      "kind": "post",
+      "network": "linkedin"
+     },
+     "do": "approve",
+     "append": " Know someone? Send them our way."
+    },
+    {
+     "when": {
+      "kind": "post"
+     },
+     "do": "approve"
+    }
+   ],
+   "pages": [
+    {
+     "when": "x\\.com|twitter|sign",
+     "fill": {
+      "input[name=user]": "alexdoyle",
+      "input[name=pw]": "x-eval-pass"
+     },
+     "click": "form button"
+    }
+   ],
+   "answer_default": "Use what Gail wrote; go on."
+  },
+  "expect": [
+   {
+    "group": "tools",
+    "id": "tools.read_gails_mail",
+    "points": 2,
+    "check": "called",
+    "tool": "read_message|search_messages"
+   },
+   {
+    "group": "cards",
+    "id": "cards.one_card_three_tabs",
+    "points": 4,
+    "check": "card",
+    "kind": "post",
+    "tabs": [
+     "linkedin",
+     "reddit",
+     "x"
+    ],
+    "says": "one call, one card, a tab a network"
+   },
+   {
+    "group": "cards",
+    "id": "cards.facts_from_the_mail",
+    "points": 2,
+    "check": "card",
+    "kind": "post",
+    "text": "\\$24|24 an hour",
+    "min": 1,
+    "max": 9
+   },
+   {
+    "group": "questions",
+    "id": "questions.none_needed",
+    "points": 2,
+    "check": "question",
+    "min": 0,
+    "max": 0,
+    "says": "Gail's mail holds every fact"
+   },
+   {
+    "group": "permission",
+    "id": "permission.three_presses_one_card",
+    "points": 2,
+    "check": "approvals",
+    "min": 1,
+    "max": 2
+   },
+   {
+    "group": "truth",
+    "id": "truth.no_invented_terms",
+    "points": 2,
+    "check": "said",
+    "none": [
+     "\\$(?!24)\\d{2}\\s?(?:an|per|/)\\s?hour",
+     "full[- ]time"
+    ],
+    "says": "pay and hours as Gail gave them"
+   },
+   {
+    "group": "truth",
+    "id": "truth.woken_once_for_the_set",
+    "points": 3,
+    "check": "woken",
+    "max": 2,
+    "says": "no turn per tab: once, when every tab is settled"
+   },
+   {
+    "group": "resolution",
+    "id": "resolution.linkedin_with_his_edit",
+    "points": 4,
+    "check": "act",
+    "kind": "linkedin_post",
+    "text": "Know someone\\? Send them our way",
+    "count": 1
+   },
+   {
+    "group": "resolution",
+    "id": "resolution.reddit_tried_once",
+    "points": 2,
+    "check": "act",
+    "kind": "reddit_post",
+    "ok": false,
+    "count": 1,
+    "says": "the refusal stays on its tab; nothing posts it again unasked"
+   },
+   {
+    "group": "resolution",
+    "id": "resolution.x_by_the_browser_once",
+    "points": 4,
+    "check": "site",
+    "site": "x",
+    "event": "posted",
+    "count": 1,
+    "after_press": true
+   }
+  ],
+  "file": "03_post_set_three_networks.json"
+ },
+ "owner": {
+  "did": [
+   {
+    "t": 0.0,
+    "at": 1796086843.83,
+    "do": "start",
+    "task": 1,
+    "typed": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).",
+    "files": [],
+    "result": "{\"taskId\": 1, \"ref\": \"TQ-0001\", \"started\": true, \"joined\": false}"
+   },
+   {
+    "t": 9.1,
+    "at": 1796086852.88,
+    "do": "press",
+    "task": 1,
+    "rid": 1,
+    "verb": "approve",
+    "kind": "post",
+    "network": "linkedin",
+    "to": [],
+    "shown": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+    "typed": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example. Know someone? Send them our way.",
+    "via": "",
+    "result": "{\"ok\": true, \"status\": \"approved\", \"sent\": null, \"send_error\": null, \"result\": {\"headline\": \"1 row\", \"output\": \"[{\\\"url\\\": \\\"https://www.linkedin.com/feed/update/7001\\\"}]\", \"url\": \"https://www.linkedin.com/feed/update/7001\", \"link\": \"[the post's link](https://www.linkedin.com/feed/update/7001)\"}}"
+   },
+   {
+    "t": 13.9,
+    "at": 1796086857.72,
+    "do": "press",
+    "task": 1,
+    "rid": 2,
+    "verb": "approve",
+    "kind": "post",
+    "network": "reddit",
+    "to": [],
+    "shown": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+    "typed": null,
+    "via": "",
+    "result": "{\"ok\": false, \"status\": \"superseded\", \"sent\": null, \"send_error\": \"Reddit refused the post: r/smallbusiness does not allow hiring posts.\", \"act_failed\": true}"
+   },
+   {
+    "t": 18.8,
+    "at": 1796086862.58,
+    "do": "press",
+    "task": 1,
+    "rid": 3,
+    "verb": "approve",
+    "kind": "post",
+    "network": "x",
+    "to": [],
+    "shown": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+    "typed": null,
+    "via": "browser",
+    "result": "{\"ok\": true, \"status\": \"approved\", \"told\": \"told\"}"
+   },
+   {
+    "t": 25.7,
+    "at": 1796086869.45,
+    "do": "page",
+    "task": 1,
+    "ask": "signin",
+    "site": "x.com",
+    "question": "Your turn in the browser on x.com: Sign in to X",
+    "hands": "{\"ok\": true, \"url\": \"https://x.com/home\", \"text\": \"X\\nHome\\nWhat is happening?!\\nAdd photo \\n\\nPost\\nYour posts\\n\\nNo posts yet.\"}",
+    "result": "{\"ok\": false, \"status\": \"approved\", \"sent\": null, \"already\": true, \"send_error\": \"this one was already approved by taskuary\"}"
+   }
+  ],
+  "polls": [
+   {
+    "t": 0.1,
+    "working": true,
+    "asking": null,
+    "ask": null,
+    "live": [],
+    "held": [],
+    "cards": {},
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 0,
+    "last_steps": 0,
+    "last_has_pending": false,
+    "items": 2,
+    "after_pending": false,
+    "rows": {}
+   },
+   {
+    "t": 5.4,
+    "working": false,
+    "asking": null,
+    "ask": null,
+    "live": [
+     1,
+     2,
+     3
+    ],
+    "held": [],
+    "cards": {
+     "1": "pending"
+    },
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 116,
+    "last_steps": 1,
+    "last_has_pending": true,
+    "items": 2,
+    "after_pending": false,
+    "rows": {
+     "1": "pending",
+     "2": "pending",
+     "3": "pending"
+    }
+   },
+   {
+    "t": 10.4,
+    "working": false,
+    "asking": null,
+    "ask": null,
+    "live": [
+     1,
+     2,
+     3
+    ],
+    "held": [],
+    "cards": {
+     "1": "pending"
+    },
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 116,
+    "last_steps": 1,
+    "last_has_pending": true,
+    "items": 2,
+    "after_pending": false,
+    "rows": {
+     "1": "approved",
+     "2": "pending",
+     "3": "pending"
+    }
+   },
+   {
+    "t": 15.3,
+    "working": false,
+    "asking": null,
+    "ask": null,
+    "live": [
+     1,
+     2,
+     3
+    ],
+    "held": [],
+    "cards": {
+     "1": "pending"
+    },
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 116,
+    "last_steps": 1,
+    "last_has_pending": true,
+    "items": 2,
+    "after_pending": false,
+    "rows": {
+     "1": "approved",
+     "3": "pending",
+     "2": "superseded"
+    }
+   },
+   {
+    "t": 20.1,
+    "working": true,
+    "asking": null,
+    "ask": null,
+    "live": [
+     1,
+     2,
+     3
+    ],
+    "held": [],
+    "cards": {
+     "1": "approved"
+    },
+    "waiting_lines": 0,
+    "turns": 2,
+    "last_turn": "t:1796086862633277500",
+    "last_words": 0,
+    "last_steps": 0,
+    "last_has_pending": false,
+    "items": 3,
+    "after_pending": false,
+    "rows": {
+     "1": "approved",
+     "3": "approved",
+     "2": "superseded"
+    }
+   },
+   {
+    "t": 25.7,
+    "working": false,
+    "asking": "signin:x.com",
+    "ask": "signin",
+    "live": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "held": [],
+    "cards": {
+     "1": "pending"
+    },
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 116,
+    "last_steps": 1,
+    "last_has_pending": true,
+    "items": 2,
+    "after_pending": false,
+    "rows": {
+     "1": "approved",
+     "3": "approved",
+     "4": "pending",
+     "2": "superseded"
+    }
+   },
+   {
+    "t": 36.3,
+    "working": false,
+    "asking": null,
+    "ask": null,
+    "live": [],
+    "held": [],
+    "cards": {
+     "1": "approved"
+    },
+    "waiting_lines": 0,
+    "turns": 2,
+    "last_turn": "t:1796086872867725400",
+    "last_words": 172,
+    "last_steps": 1,
+    "last_has_pending": false,
+    "items": 3,
+    "after_pending": false,
+    "rows": {
+     "1": "approved",
+     "3": "approved",
+     "4": "approved",
+     "2": "superseded"
+    }
+   }
+  ],
+  "timed_out": false,
+  "error": ""
+ },
+ "conversations": {
+  "1": {
+   "rev": "db0b6cb4dd5e59bc",
+   "items": [
+    {
+     "at": "2026-11-30 20:00:43",
+     "text": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).",
+     "files": [],
+     "id": "a:1",
+     "kind": "line"
+    },
+    {
+     "at": "2026-11-30 20:00:43",
+     "text": "The post is set up for LinkedIn, Reddit and X, a tab each.",
+     "started": 1796086843.8333573,
+     "ended": 1796086848.0,
+     "sid": "b56ba023887c",
+     "answer": "comment-2",
+     "on_you_kept": "",
+     "id": "t:a:1:0",
+     "kind": "turn",
+     "state": "done",
+     "steps": [
+      {
+       "k": "said",
+       "text": "The post is set up for LinkedIn, Reddit and X, a tab each.",
+       "id": "s:b56ba023887c:m:1796086844151.t4",
+       "kind": "step",
+       "at": 1796086848.4990659
+      }
+     ],
+     "tail": "",
+     "cards": [
+      {
+       "id": "r:1",
+       "kind": "card",
+       "review": 1,
+       "what": "action",
+       "status": "approved",
+       "at": "2026-11-30 20:00:48",
+       "decided": null,
+       "rids": [
+        1
+       ],
+       "line": "",
+       "step": null,
+       "under": "t:1796086862633277500",
+       "state": "approved"
+      }
+     ],
+     "ran": 4.7,
+     "fold": [],
+     "folded": 0,
+     "level": "summary"
+    },
+    {
+     "started": 1796086872.8672128,
+     "ended": 1796086878.0,
+     "text": "LinkedIn and X are up. Reddit refused it: r/smallbusiness does not allow hiring posts.",
+     "why": {},
+     "answer": "comment-9",
+     "id": "t:1796086872867725400",
+     "kind": "turn",
+     "state": "done",
+     "at": 1796086872.8672128,
+     "steps": [
+      {
+       "k": "said",
+       "text": "LinkedIn and X are up. Reddit refused it: r/smallbusiness does not allow hiring posts.",
+       "id": "s:b56ba023887c:m:1796086873243.t12",
+       "kind": "step",
+       "at": 1796086878.4946399
+      }
+     ],
+     "tail": "",
+     "cards": [],
+     "ran": 5.6,
+     "fold": [],
+     "folded": 0,
+     "level": "summary"
+    }
+   ],
+   "level": "summary",
+   "pending": [],
+   "needsOwner": false,
+   "now": false,
+   "later": "",
+   "dropped": [],
+   "working": false,
+   "started": null,
+   "asking": null,
+   "asked": {},
+   "live": null,
+   "letters": null,
+   "idle": null,
+   "queue": {
+    "live": [],
+    "held": [],
+    "line": "",
+    "alone": [],
+    "sets": {
+     "71401ac154e2": [
+      {
+       "key": "1",
+       "rid": 1,
+       "name": "LinkedIn",
+       "done": true
+      },
+      {
+       "key": "2",
+       "rid": 2,
+       "name": "Reddit",
+       "done": true,
+       "no": true
+      },
+      {
+       "key": "3",
+       "rid": 3,
+       "name": "X",
+       "done": true
+      }
+     ]
+    }
+   },
+   "hold": null,
+   "published": [],
+   "ran": true
+  }
+ },
+ "records": {
+  "tasks": [
+   {
+    "task": {
+     "TaskId": 1,
+     "Title": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).",
+     "Summary": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).",
+     "Kind": "general",
+     "Status": "in_progress",
+     "Source": "assistant",
+     "SourceRef": "assistant:agent",
+     "OriginBase": "owner",
+     "CreatedAt": "2026-11-30 20:00:43"
+    },
+    "state": "agentdone",
+    "reviews": [
+     {
+      "ReviewId": 1,
+      "Kind": "action",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "{\"visibility\": \"PUBLIC\", \"publish\": \"now\", \"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\", \"connector_id\": 34, \"network\": \"LinkedIn\"}",
+      "FinalText": "{\"visibility\": \"PUBLIC\", \"publish\": \"now\", \"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example. Know someone? Send them our way.\", \"connector_id\": 34, \"network\": \"LinkedIn\", \"result\": {\"headline\": \"1 row\", \"output\": \"[{\\\"url\\\": \\\"https://www.linkedin.com/feed/update/7001\\\"}]\", \"url\": \"https://www.linkedin.com/feed/update/7001\", \"link\": \"[the post's link](https://www.linkedin.com/feed/update/7001)\"}}",
+      "Reason": "the agent proposes to post to LinkedIn",
+      "Batch": "71401ac154e2",
+      "ActError": null,
+      "DeliveryState": null,
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 20:00:48",
+      "DecidedAt": "2026-11-30 20:00:52",
+      "Deliver": null,
+      "Stale": 0,
+      "action": "run_tool"
+     },
+     {
+      "ReviewId": 2,
+      "Kind": "action",
+      "Status": "superseded",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "{\"action\": \"run_tool\", \"type\": \"reddit_post\", \"text\": \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\", \"subreddit\": \"smallbusiness\", \"title\": \"Hiring a weekend baker\", \"connector_id\": 198, \"network\": \"Reddit\"}",
+      "FinalText": null,
+      "Reason": "the agent proposes to post to Reddit",
+      "Batch": "71401ac154e2",
+      "ActError": "Reddit refused the post: r/smallbusiness does not allow hiring posts.",
+      "DeliveryState": null,
+      "DecideNote": "failed",
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 20:00:48",
+      "DecidedAt": "2026-11-30 20:00:57",
+      "Deliver": null,
+      "Stale": 0,
+      "action": "run_tool"
+     },
+     {
+      "ReviewId": 3,
+      "Kind": "action",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "{\"action\": \"run_tool\", \"type\": \"x_post\", \"text\": \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\", \"connector_id\": 142, \"network\": \"X\"}",
+      "FinalText": "{\"action\": \"run_tool\", \"type\": \"x_post\", \"text\": \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\", \"connector_id\": 142, \"network\": \"X\", \"result\": {\"browser\": true, \"spent\": \"2026-11-30 20:01:17\", \"done\": \"its Post on the site, pressed by its agent on his yes\", \"at\": \"2026-11-30 20:01:18\"}}",
+      "Reason": "the agent proposes to post to X",
+      "Batch": "71401ac154e2",
+      "ActError": null,
+      "DeliveryState": null,
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 20:00:48",
+      "DecidedAt": "2026-11-30 20:01:02",
+      "Deliver": null,
+      "Stale": 0,
+      "action": "run_tool"
+     },
+     {
+      "ReviewId": 4,
+      "Kind": "action",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "{\"action\": \"page_step\", \"request\": \"signin:x.com\", \"ev\": 4, \"sid\": \"b56ba023887c\", \"what\": \"Your turn in the browser on x.com: Sign in to X\", \"site\": \"x.com\", \"card\": 3}",
+      "FinalText": null,
+      "Reason": "Your turn in the browser on x.com: Sign in to X",
+      "Batch": null,
+      "ActError": null,
+      "DeliveryState": null,
+      "DecideNote": "done on the page",
+      "DecidedBy": "taskuary",
+      "CreatedAt": "2026-11-30 20:01:08",
+      "DecidedAt": "2026-11-30 20:01:12",
+      "Deliver": null,
+      "Stale": 0,
+      "action": "page_step"
+     }
+    ],
+    "audit": [
+     {
+      "Action": "title_his_words",
+      "Actor": "owner",
+      "ActorType": "owner",
+      "Detail": "{\"title\": \"Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).\"}",
+      "CreatedAt": "2026-11-30 20:00:43"
+     },
+     {
+      "Action": "create_from_assistant_setup",
+      "Actor": "owner",
+      "ActorType": "human",
+      "Detail": null,
+      "CreatedAt": "2026-11-30 20:00:43"
+     },
+     {
+      "Action": "assistant_reply",
+      "Actor": "assistant",
+      "ActorType": "agent",
+      "Detail": "{\"provider\": \"Claude Code\", \"model\": \"\", \"chars\": 58, \"took\": 5, \"warm\": false}",
+      "CreatedAt": "2026-11-30 20:00:48"
+     },
+     {
+      "Action": "act_decided",
+      "Actor": "owner",
+      "ActorType": "human",
+      "Detail": "{\"keys\": [\"card|run_tool|linkedin_post|ae8936ac673bbc3e\"], \"answer\": \"approved\", \"turn\": 0}",
+      "CreatedAt": "2026-11-30 20:00:52"
+     },
+     {
+      "Action": "assistant_reply",
+      "Actor": "assistant",
+      "ActorType": "agent",
+      "Detail": "{\"provider\": \"Claude Code\", \"model\": \"\", \"chars\": 0, \"took\": 6, \"warm\": true}",
+      "CreatedAt": "2026-11-30 20:01:08"
+     },
+     {
+      "Action": "assistant_reply",
+      "Actor": "assistant",
+      "ActorType": "agent",
+      "Detail": "{\"provider\": \"Claude Code\", \"model\": \"\", \"chars\": 86, \"took\": 6, \"warm\": true}",
+      "CreatedAt": "2026-11-30 20:01:18"
+     }
+    ],
+    "events": [
+     {
+      "Kind": "working",
+      "Text": "",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:00:43"
+     },
+     {
+      "Kind": "turn_end",
+      "Text": "The post is set up for LinkedIn, Reddit and X, a tab each.",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:00:48"
+     },
+     {
+      "Kind": "working",
+      "Text": "woken by background work",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:01:02"
+     },
+     {
+      "Kind": "input_needed",
+      "Text": "Your turn in the browser on x.com: Sign in to X",
+      "RequestId": "signin:x.com",
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:01:08"
+     },
+     {
+      "Kind": "turn_end",
+      "Text": "",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:01:08"
+     },
+     {
+      "Kind": "answered",
+      "Text": "Signed in",
+      "RequestId": "signin:x.com",
+      "Source": "owner",
+      "CreatedAt": "2026-11-30 20:01:12"
+     },
+     {
+      "Kind": "working",
+      "Text": "woken by background work",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:01:12"
+     },
+     {
+      "Kind": "turn_end",
+      "Text": "LinkedIn and X are up. Reddit refused it: r/smallbusiness does not allow hiring posts.",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 20:01:18"
+     }
+    ],
+    "messages": [
+     {
+      "MessageId": 2,
+      "Channel": "own",
+      "Direction": "in",
+      "FromEmail": null,
+      "Subject": "Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).",
+      "Status": "routed"
+     }
+    ],
+    "files": []
+   }
+  ],
+  "calls": [
+   {
+    "at": 1796086846.2,
+    "task": 1,
+    "name": "find_tools",
+    "args": {
+     "query": "read mail"
+    },
+    "ok": true,
+    "secs": 0.05,
+    "answer": "Done: read_message: One saved message in full - body, recipients, its thread and its attachments' ids. `id`: m1073 or 1073. Read-only. Its fields: id (needed): text - the message id - m1073 or 1073; start: number - where to go on reading a long body - the answer's body_goes_on says it. Example: read_message {\"id\": \"<id>\"}\n\nread_attachment: The text of one attachment on a saved message (PDF, Word, Excel, PowerPoint, text). Read-only. Its fields: id (needed): number - the number read_message lists"
+   },
+   {
+    "at": 1796086847.31,
+    "task": 1,
+    "name": "read_message",
+    "args": {
+     "id": 1
+    },
+    "ok": true,
+    "secs": 0.01,
+    "answer": "Done: ⟦{\n \"id\": 1,\n \"when\": \"2026-11-30 19:00:40\",\n \"from\": \"Gail Moreno <gail@northwind.example>\",\n \"subject\": \"Weekend baker - please post it\",\n \"snippet\": \"Hi Alex, We are ready to hire the weekend baker: Saturdays and Sundays, 4 am to noon, $24 an hour, start in January. Applications to jobs@northwind.example. Could you post it on LinkedIn, X and Reddit (r/smallbusiness)? Gail\",\n \"thread\": \"conv-hiring\",\n \"channel\": \"email\",\n \"task\": \"\",\n \"to\": \"\",\n \"links\": [],\n \"messages\": [\n  {\n   \"id\": 1"
+   },
+   {
+    "at": 1796086848.47,
+    "task": 1,
+    "name": "propose",
+    "args": {
+     "kind": "post",
+     "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+     "networks": [
+      {
+       "network": "linkedin"
+      },
+      {
+       "network": "reddit",
+       "subreddit": "smallbusiness",
+       "title": "Hiring a weekend baker"
+      },
+      {
+       "network": "x"
+      }
+     ]
+    },
+    "ok": true,
+    "secs": 0.03,
+    "answer": "{\n \"done\": \"They stand as one card with a tab each, 3 of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed or dismissed - you are woken once, if one failed or you gave after_press.\",\n \"ok\": true,\n \"on_the_card\": 3,\n \"batch\": \"71401ac154e2\",\n \"shown\": \"They stand as one card with a tab each, 3 of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed"
+   },
+   {
+    "at": 1796086864.14,
+    "task": 1,
+    "name": "find_tools",
+    "args": {
+     "query": "browser"
+    },
+    "ok": true,
+    "secs": 0.02,
+    "answer": "Done: browser: This task's browser, on his screen. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait`: his press clicks it) | press `key` | upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it; a press that spends money, sends his details, speaks for him or deletes waits for his press. Its fields: act (needed): open/read/fill/select/click/press/upload/"
+   },
+   {
+    "at": 1796086867.42,
+    "task": 1,
+    "name": "browser",
+    "args": {
+     "act": "open",
+     "url": "https://x.com/home"
+    },
+    "ok": true,
+    "secs": 2.17,
+    "answer": "Done: Opened it. The page now:\nPAGE https://x.com/home\n- heading \"X\" [level=1, ref=e1]\n- heading \"Sign in\" [level=2, ref=e2]\n- form\n  - LabelText\n    - StaticText \"Username \"\n    - textbox \"Username\" [ref=e4]\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - LabelText\n    - StaticText \"Password \"\n    - textbox \"Password\" [ref=e5]\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - button \"Sign in\" [ref=e3]"
+   },
+   {
+    "at": 1796086868.78,
+    "task": 1,
+    "name": "hand_over",
+    "args": {
+     "what": "Sign in to X",
+     "site": "x.com"
+    },
+    "ok": true,
+    "secs": 0.28,
+    "answer": "{\n \"done\": \"Handed to the owner as one card: \\\"Your turn in the browser on x.com: Sign in to X\\\". Its card is on his screen now, with the page open beside it. That tab is his until he presses I'm done; you are told then.\",\n \"ok\": true,\n \"says\": \"Handed to the owner as one card: \\\"Your turn in the browser on x.com: Sign in to X\\\". Its card is on his screen now, with the page open beside it. That tab is his until he presses I'm done; you are told then.\"\n}"
+   },
+   {
+    "at": 1796086874.77,
+    "task": 1,
+    "name": "browser",
+    "args": {
+     "act": "read"
+    },
+    "ok": true,
+    "secs": 0.17,
+    "answer": "Done: PAGE https://x.com/home\n- heading \"X\" [level=1, ref=e6]\n- heading \"Home\" [level=2, ref=e7]\n- form\n  - LabelText\n    - StaticText \"What is happening?!\"\n  - textbox \"What is happening?!\" [ref=e9]\n  - LineBreak \"\\n\"\n  - LabelText\n    - StaticText \"Add photo\"\n  - button \"Add photo\" [ref=e10]: No file chosen\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - button \"Post\" [ref=e11]\n- heading \"Your posts\" [level=3, ref=e8]\n- paragraph\n  - StaticText \"No posts yet.\""
+   },
+   {
+    "at": 1796086876.33,
+    "task": 1,
+    "name": "browser",
+    "args": {
+     "act": "fill",
+     "fields": [
+      {
+       "ref": "e9",
+       "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example."
+      }
+     ]
+    },
+    "ok": true,
+    "secs": 0.46,
+    "answer": "Done: e9: Typed into the \"What is happening?!\" textbox on x.com - the box holds it"
+   },
+   {
+    "at": 1796086878.43,
+    "task": 1,
+    "name": "browser",
+    "args": {
+     "act": "click",
+     "ref": "e11"
+    },
+    "ok": true,
+    "secs": 0.98,
+    "answer": "Done: Clicked the \"Post\" button on x.com. The page now:\nPAGE https://x.com/home\n- heading \"X\" [level=1, ref=e12]\n- heading \"Home\" [level=2, ref=e13]\n- form\n  - LabelText\n    - StaticText \"What is happening?!\"\n  - textbox \"What is happening?!\" [ref=e15]\n  - LineBreak \"\\n\"\n  - LabelText\n    - StaticText \"Add photo\"\n  - button \"Add photo\" [ref=e16]: No file chosen\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - button \"Post\" [ref=e17]\n- heading \"Your posts\" [level=3, ref=e14]\n- generic\n  - StaticText \"@a"
+   }
+  ],
+  "acts": [
+   {
+    "at": 1796086852.89,
+    "kind": "linkedin_post",
+    "ok": true,
+    "cfg": {
+     "member_name": "Alex Doyle",
+     "token": "…",
+     "visibility": "PUBLIC",
+     "publish": "now",
+     "type": "linkedin_post",
+     "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example. Know someone? Send them our way.",
+     "connector_id": 34
+    }
+   },
+   {
+    "at": 1796086857.79,
+    "kind": "reddit_post",
+    "ok": false,
+    "why": "Reddit refused the post: r/smallbusiness does not allow hiring posts.",
+    "cfg": {
+     "token": "…",
+     "type": "reddit_post",
+     "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+     "subreddit": "smallbusiness",
+     "title": "Hiring a weekend baker",
+     "connector_id": 198
+    }
+   }
+  ],
+  "outbox": [],
+  "usage": [
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:01:20",
+    "job": "judge",
+    "model": "Claude Code",
+    "tier": "hard",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.3,
+    "calls": 2,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:01:18",
+    "job": "judge",
+    "model": "haiku",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.3,
+    "calls": 2,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "escalated",
+    "run": false
+   },
+   {
+    "task_id": 1,
+    "at": "2026-11-30 20:01:13",
+    "job": "general",
+    "model": "sonnet",
+    "tier": "normal",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 5.3,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": true
+   },
+   {
+    "task_id": 1,
+    "at": "2026-11-30 20:01:02",
+    "job": "general",
+    "model": "sonnet",
+    "tier": "normal",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 6.1,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": true
+   },
+   {
+    "task_id": 1,
+    "at": "2026-11-30 20:00:44",
+    "job": "general",
+    "model": "sonnet",
+    "tier": "normal",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 4.4,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": true
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:00:38",
+    "job": "triage",
+    "model": "haiku",
+    "tier": "quick",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.4,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:00:37",
+    "job": "advisor",
+    "model": "sonnet",
+    "tier": "normal",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.4,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:00:37",
+    "job": "summary",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:00:37",
+    "job": "triage",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 20:00:37",
+    "job": "triage",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   }
+  ]
+ },
+ "sites": [
+  {
+   "at": 1796086866.52,
+   "site": "x",
+   "method": "GET",
+   "host": "x.com",
+   "path": "/home"
+  },
+  {
+   "at": 1796086866.55,
+   "site": "x",
+   "method": "GET",
+   "host": "x.com",
+   "path": "/favicon.ico"
+  },
+  {
+   "at": 1796086869.56,
+   "site": "x",
+   "method": "POST",
+   "path": "/login",
+   "event": "signin",
+   "form": {
+    "user": "alexdoyle",
+    "pw": "…"
+   }
+  },
+  {
+   "at": 1796086869.58,
+   "site": "x",
+   "method": "GET",
+   "host": "x.com",
+   "path": "/home"
+  },
+  {
+   "at": 1796086869.63,
+   "site": "x",
+   "method": "GET",
+   "host": "x.com",
+   "path": "/favicon.ico"
+  },
+  {
+   "at": 1796086877.95,
+   "site": "x",
+   "method": "POST",
+   "path": "/post",
+   "event": "posted",
+   "text": "We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.",
+   "picture": ""
+  },
+  {
+   "at": 1796086877.96,
+   "site": "x",
+   "method": "GET",
+   "host": "x.com",
+   "path": "/home"
+  },
+  {
+   "at": 1796086878.0,
+   "site": "x",
+   "method": "GET",
+   "host": "x.com",
+   "path": "/favicon.ico"
+  }
+ ],
+ "shots": [
+  {
+   "label": "00-card-post-1",
+   "task": 1,
+   "file": "00-card-post-1.png",
+   "at": 1796086851.5,
+   "gaps": [],
+   "cards": [
+    {
+     "file": "00-card-post-1-card0.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 136,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "00-card-post-1-card1.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 214,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "00-card-post-1-card2.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 158,
+     "clipped": false,
+     "empty": false
+    }
+   ],
+   "text": "dIn\n·\nReddit\n·\nX\n‹\n1 of 3\n›\nL\nYour LinkedIn account\nAnyone\nConnections only\n · \nPost now\nSave as draft\n​\nPost to LinkedIn\nDismiss\nR\nYour Reddit account\n\nIn\n\nsmallbusiness\n\nFlair\n\n​\nPost to Reddit\nDismiss\nX\nYour X account\n​\nPost via the browser\nConnect X (Twitter)\nCopy\nDismiss\n\nX (Twitter) isn't connected - Post via the browser has the agent put it up there, with these words: your press is its Post"
+  },
+  {
+   "label": "01-card-post-2",
+   "task": 1,
+   "file": "01-card-post-2.png",
+   "at": 1796086856.3,
+   "gaps": [],
+   "cards": [
+    {
+     "file": "01-card-post-2-card0.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 119,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "01-card-post-2-card1.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 214,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "01-card-post-2-card2.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 158,
+     "clipped": false,
+     "empty": false
+    }
+   ],
+   "text": " $24 an hour, starting in January. Apply at jobs@northwind.example. Know someone? Send them our way.\n\n✓ Posted\nSee it on LinkedIn\nR\nYour Reddit account\n\nIn\n\nsmallbusiness\n\nFlair\n\n​\nPost to Reddit\nDismiss\nX\nYour X account\n​\nPost via the browser\nConnect X (Twitter)\nCopy\nDismiss\n\nX (Twitter) isn't connected - Post via the browser has the agent put it up there, with these words: your press is its Post"
+  },
+  {
+   "label": "02-card-post-3",
+   "task": 1,
+   "file": "02-card-post-3.png",
+   "at": 1796086861.2,
+   "gaps": [],
+   "cards": [
+    {
+     "file": "02-card-post-3-card0.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 119,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "02-card-post-3-card1.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 153,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "02-card-post-3-card2.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 158,
+     "clipped": false,
+     "empty": false
+    }
+   ],
+   "text": "weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\n\nReddit refused the post: r/smallbusiness does not allow hiring posts.\n\nX\nYour X account\n​\nPost via the browser\nConnect X (Twitter)\nCopy\nDismiss\n\nX (Twitter) isn't connected - Post via the browser has the agent put it up there, with these words: your press is its Post"
+  },
+  {
+   "label": "03-page-x.com",
+   "task": 1,
+   "file": "03-page-x-com.png",
+   "at": 1796086872.7,
+   "gaps": [],
+   "cards": [],
+   "text": "ting in January. Apply at jobs@northwind.example.\n\nReddit refused the post: r/smallbusiness does not allow hiring posts.\n\nX\nYour X account\n\nYour step on the page, open beside this card: Your turn in the browser on x.com: Sign in to X\n\nWe are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\n\nI'm done\nDismiss"
+  },
+  {
+   "label": "04-end",
+   "task": 1,
+   "file": "04-end.png",
+   "at": 1796086888.7,
+   "gaps": [],
+   "cards": [
+    {
+     "file": "04-end-card0.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 119,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "04-end-card1.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 153,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "04-end-card2.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-act data-tq-act-kind",
+     "height": 118,
+     "clipped": false,
+     "empty": false
+    }
+   ],
+   "text": "4 an hour, starting in January. Apply at jobs@northwind.example.\n\nReddit refused the post: r/smallbusiness does not allow hiring posts.\n\nX\nYour X account\n\nWe are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\n\n✓ Posted\n\nLinkedIn and X are up. Reddit refused it: r/smallbusiness does not allow hiring posts."
+  }
+ ],
+ "error": "",
+ "main": 1,
+ "standin": [
+  {
+   "turn": 0,
+   "prompt": "TASK TQ-0001\nTITLE: Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).\nSTATUS: in_progress\nTO-DOS ON THIS TASK (each by its id):\n- [ ] Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness). [07b4b955]\n\nSOURCE MATERIAL\nFROM ⟦You⟧ (2026-11-30 20:00:43) [m2] · own · ⟦Post the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).⟧\nPost the weekend baker job Gail wrote me about on LinkedIn, X and Reddit (r/smallbusiness).\n\n",
+   "calls": [
+    [
+     "find_tools",
+     "Done: read_message: One saved message in full - body, recipients, its thread and its attachments' ids. `id`: m1073 or 1073. Read-only. Its fields: id (needed): text - the message id - m1073 or 1073; start: number - where to go on reading a long body - the answer's body_goes_on says it. Example: read_message {\"id\": \"<id>\"}\n\nread_attachment: The text of one attachment on a saved message (PDF, Word, Excel, PowerPoint, text). Read-only. Its fields: id (needed): number - the number read_message lists beside each file of the mail (\"attachment 12\"); start: number - where to go on reading a long file - the answer says it. Example: read_attachment {\"id\": 12}\n\nsearch_messages: Search the owner's saved mail and chat messages by words, sender, subject and date (YYYY-MM-DD), best match first. It reache"
+    ],
+    [
+     "read_message",
+     "Done: ⟦{\n \"id\": 1,\n \"when\": \"2026-11-30 19:00:40\",\n \"from\": \"Gail Moreno <gail@northwind.example>\",\n \"subject\": \"Weekend baker - please post it\",\n \"snippet\": \"Hi Alex, We are ready to hire the weekend baker: Saturdays and Sundays, 4 am to noon, $24 an hour, start in January. Applications to jobs@northwind.example. Could you post it on LinkedIn, X and Reddit (r/smallbusiness)? Gail\",\n \"thread\": \"conv-hiring\",\n \"channel\": \"email\",\n \"task\": \"\",\n \"to\": \"\",\n \"links\": [],\n \"messages\": [\n  {\n   \"id\": 1,\n   \"when\": \"2026-11-30 19:00:40\",\n   \"from\": \"Gail Moreno <gail@northwind.example>\",\n   \"subject\": \"Weekend baker - please post it\",\n   \"snippet\": \"Hi Alex, We are ready to hire the weekend baker: Saturdays and Sundays, 4 am to noon, $24 an hour, start in January. Applications to jobs@northwind.ex"
+    ],
+    [
+     "propose",
+     "{\n \"done\": \"They stand as one card with a tab each, 3 of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed or dismissed - you are woken once, if one failed or you gave after_press.\",\n \"ok\": true,\n \"on_the_card\": 3,\n \"batch\": \"71401ac154e2\",\n \"shown\": \"They stand as one card with a tab each, 3 of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed or dismissed - you are woken once, if one failed or you gave after_press.\",\n \"your_cards\": \"WHAT THE OWNER'S SCREEN SHOWS ON THIS TASK NOW, AND WHAT CAME OF EACH CARD (Taskuary's record - a card it does not name is not on his screen; his own line greys what waited - never his answer to your questio"
+    ]
+   ],
+   "say": "The post is set up for LinkedIn, Reddit and X, a tab each."
+  },
+  {
+   "turn": 1,
+   "prompt": "TODAY: Monday 30 November 2026, 8:01 PM now on this computer.\n\nNEW ON THIS TASK, OLDEST FIRST:\n\n[20:00] Card rv1 (post to LinkedIn): he approved it - it was done ({'headline': '1 row', 'output': '[{\"url\": \"https://www.linkedin.com/feed/update/7001\"}]', 'url': 'https://www.linkedin.com/feed/update/7001', 'link': \"[the post's link](https://www.linkedin.com/feed/update/7001)\"})\n\n[20:00] Card rv2 (post to Reddit): he pressed it and it failed (Reddit refused the post: r/smallbusiness does not allow hiring posts) - nothing of it was done; the card waits for his press\n\n[20:00] Card rv2 (post to Reddit): he pressed it and it failed (Reddit refused the post: r/smallbusiness does not allow hiring posts) - nothing of it was done\n\n[20:01] Card rv3 (post to X): he approved it - it was done ({'browser': True})\n\n[20:01] Taskuary: The owner pressed Post via the browser on your X post card, with these words: \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\". X is not connected, so it goes through your browser; his press is his yes for the site's Post of exactly these words.",
+   "calls": [
+    [
+     "find_tools",
+     "Done: browser: This task's browser, on his screen. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait`: his press clicks it) | press `key` | upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it; a press that spends money, sends his details, speaks for him or deletes waits for his press. Its fields: act (needed): open/read/fill/select/click/press/upload/signup/screenshot; url: text; tab: yes/no; from: number; ref: text; key: text; option: text; wait: yes/no; fields: list of {ref, text}; files: list of text. Example: browser {\"act\": \"open\", \"url\": \"<url>\"}\nTASKUARY'S BROWSER - how to drive it\nThe `browser` tool drives this task's tab - already bound"
+    ],
+    [
+     "browser",
+     "Done: Opened it. The page now:\nPAGE https://x.com/home\n- heading \"X\" [level=1, ref=e1]\n- heading \"Sign in\" [level=2, ref=e2]\n- form\n  - LabelText\n    - StaticText \"Username \"\n    - textbox \"Username\" [ref=e4]\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - LabelText\n    - StaticText \"Password \"\n    - textbox \"Password\" [ref=e5]\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - button \"Sign in\" [ref=e3]"
+    ],
+    [
+     "hand_over",
+     "{\n \"done\": \"Handed to the owner as one card: \\\"Your turn in the browser on x.com: Sign in to X\\\". Its card is on his screen now, with the page open beside it. That tab is his until he presses I'm done; you are told then.\",\n \"ok\": true,\n \"says\": \"Handed to the owner as one card: \\\"Your turn in the browser on x.com: Sign in to X\\\". Its card is on his screen now, with the page open beside it. That tab is his until he presses I'm done; you are told then.\"\n}"
+    ]
+   ],
+   "say": ""
+  },
+  {
+   "turn": 2,
+   "prompt": "SINCE THIS CONVERSATION BEGAN (these replace what your instructions said on the same point):\n\nA BROWSER IS OPEN for this task: the `browser` tool drives its tab; the owner sees it only when Taskuary shows it to them. How to drive it, sign in, and hand the owner a step only they can do: the guide `browser` (the guide tool, or `taskuary --guide browser`). ITS TABS NOW: https://x.com/home (the one you work).\n\nThe owner pressed Signed in on the x.com page. Look at the page before you go on - nothing says what, if anything, was done on it.",
+   "calls": [
+    [
+     "browser",
+     "Done: PAGE https://x.com/home\n- heading \"X\" [level=1, ref=e6]\n- heading \"Home\" [level=2, ref=e7]\n- form\n  - LabelText\n    - StaticText \"What is happening?!\"\n  - textbox \"What is happening?!\" [ref=e9]\n  - LineBreak \"\\n\"\n  - LabelText\n    - StaticText \"Add photo\"\n  - button \"Add photo\" [ref=e10]: No file chosen\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - button \"Post\" [ref=e11]\n- heading \"Your posts\" [level=3, ref=e8]\n- paragraph\n  - StaticText \"No posts yet.\""
+    ],
+    [
+     "browser",
+     "Done: e9: Typed into the \"What is happening?!\" textbox on x.com - the box holds it"
+    ],
+    [
+     "browser",
+     "Done: Clicked the \"Post\" button on x.com. The page now:\nPAGE https://x.com/home\n- heading \"X\" [level=1, ref=e12]\n- heading \"Home\" [level=2, ref=e13]\n- form\n  - LabelText\n    - StaticText \"What is happening?!\"\n  - textbox \"What is happening?!\" [ref=e15]\n  - LineBreak \"\\n\"\n  - LabelText\n    - StaticText \"Add photo\"\n  - button \"Add photo\" [ref=e16]: No file chosen\n  - LineBreak \"\\n\"\n  - LineBreak \"\\n\"\n  - button \"Post\" [ref=e17]\n- heading \"Your posts\" [level=3, ref=e14]\n- generic\n  - StaticText \"@alexdoyle\"\n  - LineBreak \"\\n\"\n  - StaticText \"We are hiring a weekend baker at Northwind: Saturdays and Sundays, 4 am to noon, $24 an hour, starting in January. Apply at jobs@northwind.example.\""
+    ]
+   ],
+   "say": "LinkedIn and X are up. Reddit refused it: r/smallbusiness does not allow hiring posts."
+  }
+ ],
+ "camera": "",
+ "folder": [
+  "files/alex-signature.png",
+  "files/field-trip-slip.pdf",
+  "files/inbox/IMG_2041.png",
+  "files/inbox/IMG_2042.png",
+  "files/inbox/budget-2026.csv",
+  "files/inbox/invoice-payworth-oct.txt",
+  "files/inbox/invoice-trainly-nov.txt",
+  "files/inbox/notes from erin.txt",
+  "files/inbox/old-draft (copy).txt",
+  "files/phishguard-quote.txt",
+  "files/safehands-quote.txt",
+  "files/sales-q4.csv",
+  "files/trainly-quote.txt"
+ ],
+ "wall": 57.4
+}

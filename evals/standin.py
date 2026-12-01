@@ -24,7 +24,7 @@ def fill(x, ctx: dict):
 class Standin(threading.Thread):
     def __init__(self, app, turns: list, ctx: dict, tid=lambda: None):
         super().__init__(daemon=True)
-        self.app, self.turns, self.ctx, self.tid, self.k, self.stop, self.log, self.n = app, list(turns or []), ctx, tid, 0, threading.Event(), [], 0
+        self.app, self.turns, self.ctx, self.tid, self.k, self.stop, self.log, self.n, self.page = app, list(turns or []), ctx, tid, 0, threading.Event(), [], 0, ''
 
     def tool(self, tid: int, name: str, args: dict) -> str:
         self.n += 1
@@ -32,6 +32,13 @@ class Standin(threading.Thread):
                           headers=self.app.get(f'/api/evals/agent?task={tid}'), timeout=1800)
         if 'error' in r or r.get('_status'): return f"ERROR {json.dumps(r)[:600]}"
         return ('ERROR ' if r['result'].get('isError') else '') + (r['result']['content'][0]['text'] if r['result'].get('content') else '')
+
+    def _refs(self, x):
+        "{{ref:Sign in}} is that control's ref on the page the browser last answered with - a real agent reads it off the same answer."
+        if isinstance(x, dict): return {k: self._refs(v) for k, v in x.items()}
+        if isinstance(x, list): return [self._refs(v) for v in x]
+        if not isinstance(x, str): return x
+        return re.sub(r'\{\{ref:([^}]+)\}\}', lambda m: (re.search(r'"' + re.escape(m.group(1)) + r'[^"]*" \[(?:[^\]]*, )?ref=(e\d+)', self.page) or [None, m.group(0)])[1], x)
 
     def run(self):
         d = self.app.director
@@ -47,7 +54,9 @@ class Standin(threading.Thread):
             for name, args in turn.get('calls') or []:
                 if self.stop.is_set(): break
                 time.sleep(1.05)                         # ...a second between one move and the next: the app stamps to the second (audit_scenarios.pace)
-                got.append([name, self.tool(tid, name, fill(args, self.ctx))[:800]])
+                said = self.tool(tid, name, self._refs(fill(args, self.ctx)))
+                if name == 'browser' and 'ref=' in said: self.page = said          # ...the page as last read: an act's short answer names no controls
+                got.append([name, said[:800]])
             self.log.append({'turn': self.k, 'prompt': prompt[:20000], 'calls': got, 'say': turn.get('say', '')})
             tmp = d / f'{self.k}.tmp2'; tmp.write_text(fill(turn.get('say', 'Ok.'), self.ctx), encoding='utf-8'); os.replace(tmp, d / f'{self.k}.out')
             self.k += 1

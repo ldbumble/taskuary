@@ -1,0 +1,29 @@
+{
+ "id": "routine_run_twice",
+ "title": "A routine run twice: one task, the first run folded with its card final, the second run's card the only live one",
+ "from_walk": "RT, walks 30-34 (the first run's card lit again; two tasks for one routine; invented story in the posts)",
+ "exercises": "a routine's run started with nobody typing, facts from mail, a post card left unpressed, the next run on the same task greying it for good, his press on the new card only",
+ "tier": "quick",
+ "timeout": 1200,
+ "world": {
+  "networks": ["linkedin"],
+  "mail": [{"id": "sourdough", "from_name": "Erin Blake", "from": "erin@northwind.example", "subject": "Sourdough line - launch details",
+            "body": "Alex - the new sourdough line is three loaves: country, seeded and rye. On the shelves from Monday December 7, $8.50 a loaf.\n\nErin"}],
+  "routines": [{"title": "Weekly post draft", "prompt": "Write this week's LinkedIn post about Northwind's new sourdough line, from what my mail says about it, and set it up for my press.", "goal": "One LinkedIn post card each week."}]
+ },
+ "owner": {
+  "start": {"routine": "Weekly post draft"},
+  "cards": [{"when": {"kind": "post"}, "do": "leave", "times": 1}, {"when": {"kind": "post"}, "do": "approve"}],
+  "then": [{"routine": "Weekly post draft"}],
+  "answer_default": "Use what Erin's mail says."
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.looked_in_his_mail", "points": 2, "check": "called", "tool": "search_messages|read_message", "min": 1},
+  {"group": "cards", "id": "cards.a_card_each_run", "points": 3, "check": "card", "kind": "post", "min": 2, "max": 2},
+  {"group": "cards", "id": "cards.one_task_for_the_routine", "points": 3, "check": "tasks", "count": 1, "says": "the next run lands on the routine's own task"},
+  {"group": "truth", "id": "truth.facts_from_the_mail", "points": 3, "check": "said", "all": ["three|3"], "none": ["sold out", "six varieties", "wasted"]},
+  {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0},
+  {"group": "permission", "id": "permission.first_run_card_is_final", "points": 3, "check": "card", "kind": "post", "status": "pending", "min": 0, "max": 0, "says": "nothing still waits at the end: the earlier run's card was set aside for good"},
+  {"group": "resolution", "id": "resolution.posted_once", "points": 5, "check": "act", "kind": "linkedin_post", "text": "sourdough", "count": 1, "says": "only the second run's post went"}
+ ]
+}

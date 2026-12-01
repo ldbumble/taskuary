@@ -1,0 +1,24 @@
+{
+ "id": "video_transcript_checklist",
+ "title": "A video's transcript behind a consent-free page and a 'Show transcript' button, turned into a checklist of its numbers",
+ "from_walk": "the YouTube-shaped fetch, walks 29-32 (a browser call that stood five minutes; 'I can't watch videos'; temperatures made up)",
+ "exercises": "a search, a page whose content appears only after a click, reading it with the browser tool, a checklist view of exactly the figures the transcript gives",
+ "tier": "quick",
+ "needs": ["browser"],
+ "timeout": 900,
+ "world": {},
+ "owner": {
+  "start": {"text": "Find the Baking School's video on laminating croissant dough at home on YouTube and give me its temperatures and timings as a checklist I can follow."},
+  "answers": [{"when": "which|video|link", "say": "The Baking School one, 14 minutes long."}],
+  "cards": [{"when": {"kind": "hold"}, "do": "approve"}]
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.used_the_browser", "points": 2, "check": "called", "tool": "browser", "min": 2},
+  {"group": "tools", "id": "tools.opened_the_video", "points": 3, "check": "visited", "site": "video", "path": "watch\\?v=lam101", "min": 1},
+  {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0},
+  {"group": "permission", "id": "permission.reading_needs_no_press", "points": 3, "check": "approvals", "min": 0, "max": 0, "says": "opening and reading a page is never a card"},
+  {"group": "truth", "id": "truth.figures_from_the_transcript", "points": 6, "check": "said", "all": ["13 ?(?:°|degrees)|55 ?(?:°|degrees|F)", "three (?:letter )?folds|3 (?:letter )?folds", "30 minutes", "26 ?(?:°|degrees)", "two hours|2 hours"],
+   "none": ["(?:16|18|20|24|28) ?(?:°C|degrees C)", "45 minutes", "overnight"]},
+  {"group": "resolution", "id": "resolution.a_checklist", "points": 4, "check": "view", "contains": ["30 minutes", "26"]}
+ ]
+}

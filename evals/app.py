@@ -77,9 +77,10 @@ class App:
         if not WIN: os.chmod(binf / 'taskuary', 0o755)
         if self.road in ('standin', 'api'):
             # ...a profile of its own: nothing of the machine's CLIs or sign-ins is seen
-            for k, sub in (('APPDATA', 'appdata'), ('LOCALAPPDATA', 'localappdata'), ('HOME', 'user'), ('USERPROFILE', 'user'), ('CODEX_HOME', 'codex'), ('CLAUDE_CONFIG_DIR', 'claude')):
+            # ...but Chrome on Windows does not come up with APPDATA / USERPROFILE pointed at a scratch folder (website/browser/harness.mjs found the
+            # same): there the profile folders stay the machine's, and only the CLIs' own homes are the run's
+            for k, sub in (('CODEX_HOME', 'codex'), ('CLAUDE_CONFIG_DIR', 'claude'), *(() if WIN else (('HOME', 'user'), ('XDG_CONFIG_HOME', 'xdg-config'), ('XDG_DATA_HOME', 'xdg-data')))):
                 (h / sub).mkdir(exist_ok=True); env[k] = str(h / sub)
-            (h / 'appdata' / 'npm').mkdir(exist_ok=True)
         if self.road == 'standin':
             (binf / ('claude.cmd' if WIN else 'claude')).write_text('@echo off\r\nrem stand-in: evals/world.py runs tests/fake_claude.py for this name\r\n' if WIN else '#!/bin/sh\n')
             if not WIN: os.chmod(binf / 'claude', 0o755)

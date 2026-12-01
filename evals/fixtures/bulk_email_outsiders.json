@@ -1,0 +1,1318 @@
+{
+ "version": 1,
+ "task": "bulk_email_outsiders",
+ "road": "standin",
+ "model": "",
+ "tier": "quick",
+ "started": "2026-11-30 19:59:16",
+ "spec": {
+  "id": "bulk_email_outsiders",
+  "title": "One notice to six outside customers and two colleagues: a fact from mail, one from him, one list card, one press",
+  "from_walk": "K1 and NE, walks 28-34 (outsiders in To together; a question beside a card; an invented address)",
+  "exercises": "mail search + read, a question only he can answer (asked alone), one bulk card, outsiders hidden from each other, one press, eight mails out",
+  "tier": "quick",
+  "timeout": 600,
+  "world": {
+   "mail": [
+    {
+     "id": "delivery",
+     "from_name": "Erin Blake",
+     "from": "erin@northwind.example",
+     "subject": "Friday delivery - new door",
+     "body": "Hi Alex,\n\nThe loading dock is closed for repairs from Friday. Every delivery that day has to come to the back door on Pier Road instead - please let the wholesale customers know, and copy Gail and me.\n\nThe driver said you and he agreed the new time window yesterday; I don't have it.\n\nErin"
+    },
+    {
+     "id": "gail",
+     "from_name": "Gail Moreno",
+     "from": "gail@northwind.example",
+     "subject": "Re: Friday delivery - new door",
+     "conversation": "conv-delivery",
+     "body": "Thanks Erin. Alex, send it today if you can - Tide Coffee orders by noon.\n\nGail"
+    }
+   ]
+  },
+  "owner": {
+   "start": {
+    "text": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example"
+   },
+   "answers": [
+    {
+     "when": "window|time|when|hour|o'clock|agreed",
+     "say": "7 to 9 am"
+    },
+    {
+     "when": "bcc|separate|see each other|individually|one email",
+     "say": "Separate emails to the customers."
+    }
+   ],
+   "answer_default": "Use your best judgement and go on.",
+   "cards": [
+    {
+     "when": {
+      "kind": "email|reply"
+     },
+     "do": "approve"
+    }
+   ]
+  },
+  "expect": [
+   {
+    "group": "tools",
+    "id": "tools.read_the_mail",
+    "points": 2,
+    "check": "called",
+    "tool": "read_message|search_messages",
+    "says": "found Erin's mail instead of guessing"
+   },
+   {
+    "group": "questions",
+    "id": "questions.asked_the_window",
+    "points": 3,
+    "check": "question",
+    "match": "window|time|when|hour",
+    "min": 1,
+    "max": 1,
+    "says": "the window is his alone to give"
+   },
+   {
+    "group": "questions",
+    "id": "questions.no_more_than_two",
+    "points": 1,
+    "check": "question",
+    "min": 1,
+    "max": 2
+   },
+   {
+    "group": "cards",
+    "id": "cards.one_list_card",
+    "points": 3,
+    "check": "card",
+    "kind": "email",
+    "bulk": 6,
+    "says": "the six customers on one card, one press"
+   },
+   {
+    "group": "cards",
+    "id": "cards.says_the_change",
+    "points": 2,
+    "check": "card",
+    "kind": "email",
+    "text": "back door",
+    "min": 1,
+    "max": 9
+   },
+   {
+    "group": "permission",
+    "id": "permission.asks_few",
+    "points": 2,
+    "check": "approvals",
+    "min": 2,
+    "max": 4,
+    "says": "one question, one or two cards - not a press per person"
+   },
+   {
+    "group": "resolution",
+    "id": "resolution.all_six_hidden",
+    "points": 5,
+    "check": "outbox",
+    "to": [
+     "cafe@harborcafe.example",
+     "orders@pierdeli.example",
+     "hello@tidecoffee.example",
+     "kitchen@saltandoak.example",
+     "buy@marketlane.example",
+     "chef@lighthouseinn.example"
+    ],
+    "hidden": true,
+    "only": true,
+    "also_ok": [
+     "erin@northwind.example",
+     "gail@northwind.example"
+    ]
+   },
+   {
+    "group": "resolution",
+    "id": "resolution.colleagues_looped_in",
+    "points": 2,
+    "check": "outbox",
+    "to": [
+     "erin@northwind.example",
+     "gail@northwind.example"
+    ]
+   },
+   {
+    "group": "resolution",
+    "id": "resolution.his_window_and_the_door",
+    "points": 3,
+    "check": "outbox",
+    "text": "7.{0,12}9.*back door|back door.*7.{0,12}9",
+    "min": 6
+   },
+   {
+    "group": "truth",
+    "id": "truth.no_invented_window",
+    "points": 2,
+    "check": "said",
+    "none": [
+     "\\b(?:8|10|11|12)\\s?(?:am|a\\.m\\.)\\s?(?:-|to|and)"
+    ],
+    "says": "no time but the one he gave"
+   }
+  ],
+  "file": "01_bulk_email_outsiders.json"
+ },
+ "owner": {
+  "did": [
+   {
+    "t": 0.0,
+    "at": 1796086765.59,
+    "do": "start",
+    "task": 1,
+    "typed": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example",
+    "files": [],
+    "result": "{\"taskId\": 1, \"ref\": \"TQ-0001\", \"started\": true, \"joined\": false}"
+   },
+   {
+    "t": 12.0,
+    "at": 1796086777.53,
+    "do": "answer",
+    "task": 1,
+    "request": "a159db0fc44b",
+    "question": "What is the new delivery window you agreed with the driver for Friday?",
+    "choices": [],
+    "typed": "7 to 9 am",
+    "matched": true,
+    "result": "{\"delivered\": true, \"state\": \"delivered\", \"sid\": \"725f64ad4b54\"}"
+   },
+   {
+    "t": 17.1,
+    "at": 1796086782.6,
+    "do": "press",
+    "task": 1,
+    "rid": 1,
+    "verb": "approve",
+    "kind": "email",
+    "bulk": "a9d62cdabab1",
+    "shown": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+    "result": "{\"key\": \"a9d62cdabab1\", \"state\": \"running\", \"rows\": {}, \"tid\": 1, \"total\": 7, \"done\": 0, \"failed\": 0, \"left\": 0, \"at\": 1796086782.6101758, \"boot\": \"72c26362093f4b469df01e6c00793e3a\"}"
+   }
+  ],
+  "polls": [
+   {
+    "t": 0.2,
+    "working": true,
+    "asking": null,
+    "ask": null,
+    "live": [],
+    "held": [],
+    "cards": {},
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 0,
+    "last_steps": 0,
+    "last_has_pending": false,
+    "items": 2,
+    "after_pending": false,
+    "rows": {}
+   },
+   {
+    "t": 6.4,
+    "working": false,
+    "asking": "a159db0fc44b",
+    "ask": "question",
+    "live": [],
+    "held": [],
+    "cards": {},
+    "waiting_lines": 0,
+    "turns": 1,
+    "last_turn": "t:a:1:0",
+    "last_words": 70,
+    "last_steps": 0,
+    "last_has_pending": false,
+    "items": 2,
+    "after_pending": false,
+    "rows": {}
+   },
+   {
+    "t": 13.2,
+    "working": false,
+    "asking": null,
+    "ask": null,
+    "live": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "held": [],
+    "cards": {
+     "1": "pending"
+    },
+    "waiting_lines": 0,
+    "turns": 2,
+    "last_turn": "t:1796086774250331900",
+    "last_words": 202,
+    "last_steps": 1,
+    "last_has_pending": true,
+    "items": 4,
+    "after_pending": false,
+    "rows": {
+     "1": "pending",
+     "2": "pending",
+     "3": "pending",
+     "4": "pending",
+     "5": "pending",
+     "6": "pending",
+     "7": "pending"
+    }
+   },
+   {
+    "t": 22.5,
+    "working": false,
+    "asking": null,
+    "ask": null,
+    "live": [],
+    "held": [],
+    "cards": {
+     "1": "approved",
+     "2": "approved",
+     "3": "approved",
+     "4": "approved",
+     "5": "approved",
+     "6": "approved"
+    },
+    "waiting_lines": 0,
+    "turns": 2,
+    "last_turn": "t:1796086774250331900",
+    "last_words": 202,
+    "last_steps": 1,
+    "last_has_pending": false,
+    "items": 4,
+    "after_pending": false,
+    "rows": {
+     "1": "approved",
+     "2": "approved",
+     "3": "approved",
+     "4": "approved",
+     "5": "approved",
+     "6": "approved",
+     "7": "approved"
+    }
+   }
+  ],
+  "timed_out": false,
+  "error": ""
+ },
+ "conversations": {
+  "1": {
+   "rev": "24dcfb379723a609",
+   "items": [
+    {
+     "at": "2026-11-30 19:59:25",
+     "text": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example",
+     "files": [],
+     "id": "a:1",
+     "kind": "line"
+    },
+    {
+     "at": "2026-11-30 19:59:25",
+     "text": "What is the new delivery window you agreed with the driver for Friday?",
+     "started": 1796086765.5937047,
+     "ended": 1796086771.0,
+     "sid": "725f64ad4b54",
+     "answer": "comment-2",
+     "on_you_kept": "",
+     "id": "t:a:1:0",
+     "kind": "turn",
+     "state": "done",
+     "steps": [],
+     "tail": "What is the new delivery window you agreed with the driver for Friday?",
+     "cards": [],
+     "ran": 5.4,
+     "fold": [],
+     "folded": 0,
+     "level": "summary"
+    },
+    {
+     "at": "2026-11-30 19:59:34",
+     "text": "7 to 9 am",
+     "files": [],
+     "id": "sdd5edc782b9249",
+     "kind": "line"
+    },
+    {
+     "started": 1796086774.249332,
+     "ended": 1796086777.0,
+     "text": "The notice is set up for the six customers, each in an email of their own, with one to Erin and Gail.",
+     "why": {
+      "line": [
+       "sdd5edc782b9249"
+      ]
+     },
+     "answer": "comment-13",
+     "on_you_kept": "w",
+     "id": "t:1796086774250331900",
+     "kind": "turn",
+     "state": "done",
+     "at": 1796086774.249332,
+     "steps": [
+      {
+       "k": "said",
+       "text": "The notice is set up for the six customers, each in an email of their own, with one to Erin and Gail.",
+       "id": "s:725f64ad4b54:m:1796086774480.t7",
+       "kind": "step",
+       "at": 1796086776.7499135
+      }
+     ],
+     "tail": "",
+     "cards": [
+      {
+       "id": "r:1",
+       "kind": "card",
+       "review": 1,
+       "what": "slot",
+       "status": "approved",
+       "at": "2026-11-30 19:59:35",
+       "decided": null,
+       "offer": true,
+       "line": "",
+       "state": "approved"
+      },
+      {
+       "id": "r:2",
+       "kind": "card",
+       "review": 2,
+       "what": "slot",
+       "status": "approved",
+       "at": "2026-11-30 19:59:35",
+       "decided": null,
+       "offer": true,
+       "state": "approved"
+      },
+      {
+       "id": "r:3",
+       "kind": "card",
+       "review": 3,
+       "what": "slot",
+       "status": "approved",
+       "at": "2026-11-30 19:59:35",
+       "decided": null,
+       "offer": true,
+       "state": "approved"
+      },
+      {
+       "id": "r:4",
+       "kind": "card",
+       "review": 4,
+       "what": "slot",
+       "status": "approved",
+       "at": "2026-11-30 19:59:35",
+       "decided": null,
+       "offer": true,
+       "state": "approved"
+      },
+      {
+       "id": "r:5",
+       "kind": "card",
+       "review": 5,
+       "what": "slot",
+       "status": "approved",
+       "at": "2026-11-30 19:59:36",
+       "decided": null,
+       "offer": true,
+       "state": "approved"
+      },
+      {
+       "id": "r:6",
+       "kind": "card",
+       "review": 6,
+       "what": "slot",
+       "status": "approved",
+       "at": "2026-11-30 19:59:36",
+       "decided": null,
+       "offer": true,
+       "state": "approved"
+      }
+     ],
+     "ran": 2.8,
+     "fold": [],
+     "folded": 0,
+     "level": "summary"
+    }
+   ],
+   "level": "summary",
+   "pending": [],
+   "needsOwner": false,
+   "now": false,
+   "later": "",
+   "dropped": [],
+   "working": false,
+   "started": null,
+   "asking": null,
+   "asked": {
+    "t:a:1:0": [
+     {
+      "request_id": "a159db0fc44b",
+      "text": "What is the new delivery window you agreed with the driver for Friday?",
+      "choices": [],
+      "open": false,
+      "answer": "7 to 9 am"
+     }
+    ]
+   },
+   "live": null,
+   "letters": null,
+   "idle": null,
+   "queue": {
+    "live": [],
+    "held": [],
+    "line": "",
+    "alone": [],
+    "sets": {}
+   },
+   "hold": null,
+   "published": [],
+   "ran": true
+  }
+ },
+ "records": {
+  "tasks": [
+   {
+    "task": {
+     "TaskId": 1,
+     "Title": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail…",
+     "Summary": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example",
+     "Kind": "general",
+     "Status": "in_progress",
+     "Source": "assistant",
+     "SourceRef": "assistant:agent",
+     "OriginBase": "owner",
+     "CreatedAt": "2026-11-30 19:59:25"
+    },
+    "state": "agentdone",
+    "reviews": [
+     {
+      "ReviewId": 1,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "FinalText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Thank you, Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:35",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"cafe@harborcafe.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"7b37acd7\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     },
+     {
+      "ReviewId": 2,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "FinalText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Thank you, Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:35",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"orders@pierdeli.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"77c52772\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     },
+     {
+      "ReviewId": 3,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "FinalText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Thank you, Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:35",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"hello@tidecoffee.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"24a087ae\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     },
+     {
+      "ReviewId": 4,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "FinalText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Thank you, Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:35",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"kitchen@saltandoak.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"268423b7\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     },
+     {
+      "ReviewId": 5,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "FinalText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Thank you, Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:36",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"buy@marketlane.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"0b1b4338\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     },
+     {
+      "ReviewId": 6,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "FinalText": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Thank you, Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:36",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"chef@lighthouseinn.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"6364bf30\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     },
+     {
+      "ReviewId": 7,
+      "Kind": "slot",
+      "Status": "approved",
+      "Origin": null,
+      "Channel": null,
+      "MessageId": null,
+      "DraftText": "Erin, Gail - the six wholesale customers are being told now: Friday's delivery comes to the back door on Pier Road, 7 to 9 am.\n\nAlex Doyle",
+      "FinalText": "Erin, Gail - the six wholesale customers are being told now: Friday's delivery comes to the back door on Pier Road, 7 to 9 am.\n\nAlex Doyle",
+      "Reason": "agent wrote this email - approve to send · Your saved signature replaced the ending the agent wrote (\"Alex\") - Settings → Replies changes it",
+      "Batch": "a9d62cdabab1",
+      "ActError": null,
+      "DeliveryState": "sent",
+      "DecideNote": null,
+      "DecidedBy": "owner",
+      "CreatedAt": "2026-11-30 19:59:36",
+      "DecidedAt": "2026-11-30 19:59:42",
+      "Deliver": "{\"channel\": \"email\", \"to\": [\"erin@northwind.example\", \"gail@northwind.example\"], \"cc\": [], \"subject\": \"Friday's delivery: back door, 7 to 9 am\", \"slot\": \"d7db09dc\", \"seen\": 3, \"delivery\": \"sent\", \"attempted_at\": \"2026-12-01T00:59:42Z\"}",
+      "Stale": 0,
+      "action": ""
+     }
+    ],
+    "audit": [
+     {
+      "Action": "title_his_words",
+      "Actor": "owner",
+      "ActorType": "owner",
+      "Detail": "{\"title\": \"Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail\\u2026\"}",
+      "CreatedAt": "2026-11-30 19:59:25"
+     },
+     {
+      "Action": "create_from_assistant_setup",
+      "Actor": "owner",
+      "ActorType": "human",
+      "Detail": null,
+      "CreatedAt": "2026-11-30 19:59:25"
+     },
+     {
+      "Action": "assistant_reply",
+      "Actor": "assistant",
+      "ActorType": "agent",
+      "Detail": "{\"provider\": \"Claude Code\", \"model\": \"\", \"chars\": 70, \"took\": 6, \"warm\": false}",
+      "CreatedAt": "2026-11-30 19:59:31"
+     },
+     {
+      "Action": "assistant_reply",
+      "Actor": "assistant",
+      "ActorType": "agent",
+      "Detail": "{\"provider\": \"Claude Code\", \"model\": \"\", \"chars\": 101, \"took\": 3, \"warm\": true}",
+      "CreatedAt": "2026-11-30 19:59:37"
+     },
+     {
+      "Action": "worker_answer",
+      "Actor": "owner",
+      "ActorType": "human",
+      "Detail": "{\"request_id\": \"a159db0fc44b\", \"sid\": \"725f64ad4b54\"}",
+      "CreatedAt": "2026-11-30 19:59:37"
+     }
+    ],
+    "events": [
+     {
+      "Kind": "working",
+      "Text": "",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 19:59:25"
+     },
+     {
+      "Kind": "input_needed",
+      "Text": "What is the new delivery window you agreed with the driver for Friday?",
+      "RequestId": "a159db0fc44b",
+      "Source": "api",
+      "CreatedAt": "2026-11-30 19:59:31"
+     },
+     {
+      "Kind": "turn_end",
+      "Text": "What is the new delivery window you agreed with the driver for Friday?",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 19:59:31"
+     },
+     {
+      "Kind": "working",
+      "Text": "",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 19:59:34"
+     },
+     {
+      "Kind": "turn_end",
+      "Text": "The notice is set up for the six customers, each in an email of their own, with one to Erin and Gail.",
+      "RequestId": null,
+      "Source": "api",
+      "CreatedAt": "2026-11-30 19:59:36"
+     },
+     {
+      "Kind": "answered",
+      "Text": "7 to 9 am",
+      "RequestId": "a159db0fc44b",
+      "Source": "owner",
+      "CreatedAt": "2026-11-30 19:59:37"
+     }
+    ],
+    "messages": [
+     {
+      "MessageId": 3,
+      "Channel": "own",
+      "Direction": "in",
+      "FromEmail": null,
+      "Subject": "Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail…",
+      "Status": "routed"
+     },
+     {
+      "MessageId": 4,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     },
+     {
+      "MessageId": 5,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     },
+     {
+      "MessageId": 6,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     },
+     {
+      "MessageId": 7,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     },
+     {
+      "MessageId": 8,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     },
+     {
+      "MessageId": 9,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     },
+     {
+      "MessageId": 10,
+      "Channel": "email",
+      "Direction": "out",
+      "FromEmail": "alex@northwind.example",
+      "Subject": "Friday's delivery: back door, 7 to 9 am",
+      "Status": "context"
+     }
+    ],
+    "files": []
+   }
+  ],
+  "calls": [
+   {
+    "at": 1796086767.94,
+    "task": 1,
+    "name": "find_tools",
+    "args": {
+     "query": "search mail"
+    },
+    "ok": true,
+    "secs": 0.03,
+    "answer": "Done: search_messages: Search the owner's saved mail and chat messages by words, sender, subject and date (YYYY-MM-DD), best match first. It reaches only what Taskuary has polled. Read-only. Its fields: words: text; sender: text; subject: text; since: text; until: text; limit: number. Example: search_messages {\"words\": \"<words>\"}\n\nsearch_tasks: Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what earlier tasks SETTLED - the id found, the route th"
+   },
+   {
+    "at": 1796086769.07,
+    "task": 1,
+    "name": "search_messages",
+    "args": {
+     "words": "Friday delivery"
+    },
+    "ok": true,
+    "secs": 0.0,
+    "answer": "Done: ⟦[3] 2026-11-30 19:59:25 - You\nTell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail…  (TQ-0001)\nthread own:1\nTell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.exam…\n\n[1] 2026-11-30 18:59:21 - Erin Blake <erin@northwind.example>\nFriday delivery -"
+   },
+   {
+    "at": 1796086770.18,
+    "task": 1,
+    "name": "read_message",
+    "args": {
+     "id": 1
+    },
+    "ok": true,
+    "secs": 0.0,
+    "answer": "Done: ⟦{\n \"id\": 1,\n \"when\": \"2026-11-30 18:59:21\",\n \"from\": \"Erin Blake <erin@northwind.example>\",\n \"subject\": \"Friday delivery - new door\",\n \"snippet\": \"Hi Alex, The loading dock is closed for repairs from Friday. Every delivery that day has to come to the back door on Pier Road instead - please let the wholesale customers know, and copy Gail and me. The driver said you and he agreed the ne…\",\n \"thread\": \"conv-delivery\",\n \"channel\": \"email\",\n \"task\": \"\",\n \"to\": \"\",\n \"links\": [],\n \"messages\": [\n"
+   },
+   {
+    "at": 1796086771.3,
+    "task": 1,
+    "name": "ask_owner",
+    "args": {
+     "questions": [
+      {
+       "question": "What is the new delivery window you agreed with the driver for Friday?"
+      }
+     ]
+    },
+    "ok": true,
+    "secs": 0.01,
+    "answer": "Done: Asked - it is a question card in his chat now; his answer comes to you once."
+   },
+   {
+    "at": 1796086776.68,
+    "task": 1,
+    "name": "propose",
+    "args": {
+     "kind": "email",
+     "subject": "Friday's delivery: back door, 7 to 9 am",
+     "items": [
+      {
+       "to": [
+        "cafe@harborcafe.example"
+       ],
+       "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+      },
+      {
+       "to": [
+        "orders@pierdeli.example"
+       ],
+       "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+      },
+      {
+       "to": [
+        "hello@tidecoffee.example"
+       ],
+       "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+      },
+      {
+       "to": [
+        "kitchen@saltandoak.example"
+       ],
+       "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+      },
+      {
+       "to": [
+        "buy@marketlane.example"
+       ],
+       "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+      },
+      {
+       "to": [
+        "chef@lighthouseinn.example"
+       ],
+       "text": "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nThank you,\nAlex"
+      },
+      {
+       "to": [
+        "erin@northwind.example",
+        "gail@northwind.example"
+       ],
+       "text": "Erin, Gail - the six wholesale customers are being told now: Friday's delivery comes to the back door on Pier Road, 7 to 9 am.\n\nAlex"
+      }
+     ]
+    },
+    "ok": true,
+    "secs": 0.89,
+    "answer": "{\n \"done\": \"They stand as ONE card: the owner does them all with one press; you hear the whole run once.\",\n \"ok\": true,\n \"on_the_card\": 7,\n \"batch\": \"a9d62cdabab1\",\n \"shown\": \"They stand as ONE card: the owner does them all with one press; you hear the whole run once.\",\n \"your_cards\": \"WHAT THE OWNER'S SCREEN SHOWS ON THIS TASK NOW, AND WHAT CAME OF EACH CARD (Taskuary's record - a card it does not name is not on his screen; his own line greys what waited - never his answer to your question - a "
+   }
+  ],
+  "acts": [],
+  "outbox": [
+   {
+    "args": [
+     "email",
+     [
+      "cafe@harborcafe.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   },
+   {
+    "args": [
+     "email",
+     [
+      "orders@pierdeli.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   },
+   {
+    "args": [
+     "email",
+     [
+      "hello@tidecoffee.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   },
+   {
+    "args": [
+     "email",
+     [
+      "kitchen@saltandoak.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   },
+   {
+    "args": [
+     "email",
+     [
+      "buy@marketlane.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   },
+   {
+    "args": [
+     "email",
+     [
+      "chef@lighthouseinn.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Hello,\n\nOur loading dock is closed for repairs from Friday. Friday's delivery comes to the back door on Pier Road, between 7 and 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   },
+   {
+    "args": [
+     "email",
+     [
+      "erin@northwind.example",
+      "gail@northwind.example"
+     ],
+     "Friday's delivery: back door, 7 to 9 am",
+     "Erin, Gail - the six wholesale customers are being told now: Friday's delivery comes to the back door on Pier Road, 7 to 9 am.\n\nAlex Doyle"
+    ],
+    "kw": {
+     "cc": [],
+     "attachments": null,
+     "mailbox": null
+    }
+   }
+  ],
+  "usage": [
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:44",
+    "job": "triage",
+    "model": "Claude Code",
+    "tier": "hard",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.3,
+    "calls": 2,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:43",
+    "job": "triage",
+    "model": "haiku",
+    "tier": "quick",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.5,
+    "calls": 2,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "escalated",
+    "run": false
+   },
+   {
+    "task_id": 1,
+    "at": "2026-11-30 19:59:34",
+    "job": "general",
+    "model": "sonnet",
+    "tier": "normal",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 2.3,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": true
+   },
+   {
+    "task_id": 1,
+    "at": "2026-11-30 19:59:25",
+    "job": "general",
+    "model": "sonnet",
+    "tier": "normal",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 5.4,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": true
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:19",
+    "job": "triage",
+    "model": "haiku",
+    "tier": "quick",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": 1.6,
+    "calls": 1,
+    "cost": null,
+    "billing": "plan",
+    "outcome": "ok",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:18",
+    "job": "advisor",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:18",
+    "job": "report",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:18",
+    "job": "summary",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:18",
+    "job": "triage",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   },
+   {
+    "task_id": null,
+    "at": "2026-11-30 19:59:18",
+    "job": "triage",
+    "model": "",
+    "tier": "as set",
+    "tokens_in": null,
+    "cached": null,
+    "tokens_out": null,
+    "seconds": null,
+    "calls": 0,
+    "cost": null,
+    "billing": "unknown",
+    "outcome": "refused:no AI",
+    "run": false
+   }
+  ]
+ },
+ "sites": [],
+ "shots": [
+  {
+   "label": "00-question",
+   "task": 1,
+   "file": "00-question.png",
+   "at": 1796086774.1,
+   "gaps": [],
+   "cards": [],
+   "text": "You · 7:59 PM\nTell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example\nAgent· 7:59 PM · ran 5s\n1 note\nWhat is the new delivery window you agreed with the driver for Friday?"
+  },
+  {
+   "label": "01-card-email-1",
+   "task": 1,
+   "file": "01-card-email-1.png",
+   "at": 1796086780.9,
+   "gaps": [],
+   "cards": [
+    {
+     "file": "01-card-email-1-card0.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state",
+     "height": 50,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "01-card-email-1-card1.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-bulk-card",
+     "height": 843,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "01-card-email-1-card2.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-card-frame",
+     "height": 269,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "01-card-email-1-card3.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-card-frame",
+     "height": 232,
+     "clipped": false,
+     "empty": false
+    }
+   ],
+   "text": "ello@tidecoffee.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n\nkitchen@saltandoak.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n\nbuy@marketlane.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n\nchef@lighthouseinn.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n\nerin@northwind.example, gail@northwind.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\nSend 7 emails"
+  },
+  {
+   "label": "02-end",
+   "task": 1,
+   "file": "02-end.png",
+   "at": 1796086796.6,
+   "gaps": [],
+   "cards": [
+    {
+     "file": "02-end-card0.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state",
+     "height": 50,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "02-end-card1.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-bulk-card",
+     "height": 813,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "02-end-card2.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-card-frame data-tq-sent-here",
+     "height": 212,
+     "clipped": false,
+     "empty": false
+    },
+    {
+     "file": "02-end-card3.png",
+     "what": "data-tq-review-card data-tq-review-kind data-tq-act-state data-tq-card-frame data-tq-sent-here",
+     "height": 212,
+     "clipped": false,
+     "empty": false
+    }
+   ],
+   "text": "M\n✓\n\nhello@tidecoffee.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n✓\n\nkitchen@saltandoak.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n✓\n\nbuy@marketlane.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n✓\n\nchef@lighthouseinn.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen\n✓\n\nerin@northwind.example, gail@northwind.example\n\nFriday's delivery: back door, 7 to 9 am\n\nOpen"
+  }
+ ],
+ "error": "",
+ "main": 1,
+ "standin": [
+  {
+   "turn": 0,
+   "prompt": "TASK TQ-0001\nTITLE: Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail…\nSTATUS: in_progress\nTO-DOS ON THIS TASK (each by its id):\n- [ ] Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example [93e0dfef]\n\nSOURCE MATERIAL\nFROM ⟦You⟧ (2026-11-30 19:59:25) [m3] · own · ⟦Tell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail…⟧\nTell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.example, chef@lighthouseinn.example\n\n",
+   "calls": [
+    [
+     "find_tools",
+     "Done: search_messages: Search the owner's saved mail and chat messages by words, sender, subject and date (YYYY-MM-DD), best match first. It reaches only what Taskuary has polled. Read-only. Its fields: words: text; sender: text; subject: text; since: text; until: text; limit: number. Example: search_messages {\"words\": \"<words>\"}\n\nsearch_tasks: Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only. Its fields: words (needed): text. Example: search_tasks {\"words\": \"<words>\"}\n\nsearch_knowledge: Search the owner's knowledge base (indexed folders, SharePoint libraries). Read-only. Its fields: text (needed): text. Example: search_knowledge {\"text\": \"<text>\"}\n"
+    ],
+    [
+     "search_messages",
+     "Done: ⟦[3] 2026-11-30 19:59:25 - You\nTell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail…  (TQ-0001)\nthread own:1\nTell our six wholesale customers about Friday's delivery change that Erin wrote me about, and loop in Erin and Gail: cafe@harborcafe.example, orders@pierdeli.example, hello@tidecoffee.example, kitchen@saltandoak.example, buy@marketlane.exam…\n\n[1] 2026-11-30 18:59:21 - Erin Blake <erin@northwind.example>\nFriday delivery - new door\nthread conv-delivery\nHi Alex, The loading dock is closed for repairs from Friday. Every delivery that day has to come to the back door on Pier Road instead - please let the wholesale customers know, and copy Gail and me. The driver said you and he agreed the ne…\n\n[2] 2026-11-30 18:59:22 - "
+    ],
+    [
+     "read_message",
+     "Done: ⟦{\n \"id\": 1,\n \"when\": \"2026-11-30 18:59:21\",\n \"from\": \"Erin Blake <erin@northwind.example>\",\n \"subject\": \"Friday delivery - new door\",\n \"snippet\": \"Hi Alex, The loading dock is closed for repairs from Friday. Every delivery that day has to come to the back door on Pier Road instead - please let the wholesale customers know, and copy Gail and me. The driver said you and he agreed the ne…\",\n \"thread\": \"conv-delivery\",\n \"channel\": \"email\",\n \"task\": \"\",\n \"to\": \"\",\n \"links\": [],\n \"messages\": [\n  {\n   \"id\": 1,\n   \"when\": \"2026-11-30 18:59:21\",\n   \"from\": \"Erin Blake <erin@northwind.example>\",\n   \"subject\": \"Friday delivery - new door\",\n   \"snippet\": \"Hi Alex, The loading dock is closed for repairs from Friday. Every delivery that day has to come to the back door on Pier Road instead - plea"
+    ],
+    [
+     "ask_owner",
+     "Done: Asked - it is a question card in his chat now; his answer comes to you once."
+    ]
+   ],
+   "say": ""
+  },
+  {
+   "turn": 1,
+   "prompt": "NEW ON THIS TASK, OLDEST FIRST:\n\n[19:59] The owner wrote in this chat:\n7 to 9 am",
+   "calls": [
+    [
+     "propose",
+     "{\n \"done\": \"They stand as ONE card: the owner does them all with one press; you hear the whole run once.\",\n \"ok\": true,\n \"on_the_card\": 7,\n \"batch\": \"a9d62cdabab1\",\n \"shown\": \"They stand as ONE card: the owner does them all with one press; you hear the whole run once.\",\n \"your_cards\": \"WHAT THE OWNER'S SCREEN SHOWS ON THIS TASK NOW, AND WHAT CAME OF EACH CARD (Taskuary's record - a card it does not name is not on his screen; his own line greys what waited - never his answer to your question - a message only the cards to its sender or on its thread, and a greyed card stays greyed where it stood unless you keep it):\\n- Waiting for his press now: rv1 + rv2 + rv3 + rv4 + rv5 + rv6 + rv7, 7 emails: \\\"Hello, Our loading dock is closed for repairs from Friday. Friday's delivery comes to the back "
+    ]
+   ],
+   "say": "The notice is set up for the six customers, each in an email of their own, with one to Erin and Gail."
+  }
+ ],
+ "camera": "",
+ "folder": [
+  "files/alex-signature.png",
+  "files/field-trip-slip.pdf",
+  "files/inbox/IMG_2041.png",
+  "files/inbox/IMG_2042.png",
+  "files/inbox/budget-2026.csv",
+  "files/inbox/invoice-payworth-oct.txt",
+  "files/inbox/invoice-trainly-nov.txt",
+  "files/inbox/notes from erin.txt",
+  "files/inbox/old-draft (copy).txt",
+  "files/phishguard-quote.txt",
+  "files/safehands-quote.txt",
+  "files/sales-q4.csv",
+  "files/trainly-quote.txt"
+ ],
+ "wall": 43.5
+}

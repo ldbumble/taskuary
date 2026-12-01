@@ -185,8 +185,9 @@ class Owner:
 
     def linger(self, card: dict):
         "His first press of the task comes `press_after` seconds after its card waits: the screen sampled and photographed while it is held."
-        if not self.press_after or self.lingered: return
-        self.lingered, end = True, time.time() + self.press_after
+        # ...EVAL_LINGER_ALL=<secs>: every card after the first waits that long too (the status of a second held card in a turn, photographed)
+        if not self.press_after or (self.lingered and not (every := float(__import__('os').environ.get('EVAL_LINGER_ALL') or 0))): return
+        end = time.time() + (every if self.lingered else self.press_after); self.lingered = True
         self.note('linger', rid=card['rid'], kind=card['kind'], secs=self.press_after); self.shoot(f'held-{card["rid"]}', cards=True)
         while time.time() < end and not (self.app.out / 'stop').exists(): self.poll(); time.sleep(min(5 * POLL, max(end - time.time(), 0)))
         self.shoot(f'held-late-{card["rid"]}', cards=True); self.note('linger_end', rid=card['rid'])

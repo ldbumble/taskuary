@@ -85,7 +85,8 @@ class Camera:
         if not self.ok: return {}
         name = re.sub(r'[^\w-]+', '-', label).strip('-')[:60]
         try:
-            self.c.js(f'location.hash = {json.dumps(hash_)}'); time.sleep(3)
+            # ...read fresh: the same hash twice is no hashchange, and the page kept what it had loaded
+            self.c.js(f'location.hash = {json.dumps(hash_)}'); time.sleep(0.5); self.c.js('location.reload()'); time.sleep(4)
             if focus: self.c.js(f'document.querySelector({json.dumps(focus)})?.scrollIntoView({{block: "center"}})'); time.sleep(0.6)
             shot = {'label': label, 'hash': hash_, 'file': f'{len(self.shots):02d}-{name}.png', 'at': round(time.time(), 1), 'cards': []}
             (self.out / shot['file']).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png'}, timeout=30)['data']))

@@ -190,7 +190,8 @@ def build(store, w: dict) -> dict:
         from taskuary import watch
         who, addr, conv = p.get('from_name') or 'Erin Blake', p.get('from') or 'erin@northwind.example', f"conv-{p['id']}"
         ago = lambda h: time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - h * 3600))
-        mail = lambda **m: store.add_message({'ConversationId': conv, 'Channel': 'email', 'SourceName': ME, 'Subject': p.get('subject') or '', **m})
+        mail = lambda **m: store.add_message({'ConversationId': conv, 'Channel': 'email', 'SourceName': ME, 'Subject': p.get('subject') or '',
+                                              'MailMetaJson': json.dumps({'auth': 'pass'}), **m})       # ...as a mailbox's arrival records it
         thread = store.create_task({'Title': p.get('thread') or f'{who} asks', 'Kind': 'task', 'Source': 'email', 'Status': 'open'}, 'router')
         store.arrive(mail(FromName=who, FromEmail=addr, SentAt=ago(30), BodyText=p['ask'], Status='filed'), thread, 'routed')
         mine = mail(FromName=NAME, FromEmail=ME, SentAt=ago(28), BodyText=p['mine'], Status='context', Direction='out')

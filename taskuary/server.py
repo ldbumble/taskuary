@@ -113,6 +113,14 @@ def prime_adapters():
     hub_agents.prime_adapters()
 
 
+def _harness_ready(name: str):
+    "A CLI installed or updated (cliinstall.ON_DONE): the AI cards' tasks that waited on it start now (harness.ready_again)."
+    from . import harness
+    harness.ready_again(store, name)
+from . import cliinstall as _cliinstall
+_cliinstall.ON_DONE.append(_harness_ready)
+
+
 def _warm_reads():
     """THE PAGE'S FIRST READS, MADE BEFORE IT ASKS (the owner's restart, 2026-11-16: the setup, first-run and agents reads each looked for
     every AI CLI on every PATH folder, and the rail was built from nothing, all inside the page's first requests - 2-6 s each, on top of the

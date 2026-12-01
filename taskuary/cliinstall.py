@@ -203,9 +203,15 @@ def state() -> dict: return dict(_STATE)
 def reset() -> None:
     _STATE.clear()
     _STATE.update(phase='idle', name='', verb='install', detail='', path='', at=0.0)
+ON_DONE: list = []          # what hears a CLI installed or updated, by name - an AI card's tasks waiting on it (harness.ready_again)
+
+
 def _set(phase, name='', detail='', path='', verb='install'):
     pathcache.forget()      # an install/update starts or ends: the next look at PATH is a fresh scan, whoever asks
     _STATE.update(phase=phase, name=name, verb=verb, detail=str(detail)[-400:], path=path, at=time.time())
+    for f in ON_DONE if phase == 'done' and verb in ('install', 'update') else ():
+        try: f(name)
+        except Exception as e: logger.warning(f'{name}: what waited on it was not told it is ready - {e}')
 
 
 def update_plan(name: str, has_npm: bool = None) -> list:

@@ -166,7 +166,7 @@ def test_install_no_api_card_installs_nothing_and_an_opencode_card_installs_only
     assert harness.road(s, 'cli:claude') == 'cli:claude' and harness.road(s, '') == '' and started == []
     cid = _card(s, harness='opencode')
     for c in s.list_connectors(): harness.line(s, c)
-    assert harness.road(s, f'connector:{cid}') == f'connector:{cid}'           # ...its own loop (apiagent) until it is in
+    assert harness.road(s, f'connector:{cid}') == f'cli:card-{cid}' and not harness.ready(s, f'connector:{cid}')    # ...its road, waiting for it
     assert started == ['opencode']
 
 
@@ -181,13 +181,85 @@ def test_a_card_switched_off_starts_no_install(monkeypatch):
     assert started == [] and 'once this card is on' in line['line']
 
 
-def test_no_harness_can_run_here_so_the_agent_keeps_its_own_loop_and_the_card_says_so(monkeypatch):
+def test_a_card_whose_harness_is_not_here_never_runs_its_agent_on_the_gateway_its_task_waits_for_the_cards_install(monkeypatch):
+    """The owner, 2026-12-01: "it can't talk to gateway directly. That would break the whole thing" - a card whose Codex is missing ran its
+    agent on Taskuary's own loop straight at the gateway ("Taskuary's own, simpler agent works instead"). Now its start waits, in the card's
+    own line with its press, and the card offers that press."""
     harness._TRIED.clear(); monkeypatch.setattr(harness, 'ON', True)
     monkeypatch.setattr(cliinstall, 'find', lambda n: '')
-    monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [])
+    monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [{'how': 'npm'}])
+    monkeypatch.setattr(cliinstall, 'start', lambda n, **k: None)
     s = MemoryStore(); cid = _card(s)
-    assert harness.road(s, f'connector:{cid}') == f'connector:{cid}'
-    assert "can't run on this computer" in harness.line(s, _row(s, cid))['line']
+    assert harness.road(s, f'connector:{cid}') == f'cli:card-{cid}'
+    with mock.patch.object(llm, 'make_cli_llm') as cli, mock.patch.object(llm, 'make_llm') as api, pytest.raises(harness.NotReady) as e:
+        llm._build_llm(s, f'connector:{cid}', keep='general:7', task_id=7, gear='main', cli_tools=True)
+    assert not api.called and not cli.called
+    assert str(e.value) == "HIPAA AI's Codex isn't on this computer yet. Open HIPAA AI on Connections and press Install Codex - this task starts once it is ready."
+    assert e.value.fix == {'label': 'Open HIPAA AI', 'href': f'#connector={cid}'}
+    h = harness.line(s, _row(s, cid))
+    assert (h['install'], h['installed'], h['installable'], h['updatable']) == ('codex', False, True, False)
+    assert 'wait' in h['line'] and 'simpler agent' not in h['line'] and "Taskuary's own" not in h['line']
+    # ...installing, it says so; installed, the card offers its Update and the task's start goes ahead
+    monkeypatch.setattr(cliinstall, 'state', lambda: {'phase': 'installing', 'name': 'codex'})
+    assert str(harness.not_ready(s, cid, harness.why_not(s, cid))) == "HIPAA AI's Codex is installing - this task starts once it is ready."
+    monkeypatch.setattr(cliinstall, 'state', lambda: {'phase': 'done', 'name': 'codex'})
+    monkeypatch.setattr(cliinstall, 'find', lambda n: '/bin/codex'); monkeypatch.setattr(cliinstall, 'update_plan', lambda n, **k: [{'how': 'self'}])
+    harness.ensure(s, f'connector:{cid}')
+    assert harness.line(s, _row(s, cid))['updatable'] is True
+
+
+def test_a_cards_codex_that_cannot_read_the_settings_taskuary_wrote_waits_for_its_update(here, monkeypatch):
+    """Measured 2026-12-01 on Codex 0.170-0.172: a config.toml it cannot read is dropped whole ("Invalid configuration; using defaults."), it
+    runs on OpenAI's own provider, and codex-acp answers session/new "Authentication required" before a call is made - every task failed in 3 s.
+    Its own `features list` reads that config first; refused, the card's start waits for its Update and says what it said."""
+    from types import SimpleNamespace
+    from taskuary import spawn
+    harness._READ.clear(); harness._UNREAD.clear()
+    said = "Error loading configuration: config.toml:55:11: unknown variant `mxc`, expected one of `elevated`, `unelevated`"
+    monkeypatch.setattr(harness.os.path, 'getmtime', lambda p: 1.0)
+    monkeypatch.setattr(spawn, 'run', lambda cmd, **k: SimpleNamespace(returncode=1 if cmd[1:] == ['features', 'list'] else 0, stdout='', stderr=said))
+    s = MemoryStore(); cid = _card(s)
+    with pytest.raises(harness.NotReady) as e: harness.ensure(s, f'connector:{cid}')
+    assert str(e.value).startswith("HIPAA AI's Codex could not start (it could not read its settings: Error loading configuration")
+    assert 'press Update Codex' in str(e.value) and agents.agent_row(s, f'card-{cid}') is None
+    assert harness.line(s, _row(s, cid))['fault'] is True
+    monkeypatch.setattr(spawn, 'run', lambda cmd, **k: SimpleNamespace(returncode=0, stdout='', stderr=''))
+    monkeypatch.setattr(harness.os.path, 'getmtime', lambda p: 2.0)            # ...his Update: a new binary, asked again
+    harness.ensure(s, f'connector:{cid}')
+    assert json.loads(agents.agent_row(s, f'card-{cid}')['Config'])['card'] == cid
+
+
+def test_a_codex_too_old_for_the_cards_settings_is_never_started_on_them_it_updates_and_the_task_waits(here, monkeypatch):
+    """The lead, 2026-12-01: a user's Codex 0.142.3 answered every task on the card "Authentication required" - the settings are built for
+    0.170. Below that floor the card's Codex is not started; its update begins by itself, the card and the task say so, and a start failure
+    read on that road is said as the old Codex, never as a sign-in."""
+    from taskuary import hooks
+    harness._VERSION.clear(); harness._UPDATING.clear(); harness._FAULT.clear()
+    monkeypatch.setattr(hooks, 'cli_version', lambda cmd: '0.99.1')
+    monkeypatch.setattr(cliinstall, 'update_plan', lambda n, **k: [{'how': 'self'}])
+    updating = []
+    monkeypatch.setattr(cliinstall, 'start_update', lambda n, **k: updating.append(n))
+    s = MemoryStore(); cid = _card(s)
+    with mock.patch.object(llm, 'make_cli_llm') as cli, mock.patch.object(llm, 'make_llm') as api, pytest.raises(harness.NotReady) as e:
+        llm._build_llm(s, f'connector:{cid}', keep='general:7', task_id=7, gear='main', cli_tools=True)
+    assert not cli.called and not api.called and agents.agent_row(s, f'card-{cid}') is None and updating == ['codex']
+    assert str(e.value) == ("Codex 0.99.1 is too old for HIPAA AI - needs 0.170.0 or newer. Open HIPAA AI on Connections and press Update Codex"
+                            " - this task starts once it is ready.")
+    h = harness.line(s, _row(s, cid))
+    assert h['line'].startswith('Codex 0.99.1 is too old for HIPAA AI - needs 0.170.0 or newer') and h['fault'] and h['updatable']
+    assert updating == ['codex'], 'its update is started once, not on every look'
+    with agents.run_context(s, 7):
+        f = agents.failure_of('/bin/codex', 'session/new: Authentication required', '/npm/codex-acp.cmd', card=cid)
+    assert isinstance(f, harness.NotReady) and 'too old' in str(f) and 'sign' not in str(f)
+    # ...updated, a new binary: asked again, and the card starts
+    monkeypatch.setattr(hooks, 'cli_version', lambda cmd: '0.170.0'); harness._VERSION.clear(); harness._FAULT.clear()
+    harness.ensure(s, f'connector:{cid}')
+
+
+def test_a_cards_codex_never_asks_for_openais_sign_in():
+    "requires_openai_auth is a provider of one's own's default - said in its config, so no Codex reads the card's provider as OpenAI's."
+    c = tomllib.loads(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen'))
+    assert c['model_providers'][c['model_provider']]['requires_openai_auth'] is False and c['forced_login_method'] == 'api'
 
 
 def test_every_switch_the_gateway_proof_needed_is_pinned():
@@ -434,6 +506,9 @@ def test_a_key_the_gateway_tells_no_total_shows_what_its_calls_were_said_to_cost
     paid = _Said(200, b'data: ok\n\n'); paid.headers = {**paid.headers, 'x-litellm-response-cost': '0.125'}
     for _ in range(2): _call(s, cid, paid)
     _call(s, cid, _Said(200, b'data: ok\n\n'))                     # ...a call that said no cost and no usage is one with no price (walk 29)
+    for _ in range(100):                                            # ...priced behind the answer's end, on a thread of its own (relay.metered)
+        if json.loads(s.get_setting(llm.SPENT.format(cid)) or '{}').get('unpriced'): break
+        time.sleep(0.02)
     s._exec("INSERT INTO brainroute (At, Job, Pick, Cost) VALUES (?, 'triage', ?, 0.01)", (time.strftime('%Y-%m-%d %H:%M:%S'), f'connector:{cid}'))
     refused = type('R', (), {'status_code': 403, 'text': '{"error": {"message": "Virtual key is not allowed to call this route"}}',
                              'json': lambda self: {'error': {}}})()

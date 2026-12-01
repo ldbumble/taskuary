@@ -285,38 +285,39 @@ class ClaudeSteps:
         _published(j, self.trace)
 
 
-def failure_of(name: str, said: str, cmd0: str = '', resume=None, raw=None, err: str = '') -> Exception | None:
+def failure_of(name: str, said: str, cmd0: str = '', resume=None, raw=None, err: str = '', card=None) -> Exception | None:
     """WHAT A FAILED TURN IS, read one way on every road - the one-shot run, the kept conversation, ACP's chat and coding sessions: its usage
     allowance (the CLI's own event, or its notice in words, as Codex and the ACP adapters say it), its sign-in, a conversation it no longer
-    has - else None. `raw` is what else it printed; `err` its stderr, read for a sign-in as `said` is."""
+    has - else None. `raw` is what else it printed; `err` its stderr, read for a sign-in as `said` is. `card`: the AI card whose harness
+    `name` is (its profile's, harness.row) - its sign-in is the card's key, so what reads as one is its engine not starting (engine_failed)."""
     from .failures import cli_quota
     raw = raw if raw is not None else [said]
     if limit := rate_limited(raw) or rate_limited(said): return RateLimited(rate_limit_msg(name, limit), limit)
     if notice := cli_quota(said) or cli_quota(err): return RateLimited(notice)
-    if _SIGNED_OUT.search(f'{said}\n{err}'): return RuntimeError(signed_out_msg(name, said, cmd0))
+    if _SIGNED_OUT.search(f'{said}\n{err}'): return engine_failed(name, said, cmd0, card)
     if resume and gone('\n'.join(map(str, raw)) or said): return Gone(resume)
     return None
 
 
-def prompt_failure(name: str, e, cmd0: str = '', sid=None) -> Exception | None:
+def prompt_failure(name: str, e, cmd0: str = '', sid=None, card=None) -> Exception | None:
     """WHAT AN ACP TURN'S ERROR IS, on the chat and the coding road alike: what failure_of reads (a limit, a sign-in) - else, where its agent
     answered the prompt itself with an error that names no provider's status or refusal, the turn stopped part-way (MID_TURN), its text the
     log's. Walk 16: a Codex adapter whose app-server died answered with that server's stderr, and its first line - a deprecation warning the
     run had gone on past - stood on the rail as the cause. None: none of these."""
     from . import say
     from .failures import refused
-    if f := failure_of(name, str(e), cmd0): return f
+    if f := failure_of(name, str(e), cmd0, card=card): return f
     if getattr(e, 'method', '') != 'session/prompt' or say.provider_said(str(e)) or refused(str(e)): return None
     logger.warning(f'acp: {name} answered its turn with an error - {str(e)[:600]}')
     return acp_mod.DiedMidTurn(MID_TURN, sid)
 
 
-def raise_failure(name: str, said: str, cmd0: str = '', resume=None, raw=None, part_way=None):
+def raise_failure(name: str, said: str, cmd0: str = '', resume=None, raw=None, part_way=None, card=None):
     """THE ONE WAY A TURN THAT DID NOT FINISH IS REPORTED, on every road that reads a CLI's own account of it (the kept conversation, ACP,
     the one-shot run's death with no words): what it is (failure_of) - else its own words. `part_way` is (sentence, conversation id) where the
     road knows the turn ended part-way (it died mid-turn, or ended early (a refusal, a limit), before a word or after some): raised as
     clipool.PartWay in that sentence alone."""
-    if e := failure_of(name, said, cmd0, resume, raw):
+    if e := failure_of(name, said, cmd0, resume, raw, card=card):
         if part_way: raise e from Unfinished(said, part_way[1])        # ...its conversation kept for the try again (run_acp)
         raise e
     # ...no process name before it and no "(the CLI exited (3))" or stop code after it (the overnight walk, 2026-11-11) - those are the log's
@@ -389,6 +390,20 @@ def signed_out_msg(name: str, why: str, cmd: str = '') -> str:
     # named by the AI, not the profile: "coding isn't signed in" says nothing about which sign-in to do
     return (f"{cli} isn't signed in on this machine ({why.strip()[:160]}). Press Set it up on "
             f"{words.name('ai_apps')} and sign in there in the pane that opens - or {how} in a terminal.")
+
+
+def engine_failed(name: str, why: str, cmd: str = '', card=None) -> Exception:
+    """ONE WAY AN AGENT'S ENGINE THAT WOULD NOT START IS SAID, for every card: a CLI of his own points to its own card on AI CLI agents
+    (signed_out_msg); an AI card's harness names THAT card and its Update there, and its task waits for the press (harness.NotReady) - the
+    owner, 2026-12-01: "If something doesn't work you go to card to try to reinstall". Its fault is kept until its binary changes."""
+    if card is None: return RuntimeError(signed_out_msg(name, why, cmd))
+    from . import harness
+    why = re.sub(r'^\s*session/\w+:\s*', '', str(why or '')).strip()[:160]
+    # ...and one too old for the card's settings is said as that - its Update, never a sign-in (harness.MIN)
+    from . import cliinstall
+    why = harness.outdated(cliinstall.recipe_for(name), name) or why
+    harness.fault(card, why, name)
+    return harness.not_ready(_RUN.get()[0], card, why)
 
 
 # Windows refuses to START some installs rather than failing inside them, and says only
@@ -1488,7 +1503,7 @@ def acp_launch(profile: dict) -> dict:
             from .climodels import split_pick
             model, _ = split_pick(profile['model'])
             if model: cmd += [profile.get('model_arg') or '--model', model]
-        return {'cmd': cmd, 'env': {}, 'mode': '', 'meta': None, 'adapter': ''}
+        return {'cmd': cmd, 'env': {}, 'mode': '', 'meta': None, 'adapter': '', 'card': profile.get('card')}
     # the adapter's own command when it is installed (`npm i -g` puts it on PATH: ~2.3 s a start quicker, measured), else npx, pinned
     own = pathcache.which(ad['bin'])
     # ...but only the PINNED one (acpadapter.runs_pinned): a global left by an older release speaks what that release spoke, so npx
@@ -1516,7 +1531,7 @@ def acp_launch(profile: dict) -> dict:
         # task's outputs asked to leave it, and out of the sandbox that is a card. The same roots the argv road writes (codex_roots), handed in
         dirs = [os.path.normpath(r) for r in (cfg.get(ROOTS) if isinstance(cfg.get(ROOTS), list) else []) if os.path.isabs(os.path.normpath(r))]
     return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
-            'rename': ad.get('rename', ''), 'dirs': dirs}
+            'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card')}
 
 
 def _long(cwd):
@@ -1666,7 +1681,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
                 client.new_session(cwd, meta=launch['meta'], dirs=launch.get('dirs'))
         except acp_mod.ACPAgentError as e:
             # a CLI that is not signed in answers session/new in its own words: said as a sign-in, not as a broken app (2026-10-25)
-            if f := failure_of(name, str(e), launch['cmd'][0]): raise f from e
+            if f := failure_of(name, str(e), launch['cmd'][0], card=launch.get('card')): raise f from e
             raise acp_mod.ACPStartError(f'session: {e}') from e
         if launch['mode'] and not client.set_option('mode', launch['mode']):
             logger.warning(f"acp: {name} has no '{launch['mode']}' mode - it runs in {client.option('mode').get('currentValue') or 'its own'}")
@@ -1850,7 +1865,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             # ...and one it ended at a refusal or a limit AFTER words is the same part-way end, its words kept in the steps - never a half answer
             # filed as done, as the kept road files claude's own error_max_turns
             if not said.strip() or stop == 'refusal' or stop in clipool.LIMITS:
-                raise_failure(name, f'the turn ended early: {stop}', launch['cmd'][0], resume, part_way=(clipool.ended_early(stop), client.session_id))
+                raise_failure(name, f'the turn ended early: {stop}', launch['cmd'][0], resume, part_way=(clipool.ended_early(stop), client.session_id), card=profile.get('card'))
         diff = ''
         if cwd:
             head1 = _git(cwd, 'rev-parse', 'HEAD')
@@ -1865,7 +1880,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # ...AND A TURN THAT FAILED KEEPS THE CONVERSATION IT WAS ON (the HIPAA walk, 2026-11-21): a gateway's 429 ended a first turn, and its
         # try again opened a fresh Codex thread that learned it all again and wrote the workbook a second time. The try resumes this one
         kept = Unfinished(str(e), client.session_id); kept.__cause__ = e
-        if f := prompt_failure(name, e, launch['cmd'][0], client.session_id): raise f from kept
+        if f := prompt_failure(name, e, launch['cmd'][0], client.session_id, card=profile.get('card')): raise f from kept
         raise e from kept
     finally:
         over.set(); asked.set()
@@ -2136,7 +2151,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # the CLASSIFYING patterns read both streams: a sign-in refusal or a Windows launch
         # refusal lands on stderr, while the reason the owner reads now comes off stdout
         hay = f'{said}\n{err}'
-        if f := failure_of(name, said, cmd[0] if cmd else '', resume, [*raw, err], err): raise f
+        if f := failure_of(name, said, cmd[0] if cmd else '', resume, [*raw, err], err, card=profile.get('card')): raise f
         # a refusal to START, not a failed run: the CLI produced no output of its own and the
         # only thing on stderr is the refusal
         if _DENIED.search(hay) and not raw: raise RuntimeError(denied_msg(name, cmd[0] if cmd else '', said))
@@ -2145,12 +2160,12 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # ...A LIMIT THE TURN REACHED (claude's error_max_turns) is said in the one sentence for it on every road (clipool.ended_early), as the kept
         # road and ACP say it - never "Reached max turns (3)" or its stop code
         if final is not None and final.get('type') == 'result' and str(final.get('subtype') or '') in LIMITS:
-            raise_failure(name, said, cmd[0] if cmd else '', None, raw, part_way=(ended_early(str(final['subtype'])), streamed_sid or final.get('session_id')))
+            raise_failure(name, said, cmd[0] if cmd else '', None, raw, part_way=(ended_early(str(final['subtype'])), streamed_sid or final.get('session_id')), card=profile.get('card'))
         # ...DIED WITH ONLY EVENTS AND NO WORD OF WHY - no event of its own says (_event_error), nothing on stderr: the one sentence the other
         # roads say for a death part-way, never the events' JSON. Where an event does say why, its words are the reason (cli_failure)
         if raw and not _said_err(err) and all(_events(raw)) and not any(_event_error(x) for x in raw):
             raise_failure(name, f'exit {p.returncode} with no reason given', cmd[0] if cmd else '', None, raw,
-                          part_way=(MID_TURN, streamed_sid or (final or {}).get('session_id')))
+                          part_way=(MID_TURN, streamed_sid or (final or {}).get('session_id')), card=profile.get('card'))
         raise RuntimeError(f'{name} exit {p.returncode}: {why}')
     # OpenCode can report provider errors in JSON while its process exits successfully.
     if stream_error: raise RuntimeError(f'{name}: {redact.scrub(stream_error)[:500]}')
@@ -2159,7 +2174,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # sentence and whose it is - what it said before stays its steps
     if turn_error:
         who = _cli_name(name) or name
-        raise_failure(name, turn_error, cmd[0] if cmd else '', None, raw, part_way=(f'{who.capitalize()} stopped this turn: {turn_error}', streamed_sid))
+        raise_failure(name, turn_error, cmd[0] if cmd else '', None, raw, part_way=(f'{who.capitalize()} stopped this turn: {turn_error}', streamed_sid), card=profile.get('card'))
     if final is not None: aiusage.claude_result(final); out, sid = str(final.get('result') or '').strip(), final.get('session_id')
     elif streamed_out: out, sid = streamed_out, streamed_sid
     elif structured_stream: out, sid = '', streamed_sid
@@ -2341,14 +2356,14 @@ def _run_live(profile: dict, name: str, cmd: list, prompt: str, trace, keep: str
         said = str(e)
         if isinstance(e, clipool.TimedOut): raise clipool.TimedOut(f'{name}: {said[:500]}', e.session_id) from e
         # ...a turn its CLI died in says so in the one sentence an ACP agent's death says too (acp.py), its conversation kept (clipool.PartWay)
-        raise_failure(name, said, cmd[0] if cmd else '', resume, part_way=(clipool.MID_TURN, e.session_id) if isinstance(e, PartWay) else None)
+        raise_failure(name, said, cmd[0] if cmd else '', resume, part_way=(clipool.MID_TURN, e.session_id) if isinstance(e, PartWay) else None, card=profile.get('card'))
     aiusage.claude_result(final)                      # a turn that failed still used what it used
     if final.get('is_error'):
         said = str(final.get('result') or final.get('subtype') or 'the CLI reported an error')
         # ...a limit the turn reached (error_max_turns) is said in the one sentence for it on every road (clipool.ended_early) - never its stop code
         sub = str(final.get('subtype') or '')
         raise_failure(name, said, cmd[0] if cmd else '', resume, raw,          # its `errors` ride in raw, beside a result that says only error_during_execution
-                      part_way=(clipool.ended_early(sub), final.get('session_id') or resume) if sub in clipool.LIMITS else None)
+                      part_way=(clipool.ended_early(sub), final.get('session_id') or resume) if sub in clipool.LIMITS else None, card=profile.get('card'))
     out = str(final.get('result') or '').strip()
     trace('output', name, out[-1000:])
     return out, final.get('session_id'), None

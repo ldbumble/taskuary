@@ -453,9 +453,9 @@ def _level(store, job: str, tier: str, want_pick, want_model, hands, only) -> tu
 
 
 def _coder(store, p: str) -> str:
-    "The CLI pick that does coding work on `p`: itself, an AI card's harness CLI where one runs here (harness.road), else '' - no shell."
+    "The CLI pick that does coding work on `p`: itself, an AI card's harness CLI where one runs here (harness.ready), else '' - no shell."
     from . import harness
-    return p if p.startswith('cli:') else r if (r := harness.road(store, p)).startswith('cli:') else ''
+    return p if p.startswith('cli:') else harness.ready(store, p)
 
 
 def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=None, difficulty: str = None) -> Route:

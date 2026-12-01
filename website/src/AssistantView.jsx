@@ -87,7 +87,6 @@ import { lightOf, litAfter, litOn, litPick, litPull } from "./assistantLight.js"
 import * as pageView from "./pageView.js";
 import DigestText from "./DigestText.jsx";
 import { firstAppLink, linkName, navBack, navTarget, onBackTo, onStep, openAppLink, recordPlace } from "./appLinks.js";
-import { tookSearchPick } from "./SearchEverything.jsx";
 import { goStraight } from "./SetupWithAi.jsx";
 import { BOARD, hashFor, opensTask } from "./canvasLinks.js";
 import { canSend, cannotStart, useCapabilities } from "./capabilities.js";
@@ -1489,7 +1488,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // rebuilt for it - that rail is read behind the answer (landed), and the press after it is free at once
     if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null,
       read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
-      ...(body.away ? { away: true } : {}), ...(walkRoute === "open" && body.key && tookSearchPick() ? { back: true } : {}) })).data;
+      ...(body.away ? { away: true } : {}), ...(walkRoute === "open" && body.key && body.back ? { back: true } : {}) })).data;
     const stop = new AbortController(); stopRef.current = stop;
     const plain = async () => {
       const endpoint = body.mode === "open" ? "/api/concierge/open" : "/api/concierge/say";
@@ -3072,7 +3071,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (setupOn.current) setOverSetup(true);
     if (!(busy || resetting || turnFlight.current)) {
       openExtra.current = req.start || req.act ? { tid: req.tid, autostart: req.start || null, act: req.act || null } : null;
-      pull(req.row?.key || `task:${req.tid}`, null, req.row); return;
+      pull(req.row?.key || `task:${req.tid}`, null, req.row, !!req.back); return;
     }
     openLater.current = req;
   };
@@ -3080,7 +3079,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   useEffect(() => {
     if (busy || resetting || !openLater.current) return;
     const req = openLater.current; openLater.current = null;
-    if (req.kind === "msg") openMsgRef.current?.(req.mid); else if (req.kind === "pull") pullRef.current?.(req.key, req.asUser, req.row); else openTaskRef.current?.(req);
+    if (req.kind === "msg") openMsgRef.current?.(req.mid); else if (req.kind === "pull") pullRef.current?.(req.key, req.asUser, req.row, req.back); else openTaskRef.current?.(req);
   }, [busy, resetting]);
   // ...and a line typed while it came up (askLater, at send) goes once it is up - after an open queued above, which takes the turn first,
   // and one at a time: each is its own turn, answered before the next goes
@@ -3094,7 +3093,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // `off`). A rail click mid-pull was refused as busy and did nothing at all. The latest ask wins; one queued before it is dropped.
   const pullRef = useRef(null), pressRowRef = useRef(null);   // ...pressRowRef: a rail row pressed by number (railPress, below)
   // `made`: the row of a task New just made (funnelPile.madeRow), which no rail row holds yet - drawn at the press as a rail row is
-  const pull = (asked, asUser, made = null) => {
+  // `back`: a search pick's own open - an item off the rail is brought back onto it (SearchEverything PICK, railwalk.open)
+  const pull = (asked, asUser, made = null, back = false) => {
     // ...ONE ROAD TO A TASK (the owner, 2026-11-20: "Back is really slow"): Back, Forward, a link and search ask for `task:N`, which no rail row
     // is keyed by - so nothing was drawn at the press and the table waited for the server's whole read (~800 ms against ~300 for the same task
     // pressed on the rail). The task's own rail row is the one asked for, drawn at once and filled in place, as a rail press does
@@ -3118,7 +3118,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const became = !!made?.tid && key === currentRef.current?.key && Number(made.tid) !== Number(currentRef.current?.tid || 0);
     if (!resetting && (busy || turnFlight.current)) {
       if (row && (row.key !== currentRef.current?.key || became)) ahead();
-      openLater.current = { kind: "pull", key, asUser, row: made }; return;
+      openLater.current = { kind: "pull", key, asUser, row: made, back }; return;
     }
     navHow.current = "push";
     if (setupOn.current) setOverSetup(true);                // during setup it opens over setup, which waits where it was (W2)
@@ -3130,7 +3130,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const held = !made && holdsNew(msgsRef.current, browsingRef.current, pileRef.current?.items, key);
     if ((made || seen) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
     setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
-    const going = surface(key, asUser || null);
+    const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null);
     if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());
   };
   pullRef.current = pull;
@@ -3955,18 +3955,18 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   };
   // A PRESS OF A RAIL ROW, by key: the rail's own click and a task named in the chat (actions.openRef, a link or the Assistant's open) take
   // the one road - the canvas shows it, the rail rings it, the walk stands on it. The row already on the table is brought back into view
-  const railPress = (key) => {
+  const railPress = (key, back = false) => {
     const isCur = !!currentItem && !old && !table.folded && currentItem.key === key;
     if (isCur || (table.folded && key === table.key)) { backToTable(key); return; }
-    pull(key, null);
+    pull(key, null, null, back);
   };
   // ...a task by number: its row when the rail holds it, else the same pull with its row made at the press from the hit (madeRow, as New's) - by
   // its link it went a hash round trip, the task left standing lit until the read came (a closed one searched while on another, 2026-11-19)
   // ...and a Search hit on a task too (FeedView onPress): it pulled `task:N`, which no rail row is keyed by
-  const pressRow = (n, hit = null) => {
+  const pressRow = (n, hit = null, o = null) => {
     prefetchTask(api, n);
     const row = rowOfTask(pile?.items, n);
-    if (row) railPress(row.key); else openTaskCard({ tid: n, row: hit ? madeRow(n, hit.title, ["done", "dropped"].includes(hit.status)) : null });
+    if (row) railPress(row.key, !!o?.back); else openTaskCard({ tid: n, row: hit ? madeRow(n, hit.title, ["done", "dropped"].includes(hit.status)) : null, back: !!o?.back });
     return !!row;
   };
   pressRowRef.current = pressRow;
@@ -3987,7 +3987,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         onPull={(key, asUser) => { if (asUser) pull(key, asUser); else railPress(key); }}
         onSection={walkSection} onMoreFyi={moreFyi} onCurrent={() => backToTable()} moved={movedTo} presses={presses} /></>}
       stage={chat}
-      onPull={(r, o) => pull(keyForRow(r), o?.quiet ? null : `Tell me about “${r.Subject || r.Title || "this"}”`)} onPress={pressRow}
+      onPull={(r, o) => pull(keyForRow(r), o?.quiet ? null : `Tell me about “${r.Subject || r.Title || "this"}”`, null, !!o?.back)} onPress={pressRow}
       railOnNarrow={railOpen} setupMode={firstRun} setupRail={firstRun ? <SetupSteps /> : null} />
     </>
   );

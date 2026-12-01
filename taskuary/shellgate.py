@@ -280,11 +280,12 @@ def _under(p: str, root: str) -> bool:
 def _path(t: str) -> str: return re.sub(r'^/([a-zA-Z])(?=/|$)', r'\1:', t) if os.name == 'nt' else t     # Git Bash's /c/Users is C:/Users
 
 
-def _target(t: str, cwd: str, here=None) -> tuple:
+def _target(t: str, cwd: str, here=None, literal: bool = False) -> tuple:
     """(is it the agent's own to delete - inside its working folder or the temp folder, how the owner reads it, the folder it is in).
-    `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own."""
+    `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own. `literal`: a path the line
+    spelled out whole (_joins), whose brackets are its name's own."""
     here = cwd if here == '' else here
-    if not t or re.search(r'[$`(%]', t): return False, '', ''
+    if not t or (not literal and re.search(r'[$`(%]', t)): return False, '', ''
     t = _path(t)
     if not os.path.isabs(t):
         if here is None: return False, '', ''                                # after a `cd` it could not follow
@@ -294,6 +295,20 @@ def _target(t: str, cwd: str, here=None) -> tuple:
     name, parent = os.path.basename(n), os.path.basename(os.path.dirname(n))
     roots = [r for r in (cwd, tempfile.gettempdir(), '/tmp') if r]
     return any(_under(p, r) for r in roots), (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
+
+
+# A PATH POWERSHELL JOINS ON THE LINE IS READ (walk 35, D6: `Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')`, with `$base` set
+# on the line, was "delete files on this computer" - so the card could not say which, and the same delete in his next line was a new card).
+# `(Join-Path A B)` whose parts the line spells out is that path; one built from what only runs (a call, an unset variable) stays unread
+_JOIN = re.compile(r"""\(\s*join-path\s+(?:-path\s+)?("[^"]*"|'[^']*'|[^\s()'"]+)\s+(?:-childpath\s+)?("[^"]*"|'[^']*'|[^\s()'"]+)\s*\)""", re.I)
+def _joins(seg: str, env: dict) -> tuple:
+    "(the segment with each Join-Path it can read as a marker word, {marker: the path})."
+    got = {}
+    def sub(m):
+        a, b = (_expand(x[1:-1] if x[:1] in '"\'' else x, env) if x[:1] != "'" else x[1:-1] for x in (m[1], m[2]))
+        if re.search(r'[$`]', a + b) or re.search(r'[(%]', a): return m[0]
+        k = f'TQJOIN{len(got)}X'; got[k] = os.path.join(_path(a), b); return k
+    return _JOIN.sub(sub, seg), got
 
 
 def deletes(cmd: str, cwd: str = '', env: dict = None) -> list:
@@ -306,14 +321,18 @@ def deletes(cmd: str, cwd: str = '', env: dict = None) -> list:
     known = list(dict.fromkeys(found['named']))
     more = len(known) > 3 or (known and found['blind'])
     what = 'delete ' + (', '.join(known[:3]) + (' and more' if more else '') if known else 'files on this computer')
-    return [{'tool': found['tools'][0], 'kind': 'delete_outside', 'what': what, 'why': UNDONE, 'where': (found['places'] or [''])[0], 'command': raw[:400]}]
+    # ...THE SAME DELETE IS THE SAME STEP, WHATEVER LINE IT RIDES IN (walk 35, D6: his Approve of a line moving files and deleting one, and the
+    # agent's next line - the same moves and the same delete - was a second card): a delete every target of which is read is keyed by those
+    # exact files, so his yes stands for them (presspolicy.answer); one it could not read is keyed by its whole line, as before
+    key = {'key': 'delete|' + '|'.join(sorted(set(found['paths'])))} if found['paths'] and not found['blind'] else {}
+    return [{'tool': found['tools'][0], 'kind': 'delete_outside', 'what': what, 'why': UNDONE, 'where': (found['places'] or [''])[0], 'command': raw[:400], **key}]
 
 
 def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
     # `here`: the folder the line has moved to - `cd ~/Downloads && rm -rf notes` deletes in Downloads, not in the agent's own folder
     # (the stress test's second delete, 2026-11-03). '' is the agent's own folder; None a `cd` it could not read
-    named, places, blind, tools = [], [], False, []
-    done = lambda: {'named': named, 'places': places, 'blind': blind, 'tools': tools, 'here': here}
+    named, places, blind, tools, paths = [], [], False, [], []
+    done = lambda: {'named': named, 'places': places, 'blind': blind, 'tools': tools, 'here': here, 'paths': paths}
     if not any(w in joined(raw) for w in _DEL_WORDS + ('cd', 'location')): return done()             # the cheap test first
     raw = re.sub(r'\$\{(\w+(?::\w+)?)\}', r'$\1', raw)                         # ${dst} is $dst - and its braces are not a block
     for seg in _SPLIT.split(shell_text(raw)):
@@ -324,6 +343,7 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
             except ValueError: v = []
             if len(v) == 1: env[m.group(1).lower()] = _expand(v[0].strip('"\''), env)
             continue
+        seg, joined_ = _joins(seg, env)
         w = words(seg)
         while w and w[0].lower() in ('if', 'else', 'elseif', 'then', 'do'): w = w[1:]
         w = launched(w, _tool)
@@ -339,7 +359,7 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
             inner = next((i for i, x in enumerate(w) if x.lower() in ('-c', '-command', '/c', '/k')), None)
             if inner is not None:
                 d = _deletes(' '.join(w[inner + 1:]), cwd, env, here)
-                named += d['named']; places += d['places']; tools += d['tools']; blind, here = blind or d['blind'], d['here']
+                named += d['named']; places += d['places']; tools += d['tools']; paths += d['paths']; blind, here = blind or d['blind'], d['here']
             continue
         finds = tool == 'find' and '-delete' in w
         if tool not in DELETERS and not finds: continue
@@ -354,10 +374,11 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
             if tool in ('remove-item', 'ri'): blind = True; tools.append(tool)  # piped in: what it deletes is not on the line
             continue
         for a in args:
-            own, said, place = _target(_expand(a, env), cwd, here)
+            j = joined_.get(a.strip('()'))
+            own, said, place = _target(j, cwd, here, literal=True) if j else _target(_expand(a, env), cwd, here)
             if own: continue
             tools.append(tool)
-            if said: named.append(said); places.append(place)
+            if said: named.append(said); places.append(place); paths.append(_real(os.path.join(place, os.path.basename(os.path.normpath(_path(j or _expand(a, env)))))))
             else: blind = True
     if _API_DEL.search(raw): blind = True; tools.append('snippet')
     # VisualBasic's FileSystem.DeleteDirectory/DeleteFile: to the Recycle Bin it can be undone (the agent's own pick, 2026-11-03), else it can't

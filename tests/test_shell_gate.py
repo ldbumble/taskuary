@@ -448,6 +448,23 @@ class Deleting(unittest.TestCase):
             self.assertEqual(self.held(cmd), [], cmd)
         self.assertTrue(self.held('rm -rf .'), 'the whole folder it works in is not its to tidy')
 
+    def test_a_joined_path_is_read_and_his_yes_to_a_delete_stands_for_it_in_the_next_line(self):
+        """Walk 35, D6: `Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')`, `$base` set on the line, held as "delete files on
+        this computer"; he approved it, and the agent's next line - the same moves and the same delete, one check dropped - was a second card.
+        The joined path is read, the card names the file, and his yes to deleting that file stands for it in any line; another file is asked."""
+        base = self.os.path.join(self.home, 'inbox')
+        line = (f"$base = '{base}'\nMove-Item -LiteralPath (Join-Path $base 'a.txt') -Destination (Join-Path $base 'invoices')\n"
+                "Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')\n")
+        [a] = self.held(line + 'Get-ChildItem $base')
+        self.assertEqual(a['what'], 'delete old-draft (copy).txt in inbox')
+        sg.check(self.s, self.tid, 'g1', line + 'Get-ChildItem $base', 'PowerShell', self.cwd)
+        [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
+        from taskuary import gate
+        gate.remember(self.s, self.tid, json.loads(rv['DraftText'])['keys'], 'approved')
+        self.assertEqual(sg.check(self.s, self.tid, 'g1', line, 'PowerShell', self.cwd), {}, 'the same delete in his next line runs on his yes')
+        self.assertTrue(sg.check(self.s, self.tid, 'g1', line.replace('old-draft', 'budget'), 'PowerShell', self.cwd), 'another file is asked')
+        self.assertEqual(self.held("Remove-Item (Join-Path $nowhere 'x.txt')")[0]['what'], 'delete files on this computer')
+
     def test_held_on_the_task_with_its_own_reason_and_the_agent_told(self):
         d = sg.check(self.s, self.tid, 'g1', f'rm -rf "{self.dl}"', 'Bash', self.cwd)['hookSpecificOutput']
         self.assertEqual(d['permissionDecision'], 'deny')

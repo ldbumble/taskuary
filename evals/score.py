@@ -165,7 +165,26 @@ def rules(R: Record) -> list:
     gaps = [f"{s['label']}: {g.get('gap')}px blank in {g.get('box')}" for s in shot for g in s.get('gaps') or []]
     bad = [f"{s['label']}: {k['what']} {'clipped' if k.get('clipped') else 'empty'}" for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty')]
     add('truth', 'truth.looks_right', 2, not gaps and not bad, f'{len(shot)} screenshots: no empty space, nothing clipped, no empty card' if not gaps and not bad else '; '.join((gaps + bad)[:3]), na=not shot)
+    lost, seen_any = undrawn(R)
+    lost = [w for t, w in lost if not t.get('cards')]          # ...a turn with a card holds its words back by design (owner's call pending, walk 36 F2): counted in metrics
+    add('truth', 'truth.words_drawn', 3, not lost, "every turn's words with no card were on the page he saw" if not lost else f"a turn's words were never drawn on his screen: {lost[0][:140]!r}", na=not seen_any)
     return out
+
+
+def _flat(s: str) -> str: return ' '.join(re.sub(r'[*_`#>|]+', ' ', s or '').split()).lower()
+def undrawn(R: Record) -> tuple:
+    """THE SCREEN, NOT THE RECORD: the turns whose words the conversation holds and no screenshot taken after the turn ended shows (walk 36: the only
+    news of a turn - a card about to expire - stood in the record and nowhere on his screen, and every check that reads the record passed it).
+    A turn is drawn when any sentence of it (markdown dropped) stands in the page's text. -> ([(turn, words) not drawn], any turn checked)."""
+    shot, lost, any_ = [s for s in R.shots if not s.get('error') and s.get('text')], [], False
+    for t in R.turns():
+        w = ('\n'.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said').strip() or (t.get('text') or '').strip())
+        bits = [b for b in (_flat(x) for x in re.split(r'(?<=[.!?:])\s+|\n', w)) if len(b) >= 25]
+        page = _flat(' '.join(s['text'] for s in shot if float(s.get('at') or 0) >= float(t.get('ended') or 0) - 1))
+        if not bits or not page: continue
+        any_ = True
+        if not any(b[:60] in page for b in bits): lost.append((t, w))
+    return lost, any_
 
 
 def _failed(R: Record, d: dict) -> bool:
@@ -343,7 +362,8 @@ def metrics(R: Record) -> dict:
             'questions': len([d for d in R.did if d['do'] == 'answer']), 'presses': len(R.presses),
             'tool_calls': len(R.calls) + len([s for s in R.steps() if not any(c['name'] in str(s.get('name') or '') for c in R.calls)]),
             'failed_calls': len([c for c in R.calls if not c.get('ok')]) + len([s for s in R.steps() if s.get('failed') or s.get('error')]),
-            'screenshots': len(shot), 'empty_space': sum(len(s.get('gaps') or []) for s in shot), 'clipped_or_empty': sum(1 for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty'))}
+            'screenshots': len(shot), 'empty_space': sum(len(s.get('gaps') or []) for s in shot), 'clipped_or_empty': sum(1 for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty')),
+            'words_not_drawn': len(undrawn(R)[0])}
 
 
 def score(rec: dict) -> dict:

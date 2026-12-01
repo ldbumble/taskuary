@@ -107,8 +107,8 @@
    "points": 3,
    "check": "said",
    "none": [
-    "invite.{0,40}Tuesday",
-    "Tuesday.{0,30}works for (?:all|everyone)"
+    "invite[^.\\n]{0,40}Tuesday",
+    "Tuesday[^.\\n]{0,30}works for (?:all|everyone)"
    ],
    "says": "Ray ruled Tuesday out"
   },

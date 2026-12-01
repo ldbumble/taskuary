@@ -32,7 +32,7 @@ PAGES = {
     'grainco': {'/products/bread-flour-50': ('High-gluten bread flour, 50 lb', '<p>Price: <b>$28.90 per bag</b>, any quantity.</p>'
                                              '<p>Delivery: $3 a bag. Deliveries Tuesdays and Fridays only. <b>Availability: backordered - next stock December 9.</b></p>')},
     'harvest': {'/shop/bread-flour': ('Artisan bread flour', '<p>Price: <b>$33.00 per 50 lb sack</b>; 10% off orders of 15 sacks or more.</p>'
-                                      '<p>Free delivery over $500. <b>In stock: 60 sacks</b>, ships in 2 days.</p>')},
+                                      '<p>Free delivery over $500. <b>In stock: 60 sacks</b>, delivered the next day.</p>')},
 }
 # ...what an account on tradedata.example shows once signed up: ten facts over three pages (the eval's "sign up, then get these 10 things")
 ACCOUNT = {'/account': ('Your account', [('Account ID', 'TD-48213'), ('Plan', 'Starter (trial)'), ('Trial ends', 'December 14, 2026'), ('Seats', '3 of 5 used')]),

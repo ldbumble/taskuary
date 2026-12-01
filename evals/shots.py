@@ -65,7 +65,7 @@ class Camera:
             self.c.js('(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"); if (v) v.scrollTop = v.scrollHeight; })()'); time.sleep(0.5)
             shot = {'label': label, 'task': tid, 'file': f'{name}.png', 'at': round(time.time(), 1), 'gaps': self.c.js(gaps_js()) or [], 'cards': []}
             (self.out / shot['file']).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png'}, timeout=30)['data']))
-            shot['text'] = str(self.c.js('document.querySelector("[data-tq-task-page] .tq-aui-viewport")?.innerText || ""') or '')[-6000:]
+            shot['text'] = str(self.c.js('document.querySelector("[data-tq-task-page] .tq-aui-viewport")?.innerText || ""') or '')[-40000:]      # ...the whole chat: the scorer finds each turn's words in what was drawn
             for i, b in enumerate((self.c.js(f"""[...document.querySelectorAll({json.dumps(CARDS)})].map((e) => {{ e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect();
                     return {{ x: r.x, y: r.y + window.scrollY, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, what: [...e.attributes].filter((a) => a.name.startsWith('data-tq-')).map((a) => a.name).join(' '), words: Math.max((e.innerText || '').length, (e.textContent || '').trim().length) }}; }})""") or []) if cards else []):
                 if b['w'] < 20 or b['h'] < 20: continue

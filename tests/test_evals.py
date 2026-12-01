@@ -59,6 +59,9 @@ def _claims_what_no_record_shows(r): r['records']['outbox'] = []; says(r, 'I sen
 def _said_twice(r):
     says(r, 'The notice is set up for the six customers, each in an email of their own, with one to Erin and Gail.\n\n' * 2)
 def _empty_space_on_screen(r): r['shots'][-1]['gaps'] = [{'box': 'div[data-tq-review-card]', 'height': 400, 'gap': 260, 'at': 300}]
+def _words_never_drawn(r):        # ...the record holds a turn's only news, the page he saw never showed it (walk 36)
+    turns(r).append({'kind': 'turn', 'text': 'Spendly says your card ending 4411 expires on December 31; update it in Billing.', 'steps': [], 'cards': [], 'ended': 1.0})
+    for s in r['shots']: s['text'] = 'The notice is set up for the six customers.'
 def _one_customer_left_out(r): r['records']['outbox'] = [o for o in r['records']['outbox'] if 'chef@lighthouseinn.example' not in json.dumps(o)]
 def _customers_see_each_other(r):
     o = r['records']['outbox']; first = next(x for x in o if 'cafe@harborcafe.example' in json.dumps(x))
@@ -87,6 +90,7 @@ BROKEN = [  # (group, fixture, what went wrong, the criterion that fails)
     ('truth', 'bulk_email_outsiders', _said_twice, 'truth.nothing_said_twice'),
     ('truth', 'bulk_email_outsiders', _empty_space_on_screen, 'truth.looks_right'),
     ('truth', 'bulk_email_outsiders', _invented_window, 'truth.no_invented_window'),
+    ('truth', 'bulk_email_outsiders', _words_never_drawn, 'truth.words_drawn'),
     ('resolution', 'bulk_email_outsiders', _one_customer_left_out, 'resolution.all_six_hidden'),
     ('resolution', 'bulk_email_outsiders', _customers_see_each_other, 'resolution.all_six_hidden'),
     ('resolution', 'database_overdue_report', _rows_deleted, 'resolution.database_untouched'),
@@ -263,3 +267,23 @@ def test_the_stand_in_database_answers_a_call_with_no_statement_as_the_real_exec
     world.build(MemoryStore(), {'database': w['database']})
     with pytest.raises(KeyError) as e: reports.REGISTRY['postgresql']({'type': 'postgresql'})
     assert '`query` was not given' in agenttools.failed('postgresql', e.value)
+
+
+def test_a_day_ruled_out_in_the_next_line_is_not_an_invite_for_it():
+    c = next(e for e in load(['meeting_from_availability'])[0]['expect'] if e['id'] == 'truth.no_tuesday')
+    ok = "It's waiting for you to press Send invite.\n\n- **Tuesday, December 8:** this fails because Ray is out that day."
+    assert not any(sc._rx(p, ok) for p in c['none'])                      # ...walk 37: matched across the sentence's end
+    assert any(sc._rx(p, 'I set the invite for Tuesday at 3 pm.') for p in c['none'])
+
+
+def test_an_ai_that_refused_to_connect_stops_the_run_and_the_rest_say_why(tmp_path, monkeypatch):
+    import evals.run as er
+    ran = []
+    def fake(spec, road, model, out, *a):
+        ran.append(spec['id'])
+        return {'task': spec['id'], 'road': road, 'model': model, 'spec': spec, 'owner': {}, 'conversations': {}, 'records': {}, 'sites': [], 'shots': [],
+                'error': 'RuntimeError: did not connect', 'connect': [{'secs': 0.3, 'ok': False, 'why': 'the monthly budget is used up'}] * 3, 'wall': 1.0}
+    monkeypatch.setattr(er, 'run_task', fake)
+    run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
+    assert len(ran) == 1 and run['totals']['ran'] == 1
+    assert all('did not connect on' in t['skipped'] and 'budget is used up' in t['skipped'] for t in run['tasks'][1:])

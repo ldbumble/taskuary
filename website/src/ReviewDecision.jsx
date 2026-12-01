@@ -822,7 +822,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? "Waiting for your press - the next step of putting this up"
           : pageOpen(page) ? "Your step on the page, open beside this card" : <>Your step on the page, not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}: {step.what}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        // ...and its agent's why, what he needs to know to press: the card is all its turn shows (chatStream.runsOf `card`)
+        // ...and its agent's why, what he needs to know to press
         : <CardWhy text={cardWhy(row)} />}
       tail={st.live && !gone && row?.connect && <Typography data-tq-not-connected="" sx={{ fontSize: 11.5, color: FAINT }}>{row.connect.says}{post
         ? " - Post via the browser has the agent put it up there, with these words: your press is its Post" : row.connect.waits ? ` - ${row.connect.waits}` : ""}</Typography>}

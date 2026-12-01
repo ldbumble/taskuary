@@ -139,16 +139,14 @@ export const workCount = (parts) => workRows(parts).length;
 // said and showed standing where it said it, each run of work between them one fold of its own - keyed by its first part, so a run that grows,
 // and the turn's end, leave every fold where it was and as he left it (open or shut). A grouping that wraps rows, never one that moves them
 export const SHOWN_PARTS = ["said", "view", "files"];
-// ...AND A TURN THAT ENDS ON A CARD SHOWS ONLY THE CARD (the owner, 2026-11-27: "yes only the card, fold the words into steps. only say things if
-// it needs me in the card"): its words are rows of its fold, in order with its steps - its answer last - and what he needs to press is on the
-// card. `card`: the turn has a card, or the question it asked, drawn under it (onCard) - live (`ask`) or as its questions card (`asked`)
-export const runsOf = (parts, card = false) => (parts || []).reduce((out, p) => {
-  if (SHOWN_PARTS.includes(p.type) && !p.fold && !(card && p.type === "said")) out.push({ id: p.id, parts: [p] });
+// ...AND A TURN THAT ENDS ON A CARD SAYS WHAT IT SAID, THEN ITS CARD (the owner, 2026-12-01: "if it's useful for the user say it then bring the
+// card"): its words stand where it said them, its answer under its work, as on every turn - the card is drawn under all of it (locked rule 10)
+export const runsOf = (parts) => (parts || []).reduce((out, p) => {
+  if (SHOWN_PARTS.includes(p.type) && !p.fold) out.push({ id: p.id, parts: [p] });
   else if (out.at(-1)?.fold) out.at(-1).parts.push(p);
   else out.push({ id: p.id, fold: true, parts: [p] });
   return out;
 }, []);
-export const onCard = (t, ask = false, asked = []) => !!ask || !!(asked || []).length || !!(t?.cards || []).length;
 // A TURN'S ANSWER IS WHAT THE AGENT SAID, OR WHAT IT SHOWED - NEVER BOTH (the owner, 2026-11-27: "it's either or to visualize or explain"):
 // where its own last words are empty (Codex ends on its tools; an opening only is no answer, general.read_summary) the answer filed is its
 // end_turn `did` - the record's summary, there for the rail and the phone - and a turn that showed a view or files would say what it showed
@@ -196,9 +194,7 @@ export const foldShown = (parts, answer) => {
   const [kept, tables] = tablesOut(answer, held);
   return tables.length ? { parts: [...out, folded("answer:table", tables)], answer: kept } : { parts: out, answer };
 };
-// ...its answer the fold's last row; a turn without a card says it under its work, as ever
-export const withAnswer = (parts, said, card) => (card && String(said || "").trim() ? [...(parts || []), { type: "said", text: said, id: "answer" }] : parts || []);
-// ...and a fold is drawn round its steps, or round its words where it holds only words (a card's turn that did no work)
+// ...and a fold is drawn round its steps, or round its words where it holds only words
 export const folding = (parts) => workCount(parts) > 0 || (parts || []).some((p) => p.type === "said" && String(p.text || "").trim());
 // THE ROWS THE SERVER PUSHED AS IT WROTE THEM (chatlog.pushed - a message as it streams, a call as it moves): each patched into its turn in
 // place, by its own id, or added at the turn's foot where it is new - the list's next read is the same rows, so nothing moves when it lands

@@ -262,32 +262,19 @@ test("a pushed row patches its turn in place, and a turn lays out the same at wo
 });
 
 
-// A TURN THAT ENDS ON A CARD SHOWS ONLY THE CARD (the owner, 2026-11-27: "yes only the card, fold the words into steps. only say things if it
-// needs me in the card"): its words - and its answer, last - are rows of its one steps line, in order; nothing of it stands above the card.
-// A turn with no card says its words where it said them, its answer under its work, as before
-test("a turn that ends on a card is its steps fold, its words inside it in order; one without a card shows its words", async () => {
-  const { eventsOf, foldLine, folding, onCard, runsOf, turnParts, withAnswer } = await import("../src/chatStream.js");
+// A TURN THAT ENDS ON A CARD SAYS WHAT IT SAID, THEN ITS CARD (the owner, 2026-12-01: "if it's useful for the user say it then bring the card"):
+// its words stand where it said them, each run of work one fold, exactly as a turn with no card - the card is drawn under all of it, so news
+// only its words carried (a card about to expire, rows it could not delete) reaches his screen
+test("a turn that ends on a card shows its words where it said them, the same as one without", async () => {
+  const { eventsOf, foldLine, folding, runsOf, turnParts } = await import("../src/chatStream.js");
   const said = (id, t) => ({ id, k: "said", text: t }), page = (id, u) => ({ id, k: "tool", name: "WebFetch", args: { url: u }, status: "completed" });
   const steps = [said("s:x:m:1", "Looking at the launch pages."), page("s:x:c1", "https://a.example/launch"), page("s:x:c2", "https://b.example/launch"),
-    said("s:x:m:2", "Setting the post up.")];
-  const parts = turnParts(eventsOf(steps, false));
-  const lay = (t, answer = "It is ready for your press.", ask = false) => { const card = onCard(t, ask);
-    return runsOf(withAnswer(parts, answer, card), card).map((r) => (r.fold ? { fold: foldLine(r.parts), rows: r.parts.map((p) => p.text || p.type) } : r.parts[0].text)); };
-  const card = { id: "t:1", kind: "turn", cards: [{ id: "c-1", review: 41, status: "pending" }] };
-  assert.deepEqual(lay(card), [{ fold: "2 steps - read 2 pages (a.example, b.example)", rows: ["Looking at the launch pages.", "work", "Setting the post up.", "It is ready for your press."] }],
-    "one steps line and nothing beside it: its words and answer inside, in order");
-  assert.deepEqual(lay({ ...card, cards: [{ ...card.cards[0], status: "approved" }] }), lay(card), "pressed, it stays as it was drawn");
-  assert.deepEqual(lay({ id: "t:1", kind: "turn", cards: [] }, "", true), [{ fold: "2 steps - read 2 pages (a.example, b.example)", rows: ["Looking at the launch pages.", "work", "Setting the post up."] }],
-    "the question it asked is its card too");
-  // ...and the question drawn as the turn's questions card (chatlog.asked_in), no live ask beside it: its words held the question too, and stood
-  // unfolded above that card - the question twice
-  assert.ok(onCard({ id: "t:1", kind: "turn", cards: [] }, false, [{ request_id: "q1", text: "Which city?", open: true }]), "the turn's questions card is its card");
-  assert.ok(!onCard({ id: "t:1", kind: "turn", cards: [] }, false, []));
-  assert.deepEqual(lay({ id: "t:1", kind: "turn", cards: [] }), ["Looking at the launch pages.", { fold: "2 steps - read 2 pages (a.example, b.example)", rows: ["work"] }, "Setting the post up."],
-    "no card: its words where it said them, its answer drawn under its work (SaidText) as before");
-  // ...and a card's turn that did no work is a fold of its words all the same
-  const words = runsOf(withAnswer(turnParts(eventsOf([said("s:x:m:1", "Here is the reply.")], false)), "Send when ready.", true), true);
-  assert.equal(words.length, 1); assert.ok(words[0].fold && folding(words[0].parts)); assert.equal(foldLine(words[0].parts), "2 notes");
+    said("s:x:m:2", "Reddit turned the post away: the group needs a flair.")];
+  const runs = runsOf(turnParts(eventsOf(steps, false))).map((r) => (r.fold ? { fold: foldLine(r.parts) } : r.parts[0].text));
+  assert.deepEqual(runs, ["Looking at the launch pages.", { fold: "2 steps - read 2 pages (a.example, b.example)" }, "Reddit turned the post away: the group needs a flair."],
+    "its words stand, only its work folds");
+  const words = runsOf(turnParts(eventsOf([said("s:x:m:1", "Here is the reply.")], false)));
+  assert.equal(words.length, 1); assert.ok(!words[0].fold, "a turn of words only is its words");
   assert.equal(folding([{ type: "work", id: "w", steps: [] }]), false, "a fold of nothing he could see is no fold");
 });
 
@@ -313,7 +300,7 @@ test("a turn that showed a view draws no summary words under it; its own words a
 // ...AND A TABLE IT SAID THAT ITS VIEW HOLDS IS A ROW OF ITS FOLD (walk 32: a view of the week's temperatures drawn, then the same rows as a
 // markdown table under it): folded, never deleted; its prose stands; a table of other rows, or one with no view in the turn, stands too
 test("a markdown table the turn's view already holds is folded into its steps, its other words stand", async () => {
-  const { foldShown, runsOf, turnParts, withAnswer } = await import("../src/chatStream.js");
+  const { foldShown, runsOf, turnParts } = await import("../src/chatStream.js");
   const { MARK } = await import("../src/viewSpec.js");
   const view = { title: "Week", root: "t", elements: { t: { type: "table", props: { columns: ["Day", "High"], rows: [["Mon", "13 °C"], ["Tue", "11 °C"]] } } } };
   const shown = turnParts([{ type: "tool_call", name: "mcp__taskuary__show", detail: { tool_call_id: "v1", args: view } },
@@ -322,7 +309,7 @@ test("a markdown table the turn's view already holds is folded into its steps, i
   const { parts, answer } = foldShown([...shown, { type: "said", id: "m1", text: `The week:\n\n${table}` }], `${table}\n\nMonday is warmest.\n\n${other}`);
   assert.equal(answer, `Monday is warmest.\n\n${other}`, "the view's rows leave the answer; another table stays");
   assert.deepEqual(parts.filter((p) => p.type === "said").map((p) => [p.text, !!p.fold]), [["The week:", false], [table, true], [table, true]], "kept, in the fold");
-  const runs = runsOf(withAnswer(parts, answer, false), false);
+  const runs = runsOf(parts);
   assert.ok(runs.filter((r) => r.fold).every((r) => r.parts.every((p) => p.type === "said")), "the tables are a fold's rows");
   assert.ok(!runs.some((r) => !r.fold && r.parts[0].text === table), "never drawn standing");
   const cost = { root: "t", elements: { t: { type: "table", props: { columns: ["Vendor", "Total"], rows: [["Trainly", 8060]] } } } };

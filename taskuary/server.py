@@ -9360,6 +9360,8 @@ def tool_run(body: dict, request: Request):
     without the 'tool' role also refuses, and so does one whose Authority sits below what
     the executor needs - running PowerShell on a box is 'admin', reading a table is 'read'."""
     t = (body or {}).get('type')
+    from . import databases
+    if t in databases.SQL: body = databases.with_statement(body)      # ...judged, proposed and run as the one statement its executor runs
     if t not in REGISTRY:
         from .docsync import not_a_tool
         raise HTTPException(422, not_a_tool(store, t, guard.session_tid(cfg['server'], request.headers)))
@@ -9419,6 +9421,11 @@ def tool_run(body: dict, request: Request):
     # check on purpose: at read, the proposal was always the road, and the refusal only said so.
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
         tool = _mcp_tool(conn, body) if t == 'mcp' else None
+        # ...and what the rulebook walls (his saved script) runs for no agent's call, a card for it or not - said with the way on
+        from . import presspolicy as pp
+        if pp.outcome(k := scopes.kind_of(t, body, tool)) == pp.NEVER:
+            from .agenttools import refusal
+            raise HTTPException(403, refusal(pp.why(k), pp.way_on(k)))
         why = scopes.reaches(t, body, tool)
         if why and t in scopes.REACHES: return _agent_proposes(request, t, conn, body, why)
         # ...and a change above the card's Authority is the same proposal (docsync.agent_systems tells the agent so): the 403 below said
@@ -9430,9 +9437,8 @@ def tool_run(body: dict, request: Request):
             return _agent_proposes(request, t, conn, body, f"needs {scopes.needs(t)} Authority on {conn.get('Name') or t}, which is set to "
                                                            f"{scopes.scope_of(conn)}")
         # ...AND EVERY OTHER WRITE, at any Authority (the owner, 2026-11-25: "to write to the systems or any connector should require approval
-        # mechanically"): a file saved, a bill, a record, a command on a box. A SQL statement that changes a table is one by its grammar
-        # (db.read_only), and its card's press commits it (proposals._run) - the agent's own call only ever reads
-        if t in ('mssql', 'database') and _sql_writes(body): why = f"changes rows on {conn.get('Name') or t}"
+        # mechanically"): a file saved, a bill, a record, a command on a box. A SQL statement that is not provably a read is one, on every SQL
+        # card (scopes.kind_of -> databases.kind), and its card's press commits it (proposals._run) - the agent's own call only ever reads
         if why: return _agent_proposes(request, t, conn, body, why)
     try:
         scopes.require(conn, t)
@@ -9466,13 +9472,6 @@ def proposals_words(t: str, conn: dict, body: dict) -> str:
     from . import proposals
     from .reports import query_only
     return proposals.tool_words(store, {**query_only(body), 'type': t, 'connector_id': conn['ConnectorId']})
-
-def _sql_writes(body) -> bool:
-    "Does this statement do more than read, by its grammar (db.read_only)? An empty one is the executor's to refuse."
-    from .db import read_only
-    if not str((q := (body or {}).get('query')) or '').strip(): return False
-    try: read_only(q); return False
-    except ValueError: return True
 
 def _mcp_tool(conn, body):
     """The MCP tool an agent named, as its own server describes it - None when the server cannot be asked or does not list it, which

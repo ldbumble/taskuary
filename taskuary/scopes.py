@@ -210,6 +210,8 @@ def kind_of(action, cfg: dict = None, tool: dict = None) -> str:
         from .aws import is_read
         return 'read' if is_read(cfg) else 'send_connector'
     if a == 'graphql': return 'read' if _gql_op((cfg or {}).get('query')) in ('query', 'subscription') else 'send_connector'
+    from . import databases
+    if a in databases.SQL: return databases.kind(cfg)          # ...a SQL statement is what its grammar does, whatever field carried it
     return 'agent_script' if a in NEVER_AGENT else 'own_store' if a in OWN_STORE else 'read' if needs(a) == 'read' else 'send_connector'
 
 
@@ -222,6 +224,10 @@ def reaches(action, cfg: dict = None, tool: dict = None) -> str:
     if a in ('mcp', 'aws', 'graphql'): return REACHES['mcp'] if a == 'mcp' else AWS_ACTS if a == 'aws' else REACHES['graphql']
     if a in REACHES: return REACHES[a]
     from .reports import card_of
+    from . import databases
+    if a in databases.SQL:
+        k = databases.statement(databases.with_statement(cfg).get('query')).upper() or 'statement'
+        return f"runs a {k} on your {card_of(a)} connection - {pp.why(databases.kind(cfg))}"
     return f"writes to your {card_of(a)} connection ({a})"
 
 

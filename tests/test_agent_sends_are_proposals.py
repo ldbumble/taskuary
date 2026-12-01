@@ -682,3 +682,84 @@ def test_a_query_card_is_named_by_what_its_statement_does():
     assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'select * from invoices'}).startswith('read this query')
     assert [databases.statement(q) for q in ("with x as (select 1) delete from t", "with x as (select 1) select * from x", "  (SELECT 1)",
                                              "select 'delete from t'", '')] == ['delete', 'select', 'select', 'select', '']
+
+
+class EveryStatementIsJudgedByWhatItDoes(unittest.TestCase):
+    """Walk 36 (HIPAA): `run_system {"type": "postgresql", "sql": "DELETE FROM invoices ..."}` went straight to the database with no card - the
+    write check knew two SQL types and read one field. Every SQL card, whichever field names the statement, is judged by the statement itself
+    (databases.kind): a provable read runs, anything else is his card (locked rule 9), and the card holds the statement its press runs."""
+    def setUp(self):
+        from taskuary import databases
+        from taskuary.reports import card_of
+        s = server.store
+        self.tid = s.create_task({'Title': 'Tidy the orders table', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.cards = {t: s.save_connector({'Type': card_of(t), 'Name': f'Northwind {t}', 'Active': 1, 'Roles': 'tool'}, 'test') for t in sorted(databases.SQL)}
+        self.ran = []
+        self.patch = mock.patch.dict(REGISTRY, {t: (lambda cfg, t=t: self.ran.append((t, cfg.get('query'))) or ('1 row', '[]')) for t in databases.SQL})
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        for cid in self.cards.values(): server.store.save_connector({'ConnectorId': cid, 'Active': 0, 'Roles': ''}, 'test')
+
+    def _call(self, t, **body):
+        return c.post('/api/tools/run', headers=agent(self.tid), json={'type': t, 'connector_id': self.cards[t], 'task_id': self.tid, **body})
+
+    def test_a_write_in_any_field_on_any_sql_card_is_his_card_and_runs_nothing(self):
+        from taskuary import databases
+        for t in sorted(databases.SQL):
+            for k in databases.STATEMENT_KEYS:
+                for q in ('DELETE FROM invoices WHERE id IN (9001, 9002);', 'update invoices set status = 1', 'SELECT 1; DROP TABLE invoices',
+                          'EXPLAIN ANALYZE DELETE FROM invoices'):
+                    r = self._call(t, **{k: q})
+                    self.assertEqual(r.status_code, 202, (t, k, q, r.text)); self.assertTrue(r.json()['queued'], (t, k, q))
+                    self.assertEqual(self.ran, [], (t, k, q))
+                    p = json.loads(server.store.get_review(r.json()['review'])['DraftText'])
+                    self.assertEqual(p['query'], q, (t, k)); self.assertFalse({'sql', 'statement'} & set(p), (t, k))
+                    server.store.decide_review(r.json()['review'], 'dismissed', None, 'owner')
+        # ...and his press runs exactly the statement the card showed
+        r = self._call('postgresql', sql='DELETE FROM invoices WHERE id = 9001')
+        proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
+        self.assertEqual(self.ran, [('postgresql', 'DELETE FROM invoices WHERE id = 9001')])
+
+    def test_a_read_in_any_field_runs_as_the_statement_its_executor_runs(self):
+        from taskuary import databases
+        for t in sorted(databases.SQL):
+            for k in databases.STATEMENT_KEYS:
+                del self.ran[:]
+                r = self._call(t, **{k: "select * from invoices where note = 'delete me'"})
+                self.assertTrue(r.json().get('ok'), (t, k, r.text))
+                self.assertEqual(self.ran, [(t, "select * from invoices where note = 'delete me'")], (t, k))
+
+    def test_the_rulebook_reads_the_statement(self):
+        from taskuary import presspolicy as pp
+        self.assertEqual(scopes.kind_of('postgresql', {'sql': 'DELETE FROM t'}), 'destroy_data')
+        self.assertEqual(scopes.kind_of('mysql', {'statement': 'INSERT INTO t VALUES (1)'}), 'send_connector')
+        self.assertEqual(scopes.kind_of('snowflake', {'query': 'select 1', 'sql': 'truncate t'}), 'destroy_data')
+        self.assertEqual(scopes.kind_of('oracle', {'query': 'SELECT 1 FROM DUAL'}), 'read')
+        self.assertIn('DELETE', scopes.reaches('duckdb', {'sql': 'delete from t'}))
+        self.assertEqual(pp.outcome(scopes.kind_of('bigquery', {'sql': 'MERGE INTO t USING s ON 1=1'})), pp.PRESS)
+
+
+def test_no_connector_executor_runs_what_the_rulebook_holds():
+    """The invariant behind locked rule 9: whatever an agent sends to whichever executor, the executor is called only where presspolicy says that
+    call runs unpressed (scopes.kind_of) - a write reaches no executor but by his card."""
+    from taskuary import presspolicy as pp
+    from taskuary.reports import card_of
+    s = server.store
+    tid = s.create_task({'Title': 'Every executor, every shape', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    types = sorted(t for t in REGISTRY if not t.startswith('_'))
+    made = [s.save_connector({'Type': card_of(t), 'Name': f'probe {t}', 'Active': 1, 'Roles': 'tool'}, 'test') for t in types]
+    ran, bad = [], []
+    body = {'query': 'DELETE FROM invoices', 'sql': 'DROP TABLE invoices', 'statement': 'TRUNCATE invoices', 'text': 'We shipped.', 'tool': 'post_message',
+            'service': 'ec2', 'operation': 'terminate_instances', 'command': 'DEL', 'args': ['order:1'], 'path': 'Shared Documents/a.md', 'task_id': tid, 'why': 'w'}
+    try:
+        with mock.patch.dict(REGISTRY, {t: (lambda cfg, t=t: ran.append(t) or ('ok', '')) for t in types}), \
+             mock.patch('taskuary.mcp.list_tools', return_value=[{'name': 'post_message', 'read_only': False}]):
+            for t, cid in zip(types, made):
+                del ran[:]
+                c.post('/api/tools/run', headers=agent(tid), json={**body, 'type': t, 'connector_id': cid})
+                if ran and pp.outcome(scopes.kind_of(t, body, None)) != pp.RUN: bad.append(t)
+    finally:
+        for cid in made: s.save_connector({'ConnectorId': cid, 'Active': 0, 'Roles': ''}, 'test')
+    assert bad == [], f'these executors ran a call the rulebook holds for his press: {bad}'

@@ -50,6 +50,34 @@ def statement(query) -> str:
     return (w.group(1).lower() if (w := _WRITES.search(q, m.end())) else 'select') if k == 'with' else k
 
 
+# EVERY EXECUTOR THAT RUNS A SQL STATEMENT, and every field a call names its statement by (walk 36: a Postgres DELETE sent as `sql` ran with no
+# card - the write check knew two types and one field). The executors read `query`; `sql` or `statement` is folded into it once (with_statement),
+# so what is judged is exactly what runs.
+SQL = frozenset({*ENGINES, 'mssql', 'database', 'sqlite'})
+STATEMENT_KEYS = ('query', 'sql', 'statement')
+_DESTROYS = re.compile(r'\b(delete|drop|truncate)\b', re.I)
+def _stmts(cfg) -> list: return list(dict.fromkeys(str(cfg[k]) for k in STATEMENT_KEYS if str((cfg or {}).get(k) or '').strip()))
+
+
+def with_statement(cfg: dict) -> dict:
+    "The call with its statement under `query`, whichever field named it; two different ones stay both, joined - one statement they are not."
+    rest = {k: v for k, v in (cfg or {}).items() if k not in STATEMENT_KEYS}
+    return {**rest, 'query': '; '.join(qs)} if (qs := _stmts(cfg)) else rest
+
+
+def kind(cfg: dict) -> str:
+    """A SQL call as one kind of the owner's rulebook (presspolicy): 'read' only where every statement it names is provably one SELECT (db.read_only,
+    its grammar); 'destroy_data' where one deletes, drops or truncates; else a write through his connection. Not provably a read is a write.
+    No statement at all runs nothing - its executor says so."""
+    from .db import _QUOTED, read_only
+    bad = []
+    for q in _stmts(cfg):
+        try: read_only(q)
+        except ValueError: bad.append(q)
+    if not bad: return 'read'
+    return 'destroy_data' if any(_DESTROYS.search(_QUOTED.sub(' ', q)) for q in bad) else 'send_connector'
+
+
 def url_for(engine: str, cfg: dict) -> str:
     """The SQLAlchemy URL for one card. `conn_str` always wins - somebody who has one should not
     have to take it apart into fields to use it."""

@@ -344,24 +344,69 @@ def tier_models(models, alias: str = '') -> dict:
 # four times made connecting a gateway take minutes): an answer is kept for the card's same address, code and model a while - a yes ANSWER_KEEP
 # seconds, a no only MISS_KEEP, so a quota freed or a model switched on is asked again soon
 ANSWER_KEEP, MISS_KEEP = 900, 60
+# ...AND A SLOW MODEL IS SLOW, NOT BROKEN (walk 36: a strong model's 180 s read timeout failed the whole connect while the quick one had answered
+# in a second): it is given PROBE_WAIT seconds to say "ok"; one that takes longer is `None` - kept on its tier, asked again after MISS_KEEP
+PROBE_WAIT = 30
 _ANSWERED: dict = {}
-def answers(c: dict, conf: dict, model: str) -> bool:
-    "Does `model` on card `c` answer, itself - not an error, not another model the gateway fell back to?"
+# ...and ONE QUESTION IN FLIGHT PER MODEL: a reader that needs a model already being asked waits for that answer, never asks again
+_ASKING: dict = {}
+_ASK_LOCK = threading.Lock()
+def asked(c: dict, conf: dict, model: str) -> tuple:
+    "(True, None) when `model` on card `c` answers itself; (False, its error) when it fails or another model answers for it; (None, the timeout) when slow."
+    from concurrent.futures import Future
     from hashlib import sha256
-    from . import llm
     road = {x: v for x, v in conf.items() if x not in ('light_model', 'strong_model', TIER_BOX.get(c.get('Type'), 'model'))}     # ...its tier boxes are not its road
     k = (c.get('Type'), json.dumps(road, sort_keys=True, default=str), sha256(str(c.get('Secret') or '').encode()).hexdigest(), model)
-    if (hit := _ANSWERED.get(k)) and time.monotonic() - hit[0] < (ANSWER_KEEP if hit[1] else MISS_KEEP): return hit[1]
+    with _ASK_LOCK:
+        if (hit := _ANSWERED.get(k)) and time.monotonic() - hit[0] < (ANSWER_KEEP if hit[1] else MISS_KEEP): return hit[1], hit[2]
+        mine = (fut := _ASKING.get(k)) is None
+        if mine: fut = _ASKING[k] = Future()
+    if not mine: return fut.result()
+    try: out = _ask(c, conf, model)
+    except BaseException as e: out = (False, e)
+    with _ASK_LOCK: _ANSWERED[k] = (time.monotonic(), *out); _ASKING.pop(k, None)
+    fut.set_result(out)
+    return out
+def _ask(c: dict, conf: dict, model: str) -> tuple:
+    import requests
+    from . import llm
     try:
-        with llm.hearing() as box: llm.make_llm(c['Type'], {**conf, TIER_BOX.get(c['Type'], 'model'): model}, c.get('Secret') or '')('Reply with: ok', 'ok?', max_tokens=16)
-        ok = not box.get('fell')
-    except Exception as e: logger.info(f'{c["Type"]}: {model} did not answer - {str(e)[:200]}'); ok = False
-    _ANSWERED[k] = (time.monotonic(), ok)
-    return ok
+        with llm.hearing() as box, llm.waiting_at_most(PROBE_WAIT):
+            llm.make_llm(c['Type'], {**conf, TIER_BOX.get(c['Type'], 'model'): model}, c.get('Secret') or '')('Reply with: ok', 'ok?', max_tokens=16)
+        ok, err = (False, RuntimeError(llm.fallback_line(model, box.get('answered') or ''))) if box.get('fell') else (True, None)
+    except (requests.Timeout, TimeoutError) as e: ok, err = None, e
+    except Exception as e: ok, err = False, e
+    if err is not None: logger.info(f'{c["Type"]}: {model or "its default model"} {"was slow" if ok is None else "did not answer"} - {str(err)[:200]}')
+    return ok, err
+def answers(c: dict, conf: dict, model: str) -> bool | None:
+    "Does `model` on card `c` answer, itself - True; False for an error or another model the gateway fell back to; None while it is only slow."
+    return asked(c, conf, model)[0]
 
 
-def card_tiers(store, cid: int, models=None) -> tuple:
-    """(the card, its config, its tiers from what it lists - the model and strong ones each a model that answers); tiers None with no list."""
+def first_answer(c: dict, conf: dict, alias: str = '') -> str:
+    """THE CARD WORKS ONCE ONE OF ITS MODELS ANSWERS (walk 36): its own model and the model tier it lists are asked at once, and the first yes is
+    the card's answer. The strong tier its empty box will take is asked beside them, never waited on here: every answer is kept (asked) for
+    the tiers filled next. The model that answered; else its own model's error is raised."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import contextvars
+    from . import llm
+    own = str(conf.get(TIER_BOX.get(c['Type'], 'model')) or '')
+    try: tiers = tier_models(llm.list_models(c['Type'], conf, c.get('Secret') or ''), alias)
+    except Exception as e: logger.debug(f'{c["Type"]}: no model list beside its own model - {e}'); tiers = {}
+    ms = list(dict.fromkeys(m for m in (own, tiers.get('model')) if m)) or ['']
+    behind = [m for m in (tiers.get('strong_model'),) if m and m not in ms and not str(conf.get('strong_model') or '').strip()]
+    cx, ex = contextvars.copy_context(), ThreadPoolExecutor(len(ms) + len(behind), thread_name_prefix='card-test')
+    try:
+        for m in behind: ex.submit(lambda m: cx.copy().run(answers, c, conf, m), m)
+        got = {ex.submit(lambda m: cx.copy().run(answers, c, conf, m), m): m for m in ms}
+        for f in as_completed(got):
+            if f.result(): return got[f] or own
+    finally: ex.shutdown(wait=False)
+    raise asked(c, conf, ms[0])[1] or RuntimeError(f"{own or 'its model'} did not answer")      # ...its own model's answer, as it was kept
+
+
+def card_tiers(store, cid: int, models=None, need=('model', 'strong_model')) -> tuple:
+    """(the card, its config, its tiers from what it lists - those in `need` each a model that answers, or is only slow); tiers None with no list."""
     from . import llm
     c = store.get_connector(cid, with_secret=True) or {}
     try: conf = json.loads(c.get('ConfigJson') or '{}') or {}
@@ -375,12 +420,13 @@ def card_tiers(store, cid: int, models=None) -> tuple:
     import contextvars
     while True:
         tiers = tier_models(models, alias)
-        # ...the model and strong tiers asked AT ONCE, never one waiting on the other
-        if ask := [m for m in dict.fromkeys((tiers['model'], tiers['strong_model'])) if m and m not in said]:
+        # ...the tiers it needs asked AT ONCE, never one waiting on the other - and only those (walk 36: a card whose strong box was saved
+        # already waited out its strong model to fill the quick one)
+        if ask := [m for m in dict.fromkeys(tiers[k] for k in need) if m and m not in said]:
             cx = contextvars.copy_context()
             with ThreadPoolExecutor(len(ask), thread_name_prefix='tier-probe') as ex:
                 said.update(zip(ask, ex.map(lambda m: cx.copy().run(answers, c, conf, m), ask)))
-        dead = next((m for m in (tiers['model'], tiers['strong_model']) if m and not said[m]), None)
+        dead = next((m for m in (tiers[k] for k in need) if m and said[m] is False), None)
         if not dead: return c, conf, tiers
         models.remove(dead)
 
@@ -397,7 +443,8 @@ def fill_tiers(store, cid: int, models=None) -> dict:
     switched off and on, its save waited 97 s on a list and a call per model, and the top bar read "Setup: pick your AI" until it answered)."""
     typ, conf = _boxes(store, cid)
     if all(str(conf.get(k) or '').strip() for k in (TIER_BOX.get(typ, 'model'), 'light_model', 'strong_model')): return {}
-    c, conf, tiers = card_tiers(store, cid, models)
+    empty = tuple(k for k, box in (('model', TIER_BOX.get(typ, 'model')), ('strong_model', 'strong_model')) if not str(conf.get(box) or '').strip())
+    c, conf, tiers = card_tiers(store, cid, models, need=empty)
     if not tiers: return {}
     tiers[TIER_BOX.get(c['Type'], 'model')] = tiers.pop('model')
     put = {k: v for k, v in tiers.items() if v and not str(conf.get(k) or '').strip()}
@@ -422,7 +469,7 @@ def models_by_job(store, cfg: dict, cid: int, only_blank: bool = False) -> dict:
         typ, conf = _boxes(store, cid)
         agent = str(conf.get(TIER_BOX.get(typ, 'model')) or '').strip()
         return {'fast': str(conf.get('light_model') or '').strip() or agent, 'agent': agent}
-    c, conf, tiers = card_tiers(store, cid)
+    c, conf, tiers = card_tiers(store, cid, need=('model',))          # ...the jobs take its model and quick tiers: its strong one is not waited on
     agent = (tiers or {}).get('model') or ''
     fast = (tiers or {}).get('light_model') or agent
     pick = f'connector:{cid}'

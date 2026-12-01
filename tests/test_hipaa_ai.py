@@ -433,6 +433,16 @@ class WrongAddressTests(unittest.TestCase):
     def test_a_sign_in_wall_that_is_not_the_gateway_does_not_blame_the_code(self):
         for status in (401, 403): self.assertEqual(self.problem(status, 'text/html', self.HTML), llm.GATEWAY_NOT_GATEWAY)
 
+    def test_the_gateways_own_error_is_said_as_it_is_never_as_a_web_page(self):
+        """Walk 36: the key's budget was spent and the gateway answered 422 budget_exceeded in its own JSON; a new owner was told "That address
+        answered with a web page". Its error is read from its status and its type: the budget is said as the budget, any other as itself."""
+        spent = json.dumps({'error': {'type': 'budget_exceeded', 'message': 'Budget has been exceeded! Team=t-1 Current cost: 80.01', 'code': '400'}})
+        self.assertEqual(self.problem(422, 'application/json', spent), llm.BUDGET_LINE.format(name='HIPAA AI') + '.')
+        self.assertEqual(self.problem(400, 'application/json', spent), llm.BUDGET_LINE.format(name='HIPAA AI') + '.')
+        other = self.problem(400, 'application/json', json.dumps({'error': {'type': 'invalid_request_error', 'message': 'model list is off for this key'}}))
+        self.assertNotEqual(other, llm.GATEWAY_NOT_GATEWAY); self.assertIn('model list is off for this key', other); self.assertIn('400', other)
+        self.assertIn('try again in a minute', self.problem(429, 'application/json', json.dumps({'error': {'type': 'rate_limit', 'message': 'slow down'}})))
+
     def test_json_that_is_not_a_model_list_is_the_wrong_address(self):
         self.assertEqual(self.problem(200, 'application/json', '{"ok": true}'), llm.GATEWAY_NOT_GATEWAY)
         self.assertEqual(self.problem(404, 'application/json', '{"detail": "Not Found"}'), llm.GATEWAY_NOT_GATEWAY)

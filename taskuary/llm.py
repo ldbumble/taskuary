@@ -155,6 +155,20 @@ def hearing():
     finally: _FELL.reset(tok)
 
 
+# A QUESTION ASKED ONLY TO SEE WHETHER A MODEL ANSWERS WAITS SO LONG, NO LONGER (walk 36: a connect waited out a strong model's whole 180 s read
+# timeout while the quick one had answered in a second): inside `waiting_at_most`, a call's read gives up after `secs`
+_WAIT = contextvars.ContextVar('tq_llm_wait', default=None)
+@contextmanager
+def waiting_at_most(secs: float):
+    tok = _WAIT.set(secs)
+    try: yield
+    finally: _WAIT.reset(tok)
+def _capped(timeout):
+    "`timeout` with its read cut to the wait `waiting_at_most` set, where one is."
+    if (w := _WAIT.get()) is None: return timeout
+    return (timeout[0], min(timeout[1], w)) if isinstance(timeout, tuple) else min(timeout, w)
+
+
 def refused(t: str, r, url: str, model: str) -> Exception:
     "The error a refused call raises: a quota in plain words with the way on (QuotaSpent), else the provider's own."
     if r.status_code == 429:
@@ -234,10 +248,20 @@ def gateway_problem(cfg: dict, key: str) -> str:
     if not base: return GATEWAY_MISSING
     try: r = requests.get(f'{base}/models', headers={'Authorization': f'Bearer {key}'}, timeout=GATEWAY_WAIT, allow_redirects=False)
     except requests.RequestException: return GATEWAY_SILENT
+    body = _json(r)
+    # ...ITS OWN ERROR, READ FROM ITS STATUS AND ITS ERROR'S TYPE (walk 36: a 422 budget_exceeded was told to a new owner as "That address answered
+    # with a web page"): only an answer that is no JSON at all is the wrong address
+    err = (body or {}).get('error') if isinstance((body or {}).get('error'), dict) else {}
+    if str(err.get('type') or '') == 'budget_exceeded': return BUDGET_LINE.format(name=card_name('hipaa_ai')) + '.'
     if r.status_code >= 500: return GATEWAY_FAULT
-    if (body := _json(r)) is None: return GATEWAY_NOT_GATEWAY
+    if body is None: return GATEWAY_NOT_GATEWAY
     if r.status_code in (401, 403): return GATEWAY_CODE
-    return '' if r.status_code == 200 and isinstance(body.get('data'), list) else GATEWAY_NOT_GATEWAY
+    if r.status_code == 200: return '' if isinstance(body.get('data'), list) else GATEWAY_NOT_GATEWAY
+    if r.status_code == 429: return 'The gateway asked for fewer requests at once (429) - try again in a minute.'
+    if not err: return GATEWAY_NOT_GATEWAY                  # ...no error object of a gateway's own: some other JSON service at that address
+    said = ' '.join(str(err.get('message') or '').split())[:200]
+    return f"The gateway turned the request down ({r.status_code}{', ' + str(err['type']) if err.get('type') else ''})" + \
+        (f': {said}' if said else '') + ' - ask whoever sent your access code.'
 
 
 def _json(r):
@@ -1091,7 +1115,7 @@ def post_retrying(url, headers, body, timeout):
     last = None
     for attempt in range(RETRY_TRIES):
         if attempt: sleep(retry_wait(last, attempt))
-        try: r = requests.post(url, headers=headers, json=body, timeout=timeout)
+        try: r = requests.post(url, headers=headers, json=body, timeout=_capped(timeout))
         # an answer that is slow is not a blip: asking again queues the same work, and tripled the wait (2026-10-16)
         except requests.ReadTimeout: raise
         except requests.RequestException as e: last = e; continue
@@ -1956,6 +1980,8 @@ def test_ai(store, cid: int) -> str:
     # the organisation's gateway says first whether its address and the code are right, in words a person can act on
     if c['Type'] == 'hipaa_ai' and (why := gateway_problem(json.loads(c.get('ConfigJson') or '{}'), c.get('Secret') or '')):
         raise RuntimeError(why)
-    out = make_llm(c['Type'], json.loads(c.get('ConfigJson') or '{}'), c.get('Secret'))(
-        'Reply with exactly: ok', 'ping')
-    return 'The AI answered - it is ready to use.' if (out or '').strip() else 'The AI was reached but answered nothing - try Test again in a minute.'
+    # ...and it works once ONE of its models answers (walk 36: a strong model slower than its read timeout failed the whole connect while the
+    # quick one had answered in a second) - each asked once, at once, kept for the tiers it fills next (firstrun.first_answer)
+    from . import firstrun
+    firstrun.first_answer(c, json.loads(c.get('ConfigJson') or '{}'), (OPENAI_COMPATIBLE.get(c['Type']) or ('', ''))[1])
+    return 'The AI answered - it is ready to use.'

@@ -111,6 +111,25 @@ class AiCardFirstRunTests(unittest.TestCase):
         self.assertEqual(peak[0], 2, 'the model and strong tiers asked at once')
         self.assertLess(took, 2.4, f'one round of probes, not four in a row: {took:.1f}s')
 
+    def test_a_slow_strong_model_never_holds_the_connect_and_a_saved_tier_is_not_asked_again(self):
+        """Walk 36: the strong model took longer than its 180 s read timeout - the connect failed whole though the quick model answered in a
+        second, and a card whose strong box was already saved still waited it out (220 s) to fill its quick one. The card works once one of
+        its models answers; a slow one is given PROBE_WAIT and kept as slow; a box already saved is not asked again."""
+        import time
+        asked = []
+        def answer(b):
+            asked.append(b['model'])
+            if b['model'] == 'x-neon': time.sleep(3)
+            return said('ok') if 'Reply with: ok' in json.dumps(b.get('messages')) else said(json.dumps(VERDICT))
+        for boxes in ({'model': 'x-neon', 'strong_model': 'x-neon'}, {'model': 'x-hydrogen', 'strong_model': 'x-hydrogen'}):
+            firstrun._ANSWERED.clear(); asked.clear(); self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']
+            with mock.patch.object(firstrun, 'PROBE_WAIT', 1, create=True), _Proxy(self.allow, answer, models=('x-hydrogen', 'x-neon')) as p:
+                t0 = time.monotonic(); out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, **boxes})
+                took = time.monotonic() - t0
+            self.assertTrue(out['ok'], (boxes, out))
+            self.assertLess(took, 2.5, f'{boxes}: the connect waited on a slow model: {took:.1f}s')
+            if boxes['model'] == 'x-hydrogen': self.assertNotIn('x-neon', asked, 'a strong box already saved is not asked to fill the quick one')
+
     def test_with_only_the_card_every_job_that_needs_an_ai_has_one_and_coding_has_none(self):
         with _Proxy(self.allow, lambda b: said(json.dumps(VERDICT))) as p: self.assertTrue(self.choose(p)['ok'])
         self.assertTrue(capabilities.has_ai(self.s))

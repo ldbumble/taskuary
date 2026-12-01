@@ -7145,6 +7145,7 @@ class RailWalkBody(BaseModel):
     pressed: str | None = None; since: str | None = None
     light: bool = False                 # the move's answer without the rail: the page reads it behind (NEXT TURNS BLUE AS THE MOVE SAVES)
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
+    back: bool = False                  # a search pick: an item off the rail comes back onto it, unread (railwalk.open)
 class ConciergeSayBody(BaseModel):
     text: str; key: str | None = None; context_mid: int | None = None; open_card: str | None = None; images: list[str] = []
     view: dict | None = None
@@ -7448,7 +7449,7 @@ def walk_open(body: RailWalkBody):
     # yet? took a long time to light up"): opening a row reads its "+N", and that write made the answer build the whole rail before it
     # went - Back and Next stand greyed until a move lands, ~0.5 s of a click on 450 rows, more on a real home. The rail it opened is
     # the one on screen; the cached one rides when nothing moved, else the page reads it after the answer has drawn
-    out = railwalk.open(store, body.key, ACTOR, press=body.press, at=body.from_key)
+    out = railwalk.open(store, body.key, ACTOR, press=body.press, at=body.from_key, back=body.back)
     return _walk_answer(out, body, along=funnel.warm(store))
 
 @app.post('/api/walk/leave')

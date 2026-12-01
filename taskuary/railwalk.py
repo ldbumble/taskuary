@@ -443,22 +443,27 @@ def back(store, from_key: str = None, actor: str = 'owner', press: str = None) -
         return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=True, rows=rows)))
 
 
-def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at: str = None, record: bool = True) -> dict:
+def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at: str = None, record: bool = True, back: bool = False) -> dict:
     """A rail click, a name, a link, a section heading (its first row), the Board's open, a search hit: that row on screen at its place.
     Reads nothing (rule 4) - but a task opened clears its "+N" (Q1): what landed on it has now been seen; it stays where it is.
     `at`: the row whose place it takes - Put it on my list keeps the new task on the table, and Next and Back go on from the report's
-    place (3.5, W49). `record=False`: the row put on screen with no line in the chat - the caller words it (concierge.set_current)."""
+    place (3.5, W49). `record=False`: the row put on screen with no line in the chat - the caller words it (concierge.set_current).
+    `back`: a search hit - an item off the rail is BROUGHT BACK onto it unread (funnel.bring_back), whatever its kind, and stays there
+    through other opens and Nexts on other rows until his own read of it (the owner, 2026-12-01)."""
     with _LOCK:
         if (hit := _again(press)): return hit
         st, rows = state(store), _rows(store)
         row = find(rows, key)
+        brought = row is None and back and funnel.bring_back(store, key)
+        if brought: rows = _rows(store); row = find(rows, key)
         item = as_item(store, [row]) if row is not None else _lookup(store, key)
         if not item:
             from . import concierge
             return _remember(press, _answer(store, st, rows, concierge.missing_turn(store, key, actor)))
         # ...but not an agent's finished task: that read is its whole read, and it would leave the rail under the open (the owner, 2026-09-24:
         # "it disappears instead of staying on sidebar until next") - it stays in Tasks until Next reads it (2026-11-02)
-        if row is not None and lanes.level_of(row) in (*TASKS, *AWAY) and row.get('kind') != 'agentdone':
+        # ...nor one just brought back: it came back unread, to stay until he reads it
+        if row is not None and not brought and lanes.level_of(row) in (*TASKS, *AWAY) and row.get('kind') != 'agentdone':
             try: funnel.settle(store, row['key'], 'surfaced', actor, note=row.get('sig'), read=True)
             except Exception as e: logger.debug(f'railwalk: the +N on {key} was not cleared - {e}')
         place = place_of(store, at, st, rows) if at else place_of(store, item['key'], st, rows) if row is None else None

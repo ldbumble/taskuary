@@ -157,6 +157,17 @@ class SigningASlip(Base):
         self.assertEqual(woke.call_count, 1)
         self.assertIn('slip.pdf', self.s.get_review(rv['ReviewId'])['NextStep'])          # ...its `then`: sign the form
 
+    def test_its_answer_says_what_it_filled_and_what_it_left_empty(self):
+        """Walk 36: signed with a signature only, the slip's name box and lunch tick stayed empty, and the agent told the sender the slip had
+        no box for the child's name. The answer says each field it left empty, by the form's own name, and how to fill it."""
+        handsign.save(a_png())
+        text, err = self.tool(attachment=self.att, sign={'field': 'parent_signature'})
+        self.assertFalse(err, text); self.assertIn('No field was filled in', text)
+        self.assertIn('Left empty: child_name (text, page 1); lunch (box, page 1)', text); self.assertIn('`fields`', text)
+        self.assertNotIn('parent_signature', text.split('Left empty')[1].split(' - ')[0])
+        text, err = self.tool(attachment=self.att, fields={'child_name': 'Sam Doyle', 'lunch': 'yes'}, sign={'field': 'parent_signature'})
+        self.assertIn('Filled in: child_name, lunch.', text); self.assertNotIn('Left empty', text)
+
     def test_a_field_the_form_does_not_have_is_said_with_the_ones_it_does(self):
         handsign.save(a_png())
         text, err = self.tool(attachment=self.att, fields={'kid': 'Sam'}, sign={'field': 'parent_signature'})

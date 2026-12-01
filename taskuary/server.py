@@ -6781,10 +6781,14 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     out.write_bytes(signed)
     art = session_artifacts.shown(store, tid, out, body.agent)
     store.audit('task', tid, 'sign_form', body.agent, detail={'file': out.name, 'page': did['page'], 'filled': did['filled']})
+    # ...WHAT IT FILLED AND WHAT IT LEFT EMPTY, by the form's own names (walk 36: the agent signed a slip it never filled and told the sender it
+    # had no box for the child's name): the answer says both, and the call that fills the rest
+    filled = f"Filled in: {', '.join(did['filled'])}." if did['filled'] else 'No field was filled in.'
+    empty = f" Left empty: {did['empty']} - give each in `fields` on sign_form again to fill it." if did.get('empty') else ''
     return {'ok': True, 'file': out.name, 'path': str(out), 'artifact': art['ArtifactId'], **did,
-            'says': f"Filled {out.name} and showed it in the chat, where the owner sees it signed on page {did['page']} as it goes on their Send - "
-                    f"the copy in your folder carries no signature. Attach it to the reply - propose (kind reply) with attach: [\"{out.name}\"], or "
-                    f"taskuary --reply ... --attach \"{out}\" - and ask the owner whether to send it."}
+            'says': f"Made {out.name} and showed it in the chat, where the owner sees it signed on page {did['page']} as it goes on their Send - "
+                    f"the copy in your folder carries no signature. {filled}{empty} Attach it to the reply - propose (kind reply) with attach: "
+                    f"[\"{out.name}\"], or taskuary --reply ... --attach \"{out}\" - and ask the owner whether to send it."}
 
 @app.post('/api/mcp')
 async def mcp_rpc(request: Request, task: int = 0):

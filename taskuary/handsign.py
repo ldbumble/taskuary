@@ -261,6 +261,27 @@ def _say(ws) -> str: return '; '.join(f"{n or '(unnamed)'} ({'signature' if t ==
                                       for n, t, p, _, _ in ws) or 'none - this PDF has no fields to fill'
 
 
+def _value(a) -> str:
+    "What a field already holds, off its widget or the field over it: '' for none, an unticked box's /Off included."
+    o, v = a, None
+    while o is not None:
+        if '/V' in o: v = o['/V']; break
+        o = o['/Parent'].get_object() if '/Parent' in o else None
+    else: v = a.get('/AS')
+    v = str(v if v is not None else '').strip()
+    return '' if v in ('', '/Off') else v
+
+
+def _empty(ws, done: set, at: str) -> str:
+    """THE FIELDS IT LEFT EMPTY, as the form names them (walk 36: the agent filled nothing, signed, and told the sender the slip had no box for
+    the child's name - it had): every field neither filled now nor holding a value already, the signature's own place left out. '' for none."""
+    seen, out = {*done, at}, []
+    for x in ws:
+        if x[1] == '/Sig' or x[0] in seen or _value(x[4]): continue
+        seen.add(x[0]); out.append(x)
+    return _say(out) if out else ''
+
+
 def _find(ws, name: str):
     k = str(name or '').strip().lower()
     for test in (lambda n: n.lower() == k, lambda n: n.lower().rsplit('.', 1)[-1] == k):
@@ -345,9 +366,11 @@ def sign(pdf: bytes, fields: dict = None, at: dict = None, when=None, today: dat
         cand = [x for x in ws if x[1] == '/Sig'] or [x for x in ws if 'sign' in x[0].lower()]
         if len(cand) != 1: raise ValueError(f'say where it signs - sign: {{"field": ...}}, {{"page", "box"}} or {{"near": "the words by the line"}}. Its fields: {_say(ws)}')
         pi, box = cand[0][2], cand[0][3]
+    done = sorted(vals) + [_name(a) for a, _ in ticks]
+    empty = _empty(widgets(w_), done, next((x[0] for x in ws if x[2] == pi and x[3] == box), ''))
     if not place:
         out = io.BytesIO(); w_.write(out)
-        return out.getvalue(), {'page': pi + 1, 'box': [round(v, 1) for v in box], 'filled': sorted(vals) + [_name(a) for a, _ in ticks], 'date': ''}
+        return out.getvalue(), {'page': pi + 1, 'box': [round(v, 1) for v in box], 'filled': done, 'empty': empty, 'date': ''}
     pg = w_.pages[pi]
     ref, (iw, ih) = _xobject(w_, sig[0])
     x0, y0, x1, y1 = box; pad = 1.5
@@ -371,5 +394,5 @@ def sign(pdf: bytes, fields: dict = None, at: dict = None, when=None, today: dat
     body = DecodedStreamObject(); body.set_data(b'q\n' + old + b'\nQ\n' + ops.encode('latin-1'))
     pg.replace_contents(body)
     out = io.BytesIO(); w_.write(out)
-    return out.getvalue(), {'page': pi + 1, 'box': [round(v, 1) for v in box], 'filled': sorted(vals) + [_name(a) for a, _ in ticks],
+    return out.getvalue(), {'page': pi + 1, 'box': [round(v, 1) for v in box], 'filled': done, 'empty': empty,
                             'date': said if when or said in fields.values() else ''}

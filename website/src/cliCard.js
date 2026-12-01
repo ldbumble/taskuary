@@ -12,5 +12,13 @@ export const cliCardOf = (clis) => {
 
 // AN OPTIONAL TOOL THAT IS BEHIND npm's latest (clis.tools `update`, checked once a day; the owner, 2026-11-07) - one quiet line on its card,
 // with the command to run: Taskuary never installs or updates agent-browser or agent-desktop itself. "" when it is current or unknown
+// AN AI CARD'S OWN PRESS FOR ITS HARNESS (harness.line; the owner, 2026-12-01: "If something doesn't work you go to card to try to reinstall"):
+// Install where it is not here and can be, Update where it is and has an updater - the one installer every CLI card presses. null: no press
+export const harnessPress = (h) => {
+  const verb = h?.installed ? (h.updatable ? "update" : "") : h?.installable ? "install" : "";
+  return verb ? { verb, label: `${verb === "update" ? "Update" : "Install"} ${h.label}`, ing: verb === "update" ? "Updating…" : "Installing…",
+                  loud: verb === "install" || !!h.fault } : null;
+};
+
 export const toolUpdateLine = (t) => (t?.installed && t.update
   ? `Update available: ${t.name} ${t.version} is here, ${t.update} is out - run ${String(t.install || `npm install -g ${t.name}`).replace(/\s*$/, "")}@latest` : "");

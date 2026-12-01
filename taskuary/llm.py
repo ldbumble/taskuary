@@ -858,6 +858,12 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
         # the conversation - its resume id and its live process - belongs to the FIRST brain only; a failover
         # brain starts its own
         chosen_model, chosen_resume, chosen_keep = (model, resume, keep) if first else (None, None, None)
+        # ...AN AI CARD'S AGENT RUNS ON ITS HARNESS OR WAITS FOR IT (harness.ensure): never on the card's endpoint directly
+        if candidate.startswith('cli:') or str(chosen_keep or '').startswith('general:'):
+            try: harness.ensure(store, candidate)
+            except harness.NotReady:
+                if first: raise
+                return None
         if candidate.startswith('cli:'):
             try:
                 return _Cooling(store, candidate, make_cli_llm(store, candidate[4:], chosen_model, trace=trace, cancel=cancel,

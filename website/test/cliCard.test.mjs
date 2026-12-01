@@ -1,7 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cliCardOf, toolUpdateLine } from "../src/cliCard.js";
+import { cliCardOf, harnessPress, toolUpdateLine } from "../src/cliCard.js";
+
+test("an AI card offers its harness's own Install where it is missing and Update where it is here - the card is where a reinstall is pressed", () => {
+  const h = { install: "codex", label: "Codex", installed: false, installable: true, updatable: false, fault: false };
+  assert.deepEqual(harnessPress(h), { verb: "install", label: "Install Codex", ing: "Installing…", loud: true });
+  assert.deepEqual(harnessPress({ ...h, installed: true, updatable: true }), { verb: "update", label: "Update Codex", ing: "Updating…", loud: false });
+  // ...a Codex that will not start is the card's move: drawn as it
+  assert.equal(harnessPress({ ...h, installed: true, updatable: true, fault: true }).loud, true);
+  assert.equal(harnessPress({ ...h, installable: false }), null);
+  assert.equal(harnessPress(null), null);
+});
 
 test("the CLI agents card is on only when a CLI is connected; installed alone is off and says so", () => {
   const clis = [{ name: "claude", label: "Claude Code", installed: true, configured: false }, { name: "codex", label: "OpenAI Codex CLI", installed: true, configured: false },

@@ -674,7 +674,7 @@ def idle_state(store, tid, st=None) -> dict:
                        f"couldn't start: {short or 'the start failed'}")
         # ...the AI's own try again (general.queue_retry): what is wrong and when, as the newest failed try's line says it
         if q.get('Turn') == general.RETRY_TURN:
-            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'))
+            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'), tid)
             return out('retrying', said, said[:1].lower() + said[1:].rstrip('.'))
         if q.get('State') == 'retrying':
             at = str(q.get('NextAt') or '')[11:16]

@@ -195,8 +195,11 @@ def provider_down(e) -> str:
     A turn cut part-way (clipool.Unfinished: its own limit, a timeout, a stop) is never one: its work may have run, so it is never run again
     by itself (the owner's ruling: a cut turn is not resumed automatically) - it is said once, and his next line carries its conversation on."""
     import requests
-    from . import agents, clipool, llm
+    from . import agents, clipool, harness, llm
     for e in _chain(e):
+        # ...AN AI CARD'S HARNESS NOT RUNNING HERE (harness.NotReady: missing, installing, failing to start) waits for the card's own Install or
+        # Update, said in the card's line - never run on the card's endpoint around it (the owner, 2026-12-01)
+        if isinstance(e, harness.NotReady): return str(e)
         # ...nor one only he can mend (llm.OutOfRoom: the card's model): said in its own words with its card, never tried again by itself
         # ...and a card's MONTHLY BUDGET SPENT is his to raise, not a limit that resets in minutes (the HIPAA walk, 2026-11-22: "The AI is over its
         # limit - trying again at 9:34 PM" under a rail that said the budget is used up - a try each hour that could not answer, said as if it would)
@@ -214,8 +217,12 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     AI stands in for the one that failed (GeneralSession._moved_off)."""
     from datetime import datetime, timedelta
     from . import blackboard
+    from . import harness
     q = store.get_dispatch(tid) or {}
     n = 1 if fresh or q.get('Turn') != RETRY_TURN else int(q.get('Attempts') or 0) + 1
+    # ...A TASK WAITING ON ITS CARD'S HARNESS never stops waiting: its press on the card starts it (harness.ready_again), and its line says so
+    if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
+        harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
     if n > len(RETRY_WAITS):
         store.clear_dispatch(tid)
         return f'{why} - it was tried {n} times. Try again when you want one more try.'
@@ -226,10 +233,13 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     store._exec("UPDATE dispatchq SET Turn=?, Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?",
                 (RETRY_TURN, n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, wait + 0.5)
-    return retry_said(why, None if soon else at)
-def retry_said(why: str, at) -> str:
-    "One line, every surface: what is wrong and when it is tried again."
+    return retry_said(why, None if soon else at, tid)
+def retry_said(why: str, at, tid=None) -> str:
+    """One line, every surface: what is wrong and when it is tried again - or, for a task waiting on its AI card's harness (harness.WAITING),
+    what is wrong and the press that starts it, which its line already says."""
     from datetime import datetime
+    from . import harness
+    if tid is not None and int(tid) in harness.WAITING: return f"{str(why or '').rstrip('.')}."
     if isinstance(at, str):
         try: at = datetime.fromisoformat(at)
         except ValueError: at = None
@@ -2528,8 +2538,9 @@ class GeneralSession:
         """A CLI that is not signed in failed its test, as far as a brain nobody chose is concerned: it is recorded, a brain saved
         FOR the person on it is cleared (agents.heal_brains), and - unless the person picked it - this session moves to a ready brain,
         so Try again starts there. A brain they picked stays: its failure has said which sign-in to do."""
-        from . import agents as hub_agents
-        if not (self.pick.startswith('cli:') and hub_agents._SIGNED_OUT.search(str(e))): return
+        from . import agents as hub_agents, harness
+        # ...an AI card's harness is never a CLI of his to sign in: it waits for its card's Install or Update (harness.NotReady)
+        if not (self.pick.startswith('cli:') and hub_agents._SIGNED_OUT.search(str(e))) or harness.card_id(self.pick) is not None: return
         try:
             hub_agents.record_cli_test(self.store, self.pick[4:], False)
             hub_agents.heal_brains(self.store, probe=False)

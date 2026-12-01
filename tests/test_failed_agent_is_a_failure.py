@@ -185,6 +185,41 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         self.assertIn("HIPAA AI's monthly budget is used up", line); self.assertNotIn('demand', line)
         self.assertFalse(taskstate.retrying(s, tid))
 
+    def test_a_cards_codex_that_will_not_start_names_the_card_and_its_update_and_the_task_waits_for_it(self):
+        """The owner's user, 2026-12-01: after an update every task on HIPAA AI failed in 3 s with "...codex.EXE isn't signed in on this machine
+        (Authentication required). Press Set it up on Connections -> AI CLI agents" - false for a card, whose sign-in is its key, and the wrong
+        place. Its Codex answered session/new before any call reached the relay: the card is named, with its Update, and the task waits."""
+        import json
+        from taskuary import agents, cliinstall, harness
+        s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors on price', kind='general', status='in_progress')
+        cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Secret': 'sk-card-0001', 'Active': 1,
+                                'ConfigJson': json.dumps({'base_url': 'https://gateway.example/v1', 'model': 'hydrogen'})}, 't')
+        def codex(system, user, **kw):
+            with agents.run_context(s, tid):         # ...what _acp_open raises for codex-acp's own answer to session/new
+                raise agents.failure_of('/bin/codex', 'session/new: Authentication required', '/npm/codex-acp.cmd', card=cid)
+        with mock.patch.object(general, '_selected', return_value=(f'connector:{cid}', 'HIPAA AI (API)', 'hydrogen')):
+            sess = general.GeneralSession(s, tid)
+        terminal.SESSIONS[sess.sid] = sess
+        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None)); self.addCleanup(harness._FAULT.clear); self.addCleanup(harness.WAITING.clear)
+        with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
+             mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(harness.NotReady):
+            sess.send_prompt('compare them')
+        for _ in range(40):
+            if not sess.alive: break
+            time.sleep(0.05)
+        line = funnel.agent_story(s, tid)['line']
+        self.assertIn("HIPAA AI's Codex could not start (Authentication required). Open HIPAA AI on Connections and press Update Codex", line)
+        self.assertNotIn('signed in', line); self.assertNotIn('AI CLI agents', line); self.assertNotIn('trying again at', line)
+        self.assertTrue(taskstate.retrying(s, tid)); self.assertEqual(harness.WAITING.get(tid), cid)
+        # ...it never lets go by the clock (rule 4), and his press on the card starts it at once (harness.ready_again)
+        for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, harness.not_ready(s, cid, 'Authentication required'), 'x')
+        self.assertTrue(taskstate.retrying(s, tid))
+        with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
+             mock.patch('taskuary.blackboard.drain_later') as drain:
+            self.assertTrue(harness.why_not(s, cid))                  # ...the start waits on the fault while the same Codex is there
+            harness.ready_again(s, 'codex')
+            self.assertEqual(harness.why_not(s, cid), ''); self.assertNotIn(tid, harness.WAITING); self.assertTrue(drain.called)
+
     def test_a_refused_request_is_said_in_the_gateways_words_and_not_tried_again(self):
         s, tid, line = self.turn(400, b'{"error": {"message": "/responses: Invalid model name passed in model=gpt-x", "type": "invalid_request_error"}}')
         self.assertIn('HIPAA AI refused the request - it said: /responses: Invalid model name passed in model=gpt-x', line)

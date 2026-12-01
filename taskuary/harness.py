@@ -8,8 +8,10 @@ THE CLI IS POINTED AT TASKUARY'S OWN RELAY (relay.py), never at the card's endpo
 included - leaves through the one mask, and the card's key stays in the store. What rides its environment is the relay's token for
 that card; the config names the variable it is read from, and nothing written to disk holds it.
 
-Triage and the other one-shot jobs stay on llm.make_llm. Where neither CLI can run here (not installed and no way to install it), the
-agent keeps Taskuary's own loop (apiagent.py) and the card says so in one line (line)."""
+Triage and the other one-shot jobs stay on llm.make_llm. A CARD'S AGENT RUNS ON ITS HARNESS OR WAITS FOR IT - never on the gateway directly
+(the owner, 2026-12-01: "it can't talk to gateway directly. That would break the whole thing"): where its CLI is missing, installing or
+cannot start, the task is queued (NotReady), said in one line naming the card and its press (said), and started when the card's Install or
+Update lands (ready_again). "If something doesn't work you go to card to try to reinstall" - the press is on the card (line)."""
 import json, os, re
 from pathlib import Path
 
@@ -59,7 +61,7 @@ def _cfg(store, cid: int) -> tuple:
 
 def where(name: str, install: bool = True) -> str:
     """The harness CLI's path here, or ''. Missing, it is installed in the background as every CLI is (cliinstall.start) - only for the
-    harness a card that needs it chose, once per process if it failed; meanwhile the agent keeps its own loop."""
+    harness a card that needs it chose, once per process if it failed; meanwhile its tasks wait for it (ensure)."""
     if not ON: return ''
     from . import cliinstall
     if (p := cliinstall.find(name)): return p
@@ -70,11 +72,157 @@ def where(name: str, install: bool = True) -> str:
 
 
 def road(store, pick) -> str:
-    "The pick an API card's agent runs on: `cli:card-<id>` where its harness runs here, else the pick itself (apiagent's loop)."
-    c = _card(store, pick)
-    if not c: return str(pick or '')
+    """The pick an API card's agent runs on: `cli:card-<id>` - its harness, here or still to come (a start waits for it: ensure) - else
+    the pick itself. Its harness is installed in the background where it is missing (where)."""
+    if not ON or not (c := _card(store, pick)): return str(pick or '')
     t, cfg, _ = _cfg(store, c['ConnectorId'])
-    return f"cli:{PREFIX}{c['ConnectorId']}" if where(harness_of(cfg, t)) else str(pick or '')
+    where(harness_of(cfg, t))
+    return f"cli:{PREFIX}{c['ConnectorId']}"
+
+
+def ready(store, pick) -> str:
+    "`cli:card-<id>` where the card's harness runs here now (installed, and its settings read), else ''."
+    r = road(store, pick)
+    return r if (cid := card_id(r)) is not None and not why_not(store, cid) else ''
+
+
+# WHY A CARD'S HARNESS DOES NOT RUN, kept per card from its last start or look (row): Codex reads a config.toml it cannot parse as no config
+# at all - "Invalid configuration; using defaults." - and runs on OpenAI's own provider, which codex-acp answers with "Authentication
+# required" before a word is sent (measured 2026-12-01, Codex 0.170-0.172 under codex-acp 2.5.0: a value of a key this Codex does not know,
+# e.g. a [windows] sandbox it has no such variant of). So a card's settings are read by its own Codex first (_unreadable)
+_FAULT: dict = {}                      # card -> (what it said, the binary it said it of): a binary changed since (an update) is asked again
+_UNREAD: dict = {}                     # card -> what its Codex said of the settings Taskuary wrote for it (row)
+_READ: dict = {}
+WAITING: dict = {}                     # task -> card, for a task queued on its card's harness (NotReady): started when it is ready (ready_again)
+
+
+class NotReady(RuntimeError):
+    """A card's agent whose harness does not run here now - missing, installing, or failing to start. Its task waits for it (general.queue_retry),
+    never runs on the card's endpoint directly; `fix` opens the card, where its Install / Update is (failures.classify reads it)."""
+    def __init__(self, line: str, cid: int, name: str = ''):
+        super().__init__(line); self.cid = int(cid); self.fix = {'label': f'Open {name or "its card"}', 'href': f'#connector={int(cid)}'}
+
+
+def _unreadable(cmd: str, home: Path) -> str:
+    """What `cmd` says of the config.toml in `home` where it cannot read it ('' where it can, or where it cannot be asked at all) - its own
+    `features list`, which loads that config and exits 1 on what it refuses. Asked once per binary and config."""
+    import subprocess
+    f = home / 'config.toml'
+    try: key = (cmd, os.path.getmtime(cmd), f.read_text(encoding='utf-8'))
+    except OSError: return ''
+    if key not in _READ:
+        from . import spawn
+        try: r = spawn.run([cmd, 'features', 'list'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60,
+                           stdin=subprocess.DEVNULL, env={**os.environ, 'CODEX_HOME': str(home)})
+        except (OSError, subprocess.SubprocessError) as e: logger.info(f'harness: {cmd} not asked to read its card settings - {e}'); return ''
+        lines = [l.strip() for l in f'{r.stderr or ""}\n{r.stdout or ""}'.splitlines() if l.strip() and not l.strip().startswith('Caused by')]
+        if len(_READ) > 16: _READ.clear()
+        _READ[key] = '' if r.returncode == 0 else next((l for l in lines if 'unknown' in l or 'invalid' in l.lower()), lines[-1] if lines else f'exit {r.returncode}')
+    return _READ[key]
+
+
+def why_not(store, cid) -> str:
+    "'' where card `cid`'s harness runs here now; else 'missing', 'installing' or what it said when it would not start (fault)."
+    t, cfg, _ = _cfg(store, cid)
+    h = harness_of(cfg, t)
+    if not where(h):
+        from . import cliinstall
+        st = cliinstall.state()
+        return 'installing' if st.get('phase') == 'installing' and st.get('name') == h else 'missing'
+    if (old := outdated(h, where(h, install=False))):
+        from . import cliinstall                          # ...the card needs it, so its update starts by itself, once per binary
+        if old not in _UPDATING and cliinstall.update_plan(h) and cliinstall.state().get('phase') != 'installing':
+            _UPDATING.add(old); logger.info(f'harness: {h} {old[9:]} is too old for an AI card - updating it'); cliinstall.start_update(h)
+        return old
+    row(store, f'{PREFIX}{int(cid)}')                     # ...its settings written and read by it now
+    why, of = _FAULT.get(int(cid), ('', None))
+    return _UNREAD.get(int(cid)) or (why if of == _stamp(where(h, install=False)) else '')
+
+
+# THE OLDEST HARNESS A CARD'S SETTINGS ARE BUILT FOR (the lead, 2026-12-01: a user's Codex 0.142.3 answered every task "Authentication
+# required"): the config.toml codex_config writes - model_catalog_json, features.mcp_tool_list_changed, a [windows] sandbox "mxc",
+# model_instructions_file - is built and tested on Codex 0.170; an older one drops it whole and runs on OpenAI's own sign-in
+MIN = {'codex': (0, 170, 0)}
+_VERSION: dict = {}
+_UPDATING: set = set()
+
+
+def version(cmd: str) -> str:
+    "The harness binary's own `--version` ('0.170.0'), asked once per binary (_stamp) - '' where it does not say."
+    if (k := _stamp(cmd)) not in _VERSION:
+        from . import hooks
+        try: _VERSION[k] = hooks.cli_version(cmd) or ''
+        except Exception: _VERSION[k] = ''
+    return _VERSION[k]
+
+
+def outdated(h: str, cmd: str) -> str:
+    "'outdated:<version>' where `cmd` is a harness `h` older than its card's settings need (MIN), else ''."
+    if h not in MIN or not cmd or not (v := version(cmd)): return ''
+    try: return f'outdated:{v}' if tuple(int(x) for x in v.split('.')[:3]) < MIN[h] else ''
+    except ValueError: return ''
+
+
+def _stamp(cmd: str) -> tuple:
+    try: return (str(cmd), os.path.getmtime(cmd))
+    except OSError: return (str(cmd), 0)
+
+
+def fault(cid, why: str = '', cmd: str = ''):
+    "Card `cid`'s harness `cmd` would not start, in its own words - or may start again (''): until then a start waits (ensure)."
+    if why: _FAULT[int(cid)] = (str(why), _stamp(cmd))
+    else: _FAULT.pop(int(cid), None)
+
+
+def said(store, cid, why: str = '') -> str:
+    """ONE LINE FOR EVERY CARD'S ENGINE THAT DOES NOT RUN, on every road (a start, a failed turn, the queue): the card by his name, its harness,
+    what is wrong, and the press on that card - never "sign in" on a card road, whose sign-in is the card's own key."""
+    try: t, cfg, _ = _cfg(store, cid); name = (store.get_connector(int(cid)) or {}).get('Name') or ''
+    except Exception: t, cfg, name = '', {}, ''
+    name, h = name or 'This AI card', LABEL[harness_of(cfg, t)]
+    open_ = f'Open {name} on Connections and press'
+    if why == 'installing': return f"{name}'s {h} is installing - this task starts once it is ready."
+    if why == 'missing': return f"{name}'s {h} isn't on this computer yet. {open_} Install {h} - this task starts once it is ready."
+    if str(why).startswith('outdated:'):
+        from . import cliinstall
+        st, need = cliinstall.state(), '.'.join(map(str, MIN.get(harness_of(cfg, t), ())))
+        old = f"{h} {why[9:]} is too old for {name} - needs {need} or newer."
+        if st.get('phase') == 'installing' and st.get('name') == harness_of(cfg, t): return f'{old} It is updating now - this task starts once it is ready.'
+        return f'{old} {open_} Update {h} - this task starts once it is ready.'
+    return f"{name}'s {h} could not start ({str(why or 'it stopped').strip().rstrip('.')[:200]}). {open_} Update {h} - this task starts once it runs."
+
+
+def not_ready(store, cid, why: str) -> NotReady:
+    "NotReady for card `cid`, in its line (said)."
+    try: name = (store.get_connector(int(cid)) or {}).get('Name') or ''
+    except Exception: name = ''
+    return NotReady(said(store, cid, why), cid, name)
+
+
+def ensure(store, pick):
+    "A start on `pick`: nothing where its card's harness runs here now - else NotReady, in the card's own line (said), its install begun (where)."
+    if (cid := card_id(road(store, pick))) is not None and (why := why_not(store, cid)): raise not_ready(store, cid, why)
+
+
+def ready_again(store, name: str):
+    """`name` (codex, opencode) was installed or updated: every task queued on a card whose harness it is (WAITING) is tried now, its fault
+    let go - the press on the card is what it waited for."""
+    if name not in HARNESSES: return
+    for cid in list(_FAULT):
+        try: t, cfg, _ = _cfg(store, cid)
+        except Exception: continue
+        if harness_of(cfg, t) == name: fault(cid)
+    for tid, cid in list(WAITING.items()):
+        try: t, cfg, _ = _cfg(store, cid)
+        except Exception: continue
+        if harness_of(cfg, t) != name: continue
+        fault(cid); WAITING.pop(tid, None)
+        from . import general
+        if (q := store.get_dispatch(tid) or {}).get('Turn') == general.RETRY_TURN:
+            from datetime import datetime
+            store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
+    from . import blackboard
+    blackboard.drain_later(store, 0.5)
 
 
 def _task_card(store, tid) -> dict | None:
@@ -99,7 +247,7 @@ def searcher(store, tid):
 
 def runs_on(store, pick) -> str:
     "'Codex' or 'OpenCode' where that harness runs this card's agent here, else ''."
-    if not road(store, pick).startswith(f'cli:{PREFIX}'): return ''
+    if not ready(store, pick): return ''
     t, cfg, _ = _cfg(store, _card(store, pick)['ConnectorId'])
     return LABEL[harness_of(cfg, t)]
 
@@ -211,7 +359,8 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     endpoint closed - nothing reaches OpenAI. Each switch is named where it is set."""
     prov = f'card{int(cid)}'
     # Codex speaks only the Responses API; its Bearer token is read from the env at launch (the card's own header and key are the relay's to add)
-    p = {'name': name, 'base_url': base, 'wire_api': 'responses', 'request_max_retries': 2, 'env_key': KEY_ENV}
+    # ...and NEVER OpenAI's sign-in (requires_openai_auth, the default for a provider of one's own - said, so no Codex reads it otherwise)
+    p = {'name': name, 'base_url': base, 'wire_api': 'responses', 'request_max_retries': 2, 'env_key': KEY_ENV, 'requires_openai_auth': False}
     top = {'model': model, 'model_provider': prov,
            'model_context_window': int(window or 1_000_000),     # a model Codex has no metadata for warns on every run without it
            'check_for_update_on_startup': False,      # the update check (it asks GitHub / OpenAI for the latest release)
@@ -316,7 +465,7 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     t, cfg, _ = _cfg(store, cid)
     if not t: return None
     h = harness_of(cfg, t)
-    if not (cmd := where(h, install=False)): return None
+    if not (cmd := where(h, install=False)) or outdated(h, cmd): return None      # ...never started on settings it is too old for
     from . import config, relay
     from .clis import preset_args
     from .climodels import split_pick
@@ -333,6 +482,9 @@ def row(store, name: str, chosen: str = '') -> dict | None:
         try: _write(cat, json.dumps(catalog(cmd, [x for x in dict.fromkeys((model, split_pick(hard)[0], chosen)) if x], window)))
         except Exception as e: cat = None; logger.warning(f'harness: no model catalogue for card {cid} - Codex says its fallback warning ({e})')
         _write(home / 'config.toml', codex_config(cid, label, base, model, window, str(cat) if cat else ''))
+        # ...AND READ BY THIS CODEX FIRST (_UNREAD): settings it cannot read are dropped whole, and it would run on OpenAI with no sign-in
+        if (bad := _unreadable(cmd, home)): _UNREAD[cid] = f'it could not read its settings: {bad}'; return None
+        _UNREAD.pop(cid, None)
         env = {'CODEX_HOME': str(home)}
     else:
         strong = split_pick(hard)[0] if cfg.get('strong_model') else ''
@@ -353,8 +505,10 @@ def row(store, name: str, chosen: str = '') -> dict | None:
 
 
 def line(store, c: dict) -> dict | None:
-    """What an API card says of its agent's harness, for the card: {harness, choices, line}. None for a card no harness runs (Claude, the
-    ChatGPT plan). An active card starts its chosen harness's install here, as its agent will need it."""
+    """What an API card says of its agent's harness, for the card: {harness, choices, line, install, installed, installable, updatable}. None
+    for a card no harness runs (Claude, the ChatGPT plan). An active card starts its chosen harness's install here, as its agent will need it.
+    THE CARD'S OWN PRESS (the owner, 2026-12-01: "If something doesn't work you go to card to try to reinstall"): Install where its harness is
+    not here, Update where it is - the one installer every CLI card presses (cliinstall); its tasks wait for it, never run around it."""
     from . import llm, cliinstall
     if c.get('Type') not in llm.AI_TYPES or c.get('Type') in ('anthropic', 'chatgpt'): return None
     try: cfg = json.loads(c.get('ConfigJson') or '{}')
@@ -363,10 +517,16 @@ def line(store, c: dict) -> dict | None:
     on = bool(c.get('Active') and (c.get('HasSecret') or c.get('Type') == 'ollama'))
     p = where(h, install=on)
     st = cliinstall.state()
-    # ...the picker's box already names the harness under its label "Its agent runs on" - the line under it says only what the box does not
-    # (the design walk, 2026-11-20: "Its agent runs on" said three times, as the label, in the box and in this line)
-    if p: said = 'Pointed at this card - nothing goes anywhere else.'
-    elif st.get('phase') == 'installing' and st.get('name') == h: said = "Installing it now - Taskuary's own agent works until then."
+    bad = why_not(store, c['ConnectorId']) if on and p and ON else ''
+    # ...the picker's box already names the harness under its label "Its agent runs on", and the press beside it names it again - the line
+    # under it says only what neither does (the design walk, 2026-11-20: "Its agent runs on" said three times)
+    if st.get('phase') == 'installing' and st.get('name') == h:
+        said = f"{'Updating' if st.get('verb') == 'update' else 'Installing'} it now - this card's tasks start once it is ready."
     elif not on: said = 'It starts once this card is on.'
-    else: said = "It can't run on this computer, so Taskuary's own, simpler agent works instead."
-    return {'harness': h, 'choices': [{'value': k, 'label': LABEL[k]} for k in HARNESSES], 'line': said}
+    elif bad.startswith('outdated:'): said = f"{LABEL[h]} {bad[9:]} is too old for {c.get('Name') or 'this card'} - needs {'.'.join(map(str, MIN[h]))} or newer. This card's tasks wait until it is updated."
+    elif bad: said = f"It could not start here ({bad.strip().rstrip('.')[:200]}) - this card's tasks wait until it runs."
+    elif p: said = 'Pointed at this card - nothing goes anywhere else.'
+    elif cliinstall.plan(h): said = "Not on this computer yet - this card's tasks wait until it is installed."
+    else: said = f"It can't be installed here ({cliinstall.why_not(h)}) - this card's tasks wait until it runs."
+    return {'harness': h, 'choices': [{'value': k, 'label': LABEL[k]} for k in HARNESSES], 'line': said, 'install': h, 'label': LABEL[h],
+            'installed': bool(p), 'installable': bool(cliinstall.plan(h)), 'updatable': bool(p and cliinstall.update_plan(h)), 'fault': bool(bad)}

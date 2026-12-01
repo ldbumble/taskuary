@@ -1706,6 +1706,16 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertIn('woken when he presses it', said)
         self.assertNotIn('never runs here', agenttools.TOOLS['run_system'][1])
 
+    def test_a_system_cards_words_are_said_once_never_as_text_beside_the_query_they_repeat(self):
+        """The visual check, 2026-12-01 (Claude): a DELETE's SQL came as `text` and as `query` - drawn in the card's box, as a Query row and in
+        its head. Words that only repeat a field the act runs are not a field of their own; a post's own `text` stays its words."""
+        card = self.s.get_connector_by_type('linkedin')
+        self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
+        sql = "DELETE FROM invoices WHERE id IN (9001, 9002) AND customer = 'TEST - ignore'"
+        said, err = tool(self.tid, 'propose', kind='system', type='postgresql', connector_id=card['ConnectorId'], query=sql, text=sql, why='the TEST rows')
+        [p] = [json.loads(r['DraftText']) for r in self.cards() if json.loads(r['DraftText']).get('type') == 'postgresql'] or [{}]
+        self.assertEqual((p.get('query'), 'text' in p), (sql, False), (said, p))
+
     def test_ask_owner_takes_questions_always_with_a_suggested_answer(self):
         s = self.listed()['ask_owner']['inputSchema']['properties']
         self.assertNotIn('question', s); self.assertIn('recommend', s['questions']['items']['properties'])

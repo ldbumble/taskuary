@@ -1500,7 +1500,12 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         a = {**a, 'replaces': a.get('replaces') or next((f"rv{r['rid']}" for r in verdicts.unsent(store, tid) if r['to'] == 'save_skill'), None)}
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a)
-    if k == 'system': rest = {**rest, 'action': 'run_tool'}
+    # ...ITS WORDS ONCE (the visual check, 2026-12-01: a DELETE's SQL stood as `text` and as `query` - in the box, as a row and in the head): words
+    # that only repeat a field the act runs are not a field of their own, where its words are not `text` itself
+    if k == 'system':
+        from .connectorcatalog import action_for, text_key
+        dup = text_key(action_for(rest.get('type'))) != 'text' and any(y != 'text' and w == rest.get('text') for y, w in rest.items())
+        rest = {**{x: v for x, v in rest.items() if not (dup and x == 'text')}, 'action': 'run_tool'}
     if k == 'setting': rest = {**rest, 'action': 'settings'}
     if k == 'break_out': rest = {'action': 'break_out', **{x: a[x] for x in ('title', 'summary', 'messages', 'why') if a.get(x)}, 'items': a.get('todos') or []}
     old, was, p = a.get('replaces'), verdicts.unsent(store, tid), post_of(rest) if k == 'post' else rest

@@ -12485,6 +12485,30 @@ def terminal_browser_open(sid: str, body: OpenUrlBody):
     try: return {'url': browserview.navigate(sid, body.url)}
     except ValueError as e: raise HTTPException(422, str(e))
 
+class BrowserNavBody(BaseModel): act: str; tab: str = ''; url: str = ''
+
+@app.post('/api/terminals/{sid}/browser/nav')
+def terminal_browser_nav(sid: str, body: BrowserNavBody):
+    "The view's own bar: Back, Forward, Reload, a tab closed or opened - on the session's real Chrome (browserview.nav)."
+    from . import browserview
+    try: return browserview.nav(sid, body.act, body.tab, body.url)
+    except ValueError as e: raise HTTPException(422, str(e))
+
+@app.post('/api/tasks/{task_id}/browser/open')
+def task_browser_open(task_id: int, body: OpenUrlBody, request: Request):
+    """A web link pressed in the task's chat: that page in the task's own browser, beside the chat - the Chrome its agent drives and sees -
+    never his own browser, which neither Taskuary nor the agent can see (the owner, 2026-12-01). The app's own address is never opened there."""
+    from . import browserview
+    from urllib.parse import urlsplit
+    if not store.get_task(task_id): raise HTTPException(404, 'no such task')
+    u, loop = urlsplit(body.url.strip()), ('localhost', '127.0.0.1', '::1', request.url.hostname)
+    try: ours = u.hostname in loop and (u.port or (443 if u.scheme == 'https' else 80)) == (request.url.port or 80)
+    except ValueError: ours = False
+    if ours: raise HTTPException(422, "that is Taskuary's own page - it opens in this window, not in the task's browser")
+    got = browserview.open_link(store, task_id, body.url)
+    if not got.get('ok'): raise HTTPException(409, got.get('why') or 'the page could not be opened')
+    return got
+
 class ViewportBody(BaseModel):
     w: int
     h: int

@@ -569,6 +569,55 @@ def switch_tab(sid: str, tab: str) -> bool:
     return ok
 
 
+# THE VIEW IS A REGULAR BROWSER ON THE SAME CHROME (the owner, 2026-12-01: "in browser view you can't hit the back button" ... "it can be
+# regular browser inside it no?"): Back, Forward and Reload walk the real history of the tab shown, and a tab is closed or opened in the real
+# Chrome - all over its own DevTools port, so the agent's next command works the same tabs he sees. Never while Taskuary types a sign-in
+NAV = ('back', 'forward', 'reload', 'close', 'new')
+def shown_tab(sid: str) -> str: return his_tab(sid) or active_tab(sid)
+def _target(sid: str, tab: str = '', url: str = '') -> str:
+    "The DevTools target of a view's tab: its id, the page at `url` (the view names tabs t<N>), else the tab shown."
+    ts = pages(sid)
+    if tab and any(t.get('id') == tab for t in ts): return tab
+    return next((t['id'] for t in ts if url and t.get('url') == url), '') or shown_tab(sid)
+def _new_tab(sid: str) -> str:
+    "A blank tab opened in session `sid`'s Chrome - its target id, '' when it did not answer. PUT: Chrome refuses a GET of /json/new."
+    import urllib.request
+    try:
+        q = urllib.request.Request(f'http://127.0.0.1:{cdp_port(sid)}/json/new?about:blank', method='PUT')
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(q, timeout=3) as r: return str(json.loads(r.read()).get('id') or '')
+    except (OSError, ValueError): return ''
+def nav(sid: str, act: str, tab: str = '', url: str = '') -> dict:
+    "His press on the view's bar: `act` (NAV) on the tab shown, or on `tab`/`url` for a close. -> {done, url?} - ValueError says why not."
+    from . import signin
+    if act not in NAV: raise ValueError(f'{act!r} is not a browser button')
+    if sid in FILLING: raise ValueError('Taskuary is typing a sign-in into this page - press it again in a moment')
+    if not state(sid, fresh=True)['open']: raise ValueError('this session has no browser open')
+    _CACHE.pop(sid, None)
+    if act == 'new':
+        if not (t := _new_tab(sid)): raise ValueError('the browser did not open a tab')
+        switch_tab(sid, t)
+        return {'done': True, 'tab': t}
+    if not (t := _target(sid, tab, url)): raise ValueError('the browser has no tab open')
+    if act == 'close':
+        ts = [x['id'] for x in pages(sid)]
+        if len(ts) < 2: raise ValueError("it is the browser's last tab - it closes with the task's agent")
+        _devtools(sid, f'/json/close/{t}')
+        if t == active_tab(sid): switch_tab(sid, next(x for x in ts if x != t))      # ...the agent's own tab: it works the one left shown
+        return {'done': True}
+    try:
+        c = signin.Cdp(devtools_url(sid), t, exact=True)
+        try:
+            if act == 'reload': c.call('Page.reload'); return {'done': True}
+            h = c.call('Page.getNavigationHistory')
+            es, i = h.get('entries') or [], int(h.get('currentIndex', 0)) + (-1 if act == 'back' else 1)
+            if not 0 <= i < len(es): return {'done': False, 'why': f"nothing {'back' if act == 'back' else 'forward'} there"}
+            c.call('Page.navigateToHistoryEntry', {'entryId': es[i]['id']})
+            return {'done': True, 'url': str(es[i].get('url') or '')}
+        finally: c.close()
+    except signin.SignInError as e: raise ValueError(str(e))
+    except Exception as e: logger.debug(f'browser {sid}: {act} did not reach the tab - {e}'); raise ValueError('the browser did not answer')
+
+
 # THE TABS A TURN LEFT ARE CLOSED AS THE NEXT BEGINS (walk 12: three sign-up providers' tabs stood open after the agent had moved on from each):
 # every tab of its browser but the one it works and the ones a step waits on the owner in (browsergate.owner_tabs) is closed. Never at the turn's
 # end, under the words it ended on (walk 13: "open the Trello sign-up tab", closed a beat later) - and the turn that begins is told (tabs_now).
@@ -1207,6 +1256,23 @@ def ask_open(sid: str, url: str) -> dict:
         close(sid)
         if start(sid, u): return {'url': u, 'launched': True}
         raise ValueError(failed_why(sid))
+
+
+# ...AND HIS PRESS OF A WEB LINK IN THE TASK'S CHAT OPENS IT THERE TOO (the owner, 2026-12-01: a framed preview and "Open in browser" were
+# "useless. if they do that it won't be sent back to taskuary"): the task's own browser - its agent's run brought back where it had idled out,
+# as the card's Open the page brings it (pagestep.open_page) - so the page he opens is the one the agent sees and can go on from
+def open_link(store, tid: int, url: str) -> dict:
+    "His chat link on task `tid`, in its browser. -> {ok, url, sid} or {ok: False, why}."
+    from . import general, workerstate as ws
+    tid, task = int(tid), store.get_task(int(tid)) or {}
+    if (s := ws._live(tid)) is None:
+        if not general.handles(task): return {'ok': False, 'why': "this task has no agent running to open it beside - start it, and its browser opens it"}
+        try: s = general.start_session(store, tid, actor='owner')
+        except ValueError as e: return {'ok': False, 'why': f'its agent could not be started - {e}'}
+    # ...in a tab of its own where the browser is up, as a link opens in a browser: the page the agent works stays where it was
+    try: u = navigate(s.sid, url) if state(s.sid, fresh=True).get('open') and nav(s.sid, 'new') else ask_open(s.sid, url)['url']
+    except ValueError as e: return {'ok': False, 'why': str(e)}
+    return {'ok': True, 'url': u, 'sid': s.sid}
 
 
 # A REAL CHROME, ON A DESKTOP OF ITS OWN (the owner, 2026-11-16: a site's "Verify you are human" looped however often he clicked it in the

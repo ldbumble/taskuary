@@ -654,3 +654,91 @@ def test_a_chrome_that_closes_as_it_starts_is_a_failure_at_once_said_by_its_exit
     assert time.monotonic() - t0 < 2.0
     assert 'closed as soon as it started (exit code 3)' in bv.failed_why('gone') and not ended.called
     assert 99 not in bv._KIDS
+
+
+class BrowserBarTests(unittest.TestCase):
+    """The owner, 2026-12-01: "in browser view you can't hit the back button" - and "it can be regular browser inside it no?". The view's bar
+    drives the session's real Chrome over its DevTools port: Back and Forward walk the shown tab's own history, Reload reloads it, a tab is
+    closed or opened in that Chrome. No Chrome in CI: its DevTools answers stand in, as StuckLoadTests' do."""
+
+    def setUp(self):
+        from taskuary import signin
+        self.calls, self.closed, self.switched = [], [], []
+        self.pages = [{'type': 'page', 'id': 'A', 'url': 'https://vendor.example/invoices?page=2'},
+                      {'type': 'page', 'id': 'B', 'url': 'https://news.example/today'}]
+        hist = {'currentIndex': 1, 'entries': [{'id': 11, 'url': 'https://vendor.example/invoices'}, {'id': 12, 'url': 'https://vendor.example/invoices?page=2'},
+                                               {'id': 13, 'url': 'https://vendor.example/invoices?page=3'}]}
+        test = self
+        class Cdp:
+            def __init__(self, ws, target, exact=False): self.t = target
+            def call(self, method, params=None, top=False, timeout=10.0):
+                test.calls.append((self.t, method, params)); return hist if method == 'Page.getNavigationHistory' else {}
+            def close(self): pass
+        def answers(sid, path):
+            if path == '/json/version': return {'webSocketDebuggerUrl': 'ws://127.0.0.1:9/devtools/browser/x'}
+            if path.startswith('/json/close/'): self.closed.append(path.rsplit('/', 1)[1]); return {}
+            return self.pages
+        for p in (mock.patch.object(signin, 'Cdp', Cdp), mock.patch.object(bv, '_devtools', side_effect=answers),
+                  mock.patch.object(bv, 'state', return_value={'open': True}), mock.patch.object(bv, 'his_tab', return_value=''),
+                  mock.patch.object(bv, 'active_tab', return_value='A'), mock.patch.object(bv, '_new_tab', return_value='C'),
+                  mock.patch.object(bv, 'switch_tab', side_effect=lambda sid, t: self.switched.append(t) or True)):
+            p.start(); self.addCleanup(p.stop)
+
+    def press(self, act, **kw): return c.post('/api/terminals/s/browser/nav', json={'act': act, **kw})
+
+    def test_back_and_forward_walk_the_shown_tabs_own_history(self):
+        r = self.press('back')
+        self.assertEqual((r.status_code, r.json()), (200, {'done': True, 'url': 'https://vendor.example/invoices'}))
+        self.assertIn(('A', 'Page.navigateToHistoryEntry', {'entryId': 11}), self.calls)
+        self.assertEqual(self.press('forward').json()['url'], 'https://vendor.example/invoices?page=3')
+        self.assertIn(('A', 'Page.navigateToHistoryEntry', {'entryId': 13}), self.calls)
+
+    def test_reload_reloads_the_tab_shown_and_a_step_of_his_is_the_tab_shown(self):
+        with mock.patch.object(bv, 'his_tab', return_value='B'): self.assertEqual(self.press('reload').status_code, 200)
+        self.assertEqual(self.calls, [('B', 'Page.reload', None)])
+
+    def test_a_tab_is_closed_and_opened_in_the_real_chrome(self):
+        self.assertEqual(self.press('close', tab='t2', url='https://news.example/today').status_code, 200)
+        self.assertEqual((self.closed, self.switched), (['B'], []), "another tab closed: the agent's own stays where it is")
+        self.assertEqual(self.press('close').status_code, 200)
+        self.assertEqual((self.closed[-1], self.switched), ('A', ['B']), "the agent's own tab closed: it works the one left")
+        self.assertEqual(self.press('new').json(), {'done': True, 'tab': 'C'})
+        self.assertEqual(self.switched[-1], 'C', 'the new tab is the one shown')
+
+    def test_nothing_runs_while_a_sign_in_is_typed_and_an_unknown_press_is_refused(self):
+        bv.FILLING.add('s'); self.addCleanup(bv.FILLING.discard, 's')
+        self.assertEqual(self.press('back').status_code, 422)
+        bv.FILLING.discard('s')
+        self.assertEqual(self.press('print').status_code, 422)
+        self.assertEqual(self.calls, [])
+
+
+class ChatLinkTests(unittest.TestCase):
+    """The owner, 2026-12-01: a web link in the chat opened a framed preview and "Open in browser" - "useless. if they do that it won't be
+    sent back to taskuary". His press opens it in the task's own browser, a tab of its agent's Chrome; the app's own address never."""
+
+    def setUp(self):
+        self.s = MemoryStore()
+        self.tid = self.s.create_task({'Title': 'Check the vendor invoice for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        p = mock.patch.object(server, 'store', self.s); p.start(); self.addCleanup(p.stop)
+
+    def test_a_link_opens_in_a_new_tab_of_the_running_agents_browser(self):
+        from taskuary import workerstate
+        with mock.patch.object(workerstate, '_live', return_value=SimpleNamespace(sid='run1')), mock.patch.object(bv, 'state', return_value={'open': True}), \
+             mock.patch.object(bv, 'nav', return_value={'done': True, 'tab': 'C'}) as nav, \
+             mock.patch.object(bv, 'navigate', return_value='https://vendor.example/invoice/7') as go:
+            r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'https://vendor.example/invoice/7'})
+        self.assertEqual((r.status_code, r.json()), (200, {'ok': True, 'url': 'https://vendor.example/invoice/7', 'sid': 'run1'}))
+        nav.assert_called_once_with('run1', 'new'); go.assert_called_once_with('run1', 'https://vendor.example/invoice/7')
+
+    def test_with_no_browser_up_it_launches_on_the_link(self):
+        from taskuary import workerstate
+        with mock.patch.object(workerstate, '_live', return_value=SimpleNamespace(sid='run1')), mock.patch.object(bv, 'state', return_value={'open': False}), \
+             mock.patch.object(bv, 'ask_open', return_value={'url': 'https://vendor.example/', 'launched': True}) as ask:
+            r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'https://vendor.example/'})
+        self.assertEqual(r.json()['url'], 'https://vendor.example/'); ask.assert_called_once_with('run1', 'https://vendor.example/')
+
+    def test_the_apps_own_address_is_never_opened_there(self):
+        with mock.patch.object(bv, 'open_link') as opened:
+            r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'http://testserver/#task=1'})
+        self.assertEqual(r.status_code, 422); opened.assert_not_called()

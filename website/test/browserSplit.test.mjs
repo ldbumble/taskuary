@@ -279,7 +279,7 @@ test("the browser's tabs read as a strip: title or host, the active one marked, 
     "PermitWatch - Sign up");
   const { readFileSync } = await import("node:fs");
   const pane = readFileSync(new URL("../src/BrowserPane.jsx", import.meta.url), "utf8");
-  assert.match(pane, /tabs\.length > 1 &&/, "one tab draws no strip");
+  assert.match(pane, /tabs\.length > 0 &&/, "Chrome's tabs as a regular browser draws them, one too - its + beside it (the owner, 2026-12-01)");
   assert.match(pane, /useState\(\(\) => TABS\.get\(sid\) \|\| \[\]\)/, "a view drawn again for a resize keeps its strip");
   assert.match(pane, /send\?\.\(\{ type: "tab", tab: t\.id \}\)/, "a press on a tab switches the browser to it, through the view's own socket");
 });

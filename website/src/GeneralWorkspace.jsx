@@ -35,7 +35,7 @@ import { pickFor } from "./assistantProvider.js";
 import { agentName, turnStamp } from "./agentWork.js";
 import { RunClock, StopCtx, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
-import { LinkPopups, LocalFiles, Md } from "./md.jsx";
+import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages, { FileDialog } from "./PublishedPages.jsx";
@@ -112,7 +112,7 @@ const SaidText = ({ text, mid }) => {
   const { text: said, files } = at ? outputRefs(text, at.tid, at.listed) : { text, files: [] }, { isShown } = shownOnce(files, shown);
   const chat = React.useContext(ChatCtx);
   return <>
-    {!!said && <div ref={box} onClick={open} data-tq-said=""><LinkPopups><Md text={said} /></LinkPopups></div>}
+    {!!said && <div ref={box} onClick={open} data-tq-said=""><Md text={said} /></div>}
     {/* ...in a chat the turn draws the files it made itself, once, inline (TurnFiles) */}
     {!chat && files.map((f) => <PublishedPages key={f} pages={[outputRow(at.tid, f, at.listed)]} open={isShown(f)} />)}
     <FileDialog file={viewing} onClose={() => setViewing(null)} />
@@ -1110,7 +1110,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
       cards: data?.cards || [], refresh }}>
     <PageCtx.Provider value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
     {/* ...and each file in the turn that made it (placeMade): one no turn made, or a page no turn holds, is not drawn in the conversation */}
-    <OutputsCtx.Provider value={{ tid: task.TaskId, listed: placeMade(data?.outputs, turnsNow), versions: data?.turnOutputs, views: viewHomes(turnsNow) }}>
+    <OutputsCtx.Provider value={{ tid: task.TaskId, listed: placeMade(data?.outputs, turnsNow), versions: data?.turnOutputs, views: viewHomes(turnsNow) }}><TaskLinks tid={task.TaskId}>
     <LocalFiles.Provider value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
@@ -1134,7 +1134,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         noAi={!coding && chat && !made && !data?.providers?.length && !noAiSaid && !data?.demo
           ? <div className="tq-aui-noai" data-tq-no-ai="">No AI is connected yet - what you type waits for one. <ConnectAi size="small" variant="text" /></div> : null} />
     </LocalFiles.Provider>
-    </OutputsCtx.Provider>
+    </TaskLinks></OutputsCtx.Provider>
     </PageCtx.Provider>
     </WorkCtx.Provider>
     </ShownCtx.Provider></AgentNameCtx.Provider></ChatCtx.Provider></LevelCtx.Provider></SkillNames.Provider>

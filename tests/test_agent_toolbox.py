@@ -158,6 +158,15 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text)
         self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
 
+    def test_a_post_set_says_how_each_tabs_press_goes(self):
+        """Walk 35, D9: a set of posts for X and LinkedIn, X not connected, and the agent told him he would have to connect X or post that tab by
+        hand - the set's answer dropped what each tab's own card says (card_roads): its press posts it through the browser."""
+        said, err = tool(self.tid, 'propose', kind='post', networks=['x', 'linkedin'], text='Q3 is in.')
+        self.assertFalse(err, said)
+        roads = json.loads(said)['cards_stand_as']
+        self.assertEqual(len(roads), 2, roads)
+        self.assertTrue(all('his Post via the browser hands the post to you to put up on the site' in r for r in roads), roads)
+
     def test_an_email_whose_card_says_connect_is_told_so_never_send(self):
         """The walk, 2026-11-21: with no mailbox connected the agent told him "press Send" over a card that said "Connect email". What the
         agent hears of its card is the card's own answer (outbound.review_connect); with a mailbox, nothing of the kind."""

@@ -216,8 +216,11 @@ test("a held shell step leads with what it does and why, its command folded", ()
   const p = (x) => proposalPresentation({ Kind: "action", Reason: "held before it ran, in the agent's shell: delete build in ledger - it can't be undone",
     DraftText: JSON.stringify({ action: "shell_act", sid: "s1", command: "Remove-Item -Recurse -Force C:\work\ledger\build", what: "delete build in ledger",
       why: "it can't be undone", ...x }) });
+  // ...titled by what THIS run does, read off its command (the owner, 2026-12-01: two runs, one title - "same approval twice?"); the agent's
+  // own words lead only a step the gate read no words of
   const own = p({ about: "clean checkout before the release build" });
-  assert.equal(own.lead, "Clean checkout before the release build");
+  assert.equal(own.lead, "Delete build in ledger");
+  assert.equal(p({ about: "clean checkout before the release build", what: "" }).lead, "Clean checkout before the release build");
   assert.equal(own.leadWhy, "Held before it ran - it can't be undone: it would delete build in ledger.");
   assert.equal(own.folded, true);
   const gate = p({});

@@ -13,19 +13,20 @@ import { failLine, landed, pressSteps } from "./press.js";
 import { asLive, MovedPast, PressedButton } from "./PassedCard.jsx";
 import Artifact from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
-import { FOCUS_RING, pressable } from "./pressable.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
+export const allowLabel = (aim) => `Allow ${aim.tool} to this server for this task`;
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 export default function HeldSteps({ reviews, onChanged, toRow = false, past = false }) {
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
-  // ...WHAT IT RUNS IS SHOWN WHILE IT WAITS (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
-  // command he could not see): open until he folds it
-  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [open, setOpen] = useState(!c.pressed);
-  const go = async (verb) => {
-    setBusy(verb); setErr("");
-    const o = await pressSteps(api, c.waiting, verb), data = o.data;
+  // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
+  // command he could not see; the owner, 2026-12-01: two cards, one title, each command folded under it - "same approval twice?")
+  const [busy, setBusy] = useState(""), [err, setErr] = useState("");
+  // `allow`: his "Allow <tool> to this server for this task" - this run, and that tool to that server unpressed on this task (presspolicy.allow)
+  const go = async (verb, allow = false) => {
+    setBusy(allow ? "allow" : verb); setErr("");
+    const o = await pressSteps(api, c.waiting, verb, allow ? { allow: true } : {}), data = o.data;
     if (data?.failed) setErr(`Step ${c.steps.findIndex((s) => s.id === data.failed.review) + 1} failed: ${data.failed.error}${data.left?.length ? ` - ${data.left.length === 1 ? "the step after it was" : "the steps after it were"} not run` : ""}`);
     else if (data?.busy) setErr(data.busy);             // the agent is mid-turn in that folder: nothing ran (shellgate.mid_turn)
     else if (!data) setErr(failLine(o, "run"));        // no answer in time is "it may still be going", never "nothing was run" (press.js)
@@ -36,6 +37,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   const id = (v) => `${c.steps[0]?.id}:${v}`, live = !c.pressed;
   useVerbs(`held:${c.steps[0]?.id}`, live && !past ? [
     { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: !!busy, run: () => go("approve"), card: true },
+    ...(c.aim ? [{ id: id("allow"), group: "decide", tone: "s", label: allowLabel(c.aim), disabled: !!busy, run: () => go("approve", true), card: true }] : []),
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: !!busy, run: () => go("reject"), card: true }] : [], toRow);
   return (<MovedPast on={past}>
     <Artifact data-tq-held-steps={n} data-tq-act-state={c.pressed || "waiting"} sx={{ px: 1.5, py: 1.25 }}>
@@ -46,12 +48,9 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {c.steps.map((s) => <li key={s.id} data-tq-held-step={s.state}><span style={{ color: s.state === "dismissed" ? FAINT : INK }}>{s.text}</span>
           {MARK[s.state] && <span style={{ color: s.state === "ran" ? "var(--tq-success, #47654a)" : s.state === "failed" ? ALERT_INK : FAINT, marginLeft: 6 }}>{MARK[s.state]}</span>}</li>)}</Box>}
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
-      {c.steps.some((s) => s.command) && <Typography {...pressable(() => setOpen((o) => !o))} data-tq-show-command="" aria-expanded={open}
-        sx={{ ...FOCUS_RING, display: "inline-block", mt: 0.4, fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
-        {open ? "Hide what it runs" : "What it runs"}</Typography>}
       {/* ...A LONG COMMAND SCROLLS IN ITS OWN BOX (the card round, 2026-11-12: a 60-line query opened to 1047 px - the card's title and why went
           off the top of the chat, and its Approve stood a screen under them) */}
-      {open && <Box component="pre" data-tq-held-commands="" tabIndex={0} sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+      {c.steps.some((s) => s.command) && <Box component="pre" data-tq-held-commands="" tabIndex={0} sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
         maxHeight: 220, overflowY: "auto" }}>
         {c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n")}</Box>}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: "wrap" }}>
@@ -59,6 +58,9 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={!!busy} onClick={() => go("approve")}
             startIcon={busy === "approve" ? <CircularProgress size={12} color="inherit" /> : null}>
             {busy === "approve" ? "running…" : btn("approve", "action")}</Button>
+          {c.aim && <Button size="small" variant="outlined" data-tq-held-allow="" disabled={!!busy} onClick={() => go("approve", true)}
+            title={`Runs this now, and later runs of ${c.aim.tool} against ${c.aim.server} in this task without asking - take it back in Settings, under Agent permissions`}>
+            {busy === "allow" ? "running…" : allowLabel(c.aim)}</Button>}
           <Button size="small" disabled={!!busy} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: ALERT_INK }}>Dismiss</Button>
           {!!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}
         </> : <>

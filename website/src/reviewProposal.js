@@ -154,7 +154,10 @@ const HELD = { shell_act: ["Run a command in the agent's shell", "it leaves this
   desktop_act: ["Do a step in an app on your desktop", "it can't be undone"] };
 export const heldLead = (p) => {
   const about = String(p?.about || "").trim(), what = String(p?.what || "").trim(), [lead, why] = HELD[p?.action] || HELD.shell_act;
-  return { lead: upFirst(about || what) || lead,
+  // ...A HELD COMMAND IS TITLED BY WHAT THIS RUN DOES, read off the command by its grammar (the owner, 2026-12-01: two runs' cards were one
+  // title, "same approval twice?") - the agent's own words lead only a step the gate read no words of (egress.says, gate.words)
+  const own = p?.action === "shell_act" && what;
+  return { lead: upFirst(own ? what : about || what) || lead,
     leadWhy: `Held before it ran - ${p?.why || why}${about && what ? `: it would ${what}` : ""}.`, folded: !!p?.command };
 };
 
@@ -569,7 +572,10 @@ export const heldCard = (reviews) => {
   // failed: Traceback (most recent call last):") - its agent hears the whole of it (general.failed)
   const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
   const pressed = waiting.length ? null : bad ? "failed" : ran.length ? "approved" : "dismissed";
-  return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: `Held before it ran - ${whys.join("; ")}.`,
+  // ...the one tool and server every step reaches, where his "Allow <tool> to this server for this task" covers them all (presspolicy.aim_of)
+  const aims = [...new Set(ps.map((p) => (p.aim?.tool && p.aim?.server ? `${p.aim.tool}\n${p.aim.server}` : "")))];
+  const aim = aims.length === 1 && aims[0] ? { tool: ps[0].aim.tool, server: ps[0].aim.server } : null;
+  return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: `Held before it ran - ${whys.join("; ")}.`, aim,
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,
     // ...a read outside the task's folders runs nothing: its yes lets the task read there (readgate.ALLOWED, the owner 2026-11-16)
     said: pressed === "approved" ? (ps.every((p) => !p.command && p.reads?.length) ? READ_ALLOWED : n > 1 ? `${ran.length} of ${n} ran` : "it ran")

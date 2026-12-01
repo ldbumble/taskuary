@@ -77,7 +77,7 @@ test("a held read has no command to show", () => {
   const card = heldCard([r]);
   assert.equal(card.folder, "Documents"); assert.equal(card.place, "C:/Users/alex/Documents");     // ...by its name, the whole path on hover (folderSaid)
   assert.match(card.steps[0].text, /read q3-budget\.csv/i);
-  assert.match(read("HeldSteps.jsx"), /c\.steps\.some\(\(s\) => s\.command\) && <Typography/);
+  assert.match(read("HeldSteps.jsx"), /c\.steps\.some\(\(s\) => s\.command\) && <Box component="pre"/);
 });
 
 // ...and its yes ran nothing (the owner, 2026-11-16): "Allowed - this task may read that folder", never "it ran"; a command still "ran"
@@ -94,4 +94,21 @@ test("a held step that failed says the line of what went wrong, never a tracebac
   const err = "Read tq3 in Temp failed: Traceback (most recent call last):\n  File \"make.py\", line 3, in <module>\n    import pptx\nModuleNotFoundError: No module named 'pptx'";
   const c = heldCard([step(1, 4, "py make.py", "Build the deck", "superseded", { ActError: err })]);
   assert.equal(c.error, "It failed: ModuleNotFoundError: No module named 'pptx'");
+});
+
+// THE OWNER, 2026-12-01: four cards in one turn, each "Run sqlcmd outside the sandbox", each command folded under "What it runs" - "same approval
+// twice?" Each card is titled by what its run does, shows the command it runs, and offers "Allow <tool> to this server for this task" where every
+// step reaches one server it names (presspolicy.aim_of)
+test("a held command is titled by its run, shows its command, and offers Allow for the one server it reaches", () => {
+  const q = (id, what, aim) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 4,
+    command: `sqlcmd -S db9.elsewhere.example -i ${id}.sql`, what, why: "db9.elsewhere.example is not one of your connected systems", cwd: "C:/work", ...(aim ? { aim } : {}) }) });
+  const aim = { tool: "sqlcmd", server: "db9.elsewhere.example" };
+  const c = heldCard([q(1, "run ar_reconciliation.sql on db9.elsewhere.example", aim)]);
+  assert.equal(c.title, "Run ar_reconciliation.sql on db9.elsewhere.example");
+  assert.deepEqual(c.aim, aim);
+  assert.equal(heldCard([q(1, "run a.sql on db9.elsewhere.example", aim), q(2, "run b.sql on db9.elsewhere.example")]).aim, null, "a step it would not cover: no Allow");
+  const src = read("HeldSteps.jsx");
+  assert.doesNotMatch(src, /Hide what it runs|setOpen/, "the command is never folded away");
+  assert.match(src, /data-tq-held-allow=""/); assert.match(src, /Allow \$\{aim\.tool\} to this server for this task/);
+  assert.match(src, /pressSteps\(api, c\.waiting, verb, allow \? \{ allow: true \} : \{\}\)/, "his Allow is the one decide door's press, with `allow`");
 });

@@ -272,6 +272,7 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
         side = also() if also else None
     kids, out = {}, []
     lit = any(r['Kind'] == 'card' and r['State'] == 'pending' for r in rows)
+    land = _land(store, tid)
     for r in rows:
         if r['Parent'] is not None: kids.setdefault(r['Parent'], []).append(r)
     for r in rows:
@@ -299,6 +300,10 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             at, when = {k['Key']: k['Id'] for k in ks}, {k['Key']: k.get('At') or 0 for k in ks}
             x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))), None)}
                           for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k, lit)]
+            # ...THE LANDING CARD TOO (the design review, 2026-12-01: drawn at its turn's foot, under what its agent wrote after his press): it has no
+            # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
+            if land and land['turn'] == r['Id']:
+                x['cards'].append({**land['card'], 'after': next((s['id'] for s in reversed(x['steps']) if (when.get(s['id']) or 0) <= land['card']['at']), None)})
             if r['State'] not in LIVE: x['ran'] = run_of(x, ks)
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
             if r['State'] not in LIVE and not (x.get('text') or x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
@@ -310,6 +315,16 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'] = QUIET_LINE
     lvl = level_of(store, store.get_task(int(tid)) or {}, level)
     return {'rev': n, 'items': [detailed(x, lvl) for x in out], 'level': lvl, **({'also': side} if also else {})}
+
+
+def _land(store, tid: int) -> dict | None:
+    "The landing question the agent raised on task `tid` as one card of the turn that raised it, by its own time - None where it raised none."
+    from . import landing
+    from .conversation import ep
+    r = landing.record(store, int(tid)); p = r.get('proposal') or {}
+    if not (at := p.get('first') or p.get('at')) or not (t := _turn_at(store, tid, at)): return None
+    st = 'pending' if landing.asked(store, int(tid)) else 'passed' if p.get('passed') else 'approved'
+    return {'turn': t['Id'], 'card': {'id': 'land', 'kind': 'card', 'what': 'land', 'review': 'land', 'status': st, 'at': p.get('raised') or ep(at) + 1}}
 
 
 def run_of(turn: dict, kids: list) -> float:

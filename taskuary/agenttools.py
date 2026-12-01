@@ -628,23 +628,30 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
     says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
     and his press wakes the agent once."""
-    from . import events, pagestep, presswait, verdicts
-    if not rids: return None
-    rids = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))})",
-                                               (int(tid), *rids))]
-    if not rids: return None
+    from . import cardqueue, events, pagestep, presswait, verdicts
+    # ...THE LANDING QUESTION TOO (the design review, 2026-12-01: the push card answered at once): a card with no review row, held on its own
+    # record - settled once it landed or the chat moved past it (cardqueue's units no longer hold it), or Taskuary said what came of his press
+    # (landing._hand_back: refused, stopped on conflicts)
+    land, rids = cardqueue.LAND in rids, [r for r in rids if r != cardqueue.LAND]
+    lands = lambda: any(u['rids'] == [cardqueue.LAND] for u in cardqueue.state(store, int(tid))['units'])
+    if rids: rids = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))})",
+                                                        (int(tid), *rids))]
+    if not rids and not (land := land and lands()): return None
     marks, began = ','.join('?' * len(rids)), events.top(store, tid)
+    said_ = lambda: [e for e in events.pending(store, tid) if e['kind'] in ('note', 'said') and e['id'] > began]
     # ...his step on a page is settled with its card as he presses I'm done (pagestep.sync), never only at the chat's next read
     settled = lambda: pagestep.sync(store, tid) or all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
-                          for r in store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)))
-    if not presswait.hold(rids, settled, gone=gone): return None
-    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most
+                          for r in (store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
+                          and not (land and lands() and not said_())
+    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return None
+    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
+    # Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed), and his line that
+    # moved the chat past it (general.take_line), are said with them
     told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and e.get('status') not in ('pending', 'held')]
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
-        if {e['rid'] for e in told()} >= set(rids): break
+        if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    # ...and what Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done") is said with them
-    rows = sorted(told() + [e for e in events.pending(store, tid) if e['kind'] == 'note' and e['id'] > began], key=lambda e: e['id'])
+    rows = sorted(told() + said_(), key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip() or 'He has settled it.'
     events.commit(store, tid, ids=[e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows])     # ...told here, once
     return said

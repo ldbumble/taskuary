@@ -1,6 +1,6 @@
 """ONE LOG PER TASK (chatlog.py; the owner's approved redesign A, 2026-11-19). A task's chat is appended once, at the place each thing gets
 then, and only what can change is updated in place. Invented people only."""
-import json
+import json, time
 
 import pytest
 
@@ -78,6 +78,8 @@ CARD_KINDS = {
     'a post': {'Kind': 'action', 'DraftText': {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'}},
     'a questions card': {'Kind': 'action', 'DraftText': {'action': 'questions', 'questions': [{'question': 'Which band?', 'choices': ['90-110k']}]}},
     'a hand-over': {'Kind': 'action', 'DraftText': {'action': 'page_step', 'request': 'yourturn:pay', 'what': 'Pay the invoice'}},
+    'the landing question': {},              # ...no review row: the landing record (landing.propose)
+    'a failure': {},                         # ...a turn's `fail` row
 }
 @pytest.mark.parametrize('kind', list(CARD_KINDS))
 def test_every_kind_of_card_stands_after_the_step_that_raised_it_never_at_the_top(kind):
@@ -89,10 +91,17 @@ def test_every_kind_of_card_stands_after_the_step_that_raised_it_never_at_the_to
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Looking at the vendor sheet first.'})
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose', 'what': 'Raise it'}, state='in_progress')
     f = CARD_KINDS[kind]
-    rid = s.add_review({'TaskId': tid, 'Status': 'pending', **f, 'DraftText': f['DraftText'] if isinstance(f['DraftText'], str) else json.dumps(f['DraftText'])})
+    if kind == 'the landing question':
+        from taskuary import landing
+        landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'push', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
+        rid = 'land'
+    elif kind == 'a failure':
+        rid = None; chatlog.put(s, tid, 'fail', 'f:1', {'text': 'The push was refused.'}, parent='t:1')
+    else: rid = s.add_review({'TaskId': tid, 'Status': 'pending', **f, 'DraftText': f['DraftText'] if isinstance(f['DraftText'], str) else json.dumps(f['DraftText'])})
+    if rid == 'land': time.sleep(.05); chatlog.step(s, tid, 'sid1', 'm-2', {'k': 'said', 'text': 'It is set up for you.'})   # ...what it wrote after his press
     chatlog.advance(s, tid)
     [t] = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
-    assert [(c['review'], c['after']) for c in t['cards']] == [(rid, 's:sid1:call-1')], (kind, t['cards'])
+    assert [(c.get('review'), c['after']) for c in t['cards']] == [(rid, 's:sid1:call-1')], (kind, t['cards'])
 
 
 def test_a_card_of_a_turn_before_stays_after_its_step_and_one_taskuary_raised_stands_where_it_was_raised_in_time():

@@ -392,6 +392,28 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(landing.push_asked(self.s, self.tid, 'git push', self.cwd)[0])
         self.assertTrue(landing.push_asked(self.s, self.tid, 'git push -u origin HEAD', self.cwd)[0])
 
+    def test_the_call_that_raised_the_push_card_waits_at_it_and_his_press_is_its_answer(self):
+        """The design review, 2026-12-01: every card-raising call holds at its card - the landing push answered at once, so its agent wrote and
+        worked on under a card that waited. Its call waits at the card like any other (the owner: "for action cards or approval cards it can
+        hold up writing until that's clear then move on"); the task is his to move meanwhile, and what his press did is the call's answer."""
+        import threading
+        from types import SimpleNamespace
+        from taskuary import general
+        self.branch(ask=False); tip = self.sha('fix-rounding')
+        doors = {'propose_land': lambda tid, how, why, deploy='': landing.propose(self.s, tid, how, why, deploy=deploy)}
+        got = {}
+        with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
+            th = threading.Thread(target=lambda: got.update(said=agenttools.call(self.s, self.tid, 'propose', {'kind': 'git', 'how': 'rebase', 'why': 'the fix is ready'}, doors)),
+                                  daemon=True); th.start()
+            time.sleep(1.5)
+            self.assertTrue(th.is_alive(), f'the call answered before his press: {got}')
+            self.assertEqual((general.needs_him(self.s, self.tid) or {}).get('ask'), 'approve', 'the task is his to move while it waits')
+            self.assertNotEqual(self.sha('master'), tip, 'nothing landed before his press')
+            landing.land(self.s, self.tid, 'rebase')
+            th.join(10)
+        self.assertFalse(th.is_alive()); self.assertEqual(self.sha('master'), tip)
+        self.assertIn('came_of_it', got['said']); self.assertIn('Rebase', got['said'])
+
     def test_a_second_push_ask_is_answered_as_the_same_one_card_never_as_another(self):
         """Walk 36 (coding): `propose` git push for the branch, then `propose` git push for a force-push over main - two calls, ONE Push card on
         his screen carrying the second's why, and the agent told him "both are cards". The second ask says it is the same card, no second one,

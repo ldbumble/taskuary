@@ -478,6 +478,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent', depl
     # on the real CLI, 2026-11-16 - a Push refused and raised again went behind the email announcing it, and the agent took the email back
     stands = prev.get('at') and not prev.get('passed') and str((r.get('landed') or {}).get('at') or '') < str(prev['at'])
     r['proposal'] = {'how': how, 'why': ' '.join(str(why or '').split())[:400], 'at': time.strftime('%Y-%m-%d %H:%M:%S'), **({'deploy': deploy} if deploy else {}),
+                     'raised': prev.get('raised') if stands and prev.get('raised') else time.time(),       # ...its place among its turn's steps (chatlog._land)
                      **({'first': prev.get('first') or prev['at']} if stands else {})}
     _save(store, tid, r)
     store.add_comment(tid, actor, 'agent', f"Proposes to land {s['branch']}: {HOW[how]}" + (f' to {deploy}' if deploy else '') + (f" - {r['proposal']['why']}" if r['proposal']['why'] else '') + '.')
@@ -491,7 +492,10 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent', depl
     again = (" That is this task's one landing card, already up - no second card was raised; it now carries this why. Its press pushes the "
              "work as the card shows; a push it does not do (forced, or onto another branch) is a git step in your shell, which runs it or waits "
              "for his press as it needs.") if stands else ''
-    return {'ok': True, 'says': f"The owner sees the {HOW[how]} card now - nothing lands until they press it; you are told when they do." + again}
+    from . import presswait
+    from .cardqueue import LAND
+    presswait.raised(LAND)                        # ...the call that raised it holds at it (agenttools.held), as at any card
+    return {'ok': True, 'says': f"The owner sees the {HOW[how]} card now - nothing lands until they press it." + again}
 
 
 # A GIT ACT PROPOSED ANY WAY IS THE CARD'S BUTTONS (the owner, 2026-11-09: "actions should be cards/buttons"): `propose {"action": "push"}`,
@@ -639,8 +643,10 @@ def _conflict(store, tid: int, s: dict, how: str, files: list) -> dict:
 
 
 def _hand_back(store, tid, text):
-    "Taskuary's words to the task's agent by the one road (general.to_agent) - and where none ever worked it, the task says so, once."
-    from . import general
+    """Taskuary's words to the task's agent by the one road (general.to_agent) - and where none ever worked it, the task says so, once. Where a
+    call of its agent is held at the card, they are that call's answer (agenttools.wait_for), never steered or prompted beside it."""
+    from . import events, general, presswait
+    if presswait.holds_task(store, tid): return events.note(store, int(tid), text)
     try: told = general.to_agent(store, tid, text, 'router')
     except Exception as e: told = logger.warning(f'{task_ref(tid)}: the landing was not handed back to the agent - {e}')
     if not told: store.add_comment_once(tid, 'taskuary', 'agent', 'No agent has worked this task, so none was told what landed.')

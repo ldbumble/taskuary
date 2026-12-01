@@ -3815,9 +3815,11 @@ def needs_him(store, tid) -> dict | None:
     2026-12-01: "agent working" on the header and the rail over a card its call waited at; walk 37: over "Your turn ... Sign in"): a step handed
     to him on a page (pagestep.front), or a card a call of its agent waits at (presswait) - as a request every surface draws, else None."""
     from . import pagestep, presswait
+    from .cardqueue import LAND, state, what
     if (step := pagestep.front(store, tid)): return step
+    if presswait.holding(presswait.land(tid)) and (u := next((u for u in state(store, tid)['units'] if u['rids'] == [LAND]), None)):
+        return {'request_id': LAND, 'kind': 'approval_needed', 'ask': 'approve', 'text': what(store, u)}
     if not (r := presswait.task_held(store, tid)): return None
-    from .cardqueue import what
     return {'request_id': f"rv{r['ReviewId']}", 'kind': 'approval_needed', 'ask': 'approve', 'review': r['ReviewId'], 'text': what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)}
 def _asks(s) -> bool:
     """Does the session's agent have a request of the owner's standing - whatever holds the task on him (needs_him); a CLI session's sign-in,

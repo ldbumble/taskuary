@@ -242,11 +242,16 @@ class Owner:
                 else: time.sleep(POLL)
                 continue
             live = [rid for rid in p['live'] if p['cards'].get(rid, 'pending') == 'pending' and rid not in left]
+            # ...and a step on a page handed to him stands on its card, whether or not the line of cards names it
+            cards = self.cards() if live or not p['working'] else {}
+            live += [r for r, k in cards.items() if k['action'] == 'page_step' and k['status'] == 'pending' and r not in left and r not in live]
             if live and presses < max_presses:
-                cards = self.cards()
                 # ...on his screen: drawn itself, or a row of a list or a tab of a set whose card is drawn (its frame names its first row)
                 sets = {cards[r]['batch'] for r in p['drawn'] if r in cards and cards[r]['batch']}
-                card = next((cards[r] for r in live if r in cards and cards[r]['status'] == 'pending' and (int(r) in p['drawn'] or cards[r]['batch'] in sets)), None)
+                seen = lambda r: r in cards and (int(r) in p['drawn'] or cards[r]['batch'] in sets)
+                # ...a step on a page handed to him after a card's press is drawn ON that card, as its next step (locked rule 5)
+                on = lambda r: cards[r]['action'] == 'page_step' and str(cards[r]['proposal'].get('card') or '').isdigit() and seen(int(cards[r]['proposal']['card']))
+                card = next((cards[r] for r in live if r in cards and cards[r]['status'] == 'pending' and (seen(r) or on(r))), None)
                 if card:
                     if self.press(card, (c.get('queue') or {}).get('sets') or {}):
                         presses += 1; tries[card['rid']] = tries.get(card['rid'], 0) + 1; time.sleep(1.2)

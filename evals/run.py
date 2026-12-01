@@ -113,7 +113,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
     app = cam = sd = own = None
     work = Path(tempfile.mkdtemp(prefix='tq-eval-work-'))                # ...his own folders for the task: a checkout, a folder of files - outside Taskuary's home
     try:
-        app = App(road, out, m).start()
+        app = App(road, out, m); app.start()               # ...named before it starts: an AI that does not connect still has its app stopped below
         files = make_files(work / 'files')
         base = {'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/'), 'repo': str(work / 'repos' / 'ledger').replace('\\', '/'), 'day': days()}
         spec = rec['spec'] = fill(spec, base)             # ...the run's own names in its words, its world and what is expected: the record keeps the spec as it ran

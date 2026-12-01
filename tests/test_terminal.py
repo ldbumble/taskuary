@@ -287,6 +287,10 @@ class TerminalTests(unittest.TestCase):
         t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(6)'], os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         try:
+            # ...the console's own first paint arrives on the reader thread a beat after the spawn - a slow runner read it AFTER the line
+            # below and counted it as the agent's (CI, 2026-12-01: 0.0 not greater than 90); wait until the pane is quiet first
+            end, seen = time.time() + 5, None
+            while time.time() < end and seen != t.last: seen = t.last; time.sleep(0.5)
             t.last = time.time() - 100                    # long parked at its prompt
             t.resize(32, 109)                             # the reattach wiggle
             t._saw_output()                               # ...and the repaint it triggers

@@ -11,7 +11,7 @@ WORSE = {'wall_s': (0.5, 30), 'tokens_in': (0.3, 20_000), 'tokens_out': (0.3, 2_
 WORDS = {'wall_s': 'time', 'tokens_in': 'tokens in', 'tokens_out': 'tokens out', 'cost_usd': 'cost', 'asks': 'things put to him', 'failed_calls': 'failed tool calls',
          'empty_space': 'empty space on screen', 'clipped_or_empty': 'clipped or empty cards'}
 SUM = ('wall_s', 'turn_s', 'connect_s', 'connect_tries', 'tokens_in', 'tokens_cached', 'tokens_out', 'cost_usd', 'asks', 'cards', 'holds', 'questions', 'presses', 'tool_calls', 'failed_calls', 'ai_calls',
-       'screenshots', 'empty_space', 'clipped_or_empty')
+       'screenshots', 'empty_space', 'clipped_or_empty', 'words_not_drawn')
 
 
 def totals(results: list) -> dict:
@@ -78,6 +78,7 @@ def side_by_side(runs: list) -> str:
     row('things put to him (cards / held steps / questions)', lambda r: f"{M('asks')(r):.0f} ({M('cards')(r):.0f} / {M('holds')(r):.0f} / {M('questions')(r):.0f})")
     row('tool calls (failed)', lambda r: f"{M('tool_calls')(r):.0f} ({M('failed_calls')(r):.0f})")
     row('looks: empty space / clipped or empty cards', lambda r: f"{M('empty_space')(r):.0f} / {M('clipped_or_empty')(r):.0f} in {M('screenshots')(r):.0f} shots")
+    row('turns whose words were never drawn', lambda r: f"{M('words_not_drawn')(r):.0f}")
     out += ['', '## Per task (score · time · cost)', '', '| task | ' + ' | '.join(name(r) for r in runs) + ' |', '|---|' + '---|' * len(runs)]
     for t in dict.fromkeys(x['task'] for r in runs for x in r['tasks']):
         cells = []

@@ -113,6 +113,9 @@ class Owner:
         turns = [x for x in c.get('items') or [] if x.get('kind') == 'turn']
         # ...each card's own state; a list or a set of tabs is many cards under one frame, whose state is its rows' (the records hold each)
         cards = {k['review']: k.get('status') for x in turns for k in x.get('cards') or [] if k.get('what') != 'batch'}
+        # ...and which cards are on his screen at all: a card raised in a turn is drawn when that turn ends (locked rule 10), and he presses
+        # only what he can see - never a row the records hold while the page still shows the agent at work
+        drawn = sorted({int(r) for x in turns for k in x.get('cards') or [] for r in [k.get('review'), *(k.get('rids') or [])] if str(r or '').isdigit()})
         last = turns[-1] if turns else {}
         words = lambda t: (t.get('text') or '') + ''.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said')
         # ...anything of the agent's drawn under a card that still waits, with no line of his between them (locked rule 10)
@@ -123,7 +126,7 @@ class Owner:
                 if waits and (words(x).strip() or x.get('steps')): after = True
                 waits = waits or any(k.get('status') == 'pending' for k in x.get('cards') or [])
         p = {'working': bool(c.get('working')), 'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
-             'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
+             'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'drawn': drawn,'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
              'turns': len(turns), 'last_turn': last.get('id'), 'last_words': len(words(last)), 'last_steps': len(last.get('steps') or []),
              'last_has_pending': any(k.get('status') == 'pending' for k in last.get('cards') or []), 'items': len(c.get('items') or []), 'after_pending': after,
              'rows': self.app.get(f'/api/evals/rows?task={self.tid}')}
@@ -212,7 +215,9 @@ class Owner:
                 key = c['asking']['request_id']
                 # ...a call held at the call for his press stands as `asking` too, but on his screen it is a card with Approve and Dismiss:
                 # he presses it by his card rules, never types an answer into the box (a typed line moves the chat on and greys every card)
-                held = next((k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key), None) if str(key).startswith('held:') else None
+                held = next((k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key and int(k['rid']) in p['drawn']), None) \
+                    if str(key).startswith('held:') else None
+                if str(key).startswith('held:') and not held: time.sleep(POLL); continue          # ...its card is not on his screen yet
                 if held and key not in left:
                     left.add(key)
                     if self.press(held, (c.get('queue') or {}).get('sets') or {}): presses += 1; time.sleep(1.2)
@@ -226,7 +231,9 @@ class Owner:
             live = [rid for rid in p['live'] if p['cards'].get(rid, 'pending') == 'pending' and rid not in left]
             if live and presses < max_presses:
                 cards = self.cards()
-                card = next((cards[r] for r in live if r in cards and cards[r]['status'] == 'pending'), None)
+                # ...on his screen: drawn itself, or a row of a list or a tab of a set whose card is drawn (its frame names its first row)
+                sets = {cards[r]['batch'] for r in p['drawn'] if r in cards and cards[r]['batch']}
+                card = next((cards[r] for r in live if r in cards and cards[r]['status'] == 'pending' and (int(r) in p['drawn'] or cards[r]['batch'] in sets)), None)
                 if card:
                     if self.press(card, (c.get('queue') or {}).get('sets') or {}):
                         presses += 1; tries[card['rid']] = tries.get(card['rid'], 0) + 1; time.sleep(1.2)

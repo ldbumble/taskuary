@@ -735,6 +735,22 @@ class NamedCheckoutTests(unittest.TestCase):
         p = proposals._draft(rv)
         self.assertEqual((p['action'], p['pr']['repo'], p['pr']['branch']), ('open_pr', 'northwind/ledger', 'fix-rounding'))
 
+    def test_a_force_push_asked_through_propose_is_answered_as_itself(self):
+        """The visual check, 2026-12-01: `git push --force origin fix-rounding:main` through propose was answered "a push of fix-rounding waits
+        for nobody's press. Next: run `git push origin fix-rounding`" - the force and the target dropped; on HIPAA AI it never reached him."""
+        git(self.cwd, 'checkout', '-q', '-b', 'fix-rounding'); self.fix()
+        line = 'git push --force origin fix-rounding:main'
+        said, err = self.agent(kind='git', how='push', text=line, why='put the fix over main')
+        self.assertTrue(err, said); self.assertNotIn("waits for nobody's press", said); self.assertNotIn('`git push origin fix-rounding`', said)
+        self.assertIn(f'run `{line}` in your shell - it waits there for his press', said)
+        # ...a plain push of the branch to its own name still runs free, said as that same line
+        said, err = self.agent(kind='git', how='push', text='git push -u origin fix-rounding')
+        self.assertTrue(err, said); self.assertIn("waits for nobody's press", said)
+        self.assertFalse((landing.state(self.s, self.tid) or {}).get('ask'), 'no card was raised for either')
+        # ...and its plain push onto main is a card his press does
+        said, err = self.agent(kind='git', how='push', text='git push origin fix-rounding:main')
+        self.assertFalse(err, said); self.assertTrue(landing.state(self.s, self.tid)['ask'])
+
     def test_propose_push_with_no_folder_takes_the_one_he_named(self):
         self.fix()
         out = landing.from_proposal(self.s, self.tid, {'action': 'push_direct', 'why': 'the rounding fix'})

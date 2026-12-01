@@ -734,22 +734,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
             'the folder is yours to read for the rest of this task and you are told to go on')
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
     if not (waits and presswait.live(token)): return out
-    _waits_on_him(store, tid, sid, token, what)  # ...and the task waits on him while it does
     return {**out, 'wait': token, 'task': int(tid)}
-
-
-def _run_sid(tid, sid) -> str:
-    from . import workerstate as ws
-    return str(getattr(ws._live(int(tid)), 'sid', '') or sid or '')
-def _waits_on_him(store, tid, sid, token, what) -> None:
-    from . import workerstate as ws
-    try: ws.record(store, int(tid), _run_sid(tid, sid), 'approval_needed', request_id=f'held:{token}', text=str(what or '')[:600], source='api')
-    except Exception as e: logger.debug(f'shellgate: the wait on task {tid} was not recorded - {e}')
-def _answered(store, tid, p: dict, said: str) -> None:
-    from . import chatlog, workerstate as ws
-    chatlog.resumed(store, tid)                   # ...its turn goes on, under the card it waited at
-    try: ws.record(store, int(tid), _run_sid(tid, p.get('sid')), 'answered', request_id=f"held:{p.get('wait')}", text=said, source='owner')
-    except Exception as e: logger.debug(f'shellgate: his answer on task {tid} was not recorded - {e}')
 
 
 def turn_of(store, tid) -> int:
@@ -913,7 +898,6 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     readgate.grant(store, tid, p.get('reads'))
     # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears
     if presswait.release(p.get('wait'), presswait.APPROVED):
-        _answered(store, tid, p, 'approved')
         gate.remember(store, tid, p.get('keys'), 'approved')
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
@@ -997,7 +981,6 @@ def declined(store, tid: int, p: dict) -> None:
     from . import gate, presswait
     gate.remember(store, tid, p.get('keys'), 'dismissed')
     # ...his no answers the call that waits for it, as his - and nothing else is said
-    if presswait.release(p.get('wait'), presswait.DISMISSED, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")):
-        return _answered(store, tid, p, 'dismissed')
+    if presswait.release(p.get('wait'), presswait.DISMISSED, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")): return
     if (told := _batch.get()) is not None: return told.append(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")
     _no(store, tid, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)"))

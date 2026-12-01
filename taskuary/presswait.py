@@ -116,11 +116,19 @@ def hold(rids, settled, gone=None, timeout: float = None) -> bool:
 
 
 def task_held(store, tid) -> dict | None:
-    "The card of task `tid` a call of its agent waits on now (its review row), else None - the task is then his to move (general.needs_him)."
-    with _LOCK: rids = [r for r in _HELD if not isinstance(r, str)]
-    if not rids: return None
-    return store._one(f"SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))}) ORDER BY ReviewId LIMIT 1",
-                      (int(tid), *rids))
+    """The card of task `tid` a call of its agent waits on now (its review row), else None - the task is then his to move (general.needs_him).
+    EVERY HELD CALL, WHATEVER ROAD HOLDS IT (the visual check, 2026-12-01: a shell line the hook held read "agent working", its clock counting,
+    a "Running ... push --force" under the card that still waited): a card a tool's call waits on (hold), and one a CLI's own call waits on
+    through its token (wait - the hook, the ACP gate, the API loop)."""
+    with _LOCK: rids, toks = [r for r in _HELD if not isinstance(r, str)], {t for t, w in _W.items() if w['n'] > 0}
+    if not (rids or toks): return None
+    import json
+    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),)):
+        if r['ReviewId'] in rids: return r
+        try: tok = (json.loads(r.get('DraftText') or '{}') or {}).get('wait') if toks and r.get('Kind') == 'action' else None
+        except (TypeError, ValueError, AttributeError): tok = None
+        if tok and tok in toks: return r
+    return None
 
 
 def holds_task(store, tid) -> bool:

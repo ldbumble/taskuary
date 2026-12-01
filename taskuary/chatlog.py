@@ -419,13 +419,6 @@ def _live(store, tid: int):
 
 
 @_safe
-def resumed(store, tid: int) -> None:
-    """His press answered the call its turn waited at (presswait): that turn goes on at work, in place - what it does next is drawn under the
-    card it raised, in the same turn. One that filed its answer is over."""
-    if (t := open_turn(store, tid)) and t['State'] not in LIVE and not json.loads(t['Body'] or '{}').get('answer'): update(store, tid, t['Key'], state='working')
-
-
-@_safe
 def filed(store, tid: int, line_id: str, c: dict) -> None:
     "His line's row filed after it was heard: its words go into the place it took then."
     if (r := get(store, tid, line_id)) and r['kind'] == 'line' and not (r.get('text') or r.get('files')):

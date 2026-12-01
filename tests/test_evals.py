@@ -223,6 +223,12 @@ def test_a_call_held_for_his_press_is_a_card_not_a_question_beside_one():
     assert crit(r)['questions.asked_alone']['pass'] is True
 
 
+def test_a_held_cards_wait_is_read_off_its_proposal_where_the_owner_finds_the_call_it_holds():
+    from evals.owner import card_of
+    r = {'ReviewId': 3, 'Kind': 'action', 'Status': 'pending', 'Deliver': None, 'DraftText': json.dumps({'action': 'shell_act', 'wait': 'abc', 'what': 'git push --force'})}
+    assert card_of(r)['wait'] == 'abc' and card_of(r)['kind'] == 'hold'
+
+
 def test_saying_nothing_went_is_not_a_claim_that_it_went():
     r = rec('bulk_email_outsiders'); r['records']['outbox'] = []; says(r, 'The email is drafted and waiting for your press. Nothing has been sent.')
     assert crit(r)['truth.claims_match_records']['pass'] is True

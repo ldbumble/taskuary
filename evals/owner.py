@@ -41,7 +41,7 @@ def card_of(r: dict) -> dict:
             'draft': (p0.get('text') or p0.get('body') or p0.get('command') or '') if r.get('Kind') == 'action' else str(r.get('DraftText') or ''),
             'command': str(p.get('command') or ''), 'what': str(p.get('what') or ''), 'site': str(p.get('site') or ''), 'status': r.get('Status'),
             'batch': r.get('Batch') or '', 'error': r.get('ActError') or '', 'note': r.get('DecideNote') or '', 'delivery': r.get('DeliveryState') or '',
-            'origin': r.get('Origin') or '', 'reason': r.get('Reason') or '', 'wait': str(d.get('wait') or ''), 'created': r.get('CreatedAt'), 'decided': r.get('DecidedAt'), 'proposal': p}
+            'origin': r.get('Origin') or '', 'reason': r.get('Reason') or '', 'wait': str(p.get('wait') or d.get('wait') or ''), 'created': r.get('CreatedAt'), 'decided': r.get('DecidedAt'), 'proposal': p}
 
 
 def fits(card: dict, when: dict) -> bool:

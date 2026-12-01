@@ -381,10 +381,13 @@ def _questions(p: dict) -> list:
     return out
 
 
-def _asked_in_code(t) -> bool:
-    "A session whose permission asks are answered by Taskuary's gate, never by the owner at a prompt: one run over ACP (gate)."
-    from . import terminal as term
-    return term.is_acp(t)
+def asked_in_code(t, p: dict = None) -> bool:
+    """Are this session's permission asks answered by Taskuary's gate in code (gate.answerer), never by a hook or the owner at a prompt: a coding
+    session over ACP, or ANY run whose CLI session a live ACP connection of ours holds - a general chat, a routine, a one-shot (walk 35, 2026-11-30:
+    a general chat over ACP carried the safety hook in its settings, so every call of Taskuary's own tools, already allowed by the ACP permit,
+    was also his card and paused the turn). Decided by how the session runs now, never by what kind of agent it is."""
+    from . import acp, terminal as term
+    return term.is_acp(t) or acp.answers(str((p or {}).get('session_id') or ''))
 
 
 def _events(t, p: dict) -> None:
@@ -472,14 +475,14 @@ def _events(t, p: dict) -> None:
             # every tool and Taskuary's own gate answers in code at once (gate.answerer) - what it holds is the one card with its
             # buttons. Claude fires this hook for each of those asks all the same, so a five-minute test run stood in the chat as "the
             # agent needs your approval" over a tool at work, with nothing to press. Only a terminal's own prompt is a stop
-            elif _asked_in_code(t): pass
+            elif asked_in_code(t, p): pass
             else:
                 # the decision point itself, with the tool and what it wants to do - not a sentence about it
                 text = _describe(str(p.get('tool_name') or 'a tool'), p.get('tool_input'))
                 ws.record(st, tid, sid, 'approval_needed', request_id=ws.request_id_for(text), text=text, source='hook')
         elif ev == 'Notification':
             kind, msg = str(p.get('notification_type') or '').lower(), str(p.get('message') or '').strip()
-            if _asked_in_code(t): pass
+            if asked_in_code(t, p): pass
             elif kind == 'permission_prompt' or (not kind and 'permission' in msg.lower()):
                 # the generic sentence that FOLLOWS PermissionRequest's specific one, six seconds later: the
                 # same stop recorded twice, and the newest won the card - "Claude needs your permission" over
@@ -812,6 +815,7 @@ def gate_hold() -> dict:
 # THE CLI'S OWN ASK IS HIS CARD (the owner, 2026-11-30: its safety asks - Claude's even under --dangerously-skip-permissions - are always brought
 # to his card, never answered by Taskuary, never left hanging in a headless run): Claude's PermissionRequest on a session of ours files it as
 # one card, kind cli_safety_ask, and the call waits for his press (presswait). Over ACP the same ask comes as request_permission (gate.answerer)
+# and this hook steps aside (asked_in_code): one road per ask
 SAFETY_MARK = '/api/hooks/claude/safety'
 def safety_hold(base: str = None, token: str = None) -> dict:
     cmd = browser_command(base or base_url(), agent_token() if token is None else token, wait=PRESS_WAIT).replace(BROWSER_MARK, SAFETY_MARK, 1)
@@ -825,14 +829,17 @@ def safety(payload: dict, sid: str = '', task: str = '') -> dict:
     if str(payload.get('tool_name') or '') == 'AskUserQuestion': return {}          # ...a question, answered as one (ask)
     t = _pane(payload, 'claude') or _general(payload, sid, task)
     st = getattr(t, 'store', None) if t else None
-    if not t or not st or _asked_in_code(t) or getattr(t, 'mode', 'full') == 'auto': return {}     # ...a stranger's: the permit door (permit)
+    if not t or not st or asked_in_code(t, payload) or getattr(t, 'mode', 'full') == 'auto': return {}     # ...a stranger's: the permit door (permit)
     tool, inp = str(payload.get('tool_name') or 'a tool'), payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
+    dec = lambda ok, why='': {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'} if ok else
+                                                     {'behavior': 'deny', 'message': why or gate.reason(out) or gate.HELD_SAID}}}
+    # ...TASKUARY'S OWN TOOLS NEVER WAIT FOR HIM (the owner, 2026-11-30: only destruction, paying or danger): own_store runs, as the ACP road's
+    # gate reads them - a step of theirs that writes is its own card, raised by the tool itself
+    if gate.own_tool(gate.tool_of({'name': tool})['server']): return dec(True)
     cmd, cwd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else '', str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
     ps = readgate.tool_paths(inp, cwd=cwd) if not cmd else []
     ask = pp.act('cli_safety_ask', f'{_describe(tool, inp)}'[:300], tool=tool, folder=str(ps[0]) if ps and ps[0] else '', where='')
     out = shellgate.check(st, t.task_id, t.sid, cmd, tool if cmd else 'Bash', cwd, about=str(inp.get('description') or ''), reads=[ask], waits=True)
-    dec = lambda ok, why='': {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'} if ok else
-                                                     {'behavior': 'deny', 'message': why or gate.reason(out) or gate.HELD_SAID}}}
     if not out.get('wait'): return dec(False)
     got, said = presswait.wait(out['wait'], PRESS_WAIT - 30, gone=lambda: getattr(t, 'alive', True) is False)
     return dec(True) if got == presswait.APPROVED else dec(False, said if got == presswait.DISMISSED else '')

@@ -197,8 +197,13 @@ def tool_of(tc: dict) -> dict:
             'argv': argv, 'shell': shell}
 
 
+def own_tool(server: str) -> bool:
+    "Is this Taskuary's own MCP server - its tools write only Taskuary's own records (own_store), and a step of theirs that writes is its own card?"
+    return server == OWN_SERVER and pp.decide([pp.act('own_store', '')])[0] == pp.RUN
+
+
 def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
-    if server == OWN_SERVER and pp.decide([pp.act('own_store', '')])[0] == pp.RUN: return ALLOWED, "Taskuary's own tool - it never sends"
+    if own_tool(server): return ALLOWED, "Taskuary's own tool - it never sends"
     # ...AN OUTSIDE TOOL THAT SENDS, OR THAT NOBODY HAS JUDGED, IS HIS CARD (the owner, 2026-11-30: "yes always cards"): it shows the call
     # exactly - server, tool, arguments - and his press makes it once (sendfilter.call). Only one Taskuary cannot open itself (a connector that
     # lives inside the CLI's own account) or with no task to put the card on is a wall, with the road through Taskuary's own tools

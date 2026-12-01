@@ -135,7 +135,7 @@ def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press
     bash = next(a for a in asks if a['tool_name'] == 'Bash' and 'rm -rf' in a['tool_input']['command'])
     s = MemoryStore(); tid = Factory(s).task('Tidy the build folder')
     t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
-    monkeypatch.setattr(hooks, '_pane', lambda *a: t); monkeypatch.setattr(hooks, '_asked_in_code', lambda t: False)
+    monkeypatch.setattr(hooks, '_pane', lambda *a: t); monkeypatch.setattr(hooks, 'asked_in_code', lambda *a: False)
     for verb, want in (('approve', 'allow'), ('reject', 'deny')):
         def press():
             end = time.time() + 10
@@ -147,3 +147,22 @@ def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press
         threading.Thread(target=press, daemon=True).start()
         got = hooks.safety({'tool_name': 'Bash', 'tool_input': bash['tool_input'], 'session_id': 'c-1'})
         assert got['hookSpecificOutput']['decision']['behavior'] == want, (verb, got)
+
+
+def test_taskuarys_own_tools_asked_for_by_claude_run_with_no_card(monkeypatch):
+    """Walk 35 (2026-11-30): Claude's PermissionRequest for Taskuary's own tools was his cli_safety_ask card ("Mcp__taskuary__find_tools"),
+    and the turn paused on it. They are own_store in the rulebook - they run; a step of theirs that writes raises its own card."""
+    import threading
+    from types import SimpleNamespace
+    from taskuary import hooks
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Find a time with Erin')
+    t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
+    monkeypatch.setattr(hooks, '_pane', lambda *a: t)
+    for name in ('mcp__taskuary__find_tools', 'mcp__taskuary__propose'):
+        got = {}
+        th = threading.Thread(target=lambda: got.update(hooks.safety({'tool_name': name, 'tool_input': {'query': 'calendar'}, 'session_id': 'c-1'})), daemon=True)
+        th.start(); th.join(5)
+        assert got.get('hookSpecificOutput', {}).get('decision', {}).get('behavior') == 'allow', (name, got)
+    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)), 'no card for his own tools'

@@ -1484,9 +1484,11 @@ def held_tab(sid: str, p: dict) -> str:
 def left_page(store, tid: int, sid: str, url: str = '') -> list:
     "Grey session `sid`'s held steps on task `tid` whose own tab has left its page. -> their review ids."
     from .proposals import PAGE_LEFT
+    from .verdicts import pressing
     from . import browserview
     out, said, ts = [], [], None
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)):
+        if pressing(r['ReviewId']): continue                                # ...his own press leaving the page is its result, never a greying
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): continue
         # ...never a held sign-up: its press opens its form again wherever the tab went (signin.send_held), so its card stays lit

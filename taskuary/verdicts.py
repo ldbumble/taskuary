@@ -204,6 +204,10 @@ def content_envelope(row) -> dict:
 
 
 _RUNNING, _RUNNING_LOCK = set(), threading.Lock()   # action reviews whose act is running right now (one server process per home)
+def pressing(rid) -> bool:
+    """Whether review `rid`'s own press is running now (_claim_act): no other road settles it under that press - it is the press's to mark,
+    once it has run (walk 37: the page its click left greyed it mid-press, and the press that went read back "already replaced")."""
+    return rid in _RUNNING
 
 
 # AN ACT A RESTART CUT IS SAID ON ITS CARD (the timeline stress round, 2026-11-18): the claim above lives in the process, so the next start drew

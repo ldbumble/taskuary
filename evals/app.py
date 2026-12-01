@@ -45,6 +45,34 @@ def browser_dir(out: Path) -> str:
     return str(shim)
 
 
+def real_claude() -> Path: return Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
+
+
+def own_claude(user: Path, wait: float = 1800) -> dict:
+    """A home of the run's own for the Claude CLI and the server that reads its logs (both find it as the user's home - the app reads
+    the CLI's session files at Path.home()/.claude, so one home serves both): its sessions, project folders, history and ~/.claude.json
+    are written there, never into the person's own. It signs in with a copy of the person's access token only - no refresh token, so
+    nothing the run does can rotate the person's sign-in; a token about to lapse is waited out until their own CLI renews it."""
+    src, d = real_claude() / '.credentials.json', user / '.claude'
+    d.mkdir(parents=True, exist_ok=True)
+    end = time.time() + wait
+    while True:
+        o = json.loads(src.read_text(encoding='utf-8')).get('claudeAiOauth') or {} if src.is_file() else {}
+        left = (o.get('expiresAt') or 0) / 1000 - time.time()
+        if left > 1200 or time.time() > end: break
+        print(f'    the Claude sign-in lapses in {max(left, 0) / 60:.0f} min - waiting for the person\'s own CLI to renew it', flush=True); time.sleep(60)
+    if not o.get('accessToken'): raise SystemExit("the claude road needs the person's Claude CLI signed in (no access token in its .credentials.json)")
+    (d / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {k: v for k, v in o.items() if not k.startswith('refreshToken')}}), encoding='utf-8')
+    (user / '.gitconfig').write_text('[user]\n\tname = Alex Doyle\n\temail = alex@northwind.example\n[init]\n\tdefaultBranch = main\n', encoding='utf-8')
+    return {'HOME': str(user), 'USERPROFILE': str(user)}         # ...no CLAUDE_CONFIG_DIR: the person's CLI runs without one, ~/.claude.json beside ~/.claude
+
+
+def claude_leaks() -> list:
+    "Project folders a run's CLI left in the person's own ~/.claude/projects (each named after a tq-eval folder it worked in)."
+    p = real_claude() / 'projects'
+    return sorted(str(f) for f in p.glob('*tq-eval*') if f.is_dir()) if p.is_dir() else []
+
+
 class App:
     def __init__(self, road: str, out: Path, model: str = ''):
         assert road in ROADS, f'no road {road!r}: {", ".join(ROADS)}'
@@ -100,6 +128,7 @@ class App:
                 # ...Claude's own folder on Windows is the package's bin beside its .cmd (website/browser/real-run.mjs)
                 if n == 'claude' and WIN and (d / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin').is_dir(): path.append(str(d / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin'))
                 path.append(str(d))
+            if self.road == 'claude': env.pop('CLAUDE_CONFIG_DIR', None); env.update(own_claude(h / 'user'))
             # ...and their user-level CLI hooks post to THEIR running Taskuary: each of its ports is sent to a closed one for this run's curl
             cfg = h / 'xdg-config'; cfg.mkdir(exist_ok=True)
             (cfg / '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in sorted(LIVE_PORTS)))

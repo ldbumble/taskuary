@@ -8,7 +8,7 @@ import json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 from . import VERSION
-from .app import App, REPO, ROADS, gateway
+from .app import App, REPO, ROADS, claude_leaks, gateway
 from .owner import Owner
 from .score import Record, metrics, score
 from .shots import Camera
@@ -156,6 +156,8 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         if app: app.stop(keep_home=keep_home)
         if keep_home and app: rec['home'] = str(app.home)
         shutil.rmtree(work, ignore_errors=True)
+        # ...anything a CLI of the run still wrote into the person's own ~/.claude/projects is a finding of the harness: recorded and removed
+        if (leaks := claude_leaks()): rec['claude_leaks'] = len(leaks); [shutil.rmtree(f, ignore_errors=True) for f in leaks]
     rec['wall'] = round(time.time() - t0, 1)
     return rec
 

@@ -265,39 +265,57 @@ def default_pick(store) -> str:
     return hub_agents.resolve_brain(store, 'assistant') or general._selected(store)[0]
 
 
-def is_cli(store) -> bool: return pick(store).startswith('cli:')
+def run_pick(store) -> str:
+    "The pick the chat RUNS on: an AI card speaks through its harness CLI (harness.road, `cli:card-<id>`), never its endpoint directly."
+    from . import harness
+    return harness.road(store, pick(store))
+
+def is_cli(store) -> bool: return run_pick(store).startswith('cli:')
+
+def waits(store):
+    """harness.NotReady where the chat's AI card has no harness running here now (missing, installing, too old, failing to start) - its line
+    the card's own, asking him again once it runs (harness.CHAT) - else None."""
+    from . import harness
+    try: harness.ensure(store, pick(store))
+    except harness.NotReady as e: return harness.not_ready(store, e.cid, e.why, harness.CHAT)
+    return None
 
 
 def brain(store, trace=None, cancel=None, resume=None, fast=False, keep: str = None):
     """The voice. A CLI runs with its tools, in its own scratch folder (never a checkout), on its light
-    gear, and picks its last conversation back up; an API connector answers in-process.
+    gear, and picks its last conversation back up; an API connector answers in-process - but an AI card that has a harness (harness.py)
+    speaks only through it, as that CLI, or not at all (waits).
 
     `fast` is for the turns that need no tools: the CLI with its tools OFF so it cannot wander off exploring
     before it answers (a plain 'next' took 20 seconds, 2026-09-03). It used to swap in an API connector here,
     which is how an Assistant set to Claude answered on Azure; the chat's CLI stays live instead (clipool)."""
     from . import demo
     if demo.enabled(): return demo.brain()
-    p = pick(store)
-    if not p: return None
+    if not pick(store): return None
+    p = run_pick(store)
+    from . import harness
     try:
         if p.startswith('cli:'):
             from . import config
             name = p[4:]
+            card = harness.card_id(name) is not None
+            if card and waits(store): return None              # ...its harness is not up: the turn says the card's line (waits), never its gateway
             from . import agents as hub_agents
             row = hub_agents.agent_row(store, name) or {}
             try: prof = json.loads(row.get('Config') or '{}')
             except ValueError: prof = {}
             cli = re.split(r'[\\/]', str(prof.get('cmd') or name))[-1].lower().rsplit('.', 1)[0]
-            model = model_of(store) or None
+            # ...a card's model as its harness names it (harness.spell); the CLI's own defaults and fast tier are not the card's
+            model = (harness.spell(store, p, model_of(store)) if card else model_of(store)) or None
             # the Assistant's OWN model - never the profile's light model, which is triage's: it rode haiku and broke its
             # contract in the 2026-09-24 audit, where sonnet held (ASSISTANT_DEFAULT)
-            dflt = '' if model else ASSISTANT_DEFAULT.get(cli, '')
+            dflt = '' if model or card else ASSISTANT_DEFAULT.get(cli, '')
             if (model or '').startswith('effort:'): dflt, model = model, None       # codex: a gear is an effort, not a model
             if dflt and not dflt.startswith('effort:'): model = dflt
             # the Assistant's effort, unless the pick names one (ASSISTANT_EFFORT)
-            if model and '@' not in model and llm_mod.ASSISTANT_EFFORT.get(cli): model = f'{model}@{llm_mod.ASSISTANT_EFFORT[cli]}'
+            if model and not card and '@' not in model and llm_mod.ASSISTANT_EFFORT.get(cli): model = f'{model}@{llm_mod.ASSISTANT_EFFORT[cli]}'
             folder = config.home() / 'assistant'; folder.mkdir(parents=True, exist_ok=True)
-            fx = llm_mod.fast_args(cli) if llm_mod.fast_on(store, cli) else []      # the provider's fast tier (Settings > Assistant)
+            fx = llm_mod.fast_args(cli) if not card and llm_mod.fast_on(store, cli) else []      # the provider's fast tier (Settings > Assistant)
             # ...and its words as they are written, for the page to draw before the answer is whole (agents.spoken)
             from .clis import preset_args
             # ...and none of the owner's user-level Claude settings: their hooks POST to this app on every prompt and stop (agents._own_settings)
@@ -327,7 +345,7 @@ def look_brain(store, trace=None, cancel=None):
     (the card's quick gear is then its every pass, brainroute._fixed)."""
     from . import demo, brainroute
     p, m = pick(store), model_of(store)
-    quick = '' if demo.enabled() or not m else brainroute.quick_of(store, p)
+    quick = '' if demo.enabled() or not m or is_cli(store) else brainroute.quick_of(store, p)     # ...a card on its harness is that CLI
     if not quick or llm_mod.split_effort(quick)[0] == llm_mod.split_effort(m)[0]: return None
     try: return llm_mod.build_llm(store, pick=p, trace=trace, cancel=cancel, gear='light', job='assistant')
     except Exception as e:
@@ -6030,6 +6048,12 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     turn['trace'] = trace                           # the app's own trouble draws its steps as they happen (_trouble)
     rec = lambda role, body, card=None: record_related(store, tid, item, role, body, card)
     table = table_line(store, item)
+    # ...AN AI CARD WHOSE HARNESS DOES NOT RUN HERE NOW answers in the card's own line, its press on the card - never on the card's gateway
+    # directly, nor as "connect an AI" over a card that is connected (the owner, 2026-12-01)
+    if not llm and (nr := waits(store)):
+        rec('assistant', say_ := str(nr))
+        go = [] if DELIVERY.get() == PHONE else [{'verb': 'go', **nr.fix}]
+        return {'say': say_, 'options': [], 'chips': go + [{'label': buttons.label('try_again'), 'ask': text}], 'decision': None, 'open': '', 'error': True}
     if not llm:
         fb = fallback(item, False, p['items'], store=store).strip()
         if fb and not fb.endswith(('.', '!', '?', ')')): fb += '.'               # a sentence ends before the next one starts

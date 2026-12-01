@@ -2668,9 +2668,9 @@ class GeneralSession:
     def letting_go(self): return self.busy and self._cancel is not None and self._cancel.is_set()
     def keep(self) -> str: return f"{'dock' if is_dock(self.store.get_task(self.task_id)) else 'general'}:{self.task_id}"     # its live CLI (clipool)
     def road(self) -> str:
-        "The pick this agent's turn RUNS on: an API card's agent is its harness CLI (harness.road, `cli:card-<id>`); the dock keeps the card's own."
+        "The pick this agent's turn RUNS on: an API card's agent - the dock's too - is its harness CLI (harness.road, `cli:card-<id>`)."
         from . import harness
-        return self.pick if is_dock(self.store.get_task(self.task_id)) else harness.road(self.store, self.pick)
+        return harness.road(self.store, self.pick)
     # A TURN WHOSE CLI IS NOT UP IS OPENING FROM ITS FIRST READ UNTIL ITS PROMPT IS HANDED OVER (the walks, 2026-11-17, 7 of 20): said only once
     # clipool began opening it, the turn read "Thinking..." first and then stepped back to "Waiting for the agent to start". ONE fact, read
     # by the turn's own trace (`opening` here, ended by the road's `prompt`) and by the turn not yet handed over (cold)
@@ -3306,6 +3306,10 @@ class GeneralSession:
             # ...AN AI THAT COULD NOT ANSWER NOW is queued to try again (queue_retry) and said in its one line
             # ...and one whose AI went off under it (its budget, its address) is tried again at once where another AI stands in (_moved_off)
             quiet = stopped or timed is not None or is_dock(self.store.get_task(self.task_id))
+            # ...the dock's chat has no queue to wait in: its card's line asks him again once the harness runs (harness.CHAT)
+            from . import harness
+            if is_dock(self.store.get_task(self.task_id)) and (nr := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
+                said = harness.said(self.store, nr.cid, nr.why, harness.CHAT)
             moved = '' if quiet else self._moved_off(cause)
             down = moved or ('' if quiet else provider_down(cause))
             try:

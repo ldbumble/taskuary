@@ -8,7 +8,8 @@ THE CLI IS POINTED AT TASKUARY'S OWN RELAY (relay.py), never at the card's endpo
 included - leaves through the one mask, and the card's key stays in the store. What rides its environment is the relay's token for
 that card; the config names the variable it is read from, and nothing written to disk holds it.
 
-Triage and the other one-shot jobs stay on llm.make_llm. A CARD'S AGENT RUNS ON ITS HARNESS OR WAITS FOR IT - never on the gateway directly
+Triage and the other one-shot jobs stay on llm.make_llm. A CARD'S AGENT - a task's, the Assistant's chat, a backup's - RUNS ON ITS HARNESS OR
+WAITS FOR IT - never on the gateway directly
 (the owner, 2026-12-01: "it can't talk to gateway directly. That would break the whole thing"): where its CLI is missing, installing or
 cannot start, the task is queued (NotReady), said in one line naming the card and its press (said), and started when the card's Install or
 Update lands (ready_again). "If something doesn't work you go to card to try to reinstall" - the press is on the card (line)."""
@@ -99,8 +100,9 @@ WAITING: dict = {}                     # task -> card, for a task queued on its 
 class NotReady(RuntimeError):
     """A card's agent whose harness does not run here now - missing, installing, or failing to start. Its task waits for it (general.queue_retry),
     never runs on the card's endpoint directly; `fix` opens the card, where its Install / Update is (failures.classify reads it)."""
-    def __init__(self, line: str, cid: int, name: str = ''):
-        super().__init__(line); self.cid = int(cid); self.fix = {'label': f'Open {name or "its card"}', 'href': f'#connector={int(cid)}'}
+    def __init__(self, line: str, cid: int, name: str = '', why: str = ''):
+        super().__init__(line); self.cid, self.why = int(cid), why
+        self.fix = {'label': f'Open {name or "its card"}', 'href': f'#connector={int(cid)}'}
 
 
 def _unreadable(cmd: str, home: Path) -> str:
@@ -174,29 +176,33 @@ def fault(cid, why: str = '', cmd: str = ''):
     else: _FAULT.pop(int(cid), None)
 
 
-def said(store, cid, why: str = '') -> str:
-    """ONE LINE FOR EVERY CARD'S ENGINE THAT DOES NOT RUN, on every road (a start, a failed turn, the queue): the card by his name, its harness,
-    what is wrong, and the press on that card - never "sign in" on a card road, whose sign-in is the card's own key."""
+TASK, CHAT = 'this task starts', 'ask me again'     # what follows the press: a task waits for it (WAITING); the Assistant's chat has no queue
+
+
+def said(store, cid, why: str = '', then: str = TASK) -> str:
+    """ONE LINE FOR EVERY CARD'S ENGINE THAT DOES NOT RUN, on every road (a start, a failed turn, the queue, the Assistant's chat): the card by
+    his name, its harness, what is wrong, and the press on that card - never "sign in" on a card road, whose sign-in is the card's own key.
+    `then`: what comes once it runs - a task starts by itself (TASK), the Assistant's chat is asked again (CHAT)."""
     try: t, cfg, _ = _cfg(store, cid); name = (store.get_connector(int(cid)) or {}).get('Name') or ''
     except Exception: t, cfg, name = '', {}, ''
     name, h = name or 'This AI card', LABEL[harness_of(cfg, t)]
     open_ = f'Open {name} on Connections and press'
-    if why == 'installing': return f"{name}'s {h} is installing - this task starts once it is ready."
-    if why == 'missing': return f"{name}'s {h} isn't on this computer yet. {open_} Install {h} - this task starts once it is ready."
+    if why == 'installing': return f"{name}'s {h} is installing - {then} once it is ready."
+    if why == 'missing': return f"{name}'s {h} isn't on this computer yet. {open_} Install {h} - {then} once it is ready."
     if str(why).startswith('outdated:'):
         from . import cliinstall
         st, need = cliinstall.state(), '.'.join(map(str, MIN.get(harness_of(cfg, t), ())))
         old = f"{h} {why[9:]} is too old for {name} - needs {need} or newer."
-        if st.get('phase') == 'installing' and st.get('name') == harness_of(cfg, t): return f'{old} It is updating now - this task starts once it is ready.'
-        return f'{old} {open_} Update {h} - this task starts once it is ready.'
-    return f"{name}'s {h} could not start ({str(why or 'it stopped').strip().rstrip('.')[:200]}). {open_} Update {h} - this task starts once it runs."
+        if st.get('phase') == 'installing' and st.get('name') == harness_of(cfg, t): return f'{old} It is updating now - {then} once it is ready.'
+        return f'{old} {open_} Update {h} - {then} once it is ready.'
+    return f"{name}'s {h} could not start ({str(why or 'it stopped').strip().rstrip('.')[:200]}). {open_} Update {h} - {then} once it runs."
 
 
-def not_ready(store, cid, why: str) -> NotReady:
+def not_ready(store, cid, why: str, then: str = TASK) -> NotReady:
     "NotReady for card `cid`, in its line (said)."
     try: name = (store.get_connector(int(cid)) or {}).get('Name') or ''
     except Exception: name = ''
-    return NotReady(said(store, cid, why), cid, name)
+    return NotReady(said(store, cid, why, then), cid, name, why)
 
 
 def ensure(store, pick):

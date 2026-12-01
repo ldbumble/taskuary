@@ -3705,7 +3705,7 @@ class GeneralSession:
         # ...and the ONE sentence for its state, as a pty session carries it (terminal.worker_fields):
         # without it the Timeline row of a chat waiting on the owner had AgentWaiting and no AgentLine
         from . import workerstate as ws
-        waiting = self.waiting()
+        waiting = self.waiting() or _asks(self)
         # ...and WHAT IT ASKED: a [[TASKUARY-ASK]] is recorded as an open request with its choices, and `request` was
         # hardcoded None here - so a regular agent's question and its answer pills never reached the rail or the chat
         # card (A9, 2026-09-25). The request's own kind leads, as a pty session's does (terminal.worker_fields).
@@ -3809,10 +3809,14 @@ def _at_work(s) -> bool:
     # raised that stands - a sign-in, a question, a press it is stopped at - is the turn's state, whatever its process says
     return busy and not _asks(s)
 def _asks(s) -> bool:
-    "Does a CLI session's agent have a request of the owner's standing - a sign-in, a question, a press it is stopped at (its worker record)?"
-    if s is None or isinstance(s, GeneralSession) or getattr(s, 'store', None) is None: return False
+    """Does the session's agent have a request of the owner's standing - a step handed to him on a page, whatever the turn that handed it is
+    still doing (pagestep.front: walk 37, a chat's header and turn read "agent working" over "Your turn ... Sign in", where the rail said it
+    waited on him); a CLI session's sign-in, question or press it is stopped at too (its worker record)?"""
+    if s is None or getattr(s, 'store', None) is None: return False
     try:
-        from . import workerstate as ws
+        from . import pagestep, workerstate as ws
+        if pagestep.front(s.store, s.task_id): return True
+        if isinstance(s, GeneralSession): return False
         return bool(ws.open_requests(ws.events(s.store, s.task_id, s.sid)))
     except Exception as e:
         logger.debug(f'task {getattr(s, "task_id", "?")}: its requests were not read - {e}'); return False
@@ -3829,7 +3833,7 @@ def at_work(tid: int) -> bool: return starting(tid) or _at_work(_live_of(tid))
 OWED = 120                    # seconds a line handed to a live agent reads "at work" before its turn shows
 def waits(store, s) -> bool:
     "Does this live session wait on the owner, by its own word - the `waiting` of its info, without building the rest."
-    if isinstance(s, GeneralSession): return bool(s.waiting())
+    if isinstance(s, GeneralSession): return bool(s.waiting()) or _asks(s)
     # ...and a session whose own protocol says when its turn ends (ACP's prompt answered): at rest is waiting, whatever the run's record last
     # said (the owner's live task, 2026-11-17: a turn that ended on a held push read `working` in the record, and spun "Thinking..." 20 min)
     from .acpcoding import ACPCoding

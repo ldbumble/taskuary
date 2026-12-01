@@ -224,6 +224,20 @@ class DoneIsAPress(unittest.TestCase):
         self.assertIsNone(pagestep.front(self.s, self.tid))
         self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'working', 'his I am done hands the move back')
 
+    def test_a_chat_turn_that_handed_over_its_sign_in_is_not_at_work_on_the_header_or_in_the_chat(self):
+        """Walk 37: the rail said "Agent is waiting on you", the header "agent working" and the chat "working 23s" with the step drawn as the
+        typing line - a chat's own session (GeneralSession) read its turn as at work, since only a CLI session's requests counted."""
+        from taskuary import agenttools, pagestep
+        chat = general.GeneralSession.__new__(general.GeneralSession)
+        chat.store, chat.task_id, chat.sid, chat.alive, chat.busy, chat.spoke = self.s, self.tid, 'run1', True, True, True
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True):
+            self.assertTrue(general.working(self.s, self.tid)); self.assertTrue(general.line_state(self.s, self.tid, rows=[])['working'])
+            agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {}); pagestep.sync(self.s, self.tid)
+            self.assertFalse(general.working(self.s, self.tid), 'the header: his move')
+            self.assertFalse(general.line_state(self.s, self.tid, rows=[])['working'], 'the chat: no turn at work drawn over his step')
+            ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
+            self.assertTrue(general.working(self.s, self.tid), 'his I am done hands the move back')
+
     def test_a_saved_sign_in_typed_mid_turn_never_takes_back_the_turn_s_own_answer(self):
         """Walk 10 (2026-11-23): the agent called hand_over mid-turn, a saved sign-in was typed, and the road written for a turn that ENDED on
         a sign-in marker took back "the next answer" as a step - the turn's closing words (what it did, why it stopped) never reached the chat.

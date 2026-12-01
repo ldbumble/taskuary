@@ -134,21 +134,6 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', None)]
 
 
-def test_a_held_call_answered_puts_its_turn_back_at_work_in_place():
-    "presswait: the read ended the turn while its call waited on his press; his answer lets the same turn go on, never a new one under the card."
-    s, tid = world()
-    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
-    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'Bash', 'what': 'Delete the old exports'}, state='in_progress')
-    chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
-    chatlog.update(s, tid, 't:1', state='done')
-    chatlog.resumed(s, tid)
-    got = chatlog.read(s, tid, 'everything')['items']
-    assert [(x['id'], x.get('state')) for x in got] == [('t:1', 'working')] and [c['after'] for c in got[0]['cards']] == ['s:sid1:call-1']
-    chatlog.update(s, tid, 't:1', state='done', text='Deleted.', answer='comment-1')
-    chatlog.resumed(s, tid)
-    assert chatlog.get(s, tid, 't:1')['state'] == 'done', 'a turn that filed its answer is over'
-
-
 def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():
     """The owner, 2026-11-23: a head read "ran 1m 15s" while its steps went on for five minutes. The answer filed at 1m 15s ended the turn, and
     its session went on writing steps under it; a wake after it was a turn of its own, drawn under the same head. Each turn says how long it

@@ -80,6 +80,24 @@ class Camera:
         except Exception as e:
             self.shots.append({'label': label, 'task': tid, 'error': str(e)[:200]}); return {}
 
+    def page(self, hash_: str, label: str, focus: str = '') -> dict:
+        "A page of the app by its hash (#connector=<id>): the screen, and `focus` (a selector) scrolled into view and photographed by itself."
+        if not self.ok: return {}
+        name = re.sub(r'[^\w-]+', '-', label).strip('-')[:60]
+        try:
+            self.c.js(f'location.hash = {json.dumps(hash_)}'); time.sleep(3)
+            if focus: self.c.js(f'document.querySelector({json.dumps(focus)})?.scrollIntoView({{block: "center"}})'); time.sleep(0.6)
+            shot = {'label': label, 'hash': hash_, 'file': f'{len(self.shots):02d}-{name}.png', 'at': round(time.time(), 1), 'cards': []}
+            (self.out / shot['file']).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png'}, timeout=30)['data']))
+            shot['text'] = str(self.c.js(f'(document.querySelector({json.dumps(focus or "body")}) || document.body).innerText') or '')[:8000]
+            if focus and (r := self.c.js(f"(() => {{ const e = document.querySelector({json.dumps(focus)}); if (!e) return null; const r = e.getBoundingClientRect(); return {{ x: r.x, y: r.y, w: r.width, h: r.height }}; }})()")):
+                f = f'{len(self.shots):02d}-{name}-focus.png'
+                (self.out / f).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png', 'clip': {'x': max(0, r['x'] - 8), 'y': max(0, r['y'] - 8), 'width': r['w'] + 16, 'height': min(r['h'] + 16, 4000), 'scale': 1}}, timeout=30)['data']))
+                shot['cards'].append({'file': f, 'what': focus})
+            self.shots.append(shot); return shot
+        except Exception as e:
+            self.shots.append({'label': label, 'hash': hash_, 'error': str(e)[:200]}); return {}
+
     def stop(self):
         try: self.c and self.c.close()
         except Exception: pass

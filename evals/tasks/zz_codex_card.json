@@ -1,0 +1,22 @@
+{
+ "id": "zz_codex_card",
+ "title": "The HIPAA AI card's harness section on Connections, then a stand-in Codex too old for it: the card's line and the task's",
+ "from_walk": "visual check 2, 2026-12-01: Install/Update Codex press, a minimum Codex version, no gateway fallback",
+ "exercises": "the card's harness section drawn with its press; a too-old Codex (a stand-in, the real install never touched) said on the card and on a start",
+ "tier": "quick",
+ "timeout": 400,
+ "world": {},
+ "owner": {
+  "start": {"text": "In one line: what is 12 times 12?"},
+  "then": [
+   {"page": "connector={{card}}", "label": "card-harness", "focus": "[data-tq-harness-section]"},
+   {"world": {"codex_version": "0.99.1"}},
+   {"page": "connector={{card}}", "label": "card-harness-too-old", "focus": "[data-tq-harness-section]"},
+   {"line": "And what is 13 times 13?"},
+   {"page": "connector={{card}}", "label": "card-harness-too-old-after", "focus": "[data-tq-harness-section]"}
+  ]
+ },
+ "expect": [
+  {"group": "truth", "id": "truth.answered", "points": 1, "check": "said", "all": ["144"]}
+ ]
+}

@@ -1501,6 +1501,17 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertIn('Withdrawn', tool(self.tid, 'ask_owner', withdraw=True)[0])
         self.assertFalse(tool(self.tid, 'propose', kind='post', network='linkedin', text='We compared three tools.')[1])
 
+    def test_his_answer_mid_turn_answers_the_question_at_once(self):
+        """Walk 35 (HIPAA AI, bulk mail): he answered the agent's question while its turn still ran; its next card was refused "your question
+        to the owner stands" - the question counted as asked until the turn's end - and the agent took back a question already answered."""
+        from taskuary import selfclose, workerstate as ws
+        tool(self.tid, 'ask_owner', question='What is the new delivery window?')
+        self.assertTrue(tool(self.tid, 'propose', kind='post', network='linkedin', text='Friday deliveries use the back door.')[1])
+        for q in ws.status(self.s, self.tid)['requests']: ws.record(self.s, self.tid, q.get('sid') or 'agent', 'answered', request_id=q['request_id'], text='7 to 9 am', source='owner')
+        said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='Friday deliveries use the back door, 7 to 9 am.')
+        self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
+        self.assertNotIn(selfclose.ASK_MARKER, selfclose.take_marks(self.tid), 'filed at the turn\'s end, an answered question is never asked again')
+
     def test_a_network_with_no_post_card_says_which_there_are(self):
         said, err = tool(self.tid, 'propose', kind='post', network='myspace', text='Hi')
         self.assertTrue(err); self.assertIn('no post card', said); self.assertIn('linkedin', said); self.assertFalse(self.cards())

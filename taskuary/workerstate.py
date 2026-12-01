@@ -143,6 +143,12 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
                             'ChoicesJson': json.dumps(list(choices)) if choices else None, 'Source': source, 'EventId': event_id})
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
+    # ...AN ANSWERED QUESTION IS ANSWERED THE MOMENT HIS ANSWER LANDS (walk 35: answered mid-turn, the agent's next card was refused "your question
+    # to the owner stands" - ask_owner's mark stood until the turn's end, and filed there it would have asked again): with no question of its own
+    # left open, the turn holds none
+    if kind == 'answered' and not any(own_question(r) for r in status(store, tid)['requests']):
+        from . import selfclose
+        selfclose.drop_asks(tid)
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton

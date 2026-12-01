@@ -234,6 +234,11 @@ class Owner:
                     if self.press(held, (c.get('queue') or {}).get('sets') or {}): presses += 1; time.sleep(1.2)
                     else: left.add(held['rid'])
                     calm = None; continue
+                # ...a question of the agent's still open on his screen is answered, whatever stale wait the chat's `asking` names
+                still = [q for qs in (c.get('asked') or {}).values() for q in qs if q.get('open') and q.get('request_id') not in left]
+                if still and not p['working']:
+                    left.update(q.get('request_id') for q in still)
+                    self.answer({**still[0], 'ask': 'question'}, still); calm = None; time.sleep(1.2); continue
             elif c.get('asking'):
                 key = c['asking']['request_id']
                 if key not in left:

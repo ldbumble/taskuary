@@ -33,7 +33,9 @@ export const turnSteps = (t) => (t?.fail ? (t.steps || []).filter((s) => s.k !==
 export const withCards = (steps, cards) => {
   if (!cards?.length) return steps;
   const mark = (c) => ({ k: "card", id: `card:${c.id}`, card: c }), at = new Set((steps || []).map((s) => s.id));
-  const after = (id) => (cards || []).filter((c) => (c.after ?? null) === id || (id === undefined && c.after != null && !at.has(c.after))).map(mark);
+  // ...ONLY ONE THE SERVER PLACED BEFORE EVERY STEP STANDS AT THE TOP (`after: null`): one with no place given (a server before `after`) or a
+  // step not drawn stands at the foot, in the order raised - never jumped to the top (the owner's live app, 2026-12-01: every card at its turn's top)
+  const after = (id) => (cards || []).filter((c) => (id === undefined ? c.after === undefined || (c.after !== null && !at.has(c.after)) : c.after === id)).map(mark);
   return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
 export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) => {

@@ -17,6 +17,7 @@ import { changeMarks, hasChange, keptHead, lengthSaid, wordDiff } from "./textDi
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 import { isOther, otherWords, withWords } from "./questionsCard.js";
+import { PromptBox } from "./AgentSummary.jsx";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, children, ...rest }) {
   return (
@@ -243,10 +244,10 @@ export const Ask = ({ f }) => {
       : choices.length > 0 && <>
         <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
-        {own && <Box component="textarea" rows={2} autoFocus data-tq-ask-own="" aria-label={`${q.other}: what you mean`} placeholder="Write what you mean"
-          value={otherWords(q, f.value)} onChange={(e) => f.onChange(withWords(q, e.target.value))}
-          sx={{ ...FOCUS_RING, display: "block", width: "100%", boxSizing: "border-box", resize: "vertical", fieldSizing: "content", minHeight: 44, mt: 0.25, mb: 0.5,
-            font: "inherit", fontSize: 13, lineHeight: 1.5, color: INK, bgcolor: "transparent", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.25, py: 0.75 }} />}</>}
+        {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
+            allowed. It should be the same code"): paperclip, pictures and files, words, mic - the card's own press sends it, with his files */}
+        {own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox text={otherWords(q, f.value)} setText={(w) => f.onChange(withWords(q, w))} pics={f.pics} autoFocus
+          placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</>}
   </Box>;
 };
 const OTHER_PICK = "tq:own-words";

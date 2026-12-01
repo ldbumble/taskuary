@@ -475,6 +475,9 @@ test("a turn's card stands among its parts after the step it came after, and not
   assert.deepEqual(withCards(steps, [{ ...card, after: null }]).map((s) => s.id), ["card:r:7", "s:m1", "s:call"], "raised before any step: first");
   assert.deepEqual(withCards(steps, [{ ...card, after: "gone" }]).map((s) => s.id), ["s:m1", "s:call", "card:r:7"], "its step not drawn: at the foot");
   assert.equal(withCards(steps, []), steps, "no card: the same steps");
+  // ...one with no place given at all (a server from before `after` - the owner's live app, 2026-12-01: every card at its turn's top) is at the foot
+  const { after: _, ...bare } = card;
+  assert.deepEqual(withCards(steps, [bare]).map((s) => s.id), ["s:m1", "s:call", "card:r:7"], "no place given: at the foot, never the top");
 });
 
 // The owner's live routine, 2026-11-29 ("it did not move to the next card?? ... it deadended again???"): three posts raised one after another; his

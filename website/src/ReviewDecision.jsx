@@ -18,6 +18,7 @@ import { withSignature, withoutSignature } from "./signature.js";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { timeAgo, cleanText, splitQuoted } from "./ui.jsx";
+import { usePromptImages } from "./promptImages.jsx";
 import { deliveryBcc, deliveryCc, deliveryFiles, deliveryMeta, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
 import { fmtDateTime } from "./dates.js";
@@ -169,6 +170,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...and his answers to the agent's questions, by place (questionsCard.js), held as his other edits are
   const [answers, setAnswersNow] = useState(() => heldOf(r)?.answers ?? []);
   const answer = (i, v) => { const n = [...answers]; n[i] = v; hold(r, { answers: answeredAny(n) ? n : null }); setAnswersNow(n); };
+  // ...and what he attaches in its own-words box - the one prompt box (AgentSummary.PromptBox), its files going with his answers
+  const askPics = usePromptImages({ files: true });
   const rNow = useRef(r); rNow.current = r;
   useEffect(() => { const f = (id) => { if (id !== rNow.current.ReviewId) return; const e = heldOf(rNow.current); setTextNow(e?.text ?? null); setCcNow(e?.cc ?? null);
     setBccNow(e?.bcc ?? null); setSubjNow(e?.subject ?? null); };
@@ -323,7 +326,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           // ...a change card's boxes he changed, by their keys (workflows.edit_change): what he edited is what is saved
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
-          ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), answers) } } : {}) }), data = out.data;
+          ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), answers), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
       // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
       // DeliveryState draws Sending… or Check delivery (reviewDeliveryState) - the check it already has, not a line of ours
       if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
@@ -534,7 +537,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // where they change - and the switch for the marks, where there is a before to mark against
     ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now })),
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
-    ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r))) : []),
+    ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r)), askPics) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
     ...changeTexts.map((t) => ({ key: t.key, type: "change", label: t.label, was: t.was, value: words2[t.key] ?? t.now, marks: marksOn, editable: !(off || shut),
       onChange: (v) => setWords2((w) => ({ ...w, [t.key]: v })) })),

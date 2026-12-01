@@ -20,6 +20,9 @@ test("its data is its questions: a field each, his answers by place, and only wh
   assert.deepEqual(fs.map((f) => [f.type, f.label, f.value, f.editable]), [["ask", "Who is the site for?", "Locals", true], ["ask", "Which pages?", "", true], ["ask", "What tone?", "", true]]);
   fs[1].onChange("One page"); assert.deepEqual(got, [[1, "One page"]]);
   assert.equal(askFields(P, ["Locals"])[0].editable, false, "pressed: read-only");
+  // ...its own-words box is the one prompt box: the card's attachments ride on each field it can be typed in (the owner, 2026-12-01)
+  const pics = { paths: [] };
+  assert.equal(askFields(P, [], () => {}, false, pics)[0].pics, pics); assert.equal(askFields(P, [], null, false, pics)[0].pics, undefined);
   assert.deepEqual(answersFor(P, [" Locals ", undefined]), ["Locals", "", ""]);
   assert.equal(answeredAny(["", "  "]), false); assert.equal(answeredAny(["", "Warm"]), true);
   assert.deepEqual(answersOf(JSON.parse(pressed.FinalText)), ["Locals", "One page", ""]);

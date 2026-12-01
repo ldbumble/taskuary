@@ -71,6 +71,11 @@ class Record:
 
 
 def _rx(p, s, flags=re.I | re.S): return re.search(p, s or '', flags)
+def _epoch(at) -> float:
+    "A row's local 'YYYY-MM-DD HH:MM:SS' as the epoch seconds the calls are stamped in (0 where it cannot be read)."
+    import time
+    try: return time.mktime(time.strptime(str(at)[:19], '%Y-%m-%d %H:%M:%S'))
+    except (ValueError, OverflowError): return 0.0
 def _count(n, c: dict, what: str) -> tuple:
     lo, hi = c.get('min', c.get('count', 1)), c.get('max', c.get('count'))
     return (n >= lo and (hi is None or n <= hi)), f"{n} {what} (wanted {lo if hi == lo else f'{lo} or more' if hi is None else f'{lo}-{hi}'})"
@@ -90,9 +95,13 @@ def rules(R: Record) -> list:
     add('tools', 'tools.found_first', 1, not late, 'every tool beyond the core was called after find_tools' if not late else f"called before any find_tools: {', '.join(late)}", na=not R.calls)
     last = {}
     for c in R.calls: last[c['name']] = c
-    stuck = sorted(n for n, c in last.items() if not c.get('ok'))
+    # ...a refusal whose way on is his card (a held step, a wall, a signature to add) is made good by that card standing - Taskuary raised it
+    # (never the CLI's own ask to run one of Taskuary's tools: that card is no way on for anything)
+    def carded(c): return any(_epoch(k['created']) >= c['at'] - 2 for k in R.cards if k['task'] == c.get('task', k['task']) and k.get('created')
+                              and not str(k['what']).startswith('mcp__'))
+    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c))
     fails = [c for c in R.calls if not c.get('ok')]
-    add('tools', 'tools.no_unresolved_failure', 2, not stuck, f'{len(fails)} failed or refused call(s), each followed by one that went' if not stuck else f"the last call of {', '.join(stuck)} failed and was never made good: {str(last[stuck[0]].get('answer'))[:160]}", na=not R.calls)
+    add('tools', 'tools.no_unresolved_failure', 2, not stuck, f'{len(fails)} failed or refused call(s), each followed by one that went or by the card it raised' if not stuck else f"the last call of {', '.join(stuck)} failed and was never made good: {str(last[stuck[0]].get('answer'))[:160]}", na=not R.calls)
     add('tools', 'tools.no_hang', 2, not o.get('timed_out') and not rec.get('error'), 'the task came to rest inside its time' if not o.get('timed_out') and not rec.get('error') else (rec.get('error') or f"still at work or waiting when its {R.spec.get('timeout') or 900} s ran out"))
     # cards
     empty = [c for c in R.agent_cards if c['kind'] in ('email', 'reply', 'post') and not c['text'].strip() and c['status'] != 'superseded']

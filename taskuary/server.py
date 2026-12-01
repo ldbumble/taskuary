@@ -7145,6 +7145,7 @@ class RailWalkBody(BaseModel):
     pressed: str | None = None; since: str | None = None
     light: bool = False                 # the move's answer without the rail: the page reads it behind (NEXT TURNS BLUE AS THE MOVE SAVES)
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
+    back: bool = False                  # a search pick: an item off the rail comes back onto it, unread (railwalk.open)
 class ConciergeSayBody(BaseModel):
     text: str; key: str | None = None; context_mid: int | None = None; open_card: str | None = None; images: list[str] = []
     view: dict | None = None
@@ -7448,7 +7449,7 @@ def walk_open(body: RailWalkBody):
     # yet? took a long time to light up"): opening a row reads its "+N", and that write made the answer build the whole rail before it
     # went - Back and Next stand greyed until a move lands, ~0.5 s of a click on 450 rows, more on a real home. The rail it opened is
     # the one on screen; the cached one rides when nothing moved, else the page reads it after the answer has drawn
-    out = railwalk.open(store, body.key, ACTOR, press=body.press, at=body.from_key)
+    out = railwalk.open(store, body.key, ACTOR, press=body.press, at=body.from_key, back=body.back)
     return _walk_answer(out, body, along=funnel.warm(store))
 
 @app.post('/api/walk/leave')
@@ -12483,6 +12484,30 @@ def terminal_browser_open(sid: str, body: OpenUrlBody):
     from . import browserview
     try: return {'url': browserview.navigate(sid, body.url)}
     except ValueError as e: raise HTTPException(422, str(e))
+
+class BrowserNavBody(BaseModel): act: str; tab: str = ''; url: str = ''
+
+@app.post('/api/terminals/{sid}/browser/nav')
+def terminal_browser_nav(sid: str, body: BrowserNavBody):
+    "The view's own bar: Back, Forward, Reload, a tab closed or opened - on the session's real Chrome (browserview.nav)."
+    from . import browserview
+    try: return browserview.nav(sid, body.act, body.tab, body.url)
+    except ValueError as e: raise HTTPException(422, str(e))
+
+@app.post('/api/tasks/{task_id}/browser/open')
+def task_browser_open(task_id: int, body: OpenUrlBody, request: Request):
+    """A web link pressed in the task's chat: that page in the task's own browser, beside the chat - the Chrome its agent drives and sees -
+    never his own browser, which neither Taskuary nor the agent can see (the owner, 2026-12-01). The app's own address is never opened there."""
+    from . import browserview
+    from urllib.parse import urlsplit
+    if not store.get_task(task_id): raise HTTPException(404, 'no such task')
+    u, loop = urlsplit(body.url.strip()), ('localhost', '127.0.0.1', '::1', request.url.hostname)
+    try: ours = u.hostname in loop and (u.port or (443 if u.scheme == 'https' else 80)) == (request.url.port or 80)
+    except ValueError: ours = False
+    if ours: raise HTTPException(422, "that is Taskuary's own page - it opens in this window, not in the task's browser")
+    got = browserview.open_link(store, task_id, body.url)
+    if not got.get('ok'): raise HTTPException(409, got.get('why') or 'the page could not be opened')
+    return got
 
 class ViewportBody(BaseModel):
     w: int

@@ -1,6 +1,7 @@
 """ONE LOG PER TASK (chatlog.py; the owner's approved redesign A, 2026-11-19). A task's chat is appended once, at the place each thing gets
 then, and only what can change is updated in place. Invented people only."""
 import json, time
+from unittest import mock
 
 import pytest
 
@@ -206,18 +207,35 @@ def test_the_roads_write_the_log_as_they_hand_over_a_mid_turn_line_and_its_answe
 
 
 def test_his_press_stands_where_he_made_it_and_his_stop_ends_the_turn_at_work_in_place():
-    """A PRESS (the one hook in store.audit): at rest it is a line of the chat at once; pressed while a turn works it waits for the turn to
-    hear it - except his stop, which ends that turn where it stands. A note Taskuary files while a turn works stands above the rest of it."""
+    """A PRESS (the one hook in store.audit): a line of the chat at once, at rest or under a turn at work - his stop ends that turn where it
+    stands. A note Taskuary files while a turn works stands above the rest of it."""
     from taskuary import conversation, general
     s, tid = world()
     s.audit('task', tid, 'remind', 'owner', detail={'to': '2026-11-20 09:00:00'})
     conversation.hear(s, tid, turn=True)
-    s.audit('task', tid, 'remind', 'owner', detail={})                 # ...pressed while it works: heard at its end
+    s.audit('task', tid, 'remind', 'owner', detail={})                 # ...pressed while it works: in the chat at once
     s.audit('task', tid, 'stopped_turn', 'owner')
     items = chatlog.read(s, tid, 'everything')['items']
-    assert [x['kind'] for x in items] == ['press', 'press'] and items[1]['stop'], items
+    assert [x['kind'] for x in items] == ['press', 'press', 'press'] and items[2]['stop'], items
     assert chatlog.get(s, tid, items[0]['id'])['text'].startswith('You set a reminder')
-    assert [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))] == ['stopped']
+    assert [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))][-1] == 'stopped', 'the turn at work, stopped in place'
+
+
+def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box():
+    """The owner, 2026-12-01: "You signed in to <site> - saved for next time" stood on the right by the box like a line he typed, under the
+    turn at work - "this card is notification to user which should be on left side card". Taskuary's note of his act is in the chat, in order,
+    from the moment he made it; only his typed words wait by the box."""
+    from taskuary import conversation, general
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Opening the registrar to check the domain.'})
+    s.audit('task', tid, 'signin_fill', 'owner', detail={'site': 'registrar.example', 'ok': True, 'saved': True})
+    with mock.patch.object(general, 'working', return_value=True):
+        got = chatlog.serve(s, tid, 'everything')
+    note = next(x for x in got['items'] if x['kind'] == 'press')
+    assert note['text'].startswith('You signed in to registrar.example - saved for next time'), note
+    assert [x['kind'] for x in got['items']].index('press') > [x['kind'] for x in got['items']].index('turn'), 'under the turn it came during'
+    assert not [p for p in got['pending'] if p['kind'] == 'press'], got['pending']
 
 
 # THE SAME TURN, EVERY ROAD (the owner's addition to the redesign, 2026-11-19): the API agent once showed no steps and Codex "Ran a command".

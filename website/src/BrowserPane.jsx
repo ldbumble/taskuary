@@ -4,6 +4,11 @@
 // type - a password, a 2FA code - and hand it back. Snapshot files the frame on the task.
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import AddIcon from "@mui/icons-material/Add";
+import CloseIcon from "@mui/icons-material/Close";
 import api from "./api.js";
 import { useAgents } from "./ui.jsx";
 import { ACCENT, BORDER, CATPPUCCIN, DIM, FAINT, INK, PANEL, PANEL2, mono, sans } from "./theme.jsx";
@@ -191,19 +196,25 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   // over - which it is told to do for a password or a 2FA code - there was nowhere to hand it to:
   // Take over only forwards clicks, and there is nothing to click on about:blank. The task the
   // owner was watching could not be finished from the screen he was watching it on (2026-09-16).
-  const [typed, setTyped] = useState("");
+  // ...AND IT IS A REGULAR BROWSER'S BAR (the owner, 2026-12-01: "in browser view you can't hit the back button" ... "it can be regular browser
+  // inside it no?"): the real address shown, his to type over (`typed` null while he is not), Back / Forward / Reload on the real Chrome's history
+  const [typed, setTyped] = useState(null);
   const [going, setGoing] = useState(false);
   const say = (t, bad = false, ms = 3000) => { setNote({ t, bad }); setTimeout(() => setNote(null), ms); };
   const go = async () => {
-    const want = typed.trim();
-    if (!want || going) return;
+    const want = (typed || "").trim();
+    if (!want || want === url || going) return void setTyped(null);
     setGoing(true); setNote(null);
     try {
       const r = await api.post(`/api/terminals/${sid}/browser/open`, { url: want });
-      setUrl(r.data.url); setTyped("");
+      setUrl(r.data.url); setTyped(null);
     } catch (e) { say(e?.response?.data?.detail || "could not open that page", true, 6000); }
     setGoing(false);
   };
+  // ...each press the same road (browserview.nav): the tab shown, or the tab named - its id and its address, which the server finds it by
+  const nav = (act, t = null) => api.post(`/api/terminals/${sid}/browser/nav`, { act, tab: t?.id || "", url: t?.url || "" })
+    .then((r) => { if (r.data?.url) setUrl(r.data.url); if (r.data?.done === false) say(r.data.why || "nothing there"); },
+      (e) => say(e?.response?.data?.detail || "the browser did not answer", true, 6000));
   const onMouse = (e) => {
     if (!drivingRef.current) return void (e.type === "mousedown" && setAsked(true));
     e.preventDefault();                      // ...which also stops the click focusing the canvas, so focus it: the keys follow the click
@@ -229,11 +240,10 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   };
   const onPaste = (e) => { if (!drivingRef.current) return; e.preventDefault(); pasted.current++; typeIn(e.clipboardData?.getData("text/plain")); };
 
-  // ANOTHER TAB IS SHOWN BY SWITCHING THE BROWSER TO IT - the picture is the active tab's, and the agent's next command works that tab too, so
-  // it is his to switch only while the page is his (handed over, or taken over); watching, a press says how, as a click on the page does
+  // ANOTHER TAB IS SHOWN BY SWITCHING THE BROWSER TO IT - the picture is the active tab's, and the agent's next command works that tab too:
+  // the same tabs for both, as in any browser (the owner, 2026-12-01)
   const pick = (t) => {
     if (t.active) return;
-    if (!drivingRef.current) return void setAsked(true);
     const send = sendRef.current;
     send?.({ type: "tab", tab: t.id });
   };
@@ -270,20 +280,21 @@ Take over to drive it yourself; close the session to close it."
           sx={{ ...mono, fontSize: 10.5, color: live ? "var(--tq-muted, #c9c3b9)" : FAINT, letterSpacing: 0.3, flexShrink: 0 }}>
           {live ? "LIVE" : "…"}
         </Typography>
-        {/* the URL is a FIELD, not a label: click it and type somewhere else. Blank shows where
-            the browser is, so it still reads as the address line when nobody is typing. */}
-        <Box component="input" value={typed} disabled={going}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") setTyped(""); e.stopPropagation(); }}
-          placeholder={shortUrl(url) || "type an address to open a page"}
+        {[["back", ArrowBackIcon, "Back"], ["forward", ArrowForwardIcon, "Forward"], ["reload", RefreshIcon, "Reload"]].map(([act, Icon, name]) => (
+          <Box key={act} component="button" type="button" aria-label={name} title={name} data-tq-browser-nav={act} onClick={() => nav(act)} sx={navBtn}>
+            <Icon sx={{ fontSize: 15 }} /></Box>))}
+        {/* the URL is a FIELD showing the real address: click it and type somewhere else, Enter goes */}
+        <Box component="input" value={typed ?? (/^file:/i.test(url) ? shortUrl(url) : url)} disabled={going} data-tq-browser-address=""
+          onChange={(e) => setTyped(e.target.value)} onFocus={(e) => { setTyped(url); requestAnimationFrame(() => e.target.select()); }}
+          onBlur={() => { if (!going) setTyped(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") { setTyped(null); e.currentTarget.blur(); } e.stopPropagation(); }}
+          placeholder="type an address to open a page"
           title={url ? `${/^file:/i.test(url) ? shortUrl(url, 200) : url}\n\ntype an address and press Enter to go somewhere else` : "type an address and press Enter to open a page"}
           sx={{ ...mono, fontSize: 11, color: "var(--tq-muted, #c9c3b9)", flex: 1, minWidth: 0, bgcolor: "transparent",
             border: "1px solid transparent", borderRadius: 1, px: 0.75, py: 0.25, outline: "none",
             "&::placeholder": { color: "var(--tq-warning, #a8a196)", opacity: 1 },
             "&:hover": { borderColor: BORDER }, "&:focus": { borderColor: CATPPUCCIN.yellow, bgcolor: "#1a1a1a" } }} />
-        {!!typed.trim() && (
-          <Box component="button" onClick={go} disabled={going} sx={{ ...btn, flexShrink: 0 }}>{going ? "opening…" : "Go"}</Box>
-        )}
+        {going && <Typography sx={{ ...mono, fontSize: 10, color: FAINT, flexShrink: 0 }}>opening…</Typography>}
         {note && <Typography title={note.t} sx={{ ...mono, fontSize: 10, flexShrink: 1, minWidth: 0, maxWidth: "45%",
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
           color: note.bad ? CATPPUCCIN.red : CATPPUCCIN.green }}>{note.t}</Typography>}
@@ -299,8 +310,9 @@ Take over to drive it yourself; close the session to close it."
         {devMode && <Box component="button" onClick={snapshot} title="keep this frame on the task as an attachment" sx={btn}>Snapshot</Box>}
         {onFold && <Box component="button" onClick={onFold} title={overlay ? "back to the terminal" : "fold the browser away - the browser chip above the terminal brings it back"} sx={btn}>{overlay ? "✕" : "›"}</Box>}
       </Box>
-      {/* THE TASK'S SITES AS TABS (the owner, 2026-11-15): each by its title or host, the one the agent works marked; one site draws none */}
-      {tabs.length > 1 && (
+      {/* THE TASK'S SITES AS TABS (the owner, 2026-11-15): each by its title or host, the one the agent works marked - Chrome's own tabs, each
+          closed by its x and a new one opened by +, as in a regular browser (the owner, 2026-12-01) */}
+      {tabs.length > 0 && (
         <Box data-tq-browser-tabs="" role="tablist" sx={{ display: "flex", gap: 0.5, px: 1, py: 0.4, bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`,
           flexShrink: 0, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
           {tabs.map((t) => (
@@ -308,7 +320,7 @@ Take over to drive it yourself; close the session to close it."
               title={`${t.name}
 ${t.url}
 
-${t.active ? "the tab the agent is working on - shown now" : driving ? "show this tab - the agent works on the tab shown" : "Take over to switch to this tab"}`}
+${t.active ? "the tab shown - the agent works on it too" : "show this tab - the agent works on the tab shown"}`}
               // ...each tab keeps a name's room and the strip scrolls (design round 4, 2026-11-19: at ~756px thirteen tabs read one letter each)
               sx={{ fontSize: 11.5, lineHeight: 1.2, display: "flex", alignItems: "center", gap: 0.6, flex: "0 0 auto", minWidth: 64, maxWidth: 180,
                 px: 0.9, py: 0.4, borderRadius: 1, cursor: t.active ? "default" : "pointer", whiteSpace: "nowrap",
@@ -317,8 +329,13 @@ ${t.active ? "the tab the agent is working on - shown now" : driving ? "show thi
                 "&:hover": t.active ? {} : { borderColor: ACCENT, color: DIM } }}>
               {t.active && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: 99, flexShrink: 0, bgcolor: live ? CATPPUCCIN.green : "#5a554d" }} />}
               <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{t.name}</Box>
+              {tabs.length > 1 && <Box component="span" role="button" aria-label={`Close ${t.name}`} data-tq-browser-tab-close={t.id}
+                onClick={(e) => { e.stopPropagation(); nav("close", t); }} sx={{ display: "flex", ml: 0.25, borderRadius: 0.5, color: FAINT, "&:hover": { color: INK } }}>
+                <CloseIcon sx={{ fontSize: 12 }} /></Box>}
             </Box>
           ))}
+          <Box component="button" type="button" aria-label="New tab" title="New tab" data-tq-browser-nav="new" onClick={() => nav("new")} sx={navBtn}>
+            <AddIcon sx={{ fontSize: 15 }} /></Box>
         </Box>
       )}
       {/* the page. tabIndex so keystrokes land here while driving; the canvas swallows the wheel
@@ -390,7 +407,7 @@ ${t.active ? "the tab the agent is working on - shown now" : driving ? "show thi
           <Box sx={{ position: "absolute", left: 8, right: 8, bottom: 6, display: "flex", alignItems: "center", gap: 1,
             bgcolor: "#000000cc", border: `1px solid ${CATPPUCCIN.yellow}66`, px: 1, py: 0.5, borderRadius: 1 }}>
             <Typography sx={{ ...sans, fontSize: 11, color: "var(--tq-muted, #e1dcd5)", flex: 1 }}>
-              {`You are watching the agent's page — Take over to type on it${tabs.length > 1 ? " or switch tabs" : ""}.`}
+              {`You are watching the agent's page — Take over to type on it.`}
             </Typography>
             <Box component="button" onClick={takeOver}
               sx={{ ...btn, color: CATPPUCCIN.yellow, borderColor: CATPPUCCIN.yellow }}>Take over</Box>
@@ -409,6 +426,8 @@ ${t.active ? "the tab the agent is working on - shown now" : driving ? "show thi
   );
 }
 
+const navBtn = { display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto", width: 22, height: 22, p: 0, border: 0, borderRadius: 1,
+  bgcolor: "transparent", color: "var(--tq-muted, #b9b2a8)", cursor: "pointer", "&:hover": { bgcolor: "var(--tq-hover, #0000000f)", color: INK } };
 // dark, as the page's own frame is: the light toolbar's light text would read faint here, where the one thing to read is the ask
 const bar = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, px: 1.25, py: 0.75, flexShrink: 0, bgcolor: "#1c1b19",
   borderTop: `1px solid ${CATPPUCCIN.yellow}88` };

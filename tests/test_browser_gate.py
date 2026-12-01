@@ -1010,11 +1010,6 @@ def test_a_held_step_its_tab_left_greys_where_it_stood_and_the_agent_is_told():
     assert len(told) == 1 and 'left that page' in told[0]
 
 
-def test_his_done_on_the_page_is_a_line_in_the_chat_even_under_a_turn_at_work():
-    from taskuary import chatlog
-    assert 'browser_act_pressed' in chatlog.AT_ONCE
-
-
 def test_a_held_step_greys_when_the_task_is_read_after_its_tab_left_the_page():
     # the merge blocker (2026-11-19): greyed when it is served, not at the agent's next command
     s = MemoryStore(); tid = Factory(s).task('Sign up on the vendor portal')

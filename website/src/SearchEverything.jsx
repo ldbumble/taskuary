@@ -64,6 +64,10 @@ export const openSearch = () => window.dispatchEvent(new Event(OPEN_SEARCH));
 // a hit was picked: the page around the search (TaskHubPage) brings Chat up, which is where a pick is drawn
 export const SEARCH_PICKED = "tq-search-picked";
 export const searchPicked = () => window.dispatchEvent(new Event(SEARCH_PICKED));
+// ...AND AN ITEM PICKED IS BROUGHT BACK (the owner, 2026-12-01: "if you search to bring back it resets the status to back on rail"): the pick's
+// own open carries `back` (railwalk.open) - an FYI, a report, an idea off the rail comes back onto it unread and stays until he reads it. Said
+// by the open itself, never a clock: a link, a card's Based on, a rail click open with no `back`
+export const PICK = { back: true };
 // ...and AT A PHONE'S WIDTH THE SAME BUTTON, as its icon (the 2026-10-19 UI walk, G13): the bar was display:none there, so a
 // phone had no search at all
 export function SearchBar({ onOpen }) {
@@ -229,13 +233,16 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
     if (h.type === "person") { typed.current = h.to; setQ(h.to); setOnly(""); setAt(0); return; }
     const find = h.type === "source" ? null : opened(h);
     onClose();
+    // ...a report's run (its link names the message) opens as a message hit does, so its open is the pick's own
+    const mid = /^#msg=(\d+)$/.exec(h.href || "")?.[1];
+    if (mid && onOpenMessage?.(Number(mid), h, PICK)) { /* opened, brought back */ }
     // a setting or a connection: the page that holds it, by its link - the road every in-app link takes, which brings it to view
-    if (h.href) { searchPicked(); openAppLink(h.href); }
+    else if (h.href) { searchPicked(); openAppLink(h.href); }
     // ...a closed task opens as it is, in its chat - typing to it reopens it (the owner, 2026-11-06)
     // ...and one found by a line of its agent chat, scrolled to that line (search.py _chat)
-    else if (h.type === "task") { onOpenTask?.(h.tid, h); if (lineOf(h)) focusPlace(null, () => document.querySelector(lineOf(h))); }
+    else if (h.type === "task") { onOpenTask?.(h.tid, h, PICK); if (lineOf(h)) focusPlace(null, () => document.querySelector(lineOf(h))); }
     else if (h.type === "source") onPickSource?.(h.pick);
-    else if (!onOpenMessage?.(h.mid, h) && h.tid) onOpenTask?.(h.tid, h);
+    else if (!onOpenMessage?.(h.mid, h, PICK) && h.tid) onOpenTask?.(h.tid, h, PICK);
     if (find) focusOpened(find);
   };
   // the held Enter, spent when its words' answer lands - on nothing, when they found nothing (the empty line says so)
@@ -324,7 +331,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
               {g.group}<Box component="span" sx={{ fontWeight: 500 }}>{groupCount(g)}</Box></Box>
             {g.hits.map((h) => { i += 1; const n = i; return (
               <Row key={h.id} hit={h} words={words} on={n === at} onPick={pick} onHover={() => n !== at && setAt(n)} onMessage={aloneAs(res) ? null : message}
-                onTask={(tid) => { const find = opened({ tid }); onClose(); onOpenTask?.(tid); focusOpened(find); }} />); })}
+                onTask={(tid) => { const find = opened({ tid }); onClose(); onOpenTask?.(tid, null, PICK); focusOpened(find); }} />); })}
           </Box>
         ))}
         {settled && aloneAs(res) && <Box data-tq-search-alone="" sx={{ px: 2.5, py: 1.25, fontSize: 12.5, color: DIM }}>{nothingYet(aloneAs(res))}

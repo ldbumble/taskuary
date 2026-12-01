@@ -245,6 +245,12 @@ export const pageOpen = (page) => !page || (!page.gone && page.on !== false);
 export const pageWhy = (fill, open) => (open ? { head: "The page is open beside this card - ", tail: fill ? "sign in there" : "do the step there, then press I'm done." }
   : { head: "The page is not open on your screen - ", tail: fill ? " and sign in there" : ", then do the step there and press I'm done." });
 export const PAGE_SHOW = "tq-page-show";          // the card's Open the page: the view of the step unfolds and is read afresh (SessionPane)
+// ...AND A PAGE HE OPENED HIMSELF - a web link pressed in the chat (md.jsx TaskLinks) - is shown beside it as a step of his is, until he folds it:
+// a chat's view is otherwise drawn only while he is needed on it. By session, so a run the press itself started shows it once it is up
+const LINKED = new Set();
+export const linkOpened = (sid) => { LINKED.add(String(sid)); window.dispatchEvent(new Event(PAGE_SHOW)); };
+export const isLinked = (sid) => !!sid && LINKED.has(String(sid));
+export const unlink = (sid) => LINKED.delete(String(sid));
 
 // ONE THING IN FRONT OF HIM AT A TIME (the owner's rule): his turn on the page, else the held step that waits for his Approve - never both
 export const pageBars = (turn, held = []) => (turn ? { turn, held: [] } : { turn: null, held });

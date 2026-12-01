@@ -459,13 +459,6 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
         opener(store, tid)                  # ...a task's first answer with no hand-over before it still opens on what started it
         n = put(store, tid, 'turn', f'a:c{cid}', {'started': _when(created), **done}, state='failed' if fail else 'done', src=f'comment:{cid}')
         with store.lock: _adopt(store, tid, n, ins); store.cx.commit()
-    # ...and a press he made while it worked, which no turn will hear (a second Trust, a tap on what was already done), goes in under it: kept
-    # for a turn that never comes, it stood by the box while this one ran and was gone the moment it answered. One a next turn hears is in place
-    began = json.loads(t['Body'] or '{}').get('started') if t and t['State'] in LIVE else None
-    for m in general.press_lines(store, tid) if began else ():
-        if m.get('press') and _when(m['createdAt']) >= began - 1 and not get(store, tid, f"p:{(aid := m['id'].split('-')[1])}"):
-            put(store, tid, 'press', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'], **({'perm': m['perm']} if m.get('perm') else {})},
-                src=f'audit:{aid}')
     # ...an answer taken back before it was filed (conversation.take_back, `ahead`) is that turn's step from the moment it lands
     from .conversation import TOOK_BACK
     from .general import ASSISTANT_TYPE
@@ -609,11 +602,12 @@ def at_work(store, tid: int, sid: str = '') -> None:
 
 
 ENDS = ('stopped_turn', 'close_from_assistant')      # ...his stop and his close end the turn they were pressed under, and never wait
-AT_ONCE = {'browser_act_pressed'}         # presses drawn where he made them even under a turn at work
 @_safe
 def pressed(store, tid: int, aid: int, action: str) -> None:
-    """His press (an audit row of his whose words general.PRESSES says): appended where he made it - unless a turn is at work, which hears
-    it at its end (then `heard` appends it, where it was heard). His stop or close ends the turn at work, in place."""
+    """His press (an audit row of his whose words general.PRESSES says): appended where he made it, under a turn at work too - Taskuary's note
+    of what HE did, on the left at its moment (the owner, 2026-12-01: "You signed in to ..." stood on the right by the box, as if he had typed
+    it, under the turn at work - "this card is notification to user which should be on left side card"). Its agent hears it by its events as
+    ever; a hearing later leaves it where it stands (put). His stop or close ends the turn at work, in place."""
     from . import general
     if action not in general.PRESSES: return
     m = next((m for m in general.press_lines(store, tid) if m['id'] == f'press-{aid}'), None)
@@ -624,9 +618,6 @@ def pressed(store, tid: int, aid: int, action: str) -> None:
     # ...and so does Remind me with a day: it puts the agent to rest (remind.rest stops its turn), so no turn would ever hear it - kept for one,
     # the line stood by the box while the turn ran and was gone the moment it stopped
     stops = action == 'stopped_turn' or action == 'remind' and bool(_detail(store, aid).get('to'))
-    # ...but HIS PRESS ON THE PAGE stands at once (the walk, 2026-11-19: "I'm done" in the browser left no line): the agent waits on that page
-    # in a turn still open, the press is told to it as Taskuary's note - no heard line ever named it - so it was never drawn at all
-    if live and not stops and action not in ENDS and action not in AT_ONCE and m.get('press'): return
     if live and (stops or action in ENDS): update(store, tid, live['Key'], state='stopped' if stops else 'done')
     put(store, tid, 'press' if m.get('press') else 'note', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
         **({'perm': m['perm']} if m.get('perm') else {}), **({'stop': True} if action == 'stopped_turn' else {})}, src=f'audit:{aid}')
@@ -1521,7 +1512,7 @@ def asked_in(store, tid: int, turns: list) -> dict:
 
 def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = False) -> dict:
     """What the page draws beside the chat's items, each from the fact that says it: what waits for the agent (`pending` - his lines not yet
-    heard; a message, a press while a turn works; what an untrusted sender wrote), `now`/`later` (whether a waiting line goes in mid-turn),
+    heard; a message while a turn works; what an untrusted sender wrote - never a press: that is in the chat where he made it), `now`/`later` (whether a waiting line goes in mid-turn),
     `asking` (in the turn that asked), `queue` (the line of cards), `hold`, `letters` (the turn whose letter waits), `idle`
     (why nothing started), the pages it published, and the CLI that runs. `ending`: a turn whose answer is filed while its session lets go -
     what came in under it still waits by the box (came_in writes it at the foot once nothing works)."""
@@ -1548,12 +1539,6 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         if (x.get('Channel') or '') == OWN or k in drawn: continue
         if ('mail', str(x['MessageId'])) not in led and not (at_work or ending or x['MessageId'] in held or waits): continue
         pend.append({'id': k, 'kind': 'arrival', **general.mail_row(store, x), 'joined': stamp(x['T']), '_k': came(x)})
-    if at_work or ending:
-        for m in general.press_lines(store, tid):
-            aid = m['id'].split('-')[1]
-            if f'p:{aid}' in drawn or not m.get('press') or ('press', aid) in led: continue
-            pend.append({'id': f'p:{aid}', 'kind': 'press', 'at': m['createdAt'], 'text': m['content'][0]['text'],
-                         '_k': (int(ep(m['createdAt'])), float('inf'), 2, int(aid))})
     pend.sort(key=lambda p: p.pop('_k'))
     live = general._live_of(tid)
     ask = taskstate.asking(store, task, general.session_for(tid) or (live if codingchat._live(tid) else None))

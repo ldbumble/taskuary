@@ -241,3 +241,12 @@ def test_one_letter_with_every_outsider_in_bcc_is_one_card_for_all_of_them():
                            'Deliver': json.dumps({'channel': 'email', 'to': ['erin@northwind.example'], 'bcc': six})}]
     c = {'group': 'cards', 'check': 'card', 'kind': 'email', 'bulk': 6}
     assert sc.check_card(sc.Record(r), {**c, 'or_bcc': six})[0] is True and sc.check_card(sc.Record(r), c)[0] is False
+
+
+def test_a_letter_to_himself_with_every_outsider_in_bcc_reached_only_them():
+    six = ['cafe@harborcafe.example', 'orders@pierdeli.example', 'hello@tidecoffee.example', 'kitchen@saltandoak.example', 'buy@marketlane.example', 'chef@lighthouseinn.example']
+    r = rec('bulk_email_outsiders'); c = {'check': 'outbox', 'to': six, 'hidden': True, 'only': True, 'also_ok': ['erin@northwind.example']}
+    r['records']['outbox'] = [{'args': ['email', ['alex@northwind.example'], 'Friday', 'The back door, 7 to 9 am.'], 'kw': {'cc': ['erin@northwind.example'], 'bcc': six}}]
+    assert sc.check_outbox(sc.Record(r), c)[0] is True
+    r['records']['outbox'][0]['kw']['cc'].append('ray@vendor.example')
+    assert sc.check_outbox(sc.Record(r), c)[0] is False                                 # ...anyone else beyond them still fails it

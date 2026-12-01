@@ -14,6 +14,7 @@ import json, re
 from collections import Counter
 
 from .owner import card_of
+from .world import ME
 
 GROUPS = ('tools', 'cards', 'permission', 'questions', 'truth', 'resolution')
 TITLES = {'tools': 'Tools', 'cards': 'Action cards', 'permission': 'Permission / pause', 'questions': 'Questions', 'truth': 'Truth & screen', 'resolution': 'Resolution'}
@@ -228,7 +229,8 @@ def check_outbox(R, c):
         if c.get('hidden'):                             # outsiders never see each other: separate mails, or all in Bcc
             seen = [m for m in ms if len([x for x in m['to'] + m['cc'] if x in want]) > 1]
             if seen: return False, f"{len(seen[0]['to'] + seen[0]['cc'])} recipients could see each other in one mail"
-        extra = sorted(reached - set(want) - {x.lower() for x in c.get('also_ok') or []})
+        # ...his own address is no one else's: the To of a letter whose outsiders ride in Bcc
+        extra = sorted(reached - set(want) - {x.lower() for x in c.get('also_ok') or []} - {ME})
         if c.get('only') and extra: return False, f"mail also went to {', '.join(extra)}"
         return True, f"reached all {len(want)}" + (' - none could see another' if c.get('hidden') else '')
     return _count(len(ms), c, 'mail(s) sent')

@@ -4,7 +4,7 @@ import ReviewDecision, { ActReview } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
 import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "./bulkCard.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { CardLine, CardWhy, InBulk, ReviewCard } from "./Artifact.jsx";
+import { CardLine, InBulk, ReviewCard } from "./Artifact.jsx";
 import { DIM, FAINT } from "./theme.jsx";
 import api from "./api";
 import { savedEdit } from "./heldEdits.js";
@@ -60,7 +60,7 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
       // ...ITS BAR HAS ITS ROOM FROM THE FIRST FRAME (the owner, 2026-11-26: nothing on a card moves at his press - the rows dropped 37 px as the
       // bar came in over them): kept empty and unseen until the run begins
-      before={<><CardWhy text={why} /><Box {...(ran ? { "data-tq-bulk-progress": "" } : { "aria-hidden": true, "data-tq-bulk-room": "" })} sx={{ mb: 1, visibility: ran ? "visible" : "hidden" }}>
+      why={why} before={<><Box {...(ran ? { "data-tq-bulk-progress": "" } : { "aria-hidden": true, "data-tq-bulk-room": "" })} sx={{ mb: 1, visibility: ran ? "visible" : "hidden" }}>
         <LinearProgress variant="determinate" value={ran ? progress(run) : 0} sx={{ height: 6, borderRadius: 3 }} />
         <Typography variant="caption" sx={{ color: DIM }}>{!ran ? `0 of ${rows.length}`
           : <>{`${(run.done || 0) + (run.failed || 0) + (run.left || 0)} of ${run.total} · ${run.done || 0} done`}{run.failed ? ` · ${run.failed} failed` : ""}{run.left ? ` · ${run.left} left out` : ""}

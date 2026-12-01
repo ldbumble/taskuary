@@ -47,7 +47,7 @@ import { draftCanSend, useCapabilities } from "./capabilities.js";
 import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
-import { CardWhy, LineSettled, ReviewCard } from "./Artifact.jsx";
+import { LineSettled, ReviewCard } from "./Artifact.jsx";
 import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picksAnswer, unwritten } from "./questionsCard.js";
 const hint = btnHint;
 
@@ -566,7 +566,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
     ...(isSlot && onDrop && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "s", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
-    <ReviewCard id={r.ReviewId} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
+    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
       label={proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after}
       barRef={setMoves}
@@ -587,7 +587,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
             {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} /> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
-        {!proposal && <CardWhy text={cardWhy(r)} />}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
         {/* !!: the task detail carries the raw row, where Stale is the NUMBER 0 - and React draws a 0 */}
         {!!r.Stale && !delivery.frozen && <Alert severity="warning" sx={{ mb: 1 }}>
@@ -825,8 +824,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? "Waiting for your press - the next step of putting this up"
           : pageOpen(page) ? "Your step on the page, open beside this card" : <>Your step on the page, not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}: {step.what}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        // ...and its agent's why, what he needs to know to press
-        : <CardWhy text={cardWhy(row)} />}
+        : null} why={stepRow ? "" : cardWhy(row)}
       tail={st.live && !gone && row?.connect && <Typography data-tq-not-connected="" sx={{ fontSize: 11.5, color: FAINT }}>{row.connect.says}{post
         ? " - Post via the browser has the agent put it up there, with these words: your press is its Post" : row.connect.waits ? ` - ${row.connect.waits}` : ""}</Typography>}
       under={<>{row?.connect && st.live && !gone && setupUnder(setupAt, () => setSetupAt(""), () => decide("approve"))}

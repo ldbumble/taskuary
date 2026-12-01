@@ -18,6 +18,7 @@ import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./th
 import { safeHref } from "./shownPages.js";
 import { isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
+import { whySources } from "./reviewProposal.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, children, ...rest }) {
   return (
@@ -47,9 +48,18 @@ export const InBulk = React.createContext(false);
 // first lines): the agent's aside - smaller, quieter, set off by a rule at its side - over the words that go
 export const CardWhy = ({ text, sx = {} }) => (!text ? null :
   <Typography data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: `2px solid ${BORDER}`, pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}>{text}</Typography>);
-export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [],
+// ...its links, numbered as the note numbers them, at the card's foot over its presses (reviewProposal.whySources)
+export const CardSources = ({ sources }) => (!sources?.length ? null :
+  <Box data-tq-card-sources="" sx={{ mt: 1, pt: 0.75, borderTop: `1px solid ${BORDER}` }}>
+    <Typography component="div" sx={{ fontSize: 11.5, fontWeight: 700, color: DIM, mb: 0.25 }}>Sources</Typography>
+    {sources.map((s) => <Typography key={s.n} component="div" sx={{ fontSize: 12, lineHeight: 1.5, color: DIM, overflowWrap: "anywhere" }}>
+      {s.n}. {safeHref(s.url) ? <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener">{s.title}</a> : s.title}</Typography>)}
+  </Box>);
+// `why`: the agent's note on the card - its words over the card, its links numbered as Sources at its foot (one road for every card)
+export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, after = null, failed = "", under = null, items = null, barRef = null, onView = null, children, ...rest }) {
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
+  const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden), bulk = useContext(InBulk);
   return (
     <Artifact data-tq-review-card={id} data-tq-review-kind={kind} data-tq-act-state={state} sx={{ px: 1.5, py: 1.25 }} {...rest}>
@@ -62,11 +72,13 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
             {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
         </Box>
       </Box>}
+      <CardWhy text={note.words} />
       {before}
       {fields.filter((f) => f.type !== "choice" && !f.hide).map((f) => <Field key={f.key} f={f} onView={onView} />)}
       {files}
       {items && <Items items={items} />}
       {children}
+      <CardSources sources={note.sources} />
       {after ? <After a={after} /> : !bulk && (press.length > 0 || tail) && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap ? "nowrap" : "wrap", ...(nowrap ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}

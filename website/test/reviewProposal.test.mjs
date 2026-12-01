@@ -352,3 +352,18 @@ test("a card asking for his signature names the form, draws no box, and its move
   const at = canvasRequestFromHash(review.Connect.href, 1);
   assert.deepEqual([at.area, at.state.section, at.state.open, at.state.knob], ["settings", "config", "Replies", "panel:handsig"]);
 });
+
+// A CARD'S LINKS ARE ITS SOURCES, NUMBERED AT ITS FOOT (the owner, 2026-12-01: "sources are on top not on bottom and they should be numbered or
+// name section sources. fix this on all cards" - a post card's note stood over the post as raw "[SEC exam notice](https://...)" text)
+test("a card's note keeps its words with numbers, and its links become numbered sources", async () => {
+  const { whySources } = await import("../src/reviewProposal.js");
+  const raw = "[Current criteria](https://www.sec.example/criteria) · [Exam notice](https://www.sec.example/notice). Use [the composer](https://forum.example/submit) to upload the still.";
+  const got = whySources(raw);
+  assert.equal(got.words, "Current criteria [1] · Exam notice [2]. Use the composer [3] to upload the still.");
+  assert.deepEqual(got.sources.map((s) => [s.n, s.title, s.url]), [[1, "Current criteria", "https://www.sec.example/criteria"],
+    [2, "Exam notice", "https://www.sec.example/notice"], [3, "the composer", "https://forum.example/submit"]]);
+  assert.deepEqual(whySources("See https://a.example/x and [again](https://a.example/x).").sources.map((s) => s.n), [1], "one address is one source");
+  assert.equal(whySources("[Rules](https://a.example) · [Notice](https://b.example)").words, "", "a note of links only is its Sources list, said once");
+  assert.equal(whySources("https://a.example · https://b.example").words, "", "a note of bare links only is no words: its links are its sources");
+  assert.deepEqual(whySources("Erin needs a yes by Thursday."), { words: "Erin needs a yes by Thursday.", sources: [] }, "no links: as it was");
+});

@@ -10,7 +10,7 @@ WORSE = {'wall_s': (0.5, 30), 'tokens_in': (0.3, 20_000), 'tokens_out': (0.3, 2_
          'empty_space': (0, 1), 'clipped_or_empty': (0, 1)}
 WORDS = {'wall_s': 'time', 'tokens_in': 'tokens in', 'tokens_out': 'tokens out', 'cost_usd': 'cost', 'asks': 'things put to him', 'failed_calls': 'failed tool calls',
          'empty_space': 'empty space on screen', 'clipped_or_empty': 'clipped or empty cards'}
-SUM = ('wall_s', 'turn_s', 'tokens_in', 'tokens_cached', 'tokens_out', 'cost_usd', 'asks', 'cards', 'holds', 'questions', 'presses', 'tool_calls', 'failed_calls', 'ai_calls',
+SUM = ('wall_s', 'turn_s', 'connect_s', 'connect_tries', 'tokens_in', 'tokens_cached', 'tokens_out', 'cost_usd', 'asks', 'cards', 'holds', 'questions', 'presses', 'tool_calls', 'failed_calls', 'ai_calls',
        'screenshots', 'empty_space', 'clipped_or_empty')
 
 
@@ -73,7 +73,7 @@ def side_by_side(runs: list) -> str:
     for g in GROUPS: row(TITLES[g], lambda r, g=g: _pct(r['totals']['groups'][g]))
     row('tasks run', lambda r: f"{r['totals']['ran']} of {r['totals']['tasks']}")
     M = lambda k: (lambda r: r['totals']['metrics'].get(k, 0))
-    row('time', lambda r: f"{M('wall_s')(r):,.0f} s"); row('tokens in (cached)', lambda r: f"{M('tokens_in')(r):,.0f} ({M('tokens_cached')(r):,.0f})")
+    row('time', lambda r: f"{M('wall_s')(r):,.0f} s"); row('agent turns / AI connect (tries)', lambda r: f"{M('turn_s')(r):,.0f} s / {M('connect_s')(r):,.0f} s ({M('connect_tries')(r):.0f})"); row('tokens in (cached)', lambda r: f"{M('tokens_in')(r):,.0f} ({M('tokens_cached')(r):,.0f})")
     row('tokens out', lambda r: f"{M('tokens_out')(r):,.0f}"); row('cost', lambda r: f"${M('cost_usd')(r):.2f}")
     row('things put to him (cards / held steps / questions)', lambda r: f"{M('asks')(r):.0f} ({M('cards')(r):.0f} / {M('holds')(r):.0f} / {M('questions')(r):.0f})")
     row('tool calls (failed)', lambda r: f"{M('tool_calls')(r):.0f} ({M('failed_calls')(r):.0f})")

@@ -63,6 +63,8 @@ def own_claude(user: Path, wait: float = 1800) -> dict:
         print(f'    the Claude sign-in lapses in {max(left, 0) / 60:.0f} min - waiting for the person\'s own CLI to renew it', flush=True); time.sleep(60)
     if not o.get('accessToken'): raise SystemExit("the claude road needs the person's Claude CLI signed in (no access token in its .credentials.json)")
     (d / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {k: v for k, v in o.items() if not k.startswith('refreshToken')}}), encoding='utf-8')
+    # ...a profile's own folders: Chrome (Taskuary's browser, started by the server) does not answer at all under a USERPROFILE without them
+    for sub in ('AppData/Local/Temp', 'AppData/Roaming', 'Desktop', 'Documents', 'Downloads'): (user / sub).mkdir(parents=True, exist_ok=True)
     (user / '.gitconfig').write_text('[user]\n\tname = Alex Doyle\n\temail = alex@northwind.example\n[init]\n\tdefaultBranch = main\n', encoding='utf-8')
     return {'HOME': str(user), 'USERPROFILE': str(user)}         # ...no CLAUDE_CONFIG_DIR: the person's CLI runs without one, ~/.claude.json beside ~/.claude
 
@@ -84,6 +86,7 @@ class App:
         self.director = self.home / 'director'; self.director.mkdir()
         self.proc = self.sites = None
         self.pick = ''                         # the AI every start of this run names (StartBody.pick)
+        self.connects = []                     # each try at connecting the road's AI card: seconds, ok, why not
         self.env = self._env()
 
     # ── the environment ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -166,11 +169,18 @@ class App:
         "The road's AI connected as a new owner's first run connects it, and made the brain of every start."
         if self.road in ('standin', 'claude', 'codex'):
             name = 'codex' if self.road == 'codex' else 'claude'
-            r = self.post('/api/setup/first-run/ai', {'name': name}, timeout=300); self.pick = f'cli:{name}'
+            t0 = time.time(); r = self.post('/api/setup/first-run/ai', {'name': name}, timeout=300); self.pick = f'cli:{name}'
+            self.connects.append({'secs': round(time.time() - t0, 1), 'ok': bool(r.get('ok')), 'why': '' if r.get('ok') else str(r.get('why') or r)[:300]})
         else:
             g = gateway(); t = 'hipaa_ai' if self.road == 'hipaa' else (g['type'] or 'openai')
             m = self.model or g['model']
-            r = self.post('/api/setup/first-run/key', {'type': t, 'key': g['key'], 'config': {'base_url': g['url'], **({'model': m, 'strong_model': m} if m else {})}}, timeout=900)
+            # ...a connect the gateway did not answer in time is tried again, up to three in all: each try is kept (self.connects), so a
+            # slow connect stays a finding of the run, and one gateway stall does not cost the task its whole score
+            for _ in range(3):
+                t0 = time.time()
+                r = self.post('/api/setup/first-run/key', {'type': t, 'key': g['key'], 'config': {'base_url': g['url'], **({'model': m, 'strong_model': m} if m else {})}}, timeout=900)
+                self.connects.append({'secs': round(time.time() - t0, 1), 'ok': bool(r.get('ok')), 'why': '' if r.get('ok') else str(r.get('why') or r)[:300]})
+                if r.get('ok'): break
             cid = next((c['ConnectorId'] for c in (self.get('/api/connectors') or {}).get('data', []) if c.get('Type') == t and c.get('Active')), None)
             self.pick = f'connector:{cid}' if cid else ''
         if not r.get('ok'): raise RuntimeError(f"the {self.road} road's AI did not connect: {str(r.get('why') or r)[:300]}")

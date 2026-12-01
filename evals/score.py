@@ -335,6 +335,7 @@ def metrics(R: Record) -> dict:
     shot = [s for s in R.shots if not s.get('error')]
     return {'wall_s': round(float(R.r.get('wall') or 0), 1), 'turns': len(turns), 'turn_s': round(sum(float(t.get('ran') or 0) for t in turns), 1),
             'slowest_turn_s': round(max((float(t.get('ran') or 0) for t in turns), default=0), 1),
+            'connect_s': round(sum(float(c.get('secs') or 0) for c in R.r.get('connect') or []), 1), 'connect_tries': len(R.r.get('connect') or []),
             'tokens_in': tok('tokens_in'), 'tokens_cached': tok('cached'), 'tokens_out': tok('tokens_out'), 'ai_calls': sum(int(x.get('calls') or 1) for x in u),
             'cost_usd': round(sum(float(x['cost']) for x in known) + est, 4), 'cost_basis': 'reported' if known and not est else 'estimated from tokens' if est else 'reported' if known else 'none recorded',
             'models': sorted({str(x.get('model')) for x in u if x.get('model')}),

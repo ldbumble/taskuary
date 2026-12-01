@@ -153,7 +153,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         sites = out / 'sites.jsonl'
         rec['sites'] = [json.loads(l) for l in sites.read_text(encoding='utf-8').splitlines() if l.strip()] if sites.is_file() else []
         rec['folder'] = sorted(str(p.relative_to(work)).replace('\\', '/') for p in work.rglob('*') if p.is_file() and '.git' not in p.parts and 'origin.git' not in p.parts)
-        if app: app.stop(keep_home=keep_home)
+        if app: rec['connect'] = app.connects; app.stop(keep_home=keep_home)
         if keep_home and app: rec['home'] = str(app.home)
         shutil.rmtree(work, ignore_errors=True)
         # ...anything a CLI of the run still wrote into the person's own ~/.claude/projects is a finding of the harness: recorded and removed

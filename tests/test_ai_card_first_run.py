@@ -43,7 +43,7 @@ class AiCardFirstRunTests(unittest.TestCase):
     def _loopback(self, allow_test_port): self.allow = allow_test_port
 
     def setUp(self):
-        llm._FORMAT_FROM.clear()
+        llm._FORMAT_FROM.clear(); firstrun._ANSWERED.clear()
         self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']
         self.p = [mock.patch('taskuary.config.load', return_value={}), mock.patch('taskuary.llm.sleep')]
         for p in self.p: p.start()
@@ -90,6 +90,26 @@ class AiCardFirstRunTests(unittest.TestCase):
         self.assertNotEqual(self.card_model(), 'x-flash')
         self.assertNotIn('light_model', json.loads(self.s.get_connector(self.cid)['ConfigJson']))
         self.assertEqual(self.s.get_setting('triage_ai'), f'connector:{self.cid}')
+
+    def test_connecting_asks_each_tier_model_once_and_both_at_once(self):
+        """Walk 35, D5: connecting the gateway took 1-8 minutes - the tiers (fill_tiers) and the jobs (models_by_job) each asked the model and
+        strong tiers "ok?", one after the other, so a slow strong model was waited on four times. Each is asked once a connect, both at once."""
+        import threading, time
+        asked, live, peak, lock = [], [0], [0], threading.Lock()
+        def answer(b):
+            if 'Reply with: ok' in json.dumps(b.get('messages')):
+                with lock: asked.append(b['model']); live[0] += 1; peak[0] = max(peak[0], live[0])
+                time.sleep(0.8)
+                with lock: live[0] -= 1
+                return said('ok')
+            return said(json.dumps(VERDICT))
+        t0 = time.monotonic()
+        with _Proxy(self.allow, answer, models=('card-default', 'x-hydrogen', 'x-neon')) as p: out = self.choose(p)
+        took = time.monotonic() - t0
+        self.assertTrue(out['ok'], out)
+        self.assertEqual(sorted(asked), ['x-hydrogen', 'x-neon'], 'each tier model asked once a connect')
+        self.assertEqual(peak[0], 2, 'the model and strong tiers asked at once')
+        self.assertLess(took, 2.4, f'one round of probes, not four in a row: {took:.1f}s')
 
     def test_with_only_the_card_every_job_that_needs_an_ai_has_one_and_coding_has_none(self):
         with _Proxy(self.allow, lambda b: said(json.dumps(VERDICT))) as p: self.assertTrue(self.choose(p)['ok'])

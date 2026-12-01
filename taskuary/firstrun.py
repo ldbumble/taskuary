@@ -340,13 +340,24 @@ def tier_models(models, alias: str = '') -> dict:
 # ...AND THE AGENT'S MODEL IS ONE THAT ANSWERS (the owner, 2026-11-15: agents on the newest generation where Claude does not answer, Flash for the quick
 # work): a gateway lists Claude whether or not its quota lets it answer - LiteLLM then answers with another model under Claude's name. The
 # model and strong tiers are each asked once (answers); one that fails, or that another model answers for, is passed over for the next
+# ...ASKED ONCE A CONNECT (walk 35, D5: setup's tiers and its jobs each asked the same strong model, one after the other - a 42 s model asked
+# four times made connecting a gateway take minutes): an answer is kept for the card's same address, code and model a while - a yes ANSWER_KEEP
+# seconds, a no only MISS_KEEP, so a quota freed or a model switched on is asked again soon
+ANSWER_KEEP, MISS_KEEP = 900, 60
+_ANSWERED: dict = {}
 def answers(c: dict, conf: dict, model: str) -> bool:
     "Does `model` on card `c` answer, itself - not an error, not another model the gateway fell back to?"
+    from hashlib import sha256
     from . import llm
+    road = {x: v for x, v in conf.items() if x not in ('light_model', 'strong_model', TIER_BOX.get(c.get('Type'), 'model'))}     # ...its tier boxes are not its road
+    k = (c.get('Type'), json.dumps(road, sort_keys=True, default=str), sha256(str(c.get('Secret') or '').encode()).hexdigest(), model)
+    if (hit := _ANSWERED.get(k)) and time.monotonic() - hit[0] < (ANSWER_KEEP if hit[1] else MISS_KEEP): return hit[1]
     try:
         with llm.hearing() as box: llm.make_llm(c['Type'], {**conf, TIER_BOX.get(c['Type'], 'model'): model}, c.get('Secret') or '')('Reply with: ok', 'ok?', max_tokens=16)
-    except Exception as e: logger.info(f'{c["Type"]}: {model} did not answer - {str(e)[:200]}'); return False
-    return not box.get('fell')
+        ok = not box.get('fell')
+    except Exception as e: logger.info(f'{c["Type"]}: {model} did not answer - {str(e)[:200]}'); ok = False
+    _ANSWERED[k] = (time.monotonic(), ok)
+    return ok
 
 
 def card_tiers(store, cid: int, models=None) -> tuple:
@@ -360,9 +371,16 @@ def card_tiers(store, cid: int, models=None) -> tuple:
         try: models = llm.list_models(c['Type'], conf, c.get('Secret') or '')
         except Exception as e: logger.info(f'{c["Type"]}: no model list to fill its tiers from - {e}'); return c, conf, None
     alias, models, said = (llm.OPENAI_COMPATIBLE.get(c['Type']) or ('', ''))[1], list(models or []), {}
+    from concurrent.futures import ThreadPoolExecutor
+    import contextvars
     while True:
         tiers = tier_models(models, alias)
-        dead = next((m for m in (tiers['model'], tiers['strong_model']) if m and not said.setdefault(m, answers(c, conf, m))), None)
+        # ...the model and strong tiers asked AT ONCE, never one waiting on the other
+        if ask := [m for m in dict.fromkeys((tiers['model'], tiers['strong_model'])) if m and m not in said]:
+            cx = contextvars.copy_context()
+            with ThreadPoolExecutor(len(ask), thread_name_prefix='tier-probe') as ex:
+                said.update(zip(ask, ex.map(lambda m: cx.copy().run(answers, c, conf, m), ask)))
+        dead = next((m for m in (tiers['model'], tiers['strong_model']) if m and not said[m]), None)
         if not dead: return c, conf, tiers
         models.remove(dead)
 

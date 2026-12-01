@@ -58,14 +58,18 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
                 if _W.get(str(token)) is w: _W.pop(str(token), None)
 
 
+_ANSWERED: set = set()           # tokens his press answered this run: their card is settled, never a later call's to wait on
 def release(token, answer: str, said: str = '') -> bool:
     "His press on the card: True when a call was waiting on it and now has his answer - else the card is deferred and its press runs the act."
     with _LOCK:
         w = _W.get(str(token or ''))
         if not w or not w['live'] or w['ev'].is_set(): return False        # ...nobody waits now: the card is deferred
         w['answer'], w['said'] = answer, said
-        w['ev'].set()
+        w['ev'].set(); _ANSWERED.add(str(token))
     return True
+def answered(token) -> bool:
+    "Has his press already answered the call that waited on this token? (its card's row may not be marked yet)"
+    with _LOCK: return bool(token) and str(token) in _ANSWERED
 
 
 # A CARD THE AGENT RAISED HOLDS IT AT THE CALL TOO (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until

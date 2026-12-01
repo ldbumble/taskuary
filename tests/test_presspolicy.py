@@ -136,11 +136,14 @@ def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press
     s = MemoryStore(); tid = Factory(s).task('Tidy the build folder')
     t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
     monkeypatch.setattr(hooks, '_pane', lambda *a: t); monkeypatch.setattr(hooks, 'asked_in_code', lambda *a: False)
+    seen = [0]
     for verb, want in (('approve', 'allow'), ('reject', 'deny')):
         def press():
             end = time.time() + 10
             while time.time() < end:
-                if (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))):
+                # ...the card he sees: the newest - the one before may still be marking his last press
+                if (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND ReviewId>? ORDER BY ReviewId DESC", (tid, seen[0]))):
+                    seen[0] = rows[0]['ReviewId']
                     assert pp.why('cli_safety_ask') in json.loads(rows[0]['DraftText'])['why']
                     return verdicts.decide(s, rows[0], verb)
                 time.sleep(.05)

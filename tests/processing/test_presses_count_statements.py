@@ -64,6 +64,10 @@ def desk(restarted, monkeypatch):
 def _count(s, monkeypatch, press) -> int:
     reads = _traced(s, monkeypatch)
     press()
+    # ...the chat's card worker may still be at work on this store: taking the trace off under it deadlocked a slow Windows runner (CI,
+    # 2026-12-01 - the main thread waited on the connection the worker held while its trace waited on the main thread)
+    from taskuary import chatlog
+    chatlog.settled(30)
     n = len(reads)
     for cx in (s.cx, s._rail_cx, *s._readers):
         if cx is not None: cx.set_trace_callback(None)

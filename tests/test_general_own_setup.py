@@ -40,13 +40,15 @@ if __name__ == '__main__': unittest.main()
 
 def test_one_browser_hook_carries_the_task_and_its_hold():
     """Timed on the real CLI, 2026-11-16: a reply turn's every shell call ran two browser hooks to the same door - one naming the task, one the
-    chat's hold - each the whole shell gate. One hook names both."""
+    chat's hold - each the whole shell gate. One hook names both - and it waits at the call for his press, as long as the CLI's own ask
+    would (the owner, 2026-11-30, presswait: a held call waits at the call), failing closed."""
     import json as _json
     from pathlib import Path
     from taskuary import hooks
     d = _json.loads(Path(hooks.general_settings(7, 'abc123')).read_text(encoding='utf-8'))
     bw = [x for h in d['hooks']['PreToolUse'] if h.get('matcher') == hooks.BROWSER_MATCH for x in h['hooks']]
-    assert len(bw) == 1 and '?task=7&sid=abc123' in bw[0]['command'] and bw[0]['timeout'] == hooks.BROWSER_WAIT + 10
+    assert len(bw) == 1 and '?task=7&sid=abc123' in bw[0]['command'] and f'-m {hooks.PRESS_WAIT} ' in bw[0]['command']
+    assert bw[0]['timeout'] == hooks.PRESS_WAIT + 10 and bw[0]['onFailure'] == 'block'
 
 
 

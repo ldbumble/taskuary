@@ -139,8 +139,8 @@ class OnePress(unittest.TestCase):
     def test_a_picture_the_agent_saved_anywhere_it_may_read_rides_on_the_card_as_its_copy_in_the_folder(self):
         """His live app, 2026-11-25: a Codex chat's picture was drawn by its own image tool into ~/.codex/generated_images/<thread> and copied
         to its work folder - and a post card took only the task's folder. Where the agent saved a picture never decides whether it rides:
-        one in its work folder (by name or full path) or in its own CLI's pictures is copied into the task's folder and carried; one the read
-        gate keeps from this task is refused, and nothing is copied."""
+        one in its work folder (by name or full path) or in its own CLI's pictures is copied into the task's folder and carried, and so is one
+        anywhere else it reads (the owner, 2026-11-30 #1: any read runs); one the read gate walls off is refused, and nothing is copied."""
         import os
         from pathlib import Path
         from taskuary import agenttools
@@ -156,14 +156,20 @@ class OnePress(unittest.TestCase):
         # ...an email's attachment takes the same road
         (f,) = agenttools.attached(server.store, self.tid, [str(drawn / 'exec-1.png')])
         self.assertEqual(f['name'], 'exec-1.png')
-        # ...and a picture in a folder this task may not read - another CLI thread's, his own Documents - is no card's, and copied nowhere
+        # ...and one anywhere else it reads - another CLI thread's, his own Documents - rides too: any read runs, his folders or not (the owner,
+        # 2026-11-30 #1, presspolicy 'read')
         other = Path(os.environ['CODEX_HOME']) / 'generated_images' / 'thread-other'; other.mkdir(parents=True, exist_ok=True)
         docs = Path(os.environ['USERPROFILE']) / 'Documents'; docs.mkdir(parents=True, exist_ok=True)
         for p in (other / 'x.png', docs / 'y.png'):
-            p.write_bytes(PNG)
+            p.write_bytes(PNG + p.stem.encode())
             r = self.propose(text='Hi', image=str(p))
-            self.assertFalse((outputs.folder(self.tid) / p.name).exists(), p)
-            self.assertIn('no picture this task may read', r.text, p)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual((outputs.folder(self.tid) / p.name).read_bytes(), PNG + p.stem.encode(), p)
+        # ...but never one in Taskuary's own data, which no agent reads even with his yes (presspolicy 'own_data'): no card's, copied nowhere
+        p = config.home() / 'z.png'; p.write_bytes(PNG)
+        r = self.propose(text='Hi', image=str(p))
+        self.assertFalse((outputs.folder(self.tid) / p.name).exists(), p)
+        self.assertIn('no picture this task may read', r.text, p)
 
     def test_a_home_named_by_its_short_form_still_carries_the_picture(self):
         """A home given as C:/Users/ABCDEF~1 (an 8.3 short name, as %TEMP% often is) resolves to the long name, and one side of the

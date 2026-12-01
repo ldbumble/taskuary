@@ -722,15 +722,17 @@ def test_a_restart_keeps_every_pending_email_draft(tmp_path):
     finally: b.close()
 
 
-def test_drafts_a_restart_wrongly_retired_come_back(tmp_path):
+def test_a_draft_retired_before_a_restart_stays_retired_after_it(tmp_path):
+    """A restart once lit a retired email draft whose slot was still owed. A card that is over is never lit again, by any road (the owner,
+    2026-11-30: "You can never even relight an action card once we are past it by next turn"): its agent raises a new one at the bottom."""
     from taskuary.store import SQLiteStore
     db = str(tmp_path / 'r2.db'); a = SQLiteStore(db)
     tid = a.create_task({'Title': 'Tabs'}, 'owner'); slots.add(a, tid, FOUR[:2], 'owner')
     r1, r2 = [slots.draft(a, tid, f'email {n}', to=FOUR[n]['to'])['review_id'] for n in (0, 1)]
-    a._exec("UPDATE review SET Status='superseded' WHERE ReviewId=?", (r1,))           # what the old heal did
+    a._exec("UPDATE review SET Status='superseded' WHERE ReviewId=?", (r1,))
     a.close()
     b = SQLiteStore(db)
-    try: assert b.get_review(r1)['Status'] == 'pending'
+    try: assert [b.get_review(r)['Status'] for r in (r1, r2)] == ['superseded', 'pending']
     finally: b.close()
 
 

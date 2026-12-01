@@ -6,7 +6,7 @@ Invented people only."""
 import json, unittest
 from unittest import mock
 
-from taskuary import continuity, events, general, llm as llm_mod
+from taskuary import continuity, events, general, proposals, llm as llm_mod
 from taskuary.store import MemoryStore
 
 
@@ -228,7 +228,9 @@ def test_a_card_his_line_greyed_is_told_to_the_turn_that_line_begins():
         assert s.get_review(rid)['Status'] == 'superseded'
         told = events.take(s, tid)[0]
     finally: general.OPENING.discard(tid)
-    assert f'Card rv{rid}' in told and 'greyed by his line' in told, told
+    # ...said as set aside because the chat moved on - never "greyed by his line ... keep_card": nothing brings it back (the owner, 2026-11-30:
+    # "You can never even relight an action card once we are past it by next turn")
+    assert f'Card rv{rid}' in told and proposals.SET_ASIDE in told and 'keep_card' not in told, told
 
 
 def test_a_sender_s_name_is_their_words_clipped_and_fenced_in_the_event_head():

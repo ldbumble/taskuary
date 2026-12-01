@@ -514,27 +514,27 @@ const wasCard = (c, rv) => <ReviewDecision key={c.id} past review={c.what !== "a
   : rv || { ReviewId: c.review, Kind: "action", DraftText: JSON.stringify({ what: c.was.text }) }} />;
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `nodes`: the cards the page draws, by the review each is of ([{key, rid, node}]); `next`: the reply that waits, at the card it is. */
-function Conversation({ items, nodes = [], posts = [], reviews = [], next = null, landing: landed = null, landAt, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, queue = null }) {
-  // ONE CARD AT A TIME (cardqueue.py): what waits behind the card that stands is drawn nowhere until it comes forward - the landing question
-  // too. Separate calls are separate cards, one after another, never tabs of one another (the owner, 2026-11-26); a set raised in one call is
-  // its own one card (BulkCard.jsx: tabs, or the list)
-  const held = new Set(queue?.held || []), landing = held.has("land") ? null : landed;
+function Conversation({ items, nodes = [], posts = [], reviews = [], next = null, landing = null, landAt, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
+  // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
+  // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
+  // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
   // THE WORK'S CARD IS PART OF THE AGENT TURN THAT DID IT, or not drawn at all (the owner, 2026-11-13: "stop putting worked on master at the
   // bottom ... it's part of the agent turn or doesn't belong at all"): the turn its newest change came in (landing.landingTurn); until the card
   // has read its state it is mounted hidden, so it can say when
-  const landIn = landAt ? landingTurn(items.filter((x) => x.kind === "turn").map((x) => ({ role: "assistant", id: x.id, createdAt: x.at })), landAt) : null;
+  // ...WHERE THE AGENT RAISED IT, once the list places it among its turn's steps (chatlog._land): never under what its agent wrote after his press
+  const placed = items.find((x) => (x.cards || []).some((c) => c.what === "land"))?.id || null;
+  const landIn = landAt && !placed ? landingTurn(items.filter((x) => x.kind === "turn").map((x) => ({ role: "assistant", id: x.id, createdAt: x.at })), landAt) : null;
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
   const used = new Set(), listed = new Set(items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : [])).map((c) => c.review));
-  const stands = standing(items), owes = onYouTurn(items, { askAt, landAt: landIn });
+  const stands = standing(items), owes = onYouTurn(items, { askAt, landAt: landIn || (landing ? placed : null) });
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
   const owned = carried([...posts, ...reviews].filter((r) => listed.has(r.ReviewId)));
   const rv = (id) => reviews.find((r) => r.ReviewId === id);
   // ...a card's own row, never an earlier version of it (drawn from its own words where it stood)
   const version = (c) => isPastCard(c) && stands.has(c.review);
   const rowOf = new Map(items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : [])).filter((c) => !version(c)).map((c) => [String(c.review), c]));
-  // ...and the first that waits of a later run stands lit where it was raised, under the line of his that began it (cardqueue.alone)
-  const alone = new Set(queue?.alone || []);
-  const one = (c, inLine = false) => {
+  const one = (c) => {
+    if (c.what === "land") return landing && !used.has("land") && used.add("land") ? [<React.Fragment key="land">{landing}</React.Fragment>] : [];
     // ...a draft no longer to press carries what it said (`was`); one he said no to says so. Either takes its review's node with it only where
     // the review has no card of its own left in the list (chatStream.standing) - an earlier version is drawn from its own words beside it
     // ...AND THE CARD HE SAID NO TO IS STILL THE CARD (the owner, 2026-11-26: "cards never just disappear" - a dismissed post folded to a line
@@ -544,7 +544,6 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
     const past = (isPastCard(c) && !no) || c.status === "passed", claim = () => nodes.forEach((n) => { if (n.rid === c.review) used.add(n.key); });
     if (bare) { if (!stands.has(c.review)) claim(); return [<NotSent key={c.id} c={c} />]; }
     if (isPastCard(c) && stands.has(c.review)) return [wasCard(c, rv(c.review))];
-    if (held.has(c.review) && !past && !inLine) return [];
     const grey = past;
     const got = nodes.filter((n) => n.rid === c.review && !used.has(n.key)), post = posts.find((p) => p.ReviewId === c.review);
     got.forEach((n) => used.add(n.key));
@@ -558,7 +557,7 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
       ...(post && !got.length && !used.has(`post:${c.review}`) && used.add(`post:${c.review}`) ? [<ActReview key={`post:${c.review}`} row={post} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />] : [])];
     return out;
   };
-  const draw = (cs) => (cs || []).flatMap((c) => one(c, alone.has(String(c.review))));
+  const draw = (cs) => (cs || []).flatMap((c) => one(c));
   // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn); the work's card at its foot
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
   const runs = runFold(items);
@@ -581,7 +580,7 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
     {/* ...EVERY CARD IS A ROW THE LOG PLACED (chatlog.advance - one road): under everything only the page's own block, never a card of the
         line - and never under a card that waits (cardWaits, locked rule 10) */}
     {!!next && !cardWaits(items) && <Box data-tq-next-steps="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>{next}</Box>}
-    {!landIn && landing && <div hidden>{landing}</div>}</>;
+    {!landIn && !placed && landing && <div hidden>{landing}</div>}</>;
 }
 /* WHAT WAITS FOR THE AGENT, BY THE BOX: accepted, not yet handed over - never in the conversation until it is (the heard rule).
    ...A ROW IS NOT MARKED [data-tq-held] (seen 2026-11-11: with lines waiting, the task's card stood 8 px under the canvas's head): that name
@@ -784,7 +783,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
             <RetryCtx.Provider value={retry}><StopTriesCtx.Provider value={stopTries}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><Conversation items={merged.items} nodes={turnCards || []} posts={nextAt?.cards || []} reviews={nextAt?.reviews || []} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} landAt={landAt} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} queue={list?.queue || null} /></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
+              landing={landNode} landAt={landAt} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}

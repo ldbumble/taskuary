@@ -3826,9 +3826,11 @@ def needs_him(store, tid) -> dict | None:
     2026-12-01: "agent working" on the header and the rail over a card its call waited at; walk 37: over "Your turn ... Sign in"): a step handed
     to him on a page (pagestep.front), or a card a call of its agent waits at (presswait) - as a request every surface draws, else None."""
     from . import pagestep, presswait
+    from .cardqueue import LAND, state, what
     if (step := pagestep.front(store, tid)): return step
+    if presswait.holding(presswait.land(tid)) and (u := next((u for u in state(store, tid)['units'] if u['rids'] == [LAND]), None)):
+        return {'request_id': LAND, 'kind': 'approval_needed', 'ask': 'approve', 'text': what(store, u)}
     if not (r := presswait.task_held(store, tid)): return None
-    from .cardqueue import what
     return {'request_id': f"rv{r['ReviewId']}", 'kind': 'approval_needed', 'ask': 'approve', 'review': r['ReviewId'], 'text': what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)}
 def _asks(s) -> bool:
     """Does the session's agent have a request of the owner's standing - whatever holds the task on him (needs_him); a CLI session's sign-in,
@@ -3977,9 +3979,12 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
     if text and not built:
         from . import presswait, workerstate as ws
-        # ...AND WHERE A CALL WAITS ON THAT QUESTION (agenttools.held) HIS LINE IS ITS ANSWER: heard as it answers it, drawn under its card,
-        # and never a turn or a steer of its own besides
-        if any(presswait.holding(x[2:]) for x in ws.line_answers(store, tid, text, actor) if str(x).startswith('rv')):
+        # ...AND WHERE A CALL OF ITS AGENT IS HELD AT A CARD (agenttools.held) HIS LINE IS THAT CALL'S ANSWER: his answer to its question, or the
+        # chat moving past the card it waits at (proposals.set_aside_drafts) - heard as the call is let go, drawn under its card, and never a
+        # turn or a steer of its own besides (the hold probe, 2026-12-01: a line steered into a session held in a call cut that call on Claude,
+        # and on Codex a prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
+        answers = ws.line_answers(store, tid, text, actor)
+        if presswait.holds_task(store, tid) or any(presswait.holding(x[2:]) for x in answers if str(x).startswith('rv')):
             take_kept(store, tid, [wid]); answered(tid, every=True)
             return {'kept': wid, 'answered': True}
     if not wait:

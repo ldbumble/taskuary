@@ -75,15 +75,14 @@ class SkillAndCloseOutTests(unittest.TestCase):
 class OneLine(unittest.TestCase):
     """EVERY CARD THAT WAITS IS IN THE ONE LINE (his live app, 2026-11-23): the skill stood outside it, so the reply in front offered Send and
     close; the task closed, and its write-up drafted the skill and opened the task again to ask for it."""
-    def test_the_skill_waits_behind_the_reply_and_nothing_offers_a_close_over_it(self):
+    def test_the_skill_stands_beside_the_reply_and_nothing_offers_a_close_over_it(self):
         from taskuary import cardqueue, concierge
         s, tid, reply, book = finished()
-        q = cardqueue.state(s, tid)
-        self.assertEqual((q['live'], q['held']), ([reply], [book]))
+        self.assertEqual([u['rids'] for u in cardqueue.state(s, tid)['units']], [[reply], [book]])
         self.assertEqual(card.may_close(s, tid), 'the skill')
         self.assertIn('not the last card', concierge.cannot({'tid': tid, 'kind': 'review', 'rid': reply, 'ref': 'TQ-1', 'draft': 'x'}, 'send_close', s))
         send(s, reply)
-        self.assertEqual(cardqueue.state(s, tid)['live'], [book], 'the skill stands next')
+        self.assertEqual([u['rids'] for u in cardqueue.state(s, tid)['units']], [[book]], 'the skill still stands')
         self.assertEqual(card.may_close(s, tid), '')
 
     def test_a_close_out_is_one_card_with_the_reply_it_closes(self):
@@ -92,8 +91,7 @@ class OneLine(unittest.TestCase):
         s.decide_review(book, 'rejected', None, 'owner')
         co = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent',
                            'DraftText': json.dumps({'action': 'close_issue', 'repo': 'northwind/ledger', 'number': 12})})
-        q = cardqueue.state(s, tid)
-        self.assertEqual((q['live'], q['held']), ([reply, co], []))
+        self.assertEqual([u['rids'] for u in cardqueue.state(s, tid)['units']], [[reply, co]])
 
     def test_no_ending_drafts_a_skill_and_nothing_reopens_his_close_for_one(self):
         from taskuary import concierge, general, wrapup

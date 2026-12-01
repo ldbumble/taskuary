@@ -22,7 +22,7 @@ const OVER = ["completed", "failed"];
 const runs = (s, running, last) => running && (s.status ? !OVER.includes(s.status) : last);
 // ...and one ACP still called pending or running when nothing runs any more NEVER FINISHED - a session that died mid-call: drawn done,
 // "Edited totals.py" read as made (the stress round, 2026-11-10)
-const ended = (s, output) => (s.status && !OVER.includes(s.status) ? { result: output || "It never finished.", is_error: true }
+const ended = (s, output) => (s.status && !OVER.includes(s.status) ? { result: output || "It never finished.", is_error: true, never: true }
   : { result: output, is_error: s.status === "failed" });
 // A TURN WITH ITS FAILED LINE SAYS THE FAILURE ONCE (chatlog.read's rule, on the steps the open chat patched in as they came - walk 19: "No AI is
 // connected" stood twice, the error step pushed live and the turn's own line under it)
@@ -38,6 +38,10 @@ export const withCards = (steps, cards) => {
   const after = (id) => (cards || []).filter((c) => (id === undefined ? c.after === undefined || (c.after !== null && !at.has(c.after)) : c.after === id)).map(mark);
   return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
+// ...AND ONE HELD AT ITS CARD IS NEITHER RUNNING NOR OVER (the visual check, 2026-12-01: "could not ask you" over every card that waited, and a
+// "Running ... push --force" spinner over a force-push still held): a call the card right after it answers - its card the next thing, still
+// waiting, its answer not come - is held, and its card says the rest
+const heldAt = (steps, i, s, output) => steps[i + 1]?.k === "card" && steps[i + 1].card?.status === "pending" && !OVER.includes(s.status) && !output;
 export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) => {
   const id = s.id || `t${i}`, output = String(s.output || "").trim();
   if (s.k === "tool") return [{ type: "tool_call", name: s.name, detail: { tool_call_id: id, args: argsOf(s), output,
@@ -47,7 +51,8 @@ export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) =>
       ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}),
       // ...and when it began, its row's own time on the server (chatlog._item `at`): a call at work says how long it has waited (workingLine)
       ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}) } },
-    ...(runs(s, running, tail && i === steps.length - 1) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output) } }])];
+    ...(heldAt(steps, i, s, output) ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: true } }]
+      : runs(s, running, tail && i === steps.length - 1) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output) } }])];
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];
   if (s.k === "said") return [{ type: "progress", name: "text", detail: s.text, ...(s.id ? { id: s.id } : {}) }];

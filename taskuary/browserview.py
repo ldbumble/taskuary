@@ -923,7 +923,7 @@ def your_turn(store, tid: int, sid: str, what: str = '', watch=..., ended: bool 
 HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; `site`: the domain, for a sign-in) is for a step on a page only "
              "the owner can do - a sign-in or a code you cannot type, an \"I'm not a robot\" check, paying, a fact only he knows: Taskuary "
              "signs in by itself where it can, else hands him one card on that tab, and tells you when it is done. ")
-HANDED = 'Handed to the owner as one card: "{what}". {place} That tab is his until he presses I\'m done; you are told then.'
+HANDED = 'Handed to the owner as one card: "{what}", on his screen with the page open beside it. That tab is his until he presses I\'m done; you are told then.'
 SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab; you are told when it is in.'
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
@@ -992,12 +992,10 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     else: your_turn(store, tid, sid, what, watch=watch, ended=ended)
     # ...nothing raised for him: the saved sign-in is going in (signin._auto), and its end tells the agent
     if not (h := handing(store, tid)): return {'ok': True, 'auto': True, 'says': SIGNING.format(site=signin.clean_claim(site) or 'the site')}
-    # ...and where its card stands, as the line has it (pagestep: on his screen with its page, or in line behind what waits) - never a card
-    # claimed that is not drawn
     from . import pagestep, presswait
     pagestep.sync(store, tid)
     presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
-    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', place=pagestep.place(store, tid, h['RequestId']))}
+    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page')}
 
 
 def page_url(sid: str) -> str:

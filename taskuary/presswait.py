@@ -72,19 +72,22 @@ def release(token, answer: str, said: str = '') -> bool:
 # that's clear then move on"): a call that put a card to him - an email, a post, an act, his step on a page, a questions card - waits here until
 # every card it raised is settled, however: pressed and done or failed, dismissed, set aside because the chat moved past it, withdrawn. What
 # came of it is read from the store (`settled`), so there is no second road that has to remember to let it go.
-_HELD: dict = {}                 # review id -> how many calls wait on it now
+_HELD: dict = {}                 # review id (or a card with no review row: land(tid)) -> how many calls wait on it now
 # ...WHAT ONE CALL RAISED, AS THE STORE FILED IT (store.add_review): a card some other road raised on the task while the call ran - a reply
 # owed to a mail that came in - is not the call's to wait on
 RAISED = contextvars.ContextVar('presswait_raised', default=None)
 def raised(rid) -> None:
-    if (got := RAISED.get()) is not None and rid: got.append(int(rid))
+    if (got := RAISED.get()) is not None and rid: got.append(rid if isinstance(rid, str) else int(rid))
+def land(tid) -> str:
+    "The key the landing question of task `tid` is held at: a card with no review row (landing.record)."
+    return f'land:{int(tid)}'
 SETTLE_EVERY = 0.5
 HOLD_MAX = None                  # seconds a card call is held at most - none: his press may come days later (the tests cap it, conftest)
 
 
 def holding(rid) -> bool:
     "Is a call waiting on card `rid` right now? Its press is then that call's answer - nobody is woken for it."
-    with _LOCK: return bool(rid) and _HELD.get(int(rid), 0) > 0
+    with _LOCK: return bool(rid) and _HELD.get(rid if isinstance(rid, str) and not rid.isdigit() else int(rid), 0) > 0
 
 
 def hold(rids, settled, gone=None, timeout: float = None) -> bool:
@@ -92,7 +95,7 @@ def hold(rids, settled, gone=None, timeout: float = None) -> bool:
     call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on."""
     import time
     from .workerstate import STOP
-    rids = [int(r) for r in rids]
+    rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _LOCK:
         for r in rids: _HELD[r] = _HELD.get(r, 0) + 1
     try:
@@ -113,14 +116,22 @@ def hold(rids, settled, gone=None, timeout: float = None) -> bool:
 
 
 def task_held(store, tid) -> dict | None:
-    "The card of task `tid` a call of its agent waits on now (its review row), else None - the task is then his to move (general.needs_him)."
-    with _LOCK: rids = list(_HELD)
-    if not rids: return None
-    return store._one(f"SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))}) ORDER BY ReviewId LIMIT 1",
-                      (int(tid), *rids))
+    """The card of task `tid` a call of its agent waits on now (its review row), else None - the task is then his to move (general.needs_him).
+    EVERY HELD CALL, WHATEVER ROAD HOLDS IT (the visual check, 2026-12-01: a shell line the hook held read "agent working", its clock counting,
+    a "Running ... push --force" under the card that still waited): a card a tool's call waits on (hold), and one a CLI's own call waits on
+    through its token (wait - the hook, the ACP gate, the API loop)."""
+    with _LOCK: rids, toks = [r for r in _HELD if not isinstance(r, str)], {t for t, w in _W.items() if w['n'] > 0}
+    if not (rids or toks): return None
+    import json
+    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),)):
+        if r['ReviewId'] in rids: return r
+        try: tok = (json.loads(r.get('DraftText') or '{}') or {}).get('wait') if toks and r.get('Kind') == 'action' else None
+        except (TypeError, ValueError, AttributeError): tok = None
+        if tok and tok in toks: return r
+    return None
 
 
 def holds_task(store, tid) -> bool:
     "Is a call of task `tid`'s agent held at one of its cards, settled or not yet let go? What Taskuary tells it then is that call's answer."
-    with _LOCK: rids = list(_HELD)
-    return bool(rids) and bool(store._one(f"SELECT 1 AS x FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(rids))}) LIMIT 1", (int(tid), *rids)))
+    with _LOCK: rids = [r for r in _HELD if not isinstance(r, str)]; lands = land(tid) in _HELD
+    return lands or bool(rids) and bool(store._one(f"SELECT 1 AS x FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(rids))}) LIMIT 1", (int(tid), *rids)))

@@ -1083,9 +1083,14 @@ def _through(store, tid, rid, site, seen=True, conn=None):
     kept = keep_typed(store, tid, site, conn)
     if seen: _audit(store, tid, site, 'page', True, saved=kept)
     # ...AND HIS PRESS IS SAID AS A PRESS (round 3, 2026-11-22: "I'm done" on a sign-up page, nothing typed, told the agent "the owner signed in
-    # on the page themselves"): seen on the page, he signed in; only pressed, the agent looks at the page before it goes on
-    if not seen: return _continue(store, tid, rid, site, 'owner', words=(f'You pressed {DONE} on {site}', f"The owner pressed {DONE} on the {site} "
-                                  "page. Look at the page before you go on - nothing says what, if anything, was done on it."))
+    # on the page themselves"): seen on the page, he signed in; only pressed, the agent looks at the page before it goes on - in the words of
+    # every step handed to him (browsergate.pressed_done): the press he made, and the step as it was handed over
+    if not seen:
+        from . import workerstate as ws
+        from .browsergate import pressed_done
+        from .browserview import TURN_DONE
+        step = next((str(r.get('Text') or '') for r in ws.open_requests(ws.events(store, int(tid))) if r['RequestId'] == rid), '')
+        return _continue(store, tid, rid, site, 'owner', words=(f'You pressed {TURN_DONE} on {site}', pressed_done(step, site)))
     return _continue(store, tid, rid, site, 'owner')
 
 

@@ -628,23 +628,30 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
     says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
     and his press wakes the agent once."""
-    from . import events, pagestep, presswait, verdicts
-    if not rids: return None
-    rids = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))})",
-                                               (int(tid), *rids))]
-    if not rids: return None
+    from . import cardqueue, events, pagestep, presswait, verdicts
+    # ...THE LANDING QUESTION TOO (the design review, 2026-12-01: the push card answered at once): a card with no review row, held on its own
+    # record - settled once it landed or the chat moved past it (cardqueue's units no longer hold it), or Taskuary said what came of his press
+    # (landing._hand_back: refused, stopped on conflicts)
+    land, rids = cardqueue.LAND in rids, [r for r in rids if r != cardqueue.LAND]
+    lands = lambda: any(u['rids'] == [cardqueue.LAND] for u in cardqueue.state(store, int(tid))['units'])
+    if rids: rids = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))})",
+                                                        (int(tid), *rids))]
+    if not rids and not (land := land and lands()): return None
     marks, began = ','.join('?' * len(rids)), events.top(store, tid)
+    said_ = lambda: [e for e in events.pending(store, tid) if e['kind'] in ('note', 'said') and e['id'] > began]
     # ...his step on a page is settled with its card as he presses I'm done (pagestep.sync), never only at the chat's next read
     settled = lambda: pagestep.sync(store, tid) or all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
-                          for r in store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)))
-    if not presswait.hold(rids, settled, gone=gone): return None
-    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most
+                          for r in (store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
+                          and not (land and lands() and not said_())
+    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return None
+    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
+    # Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed), and his line that
+    # moved the chat past it (general.take_line), are said with them
     told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and e.get('status') not in ('pending', 'held')]
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
-        if {e['rid'] for e in told()} >= set(rids): break
+        if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    # ...and what Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done") is said with them
-    rows = sorted(told() + [e for e in events.pending(store, tid) if e['kind'] == 'note' and e['id'] > began], key=lambda e: e['id'])
+    rows = sorted(told() + said_(), key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip() or 'He has settled it.'
     events.commit(store, tid, ids=[e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows])     # ...told here, once
     return said
@@ -868,7 +875,9 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if todo and name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and not args.get('slot'): args = {**args, 'slot': str(todo).strip().strip('[]')}
     try:
         with (card.raising(store, tid, then, todo) if raises else contextlib.nullcontext()):
-            if raises and isinstance((args or {}).get('items'), list): out = _many(store, tid, name, args, doors)
+            if raises and isinstance((args or {}).get('items'), list):
+                from . import chatlog
+                with chatlog.filing(store, tid): out = _many(store, tid, name, args, doors)
             else: out = _call(store, tid, name, args, doors, skip)
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
@@ -1491,7 +1500,12 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         a = {**a, 'replaces': a.get('replaces') or next((f"rv{r['rid']}" for r in verdicts.unsent(store, tid) if r['to'] == 'save_skill'), None)}
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a)
-    if k == 'system': rest = {**rest, 'action': 'run_tool'}
+    # ...ITS WORDS ONCE (the visual check, 2026-12-01: a DELETE's SQL stood as `text` and as `query` - in the box, as a row and in the head): words
+    # that only repeat a field the act runs are not a field of their own, where its words are not `text` itself
+    if k == 'system':
+        from .connectorcatalog import action_for, text_key
+        dup = text_key(action_for(rest.get('type'))) != 'text' and any(y != 'text' and w == rest.get('text') for y, w in rest.items())
+        rest = {**{x: v for x, v in rest.items() if not (dup and x == 'text')}, 'action': 'run_tool'}
     if k == 'setting': rest = {**rest, 'action': 'settings'}
     if k == 'break_out': rest = {'action': 'break_out', **{x: a[x] for x in ('title', 'summary', 'messages', 'why') if a.get(x)}, 'items': a.get('todos') or []}
     old, was, p = a.get('replaces'), verdicts.unsent(store, tid), post_of(rest) if k == 'post' else rest
@@ -1520,9 +1534,12 @@ def git_act(store, tid: int, a: dict) -> dict:
     """A git job's proposal: its act by `how`, from the checkout this task's work is in and the repository its origin pushes to, unless the
     call names them (the HIPAA road, walk 26: a pull request refused for no `cwd`, then for no `repo` - four calls for one card)."""
     from . import landing
-    cwd = str(a.get('cwd') or '') or landing.checkout(store, tid)
-    return {'action': GIT_HOW[a['how'].strip().lower()], **{x: str(a[x]) for x in ('why', 'repo', 'deploy', 'title') if a.get(x)}, **({'cwd': cwd} if cwd else {}),
-            **({'body': str(a['text'])} if a.get('text') else {})}
+    cwd, act = str(a.get('cwd') or '') or landing.checkout(store, tid), GIT_HOW[a['how'].strip().lower()]
+    # ...ITS REPOSITORY BY ITS ORIGIN, AND WORDS ONLY WHERE THE ACT POSTS WORDS (the visual check, 2026-12-01: a push card read "On this task", its
+    # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
+    repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
+    return {'action': act, **{x: str(a[x]) for x in ('why', 'deploy', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
+            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {})}
 
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,

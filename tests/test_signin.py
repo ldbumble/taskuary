@@ -689,7 +689,7 @@ class TheOwnerSignsInOnThePage(Asking):
         step = pagestep.card_of(self.s, self.tid, p['request_id'])['ReviewId']
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), mock.patch.object(signin, 'keep_typed', return_value=''):
             self.assertTrue(card.press(self.s, step, 'approve')['ok'])
-        self.assertEqual(len(sess.said), 1); self.assertTrue(sess.said[0].startswith('The owner pressed Signed in on the bank.example page'), sess.said)
+        self.assertEqual(len(sess.said), 1); self.assertTrue(sess.said[0].startswith("The owner pressed I'm done") and 'bank.example' in sess.said[0], sess.said)
         self.assertEqual(self.s.get_review(step)['Status'], 'approved', 'the card shows his press')
         self.assertEqual([c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('ActorType') == general.USER_TYPE], [])
         self.assertEqual(general.press_lines(self.s, self.tid), [])
@@ -1465,7 +1465,7 @@ def test_a_press_of_done_is_told_as_a_press_never_as_a_sign_in():
     with mock.patch.object(signin, '_continue') as told, mock.patch.object(signin, 'keep_typed', return_value=''):
         signin._through(s, tid, 'signin:dealflow.example', 'dealflow.example', seen=False)
     did, said = told.call_args.kwargs['words']
-    assert did == f'You pressed {signin.DONE} on dealflow.example' and 'themselves' not in said and 'Look at the page' in said
+    assert did == "You pressed I'm done on dealflow.example" and 'themselves' not in said and 'look at it before you go on' in said
 
 
 def test_a_site_on_a_bare_address_is_named_by_its_title_s_site_part_never_the_whole_title():

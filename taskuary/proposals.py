@@ -148,6 +148,12 @@ HELD_ACTS = ('browser_act', 'shell_act', 'desktop_act', 'page_step')     # raise
 HELD_IN = {'browser_act': "in the agent's browser", 'shell_act': "in the agent's shell", 'desktop_act': 'on your desktop'}
 
 
+def cut(text, n: int) -> str:
+    "`text` cut at a word within `n` characters, its cut said with an ellipsis - never mid-word or mid-sentence with nothing said (design round 6)."
+    s = str(text or '')
+    return s if len(s) <= n else s[:n].rsplit(' ', 1)[0].rstrip(',;:') + '…'
+
+
 def act_words(reason) -> str:
     """An act card's Reason (propose) as the act itself, the card's own words: "held before it ran, in the agent's browser: Publish your post on
     Chirp - it speaks for you ..., so it waits for your press" is "Publish your post on Chirp". Our own sentence, parsed as written."""
@@ -918,7 +924,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
               + (f" - {p['why']}" if p.get('why') else '') if p['action'] in HELD_ACTS else
               f"finishing it: {'merge pull request #' + str(p.get('number')) if p['action'] == 'merge_pr' else trackers.words(p) if p['action'] == 'close_item' else 'close the issue it came from'}"
               if p.get('closeout') else p.get('title') or (f"{n} questions from the agent" if (n := len(asks_of(p))) > 1 else asks_of(p)[0]['question']) if p['action'] == ASKS       # ...its own heading: no act is proposed
-              else f"the {'workflow asks' if actor == 'workflow' else 'agent proposes'} to {said}" + (f" - {plain_text(p['why'])[:200]}" if p.get('why') else ''))
+              else f"the {'workflow asks' if actor == 'workflow' else 'agent proposes'} to {said}" + (f" - {cut(plain_text(p['why']), 200)}" if p.get('why') else ''))
     rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then[:300] or None})
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
     logger.info(f'task {task_id}: proposal queued - {p["action"]} (rv{rid})')
@@ -1065,13 +1071,8 @@ def _older(store, tid: int, inputs) -> list:
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
         if _action(r) == 'page_step': return False              # ...a step on a page is closed by his press or the page alone (workerstate.page_step)
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
-    # ...AND HIS LINE NEVER PASSES A CARD THAT WAITS BEHIND ONE THE AGENT IS DOING (walk 26, 2026-11-27: the X post handed over and in flight,
-    # "X still shows nothing posted" greyed the LinkedIn post - raised behind it, never once on his screen - and the task read done with it
-    # owed): nothing was in front of him to pass (cardqueue.queued). A message greys its own thread's cards wherever they stand
-    from .cardqueue import queued
-    unseen = queued(store, tid) if any(m is None for _, m in inputs) else set()
     return [r['ReviewId'] for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None
-            and any(t < at and (m is not None or r['ReviewId'] not in unseen) and bears(store, r, m, at) for at, m in inputs)]
+            and any(t < at and bears(store, r, m, at) for at, m in inputs)]
 
 
 def inputs_since(store, tid: int, after: float = 0.) -> list:

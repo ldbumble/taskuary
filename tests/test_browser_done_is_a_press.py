@@ -259,6 +259,40 @@ class DoneIsAPress(unittest.TestCase):
             self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('came_of_it', got['out'])
             self.assertTrue(general.working(self.s, self.tid), 'his I am done hands the move back')
 
+    def test_a_payment_on_a_page_that_reads_as_a_sign_in_is_told_as_the_step_he_pressed_im_done_on(self):
+        """The hold probe, 2026-12-01 (Claude, payment hand-over): the checkout asked for the card's code, so the hand-over took the sign-in
+        road, and his I'm done on the card reached the agent as "The owner pressed Signed in on the vendor.example page". One hand-over road
+        for his press: what he pressed, and the step he was handed, in the agent's own words."""
+        from taskuary import pagestep, signin
+        with mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'watch'), \
+                mock.patch.object(signin, 'keep_typed', return_value=None):
+            got = browserview.hand_over(self.s, self.tid, 'Pay $120.00 for invoice INV-2207', '', 'run1', watch=None)
+            [rid] = self.open()
+            self.assertTrue(got['ok'] and rid.startswith(signin.PREFIX), (got, rid))        # ...the sign-in road, as the page read
+            pagestep.perform(self.s, self.tid, {'request': rid})
+        [(words, as_owner)] = self.heard()
+        self.assertIn("The owner pressed I'm done", words); self.assertIn('Pay $120.00 for invoice INV-2207', words)
+        self.assertNotIn('Signed in', words)
+
+    def test_his_line_while_a_call_is_held_at_its_card_is_that_calls_answer_never_a_steer_or_a_turn(self):
+        """The hold probe, 2026-12-01: a line steered into a session whose call was held cut that call on Claude ("The tool call was interrupted"),
+        and on Codex a prompt into a turn at work is a cancel and a new turn. His line while a call of its agent waits at a card moves the chat
+        past the card, and what came of it - his words with it - is that call's answer: no steer, no turn of its own, on any road."""
+        import threading
+        from taskuary import agenttools
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the agent proposes to post on LinkedIn',
+                                 'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'})})
+        got, started = {}, []
+        th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [rid])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not __import__('taskuary.presswait', fromlist=['x']).holding(rid): time.sleep(.02)
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: started.append(a)), mock.patch.object(general, '_start_line', lambda *a, **k: started.append(a)):
+            out = general.take_line(self.s, self.tid, 'Hold the post - name the finance team first.', wait=False)
+        th.join(10)
+        self.assertFalse(th.is_alive(), 'the held call is let go')
+        self.assertEqual(started, [], 'no turn and no steer of its own'); self.assertTrue(out.get('answered'), out)
+        self.assertIn('Hold the post - name the finance team first.', got['said'])
+
     def test_his_signed_in_on_a_step_whose_call_is_held_is_that_calls_answer_and_never_steered_beside_it(self):
         """The hold probe, 2026-12-01 (Claude, payment hand-over): his press on the step's card steered "The owner pressed Signed in ..." into
         the busy session while its hand_over call was held at that card - Claude dropped the held call to take the line ("The tool call was

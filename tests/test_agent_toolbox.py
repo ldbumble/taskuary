@@ -1242,8 +1242,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         rv, = self.cards(); p = json.loads(rv['DraftText'])
         self.assertEqual((card.sort_of(rv), p['action'], p['slug']), ('skill', 'save_skill', 'renewal-uplift'))
         self.assertEqual(p['offer'], 'Make a skill for this kind of email, so the next agent can use it?')
-        q = cardqueue.state(self.s, self.tid)
-        self.assertEqual(q['held'], [rv['ReviewId']]); self.assertEqual(len(q['live']), 1)       # behind the send, in the line like any card
+        self.assertEqual([u['rids'][0] for u in cardqueue.state(self.s, self.tid)['units']][-1], rv['ReviewId'])     # after the send, a card like any
         self.assertIsNone(skills.read('renewal-uplift'))                                           # nothing is saved before his press
         out = verdicts.decide(self.s, rv, 'approve', None, None, 'owner')
         self.assertEqual(out['result']['skill'], 'renewal-uplift')
@@ -1355,7 +1354,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertEqual(len({r.get('Batch') for r in rvs if r.get('Batch')}), 1, 'one call, one card')
         [tabs] = cardqueue.sets(self.s, self.tid).values()
         self.assertEqual([(t['rid'], t['name']) for t in tabs], [(r['ReviewId'], n) for r, n in zip(rvs, ('X', 'LinkedIn', 'Reddit'))], 'a tab each, never the list card')
-        self.assertEqual(cardqueue.state(self.s, self.tid)['live'], [r['ReviewId'] for r in rvs]); self.assertEqual(cardqueue.held(self.s, self.tid), set())
+        self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[r['ReviewId'] for r in rvs]])
         self.assertIn('one card with a tab each', said)
 
     def test_a_post_to_three_networks_is_one_call_one_card_a_tab_each_each_pressed_and_told_alone(self):
@@ -1706,6 +1705,16 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
         self.assertIn('woken when he presses it', said)
         self.assertNotIn('never runs here', agenttools.TOOLS['run_system'][1])
+
+    def test_a_system_cards_words_are_said_once_never_as_text_beside_the_query_they_repeat(self):
+        """The visual check, 2026-12-01 (Claude): a DELETE's SQL came as `text` and as `query` - drawn in the card's box, as a Query row and in
+        its head. Words that only repeat a field the act runs are not a field of their own; a post's own `text` stays its words."""
+        card = self.s.get_connector_by_type('linkedin')
+        self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
+        sql = "DELETE FROM invoices WHERE id IN (9001, 9002) AND customer = 'TEST - ignore'"
+        said, err = tool(self.tid, 'propose', kind='system', type='postgresql', connector_id=card['ConnectorId'], query=sql, text=sql, why='the TEST rows')
+        [p] = [json.loads(r['DraftText']) for r in self.cards() if json.loads(r['DraftText']).get('type') == 'postgresql'] or [{}]
+        self.assertEqual((p.get('query'), 'text' in p), (sql, False), (said, p))
 
     def test_ask_owner_takes_questions_always_with_a_suggested_answer(self):
         s = self.listed()['ask_owner']['inputSchema']['properties']

@@ -186,8 +186,7 @@ def test_the_agents_questions_card_is_never_behind_the_card_that_waits():
     post = act(s, tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The ledger export rounds to cents.'}, 'the agent proposes to post on LinkedIn')
     qs = act(s, tid, {'action': 'questions', 'questions': [{'question': 'Name the finance team?', 'choices': ['Yes', 'No']},
                                                            {'question': 'Today or Monday?', 'choices': ['Today', 'Monday']}]})
-    q = cardqueue.state(s, tid)
-    assert q['live'] == [post] and qs not in q['held'] and cardqueue.alone(q) == [str(qs)], q
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[post], [qs]], 'each its own card, where it was raised'
 
 
 # ── what the press did, by the one road ──────────────────────────────────────────────────────────────────────────────────────────────

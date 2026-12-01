@@ -538,14 +538,9 @@ def _items(store, tid: int) -> dict:
     turns_at = {k: i for i, k in enumerate(turn_by)}
     newest = next((x for x in reversed(out) if x['kind'] == 'turn'), None)
     from .proposals import passed as proposals_passed
-    # ONE CARD AT A TIME (cardqueue): a card that waits behind another is drawn nowhere until its turn comes - and then where the chat has
-    # got to, never back in the turn that raised it, above what came since: in the newest turn when nothing came in after it, else under
-    # everything. One that waited and was over before it ever stood (taken back, written past) never stands at all
+    # ...what the chat moved past is greyed where it stood from the moment the input came (proposals.written_past): an email too
     from . import cardqueue
-    queue = cardqueue.state(store, tid); cardqueue.mark(store, tid, queue)
-    held = {x for x in queue['held'] if x != cardqueue.LAND}
-    # ...and what the chat moved past is greyed where it stood from the moment the input came (proposals.written_past): an email too
-    past = queue['past']
+    past = cardqueue.state(store, tid)['past']
     waited = {r['Key'][2:] for r in store._rows("SELECT Key FROM shown WHERE TaskId=? AND Key LIKE 'q:%'", (tid,))}
     last_in = max((i for i, x in enumerate(out) if x['kind'] in ('line', 'arrival', 'press')), default=-1)
     ahead = newest if newest and out.index(newest) > last_in else None
@@ -587,7 +582,7 @@ def _items(store, tid: int) -> dict:
     for r in store._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId", (tid,)):
         if (b := r.get('Batch')):
             rs = batches.get(b) or [r]
-            if r['ReviewId'] != rs[0]['ReviewId'] or r['ReviewId'] in held: continue
+            if r['ReviewId'] != rs[0]['ReviewId']: continue
             # ...greyed where it stood once the chat moved past it, as any card (written_past) - and one that waited behind another and was
             # over before it ever stood never stands, as a single card's rule below
             open_ = [x for x in rs if x['Status'] == 'pending']
@@ -599,7 +594,7 @@ def _items(store, tid: int) -> dict:
             continue
         # ...and one he said Don't send to stays too, greyed where it stood (the real-CLI walk, 2026-11-16: it went from the chat - _card)
         if r['Kind'] == 'slot' and not (str(r.get('DraftText') or '').strip() and (proposals_passed(r) or r['Status'] in (*WENT, 'rejected') or r['ReviewId'] in past)): continue
-        if unwritten(r) or r['ReviewId'] in held: continue
+        if unwritten(r): continue
         if cardqueue.obsolete_read(store, tid, r): continue
         # ...(one the chat moved past while it waited is over already, before its agent has heard the line that did it)
         if f"r:{r['ReviewId']}" in waited and hosts.get(f"r:{r['ReviewId']}") is None and (r['Status'] != 'pending' or r['ReviewId'] in past) and r.get('DecidedBy') not in OWNER_ACTORS: continue
@@ -719,12 +714,12 @@ def _items(store, tid: int) -> dict:
         if k not in waited: return run_end(wrote(ep(r['CreatedAt']) + 0.999))
         return turn_by.get(hosts.get(k) or (ahead or {}).get('id'))
     spots += [t for r in store._rows("SELECT ReviewId, CreatedAt, DraftText FROM review WHERE TaskId=? AND Kind='slot' AND Status='pending' AND Batch IS NULL", (tid,))
-              if str(r.get('DraftText') or '').strip() and r['ReviewId'] not in held | past and (t := spot(r))]
+              if str(r.get('DraftText') or '').strip() and r['ReviewId'] not in past and (t := spot(r))]
     letters = max(spots, key=lambda t: order.get(t['id'], -1))['id'] if spots else None
     # ...and where its block stands is where each waiting email STOOD, kept as a card's place is (`shown` Host): sent, it stays there
     if letters and turn_by.get(letters, {}).get('state') not in LIVE:
         for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Kind='slot' AND Status='pending' AND Batch IS NULL", (tid,)):
-            if r['ReviewId'] not in held | past and hosts.get(f"r:{r['ReviewId']}") != letters:
+            if r['ReviewId'] not in past and hosts.get(f"r:{r['ReviewId']}") != letters:
                 store._exec('INSERT INTO shown (TaskId, Key, Seq, Host) VALUES (?,?,0,?) ON CONFLICT(TaskId, Key) DO UPDATE SET Host=excluded.Host', (tid, f"c:r:{r['ReviewId']}", letters))
     left_on_him(store, tid, out, ask, letters)
     # THE WAITING ROOM (the owner, 2026-11-12): what waits for the agent is drawn in ONE place until it is heard - his lines as rows over the
@@ -751,8 +746,7 @@ def _items(store, tid: int) -> dict:
     body = {'items': out, 'pending': pend, 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work, 'started': t0 if at_work else None, 'asking': ask,
             'live': codingchat.live_of(codingchat._live(tid)),
             'letters': letters, 'idle': idle,
-            # ...and the line of cards (cardqueue): which one stands, which wait behind it unseen, and what the one standing says of them
-            'queue': {'live': queue['live'], 'held': queue['held'], 'line': cardqueue.line(queue)}, 'hold': hold_ and {**{k: hold_[k] for k in ('line', 'person', 'org')},
+            'hold': hold_ and {**{k: hold_[k] for k in ('line', 'person', 'org')},
                               **({'line': origin.JOINED_LINE.format(who=hold_['who'])} if any(x['kind'] == 'turn' for x in out) else {})}, 'published': published, 'ran': bool(turn_of) or any(x['kind'] == 'turn' for x in out)}
     # ...hashed in the order it is built - the same every time - not sorted: sorting every step's keys was seconds a poll on a long session
     return {'rev': hashlib.sha1(json.dumps(body, default=str).encode()).hexdigest()[:16], **body}

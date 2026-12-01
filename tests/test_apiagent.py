@@ -978,6 +978,23 @@ class TheHandsTests(unittest.TestCase):
         held = self.s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action'", (self.tid,))
         self.assertEqual(json.loads(held[0]['DraftText'])['command'], 'git push origin main')
 
+    def test_a_read_outside_the_tasks_folders_waits_at_the_call_as_a_write_does(self):
+        """The design review, 2026-12-01 (C11): the API loop's held read answered at once ("held for his press") while its write and its command
+        waited at the call - the loop went on under a card that waited. A read held for his press waits there too: his no is its answer, and
+        his yes reads the file in the same call."""
+        import tempfile
+        from pathlib import Path
+        from taskuary import readgate
+        with tempfile.TemporaryDirectory() as d:
+            for name in ('ledger-notes.txt', 'close-plan.txt'): (Path(d) / name).write_text(f'Close the month on the 4th ({name}).', encoding='utf-8')
+            step = lambda ps: [{'tool': 'Read', 'what': f'read {Path(str(ps[0])).name}', 'why': 'it is outside the folders of the task', 'where': d, 'folder': d}]
+            ask = mock.patch.object(readgate, 'judge', side_effect=lambda st, t, ps, *a, **k: ([] if readgate.granted(self.s, self.tid) else step(ps), ''))
+            ask.start(); self.addCleanup(ask.stop)
+            self.press('reject')
+            self.assertIn('did not approve it', self.run_('file_read', path=str(Path(d) / 'ledger-notes.txt')))
+            self.press('approve')
+            self.assertIn('Close the month on the 4th (close-plan.txt).', self.run_('file_read', path=str(Path(d) / 'close-plan.txt')))
+
     def test_his_approve_lets_the_waiting_command_run_in_the_agents_own_call(self):
         self.press('approve')
         with mock.patch('taskuary.spawn.popen', side_effect=RuntimeError('ran in its call')) as ran, \

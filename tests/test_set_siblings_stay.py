@@ -109,14 +109,14 @@ def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_and_only_where_o
     assert cardqueue.row_over(w.s, w.tid) and [r[:2] for r in drawn(w.read())] == [('card', ids[0])]
 
 
-def test_separate_cards_the_next_stands_in_view_after_each_outcome(w):
-    "Separate calls: the next card is drawn the moment the one before is settled - posted, failed or dismissed."
+def test_separate_cards_each_stand_in_view_after_each_outcome(w):
+    "Separate calls: each card stands where it was raised, and each outcome - failed or dismissed - settles its own, the rest still waiting."
     a, b, d = (w.post(text=f'Post {i}.') for i in (1, 2, 3)); w.says('Three posts.')
     fail(w); press(w, a)
     cardqueue._SEEN.clear()
-    assert drawn(w.read())[-1] == ('card', b, 'pending') and not cardqueue.row_over(w.s, w.tid)
+    assert [r[:2] for r in drawn(w.read())] == [('card', a), ('card', b), ('card', d)] and not cardqueue.row_over(w.s, w.tid)
     w.net.fail = False; press(w, b, 'reject')
-    assert drawn(w.read())[-1] == ('card', d, 'pending') and not cardqueue.row_over(w.s, w.tid)
+    assert [r[2] == 'pending' for r in drawn(w.read())][1:] == [False, True] and not cardqueue.row_over(w.s, w.tid)
 
 
 def test_a_list_card_stays_with_every_row_and_its_run_is_heard_once(w):

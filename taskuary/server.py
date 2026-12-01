@@ -2456,11 +2456,9 @@ def _cut_messages(d: dict, keep: set) -> None:
 def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool = False):
     d = store.task_detail(task_id)
     if not d: raise HTTPException(404, 'task not found')
-    # ONE CARD AT A TIME (cardqueue): what waits behind the card that stands is not the page's to draw yet
     from . import cardqueue, conversation
     q = cardqueue.state(store, task_id)
-    held = cardqueue.behind(q)
-    d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in held and not cardqueue.obsolete_read(store, task_id, r)]
+    d['reviews'] = [r for r in d['reviews'] if not cardqueue.obsolete_read(store, task_id, r)]
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]
@@ -2472,7 +2470,6 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     if _origin.keeps_him(store, task_id):
         past_ = set(q['past'])
         d['reviews'] = [r for r in d['reviews'] if r.get('Status') != 'pending' or r['ReviewId'] in past_]
-    d['queue'] = {'live': q['live'], 'held': q['held']}
     # ...and what the chat moved past reads as it will once its agent hears that (proposals.written_past): greyed in place, from this read on
     from .proposals import SET_ASIDE
     past = q['past']
@@ -2731,7 +2728,7 @@ def _workerstate():
 
 
 def _assistant_payload(task_id: int, session=None):
-    from . import cardqueue as _cardqueue, general, proposals as _proposals
+    from . import general, proposals as _proposals
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
@@ -2831,7 +2828,6 @@ def _assistant_payload(task_id: int, session=None):
                                if _proposals._action(r) in ('save_skill', 'save_skill')],
             # ...AND A HELD BROWSER ACT, the same way (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
             # by Stop and save - which closed the agent's browser, and then Approve said "the agent's browser is closed"
-            # ...ONLY THE ONE THE LINE HAS AT ITS FRONT (cardqueue; a hard rule): one held behind it is its front's "next" and nothing more
             'browserActs': (acts_ := taskstate.browser_acts(store, task_id)),
             # ...and WHETHER HE HAS A PART ON THE PAGE, said once here (taskstate.needs_owner) - the page drew its own answer from the ask's id
             'needsOwner': taskstate.needs_owner(asking_, acts_, getattr(session, 'sid', '') if session else ''),
@@ -9534,6 +9530,11 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     q = proposals.queue(store, tid, p, 'agent', refused=(miss := []))
     if not q: raise HTTPException(403, proposals.refusal_line(miss[0] if miss else ''))
     store.audit('tool', conn['ConnectorId'], 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})
+    # ...AND A CALL MADE FROM ITS SHELL (curl) WAITS AT ITS CARD AS A TOOL'S DOES (the design review, 2026-12-01): its agent at work in its turn
+    # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile
+    from . import agenttools
+    if (s := agenttools.holder(store, tid, 'run_system')) and (said := agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False))) is not None:
+        return {'ok': True, 'review': q['reviewId'], 'came_of_it': said}
     return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
                          'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},
                         status_code=202)

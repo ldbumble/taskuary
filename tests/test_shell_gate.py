@@ -169,6 +169,23 @@ class Holding(unittest.TestCase):
         self.assertEqual((p['action'], p['command']), ('shell_act', cmd)); self.assertIn('send data to hooks.vendor.example', p['what'])
         self.assertEqual(_check(self.s, self.tid, 'run1', 'curl -s -X POST http://127.0.0.1:7787/api/agent/tick -d "{}"', 'Bash', ''), {})
 
+    def test_a_held_shell_line_is_his_move_while_its_call_waits_and_its_card_is_the_one_thing_asked(self):
+        """The visual check, 2026-12-01 (both roads): a force-push the hook held read "agent working" on the header and the rail while it waited,
+        and a question stood beside its card ("Answer the agent's question..." with nothing asked). A call waiting at its card through its
+        token is held like any other: the task is his to move (general.needs_him, the one function), and the card is the one thing put to him."""
+        import threading
+        from taskuary import general, presswait, workerstate as ws
+        with mock.patch('taskuary.shellgate.os.path.isdir', side_effect=self.held_dir):
+            out = sg.check(self.s, self.tid, 'run1', 'git push --force origin fix-export:main', 'Bash', r'C:\work\ledger', waits=True)
+        [rv] = self.pending()
+        th = threading.Thread(target=lambda: presswait.wait(out['wait'], 10), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not general.needs_him(self.s, self.tid): time.sleep(.02)
+        self.assertEqual((general.needs_him(self.s, self.tid) or {}).get('review'), rv['ReviewId'], 'his move while its call waits')
+        self.assertEqual(ws.open_requests(ws.events(self.s, self.tid)), [], 'no question beside its card')
+        presswait.release(out['wait'], presswait.DISMISSED, 'no'); th.join(5)
+        self.assertIsNone(general.needs_him(self.s, self.tid), 'answered: nothing waits on him')
+
     def test_a_push_is_refused_and_put_on_the_task_once(self):
         d = self.held()['hookSpecificOutput']
         self.assertEqual((d['hookEventName'], d['permissionDecision']), ('PreToolUse', 'deny'))
@@ -853,7 +870,7 @@ class ReadingOutside(unittest.TestCase):
             allowed = held(ref, status='approved')
             cards = [c['review'] for x in conversation.items(self.s, self.tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
             queue = cardqueue.state(self.s, self.tid)
-            self.assertNotIn(gone2, queue['live'] + queue['held'])
+            self.assertNotIn(gone2, [x for u in queue['units'] for x in u['rids']])
             self.assertNotIn(gone2, [r['ReviewId'] for r in self.s.waiting_reviews()])
             self.assertIsNone(self.s.waiting_on_owner(self.tid))
             self.assertFalse(taskstate.waits_press(self.s, {'TaskId': self.tid, 'ReviewStatus': 'pending', 'ReviewKind': 'action'}, row=True))

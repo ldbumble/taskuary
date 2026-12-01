@@ -52,6 +52,28 @@ class AgentSendsWaitForThePress(unittest.TestCase):
         proposals.execute(server.store, rv, 'owner')
         self.assertEqual(len(self.ran), 1)
 
+    def test_a_post_its_agent_asks_for_from_its_shell_while_at_work_waits_at_its_card_for_his_press(self):
+        """The design review, 2026-12-01: every card-raising call holds at its card - a call the agent makes from its own shell (curl to this
+        route) answered at once "waiting on the owner's press", and the agent went on under a card that waited. Its agent at work in its turn
+        waits on the call until he settles the card, and what came of it is the answer."""
+        import threading, time
+        from types import SimpleNamespace
+        from taskuary import agenttools, presswait
+        got = {}
+        with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
+            th = threading.Thread(target=lambda: got.update(r=c.post('/api/tools/run', headers=agent(self.tid), json={
+                'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})), daemon=True); th.start()
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(server.store, self.tid) and th.is_alive(): time.sleep(.02)
+            self.assertTrue(th.is_alive(), f"the call answered before his press: {got.get('r') and got['r'].text}")
+            [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+            from taskuary import verdicts
+            self.assertTrue(verdicts.decide(server.store, rv, 'reject')['ok'])
+            th.join(10)
+        self.assertFalse(th.is_alive()); j = got['r'].json()
+        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['came_of_it'])
+        self.assertEqual(self.ran, [])
+
     def test_the_owner_still_runs_it_directly(self):
         r = c.post('/api/tools/run', headers=owner(), json={'type': 'linkedin_post', 'text': 'We shipped.'})
         self.assertTrue(r.json()['ok'], r.text); self.assertEqual(len(self.ran), 1)
@@ -422,11 +444,11 @@ def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, li, '')
     said = cardqueue.screen(s, tid)
     assert any('NOT done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Done') for l in said.splitlines()), said
-    assert cardqueue.state(s, tid)['live'] == [li] and x in cardqueue.held(s, tid), 'the next post waits until this one has gone'
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li], [x]], 'each post stands with its own press'
     assert any(i['rid'] == li and 'not done yet' in i['line'] for i in card.lines(s, tid))
     # ...its own final press ran on the site: done, and the line moves on
     assert cardqueue.done(s, tid, 'Post on linkedin.example') == [li]
-    assert not cardqueue.handed(s.get_review(li)) and cardqueue.state(s, tid)['live'] == [x]
+    assert not cardqueue.handed(s.get_review(li)) and [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x]]
     assert any(l.startswith('- Done') and 'linkedin' in l for l in cardqueue.screen(s, tid).splitlines())
 
 
@@ -452,14 +474,12 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     x, rd, li = post('x_post'), post('reddit_post'), post('linkedin_post')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, x, '')
     held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
-    st = cardqueue.state(s, tid)
-    assert st['live'] == [x, held], st
-    assert rd in st['held'] and li in st['held'] and held not in cardqueue.held(s, tid)
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x, held], [rd], [li]], 'the held step is a row of the X card'
     assert taskstate.needs_owner(None, taskstate.browser_acts(s, tid), 's1'), 'the browser shows the press that waits on him'
-    # ...his press on Publish ran on the site: the X card is done, and only now does Reddit come forward
+    # ...his press on Publish ran on the site: the X card is done
     s.decide_review(held, 'approved', None, 'owner')
     assert cardqueue.done(s, tid, 'Posted on x.example') == [x]
-    assert cardqueue.state(s, tid)['live'] == [rd]
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [li]]
 
 
 def test_a_tab_pressed_for_the_browser_wakes_nobody_while_another_tab_waits_and_the_set_is_heard_once():
@@ -524,10 +544,10 @@ def test_a_handed_post_that_cannot_go_is_taken_back_with_why_and_the_line_moves_
                                       'DraftText': json.dumps({'action': 'run_tool', 'type': kind, 'text': 'Rain, tea, a quiet Monday.'})})
     x, rd = post('x_post'), post('reddit_post')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, x, 'Rain, tea, and a quiet Monday.')
-    assert cardqueue.state(s, tid)['live'] == [x]
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x], [rd]]
     w = verdicts.withdraw(s, tid, 'there is no X account to sign in with', 'agent', f'rv{x}')
     assert w['ok'] and s.get_review(x)['Status'] == 'closed_unsent' and 'no X account' in s.get_review(x)['DecideNote'], w
-    assert cardqueue.in_flight(s, tid) is None and cardqueue.state(s, tid)['live'] == [rd], 'the line moves on: Reddit comes forward'
+    assert cardqueue.in_flight(s, tid) is None and [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd]], 'Reddit still stands'
     assert len(s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,))) == 2, 'nothing posted again by itself'
 
 

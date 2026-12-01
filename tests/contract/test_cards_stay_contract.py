@@ -175,14 +175,15 @@ def cards(request, w):
 
 # ── THE SHAPES: decided by how the agent called ──────────────────────────────────────────────────────────────────────────────────────────
 
-def test_separate_calls_are_separate_cards_one_after_another_never_tabs(w):
-    "Two unrelated things - a call each - are two cards: one in front, the other behind it until he has pressed the first. Never tabs of one."
+def test_separate_calls_are_separate_cards_each_where_it_was_raised_never_tabs_and_none_hidden(w):
+    """Two unrelated things - a call each - are two cards, each drawn where it was raised, with its own press. Never tabs of one, and never one
+    held out of sight behind the other (the owner, 2026-12-01: "just cards should show where the agent needs the user" - "dont' hide things
+    from the user"): a live agent cannot raise the second while the first holds its call, and cards raised with no call held both stand."""
     a, b = separate(w); w.says('Two posts are set up.')
-    q = w.read()['queue']
-    assert (q['live'], q['held'], q['sets']) == ([a], [b], {}), q
-    assert drawn(w.read()) == [('card', a, 'pending')], 'one card in front of him'
+    assert w.read()['queue'] == {'sets': {}}
+    assert drawn(w.read()) == [('card', a, 'pending'), ('card', b, 'pending')], 'both on his screen, in the order raised'
     assert w.press(a)['ok']
-    assert drawn(w.read()) == [('card', a, 'approved'), ('card', b, 'pending')], 'the first stays, pressed; the second stands after it'
+    assert drawn(w.read()) == [('card', a, 'approved'), ('card', b, 'pending')], 'the first stays, pressed; the second where it stood'
 
 
 def test_one_call_of_different_acts_is_one_card_with_a_tab_each(w):
@@ -190,7 +191,7 @@ def test_one_call_of_different_acts_is_one_card_with_a_tab_each(w):
     ids = a_set(w); w.says('Three posts are set up.')
     got = w.read(); [tabs] = got['queue']['sets'].values()
     assert [(t['rid'], t['name'], t['done']) for t in tabs] == [(ids[0], 'LinkedIn', False), (ids[1], 'X', False), (ids[2], 'Bluesky', False)], tabs
-    assert drawn(got) == [('card', ids[0], 'pending')] and got['queue']['held'] == [], 'ONE card - none of it held behind another'
+    assert drawn(got) == [('card', ids[0], 'pending')], 'ONE card'
     named = {r['ReviewId']: r.get('Tab') for r in c.get(f'/api/tasks/{w.tid}', headers=OWNER).json()['reviews']}
     assert [named[i] for i in ids] == ['LinkedIn', 'X', 'Bluesky'], 'each row tells the page its tab'
 

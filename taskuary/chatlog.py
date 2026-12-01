@@ -1504,15 +1504,22 @@ def asked_in(store, tid: int, turns: list) -> dict:
     if not turns: return {}
     evs = ws.events(store, int(tid))
     live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
-    ids, seen, n, out = {t['id'] for t in turns}, set(), {}, {}
+    ids, seen, n, out, said = {t['id'] for t in turns}, set(), {}, {}, {}
+    # ...and never beside the questions card that asks the same words: that card draws them where it stood (proposals 'questions')
+    from .proposals import ASKS, _action, _draft, asks_of
+    carded = {ws.words_of(q['question']) for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (int(tid),)) if _action(r) == ASKS
+              for q in asks_of(_draft(r))}
     for i, e in enumerate(evs):
         rid = e['RequestId']
-        if e['Kind'] == 'answered': n[rid] = n.get(rid, 0) + 1; continue
+        if e['Kind'] == 'answered': n[said.get(rid, rid)] = n.get(said.get(rid, rid), 0) + 1; continue
         # ...once each: a restart carries an open question onto the new run under its own id (server.resume_asking) - but ASKED AGAIN AFTER ITS
         # ANSWER IT IS A NEW QUESTION (the owner's routine, 2026-11-30: the next day's run asked the same words, its id the words' own; the card
         # stood at yesterday's turn, and today's turn read "asked you a question" with no card under it)
-        if (rid, n.get(rid, 0)) in seen or not (ws.in_words(e) and e.get('Text') and e.get('Source') != ws.READ_OFF_PROSE): continue
-        seen.add((rid, n.get(rid, 0)))
+        # ...ONCE BY ITS WORDS, whatever id each road filed it under (the owner's live app, 2026-12-01: one card drew the same two asks twice)
+        if not (ws.in_words(e) and e.get('Text') and e.get('Source') != ws.READ_OFF_PROSE): continue
+        w = said.setdefault(rid, ws.words_of(e['Text']))
+        if w in carded or (w, n.get(w, 0)) in seen: continue
+        seen.add((w, n.get(w, 0)))
         on = (_turn_at(store, tid, e['CreatedAt']) or {}).get('Key')
         try: choices = json.loads(e.get('ChoicesJson') or '[]') or []
         except ValueError: choices = []

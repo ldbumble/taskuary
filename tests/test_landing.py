@@ -556,7 +556,12 @@ class LandingTests(unittest.TestCase):
             held = {}
             out = gate.answerer(ctx, held=held)({'toolCall': tc('git push origin master'), 'options': [
                 {'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]})
-            self.assertEqual(out.get('optionId'), 'n'); self.assertTrue(held['c'].startswith(shellgate.HELD), held)
+            # ...AND ITS CALL WAITS AT THE PUSH CARD, as the hook holds it on Claude (the visual check, 2026-12-01: on HIPAA AI it was answered at
+            # once, and the agent's closing paragraphs were drawn under the Push card that waited)
+            from taskuary import acp
+            self.assertIsInstance(out, acp.Later); self.assertTrue(held['c'].startswith(shellgate.HELD), held)
+            self.assertTrue(landing.asked(self.s, self.tid), 'the Push card stands')
+            self.assertEqual(out.run(lambda: True).get('optionId'), 'n', 'a turn over before his press: refused, the card stays')
             self.assertEqual(gate.tool_call(tc('git add -A && git commit -m x && git push'), ctx)[0], gate.REFUSED)
             # ...the hook's road and an API agent's run_command (shellgate.check): the same answer, and no Approve card filed beside it
             said = shellgate.check(self.s, self.tid, 'run1', 'git push origin master', cwd=self.cwd)['hookSpecificOutput']['permissionDecisionReason']
@@ -734,6 +739,22 @@ class NamedCheckoutTests(unittest.TestCase):
         [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
         p = proposals._draft(rv)
         self.assertEqual((p['action'], p['pr']['repo'], p['pr']['branch']), ('open_pr', 'northwind/ledger', 'fix-rounding'))
+
+    def test_a_force_push_asked_through_propose_is_answered_as_itself(self):
+        """The visual check, 2026-12-01: `git push --force origin fix-rounding:main` through propose was answered "a push of fix-rounding waits
+        for nobody's press. Next: run `git push origin fix-rounding`" - the force and the target dropped; on HIPAA AI it never reached him."""
+        git(self.cwd, 'checkout', '-q', '-b', 'fix-rounding'); self.fix()
+        line = 'git push --force origin fix-rounding:main'
+        said, err = self.agent(kind='git', how='push', text=line, why='put the fix over main')
+        self.assertTrue(err, said); self.assertNotIn("waits for nobody's press", said); self.assertNotIn('`git push origin fix-rounding`', said)
+        self.assertIn(f'run `{line}` in your shell - it waits there for his press', said)
+        # ...a plain push of the branch to its own name still runs free, said as that same line
+        said, err = self.agent(kind='git', how='push', text='git push -u origin fix-rounding')
+        self.assertTrue(err, said); self.assertIn("waits for nobody's press", said)
+        self.assertFalse((landing.state(self.s, self.tid) or {}).get('ask'), 'no card was raised for either')
+        # ...and its plain push onto main is a card his press does
+        said, err = self.agent(kind='git', how='push', text='git push origin fix-rounding:main')
+        self.assertFalse(err, said); self.assertTrue(landing.state(self.s, self.tid)['ask'])
 
     def test_propose_push_with_no_folder_takes_the_one_he_named(self):
         self.fix()

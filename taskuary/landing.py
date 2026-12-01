@@ -508,6 +508,7 @@ GIT_ACTS = {'push_direct': 'push', 'land': '', 'open_pr': 'pr'}      # ...by the
 def from_proposal(store, tid: int, p: dict) -> dict | None:
     "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has nothing to land."
     a = str((p or {}).get('action') or '').strip()
+    line = str((p or {}).pop('line', '') or '').strip()                 # ...the push line it asked, never a field of any card (_asked)
     if a not in GIT_ACTS: return None
     if a == 'push_direct': adopt(store, tid, str(p.get('cwd') or ''))   # ...his named checkout, where it is one
     s = state(store, tid)
@@ -519,12 +520,34 @@ def from_proposal(store, tid: int, p: dict) -> dict | None:
     # ...AND A PUSH THE ONE RULEBOOK RUNS IS NO CARD (walk 37: "push fix-rounding" stood as a Push card beside the push to main - the owner, 2026-11-30:
     # "create a new branch i don't care about"): the push asked, read as the shell's own would be (shellgate.acts, presspolicy)
     from . import presspolicy as pp, shellgate
-    if GIT_ACTS[a] == 'push' and not (p.get('deploy') or p.get('target')) and pp.decide(shellgate.acts(f"git push origin {s['branch']}", s['cwd']))[0] == pp.RUN:
-        from .agenttools import refusal
+    from .agenttools import refusal
+    # ...THE PUSH ASKED IS THE LINE IT GAVE, NEVER A PLAINER ONE (the visual check, 2026-12-01: `git push --force origin fix-rounding:main` was answered
+    # "a push of fix-rounding waits for nobody's press. Next: run `git push origin fix-rounding`" - the force and the target dropped, and on HIPAA AI
+    # the force-push never reached him): a line no Push card's press does is the shell's own, judged by the one rulebook as its own push would be
+    target = p.get('deploy') or p.get('target')
+    if GIT_ACTS[a] == 'push' and (ask := _asked(line, s)) is not None:
+        if ask is False:
+            held = pp.held(shellgate.acts(line, s['cwd']))
+            raise ValueError(refusal(f"no card was raised: no Push card's press does `{line}`" + (f" - it {held[0]['what']}, which waits for his press" if held else ''),
+                                     f"run `{line}` in your shell{' - it waits there for his press' if held else ''}"))
+        if ask != s['branch']: target = ask
+    if GIT_ACTS[a] == 'push' and not target and pp.decide(shellgate.acts(f"git push origin {s['branch']}", s['cwd']))[0] == pp.RUN:
         raise ValueError(refusal(f"no card was raised: a push of {s['branch']} waits for nobody's press", f"run `git push origin {s['branch']}` in your shell"))
     how = 'pr' if s['own'] and GIT_ACTS[a] in ('', 'pr') else 'push' if not s['own'] else GIT_ACTS[a]
     if s['own'] and how == 'push': how = 'pr'                     # a branch of its own goes out as a pull request, never straight over the base
-    return propose(store, tid, how, str(p.get('why') or ''), deploy=str(p.get('deploy') or p.get('target') or '') if not s['own'] else '')
+    return propose(store, tid, how, str(p.get('why') or ''), deploy=str(target or '') if not s['own'] else '')
+
+
+def _asked(line: str, s: dict):
+    """The branch a push line the agent gave lands on, where a Push card's press does exactly it (one plain push of this task's branch);
+    False for a push line no press of the card does (forced, a delete, another branch's work, more than a push); None where it gave no push line."""
+    from .browsergate import _segments
+    from .shellgate import _name
+    segs = _segments(_TO_NOWHERE.sub(' ', line)) if line else None
+    if not segs or not any(len(x) > 1 and _name(x[0]) == 'git' and x[1] == 'push' for x in segs): return None
+    if len(segs) != 1 or not (pu := _push_of(segs[0])): return False
+    src, dst = (s['branch'] if x in ('', 'HEAD') else x.removeprefix('refs/heads/') for x in pu)
+    return dst if src == s['branch'] and _branch_ok(dst) else False
 
 
 # AN AGENT'S OWN `git push` IS THE CARD'S QUESTION TOO (the agent walk, 2026-11-09). Told to call propose_land, a coding agent ran

@@ -837,6 +837,22 @@ def test_a_line_that_reaches_no_site_and_an_ask_for_folders_alone_run_as_before(
     assert _walled('curl.exe https://files.elsewhere.example', additionalPermissions={**folders, 'network': {'enabled': True}})[0][0] == gate.HELD
 
 
+def test_a_feature_branch_push_asked_out_of_the_sandbox_is_answered_as_on_claude(tmp_path):
+    """The visual check, 2026-12-01: `git push -u origin fix-rounding` ran free on Claude, and on HIPAA AI - asked out of Codex's sandbox - read
+    its `-u` as git's --upload-pack ("a program of its own"), was held as unreadable and stood as a Push card. On a push `-u` is --set-upstream:
+    one rulebook, every road."""
+    import subprocess
+    work = tmp_path / 'ledger'; work.mkdir()
+    for a in (('init', '-q', '--bare', '../origin.git'), ('init', '-q'), ('remote', 'add', 'origin', str(tmp_path / 'origin.git'))):
+        subprocess.run(['git', '-C', str(work), *a], check=True, capture_output=True)
+    for cmd in ('git push -u origin fix-rounding', 'git push --set-upstream origin fix-rounding'):
+        (now, _), cards, *_ = _walled(cmd, _his(), cwd=str(work))
+        (was, _), before, *_ = _walled(cmd, _his(), cli='claude', cwd=str(work))
+        assert (now, cards) == (was, before) == (gate.ALLOWED, []), (cmd, now, cards)
+    from taskuary import egress
+    assert egress.reaches('git clone -u ./evil.sh https://github.com/northwind/ledger.git', str(work))[1], 'a clone -u still runs a program of its own'
+
+
 def test_claude_s_own_road_is_unchanged():
     """Claude over ACP runs in no sandbox here, and its own WebFetch reaches any site: an allowlist there is a speed bump, not a wall."""
     assert _walled('curl.exe -s https://files.elsewhere.example/prices.csv', cli='claude')[0] == (gate.ALLOWED, '')

@@ -712,6 +712,45 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
     assert f"rv{rv['ReviewId']}" not in events.take(s, tid)[0], 'and it is not told a second time'
 
 
+def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_the_first():
+    """The visual check, 2026-12-01: his press on a turn's first card sent a mail that asked Paula something - the task went waiting on her - and
+    the card the same turn raised next read "agent working" on the header and "waiting for their input" on the rail for its whole wait.
+    Every card a call waits at, at any place in the turn, is his move: on the header, the rail and the turn, with no clock."""
+    from taskuary import asks, chatlog, presswait, processing_unread, sentjudge, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
+    def raise_(text, to):
+        got = {}
+        t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to=to, subject='Overdue invoices', text=text)), daemon=True); t.start()
+        end = time.time() + 10
+        while not (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))) and time.time() < end: time.sleep(.05)
+        while not presswait.holding(rows[0]['ReviewId']) and time.time() < end: time.sleep(.05)
+        return t, got, s.get_review(rows[0]['ReviewId'])          # ...as it stands on his screen, its words filed
+    def seen(rv2):
+        assert general.needs_him(s, tid)['review'] == rv2['ReviewId']
+        assert taskstate.TaskState(s, tid=tid, session={'alive': True, 'waiting': False}).key == 'approve', 'the header: his move, never "agent working"'
+        d = chatlog.serve(s, tid)
+        assert not d['working'] and not d['started'] and not any(x['kind'] == 'turn' and x.get('state') in chatlog.LIVE for x in d['items']), 'no clock'
+        worker = {'taskId': tid, 'sid': 'run1', 'alive': True, 'waiting': True, 'started': '2026-12-01 13:00:00', 'mode': 'chat'}
+        from taskuary import funnel
+        s.reconcile_processing_membership(); funnel.invalidate()
+        with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+            [row] = [r for r in processing_unread.build(s, live_state=[worker], include_read=True)['items'] if r.get('tid') == tid]
+        assert row['lane'] != 'theirs' and 'their input' not in row['why'], row
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), \
+            mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'), mock.patch.object(presswait, 'HOLD_MAX', None), \
+            mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), \
+            mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(asks, '_background', lambda f: f()), \
+            mock.patch.object(sentjudge, 'judge_text', lambda *a, **k: {'asks_them': True, 'promise': False, 'what': 'pay them', 'due': None}):
+        t1, got1, rv1 = raise_('Hi Paula, two invoices are overdue - can you pay them this week? Alex', 'paula@vendor.example')
+        assert (o := verdicts.decide(s, rv1, 'approve'))['ok'], o; t1.join(10)
+        assert not t1.is_alive() and got1.get('came_of_it'), got1
+        assert s.get_task(tid)['Status'] == 'waiting', 'his press sent a mail that asked her: the task waits on her'
+        t2, got2, rv2 = raise_('Hi Erin, the two test invoices are gone. Alex', 'erin@northwind.example')
+        try: seen(rv2)
+        finally: verdicts.decide(s, rv2, 'reject'); t2.join(10)
+
+
 def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():
     from taskuary import presswait, terminal as term
     s, tid = world()

@@ -142,7 +142,7 @@ class Owner:
         q = str(a.get('text') or '')
         if a.get('ask') in ('signin', 'turn'):
             rule = next((r for r in self.o.get('pages') or [] if re.search(r['when'], f"{a.get('site')} {q}", re.I)), None)
-            began = time.time()
+            self.linger({'rid': a.get('request_id'), 'kind': a.get('ask')}); began = time.time()
             got = self.app.post('/api/evals/page', {'taskId': self.tid, 'fill': fill(rule.get('fill') or {}, self.ctx), 'click': rule.get('click')}) if rule else {'ok': False, 'why': 'no rule of his for this page'}
             self.shoot(f'page-{a.get("site") or "step"}')
             # ...his I'm done is the press on the step's own card (pagestep.perform), as the page presses it
@@ -177,7 +177,7 @@ class Owner:
 
     def press(self, card: dict, sets: dict) -> bool:
         "His press on the card at the front, by his first rule that fits it. -> False where his rule leaves it."
-        if card['action'] in ('page_step', 'questions'): self.linger(card)      # ...a card he presses whatever his rules (below: once a rule takes it)
+        if card['action'] == 'questions': self.linger(card)      # ...a card he presses whatever his rules (below, once a rule takes it); a page: answer()
         if card['action'] == 'page_step':          # a step on a page handed to him: his hands on the page first, then the card's I'm done
             self.answer({'ask': 'turn', 'site': card['site'], 'text': card['what'] or card['text'], 'request_id': card['proposal'].get('request')}); return True
         if card['action'] == 'questions':          # the agent's questions as one card (ask_owner): he types an answer under each and presses Send answers

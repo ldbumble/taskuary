@@ -431,6 +431,23 @@ test("a pairing a live bridge holds is refused with 75; a lock whose bridge is g
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
+// A COMPUTER RESTART (2026-12-01): the bridge that ran before it never cleared its claim, and its pid now belongs to some other program -
+// here this test runner, alive. A claim stamped with an earlier boot is nobody's; one stamped with this boot still holds.
+test("a claim left from before the computer restarted does not keep the bridge off WhatsApp, whoever has its pid now", { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bridge-test-"));
+  const booted = Math.round(Date.now() / 1000 - os.uptime());
+  try {
+    fs.writeFileSync(path.join(dir, "wa-auth.lock"), `${process.pid}@${booted}`);
+    const held = await runBridge(dir, await freePort());
+    assert.equal(held.code, 75, `a claim from this boot holds:\n${held.out}`);
+    fs.writeFileSync(path.join(dir, "wa-auth.lock"), `${process.pid}@${booted - 86_400}`);
+    const run = runBridge(dir, await freePort());
+    assert.ok(await until(() => fs.existsSync(path.join(dir, "connected.txt"))), "the claim from yesterday's boot is taken over");
+    assert.match(fs.readFileSync(path.join(dir, "wa-auth.lock"), "utf8"), /^\d+@\d+$/);
+    await run;
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+});
+
 test("one pairing copied into two folders runs one bridge: the second names the first and stays off WhatsApp", { timeout: 40_000 }, async () => {
   const [a, b, claims] = [0, 1, 2].map(() => fs.mkdtempSync(path.join(os.tmpdir(), "wa-bridge-test-")));
   const was = process.env.WA_PAIRING_LOCKS;
@@ -442,7 +459,7 @@ test("one pairing copied into two folders runs one bridge: the second names the 
     }
     const first = runBridge(a, await freePort(), 12_000);
     assert.ok(await until(() => fs.existsSync(path.join(a, "connected.txt"))), "the first bridge connects");
-    const holder = Number(fs.readFileSync(path.join(claims, fs.readdirSync(claims)[0]), "utf8"));
+    const holder = Number(fs.readFileSync(path.join(claims, fs.readdirSync(claims)[0]), "utf8").split("@")[0]);   // "<pid>@<boot second>"
     const second = await runBridge(b, await freePort());
     assert.equal(second.code, 75, second.out);
     assert.match(second.out, new RegExp(`WA_AUTH_LOCKED: .* bridge pid ${holder}`));
@@ -588,4 +605,120 @@ test("the owner's own lines from their phone come back as theirs, a voice note f
     if (exited === null) { const gone = new Promise((r) => child.once("exit", r)); child.kill(); await gone; }
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
+});
+
+// Run bridge.mjs in `dir` with `src` for Baileys; stop() ends it the way a shutdown or a restart does - killed, no chance to clean up.
+const launch = (dir, src, env = {}) => {
+  const fake = path.join(dir, "fake-baileys.mjs");
+  fs.writeFileSync(fake, src);
+  const hooks = `export async function resolve(s, c, next) {
+    return s === "@whiskeysockets/baileys" ? { url: ${JSON.stringify(pathToFileURL(fake).href)}, shortCircuit: true } : next(s, c); }`;
+  const reg = `import { register } from "node:module"; register(${JSON.stringify("data:text/javascript," + encodeURIComponent(hooks))});`;
+  const child = spawn(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(reg), BRIDGE],
+    { cwd: dir, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WA_BRIDGE_TOKEN: "test-token", ...env } });
+  const run = { out: "", exited: null };
+  child.stdout.on("data", (c) => (run.out += c)); child.stderr.on("data", (c) => (run.out += c));
+  child.on("exit", (code) => (run.exited = code ?? "signal"));
+  run.stop = async () => { if (run.exited === null) { const gone = new Promise((r) => child.once("exit", r)); child.kill("SIGKILL"); await gone; } };
+  return run;
+};
+
+// THE OWNER'S GROUP, 2026-12-01: a short line, then a minute later a link and an .html file - and none of it "hit my system". The bridge
+// read them (acknowledged to WhatsApp, which never hands them over again) and was ended before Taskuary took them: a restart, an update,
+// the computer shutting down while Taskuary was closed. The file's download failed too, which used to drop a caption-less file whole.
+const GROUP = `
+import { EventEmitter } from "node:events";
+export const DisconnectReason = { loggedOut: 401 };
+export const useMultiFileAuthState = async () => ({ state: { creds: {}, keys: { set: async () => {} } }, saveCreds: async () => {} });
+export const downloadMediaMessage = async () => { throw new Error("media host refused: 403"); };
+export const decryptPollVote = () => { throw new Error("no polls here"); };
+export default function makeWASocket() {
+  const ev = new EventEmitter(), g = "120363000000000077@g.us", from = { remoteJid: g, participant: "15550100321@s.whatsapp.net", fromMe: false };
+  setTimeout(() => {
+    ev.emit("connection.update", { connection: "open" });
+    if (process.env.FAKE_QUIET) return;
+    ev.emit("messages.upsert", { type: "notify", messages: [
+      { key: { ...from, id: "G1" }, message: { conversation: "numbers for the board, see below" }, pushName: "Erin Blake", messageTimestamp: 1750000000 }] });
+    setTimeout(() => ev.emit("messages.upsert", { type: "notify", messages: [
+      { key: { ...from, id: "G2" }, message: { extendedTextMessage: { text: "https://portal.example/board" } }, pushName: "Erin Blake", messageTimestamp: 1750000060 },
+      { key: { ...from, id: "G3" }, message: { documentMessage: { fileName: "board-pack.html", mimetype: "text/html" } }, pushName: "Erin Blake",
+        messageTimestamp: 1750000061 }] }), 50);
+  }, 20);
+  return { ev, user: { id: "15550100100:1@s.whatsapp.net", name: "Alex Doyle" }, groupFetchAllParticipating: async () => ({}), resyncAppState: async () => {} };
+}`;
+
+test("what the bridge read and Taskuary had not taken outlives the bridge; a file it could not fetch is said, not dropped", { timeout: 40_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bridge-test-"));
+  const g = "120363000000000077@g.us", filter = JSON.stringify({ allDirect: false, jids: [g] });
+  const msgs = async (port, q, k) => { for (let i = 0; i < 100; i++) {
+    const r = await get(port, `/messages?${q}`, "test-token"); if ((r?.messages || []).length >= k) return r; await new Promise((ok) => setTimeout(ok, 100)); } return null; };
+  let first, second;
+  try {
+    const p1 = await freePort();
+    first = launch(dir, GROUP, { WA_BRIDGE_PORT: String(p1), WA_BRIDGE_FILTER: filter });
+    const all = await msgs(p1, "after=0", 3);
+    assert.ok(all, `the bridge never held the group's three messages:\n${first.out}`);
+    const by = Object.fromEntries(all.messages.map((m) => [m.id, m]));
+    assert.deepEqual(by.G3.missed, ["file"], "a file whose download failed says so");
+    assert.equal(by.G3.docName, "board-pack.html");
+    // Taskuary took the first line and confirmed it on its next poll - "after" its number, with this bridge's boot. A number from another
+    // boot confirms nothing.
+    await get(p1, `/messages?after=${by.G2.seq}&boot=another-bridge`, "test-token");
+    await get(p1, `/messages?after=${by.G1.seq}&boot=${all.boot}`, "test-token");
+    await first.stop();                                            // ...and the bridge ended before it took the rest
+    const p2 = await freePort();
+    second = launch(dir, GROUP, { WA_BRIDGE_PORT: String(p2), WA_BRIDGE_FILTER: filter, FAKE_QUIET: "1" });
+    const again = await msgs(p2, "after=0", 2);
+    assert.ok(again, `nothing came back after the restart:\n${second.out}`);
+    assert.notEqual(again.boot, all.boot, "a new bridge, so Taskuary reads it from the start");
+    assert.deepEqual(again.messages.map((m) => [m.id, m.jid, m.group, m.name]), [["G2", g, true, "Erin Blake"], ["G3", g, true, "Erin Blake"]],
+      "only what was not taken, in order, under its group");
+    assert.deepEqual(again.messages.map((m) => m.seq), [1, 2]);
+    assert.equal(again.messages[0].text, "https://portal.example/board");
+    // ...and once this bridge's boot confirms them, a third start holds nothing
+    await get(p2, `/messages?after=2&boot=${again.boot}`, "test-token");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "wa-inbox.json"), "utf8")), []);
+  } finally {
+    await first?.stop(); await second?.stop();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+// THE LOGIN WHATSAPP REFUSED (2026-12-01: "stopped reconnecting - restarting it" every 13 minutes all afternoon, then "link dropped (Connection
+// Failure)"). Every connect logged in as the web version baked into the pinned Baileys; this one is refused with 405 until the current
+// version is asked for. The bridge asks at connect, asks again when a login is refused, says the code, and keeps trying.
+const REFUSED = `
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+export const DisconnectReason = { loggedOut: 401 };
+export const useMultiFileAuthState = async () => ({ state: { creds: {}, keys: { set: async () => {} } }, saveCreds: async () => {} });
+export const downloadMediaMessage = async () => Buffer.alloc(0);
+export const decryptPollVote = () => { throw new Error("no polls here"); };
+export const DEFAULT_CONNECTION_CONFIG = { version: [2, 3000, 1000] };
+let asked = 0;
+export const fetchLatestWaWebVersion = async () => ({ version: [2, 3000, 1000 + ++asked], isLatest: true });
+export default function makeWASocket(config) {
+  fs.appendFileSync("versions.txt", JSON.stringify(config.version || null) + "\\n");
+  const ev = new EventEmitter(), refused = !config.version || config.version[2] < 1002;
+  setTimeout(() => ev.emit("connection.update", refused
+    ? { connection: "close", lastDisconnect: { error: Object.assign(new Error("Connection Failure"), { output: { statusCode: 405 } }) } }
+    : { connection: "open" }), 20);
+  return { ev, user: { id: "15550100100:1@s.whatsapp.net", name: "Alex Doyle" }, groupFetchAllParticipating: async () => ({}), resyncAppState: async () => {} };
+}`;
+
+test("a login WhatsApp refuses for its version is retried as the current version, and the reason carries its code", { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bridge-test-"));
+  const port = await freePort(), run = launch(dir, REFUSED, { WA_BRIDGE_PORT: String(port) });
+  try {
+    let st = null, said = "";
+    for (let i = 0; i < 100 && run.exited === null && !st?.connected; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      st = await status(port, "test-token");
+      said ||= st?.reconnect?.reason || "";
+    }
+    assert.equal(st?.connected, true, `never connected:\n${run.out}`);
+    assert.equal(said, "Connection Failure (405)");
+    const versions = fs.readFileSync(path.join(dir, "versions.txt"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(versions, [[2, 3000, 1001], [2, 3000, 1002]], "the refused login asked for the current version again");
+  } finally { await run.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });

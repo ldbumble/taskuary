@@ -151,7 +151,7 @@ class WhatsAppTests(unittest.TestCase):
         def bridge(boot, held):
             def _wa(c_, p, body=None):
                 if not p.startswith('/messages'): return {}
-                after = int(p.split('after=')[1])
+                after = int(p.split('after=')[1].split('&')[0])
                 return {'seq': len(held), **({'boot': boot} if boot else {}), 'messages': [m for m in held if m['seq'] > after]}
             return _wa
         held = [{'seq': 1, 'id': 'r1', 'jid': '155@s.whatsapp.net', 'name': 'Marcus', 'text': 'the export failed again', 'ts': 1755700000},
@@ -220,6 +220,31 @@ class WhatsAppTests(unittest.TestCase):
             'allDirect': False, 'jids': ['155@s.whatsapp.net', '4242@g.us', 'alerts@s.whatsapp.net',
                                          'me@s.whatsapp.net']}))
         self.assertTrue(calls[1][0].startswith('/messages?after='))
+
+    def test_a_group_file_the_bridge_could_not_fetch_still_arrives_and_the_poll_confirms_what_it_took(self):
+        """The owner's group, 2026-12-01: a line, then a link and an .html file - none of it arrived. A caption-less file whose download
+        failed had no text and no doc, and was dropped whole; it comes in saying what it held. And the poll asks "after" its number WITH
+        the bridge's boot, which is what lets that bridge forget, across a restart, only what was filed (bridge.mjs wa-inbox.json)."""
+        s, c = self._store()
+        s.save_source({'Channel': 'whatsapp', 'Address': '120363000000000077@g.us', 'ConnectorId': c['ConnectorId'], 'Active': 1}, 'o')
+        g, who = '120363000000000077@g.us', '15550100321@s.whatsapp.net'
+        feed = {'seq': 3, 'boot': 'b1', 'messages': [
+            {'seq': 1, 'id': 'G1', 'jid': g, 'group': True, 'sender': who, 'name': 'Erin Blake', 'text': 'numbers for the board, see below', 'ts': 1755700000},
+            {'seq': 2, 'id': 'G2', 'jid': g, 'group': True, 'sender': who, 'name': 'Erin Blake', 'text': 'https://portal.example/board', 'ts': 1755700060},
+            {'seq': 3, 'id': 'G3', 'jid': g, 'group': True, 'sender': who, 'name': 'Erin Blake', 'text': '', 'doc': '', 'docName': 'board-pack.html',
+             'missed': ['file'], 'ts': 1755700061}]}
+        asked = []
+        def fake(_c, path, body=None):
+            asked.append(path)
+            return {'ok': True} if path == '/filter' else feed if 'boot=b1' not in path else {'seq': 3, 'boot': 'b1', 'messages': []}
+        with mock.patch.object(messengers, '_wa', fake):
+            n = messengers.poll_whatsapp(s, c, s.list_sources(), llm=None)
+            messengers.poll_whatsapp(s, s.get_connector_by_type('whatsapp', with_secret=True), s.list_sources(), llm=None)
+        bodies = [m['BodyText'] for m in s._rows("SELECT * FROM message WHERE Channel='whatsapp' ORDER BY MessageId")]
+        self.assertEqual(n, 3, bodies)
+        self.assertEqual(bodies[:2], ['numbers for the board, see below', 'https://portal.example/board'])
+        self.assertIn('A file in this message could not be read', bodies[2])
+        self.assertEqual([p for p in asked if p.startswith('/messages')], ['/messages?after=0', '/messages?after=3&boot=b1'])
 
     def test_the_filter_is_sent_when_it_changes_not_on_every_read(self):
         """The doorway reads once a second (P13): an unchanged list is not re-sent, an unchanged watermark is

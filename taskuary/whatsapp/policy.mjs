@@ -5,10 +5,13 @@
 export const RECONNECT_DELAYS_MS = [5_000, 30_000, 2 * 60_000, 10 * 60_000];
 export const STABLE_CONNECTION_MS = 5 * 60_000;
 
+// A LINK THAT KEEPS FAILING KEEPS BEING TRIED, at the longest wait (2026-12-01). It used to pause after four tries, 5s + 30s + 2m + 10m in:
+// a link WhatsApp refused at every login paused at ~12.6 minutes, Taskuary's watchdog restarted the bridge, and the log read "stopped
+// reconnecting - restarting it" every 13 minutes all afternoon while a group's messages waited. Each restart was one more login anyway; the
+// last wait repeating is fewer of them, and the bridge comes back by itself the moment WhatsApp lets it.
 export function nextReconnect(attempt, openForMs = 0) {
   const from = openForMs >= STABLE_CONNECTION_MS ? 0 : Math.max(0, Number(attempt) || 0);
-  if (from >= RECONNECT_DELAYS_MS.length) return { paused: true, attempt: from, delayMs: 0 };
-  return { paused: false, attempt: from + 1, delayMs: RECONNECT_DELAYS_MS[from] };
+  return { paused: false, attempt: from + 1, delayMs: RECONNECT_DELAYS_MS[Math.min(from, RECONNECT_DELAYS_MS.length - 1)] };
 }
 
 // A DIRECT CHAT HAS TWO ADDRESSES (2026-10-23). WhatsApp now writes a 1:1 chat to its LID (<n>@lid) where it used to write the

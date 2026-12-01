@@ -45,6 +45,24 @@ let sock = null, connected = false, me = "", meJid = "", qr = "", pairingCode = 
 // a new id each start: `seq` counts from 0 again, and Taskuary (messengers.poll_whatsapp) reads all this one holds rather than "after" the last one's number
 const BOOT = crypto.randomUUID();
 const messages = [];                       // { seq, id, jid, chat, name, text, ts, fromMe }
+// WHAT TASKUARY HAS NOT TAKEN YET OUTLIVES THE BRIDGE (2026-12-01: a group's messages "never hit my system"; "when they restart their
+// computers the whatsapp thing drops"). A message is acknowledged to WhatsApp - and its id kept in wa-seen.json - the moment it is read
+// here, so WhatsApp never hands it over again; it lived only in `messages` until Taskuary polled. A bridge that ended in between - the
+// computer shut down while Taskuary was closed, an update restarting the bridge, the link watchdog's restart - took it with it. Every
+// message Taskuary has not confirmed is kept in wa-inbox.json beside the pairing, and a bridge that starts holds them again, under its
+// new BOOT; Taskuary confirms what it took by asking /messages "after" a number with this bridge's boot.
+const INBOX = path.resolve("wa-inbox.json");
+let taken = 0;                             // the highest seq Taskuary has confirmed it took (by `after`, with this BOOT)
+const keepInbox = () => {
+  try { fs.writeFileSync(INBOX + ".tmp", JSON.stringify(messages.filter((m) => m.seq > taken))); fs.renameSync(INBOX + ".tmp", INBOX); }
+  catch (e) { console.log("could not keep the messages not yet taken:", e?.message || e); }
+};
+const hold = (m) => { messages.push({ ...m, seq: ++seq }); while (messages.length > MAX_KEPT) messages.shift(); keepInbox(); };
+try {
+  const left = JSON.parse(fs.readFileSync(INBOX, "utf8"));
+  for (const m of Array.isArray(left) ? left : []) if (m?.id) hold(m);
+  if (messages.length) console.log(`${messages.length} message(s) the last bridge read and Taskuary had not taken yet - held again`);
+} catch { /* none kept */ }
 const taskuarySent = new Set();             // ids sent through localhost /send, never user prompts
 // THE MESSAGE A REPLY ANSWERS, as Baileys quotes it (sendMessage's `quoted`): the last MAX_KEPT by id, so a reply from Taskuary reads on the
 // phone as an answer to that very line (the owner, 2026-11-08: two answers in one chat, neither said which message it was for)
@@ -114,17 +132,24 @@ process.on("unhandledRejection", (reason) => {
 // chance to clean up) is taken over; a pid since reused by another program Taskuary sees by its command line and clears.
 const LOCK = path.resolve("wa-auth.lock");
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
+// ...STAMPED WITH WHEN THE COMPUTER STARTED (2026-12-01). A bridge ended by a shutdown never clears its claim, and after the restart Windows
+// hands its pid to some other program soon enough - which "alive" took for the old bridge: the new one exited 75 and stayed off WhatsApp
+// until Taskuary could name that program. A claim from before this boot is nobody's, whoever has its pid now. "<pid>@<boot second>";
+// a bare pid (an older bridge's claim) is judged by its pid alone.
+const BOOTED = Math.round(Date.now() / 1000 - os.uptime());
 const claim = (file) => {
   for (let i = 0; i < 3; i++) {
     try {
-      fs.writeFileSync(file, String(process.pid), { flag: "wx" });
-      process.on("exit", () => { try { if (fs.readFileSync(file, "utf8").trim() === String(process.pid)) fs.unlinkSync(file); } catch {} });
+      fs.writeFileSync(file, `${process.pid}@${BOOTED}`, { flag: "wx" });
+      process.on("exit", () => { try { if (Number(fs.readFileSync(file, "utf8").split("@")[0]) === process.pid) fs.unlinkSync(file); } catch {} });
       return 0;
     } catch (e) {
       if (e?.code !== "EEXIST") throw e;
-      let held = 0;
-      try { held = Number(fs.readFileSync(file, "utf8").trim()) || 0; } catch {}
-      if (held && held !== process.pid && alive(held)) return held;
+      let held = 0, booted = 0;
+      try { [held, booted] = fs.readFileSync(file, "utf8").trim().split("@").map((x) => Number(x) || 0); } catch {}
+      // the boot second moves only as far as the clock is corrected; a boot before this one is at least its own uptime away
+      const before = booted && Math.abs(booted - BOOTED) > 300;
+      if (held && held !== process.pid && !before && alive(held)) return held;
       fs.rmSync(file, { force: true });
     }
   }
@@ -179,12 +204,6 @@ function scheduleReconnect(reason) {
   lastDisconnect = String(reason || "connection closed").slice(0, 160);
   const decision = nextReconnect(reconnectAttempt, openedAt ? Date.now() - openedAt : 0);
   openedAt = 0;
-  if (decision.paused) {
-    reconnectPaused = true;
-    reconnectAt = 0;
-    console.error(`automatic reconnect paused after ${reconnectAttempt} unstable attempts; restart the bridge when the connection is stable`);
-    return;
-  }
   reconnectAttempt = decision.attempt;
   reconnectAt = Date.now() + decision.delayMs;
   console.log(`reconnecting in ${Math.ceil(decision.delayMs / 1000)}s (attempt ${reconnectAttempt})...`);
@@ -210,11 +229,36 @@ const lookupLids = (s) => {
     .catch((e) => console.log("could not look up WhatsApp LIDs:", e?.message || e));
 };
 
+// THE WHATSAPP WEB VERSION THE BRIDGE LOGS IN AS (2026-12-01). Baileys is pinned to an exact release (wabridge._pins), and with it the
+// web-client version baked into that release; once WhatsApp stops taking that version it refuses the login ("Connection Failure", 405)
+// on every connect, on every machine running the pin - all reconnects fail alike. The current one is asked for at connect (WhatsApp Web's
+// own, else Baileys' published one), kept a few hours, asked again at once when a login is refused, and the baked-in one serves offline.
+const VERSION_TTL_MS = 6 * 3600_000;
+let waVersion, waVersionAt = 0;
+const newer = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b?.[i] || 0)) return (a[i] || 0) > (b?.[i] || 0); return false; };
+async function loginVersion() {
+  if (waVersionAt && Date.now() - waVersionAt < VERSION_TTL_MS) return waVersion;
+  const built = WA.DEFAULT_CONNECTION_CONFIG?.version;
+  waVersionAt = Date.now(); waVersion = undefined;
+  for (const ask of [WA.fetchLatestWaWebVersion, WA.fetchLatestBaileysVersion].filter((f) => typeof f === "function")) {
+    try {
+      const r = await ask({ timeout: 8000 });
+      if (r?.isLatest && Array.isArray(r.version) && r.version.length === 3) {
+        if (newer(r.version, built)) { waVersion = r.version; console.log(`logging in as WhatsApp Web ${r.version.join(".")}`); }
+        break;
+      }
+    } catch (e) { console.log("could not ask for the current WhatsApp Web version:", e?.message || e); }
+  }
+  return waVersion;
+}
+
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState("wa-auth");
   learnSelf(state.creds?.me?.id, state.creds?.me?.lid);
+  const version = await loginVersion();
   const thisSock = makeWASocket({
     ...(waLogger ? { logger: waLogger } : {}),
+    ...(version ? { version } : {}),
     auth: state,
     printQRInTerminal: false,
     markOnlineOnConnect: false,
@@ -292,7 +336,9 @@ async function connect() {
     if (u.connection === "close") {
       connected = false;
       const code = u.lastDisconnect?.error?.output?.statusCode;
-      const why = u.lastDisconnect?.error?.message || `WhatsApp closed the socket${code ? ` (${code})` : ""}`;
+      // ...with its code: "Connection Failure" alone said nothing of WHY WhatsApp refused the login, on the card or in the log
+      const why = `${u.lastDisconnect?.error?.message || "WhatsApp closed the socket"}${code ? ` (${code})` : ""}`;
+      if (code === 405) waVersionAt = 0;             // a refused client version: the next connect asks for the current one
       if (code !== DisconnectReason.loggedOut) scheduleReconnect(why);
       else {
         reconnectPaused = true; lastDisconnect = "logged out"; loggedOut = true; health.fail("auth", "logged out");
@@ -378,11 +424,10 @@ async function connect() {
         const spent = picked || stale ? "" : polls.spent(pu, who);
         // ...and a pick on one of ours sent before this bridge restarted: unreadable, never run, told (poll.mjs lost)
         const lost = picked || stale || spent || !m.key.fromMe || !polls.lost(pu) ? "" : chatGate.canonical(m.key.remoteJid);
-        if (picked || stale || spent || lost) messages.push({ seq: ++seq, id: m.key.id, jid: picked || lost ? chatGate.canonical(m.key.remoteJid) : stale || spent, sender: m.key.participant || m.key.remoteJid,
+        if (picked || stale || spent || lost) hold({ id: m.key.id, jid: picked || lost ? chatGate.canonical(m.key.remoteJid) : stale || spent, sender: m.key.participant || m.key.remoteJid,
           group: m.key.remoteJid?.endsWith("@g.us"), name: m.pushName || "", text: picked, poll: true, quoted: "",
           ...(stale ? { stalePoll: true } : spent ? { stalePoll: true, spentPoll: true } : lost ? { stalePoll: true, lostPoll: true } : {}),
           ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000), fromMe: !!m.key.fromMe, taskuary: false });
-        while (messages.length > MAX_KEPT) messages.shift();
         continue;
       }
       const body = text(m.message || {}), quoted = text(context(m.message || {})?.quotedMessage || {}), quotedId = context(m.message || {})?.stanzaId || "";
@@ -416,14 +461,16 @@ async function connect() {
       const [doc, docMime] = await grab(dm, "application/octet-stream",
         () => (String(dm?.fileName || "").split(".").pop() || "bin").slice(0, 8).toLowerCase());
       if ((body || am || im || dm) && !taskuarySent.has(m.key.id)) health.inbound();
+      // ...and what could NOT be fetched is said, not dropped: a file with no caption whose download failed had no text, no doc and no
+      // audio, and messengers.py discarded the whole message - the sender's file never existed (2026-12-01)
+      const missed = taskuarySent.has(m.key.id) ? [] : [[am, audio, "voice note"], [im, image, "picture"], [dm, doc, "file"]].filter(([n, got]) => n && !got).map(([, , k]) => k);
       // under the form the owner picked it by: a person saved by number keeps that number when WhatsApp writes by LID
-      messages.push({ seq: ++seq, id: m.key.id, jid: chatGate.canonical(m.key.remoteJid),
+      hold({ id: m.key.id, jid: chatGate.canonical(m.key.remoteJid),
         sender: m.key.participant || m.key.remoteJid, senderAlt: senderAlt(m.key), group: m.key.remoteJid?.endsWith("@g.us"),
         name: m.pushName || "", text: body, ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000),
         fromMe: !!m.key.fromMe, quoted, quotedId, key: m.key, // quote routes phone answers; key is for read receipts
         audio, mime, seconds: Number(am?.seconds) || 0, voice: !!am?.ptt, image, imageMime,
-        doc, docMime, docName: dm?.fileName || "", taskuary: taskuarySent.has(m.key.id) });
-      while (messages.length > MAX_KEPT) messages.shift();
+        doc, docMime, docName: dm?.fileName || "", ...(missed.length ? { missed } : {}), taskuary: taskuarySent.has(m.key.id) });
     }
   };
 }
@@ -465,6 +512,10 @@ http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/messages") {
       const after = Number(url.searchParams.get("after") || 0);
+      // "after N" from a Taskuary that names THIS bridge's boot: everything up to N is taken (its own wa_seq, written once it had filed
+      // them) and need not outlive this bridge. Without the boot it is no such word - an older Taskuary, the chat list, or a number left
+      // from the bridge before this one.
+      if (url.searchParams.get("boot") === BOOT && after > taken) { taken = Math.min(after, seq); keepInbox(); }
       return json(res, 200, { seq, boot: BOOT, messages: messages.filter((m) => m.seq > after),
         blockedChats: chatGate.blockedChats() });
     }
@@ -513,7 +564,7 @@ http.createServer(async (req, res) => {
         // Baileys may emit messages.upsert before sendMessage resolves. Mark that already-kept
         // echo as ours as well, closing the race without relying on visible magic text.
         const echo = messages.find((m) => m.id === id);
-        if (echo) echo.taskuary = true;
+        if (echo) { echo.taskuary = true; keepInbox(); }
         if (taskuarySent.size > MAX_KEPT * 2) taskuarySent.delete(taskuarySent.values().next().value);
       };
       const q = quoting(jid, quote);
@@ -551,7 +602,7 @@ http.createServer(async (req, res) => {
       const sent = await sock.sendMessage(jid, { document: doc, mimetype: String(mimetype || "application/octet-stream"),
         fileName: String(fileName).slice(0, 255), ...(caption ? { caption: String(caption).slice(0, 1000) } : {}) }, ...(q ? [{ quoted: q }] : []));
       const id = sent?.key?.id || "";
-      if (id) { taskuarySent.add(id); const echo = messages.find((m) => m.id === id); if (echo) echo.taskuary = true; }
+      if (id) { taskuarySent.add(id); const echo = messages.find((m) => m.id === id); if (echo) { echo.taskuary = true; keepInbox(); } }
       return json(res, 200, { ok: true, id, bytes: doc.length });
     }
     json(res, 404, { error: "unknown path" });

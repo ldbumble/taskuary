@@ -240,18 +240,17 @@ def ready(secs: float = 8) -> bool:
 def filter_policy(store, connector_id: int) -> dict:
     """The same allow-list used by Python ingestion, ready before Baileys receives offline messages.
     Without this launch-time copy, a restarted bridge could acknowledge its pending queue before
-    the first poll had time to call /filter and lose messages from chats the owner did authorize."""
+    the first poll had time to call /filter and lose messages from chats the owner did authorize.
+    ONE POLICY, the launch's and the poll's (2026-12-01): they were two lists, and this one lacked the chats bound to an agent, so what
+    waited for those at a restart was turned away before the poll re-stated the list. A '*' row is inert in both (messengers.WA_ALL)."""
     c = store.get_connector(int(connector_id)) or {}
     try: cfg = json.loads(c.get('ConfigJson') or '{}')
     except ValueError: cfg = {}
-    srcs = [s for s in store.list_sources() if s.get('Channel') == 'whatsapp'
-            and int(s.get('ConnectorId') or connector_id) == int(connector_id) and s.get('Address')]
-    exact = {str(s['Address']).strip() for s in srcs if str(s['Address']).strip() != '*'}
-    notify = str(cfg.get('notify_chat') or '').strip()
-    assistant = str(cfg.get('assistant_chat') or '').strip()
-    if notify: exact.add(notify)
-    if assistant: exact.add(assistant)
-    return {'allDirect': any(str(s['Address']).strip() == '*' for s in srcs), 'jids': sorted(exact)}
+    from . import agentchannels
+    exact = {str(s['Address']).strip() for s in store.list_sources() if s.get('Channel') == 'whatsapp'
+             and int(s.get('ConnectorId') or connector_id) == int(connector_id) and s.get('Address')}
+    exact |= {str(cfg.get(k) or '').strip() for k in ('notify_chat', 'assistant_chat')} | set(agentchannels.chats(store, 'whatsapp'))
+    return {'allDirect': False, 'jids': sorted(exact - {'', '*'})}
 
 
 def managed(c: dict) -> bool:
@@ -592,7 +591,7 @@ def _unlock(run: Path) -> str:
             said = json.loads(held_by.read_text(encoding='utf-8')); held_by.unlink(missing_ok=True)
             pid, named = int(said.get('pid') or 0), Path(str(said.get('lock') or lock))
             if named.suffix == '.lock': lock = named           # only ever a claim file is cleared, whatever the file says
-        else: pid = int(lock.read_text(encoding='utf-8').strip() or 0)
+        else: pid = int(lock.read_text(encoding='utf-8').strip().split('@')[0] or 0)     # "<pid>@<boot second>" (bridge.mjs claim)
     except (OSError, ValueError, AttributeError): return ''
     info = _proc(pid) if pid else ('', '')
     if _ours(info):
@@ -775,12 +774,15 @@ def came_back(now: float = None):
 
 
 # ── ANSWERING IS NOT CONNECTED (TQ-1283, 2026-11-03: a switched-on group, nothing in since 10-25, and the card looked fine) ──────────
-# supervise() above acts only when the bridge does not answer. A bridge whose WhatsApp link was down - reconnects paused after four
-# quick drops (an older bridge.mjs), or the phone logged it out - answered every poll with an empty list, so nothing was ever wrong
-# as far as Taskuary could tell. After a poll that reached it, its /status is read (once a minute): paused, it is restarted; logged
-# out, or down past LINK_GRACE, the card carries the words and the bell rings - nothing comes in until it is fixed.
-LINK_EVERY, LINK_GRACE, LINK_RESTART_EVERY = 60, 15 * 60, 10 * 60
-_LINK = {'at': 0.0, 'down': 0.0, 'restarted': 0.0, 'err': None}
+# supervise() above acts only when the bridge does not answer. A bridge whose WhatsApp link was down - or the phone logged it out -
+# answered every poll with an empty list, so nothing was ever wrong as far as Taskuary could tell. After a poll that reached it, its
+# /status is read (once a minute): logged out, or down past LINK_GRACE, the card carries the words and the bell rings.
+# A BRIDGE THAT IS TRYING IS LEFT TO TRY (2026-12-01): one whose reconnects paused was restarted every ten minutes - "stopped
+# reconnecting - restarting it" every 13 minutes all afternoon - and each restart ended a bridge with whatever it had read and not yet
+# handed over. The bridge never pauses now (policy.mjs nextReconnect) and keeps what it read (bridge.mjs wa-inbox.json); only one with
+# no reconnect due on two reads in a row is restarted.
+LINK_EVERY, LINK_GRACE = 60, 15 * 60
+_LINK = {'at': 0.0, 'down': 0.0, 'idle': 0.0, 'restarted': 0.0, 'err': None}
 
 
 def check_link(store, c: dict, read=None, now: float = None):
@@ -805,18 +807,23 @@ def check_link(store, c: dict, read=None, now: float = None):
         if wa_unreadable(st, now):
             if not _LINK['err']: logger.warning(f"whatsapp: {(st.get('unreadable') or {}).get('count')} messages could not be decrypted and none could")
             _LINK.update(down=0.0, err=UNREADABLE_SAY); return UNREADABLE_SAY
-        _LINK.update(down=0.0, err=None); return None
+        _LINK.update(down=0.0, idle=0.0, err=None); return None
     # A DROP THE BRIDGE RECOVERS FROM IS NOT A WARNING (the owner, 2026-11-06: "Stream Errored (ack)" in the console, back 60 s later):
     # WhatsApp's servers end the stream now and then and the bridge reconnects by itself. Said quietly here; the card and the bell speak
     # only when it stays down (LINK_GRACE below), is logged out, or stops reconnecting
-    if not _LINK['down']: _LINK['down'] = now; logger.info(f"whatsapp link dropped ({(st.get('reconnect') or {}).get('reason') or 'no reason given'}) - the bridge reconnects by itself")
+    rc = st.get('reconnect') or {}
+    if not _LINK['down']: _LINK['down'] = now; logger.info(f"whatsapp link dropped ({rc.get('reason') or 'no reason given'}) - the bridge reconnects by itself")
+    idle = 0.0 if rc.get('at') else _LINK['idle']            # since when no reconnect has been due
+    _LINK['idle'] = 0.0 if rc.get('at') else idle or now
     if (st.get('qr') or st.get('pairingCode')) and not st.get('loggedOut'):
         _LINK['err'] = 'WhatsApp is not paired on this computer - nothing comes in until you pair it on the WhatsApp card'
     elif st.get('loggedOut'):
         _LINK['err'] = 'WhatsApp logged this computer out - nothing comes in until you press Pair again on the WhatsApp card'
-    elif (st.get('reconnect') or {}).get('paused') and managed(c) and now - _LINK['restarted'] >= LINK_RESTART_EVERY:
-        _LINK['restarted'] = now
-        logger.warning('whatsapp bridge stopped reconnecting - restarting it')
+    # ...but a bridge NOT TRYING - no reconnect due, on two reads a minute apart (an older bridge that paused, a socket wedged without a
+    # close) - is restarted, once a grace at most: nothing else would bring it back
+    elif idle and now - idle >= LINK_EVERY and managed(c) and now - _LINK['restarted'] >= LINK_GRACE:
+        _LINK.update(restarted=now, idle=0.0)
+        logger.warning(f"whatsapp bridge is not reconnecting ({rc.get('reason') or 'no reason given'}) - restarting it")
         threading.Thread(target=restart, kwargs={'filter_policy': filter_policy(store, c['ConnectorId'])}, daemon=True).start()
     elif now - _LINK['down'] >= LINK_GRACE:
         since = datetime.fromtimestamp(_LINK['down']).strftime('%b %d %H:%M')
@@ -827,5 +834,6 @@ def check_link(store, c: dict, read=None, now: float = None):
         _LINK['err'] = (f"WhatsApp has not been connected since {since} - this computer cannot reach WhatsApp's servers ({why[:80]}). "
                         "Check the internet connection, a VPN, or a company network that blocks WhatsApp Web; it reconnects by itself once it can"
                         if re.search(r'ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ETIMEDOUT|ECONNRESET', why) else
-                        f"WhatsApp has not been connected since {since} - nothing is coming in; Restart bridge on the WhatsApp card")
+                        f"WhatsApp has not been connected since {since} - nothing is coming in" + (f' (WhatsApp said: {why[:80]})' if why else '')
+                        + '; Restart bridge on the WhatsApp card')
     return _LINK['err']

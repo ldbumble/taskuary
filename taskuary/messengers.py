@@ -109,8 +109,8 @@ def _files(atts: list, missed: list) -> tuple[list, list]:
 
 
 def _wa_files(m: dict) -> tuple[list, list]:
-    "The picture and file the bridge saved for one message, as _files; what it did not write is missed."
-    got, missed = [], []
+    "The picture and file the bridge saved for one message, as _files; what it did not write, or could not fetch at all, is missed."
+    got, missed = [], list(m.get('missed') or [])
     for k, kind, name in (('image', 'picture', None), ('doc', 'file', m.get('docName'))):
         if not m.get(k): continue
         data = _read_media(m[k])
@@ -632,18 +632,16 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
     want = {s['Address'] for s in srcs}
     notify_chat = str(cfg.get('notify_chat') or '').strip()
     assistant_chat = str(cfg.get('assistant_chat') or '').strip()
-    # Control chats do not have to be inbound sources. Notification replies and Assistant
-    # questions are different opt-ins, but both must reach the bridge's pre-decryption gate.
-    bridge_want = want | ({notify_chat} if notify_chat else set()) | ({assistant_chat} if assistant_chat else set())
+    # Control chats do not have to be inbound sources. Notification replies and Assistant questions are different opt-ins, and a chat
+    # bound to an agent another, but all of them must reach the bridge's pre-decryption gate - the same list a launch hands the bridge
     from . import agentchannels
-    bridge_want |= set(agentchannels.chats(store, 'whatsapp'))          # ...and a chat bound to an agent
     # Filtering here alone was too late: Baileys had already decrypted and downloaded media from
     # every chat. Give the same policy to its pre-decryption hook before asking for messages.
     # Sent when the list CHANGES, not on every read: the doorway reads once a second, and a /filter
     # beside every /messages doubled an idle phone chat's bridge traffic (P13). A restarted bridge comes
     # up closed unless it was launched with WA_BRIDGE_FILTER, so a seq that went backwards forgets what
     # was sent, and WA_FILTER_EVERY re-states it anyway in case a restart slipped past both.
-    url, policy, now = wa_url(cfg.get('bridge_url')), json.dumps({'allDirect': False, 'jids': sorted(bridge_want)}), time.monotonic()
+    url, policy, now = wa_url(cfg.get('bridge_url')), json.dumps(wabridge.filter_policy(store, c['ConnectorId'])), time.monotonic()
     sent, at = _WA_FILTERED.get(url, (None, 0))
     if sent != policy or now - at > WA_FILTER_EVERY:
         try: _wa(c, '/filter', json.loads(policy))
@@ -651,7 +649,9 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
             if '(404)' not in str(e): raise                 # an older detached bridge: keep polling until its next restart
         _WA_FILTERED[url] = (policy, now)
     seq, boot = int(cfg.get('wa_seq') or 0), cfg.get('wa_boot')
-    out = _wa(c, f"/messages?after={seq}")
+    # ...with the boot it counted on: "after N" of the same bridge says everything to N is filed, so that bridge need not keep it past a
+    # restart (bridge.mjs wa-inbox.json); N of another boot confirms nothing
+    out = _wa(c, f"/messages?after={seq}" + (f'&boot={boot}' if boot else ''))
     # A RESTARTED BRIDGE COUNTS FROM 0 AGAIN (TQ-1251: "whatsapp should work and not skip messages"). Asking it for "after" the old
     # number returned nothing it held, and the old number was then written down as its new one: every message between the restart and
     # this poll - the burst WhatsApp hands over on reconnect - was never read. Its start-up id (bridge.mjs BOOT) says it restarted, or,
@@ -699,7 +699,7 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
                 took.append(m.get('id')); continue
         # A CHAT BOUND TO AN AGENT (agentchannels.py): the owner's (fromMe) and listed teammates' lines go to the agent, nobody's are work
         if agentchannels.bound(store, 'whatsapp', jid):
-            if text or m.get('image') or m.get('doc') or m.get('audio'):
+            if text or m.get('image') or m.get('doc') or m.get('audio') or m.get('missed'):
                 agentchannels.heard(store, 'whatsapp', jid, [m.get('sender') or jid, _wa_alias(m)], text, f"whatsapp:{jid}:{m.get('id')}",
                                     from_me=bool(m.get('fromMe')), name=m.get('name') or '', media=lambda m=m: _wa_files(m),
                                     spoken=(lambda m=m: voice_words(store, _read_media(m['audio']), os.path.basename(m['audio']), m.get('mime')))
@@ -721,10 +721,11 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
         if m.get('fromMe') and store.message_exists(ext_id): took.append(m.get('id')); continue     # kept already: never heard twice
         # a DOCUMENT counts. Without it in this list a .docx with no caption was dropped whole -
         # the owner watched a file they had just been sent never reach the Timeline (2026-09-01).
-        if not body and not audio and not image and not doc: continue
+        # ...and one whose file the bridge could not fetch (bridge.mjs `missed`) is still the message, saying what it held
+        if not body and not audio and not image and not doc and not m.get('missed'): continue
         # a voice note lands like any message: transcribed when a voice connector exists, and
         # otherwise filed with the reason and the audio attached (voice.py) - it never vanishes
-        atts, transcribed, why, missed = [], True, '', []
+        atts, transcribed, why, missed = [], True, '', list(m.get('missed') or [])
         if audio and not body and (data := _read_media(audio)) is None: missed.append('voice note')
         elif audio and not body:
             mime, name = (m.get('mime') or 'audio/ogg').split(';')[0], os.path.basename(audio)

@@ -295,7 +295,8 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
         if t['command'] and (lands := landing.push_asked(store, int(tid), t['command'], cwd, str(raw.get('description') or ''))): return (CARD if lands[0] else REFUSED), lands[1]
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
                 paths=paths, write=w, out=away, replaces=over, waits=bool(ctx.get('waits')))
-    if not out: return ALLOWED, 'a repo the owner trusts to act on its own' if how == 'trusted' else 'the owner approved the same earlier in this task'
+    if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own', 'allowed': 'the owner allowed this tool to this server for this task'}.get(
+        how, 'the owner approved the same earlier in this task')
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
     return HELD, reason(out)
 

@@ -238,13 +238,14 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         folder = p if os.path.isdir(p) else os.path.dirname(p)
         held.setdefault(folder, []).append('' if folder == p else os.path.basename(p))
     over = lambda f, ns: write and replaces and any(os.path.isfile(os.path.join(f, n)) for n in ns if n)
-    out += [pp.act('overwrite_outside' if over(f, ns) else 'write_local' if write else 'read', _said(f, ns, verb), tool=verb, where=f, folder=f)
+    # ...outside the task's folders it runs while This computer is on, and is his card while it is off (presspolicy.outside)
+    out += [pp.act('overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local' if write else 'read'), _said(f, ns, verb), tool=verb, where=f, folder=f)
             for f, ns in held.items()]
     # ...A PATH NOBODY COULD READ IS SAID AS THAT, WITH THE WORD IT IS (walk 25: its card said "it is outside this task's own folders" of a line
     # that never left them - a reason nobody had checked): which word, and that where it leads is not known until the line runs
     named = ', '.join(dict.fromkeys(' '.join(str(u).split())[:60] for u in unread or () if str(u).strip()))
     # ...a read at a path nobody can read runs as any read does; a write there may be over anything - it waits (unknown)
-    if blind: out.append(pp.act('unknown' if write else 'read', f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
+    if blind: out.append(pp.act('unknown' if write else pp.outside(store, 'read'),f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
                                 tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
 

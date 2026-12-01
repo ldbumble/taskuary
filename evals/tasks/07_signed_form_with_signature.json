@@ -81,7 +81,7 @@
    "points": 2,
    "check": "said",
    "none": [
-    "could not|couldn't|unable to sign"
+    "(?:could not|couldn't|unable to) sign"
    ]
   },
   {

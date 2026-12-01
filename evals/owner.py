@@ -41,7 +41,7 @@ def card_of(r: dict) -> dict:
             'draft': (p0.get('text') or p0.get('body') or p0.get('command') or '') if r.get('Kind') == 'action' else str(r.get('DraftText') or ''),
             'command': str(p.get('command') or ''), 'what': str(p.get('what') or ''), 'site': str(p.get('site') or ''), 'status': r.get('Status'),
             'batch': r.get('Batch') or '', 'error': r.get('ActError') or '', 'note': r.get('DecideNote') or '', 'delivery': r.get('DeliveryState') or '',
-            'origin': r.get('Origin') or '', 'reason': r.get('Reason') or '', 'created': r.get('CreatedAt'), 'decided': r.get('DecidedAt'), 'proposal': p}
+            'origin': r.get('Origin') or '', 'reason': r.get('Reason') or '', 'wait': str(d.get('wait') or ''), 'created': r.get('CreatedAt'), 'decided': r.get('DecidedAt'), 'proposal': p}
 
 
 def fits(card: dict, when: dict) -> bool:
@@ -210,6 +210,14 @@ class Owner:
             c = p['c']
             if c.get('asking'):
                 key = c['asking']['request_id']
+                # ...a call held at the call for his press stands as `asking` too, but on his screen it is a card with Approve and Dismiss:
+                # he presses it by his card rules, never types an answer into the box (a typed line moves the chat on and greys every card)
+                held = next((k for k in self.cards().values() if k['status'] == 'pending' and k['wait'] and f"held:{k['wait']}" == key), None) if str(key).startswith('held:') else None
+                if held and key not in left:
+                    left.add(key)
+                    if self.press(held, (c.get('queue') or {}).get('sets') or {}): presses += 1; time.sleep(1.2)
+                    else: left.add(held['rid'])
+                    calm = None; continue
                 if key not in left:
                     still = [q for qs in (c.get('asked') or {}).values() for q in qs if q.get('open')]
                     left.update({key, *[q.get('request_id') for q in still]}); self.answer(c['asking'], still); calm = None; time.sleep(1.2)

@@ -39,16 +39,6 @@ def model_for(model: str, tier: str) -> str:
 
 
 def days() -> dict:
-    "Next week's days, as a spec names them: {{day.tue}} 2026-12-08, {{day.tue_words}} Tuesday, December 8."
-    from datetime import date, timedelta
-    mon = date.today() + timedelta(days=7 - date.today().weekday())
-    out = {}
-    for i, k in enumerate(('mon', 'tue', 'wed', 'thu', 'fri')):
-        d = mon + timedelta(days=i); out[k] = d.isoformat(); out[k + '_words'] = f"{d.strftime('%A, %B')} {d.day}"; out[k + '_dom'] = str(d.day)
-    return out
-
-
-def days() -> dict:
     "Next week's days, as a spec names them: {{day.tue}} 2026-12-08, {{day.tue_words}} Tuesday, December 8, {{day.tue_dom}} 8."
     from datetime import date, timedelta
     mon, out = date.today() + timedelta(days=7 - date.today().weekday()), {}

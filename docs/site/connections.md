@@ -478,6 +478,14 @@ work: a public timeline is not an inbox, so they are report sources and tools ra
 Like every connection they start at full authority, so an agent can post. A public post cannot be
 recalled: set the card to `read` and a post an agent drafts becomes a proposal you approve on the task.
 
+LinkedIn signs in with an app of your own, made at `linkedin.com/developers/apps` and tied to a
+LinkedIn Page you admin. On its **Products** tab request **Share on LinkedIn** and **Sign In with
+LinkedIn using OpenID Connect** (both self-serve; never Community Management). On its **Auth** tab,
+under *Authorized redirect URLs for your app*, add `http://localhost:<port>/api/linkedin/callback`
+(7787 unless changed) - the card's Guide shows this install's own, with a copy button. Paste the
+Client ID and Primary Client Secret into the card and press **Sign in with LinkedIn**; the token
+comes back by itself and lasts 60 days.
+
 **Reddit** and **X** post too, from the cards that bring their inboxes in. An agent's post waits on
 its task as **Post to Reddit** or **Post to X**, and goes out only on your press; afterwards the card
 shows the link to it, and a refusal (a subreddit that asks for a flair, a plan with no posts left)

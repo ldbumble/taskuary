@@ -22,7 +22,7 @@ const signIn = (t, r) => ({
   connect: { label: `Sign in with ${r.title}`, status: (cid) => `/api/connectors/${cid}/oauth/status`, start: (cid) => `/api/connectors/${cid}/oauth/start`, post: true,
     text: `Opens ${r.title}'s consent screen in a new tab. The sign-in returns directly to Taskuary on this computer.` },
   howto: [`Register an app of your own at ${r.oauth.console}. Taskuary has no shared app: the sign-in is between you and ${r.title}.`,
-    `Add the redirect URL shown on the card to the app, exactly.${r.oauth.https ? ` ${r.title} wants an https one: point a tunnel of your own at this computer and give its address under redirect address.` : ""}`,
+    `Add {redirect_uri} to the app's redirect URLs, character for character.${r.oauth.https ? ` ${r.title} wants an https one: point a tunnel of your own at this computer and give its address under redirect address on the Setup tab - the URL here follows it.` : ""}`,
     "Paste the app's Client ID and Client Secret - each saves itself - then press Sign in. The tokens come back here, sealed, and renew themselves.",
     `Test says which account signed in${r.desc.includes("work rail") ? " and starts the sync" : ""}. Agents and reports read with the same sign-in (GET ${r.probe} and any path under the API) - nothing but reads is sent.`],
   agent: [`The ${r.title} app is the owner's to register and the Sign in is the owner's to press. Never ask for a token, and never print one.`,
@@ -46,7 +46,7 @@ const keyed = (t, r) => ({
       : r.key ? [`Get the ${r.key} from ${r.key_page}. A read-only one is enough.`] : []),
     ...(r.scope_hint ? [`That sign-in needs ${r.scope_hint}.`] : []),
     ...(ownHost(r) && !r.keyless ? [`Give the address of your ${r.title}: ${r.host_hint}.`] : []),
-    ...(t === "line" || t === "sendgrid" ? [`${r.title} pushes to Taskuary, so it needs a public https address that reaches this computer - your own tunnel (cloudflared, ngrok) pointed at Taskuary's port. Point the vendor at that address followed by the path the card shows; only that path answers there, never the app.`] : []),
+    ...(t === "line" || t === "sendgrid" ? [`${r.title} pushes to Taskuary, so it needs a public https address that reaches this computer - your own tunnel (cloudflared, ngrok) pointed at Taskuary's port. Point the vendor at your tunnel's address followed by {push_path} - only that path answers there, never the app.`] : []),
     `${reads1(r)} Then a report or an agent asks any read under the API by its path`
       + (r.post ? ` - a POST only to ${r.post.join(", ")}, the vendor's reads.` : " - nothing but reads is ever sent.")],
 });

@@ -9909,6 +9909,16 @@ def inbound_address(request: Request, cid: int):
     if not c or c['Type'] not in pushin.KINDS: raise HTTPException(404, 'not a card a vendor pushes to')
     return {'path': pushin.path(store, c)}
 
+@app.get('/api/connectors/{cid}/guide')
+def guide_values(request: Request, cid: int):
+    """The values the card's guide names - the redirect its sign-in sends, the push path, the scopes - for its steps to show and copy
+    (guidevalues.py). The owner's: a push path carries the card's key."""
+    from . import guidevalues
+    _owner_only(request, "a card's guide values are the owner's to see")
+    c = store.get_connector(cid, with_secret=True)
+    if not c: raise HTTPException(404, 'no such connection')
+    return {'values': guidevalues.values(store, c, cfg['server'])}
+
 @app.get('/api/connectors/{cid}/zoho/customers')
 def zoho_customers(cid: int):
     from . import scopes, zoho

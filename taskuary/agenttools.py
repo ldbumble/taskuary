@@ -367,7 +367,7 @@ ROSTER = {
     'new_task': 'start a separate job as its own task', 'ask_stronger': 'ask a stronger model one question', 'note_peers': 'a note to another coding agent',
     'add_to_task': 'a note and files on another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
     'find_repos': 'the git checkouts you may use', 'withdraw_draft': 'take back a card not sent',
-    'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "hand him a step on the browser's page",
+    'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "hand him his step on the browser's page - a sign-in, a code, a payment",
     'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer a meeting invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
     'share': 'share a report or dashboard, as a card'}
 # ...AND WHAT find_tools NAMES IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's tools again on its
@@ -458,7 +458,8 @@ def find(store, tid, query, skip=()) -> str:
     """find_tools' answer: the tools that fit, each whole (its how-to too where `query` is its name) and listed on task `tid` from now on
     (FOUND) - and his skills and routines that fit: one whole by its name, else their lines."""
     q = str(query or '').strip()
-    hits = found(q, {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
+    # ...by its roster line too, the words the agent was shown for it (walk 35, D11: "payment" found no hand_over, whose line says it hands him one)
+    hits = found(q, {n: f"{d} {ROSTER.get(n, '')}" for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
     # ...A CONNECTOR NAMED IS ITS OWN MANUAL (docsync.system_manual): each of its tool types, its fields and a call - and run_system with it,
     # listed from then on, since that is the door it is called through
     named = []
@@ -1947,7 +1948,7 @@ def failed(name: str, e: Exception) -> str:
     # the calendar answered a bare `'status'`, a record lacking the key) is Taskuary's failure, said so, with the way on - never "you left it out"
     if isinstance(e, KeyError):
         k = e.args[0] if e.args else '?'
-        if k in fields_of(name): return refusal(f'`{echo(k)}` was not given', f'call {name} again with it')
+        if name not in TOOLS or k in fields_of(name): return refusal(f'`{echo(k)}` was not given', f'call {name} again with it')     # ...an executor's fields are its own
         logger.warning(f'mcp tool {name} failed inside Taskuary: {e!r}')
         return refusal(f'{name} failed inside Taskuary - a record it read had no `{echo(k)}`; your call was not at fault',
                        'go on without it and tell the owner it could not be read' if TOOLS.get(name, ('',))[0] == 'read'

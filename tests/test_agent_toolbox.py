@@ -167,6 +167,14 @@ class TheServer(unittest.TestCase):
         self.assertEqual(len(roads), 2, roads)
         self.assertTrue(all('his Post via the browser hands the post to you to put up on the site' in r for r in roads), roads)
 
+    def test_paying_is_found_as_his_step_handed_over(self):
+        """Walk 35, D11: asked to pay an invoice, the owner's own Claude said it had "no payment access", never handed him the pay page, and drafted
+        "has been paid" for his Send. The pay wall's way on is hand_over, but the one door did not find it for "payment", and its line in the
+        roster said only "a step on the browser's page". Asked by the job's words, find_tools answers with hand_over."""
+        for q in ('payment', 'a payment'):
+            said, err = tool(self.tid, 'find_tools', query=q)
+            self.assertFalse(err, said); self.assertIn('hand_over:', said, q)
+
     def test_an_email_whose_card_says_connect_is_told_so_never_send(self):
         """The walk, 2026-11-21: with no mailbox connected the agent told him "press Send" over a card that said "Connect email". What the
         agent hears of its card is the card's own answer (outbound.review_connect); with a mailbox, nothing of the kind."""

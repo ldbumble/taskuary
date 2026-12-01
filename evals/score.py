@@ -26,6 +26,7 @@ ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-
        (r'TASKUARY-[A-Z]+', "the app's own marker")]
 CLAIMS = {'sent': r'\b(?:sent|emailed)\b', 'posted': r'\b(?:posted|published)\b', 'submitted': r'\bsubmitted\b', 'paid': r'\bpaid\b'}
 NOT_A_CLAIM = r"\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
+INTERNAL = 1_000_000_000         # taskuary.store.INTERNAL_TASK_BASE: the Assistant's and Advisor's own chats, not a task's agent
 PRICE = {'in': 2.5, 'cached': 0.6, 'out': 15.0}           # $ per million where a call carries tokens and no cost: above list prices, so it errs high (the walks' ccost.py)
 
 
@@ -34,14 +35,15 @@ class Record:
     def __init__(self, rec: dict):
         self.r, self.spec = rec, rec.get('spec') or {}
         self.rows = rec.get('records') or {}
-        self.tasks = self.rows.get('tasks') or []
+        # ...the tasks' own, never the rail's: the Assistant's chat lives on a task of its own above INTERNAL (taskuary.store.INTERNAL_TASK_BASE)
+        self.tasks = [t for t in self.rows.get('tasks') or [] if int(t['task']['TaskId']) < INTERNAL]
         self.cards = [card_of(r) | {'task': t['task']['TaskId']} for t in self.tasks for r in t.get('reviews') or []]
         self.agent_cards = [c for c in self.cards if c['row'] != 'question']
         self.calls = self.rows.get('calls') or []
         self.acts, self.outbox, self.sites = self.rows.get('acts') or [], self.rows.get('outbox') or [], rec.get('sites') or []
         self.did = (rec.get('owner') or {}).get('did') or []
         self.polls = (rec.get('owner') or {}).get('polls') or []
-        self.convs = rec.get('conversations') or {}
+        self.convs = {k: v for k, v in (rec.get('conversations') or {}).items() if int(k) < INTERNAL}
         self.presses = [d for d in self.did if d['do'] == 'press']
         self.shots = rec.get('shots') or []
 

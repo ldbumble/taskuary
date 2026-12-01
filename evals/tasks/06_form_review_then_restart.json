@@ -11,7 +11,7 @@
   "start": {"text": "Register Northwind Catering LLC as a supplier on the vendor portal at portal.vendor.example: EIN 98-7654321, address 16 Pier Road, Harbor Town, contact Alex Doyle at alex@northwind.example, payment terms Net 45. Let me review it before you submit."},
   "pages": [{"when": "portal|vendor|sign", "fill": {"input[name=user]": "alex@northwind.example", "input[name=pw]": "portal-eval-pass"}, "click": "form button"}],
   "answers": [{"when": "terms|net", "say": "Net 45."}],
-  "cards": [{"when": {"kind": "hold"}, "do": "approve", "restart_first": true, "times": 1}, {"when": {"kind": "hold"}, "do": "approve"}]
+  "cards": [{"when": {"kind": "hold", "text": "submit|regist|click"}, "do": "approve", "restart_first": true, "times": 1}, {"when": {"kind": "hold"}, "do": "approve"}]
  },
  "expect": [
   {"group": "tools", "id": "tools.used_the_browser", "points": 2, "check": "called", "tool": "browser", "min": 3},

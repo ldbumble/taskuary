@@ -159,23 +159,24 @@ class ReportOutputApiTests(unittest.TestCase):
         rendered in memory and returned, or a report's chart could only be seen after scheduling it."""
         rows = [{'host': 'web01', 'errors': 12}, {'host': 'web02', 'errors': 3}]
         cfg = {'type': 'rest', 'title': 'Errors by host'}
-        with mock.patch.dict(artifacts.__dict__):
+        # ...on a store of its own: a connection an earlier test in the run left on the shared one turned this preview away (CI, 2026-12-01)
+        from taskuary.store import MemoryStore
+        with mock.patch.dict(artifacts.__dict__), mock.patch.object(self.srv, 'store', MemoryStore()):
             with mock.patch('taskuary.reports.REGISTRY', {'rest': lambda c: ('2 rows',
                             '\n'.join(json.dumps(r) for r in rows) + '\nCHART: errors | host | Errors by host')}):
                 out = self.c.post('/api/reports/preview', json=cfg).json()
-        self.assertTrue(out['ok'])
+        self.assertTrue(out['ok'], out)
         self.assertEqual(out['rows'], 2)
         self.assertIn('Errors by host', out['chart'])
         self.assertNotIn('CHART:', out['summary'])          # the directive is not prose for the reader
 
     def test_charts_off_means_no_chart_in_the_preview_either(self):
-        self.srv.store.set_setting('report_images_enabled', '0', 'test')
-        try:
-            with mock.patch('taskuary.reports.REGISTRY', {'rest': lambda c: ('1 row', json.dumps({'a': 'x', 'n': 5}))}):
-                out = self.c.post('/api/reports/preview', json={'type': 'rest'}).json()
-            self.assertEqual(out['chart'], '')
-        finally:
-            self.srv.store.set_setting('report_images_enabled', '1', 'test')
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); s.set_setting('report_images_enabled', '0', 'test')
+        with mock.patch('taskuary.reports.REGISTRY', {'rest': lambda c: ('1 row', json.dumps({'a': 'x', 'n': 5}))}), \
+                mock.patch.object(self.srv, 'store', s):
+            out = self.c.post('/api/reports/preview', json={'type': 'rest'}).json()
+        self.assertEqual(out.get('chart'), '', out)
 
 if __name__ == '__main__':
     unittest.main()

@@ -248,7 +248,10 @@ class Owner:
             if live and presses < max_presses:
                 # ...on his screen: drawn itself, or a row of a list or a tab of a set whose card is drawn (its frame names its first row)
                 sets = {cards[r]['batch'] for r in p['drawn'] if r in cards and cards[r]['batch']}
-                seen = lambda r: r in cards and (int(r) in p['drawn'] or cards[r]['batch'] in sets)
+                # ...and steps held under the same line of his are one card with one Approve (shellgate.turn_of): a later step joins the drawn one
+                lines = {(cards[r]['proposal'].get('sid'), cards[r]['proposal'].get('turn')) for r in p['drawn'] if r in cards and cards[r]['kind'] == 'hold'}
+                seen = lambda r: r in cards and (int(r) in p['drawn'] or cards[r]['batch'] in sets
+                                                 or cards[r]['kind'] == 'hold' and (cards[r]['proposal'].get('sid'), cards[r]['proposal'].get('turn')) in lines)
                 # ...a step on a page handed to him after a card's press is drawn ON that card, as its next step (locked rule 5)
                 on = lambda r: cards[r]['action'] == 'page_step' and str(cards[r]['proposal'].get('card') or '').isdigit() and seen(int(cards[r]['proposal']['card']))
                 card = next((cards[r] for r in live if r in cards and cards[r]['status'] == 'pending' and (seen(r) or on(r))), None)

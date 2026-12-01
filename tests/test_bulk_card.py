@@ -66,20 +66,20 @@ def test_twenty_five_emails_are_one_card_and_one_press_sends_them_all():
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose_email', items=emails(25))
     assert out['ok'] and out['on_the_card'] == 25 and 'ONE card' in out['shown']
-    q = cardqueue.state(s, tid)
-    assert len(q['units']) == 1 and len(q['live']) == 25, 'one card in the line, whatever its size'
+    [rows] = [u['rids'] for u in cardqueue.state(s, tid)['units']]
+    assert len(rows) == 25, 'one card, whatever its size'
     with mock.patch.object(server, 'store', s): items = conversation.items(s, tid)['items']
     cards = [k for x in items for k in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert [(k['what'], k['n']) for k in cards] == [('batch', 25)], 'drawn as one card, never 25'
     sent = []
     with mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(k.get('to')) or {'channel': 'email', 'to': k.get('to') or []}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
-        st, told = press(s, out['batch'], skip=[q['live'][3]])
+        st, told = press(s, out['batch'], skip=[rows[3]])
     assert (st['state'], st['done'], st['failed'], st['left']) == ('finished', 24, 0, 1), st
     assert len(sent) == 24
     [said] = told
     assert '24 done, 0 failed, 1 left out by them' in said, 'its agent hears the whole run once'
-    assert s.get_review(q['live'][3])['DecideNote'] == bulkcard.LEFT
+    assert s.get_review(rows[3])['DecideNote'] == bulkcard.LEFT
 
 
 def test_a_run_that_asked_them_something_reads_at_work_until_its_wait_is_armed_never_done_first():
@@ -109,29 +109,27 @@ def test_a_bulk_card_and_a_run_of_cards_stand_alike_on_a_coding_task_and_a_chat_
                 for e in emails(3): call(tid, 'propose_email', **e)
             d = chatlog.serve(s, tid, 'steps')
         cards = [(x['kind'], [(k['what'], k['status'], k.get('n')) for k in ([x] if x['kind'] == 'card' else x.get('cards') or [])]) for x in d['items']]
-        return cards, d['queue']['line'], d['queue']['held'], d['queue']['sets']
+        return cards, d['queue']['sets']
     for bulk in (True, False):
         assert drawn('coding', bulk) == drawn('general', bulk), bulk
     assert [w for _, c in drawn('coding', True)[0] for w in c] == [('batch', 'pending', 3)]
-    cards, line, held, sets = drawn('coding', False)
-    assert len([w for _, c in cards for w in c]) == 1 and line.startswith('1 of 3') and len(held) == 2 and sets == {}, 'three calls: three cards, one after another, never tabs'
-    assert drawn('coding', True)[3] == {}, 'one act to many is the list card, never tabs'
+    cards, sets = drawn('coding', False)
+    assert [w[:2] for _, c in cards for w in c] == [('slot', 'pending')] * 3 and sets == {}, 'three calls: three cards, each where it was raised, never tabs'
+    assert drawn('coding', True)[1] == {}, 'one act to many is the list card, never tabs'
 
 
 def test_one_call_is_one_card_whatever_its_count_and_separate_calls_are_cards_one_after_another():
     """The owner, 2026-11-25: "if it's 3 of the same email to different people then it goes in a bulk card because it's one action to multiple
     people. If separate emails need to be sent they should come one after another ... this is something the agent should decide which tool to
-    use." How the agent calls decides it, never a count: three in one call are ONE card, the same three a call each stand "1 of 3"."""
+    use." How the agent calls decides it, never a count: three in one call are ONE card, the same three a call each are three cards."""
     s, tid = world()
     with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
     assert out['ok'] and out['on_the_card'] == 3 and out['batch'] and 'ONE card' in out['shown'], out
-    q = cardqueue.state(s, tid)
-    assert len(q['units']) == 1 and len(q['live']) == 3, q
+    assert [len(u['rids']) for u in cardqueue.state(s, tid)['units']] == [3]
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         for e in emails(3): call(tid, 'propose_email', **e)
-    q = cardqueue.state(s, tid)
-    assert len(q['units']) == 3 and len(q['live']) == 1 and (q['n'], q['of']) == (1, 3), q
+    assert [len(u['rids']) for u in cardqueue.state(s, tid)['units']] == [1, 1, 1]
     assert not s._rows('SELECT 1 FROM review WHERE TaskId=? AND Batch IS NOT NULL', (tid,))
 
 
@@ -415,16 +413,15 @@ def test_a_card_raised_beside_a_bulk_call_is_never_swept_onto_it():
     assert other[0] not in {r['ReviewId'] for r in bulkcard.rows(s, out['batch'])}
 
 
-def test_a_bulk_card_next_in_line_is_named_as_the_card_names_itself():
+def test_a_bulk_card_is_named_to_its_agent_as_the_card_names_itself():
     """The line said "next: 40 like northwind/ledger#1" of the card that heads itself "40 issues" (bulkCard.countOf, from the catalogue's
-    press words): one fact, two wordings."""
+    press words): one fact, one wording."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         call(tid, 'propose_email', to='erin@northwind.example', subject='Issues', text='Erin - closing the stale issues next.')
         call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='stale', items=[{'number': n} for n in range(1, 41)])
         call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='stale', items=[{'number': n} for n in range(41, 41 + 5)])
     us = cardqueue.state(s, tid)['units']
-    assert cardqueue.line(cardqueue.state(s, tid)) == '1 of 3 · next: 40 issues'
     assert [cardqueue.what(s, u) for u in us] == ['the email to erin@northwind.example', '40 issues', f'{5} issues']
 
 
@@ -448,21 +445,21 @@ def chat_cards(s, tid):
     return {k['review']: (k['what'], k['status']) for x in got['items'] for k in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
 
 
-def test_a_line_typed_over_the_line_of_cards_greys_what_stood_and_never_draws_what_waited_behind_it():
-    """He typed under a bulk card with a note to Gail held behind it. The bulk card read "pending" in the chat while every other surface read it
-    set aside, and the note he had never seen was drawn greyed - "Not sent - you wrote ... after it" - until the agent heard his line and
-    it went again: drawn, then gone. What stood greys where it stood; what waited behind it never stands."""
+def test_a_line_typed_over_the_cards_greys_each_where_it_stood():
+    """He typed under a bulk card with a note to Gail beside it. The bulk card read "pending" in the chat while every other surface read it set
+    aside. Every card stands where it was raised (nothing is held out of sight - the owner, 2026-12-01), and his line greys each where it stood
+    - from the moment it is sent, and the same once its agent heard it: nothing appears, nothing goes."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         bulk = call(tid, 'propose_email', items=emails(10))
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='Done', text='Gail - the ten went out.')['review_id']
     first = bulkcard.rows(s, bulk['batch'])[0]['ReviewId']
-    assert chat_cards(s, tid) == {first: ('batch', 'pending')}, 'the note waits its turn, drawn nowhere'
+    assert chat_cards(s, tid) == {first: ('batch', 'pending'), note: ('slot', 'pending')}, 'both stand'
     time.sleep(1.1)                                                                      # (a stamp is a whole second)
     general.wait_line(s, tid, 'wait - leave out the corner lots', line_id='l-corner')
-    assert chat_cards(s, tid) == {first: ('batch', 'passed')}, 'greyed where it stood, and the note never drawn'
+    assert chat_cards(s, tid) == {first: ('batch', 'passed'), note: ('slot', 'passed')}, 'greyed where they stood'
     proposals.set_aside_drafts(s, tid, time.time())                                      # ...as its agent hears the line
-    assert chat_cards(s, tid) == {first: ('batch', 'passed')}, 'the same once heard: nothing appears, nothing goes'
+    assert chat_cards(s, tid) == {first: ('batch', 'passed'), note: ('slot', 'passed')}, 'the same once heard: nothing appears, nothing goes'
 
 
 def test_a_standing_bulk_card_names_the_sentence_his_next_line_greys_it_with():
@@ -476,17 +473,17 @@ def test_a_standing_bulk_card_names_the_sentence_his_next_line_greys_it_with():
     assert [(k['what'], k['status'], k.get('aside')) for k in cards] == [('batch', 'pending', proposals.WROTE_PAST)]
 
 
-def test_a_bulk_card_that_waited_behind_another_and_was_written_past_never_stands():
+def test_a_bulk_card_raised_after_another_and_written_past_is_greyed_where_it_stood():
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='First', text='Gail - the letters go out next.')['review_id']
-        call(tid, 'propose_email', items=emails(10))
-    assert chat_cards(s, tid) == {note: ('slot', 'pending')}, 'the note is the one action box, the bulk card waits its turn drawn nowhere'
+        first = bulkcard.rows(s, call(tid, 'propose_email', items=emails(10))['batch'])[0]['ReviewId']
+    assert chat_cards(s, tid) == {note: ('slot', 'pending'), first: ('batch', 'pending')}, 'each stands where it was raised'
     time.sleep(1.1)
     general.wait_line(s, tid, 'hold everything', line_id='l-hold-all')
-    assert chat_cards(s, tid) == {note: ('slot', 'passed')}
+    assert chat_cards(s, tid) == {note: ('slot', 'passed'), first: ('batch', 'passed')}
     proposals.set_aside_drafts(s, tid, time.time())
-    assert chat_cards(s, tid) == {note: ('slot', 'passed')}
+    assert chat_cards(s, tid) == {note: ('slot', 'passed'), first: ('batch', 'passed')}
 
 
 def test_a_bulk_card_that_waited_its_turn_then_stood_and_went_stays_where_it_stood():
@@ -585,29 +582,10 @@ def test_a_routine_runs_many_emails_go_at_once_and_its_agent_hears_the_true_coun
     assert out['shown'].startswith('2 of 3 sent at once') and 'owner1@cedar.example' in out['shown'] and 'mailbox refused' in out['shown'], out
 
 
-def test_one_at_a_time_counts_only_the_cards_that_stood_for_his_press():
-    """Design round 6, D6 (the Codex walk): the agent rewrote its three board-pack emails for a corrected headcount and took the first three
-    back; the new first one read "4 of 7 · next: the email to erin" - the run counted the three dead ones. Only cards that stood for his press
-    count: waiting, or settled by his press."""
-    s, tid = world()
-    def three():
-        for e in emails(3): call(tid, 'propose_email', **e)
-    with mock.patch.object(server, 'store', s): three()
-    old = [r['ReviewId'] for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=?", (tid,))]
-    for r in old: s.decide_review(r, 'closed_unsent', None, 'agent', note="superseded - a later turn's reply took its place")
-    with mock.patch.object(server, 'store', s): three()
-    q = cardqueue.state(s, tid)
-    assert (q['n'], q['of']) == (1, 3) and cardqueue.line(q).startswith('1 of 3 · next: '), q
-    s.decide_review(q['live'][0], 'approved', None, 'owner'); cardqueue.FRESH, was = 0, cardqueue.FRESH
-    try: q = cardqueue.state(s, tid)
-    finally: cardqueue.FRESH = was
-    assert (q['n'], q['of']) == (2, 3), 'the one he sent still counts'
-
-
-def test_three_posts_and_three_letters_raised_in_one_turn_all_stand_one_drawn_at_a_time():
+def test_three_posts_and_three_letters_raised_in_one_turn_all_stand_each_where_it_was_raised():
     """The owner, 2026-11-20 ("we have been going through this for weeks"): asked to post to three platforms - or send three letters - the
-    agent raised one card and the rest never appeared. Any number of cards may be raised in a turn; the chat draws one at a time ("1 of 6"),
-    and each press brings the next until the last."""
+    agent raised one card and the rest never appeared. Any number of cards may be raised in a turn, and every one is drawn where it was raised,
+    each with its own press (2026-12-01: "dont' hide things from the user")."""
     s, tid = world()
     posts = [('linkedin_post', 'LinkedIn'), ('bluesky_post', 'Bluesky'), ('x_post', 'X')]
     with mock.patch.object(server, 'store', s):
@@ -617,16 +595,11 @@ def test_three_posts_and_three_letters_raised_in_one_turn_all_stand_one_drawn_at
     rids = [r.get('review_id') or r.get('reviewId') or r.get('review') for r in raised]
     assert all(rids) and len(set(rids)) == 6, raised
     assert {s.get_review(r)['Status'] for r in rids} == {'pending'}, 'every one raised stands'
-    q = cardqueue.state(s, tid)
-    assert len(q['live'] + q['held']) == 6 and cardqueue.line(q).startswith('1 of 6'), q
-    seen = []
-    for k in range(6):
-        cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['status'] == 'pending']
-        assert len(cards) == 1, f'one drawn at a time, the next at once: {cards}'
-        assert cards[0]['line'].startswith(f'{k + 1} of 6') if cards[0].get('line') else k == 5, cards[0]
-        seen.append(cards[0]['review'])
-        s.decide_review(cards[0]['review'], 'rejected', None, 'owner')         # ...each press brings the next
-    assert sorted(seen) == sorted(rids), 'each of the six stood in its turn'
+    cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['status'] == 'pending']
+    assert [c['review'] for c in cards] == rids, 'every one drawn, in the order raised'
+    for r in rids[:5]: s.decide_review(r, 'rejected', None, 'owner')
+    cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+    assert [(c['review'], c['status'] == 'pending') for c in cards] == [(r, r == rids[5]) for r in rids], 'each pressed where it stands, none moved'
 
 
 def test_a_card_next_in_line_names_its_person_not_their_address():

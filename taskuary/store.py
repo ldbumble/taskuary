@@ -608,11 +608,11 @@ CREATE TABLE IF NOT EXISTS heard (HId INTEGER PRIMARY KEY, TaskId INTEGER, Kind 
 -- ...and a card, the turn it was first drawn in (`Host`): it goes down to a later turn that left it again, never back up
 CREATE TABLE IF NOT EXISTS shown (TaskId INTEGER, Key TEXT, Seq INTEGER, Host TEXT, UNIQUE(TaskId, Key));
 -- ONE LOG PER TASK (chatlog.py): each thing the chat draws, appended once, at the place it gets then (`Id`) - nothing renumbers, re-sorts or
--- re-dates it; what can change (a turn's state, a card pressed) is updated in place (`State`, `Body`, `Rev`). At most one card waits per task
+-- re-dates it; what can change (a turn's state, a card pressed) is updated in place (`State`, `Body`, `Rev`). Every card that waits stands
 CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Key TEXT NOT NULL, Kind TEXT NOT NULL, Parent INTEGER,
   At REAL NOT NULL, Src TEXT, Body TEXT NOT NULL, State TEXT, Rev INTEGER NOT NULL DEFAULT 0, UNIQUE(TaskId, Key));
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
-CREATE UNIQUE INDEX IF NOT EXISTS one_live_card ON chatlog(TaskId) WHERE Kind='card' AND State='pending';
+DROP INDEX IF EXISTS one_live_card;
 CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT);
 -- WHAT A TASK'S AGENT IS TOLD BETWEEN TURNS (events.py): each fact once, written where it happens - a message on the task, his line, a card's
 -- state, his press, Taskuary's note - and the one agent's cursor into them (`Upto`; `Told`: ids past it a turn at work was handed already)
@@ -5780,16 +5780,15 @@ class SQLiteStore:
         return self._stands(self.list_reviews('pending'))
     def _stands(self, rows) -> list:
         """THE ONE RULE FOR WHAT WAITS ON HIS PRESS, over pending review rows: less any reply draft the thread has moved past
-        (proposals.written_past - the one rule the chat greys it by), any card that waits behind another on its task (cardqueue: one
-        stands at a time, on every surface) and an obsolete read request. waiting_reviews (every task) and waiting_on_owner (one) read it."""
+        (proposals.written_past - the one rule the chat greys it by) and an obsolete read request. waiting_reviews (every task) and waiting_on_owner (one) read it."""
         from . import cardqueue
         off = {}
         gone = lambda t: off[t] if t in off else off.setdefault(t, self.off_table(t))
         return [r for r in rows if not (r.get('TaskId') and r['ReviewId'] in gone(r['TaskId'])) and not cardqueue.obsolete_read(self, r.get('TaskId'), r)]
     def off_table(self, tid) -> set:
-        "The pending review ids on task `tid` that do not stand for his press: a draft the thread moved past, a card waiting behind another."
-        from . import cardqueue, proposals
-        return proposals.written_past(self, tid) | cardqueue.held(self, tid)
+        "The pending review ids on task `tid` that do not stand for his press: a draft the thread moved past."
+        from . import proposals
+        return proposals.written_past(self, tid)
     @contextlib.contextmanager
     def review_delivery_edit(self, rid):
         """Exclude send claims while attachment bytes/envelopes change, even in another process."""

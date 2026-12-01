@@ -548,15 +548,14 @@ def three_emails(s):
     return tid, a, b, c
 
 
-# ONE CARD AT A TIME (cardqueue): the phone offers the letter that stands, in full, and nothing held behind it - a held letter is never
-# sent from a pick he could not see on the desk
-def test_the_phone_line_shows_the_standing_email_in_full_and_none_held_behind_it(s):
+# EVERY LETTER THAT WAITS, IN FULL (the owner, 2026-12-01: "dont' hide things from the user"): the phone offers what the desk draws - each
+# letter that waits, with a Send where it has an address, and one Send for all that are ready
+def test_the_phone_line_shows_every_email_that_waits_in_full(s):
     tid, a, b, c = three_emails(s)
     text, rows = asks.phone_text(s, s.get_task(tid), 'approve', '3 of 3 emails drafted, waiting on your yes')
-    assert 'Screening is waiting on the vendor file.' in text and 'ray@northwind.example' in text
-    assert 'Center Documents are all in.' not in text and 'blocked on two approvals.' not in text
+    assert all(w in text for w in ('Screening is waiting on the vendor file.', 'Center Documents are all in.', 'blocked on two approvals.'))
     labels = [r[0] for r in rows]
-    assert 'Send to Ray Colton' in labels and not [l for l in labels if 'paula' in l or 'Omar' in l or 'ready ones' in l]
+    assert 'Send to Ray Colton' in labels and "Drop the one to Omar Keller" in labels and 'Send both ready ones' in labels, labels
     assert all(f'{n} · ' in text for n in range(1, len(rows) + 1))
 
 

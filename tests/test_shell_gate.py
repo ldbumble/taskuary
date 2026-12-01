@@ -853,7 +853,7 @@ class ReadingOutside(unittest.TestCase):
             allowed = held(ref, status='approved')
             cards = [c['review'] for x in conversation.items(self.s, self.tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
             queue = cardqueue.state(self.s, self.tid)
-            self.assertNotIn(gone2, queue['live'] + queue['held'])
+            self.assertNotIn(gone2, [x for u in queue['units'] for x in u['rids']])
             self.assertNotIn(gone2, [r['ReviewId'] for r in self.s.waiting_reviews()])
             self.assertIsNone(self.s.waiting_on_owner(self.tid))
             self.assertFalse(taskstate.waits_press(self.s, {'TaskId': self.tid, 'ReviewStatus': 'pending', 'ReviewKind': 'action'}, row=True))

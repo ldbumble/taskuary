@@ -868,7 +868,9 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if todo and name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and not args.get('slot'): args = {**args, 'slot': str(todo).strip().strip('[]')}
     try:
         with (card.raising(store, tid, then, todo) if raises else contextlib.nullcontext()):
-            if raises and isinstance((args or {}).get('items'), list): out = _many(store, tid, name, args, doors)
+            if raises and isinstance((args or {}).get('items'), list):
+                from . import chatlog
+                with chatlog.filing(store, tid): out = _many(store, tid, name, args, doors)
             else: out = _call(store, tid, name, args, doors, skip)
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)

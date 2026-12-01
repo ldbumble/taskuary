@@ -683,13 +683,12 @@ class TheList(unittest.TestCase):
         self.assertEqual((last['kind'], last['text']), ('note', funnel.idle_state(s, tid)['line']))
         self.assertIn('left without finishing', last['text'])
 
-    def test_two_emails_stand_one_at_a_time_and_the_second_stands_the_moment_the_first_went(self):
-        """The owner, 2026-11-16: "same with 2 emails, it should say I have 2 emails to send, should we send this one? then user clicks then
-        the next one shows". Before, both stood side by side with their Sends (2026-11-13). The first stands, saying what comes next; the
-        second waits unseen until he has sent the first. Design round 5, I4: it then waited too for a turn its agent was woken to think in
-        (~12 s of "Thinking..." over a letter already written) - a letter after a letter stands the moment his Send lands, in the turn that
-        wrote it, nobody woken; the press that ends the run wakes nobody either where no step was declared (the owner, 2026-11-25) - its next
-        turn is told of both. What went stays where it stood, for good."""
+    def test_two_emails_raised_with_no_call_held_each_stand_where_they_were_raised_and_each_press_settles_its_own(self):
+        """The owner, 2026-11-16: two emails "should wait on each approval step". A live agent's call is held at its card, so it raises the
+        second only after his press (presswait); two raised with no call held (here) each stand where they were raised - nothing waits out of
+        sight (2026-12-01: "dont' hide things from the user"). A press with a letter still waiting wakes nobody; the press that ends the run
+        wakes nobody either where no step was declared (the owner, 2026-11-25) - its next turn is told of both. What went stays where it
+        stood, for good."""
         import json
         from taskuary import verdicts
         s, tid = self.s, self.tid
@@ -700,16 +699,15 @@ class TheList(unittest.TestCase):
         ray, erin = mail('ray@northwind.example', 'Ray - a quote for a bus for 40? Alex'), mail('erin@northwind.example', 'Erin - can you approve the budget? Alex')
         self.brain.delay = 0; self.rest()
         was = self.list(); wrote = [x for x in was['items'] if x['kind'] == 'turn'][-1]
-        self.assertEqual((was['letters'], was['queue']), (wrote['id'], {'live': [ray], 'held': [erin], 'line': '1 of 2 · next: the email to erin@northwind.example',
-                                                                         'alone': [], 'sets': {}}))
-        self.assertEqual([r['ReviewId'] for r in s.waiting_reviews() if r['TaskId'] == tid], [ray], 'what waits on him: the one that stands')
+        self.assertEqual((was['letters'], was['queue']), (wrote['id'], {'sets': {}}))
+        self.assertEqual({r['ReviewId'] for r in s.waiting_reviews() if r['TaskId'] == tid}, {ray, erin}, 'what waits on him: both')
         next_second()
         woke, sent = [], mock.patch('taskuary.outbound.send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
         with sent, mock.patch.object(general, 'to_agent', lambda st, t_, said, *a, **k: woke.append(said) or 'woke'), mock.patch('taskuary.learning.learn_from'):
             self.assertTrue(verdicts.decide(s, s.get_review(ray), 'approve', None, None, 'owner')['ok'])
             now = self.list()
-            self.assertEqual(woke, [], 'a letter behind it still stands: the press is recorded, nobody woken (the owner, 2026-11-23: cardqueue.row_over)')
-            self.assertEqual((now['queue']['live'], now['queue']['held'], now['working']), ([erin], [], False), "Erin's stands at once")
+            self.assertEqual(woke, [], 'a letter still waits: the press is recorded, nobody woken (the owner, 2026-11-23: cardqueue.row_over)')
+            self.assertFalse(now['working'])
             self.assertEqual(cards(now)[wrote['id']], [(ray, 'approved'), (erin, 'pending')]); self.assertEqual(conversation.flow_breaks(now, was), [])   # ...letters are card rows
             self.assertEqual(now['letters'], wrote['id'], 'it stands in the turn that wrote it, under the one that went')
             self.assertTrue(verdicts.decide(s, s.get_review(erin), 'approve', None, None, 'owner')['ok'])
@@ -717,9 +715,9 @@ class TheList(unittest.TestCase):
         self.assertIn(f'Card rv{ray} ', events.take(s, tid)[0]); self.assertIn(f'Card rv{erin} ', events.take(s, tid)[0])
         self.assertEqual(cards(self.list())[wrote['id']], [(ray, 'approved'), (erin, 'approved')], 'each where it stood, for good')
 
-    def test_an_email_that_waited_its_turn_and_was_taken_back_never_stands(self):
-        """The owner, 2026-11-16: the push failed, "so the email that announced it is not shown as-is; the agent decides". A card behind
-        another that its agent takes back before its turn came was never in front of him: it is drawn nowhere, greyed or not."""
+    def test_an_email_its_agent_took_back_is_greyed_where_it_stood(self):
+        """The owner, 2026-11-16: the push failed, "so the email that announced it is not shown as-is; the agent decides". It stood where it was
+        raised; taken back by its agent, it is greyed there - nothing drawn moves or goes."""
         import json
         from taskuary import verdicts
         s, tid = self.s, self.tid
@@ -728,12 +726,12 @@ class TheList(unittest.TestCase):
         self.brain.delay = HOLD; self.say('Ask Ray for a quote, then tell Erin it is booked.', 'l-two', wait=False); self.at_work()
         ray, erin = mail('ray@northwind.example', 'Ray - a quote for a bus for 40? Alex'), mail('erin@northwind.example', 'Erin - the bus is booked. Alex')
         self.brain.delay = 0; self.rest()
-        was = self.list(); self.assertEqual(was['queue']['held'], [erin])
+        was = self.list()
         next_second()                           # ...in the second after its last answer: an agent's own take-back is no press that holds Ray's back
         verdicts.withdraw(s, tid, 'Ray has not quoted yet', 'agent', which=str(erin))
         got = self.list()
-        self.assertNotIn(erin, [c['review'] for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])])
-        self.assertEqual((got['queue']['live'], got['queue']['held']), ([ray], []))
+        drawn = {c['review']: c['status'] for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
+        self.assertEqual(drawn[ray], 'pending'); self.assertNotEqual(drawn[erin], 'pending')
         self.assertEqual(conversation.flow_breaks(got, was), [])
 
     def test_an_email_the_agent_wrote_greys_where_it_stood_when_he_writes_past_it_as_a_reply_does(self):

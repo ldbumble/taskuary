@@ -491,15 +491,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent', depl
     again = (" That is this task's one landing card, already up - no second card was raised; it now carries this why. Its press pushes the "
              "work as the card shows; a push it does not do (forced, or onto another branch) is a git step in your shell, which runs it or waits "
              "for his press as it needs.") if stands else ''
-    return {'ok': True, 'says': where(store, tid, how) + again}
-
-
-def where(store, tid: int, how: str) -> str:
-    "Where the landing card the agent just raised stands, as the page draws it (cardqueue.state) - never 'on his screen' while it waits its turn."
-    from . import cardqueue
-    q = cardqueue.state(store, int(tid))
-    if cardqueue.LAND in q['live']: return f"The owner sees the {HOW[how]} card now - nothing lands until they press it; you are told when they do."
-    return (f"The {HOW[how]} card is raised but NOT on his screen yet: it comes forward once the card before it is answered.")
+    return {'ok': True, 'says': f"The owner sees the {HOW[how]} card now - nothing lands until they press it; you are told when they do." + again}
 
 
 # A GIT ACT PROPOSED ANY WAY IS THE CARD'S BUTTONS (the owner, 2026-11-09: "actions should be cards/buttons"): `propose {"action": "push"}`,

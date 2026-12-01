@@ -120,10 +120,7 @@ def phone_text(store, t: dict, lane: str, says: str) -> tuple:
     blocks, rows, ready = [f"{task_ref(tid)} {_title(t)} - {says or lane}."], [], []
     if lane == 'approve':
         emails = [(i, store.get_review(i['rid'])) for i in slots.open_(store, tid) if i.get('rid')]
-        # ...an email held behind another card is offered nowhere (cardqueue): the phone sends what stands, as the desk does
-        from . import cardqueue
-        held = cardqueue.held(store, tid)
-        emails = [(i, rv) for i, rv in emails if rv and rv.get('Status') == 'pending' and rv['ReviewId'] not in held]
+        emails = [(i, rv) for i, rv in emails if rv and rv.get('Status') == 'pending']
         for n, (i, rv) in enumerate(emails, 1):
             o = i['out']; addr = o['to'] if '@' in str(o.get('to')) else ''
             who = o.get('name') or o['to']

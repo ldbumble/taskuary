@@ -1065,13 +1065,8 @@ def _older(store, tid: int, inputs) -> list:
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
         if _action(r) == 'page_step': return False              # ...a step on a page is closed by his press or the page alone (workerstate.page_step)
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
-    # ...AND HIS LINE NEVER PASSES A CARD THAT WAITS BEHIND ONE THE AGENT IS DOING (walk 26, 2026-11-27: the X post handed over and in flight,
-    # "X still shows nothing posted" greyed the LinkedIn post - raised behind it, never once on his screen - and the task read done with it
-    # owed): nothing was in front of him to pass (cardqueue.queued). A message greys its own thread's cards wherever they stand
-    from .cardqueue import queued
-    unseen = queued(store, tid) if any(m is None for _, m in inputs) else set()
     return [r['ReviewId'] for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None
-            and any(t < at and (m is not None or r['ReviewId'] not in unseen) and bears(store, r, m, at) for at, m in inputs)]
+            and any(t < at and bears(store, r, m, at) for at, m in inputs)]
 
 
 def inputs_since(store, tid: int, after: float = 0.) -> list:

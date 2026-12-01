@@ -2594,7 +2594,7 @@ def agent_state(item: dict | None, store=None) -> str:
 
 
 def card_lines(store, item: dict | None) -> list:
-    "The waiting card as the story says it: an act's words, and '1 of 3 · next: the email to Erin' when others wait behind it."
+    "The waiting card as the story says it: an act's words."
     rv = front_card(store, item)
     if not rv: return []
     from . import cardqueue
@@ -2605,7 +2605,6 @@ def card_lines(store, item: dict | None) -> list:
                  else str(rv.get('FinalText') or rv.get('DraftText') or '').strip())
         out += ['', f"{DOT_YOU} **Waits for your press** · {cardqueue.what(store, {'rids': [rv['ReviewId']], 'rows': [rv]})}"] + \
                ([_quote(_cut(words, 1500))] if words else [])
-    if (n := cardqueue.line(cardqueue.state(store, int(rv['TaskId'])))): out.append(n)
     return out
 
 

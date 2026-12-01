@@ -452,13 +452,12 @@ class RedditAndXAreWired(unittest.TestCase):
         self.assertIn('developer app', cat.by_type('x')['desc'])
 
     def test_a_post_card_is_named_by_its_own_press_never_its_tool(self):
-        # "1 of 3 · next: write x post on X (Twitter)" (design round 6, D3): the next card's line is the card's own words
+        # "1 of 3 · next: write x post on X (Twitter)" (design round 6, D3): a card is named by its own words
         from taskuary import cardqueue, proposals
         s = MemoryStore(); tid = Factory(s).task(title='Post the Q3 headline')
         self.assertEqual(proposals.tool_words(s, {'action': 'run_tool', 'type': 'x_post', 'text': 'Q3 is in.'}), 'post to X')
         for t in ('linkedin_post', 'x_post'): proposals.queue(s, tid, {'action': 'run_tool', 'type': t, 'text': 'Q3 is in.'})
-        q = cardqueue.state(s, tid)
-        self.assertEqual(cardqueue.line(q), '1 of 2 · next: post to X')
+        self.assertEqual(cardqueue.what(s, cardqueue.state(s, tid)['units'][1]), 'post to X')
 
     def test_a_post_he_dismissed_raised_again_is_his_no_not_a_second_card(self):
         # the roads audit, 2026-11-19 (#7): a post, a payment, an email stay cards, but they ask the one rule the shell's, the browser's and

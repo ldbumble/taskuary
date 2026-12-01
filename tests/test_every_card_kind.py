@@ -224,7 +224,7 @@ def test_a_post_put_up_through_the_browser_keeps_every_further_press_on_its_one_
     li = w.act({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'We close the month in four days.'})
     up = proposals.queue(w.s, w.tid, {'action': 'shell_act', 'sid': 'run1', 'turn': 0, 'command': 'agent-browser upload @e10 close.png', 'what': 'attach the picture'})['reviewId']
     got = w.cards()
-    assert got[x]['step']['review'] == up and up not in got and cardqueue.state(w.s, w.tid)['held'] == [li], 'the held upload is the X card\'s, in front of LinkedIn'
+    assert got[x]['step']['review'] == up and up not in got and got[li]['status'] == 'pending', 'the held upload is the X card\'s; LinkedIn stands as its own card'
     with mock.patch.object(proposals, '_run', return_value={'performed': 'attach the picture'}): assert w.press(up).get('ok')
     w.s.decide_review(li, 'rejected', None, 'owner')
     held = proposals.queue(w.s, w.tid, {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e20'], 'what': 'Publish your post on X'})['reviewId']
@@ -255,17 +255,17 @@ def test_his_no_to_a_step_of_a_card_he_handed_over_ends_that_card_as_dismissed(w
     """Walk 26, 2026-11-27, all three roads: Post via the browser on a Reddit card, the agent handed him the sign-in, he pressed Dismiss. The
     card went on reading "Handed to the agent - it puts this up on Reddit in the browser, and its Post waits for you": nobody was putting
     it up, the task read done, and the card behind it (LinkedIn) waited for good. His no to the step is his no to that card's road: it
-    reads dismissed where it stands, its agent is told so as his own, nobody is woken - and the next card comes forward."""
+    reads dismissed where it stands, its agent is told so as his own, nobody is woken - and the card beside it still stands."""
     rd = w.act({'action': 'run_tool', 'type': 'reddit_post', 'text': 'We close the month in four days. Ask me anything.'})
     li = w.act({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'We close the month in four days.'})
     assert proposals.via_browser(w.s, rd, '')['ok']; w.woken.clear()
     ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:reddit.example', text='Sign in to Reddit so the post can be put up', source='api')
     got = w.cards(); step = pagestep.card_of(w.s, w.tid, 'signin:reddit.example')['ReviewId']
-    assert got[rd]['step']['review'] == step and cardqueue.handed(w.s.get_review(rd)) and cardqueue.state(w.s, w.tid)['held'] == [li]
+    assert got[rd]['step']['review'] == step and cardqueue.handed(w.s.get_review(rd)) and got[li]['status'] == 'pending'
     w.s.decide_review(step, 'rejected', None, 'owner'); proposals.settle(w.s, w.s.get_review(step), 'reject')
     got = w.cards()
     assert not cardqueue.handed(w.s.get_review(rd)) and got[rd]['status'] == 'rejected' and not got[rd].get('step'), got[rd]
-    assert cardqueue.state(w.s, w.tid)['live'] == [li] and got[li]['status'] == 'pending', 'the line moves on: the card behind it stands'
+    assert got[li]['status'] == 'pending', 'LinkedIn stands where it was raised'
     said = cardqueue.screen(w.s, w.tid)
     assert 'Turned down by him' in said and 'Handed to you by his press' not in said and not w.woken, said
 
@@ -287,28 +287,20 @@ def test_a_sign_in_is_one_card_that_carries_its_way_to_the_fill_page(w):
     assert 'fill' not in w.cards()[x]['step'], 'a code is typed on the page'
 
 
-def test_a_step_handed_to_him_on_a_page_is_a_card_in_the_line_one_at_a_time_and_his_done_settles_it(w):
+def test_a_step_handed_to_him_on_a_page_is_a_card_drawn_where_it_was_handed_and_his_done_settles_it(w):
     """The owner's live task, 2026-11-25: the agent wrote "I also opened a sign-in card for whois.com", the pane read "opening browser", and no
-    card stood. The step is a card of the one line: behind another card it waits its turn - its page with it - and the agent is told where
-    it stands; in front it is drawn with its I'm done, which closes it and tells its agent once."""
-    from taskuary import browsergate, taskstate
+    card stood. The step is a card like any other: drawn where it was handed over, beside a letter that waits (nothing out of sight - the
+    owner, 2026-12-01), with its I'm done, which closes it and tells its agent once."""
+    from taskuary import browsergate
     letter = _letter(w)
     ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='yourturn:whois', text='Your turn in the browser on whois.example: sign in to see your domain', source='api')
     got = w.cards(); step = pagestep.card_of(w.s, w.tid, 'yourturn:whois')
-    assert step and step['ReviewId'] not in got and got[letter]['status'] == 'pending', 'one card at a time: the letter is in front'
-    said = pagestep.place(w.s, w.tid, 'yourturn:whois')
-    assert 'in line, 2 of 2' in said and 'erin@northwind.example' in said, said
-    ask = {'request_id': 'yourturn:whois', 'ask': 'turn', 'text': 'sign in'}
-    assert pagestep.shown(w.s, w.tid, ask) is None, 'no page is put to him beside the card that waits'
-    w.s.decide_review(letter, 'rejected', None, 'owner')
-    got = w.cards()
-    assert got[step['ReviewId']]['status'] == 'pending' and pagestep.shown(w.s, w.tid, ask) == ask, 'in front: its card and its page'
-    assert 'on his screen now' in pagestep.place(w.s, w.tid, 'yourturn:whois')
+    assert step and got[step['ReviewId']]['status'] == 'pending' and got[letter]['status'] == 'pending', 'both stand, each with its own press'
     with mock.patch.object(browsergate, 'done', side_effect=lambda st, t, rid: bool(ws.record(st, t, 'run1', 'answered', request_id=rid, text="I'm done", source='owner')) or True) as done:
         assert w.press(step['ReviewId']).get('ok')
         w.press(step['ReviewId'])
     assert done.call_count == 1 and w.cards()[step['ReviewId']]['status'] == 'approved'
-    assert not [k for k in card.waiting(w.s, w.tid) if k['state'] == 'pending'], 'nothing is owed once he is done'
+    assert [k['rids'] for k in card.waiting(w.s, w.tid) if k['state'] == 'pending'] == [[letter]], 'the step is owed no more: only the letter waits'
 
 
 # ── THE AGENT'S QUESTIONS, ONE CARD (the owner, 2026-11-26: an interview is one card answered with one press) ────────────────────────────

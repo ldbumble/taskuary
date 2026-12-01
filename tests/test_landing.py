@@ -707,12 +707,6 @@ class NamedCheckoutTests(unittest.TestCase):
         self.assertTrue(out['ok']); self.assertEqual(landing.state(self.s, self.tid)['proposal']['how'], 'push')
         self.assertIn('sees the Push card now', out['says'])
 
-    def test_the_agent_is_told_its_push_card_waits_behind_another_not_that_it_is_up(self):
-        # design round 6, D1: told "the owner sees it" whatever the page drew, the agent said three times a card was waiting that was not there
-        self.fix(); Factory(self.s).review(self.tid, kind='slot', draft='Hi Gail, the fix is in.', reason='an email to gail@northwind.example')
-        out = landing.from_proposal(self.s, self.tid, {'action': 'push_direct', 'why': 'the rounding fix'})
-        self.assertIn('NOT on his screen yet', out['says']); self.assertNotIn('sees the', out['says'])
-
     def test_a_push_no_card_can_draw_is_refused_with_why_not_told_as_up(self):
         from taskuary import agents
         t = Factory(self.s).task(title='Look at the ledger', kind='coding'); landing.mark_start(self.s, t, self.cwd); self.fix()

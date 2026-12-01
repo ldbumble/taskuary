@@ -72,33 +72,14 @@ def sync(store, tid: int) -> None:
         store.decide_review(c['ReviewId'], 'approved' if ok else 'superseded', None, 'taskuary', note=DONE_ON_PAGE if ok else GONE)
 
 
-def shown(store, tid: int, ask: dict | None) -> dict | None:
-    "`ask` as the page may draw it: a step on a page only while its card is in front of the line - behind another card it waits its turn."
-    from . import cardqueue, workerstate as ws
-    if not ask or ws.ask_of(ask.get('request_id'))['ask'] == 'question': return ask
-    if not (c := card_of(store, tid, ask.get('request_id'))): sync(store, tid); c = card_of(store, tid, ask.get('request_id'))
-    return None if c and c['ReviewId'] in cardqueue.held(store, tid) else ask
-
-
 def front(store, tid: int) -> dict | None:
     """THE STEP HANDED TO HIM THAT IS HIS MOVE NOW (walk 36: "agent working" in the header and the rail while the page said "Your turn ... Sign
-    in"): an open step on a page whose card waits at the front of the line - its request as every surface draws an ask, else None. Who moves
-    next is him, whether or not the turn that handed it over is still ending (taskstate.base, funnel.from_agents)."""
-    from . import cardqueue, workerstate as ws
+    in"): an open step on a page whose card waits - its request as every surface draws an ask, else None. Who moves next is him, whether or
+    not the turn that handed it over is still ending (taskstate.base, funnel.from_agents)."""
+    from . import workerstate as ws
     if not (cards := _cards(store, tid)): return None
-    held, by = cardqueue.held(store, tid), {json.loads(c['DraftText']).get('request'): c for c in cards}
-    return next((ws._public_request(r) for r in reversed(_open(store, tid)) if (c := by.get(r['RequestId'])) and c['ReviewId'] not in held), None)
-
-
-def place(store, tid: int, request_id) -> str:
-    "Where the step's card stands, as its agent is told it: on his screen with its page, or in line behind what waits."
-    from . import cardqueue
-    if not (c := card_of(store, tid, request_id)): return ''
-    st = cardqueue.state(store, tid)
-    if c['ReviewId'] in st['live']: return 'Its card is on his screen now, with the page open beside it.'
-    n = next((i for i, u in enumerate(st['units'], 1) if c['ReviewId'] in u['rids']), 0)
-    return (f"Its card is in line, {n} of {len(st['units'])}: it and its page come to his screen once what is in front of it "
-            f"({cardqueue.what(store, st['units'][0], True)}) is pressed.")
+    by = {json.loads(c['DraftText']).get('request') for c in cards}
+    return next((ws._public_request(r) for r in reversed(_open(store, tid)) if r['RequestId'] in by), None)
 
 
 # ── his Open the page on the card ──────────────────────────────────────────────────────────────────────────────────────────────────────────

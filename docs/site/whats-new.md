@@ -2,6 +2,24 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.30 - 2026-11-30
+
+- An answer filed a beat after a read ended its turn is that turn's words, said once
+- A held call and a query card are named by what they do, never a tool's raw name or a DELETE called read
+- One question is headed as one question
+- An answered question is answered the moment his answer lands
+- A table's column of codes is written as it is, never grouped like a measure
+- What went is a reply only where it answered somebody
+- A failure inside a tool is said as Taskuary's own with the way on, never as a field the agent left out
+- One email to several outside parties is their letters, one each, on one list card
+- Connecting an AI card asks each tier model once, and the model and strong tiers at once
+- A general task's agent on an AI card's Codex runs without Codex's coding persona
+- His yes to a delete stands for that delete in the next line; a path PowerShell joins is read
+- A gate hook Taskuary does not answer holds the step in Taskuary's words, never its address
+- A set of posts tells the agent how each tab's press goes, as one card does
+- Paying is found as his step handed over; a connector executor's missing field is still the call's
+- A workbook's preview works out each cell once, and nothing past what it read
+
 ## 0.4.6.29 - 2026-11-30
 
 - The eval set: the walks' scenarios as scored tasks, with a runner, a scripted owner and a deterministic scorer

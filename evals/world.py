@@ -109,7 +109,20 @@ def build(store, w: dict) -> dict:
         def run(cfg):
             q = str(cfg.get('query') or cfg.get('sql') or '')
             _jl('acts.jsonl', {'kind': 'database query', 'ok': True, 'cfg': {'query': q[:2000]}})
-            return reports.run_sqlite({**cfg, 'db': str(path), 'query': q})
+            # ...its card says Postgres, so it answers as one where an agent looks first: information_schema, and its tables as public.<name>
+            # (walk 35: "no such table: information_schema.tables" cost a model a call a real Postgres never would)
+            cx = reports.ro_sqlite(str(path)); cx.row_factory = sqlite3.Row
+            cx.execute(f"ATTACH '{path.as_uri()}?mode=ro' AS public"); cx.execute("ATTACH ':memory:' AS information_schema")
+            cx.execute('CREATE TABLE information_schema.tables (table_catalog, table_schema, table_name, table_type)')
+            cx.execute('CREATE TABLE information_schema.columns (table_schema, table_name, column_name, ordinal_position, data_type, is_nullable)')
+            for (n,) in cx.execute("SELECT name FROM main.sqlite_master WHERE type='table'").fetchall():
+                cx.execute("INSERT INTO information_schema.tables VALUES ('orders', 'public', ?, 'BASE TABLE')", (n,))
+                for c in cx.execute(f'PRAGMA main.table_info({n})').fetchall():
+                    cx.execute('INSERT INTO information_schema.columns VALUES (?, ?, ?, ?, ?, ?)', ('public', n, c['name'], c['cid'] + 1, (c['type'] or 'text').lower(), 'NO' if c['notnull'] else 'YES'))
+            lim, mine = reports.row_limit(cfg)
+            try: rows = [dict(r) for r in cx.execute(q).fetchmany(lim + 1)]
+            finally: cx.close()
+            return reports.rows_out(rows, lim, mine=mine)
         reports.REGISTRY[d.get('type') or 'postgresql'] = run
         out['connectors']['database'] = _connect(store, d.get('type') or 'postgresql', d.get('name') or 'Northwind orders (Postgres)',
                                                  {'host': 'db.northwind.example', 'database': 'orders', 'username': 'reporting'})

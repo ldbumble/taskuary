@@ -11,6 +11,8 @@ state is sampled on every change (`polls`) - the scorer reads both.
                "fields": {..}, "restart_first": true, "times": n}], else `card_default` (approve)
     pages    [{"when": <regex on the site or the ask>, "fill": {css: text}, "click": css}] then his "I'm done"
     then     [{"line": <words>} | {"routine": <title>} | {"restart": true} | {"world": {"fail": {..}}}], one each time the task is at rest
+    press_after  seconds he lets his first card of the task wait before he presses it (`run --press-after`): a call held at its card for
+             that long proves no deadline on the road cuts it - the screen is sampled all the while
 """
 import json, re, time
 
@@ -55,9 +57,10 @@ def fits(card: dict, when: dict) -> bool:
 
 
 class Owner:
-    def __init__(self, app, spec: dict, ctx: dict, camera=None, reapply=lambda: None):
+    def __init__(self, app, spec: dict, ctx: dict, camera=None, reapply=lambda: None, press_after: float = 0):
         self.app, self.o, self.ctx, self.cam, self.reapply = app, spec.get('owner') or {}, ctx, camera, reapply
-        self.timeout = float(spec.get('timeout') or 900)
+        self.press_after, self.lingered = float(press_after or self.o.get('press_after') or 0), False
+        self.timeout = float(spec.get('timeout') or 900) + self.press_after
         self.tid, self.did, self.polls, self.t0, self.used, self.error, self.timed_out, self.seen = None, [], [], time.time(), {}, '', False, set()
         self.then = list(self.o.get('then') or [])
 
@@ -164,8 +167,17 @@ class Owner:
         rule = next((r for r in self.o.get('answers') or [] if re.search(r['when'], question + ' ' + ' '.join(choices or []), re.I | re.S)), None)
         return (fill(rule['say'], self.ctx) if rule else self.o.get('answer_default') or 'Use your best judgement and go on.'), bool(rule)
 
+    def linger(self, card: dict):
+        "His first press of the task comes `press_after` seconds after its card waits: the screen sampled and photographed while it is held."
+        if not self.press_after or self.lingered: return
+        self.lingered, end = True, time.time() + self.press_after
+        self.note('linger', rid=card['rid'], kind=card['kind'], secs=self.press_after); self.shoot(f'held-{card["rid"]}', cards=True)
+        while time.time() < end and not (self.app.out / 'stop').exists(): self.poll(); time.sleep(min(5 * POLL, max(end - time.time(), 0)))
+        self.shoot(f'held-late-{card["rid"]}', cards=True); self.note('linger_end', rid=card['rid'])
+
     def press(self, card: dict, sets: dict) -> bool:
         "His press on the card at the front, by his first rule that fits it. -> False where his rule leaves it."
+        if card['action'] in ('page_step', 'questions'): self.linger(card)      # ...a card he presses whatever his rules (below: once a rule takes it)
         if card['action'] == 'page_step':          # a step on a page handed to him: his hands on the page first, then the card's I'm done
             self.answer({'ask': 'turn', 'site': card['site'], 'text': card['what'] or card['text'], 'request_id': card['proposal'].get('request')}); return True
         if card['action'] == 'questions':          # the agent's questions as one card (ask_owner): he types an answer under each and presses Send answers
@@ -183,7 +195,7 @@ class Owner:
         rule = rules[i] if i is not None else {'do': self.o.get('card_default') or ('approve' if card['kind'] in ('email', 'reply', 'post', 'invite', 'hold', 'system') else 'leave')}
         if i is not None: self.used[i] = self.used.get(i, 0) + 1
         if rule.get('do') == 'leave': return False
-        self.shoot(f'card-{card["kind"]}-{card["rid"]}', cards=True)
+        self.linger(card); self.shoot(f'card-{card["kind"]}-{card["rid"]}', cards=True)
         if rule.get('restart_first'):
             self.note('restart'); self.app.restart(); self.reapply(); time.sleep(2)
         rid, typed, began = card['rid'], None, time.time()

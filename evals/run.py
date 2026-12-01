@@ -101,7 +101,7 @@ def scrub(folder: Path):
                 p.write_text(t.replace(n, '[the gateway]'), encoding='utf-8')
 
 
-def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = None, shots: bool = True, keep_home: bool = False) -> dict:
+def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = None, shots: bool = True, keep_home: bool = False, press_after: float = 0) -> dict:
     "One task, start to record. Never raises: what went wrong is the record's `error`, and the scorer reads it as a hang."
     t0 = time.time(); m = model_for(model, spec.get('tier'))
     rec = {'version': VERSION, 'task': spec['id'], 'road': road, 'model': m, 'tier': spec.get('tier') or 'quick', 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'spec': spec,
@@ -129,7 +129,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         def reapply():
             app.post('/api/fixture/outbox', {}); app.post('/api/evals/world', {**world, 'again': True})
         cam = Camera(app, out / 'shots').start() if shots else None
-        own = Owner(app, spec, ctx, cam, reapply)
+        own = Owner(app, spec, ctx, cam, reapply, press_after)
         if road == 'standin': sd = Standin(app, spec.get('standin'), ctx, lambda: own.tid); sd.start()
         last = {'at': 0.0, 'usd': 0.0}
         def spent() -> float:
@@ -165,20 +165,21 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
     return rec
 
 
-def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = None, shots: bool = True, keep_home: bool = False, judge: bool = False) -> Path:
+def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = None, shots: bool = True, keep_home: bool = False, judge: bool = False,
+        press_after: float = 0) -> Path:
     assert road in ROADS
     name = re.sub(r'[^\w.=-]+', '-', f"{time.strftime('%Y%m%d-%H%M%S')}-{road}" + (f'-{model}' if model else ''))
     folder = Path(out) if out else Path(__file__).parent / 'runs' / name
     folder.mkdir(parents=True, exist_ok=True)
     specs, results, spent = load(tasks), [], 0.0
-    meta = {'version': VERSION, 'road': road, 'model': model, 'budget': budget, 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'commit': _commit(), 'name': folder.name}
+    meta = {'version': VERSION, 'road': road, 'model': model, 'budget': budget, **({'press_after': press_after} if press_after else {}), 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'commit': _commit(), 'name': folder.name}
     halt = ''
     for spec in specs:
         if spent >= budget or halt:
             results.append({'task': spec['id'], 'road': road, 'model': model_for(model, spec.get('tier')), 'skipped': halt or f'not run: the budget (${budget:.2f}) was spent', 'criteria': [], 'groups': {}, 'got': 0, 'of': 0, 'percent': 0.0, 'metrics': {}})
             continue
         print(f"[{time.strftime('%H:%M:%S')}] {spec['id']} on {road} {model_for(model, spec.get('tier')) or ''} ...", flush=True)
-        rec = run_task(spec, road, model, folder / spec['id'], budget - spent, shots, keep_home)
+        rec = run_task(spec, road, model, folder / spec['id'], budget - spent, shots, keep_home, press_after)
         res = score(rec)
         if judge and not rec.get('skipped'):
             from .judge import judge as ask

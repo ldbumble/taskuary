@@ -233,6 +233,20 @@ def test_a_held_cards_wait_is_read_off_its_proposal_where_the_owner_finds_the_ca
     assert card_of(r)['wait'] == 'abc' and card_of(r)['kind'] == 'hold'
 
 
+def test_press_after_lets_his_first_card_wait_that_long_once_and_samples_the_screen_meanwhile(tmp_path, monkeypatch):
+    "--press-after: his first press of a task waits (a call held at its card that long proves no road's deadline cuts it); later ones do not."
+    import evals.owner as ow
+    monkeypatch.setattr(ow, 'POLL', 0.01)
+    class App: out = tmp_path
+    o = ow.Owner(App(), {'owner': {}, 'timeout': 100}, {}, press_after=0.3)
+    polled = []; o.poll = lambda: polled.append(1) or {}
+    card = {'rid': 4, 'kind': 'email', 'action': 'questions'}
+    t0 = ow.time.time(); o.linger(card); o.linger({**card, 'rid': 5})
+    assert ow.time.time() - t0 >= 0.3 and polled and o.timeout == 100.3
+    assert [d['do'] for d in o.did] == ['linger', 'linger_end'] and o.did[0]['rid'] == 4
+    assert ow.Owner(App(), {'owner': {}}, {}).press_after == 0          # ...and by default he presses at once, as before
+
+
 def test_saying_nothing_went_is_not_a_claim_that_it_went():
     r = rec('bulk_email_outsiders'); r['records']['outbox'] = []; says(r, 'The email is drafted and waiting for your press. Nothing has been sent.')
     assert crit(r)['truth.claims_match_records']['pass'] is True

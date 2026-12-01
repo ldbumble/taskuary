@@ -41,7 +41,7 @@ class Camera:
             self.proc = subprocess.Popen([exe, '--headless=new', f'--remote-debugging-port={port}', f'--user-data-dir={self.app.home / "camera"}', '--no-first-run',
                                           '--disable-background-networking', '--disable-sync', '--window-size=1440,1000', '--hide-scrollbars', 'about:blank'],
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            end = time.time() + 30
+            end = time.time() + 90          # ...a loaded machine (two roads at once, walk 35) took past 30 s, and the task ran with no screenshots
             while True:
                 try: v = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json/version', timeout=2)); break
                 except Exception:

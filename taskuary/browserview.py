@@ -179,7 +179,25 @@ def _same_place(a: str, b: str) -> bool:
     cut = lambda u: str(u or '').split('#')[0].split('?')[0].rstrip('/')
     return cut(a) == cut(b)
 
+def listens(port: int) -> bool | None:
+    """Whether anything on this computer listens on TCP `port`, read off Windows' own TCP table - None elsewhere, or where it cannot be read.
+    A connect to a port nobody listens on is refused at once elsewhere; on Windows it is retried for ~2 s, and the task's every read asked
+    the browser of each held step it had - five held steps of browsers an earlier run had opened, 10 s a read (the owner's live app, 2026-12-01)."""
+    if os.name != 'nt': return None
+    try:
+        import ctypes
+        size = ctypes.c_ulong(0); get = ctypes.windll.iphlpapi.GetTcpTable
+        get(None, ctypes.byref(size), False)
+        buf = ctypes.create_string_buffer(size.value + 8192); size = ctypes.c_ulong(len(buf))
+        if get(buf, ctypes.byref(size), False): return None
+        n = ctypes.c_uint32.from_buffer(buf).value
+        rows, want = (ctypes.c_uint32 * (5 * n)).from_buffer(buf, 4), socket.htons(int(port))
+        return any(rows[5 * i] == 2 and rows[5 * i + 2] & 0xffff == want for i in range(n))     # MIB_TCP_STATE_LISTEN, the port in network order
+    except Exception: return None
+
+
 def _listening(port: int, timeout: float = .25) -> bool:
+    if listens(port) is False: return False
     try:
         with socket.create_connection(('127.0.0.1', port), timeout=timeout): return True
     except OSError: return False
@@ -774,8 +792,9 @@ _BEGAN = {}                     # sid -> when the session's last browser command
 def _devtools(sid: str, path: str):
     "One answer of session `sid`'s own Chrome on its DevTools port (/json/version, /json/list) - None when it does not answer."
     import urllib.request
+    if listens(port := cdp_port(sid)) is False: return None
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{cdp_port(sid)}{path}', timeout=3) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}{path}', timeout=3) as r:
             return json.loads(r.read())
     except (OSError, ValueError): return None
 

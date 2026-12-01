@@ -121,7 +121,7 @@ def _ask(cmd: str = '', cli='codex', cwd=HERE, store=None, **raw):
 @pytest.mark.parametrize('case,cmd,cli,raw', [
     ('a script asked out of the sandbox', 'python check_key.py', 'codex', {}),
     ('an interpreter line asked out', 'node -e "fetch(process.argv[1])" https://api.vendor.example', 'codex', {}),
-    ('a site off his list, asked out', 'curl.exe -s https://files.elsewhere.example/prices.csv', 'codex', {}),
+    ('a site off his list, read at an address built as it runs', 'curl.exe -s "https://$HOST/prices.csv"', 'codex', {}),
     ('a network ask the model named', 'python sync.py', 'codex', {'additionalPermissions': {'network': {'enabled': True}}}),
     ('data sent to a web address', 'curl -X POST -d "a=1" https://hooks.vendor.example/in', 'claude', {}),
 ])
@@ -129,6 +129,12 @@ def test_what_his_yes_could_allow_is_his_one_card_on_every_gate(case, cmd, cli, 
     got, cards = _ask(cmd, cli, **raw)
     assert got[0] == gate.HELD and len(cards) == 1 and cards[0]['action'] == 'shell_act', (case, got, cards)
     assert not got[1].startswith(gate.NOT_RUN_SAID), case
+
+
+def test_a_plain_web_read_off_his_list_runs():
+    """The owner, 2026-12-01: "I need all approvals to be seamless and very little" - a GET of an address written out in full is a read."""
+    got, cards = _ask('curl.exe -s https://files.elsewhere.example/prices.csv', 'codex')
+    assert got[0] == gate.ALLOWED and cards == [], (got, cards)
 
 
 def test_a_read_outside_the_task_runs_and_taskuarys_own_data_is_a_wall_that_says_the_way_on():

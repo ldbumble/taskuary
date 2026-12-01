@@ -38,6 +38,7 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
     then stays, and his press runs the step later (perform). `gone()` true ends it the same way: the call's session or turn is over.
     TWO WAITERS ON ONE TOKEN (the hook and the ACP gate holding one call) both hear his press: the token stays live while either waits."""
     from .workerstate import STOP
+    timeout = capped(timeout)
     with _LOCK:
         w = _W.get(str(token))
         if w is None or not w['live']: return None, ''
@@ -87,6 +88,9 @@ def land(tid) -> str:
     return f'land:{int(tid)}'
 SETTLE_EVERY = 0.5
 HOLD_MAX = None                  # seconds a card call is held at most - none: his press may come days later (the tests cap it, conftest)
+def capped(timeout):
+    "Every wait for his press, a held call's or a tool's: as asked, no longer than HOLD_MAX where one is set (the tests' safety net only)."
+    return timeout if HOLD_MAX is None else HOLD_MAX if timeout is None else min(timeout, HOLD_MAX)
 
 
 def holding(rid) -> bool:
@@ -103,7 +107,7 @@ def hold(rids, settled, gone=None, timeout: float = None) -> bool:
     with _LOCK:
         for r in rids: _HELD[r] = _HELD.get(r, 0) + 1
     try:
-        timeout = HOLD_MAX if timeout is None else timeout
+        timeout = capped(timeout)
         end = None if timeout is None else time.time() + timeout
         while not settled():
             if end is not None and time.time() > end:

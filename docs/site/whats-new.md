@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.29 - 2026-11-30
+
+- The eval set: the walks' scenarios as scored tasks, with a runner, a scripted owner and a deterministic scorer
+- Eval set: seventeen tasks, the scorer's tests on recorded runs, the side-by-side table and the docs
+- Eval set: his checkout is made by the runner, mail tasks start by the item's own door, a skipped task is not a failed one
+- Claude's own ask over ACP is answered by the ACP permit alone, and Taskuary's own tools never wait for his press
+
 ## 0.4.6.28 - 2026-11-30
 
 - An agent's question is his card the moment it is asked, on every road

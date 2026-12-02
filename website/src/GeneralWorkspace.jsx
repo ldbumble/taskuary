@@ -179,10 +179,19 @@ const Arrived = ({ mail, prev = null }) => mail.map((x, i0, list) => {
       {" "}{x.reply.text}</span>}
     {!!mailWords(x) && <ArrivedWords words={mailWords(x)} />}
     <CameWith x={x} />
+    {!!x.earlier?.length && <Earlier mail={x.earlier} />}
     {/* ...a notice kept from the agent says so on itself, in one line (origin.QUIET_LINE, the owner 2026-11-25) */}
     {!!x.kept && <span className="tq-aui-arrived-kept" data-tq-arrived-kept="">{x.kept}</span>}
   </div>;
 });
+// ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
+// chatlog._chain): one toggle under its words opens them where it stands, each drawn as every arrival is
+const Earlier = ({ mail }) => {
+  const [open, setOpen] = useState(false);
+  return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-earlier={mail.length} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    {open ? "Hide earlier messages" : `${mail.length} earlier message${mail.length === 1 ? "" : "s"}`}</button>
+    {open && <div className="tq-aui-arrived-earlier"><Arrived mail={mail} /></div>}</>;
+};
 // a press's event line: its words without the closing stop, then the time - "You changed its workstream · 3:12 PM"
 export const pressLine = (words, stamp) => [String(words || "").trim().replace(/\.$/, ""), stamp].filter(Boolean).join(" · ");
 // what each answer published or showed, by the answer's id (the server's `after`): drawn under it, open - the agent chose it

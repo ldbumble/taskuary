@@ -491,6 +491,29 @@ def test_a_question_asked_by_a_session_at_work_holds_its_call_and_his_typed_line
     assert not general.waiting_lines(w.s, w.tid), 'his line is heard as it answers'
 
 
+def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
+    """The whole-app walk (2026-12-02): he typed his answer under a question card its agent's call was held at, and the call's answer held his
+    words twice - "he answered: 1. ..." and "The owner wrote in this chat: ..." the same words again. Locked rule 4: his answer reaches the
+    agent once - the line that settles the question is taken by it, never told again as a line of its own."""
+    import threading
+    from types import SimpleNamespace
+    from taskuary import presswait, terminal as term
+    live = SimpleNamespace(sid='run1', task_id=w.tid, alive=True, waiting=lambda: False, status_tail=lambda n=8: [], send_prompt=lambda text, **k: w.woken.append(text))
+    with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False):
+        box = {}
+        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
+        while time.time() < end and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
+            general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
+        th.join(10)
+    said, err = box['out']
+    assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
+    from taskuary import events
+    assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
+
+
 def test_the_landing_question_wakes_its_agent_only_where_its_proposal_named_a_step_after_it(w):
     for then, woken in (('', 0), ('check the deploy is live', 1)):
         w.woken.clear()

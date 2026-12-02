@@ -5141,6 +5141,18 @@
         "merchant api",
         "google shopping feed"
       ]
+    },
+    {
+      "type": "bing_webmaster",
+      "title": "Bing Webmaster Tools",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your sites' Bing search queries, rank, traffic and crawl stats as reports and an agent tool; a URL or sitemap submitted to Bing waits for your press.",
+      "match": [
+        "bing webmaster",
+        "bing webmaster tools",
+        "bing search console"
+      ]
     }
   ]
 }

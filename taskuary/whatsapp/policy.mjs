@@ -26,8 +26,9 @@ export const isDirect = (jid) => /@(s\.whatsapp\.net|lid)$/.test(String(jid || "
 export const isChat = (jid) => isDirect(jid) || String(jid || "").endsWith("@g.us");
 const isPn = (jid) => jid.endsWith("@s.whatsapp.net"), isLid = (jid) => jid.endsWith("@lid");
 
-// PHONE <-> LID, as far as Baileys 6.7 tells us: contacts carrying both, group participants, a shared phone number, a message
-// key's senderPn/senderLid, and onWhatsApp(number) asked outright. Memory only, rebuilt each connect - like the roster.
+// PHONE <-> LID, as far as Baileys 7.0 tells us: contacts carrying both, group participants, every pair it learns (lid-mapping.update),
+// a message key's participantAlt/remoteJidAlt, and its own map asked outright (lidMapping.getLIDsForPNs).
+// Memory only, rebuilt each connect - like the roster.
 export function createLidMap(max = 5000) {
   const lid2pn = new Map(), pn2lid = new Map();
   const learn = (a, b) => {

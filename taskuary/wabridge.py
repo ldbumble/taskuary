@@ -299,23 +299,27 @@ def start_configured(store) -> dict:
 
 # THE INSTALLED BAILEYS IS THE PINNED ONE (2026-11-10). node_modules was installed once - when it was missing - and never again, so a
 # bridge kept whatever "^6.7.0" meant on the day it was set up: an old 6.7.x, or 6.17.16, a stray release npm now marks as open to
-# message spoofing. package.json pins exact versions (Baileys by number, libsignal by commit); a home whose modules differ is
+# message spoofing. package.json pins exact versions (Baileys and libsignal by number); a home whose modules differ is
 # reinstalled beside the running bridge, which keeps going until the new modules are complete. The pairing (wa-auth) is never touched.
 UPDATE_SAY = "updating WhatsApp's connector…"
 UPDATE_RETRY = 24 * 3600            # an update that failed is tried again a day later, not on every start
 
 
 def _pins() -> dict:
-    "The exact versions the shipped package.json names: {package: version}, a git-pinned override by its commit."
+    "The exact versions the shipped package.json names: {package: version}, an override by its exact version or, git-pinned, by its commit."
     try: pkg = json.loads((DIR / 'package.json').read_text(encoding='utf-8'))
     except (OSError, ValueError): return {}
-    out = {k: v for k, v in (pkg.get('dependencies') or {}).items() if re.fullmatch(r'\d+\.\d+\.\d+', str(v))}
-    out.update({k: m.group(0) for k, v in (pkg.get('overrides') or {}).items() if isinstance(v, str) and (m := re.search(r'\b[0-9a-f]{40}\b', v))})
+    def exact(v): return str(v) if re.fullmatch(r'\d+\.\d+\.\d+', str(v)) else ''
+    out = {k: v for k, v in (pkg.get('dependencies') or {}).items() if exact(v)}
+    for k, v in (pkg.get('overrides') or {}).items():
+        if not isinstance(v, str): continue
+        if exact(v): out[k] = v
+        elif m := re.search(r'\b[0-9a-f]{40}\b', v): out[k] = m.group(0)
     return out
 
 
 def drift(run: Path) -> str:
-    """What the installed modules hold that the pins do not - '@whiskeysockets/baileys 6.17.16, not 6.7.24' - or '' when they match.
+    """What the installed modules hold that the pins do not - '@whiskeysockets/baileys 6.17.16, not 7.0.0' - or '' when they match.
     A version that cannot be read is not drift: npm's own install is the judge of a broken folder."""
     nm, said = run / 'node_modules', []
     try: lock = json.loads((nm / '.package-lock.json').read_text(encoding='utf-8')).get('packages') or {}

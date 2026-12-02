@@ -27,9 +27,11 @@ export function createHealth(now = () => Date.now(), { known = () => false, unre
   // "quiet" when the line is a repeat of a message already taken - the caller logs it at debug instead
   const observe = (args) => {
     const [a, b] = args, msg = String(typeof a === "string" ? a : b || ""), obj = a && typeof a === "object" ? a : {};
-    if (msg.startsWith("failed to sync state") && obj.name === CONTACT_SYNC) {
+    // Baileys 7.0: "<collection> blocked on missing key from v<n>, ..." or "failed to sync <collection> from v<n>, ...", the error's stack beside it
+    if (obj.name === CONTACT_SYNC && (msg.startsWith(`failed to sync ${CONTACT_SYNC}`) || msg.startsWith(`${CONTACT_SYNC} blocked on missing key`))) {
       contactSync.failures += 1; contactSync.at = sec();
-      contactSync.why = /failed to find key/.test(String(obj.error || "")) ? "missing key" : String(obj.error || "").split("\n")[0].slice(0, 120);
+      contactSync.why = msg.includes("missing key") || /failed to find key/.test(String(obj.error || "")) ? "missing key"
+        : String(obj.error || "").split("\n")[0].slice(0, 120);
       fail("contacts", contactSync.why);
     } else if (msg.startsWith(`restored state of ${CONTACT_SYNC}`) || msg.startsWith(`synced ${CONTACT_SYNC}`)) {
       Object.assign(contactSync, { failures: 0, ok: sec(), why: "" });

@@ -666,6 +666,18 @@ class HomeStagingTests(unittest.TestCase):
             self.launch(lambda: wabridge.start(wait=True))
         self.assertEqual(len(calls), 1, 'matching modules are not installed again')
 
+    def test_an_override_pinned_by_version_is_a_pin_too(self):
+        """2026-12-02: Baileys 7.0 takes libsignal from npm, pinned in overrides by its version, not a commit - a home holding another
+        libsignal under the right Baileys is not the pinned bridge."""
+        pins = wabridge._pins()
+        self.assertRegex(pins.get('libsignal', ''), r'^\d+\.\d+\.\d+$', 'libsignal is pinned by an exact version')
+        self.home.mkdir(parents=True); self.installed(pins['@whiskeysockets/baileys'])
+        p = self.home / 'node_modules' / 'libsignal'; p.mkdir(parents=True)
+        (p / 'package.json').write_text(json.dumps({'name': 'libsignal', 'version': '2.0.1'}))
+        wabridge.stage(); self.assertEqual(wabridge.drift(self.home), f"libsignal 2.0.1, not {pins['libsignal']}")
+        (p / 'package.json').write_text(json.dumps({'name': 'libsignal', 'version': pins['libsignal']}))
+        self.assertEqual(wabridge.drift(self.home), '')
+
     def test_an_update_that_fails_leaves_the_old_modules_running_and_says_so_once(self):
         self.home.mkdir(parents=True); self.installed('6.7.10')
         calls, run = self.npm(ok=False)

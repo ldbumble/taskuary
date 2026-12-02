@@ -35,7 +35,7 @@ export function createChatRoster({ canon = (jid) => jid, alt = () => "" } = {}) 
   // A profile name alone never adds a row: every participant of every group carries one.
   const upsertContact = (contact = {}) => {
     const name = savedName(contact), own = ownName(contact);
-    for (const jid of [...new Set([contact.id, contact.jid, contact.lid].filter(Boolean).map(String))]) {
+    for (const jid of [...new Set([contact.id, contact.phoneNumber, contact.lid].filter(Boolean).map(String))]) {
       if (name) saved.set(jid, name);
       else if (own) names.set(jid, own);
       else continue;
@@ -79,7 +79,7 @@ export function createChatRoster({ canon = (jid) => jid, alt = () => "" } = {}) 
     const from = String(attrs.from || ""), notify = String(attrs.notify || "").trim();
     const who = String((from.endsWith("@g.us") ? attrs.participant : from) || "");
     if (!notify || !isChat(who) || who.endsWith("@g.us") || isSelf(who)) return;
-    upsertContact({ id: who, jid: attrs.participant_pn || attrs.sender_pn, lid: attrs.participant_lid || attrs.sender_lid, notify });
+    upsertContact({ id: who, phoneNumber: attrs.participant_pn || attrs.sender_pn, lid: attrs.participant_lid || attrs.sender_lid, notify });
   };
 
   const remove = (jids = []) => {

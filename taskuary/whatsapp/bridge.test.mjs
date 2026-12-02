@@ -161,10 +161,11 @@ export default function makeWASocket(config) {
   fs.writeFileSync("socket-config.json", JSON.stringify({ fireInitQueries: config.fireInitQueries }));
   const ev = new EventEmitter();
   const sock = { ev, user: me, groupFetchAllParticipating: async () => ({}), resyncAppState: async () => {},
-    onWhatsApp: async (...jids) => jids.map((jid) => ({ jid, exists: true, lid: jid.startsWith("15550100200") ? "8000@lid" : undefined })) };
+    // Baileys 7.0 keeps the phone <-> LID map itself and asks WhatsApp for a number it lacks; its onWhatsApp answers no LID
+    signalRepository: { lidMapping: { getLIDsForPNs: async (pns) => pns.filter((pn) => pn.startsWith("15550100200")).map((pn) => ({ pn, lid: "8000@lid" })) } } };
   setTimeout(() => {
     ev.emit("connection.update", { connection: "open" });
-    config.logger.info({ name: "critical_unblock_low", error: "Error: failed to find key" }, "failed to sync state from version");
+    config.logger.info({ name: "critical_unblock_low", error: "Error: failed to find key" }, "critical_unblock_low blocked on missing key from v3, retrying with snapshot");
     for (const jid of ["120363000000000009@g.us", "9000@lid", "7000:1@lid"]) config.shouldIgnoreJid(jid);
     setTimeout(() => ev.emit("messages.upsert", { type: "notify", messages: [
       { key: { remoteJid: "8000@lid", fromMe: false, id: "IN1" }, message: { conversation: "the export is late" }, pushName: "Ray", messageTimestamp: 1750000000 },
@@ -723,44 +724,46 @@ test("a login WhatsApp refuses for its version is retried as the current version
   } finally { await run.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
-// THE GROUP THAT WENT QUIET (2026-12-02). Baileys holds every event from the moment it logs in until WhatsApp says it has handed over
-// what waited (`ib offline`: socket.js ev.buffer() ... ev.flush()); a live message flushes on its own, one that waited does not. Logged in
-// as the newer web version, WhatsApp sent its offline preview and the waiting messages - and never the word that it was done, nor
-// anything live after it: the group's messages were decrypted, receipted to the sender, held in that buffer, and gone with the socket
-// when the link dropped fifty minutes later. Here the waiting message comes as Baileys hands it over ("append"), into a buffer no
-// end marker ever flushes.
-const UNFINISHED = `
+// BAILEYS 7.0 NAMES A PERSON'S OTHER FORM IN NEW PLACES (2026-12-02, the pin moved from 6.7.24 for WhatsApp's current protocol): a message
+// key's participantAlt (group) / remoteJidAlt (direct chat), a contact's and a group participant's phoneNumber, and "lid-mapping.update"
+// for every pair it learns (chats.phoneNumberShare is gone). People picked by NUMBER who write by LID are heard under that number.
+const SEVEN = `
 import { EventEmitter } from "node:events";
 export const DisconnectReason = { loggedOut: 401 };
 export const useMultiFileAuthState = async () => ({ state: { creds: {}, keys: { set: async () => {} } }, saveCreds: async () => {} });
 export const downloadMediaMessage = async () => Buffer.alloc(0);
 export const decryptPollVote = () => { throw new Error("no polls here"); };
 export default function makeWASocket() {
-  const ev = new EventEmitter(), held = [], emit = ev.emit.bind(ev);
-  let buffering = true;                                   // as Baileys: on from login, for an account already paired
-  ev.emit = (e, d) => (buffering && e === "messages.upsert" ? (held.push(d), true) : emit(e, d));
-  Object.assign(ev, { isBuffering: () => buffering, buffer: () => { buffering = true; },
-    flush: () => { if (!buffering) return false; buffering = false; for (const d of held.splice(0)) emit("messages.upsert", d); return true; } });
-  const g = "120363000000000088@g.us";
+  const ev = new EventEmitter(), g = "120363000000000088@g.us";
+  const msg = (key, text) => ({ key: { fromMe: false, ...key }, message: { conversation: text }, pushName: "x", messageTimestamp: 1750000000 });
   setTimeout(() => {
-    emit("connection.update", { connection: "open" });
-    ev.emit("messages.upsert", { type: "append", messages: [{ key: { remoteJid: g, participant: "15550100321@s.whatsapp.net", fromMe: false, id: "W1" },
-      message: { conversation: "minutes from Tuesday attached" }, pushName: "Gail Moreno", messageTimestamp: 1750000000 }] });
+    ev.emit("connection.update", { connection: "open" });
+    ev.emit("contacts.upsert", [{ id: "8200@lid", phoneNumber: "15550100400@s.whatsapp.net", name: "Paula Vance" }]);
+    ev.emit("lid-mapping.update", { lid: "8300@lid", pn: "15550100500@s.whatsapp.net" });
+    ev.emit("messages.upsert", { type: "notify", messages: [
+      msg({ remoteJid: g, participant: "8100@lid", participantAlt: "15550100321@s.whatsapp.net", id: "S1" }, "minutes from Tuesday attached"),
+      msg({ remoteJid: "8200@lid", id: "S2" }, "known by the address book"),
+      msg({ remoteJid: "8300@lid", id: "S3" }, "known by a mapping WhatsApp sent"),
+      msg({ remoteJid: "8400@lid", remoteJidAlt: "15550100600@s.whatsapp.net", id: "S4" }, "known by its own key")] });
   }, 20);
-  return { ev, user: { id: "15550100100:1@s.whatsapp.net", name: "Alex Doyle" }, groupFetchAllParticipating: async () => ({}), resyncAppState: async () => {} };
+  return { ev, user: { id: "15550100100:1@s.whatsapp.net", name: "Alex Doyle" }, resyncAppState: async () => {},
+    groupFetchAllParticipating: async () => ({ [g]: { id: g, subject: "Board", participants: [{ id: "8700@lid", phoneNumber: "15550100700@s.whatsapp.net" }] } }) };
 }`;
 
-test("a message WhatsApp handed over is taken even when it never says it finished handing over what waited", { timeout: 30_000 }, async () => {
+test("Baileys 7.0's LID fields: a key's Alt, a contact's and a participant's phoneNumber, and lid-mapping.update all let a picked number in", { timeout: 30_000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bridge-test-"));
-  const g = "120363000000000088@g.us", port = await freePort();
-  const run = launch(dir, UNFINISHED, { WA_BRIDGE_PORT: String(port), WA_BRIDGE_FILTER: JSON.stringify({ allDirect: false, jids: [g] }), WA_RELEASE_MS: "300" });
+  const g = "120363000000000088@g.us", port = await freePort(), pns = ["400", "500", "600"].map((n) => `15550100${n}@s.whatsapp.net`);
+  const run = launch(dir, SEVEN, { WA_BRIDGE_PORT: String(port), WA_BRIDGE_FILTER: JSON.stringify({ allDirect: false, jids: [g, ...pns] }) });
   try {
     let r = null;
-    for (let i = 0; i < 50 && run.exited === null && !(r?.messages || []).length; i++) {
+    for (let i = 0; i < 50 && run.exited === null && (r?.messages || []).length < 4; i++) {
       await new Promise((ok) => setTimeout(ok, 200));
       r = await get(port, "/messages?after=0", "test-token");
     }
-    assert.deepEqual((r?.messages || []).map((m) => [m.id, m.jid, m.text, m.name]), [["W1", g, "minutes from Tuesday attached", "Gail Moreno"]],
-      `the waiting group message stayed in Baileys' buffer:\n${run.out}`);
+    assert.deepEqual((r?.messages || []).map((m) => [m.id, m.jid]), [["S1", g], ["S2", pns[0]], ["S3", pns[1]], ["S4", pns[2]]], run.out);
+    const s1 = r.messages[0];
+    assert.deepEqual([s1.sender, s1.senderAlt, s1.group], ["8100@lid", "15550100321@s.whatsapp.net", true], "a group member's number rides beside their LID");
+    assert.equal(r.messages[3].senderAlt, "15550100600@s.whatsapp.net");
+    assert.ok((await status(port, "test-token")).lidMapped >= 5, "the participant's pair is learned from the roster too");
   } finally { await run.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });

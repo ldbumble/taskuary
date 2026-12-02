@@ -29,6 +29,7 @@ import json, re
 
 from loguru import logger
 from . import words
+from . import shipped
 
 MAX_PEEKS = 3         # schema look-ups per compose: a table, its columns, and one lookup (a location id, say)
 
@@ -53,13 +54,7 @@ NOT_A_SOURCE = ('assistant', 'zoho_monthly_invoices', 'dashboard')  # checks may
 # Sage Intacct, as the model needs it spelled out: the executor docstring says what the keys are,
 # not how the system thinks. Fields are UPPERCASE ids; readByQuery filters, never SQL; nothing
 # aggregates on the server, so "how many per person" is fields + an ai_prompt that counts.
-INTACCT_PLAYBOOK = """SAGE INTACCT (type "intacct")
-- Objects: APBILL (vendor bills), APBILLITEM (bill lines), APPYMT, ARINVOICE, VENDOR, CUSTOMER, GLENTRY / GLDETAIL (journal detail), GLACCOUNT, LOCATION (sites/entities), DEPARTMENT, GLBUDGETITEM, PROJECT.
-- Field ids are UPPERCASE: RECORDNO, RECORDID, VENDORID, VENDORNAME, WHENCREATED (entered), WHENPOSTED (posted), WHENDUE, TOTALENTERED, TOTALDUE, STATE, CREATEDBY / MODIFIEDBY (the user - "who posted it"), AUUSERID, LOCATIONID, DEPARTMENTID. Custom fields exist per company: peek {"type": "intacct_fields", "object": "APBILL"} to see the real list.
-- "filters" is a list of [FIELD, op, value]; ops: = != > < >= <= like notlike in notin isnull isnotnull. Dates are MM/DD/YYYY. Sites are LOCATIONs: when the owner names one, peek {"type": "intacct", "object": "LOCATION", "fields": ["LOCATIONID", "NAME"], "filters": [["NAME", "like", "<their word>%"]]} and filter the report on LOCATIONID.
-- readByQuery does not group or count. "How many X per Y" = the rows with the Y field included, plus an ai_prompt that counts per Y and lists the total. "Posted yesterday/today" = a WHENPOSTED filter; a daily report should say so in explain.
-- Always set "object", and set "fields" to the handful the question needs - APBILL has dozens.
-- A named business number is NOT a GL query you write here. The chart of accounts is configured for this organisation, so one you write yourself is plausible and wrong. If the number has been certified it has a definition proved against figures the owner already knew: use {"type": "metric", "name": "<name>", "scope": "<what names one row>", "period": "YYYY-MM"}. If it has not, say so rather than approximating it with a GLENTRY filter - an unproved figure in a scheduled report is the one nobody re-checks."""
+INTACCT_PLAYBOOK = shipped.prompt('compose-intacct')
 SCHEMA_ROWS = 300
 
 
@@ -98,139 +93,28 @@ def catalog(store) -> list:
 
 # The same four rules govern both composers, so they are written once. A model that guesses a
 # column name produces a report that is wrong forever and never says so.
-JUDGEMENT = (
-    'JUDGEMENT\n'
-    '- A table, column, object or field name that was guessed makes the result silently wrong on every run; a peek shows the real ones.\n'
-    '- The owner reads the finished config, its explain and its confidence before anything is saved or runs.\n')
+JUDGEMENT = shipped.prompt('compose-judgement')
 
 # A WATCH is not a report you read: it speaks only when something is wrong, and then triage judges it (the owner, 2026-10-16:
 # "if it's always show up then it's just a report fyi, not a optional if this happens, then triage then fix type of thing").
-WATCH_RULE = ('- "watch": ONLY when the owner wants to hear from it IF something happens ("tell me if the system shows an error", '
-              '"let me know when the job fails"), the condition in their own words. Its run then shows under Reports only when '
-              'that holds, and triage judges it then: triage decides whether it needs a task, and makes none for what an open '
-              'task already covers. A report the owner simply wants ("send me X every morning") has NO "watch": it shows every '
-              'run and triage never sees it. "route" is the server\'s, written from "watch".\n')
+WATCH_RULE = shipped.prompt('compose-watch')
 
 # AN ANSWER HAS A SHAPE (the owner, 2026-10-29: "which repository holds the skill?" was asked as a free-text box beside a list the
 # app already has). The model says what kind of answer each question takes, and the builder draws that control; no words are read.
 ASK_KINDS = ('text', 'repo', 'schedule', 'choice')
-ASK_SHAPE = ('- Each entry of "questions" is {"q": "<the question>", "kind": "text|repo|schedule|choice", "options": ["..."]}: "repo" when the '
-             'answer is one of the owner\'s code repositories, "schedule" when it is when or how often it runs, "choice" when it is one '
-             'of a few answers you can name (2-6 "options"), else "text". "options" only with "choice".\n')
+ASK_SHAPE = shipped.prompt('compose-ask-shape')
 
-REPOS_RULE = ('- "repositories" are the owner\'s own code repositories: full name and what each is for. When the request names one '
-              'by its short name ("taskuary", "ledger"), it means that one, by its full owner/name.\n')
+REPOS_RULE = shipped.prompt('compose-repos')
 
-SYSTEM = (
-    'You turn a plain-English request into ONE Taskuary scheduled-report configuration.\n\n'
-    'Answer with JSON only, in exactly one of three shapes:\n'
-    '  {"questions": ["...", "..."]}  - you cannot build it yet and need the owner to decide '
-    'something. Ask only what you genuinely cannot infer, at most three, each a short concrete '
-    'question a person can answer in a few words.\n'
-    '  {"peek": {"type": "<a schema type from the catalog>", ...its keys}} - you need to SEE the '
-    'schema before you can write the query: which tables exist, what the columns are called. '
-    'Use it rather than guessing a column name; the result comes back and you answer again.\n'
-    '  {"config": {...}, "explain": "<one or two sentences: what this will do and any '
-    'assumption you made>", "confidence": "high|medium|low"} - the finished report.\n\n'
-    'CONFIG RULES\n'
-    '- "type" MUST be one of the catalog types, and one whose ready flag is true. If what the '
-    'owner asked for needs something not connected, do not substitute a different system: return '
-    'questions saying what would have to be connected.\n'
-    '- Use exactly the config keys the catalog lists under "takes" for that type. Do not invent keys.\n'
-    '- "title" is required: short, plain, what a person would call this report on a list.\n'
-    '- Schedule: "every_minutes" (a number) OR "daily_at" ("HH:MM", 24h) OR "cron". Pick the one '
-    'the owner asked for; when they did not say, use daily_at 08:00 and mention it in explain.\n'
-    '- "ai_prompt" is the instruction for the pass that turns rows into prose. Include it whenever '
-    'the owner asked for a summary, a flag, a comparison or an interpretation - and write it as a '
-    'concrete instruction ("Summarize spend by site; flag any vendor above 10k or new this '
-    'month").\n'
-    '- "max_rows" only when the ask implies a size.\n'
-    '- "agent" is the type for "run my <skill> every week", "have the AI research X on a schedule", or any '
-    'report whose source is the AI itself doing work: set "skill" to the slash command (without the slash is fine) '
-    'and/or "prompt" to the instruction; the answer is the report, so ai_prompt is usually unnecessary.\n\n' +
-    JUDGEMENT +
-    '- A config is not finished until it carries what its type needs to RUN: an Intacct report has an object, a SQL '
-    'report has a query, a REST report has a url. A title alone is the owner\'s form handed back to them - peek or ask instead.\n'
-    + WATCH_RULE + REPOS_RULE + ASK_SHAPE)
+SYSTEM = shipped.prompt('compose', judgement=JUDGEMENT, watch_rule=WATCH_RULE, repos_rule=REPOS_RULE, ask_shape=ASK_SHAPE)
 
 
 # A WORKFLOW IS STEPS, and code runs every one it can (flow.py; the owner, 2026-10-18: "maybe we should do the same for
 # workflows and it will end up the ai will just make judgements"): the model writes them ONCE, here, with real queries.
-FLOW_RULES = (
-    'FLOW RULES - an agent workflow\'s work is "flow": an ordered list of steps that code runs on every run, so only the judgement '
-    'costs a model:\n'
-    '  {"id": "s1", "kind": "source", "label": "<short name>", "type": "<a catalog type>", ...exactly the keys the catalog lists for it}\n'
-    '  {"id": "s2", "kind": "ai", "label": "...", "prompt": "<the judgement, reading {{s1}}>", "output": "text|yes_no|fields", "fields": ["..."]}\n'
-    '  {"id": "s3", "kind": "task", "label": "...", "title": "...", "summary": "...", "assignee": "agent" when an agent works it, else left out}\n'
-    '  {"id": "s4", "kind": "draft", "label": "...", "channel": "email", "to": "<address>", "about": "...", "subject": "..."}\n'
-    '  {"id": "s5", "kind": "agent", "label": "...", "prompt": "<what the agent does with what the steps found>"}\n'
-    '- Every read or write a catalog type can do is a "source" step with a REAL query, object or path: peek at the schema, never guess. '
-    'Use only types whose ready flag is true.\n'
-    '- "ai" only where a judgement, a summary or a draft is needed. When a later step depends on it, its output is yes_no or fields.\n'
-    # ...and RULES ARE CODE (the owner, 2026-11-10): what is the same on every run is computed, never re-judged by a model each time
-    '- A rule that is the same on every run and plain code can compute - a threshold, a match between two lists, arithmetic over rows, '
-    'a file transform - is a "source" step of type python_script: you write the script (standard library only; it reads the earlier '
-    'step\'s rows from stdin, given as its "input", and prints JSON rows), and an "ai" step after it reads what it printed. The owner '
-    'reads the script before saving. Never use it for a judgement, and never peek with it.\n'
-    '- "task" opens a task, "draft" writes an email and sends it by itself to the address set here (one whose address an earlier step '
-    'reads waits for the owner\'s Send) - that is how results land; neither needs a connection.\n'
-    '- "agent" ONLY when the work needs an agent\'s hands - a web page, open-ended investigation - and it is always the last step. A job '
-    'that is nothing but that is ONE agent step (or just "prompt").\n'
-    '- A step reads earlier output with {{s1}} (its rows/text), {{s1.head}}, {{s1.rows}} (a count), {{s2.answer}}, {{s2.why}}, '
-    '{{s2.fields.<name>}}, {{inputs.<key>}}, {{run.date}}.\n'
-    '- "only_if": {"step": "s2", "is": "yes|no|rows|empty"} skips a step unless an earlier one answered so - use it instead of asking the '
-    'AI whether to continue.\n'
-    '- "goal": one plain sentence of what the workflow is FOR - the outcome, the people and the places it reaches, not the steps. '
-    'When a step breaks later (a page moved, a column was renamed) the fix is kept by itself only while this goal still holds.\n'
-    '- "repair": "propose" when the owner wants every fix to wait for them, "off" when a failure should just stop; leave it out '
-    'otherwise (fixes that keep the goal are applied by themselves).\n')
+# ...and RULES ARE CODE (the owner, 2026-11-10): what is the same on every run is computed, never re-judged by a model each time
+FLOW_RULES = shipped.prompt('compose-flow-rules')
 
-WORKFLOW_SYSTEM = (
-    'You turn a plain-English request into ONE Taskuary workflow configuration. Workflows do work '
-    'or keep state; reports only read and summarize. This builder supports exactly two workflow types:\n'
-    '- "zoho_monthly_invoices": opens a monthly customer batch, copies each customer\'s last invoice '
-    'into a Zoho draft, and leaves every send on the task for owner approval.\n'
-    '- "agent": a configured AI agent with write access works a saved skill and/or prompt - in the folder "cwd" names when it has '
-    'one. A job that only retrieves or summarizes data is a report, not a workflow.\n\n'
-    'TASKUARY IS WHERE RESULTS LAND. Each run is itself a task in Taskuary - scheduled or run by hand, its agent works it there and '
-    'nothing is filed as a report or read by triage - and it may open tasks for people, write notes '
-    'and send its own emails and messages - they go out by themselves - or leave invoices for the owner to approve, with no connection at all: '
-    'no connection opens a task or decides where a result goes. A connection is only for a system the work happens IN (Intacct '
-    'to read, a portal to drive). Opening tasks or drafting IS doing work: such a job is a workflow, never "really a report".\n\n'
-    'Answer JSON only in one of four shapes:\n'
-    '  {"questions": ["..."]} when the request is unclear - what the job is, what it should produce, for whom - or a choice you cannot '
-    'sensibly default is missing (which Zoho customers, say); at most three short questions. What you chose - who runs it, the schedule, what it asks first - '
-    'is said in explain.\n'
-    '  {"peek": {"type": "<a type from the catalog>", ...its keys}} - you need to SEE a real schema (which tables, what the columns '
-    'are called) before you can write a step\'s query; the result comes back and you answer again.\n'
-    '  {"config": {...}, "explain": "<what it will do>", "confidence": "high|medium|low"}.\n'
-    '  {"report": {<a report config: type, title, the type\'s keys, ai_prompt, schedule>}, "explain": "<why this is a report>"} - '
-    'when what the owner wants is only to READ data and be told about it (pull it, summarize it, flag what stands out) and nothing '
-    'is written, moved, opened or sent. That is a report, not a workflow: every workflow run is a task, and a summary is not work '
-    'to close. Judge it from what they ask for, not from any one word.\n\n'
-    'RULES\n'
-    '- Use only connector ids and customer ids present in WORKFLOW OPTIONS. Never invent one.\n'
-    '- A Zoho workflow needs type, title, connector_id, customers, and a schedule. Customers may be '
-    'a list of exact customer ids; the server replaces them with its trusted customer records. If the '
-    'owner did not identify which customers, ask. Nothing ever sends automatically.\n'
-    '- An agent workflow must change data or state, and needs type, title, and prompt and/or skill.\n'
-    '- "uses" carries every connection the request names that is in WORKFLOW OPTIONS - name Intacct and its id goes in.\n'
-    '- A skill is its slash-command name without requiring the leading slash. cwd is optional and must come from the owner, never be guessed.\n'
-    '- "model" and "effort" are LEFT OUT: a run works on the general agents\' brain and model, which is what the owner wants by default. '
-    'Set them only when the owner\'s words ask for a harder model or harder thinking on this job ("use the best model", "think hard", '
-    '"this one is tricky, give it the strongest"): "effort" from the efforts WORKFLOW OPTIONS brain lists, and "model" only to an id '
-    'from its models; say so in explain.\n'
-    '- Schedule with every_minutes, daily_at (HH:MM), or standard five-field cron. daily_at is EVERY day: a weekly, '
-    'weekday or monthly ask is cron ("every Monday at 8" is "0 8 * * 1"), and explain must say the same schedule the '
-    'config carries. If the owner gives no schedule, use daily_at "08:00" for an agent or cron "0 9 1 * *" for monthly '
-    'invoices and say so - unless a mail starts it (on_mail), which needs no clock.\n'
-    '- An agent workflow also says, when the request does: "uses" - the ids of the connections it works in, only from '
-    'WORKFLOW OPTIONS connections; "ask_first" - what it must ask the owner before doing; "done_when" - what finished '
-    'looks like, including what a run with nothing to do says; "browser": true when the work is done on a web page; '
-    '"on_mail": when the job starts as a certain mail ARRIVES, that mail described in plain words (triage starts the run when one '
-    'like it comes in, and its steps read it as {{mail.from}}, {{mail.subject}}, {{mail.body}}).\n'
-    '- Do not add report-only keys such as sources, ai_prompt, charts, triage, route, watch, delivery, or alerts: a run is a task, '
-    'so there is no condition to wait for and nothing for triage to judge.\n' + ASK_SHAPE + '\n' + FLOW_RULES)
+WORKFLOW_SYSTEM = shipped.prompt('compose-workflow', ask_shape=ASK_SHAPE, flow_rules=FLOW_RULES)
 
 WORKFLOW_KEYS = {
     'zoho_monthly_invoices': {'type', 'title', 'connector_id', 'customers', 'customer_ids',
@@ -381,24 +265,7 @@ def compose_workflow(store, ask: str, llm, answers: dict = None) -> dict:
 # want"; this one answers "what does this card have to say to reach that system", which is the
 # question the Assistant's Pipeline step actually asks - and the one nobody can answer from
 # memory, because it is the object names and field ids of somebody else's finance system.
-SOURCE_SYSTEM = """You configure the DATA SOURCES a Taskuary check reads. Not a whole report: the owner is standing in the builder with the source cards in front of them and cannot remember what the systems here are called or what fields they carry. You write that part.
-
-Answer with JSON only, in exactly one of three shapes:
-  {"questions": ["...", "..."]} - you cannot write it yet and need the owner to decide something. At most three, each answerable in a few words.
-  {"peek": {"type": "<a schema type from the catalog>", ...its keys}} - you need to SEE the schema first: which objects exist, what the fields are really called. The result comes back and you answer again.
-  {"sources": [{"type": "...", "label": "...", ...its keys}], "ai_prompt": "...", "explain": "<one or two sentences: what these will read and any assumption you made>", "confidence": "high|medium|low"} - the finished cards.
-
-SOURCE RULES
-- "type" MUST be one of the catalog types, and one whose ready flag is true. If the ask needs a system nobody here has connected, do not substitute a different one: return questions saying what would have to be connected.
-- Use exactly the config keys the catalog lists under "takes" for that type. Do not invent keys.
-- Every source carries what its type needs to RUN: an Intacct source has an object, a SQL source has a query, a REST source has a url. A card with only a type is the owner's own empty form handed back to them - peek or ask instead.
-- "label" is a short human name for the card ("AP bills due", "cash balances"). It is how the check refers to that data, so give every card one whenever there is more than one.
-- "max_rows" only when the ask implies a size. Nothing else: no title, no schedule, no delivery - those belong to the report around these cards and are ignored here.
-- Respect max_sources, and write ONE source per system-and-question: two questions of the same database are two cards with different queries, never one query trying to answer both.
-- "ai_prompt" is one instruction over ALL these sources together - what the check should SURFACE. Concrete ("Flag any vendor over 10k or new this month; give the number and the site"). Write it when the ask says what matters; leave it out when the owner asked only for the data.
-- Never choose "assistant" as a source. That is the check itself; reading its own output is a loop.
-- the_card_you_are_filling_in names the type already chosen on the card. Keep it unless the ask plainly needs another system, and then say so in explain.
-""" + REPOS_RULE + ASK_SHAPE + '\n' + JUDGEMENT
+SOURCE_SYSTEM = shipped.prompt('compose-source', repos_rule=REPOS_RULE, ask_shape=ASK_SHAPE, judgement=JUDGEMENT)
 
 
 def _json(text):
@@ -584,48 +451,8 @@ def validate(store, cfg: dict):
 
 # ── a dashboard: sources + preset components, written once and run with no AI ─────────────────────────────
 # THE PRESETS, said once: the dashboard composer and the one-sentence tile (compose_tile) both bind to these and nothing else
-DASHBOARD_COMPONENTS = (
-    'COMPONENTS - only these presets, each {"kind", "title", "said", "source": "<a source key>", ...its bindings, "w": 1-4 (of 4 columns)}.\n'
-    '"said" is the one plain sentence a person would write for the tile ("How many tasks are open right now, lower is better"): it is '
-    'shown on the tile and the owner edits the tile by rewriting it.\n'
-    '- "stat": one number. "agg": count|sum|avg|median|min|max, "y" for any agg but count, optional "where": {column: value}, '
-    '"good": "up"|"down" (which direction is good), optional "unit" (h, min, $), optional "per": a column it is averaged over (cost per task_id), optional "also": [{"label", "agg", "y", "where"}] small figures under the number. "unit": "$" says dollars. Its delta and sparkline come from the source\'s date. Lead with 2-4 of them.\n'
-    '- "progress": a number toward a "target" (same keys as stat, plus "target": <number>).\n'
-    '- "line" / "area": a value over time. "x" = the date column, "agg", "y", optional "where". Never two measures on one chart.\n'
-    '- "bar": ranked categories. "x" = the category column, "agg", "y", optional "limit" (default 8; the rest fold into Other),'
-    ' optional "order": [x values] to keep stages in their order, "share": true to say each bar as a share of the first.\n'
-    '- "stacked": categories split by a second column: "x", "series" (at most 6 values read well), "agg", "y".\n'
-    '- "pie": shares of one whole, at most 6 slices: "x" = the category column, "agg", "y", optional "order".\n'
-    '- "kpis": a strip of numbers, "items": [stats as above, each with its own "title"] - the answer first, one card, w 4 or 2.\n'
-    '- "trend": ONE chart over the days instead of several alike, "metrics": [{"label", "source", "agg", "y", "where", "unit", "splits": '
-    '[[label, column], ...]}] - the measure and its split are switched on top of it. w 4.\n'
-    '- "table": rows. "columns": [...], optional "sort": "<column>" or "-<column>", "limit".\n'
-    '- "list": items, each one line. "label" = the column a person reads, optional "meta" column, "sort", "limit". A row with a '
-    'task_id column opens that task when pressed.\n')
-DASHBOARD_SYSTEM = (
-    'You design ONE Taskuary dashboard from a plain-English request: the data sources it reads (deterministic reads from the '
-    'catalog - a query, a sheet, a file, Taskuary\'s own tables) and a grid of PRESET components bound to those sources\' '
-    'columns. Nothing is summarised by an AI when it runs: every run re-reads the sources and the page draws the rows.\n\n'
-    'Answer JSON only, in one of three shapes:\n'
-    '  {"questions": ["..."]} - at most three, only what you can neither find out nor sensibly default.\n'
-    '  {"peek": {"type": "<a catalog type>", ...its keys}} - run one read to SEE the real columns before binding to them.\n'
-    '  {"config": {...}, "explain": "<one or two sentences>", "confidence": "high|medium|low"}.\n\n'
-    'CONFIG\n'
-    '{"type": "dashboard", "title": "<short>", "daily_at": "HH:MM" | "every_minutes": N | "cron": "...",\n'
-    ' "sources": [{"key": "<short id>", "label": "<what a person calls it>", "type": "<a ready catalog type>", ...that type\'s keys,\n'
-    '              "date": "<the column holding each row\'s date, when it has one>"}],\n'
-    '  A source\'s "key" is its own name here. An s3_object source puts its object path in "object_key", never in "key".\n'
-    ' "filters": {"range": 7|30|90|0, "segment": "<a column several sources share, to slice every component by>"},\n'
-    ' "components": [...]}\n'
-    + DASHBOARD_COMPONENTS +
-    'RULES\n'
-    '- One screen: 4-10 components. The numbers first (stat/progress, w 1), the trends and rankings next (w 2), a table or '
-    'list last (w 2-4). Every title is what a person would call the number, never a column name.\n'
-    '- Bind only to columns you have SEEN - the datasets below list Taskuary\'s own, anything else you peek at first.\n'
-    '- "where" values are exact matches of a column\'s values. Counts are "agg": "count" with no "y".\n'
-    '- "range": false on a component that counts what is true NOW (open tasks, a balance) - the date range then never cuts it;'
-    ' "range": 7 (or 30, 90) is its own fixed window (a weekly target).\n'
-    '- No schedule asked for: daily_at "07:00", and say so in explain.\n')
+DASHBOARD_COMPONENTS = shipped.prompt('compose-dashboard-components')
+DASHBOARD_SYSTEM = shipped.prompt('compose-dashboard', components=DASHBOARD_COMPONENTS)
 DASHBOARD_KEYS = ('type', 'title', 'every_minutes', 'daily_at', 'cron', 'on_startup', 'sources', 'filters', 'components')
 
 
@@ -678,22 +505,7 @@ def _tiles_of(store, cfg, llm) -> tuple:
 
 
 # ── one tile from one sentence (the owner, 2026-11-06: "maybe we should just use text to say what it shows") ─────────────────
-TILE_SYSTEM = (
-    'You turn ONE sentence the owner wrote into ONE tile of their Taskuary dashboard. The sentence is theirs and stays on the tile; you '
-    'choose the preset and bind it to the real columns of one of the dashboard\'s sources, listed below with the values a short column '
-    'takes. Nothing is summarised by an AI when the dashboard runs: the page counts and draws the rows.\n\n'
-    'Answer JSON only, one of:\n'
-    '  {"component": {"kind", "title", "source", ...its bindings}}\n'
-    '  {"cannot": "<one plain sentence to the owner: what none of the sources holds>"} - only when no source has what the sentence asks.\n'
-    'When "current" is given the owner rewrote that tile\'s sentence: change what the new words ask for and keep the rest of it.\n\n'
-    + DASHBOARD_COMPONENTS +
-    'RULES\n'
-    '- "title" is short (under 40 characters): what a person would call the number, never a column name.\n'
-    '- Bind only to the columns listed for the source you pick. "where" values are exact matches of the values listed.\n'
-    '- Counts are "agg": "count" with no "y". A sum, average, median, lowest or highest needs the numeric column as "y".\n'
-    '- "range": false when the sentence counts what is true NOW (open, right now, a balance); "range": 7, 30 or 90 for a fixed window '
-    '("this week" is 7); no "range" otherwise - the page\'s range then cuts it.\n'
-    '- "good" only when the sentence says which way is better. "w" only when it asks for a width.\n')
+TILE_SYSTEM = shipped.prompt('compose-tile', components=DASHBOARD_COMPONENTS)
 NO_TILE = 'That could not be drawn: {}. Try saying it another way.'
 
 

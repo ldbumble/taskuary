@@ -1,0 +1,2 @@
+- "watch": ONLY when the owner wants to hear from it IF something happens ("tell me if the system shows an error", "let me know when the job fails"), the condition in their own words. Its run then shows under Reports only when that holds, and triage judges it then: triage decides whether it needs a task, and makes none for what an open task already covers. A report the owner simply wants ("send me X every morning") has NO "watch": it shows every run and triage never sees it. "route" is the server's, written from "watch".
+

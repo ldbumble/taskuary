@@ -20,6 +20,10 @@ test("a report's rows say their chart, their columns' decimals and one line of w
   assert.deepEqual([s.lab, s.val, s.chart, s.dated], ["vendor", "past_due", "bars", false]);
   assert.equal(places(ap, "past_due"), 2);
   assert.deepEqual(ap.map((r) => fmtNum(r.past_due, 2)), ["18,420.55", "9,310.00", "7,715.40"]);
+  // ...money in cents, a measure's one decimal never padded (walk 38: "Amount ($)" read 1,200.0 and 480.5)
+  const owed = [{ "Amount ($)": 1200, hours: 8 }, { "Amount ($)": 480.5, hours: 7.5 }];
+  assert.deepEqual(owed.map((r) => fmtNum(r["Amount ($)"], places(owed, "Amount ($)"))), ["1,200.00", "480.50"]);
+  assert.deepEqual(owed.map((r) => fmtNum(r.hours, places(owed, "hours"))), ["8", "7.5"]);
   assert.equal(reportSummary(ap), "3 rows · 35,445.95 past due in all · largest Alvarez Supply at 18,420.55 (52%)");
   const days = [38, 41, 35, 52, 71].map((t, i) => ({ day: `2026-08-${18 + i}`, tickets: t }));
   assert.equal(reportShape(days).chart, "line");

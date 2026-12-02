@@ -25,8 +25,13 @@ export function reportShape(rows) {
 export const isCode = (rows, c) => { const s = (rows || []).map((r) => r?.[c]).filter((v) => v != null && v !== "").map((v) => String(v).trim());
   return s.length > 0 && s.every((x) => /^\d+$/.test(x)) && (s.some((x) => x.length > 1 && x[0] === "0") || (s[0].length >= 4 && s.every((x) => x.length === s[0].length))); };
 // one column, one number of decimals (at most two): 9,310 and 18,420.55 in one column read as 9,310.00 and 18,420.55, so they align
-export const places = (rows, c) => Math.min(2, Math.max(0, ...rows.map((r) => { const n = numOf(r[c]); return n === null ? 0 : (String(n).split(".")[1] || "").length; })));
-const NF = [0, 1, 2].map((p) => new Intl.NumberFormat("en-US", { minimumFractionDigits: p, maximumFractionDigits: p }));
+// ...and MONEY - a currency sign on its column's name or its cells - in cents wherever it has any (walk 38: "Amount ($)" read 1,200.0 and 480.5)
+const MONEY = /[$€£¥]/;
+const isMoney = (rows, c) => MONEY.test(c) || rows.some((r) => typeof r[c] === "string" && MONEY.test(r[c]));
+export const places = (rows, c) => { const p = Math.min(2, Math.max(0, ...rows.map((r) => { const n = numOf(r[c]); return n === null ? 0 : (String(n).split(".")[1] || "").length; })));
+  return p && isMoney(rows, c) ? 2 : p; };
+// ...one decimal is a measure's own (7.5 hours), never padded: 8 reads 8, not 8.0
+const NF = [0, 1, 2].map((p) => new Intl.NumberFormat("en-US", { minimumFractionDigits: p === 1 ? 0 : p, maximumFractionDigits: p }));
 export const fmtNum = (n, p = 0) => (n === null || n === undefined ? "" : NF[Math.max(0, Math.min(2, p))].format(n));
 // a report's day is the data, not a moment: said as it is written, never moved into a zone
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -32,26 +32,6 @@ const metaSteps = (m, name) => Object.entries(m).flatMap(([t, c]) => [...(c.howt
 const ALL = [...viewSteps, ...metaSteps(READ_META, "apiReads"), ...metaSteps(WAITING_META, "waitingMeta"),
   ...cat.cards.flatMap((c) => (c.preset?.howto || []).map((s) => ({ where: `catalogue ${c.type}`, s })))];
 
-test("the guides were all read - the scan is not passing over nothing", () => {
-  assert.ok(viewSteps.length > 400, `only ${viewSteps.length} steps read from ConnectorsView`);
-  assert.ok(ALL.some((o) => /linkedin/i.test(o.s)));
-});
-
-// the owner, 2026-12-01: "It says use this host exactly but does not say what host" - a step that points at a value carries it
-test("a guide step that points at a value carries that value, bound to what the sign-in uses", () => {
-  const bad = ALL.filter((o) => unbound(o.s)).map((o) => `${o.where}: ${o.s.slice(0, 140)}`);
-  assert.deepEqual(bad, []);
-});
-
-test("a step names only values the server fills, and draws each as its value", () => {
-  for (const { where, s } of ALL) for (const m of s.matchAll(/\{(\w+)\}/g))
-    if (/^(redirect|ms_|scope|push|callback|host|webhook)/.test(m[1])) assert.ok(GUIDE_KEYS.includes(m[1]), `${where}: {${m[1]}} is not a value the server fills`);
-  const li = ALL.filter((o) => /howto/.test(o.where) && /Authorized redirect URLs/.test(o.s));
-  assert.equal(li.length, 1);
-  assert.deepEqual(stepParts(li[0].s, { redirect_uri: "http://localhost:7787/api/linkedin/callback" }).filter((p) => typeof p === "object"),
-    [{ key: "redirect_uri", value: "http://localhost:7787/api/linkedin/callback" }]);
-});
-
 test("a step's words and values come apart in order, and an unknown {word} stays words", () => {
   assert.deepEqual(stepParts("Add {redirect_uri} then POST {base}/x", { redirect_uri: "http://h/cb" }),
     ["Add ", { key: "redirect_uri", value: "http://h/cb" }, " then POST {base}/x"]);

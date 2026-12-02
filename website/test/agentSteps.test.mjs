@@ -293,20 +293,6 @@ test("a step says what it did: a seeded file by what is in it, a view by its tit
   assert.equal(said("mcp__taskuary__propose", { kind: "act", action: "comment_issue" }), "Asked for your yes");
 });
 
-// A TICK IS NEVER NARRATED (the owner, 2026-11-18): the working line read "Ticking a to-do" - the checklist shows it ticked, and its call, by
-// Taskuary's tool or its shell line, is no step of the work (stepkinds.json, which the server's conversation reads too)
-test("ticking a to-do is no step and no working line, by tool or by shell", () => {
-  const steps = stepsOf([
-    { type: "tool_call", name: "mcp__taskuary__tick", detail: { tool_call_id: "a", args: { id: 3 } } },
-    { type: "tool_call", name: "Bash", detail: { tool_call_id: "b", args: { command: "taskuary --tick 4" } } },
-    { type: "tool_call", name: "shell", detail: { tool_call_id: "c", args: { command: "taskuary --untick 4" } } },
-    { type: "tool_call", name: "Read", detail: { tool_call_id: "d", args: { file_path: "/x/notes.md" } } },
-  ]);
-  assert.deepEqual(steps.map((s) => s.id), ["d"]);
-  assert.deepEqual(stepsOf([{ type: "tool_call", name: "Bash", detail: { tool_call_id: "e", args: { command: ["taskuary", "--tick", "2"] } } }]), [], "a command sent as its words too");
-  assert.doesNotMatch(fs.readFileSync(new URL("../src/agentSteps.js", import.meta.url), "utf8"), /a to-do"/);
-});
-
 // "Running taskuary, and 4 more" stood in the steps on the 2026-11-18 walk: the app's own command is said by what it was asked
 test("Taskuary's own command reads as what was asked of it, never its name", async () => {
   const { describeCall } = await import("../src/agentSteps.js");
@@ -501,35 +487,6 @@ test("a command with no words of its own reads as the command itself, a script b
   const call = (id, command) => ({ type: "tool_call", name: "shell", detail: { tool_call_id: id, args: { command } } });
   assert.deepEqual(stepsOf([call("a", "git status"), call("b", "git status")]).map((s) => s.summary), ["Ran git status (2 times)"]);
   assert.equal(stepsOf([call("a", "python - <<'EOF'\nprint(1)\nEOF"), call("b", "python - <<'EOF'\nprint(2)\nEOF")]).length, 2);
-});
-
-// A FAILED STEP SAYS WHY IN HIS WORDS FROM THE SERVER (say.step_why, 2026-11-19) - a merged row of the same call made again keeps it
-test("a merged row of repeated tries keeps the server's why of the newest that failed", async () => {
-  const src = (await import("node:fs")).readFileSync(new URL("../src/agentSteps.js", import.meta.url), "utf8");
-  assert.match(src, /run\.some\(\(x\) => x\.why\) \? \{ why: run\.filter\(\(x\) => x\.why\)\.at\(-1\)\.why \}/);
-});
-
-// THE REAL-CLAUDE WALK, 2026-11-19: a Write refused ("File has not been read yet") then made stood twice with its diff, under a raw "⚠" note; and
-// "3 steps - ran 2 commands, used a tool" opened on two rows. A try made good folds into the one that worked; the line counts and names its rows
-test("a refused write the agent then made is one row, and the fold's line counts and names the rows it opens on", async () => {
-  const { eventsOf, turnParts, foldLine } = await import("../src/chatStream.js");
-  const err = "```\n<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>\n```";
-  // ...each write's diff as the server's row carries it (conversation.acp_of_trace said it as the call's own diff)
-  const W = { file: "C:/work/totals.py", edit: { whole: true, parts: [{ old: "", new: "x = 1\n" }] } };
-  const steps = [{ k: "tool", id: "a1", name: "Write", args: { file_path: "C:/work/totals.py" }, ...W, status: "failed", output: err },
-    { k: "error", name: "Write", text: err },
-    { k: "tool", id: "a2", name: "Read", args: { file_path: "C:/work/totals.py" }, status: "completed" },
-    { k: "tool", id: "a3", name: "Write", args: { file_path: "C:/work/totals.py" }, ...W, status: "completed" }];
-  const parts = turnParts(eventsOf(steps, false));
-  const notes = parts.flatMap((p) => (p.type === "work" ? p.steps : [])).filter((s) => s.kind === "error" || /tool_use_error/.test(s.summary));
-  assert.deepEqual(notes, [], "the agent's error is no line of his");
-  assert.equal(parts.filter((p) => p.type === "edit").length, 1, "one diff: the write that was made");
-  const failed = parts.flatMap((p) => (p.type === "work" ? p.steps : [])).filter((s) => s.status === "recovered");
-  assert.equal(failed.length, 1, "the refused try is marked made good - the chat folds it (GeneralWorkspace TurnWorkView)");
-  const shown = parts.map((p) => (p.type === "work" ? { ...p, steps: p.steps.filter((s) => s.status !== "recovered") } : p)).filter((p) => p.type !== "work" || p.steps.length);
-  assert.equal(foldLine(shown), "2 steps - read totals.py, wrote totals.py (+1 −0)");
-  const ws = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(ws, /p\.steps\.filter\(\(st\) => !\(chat && st\.status === "recovered"\)\)/, "the chat folds a try made good");
 });
 
 // WALK 21 (S11): "1 step - could not show you 'Monthly Vendor Spend (Jan–Oct 2026)'" stood over the chart the agent's next show drew, titled

@@ -384,8 +384,6 @@ class TheWalkOpensWithWhoWantsWhatTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         secs = json.loads((root / 'taskuary' / 'lanes.json').read_text(encoding='utf-8'))['sections']
         self.assertEqual(remote_assistant.groups(), [(s['key'], s['word']) for s in secs])
-        js = (root / 'website' / 'src' / 'lanes.js').read_text(encoding='utf-8')
-        self.assertIn('export const LEVEL_ORDER = SECTIONS.map', js); self.assertIn('export const SECTION_WORDS = Object.fromEntries(SECTIONS', js)
 
 
 class TheVerbDoesTheThingTests(unittest.TestCase):

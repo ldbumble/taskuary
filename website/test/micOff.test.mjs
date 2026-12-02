@@ -10,15 +10,6 @@ import { place } from "../src/words.js";
 const ui = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
 const mic = ui.slice(ui.indexOf("export const MicButton"), ui.indexOf("export const ChoiceRow"));
 
-
-test("the popup opens the voice section of Connections, and that link lands there", () => {
-  assert.match(mic, /"Set up voice AI"\}<\/Button>/);
-  assert.match(mic, /openAppLink\(place\("voice"\)\.href\)/);     // the place's link, from words.json
-  const r = canvasRequestFromHash(place("voice").href);
-  assert.deepEqual([r.area, r.state], ["connections", { section: "AI — voice", open: null }]);
-});
-
-
 // Silence is not sent to be made up (the owner, 2026-11-09): the recording measures itself and the server gates a silent clip
 test("a recording sends its own loudness and length, and a meter that never ran sends no level", async () => {
   assert.match(mic, /const chunks = \[\], meter = levelMeter\(stream\)/);

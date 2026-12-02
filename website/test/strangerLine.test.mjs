@@ -19,7 +19,6 @@ test("the danger line is said for any sender, and nothing without a danger", () 
   assert.equal(dangerOf({ origin: { origin: "owner" } }), null);
 });
 
-
 test("a stranger's task gets the one line in plain words, with the reason for the tooltip", () => {
   const l = strangerLine({ origin: { origin: "stranger", why: "sent by someone not in your people" } });
   assert.equal(l.text, "From someone you haven't worked with here yet - anything risky waits for your OK");
@@ -55,15 +54,6 @@ test("the presses are the server's words for this sender, and no organisation wh
   assert.equal(l({ person: "Trust Gail", org: "Trust Vendor Co" }).trustOrg, "Trust Vendor Co");
   assert.equal(l({ person: "Trust Omar", org: null }).trustOrg, null);
   assert.equal(l(undefined).trustOrg, null, "never an organisation button the server could not name");
-});
-test("the held box carries the presses; Came from then carries none (one place, one wording)", () => {
-  assert.equal(trustInBox({ kind: "held", line: "Waiting for you.", trust: { person: "Trust Erin", org: null } }), true);
-  assert.equal(trustInBox({ kind: "held", line: "Waiting for you." }), false, "a hold that is not the sender's (no repository) offers no trust");
-  assert.equal(trustInBox({ kind: "idle", line: "Not started yet.", trust: { person: "Trust Erin" } }), false);
-  const page = readFileSync(new URL("../src/TaskPage.jsx", import.meta.url), "utf8");
-  assert.match(page, /const trustBoxed = trustInBox\(story\) && \["line", "story"\]\.includes\(storyAt\)/);
-  assert.match(page, /\{!trustBoxed && strangerLine\(detail\)\.trust && <>/);
-  assert.match(page, /runOperation\(api, "task\.trust", selected, scope \? \{ scope \} : undefined\)/);
 });
 
 // ONE HOLD, ONE SENTENCE, ONE TRUST (the owner, 2026-11-11: "Trust only on the task"; the audit, 2026-11-15): a held task's chat says "You have

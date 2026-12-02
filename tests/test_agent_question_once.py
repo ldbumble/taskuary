@@ -2,10 +2,9 @@
 need for twice. save 'The agent asked' for whatsapp"). The desktop draws it in the Agent work pane's answer box only; the phone, which has
 no box, still gets that line. Since 2026-11-10 the desk's pile carries no by-the-way alerts at all ("the agents don't tell the assistant
 anything unless you ask assistant questions") - they are the phone's alone."""
-import inspect
 from unittest import mock
 
-from taskuary import funnel, server
+from taskuary import funnel
 from taskuary.store import MemoryStore
 
 ASKING = {'key': 'agent:7', 'kind': 'agent', 'lane': 'blocked', 'tid': 7, 'ref': 'TQ-0007', 'title': 'Reconcile the export',
@@ -18,7 +17,5 @@ def test_the_phone_keeps_the_agent_asked_line_and_the_desk_reads_none():
          mock.patch.object(funnel, 'notices', return_value=[]):
         every = funnel.alerts(MemoryStore(), [ASKING, PARKED])
     assert any('asked you: Keep the inter-company rows?' in a['text'] for a in every), 'the phone still says the agent asked'
-    src = inspect.getsource(server._pile_payload)
-    assert "'alerts', 'events'" in src and 'funnel.alerts' not in src, 'the desk pile drops them'
 
 

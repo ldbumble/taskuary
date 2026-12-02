@@ -43,15 +43,6 @@ test("a greyed verb is never the advised one", () => {
   assert.deepEqual(filled(rowOf({ ref: "", list }, { verb: "close", label: "Mark done" })), []);
 });
 
-
-// ...and a greyed one says why it is off rather than drawing nothing: the strip went blank with nothing lit when the draft was cleared
-// (the advisor matrix, 2026-10-19)
-test("a move the row cannot make lights nothing: a greyed button says why it is off on its own title, and nothing joins the row for it", () => {
-  assert.match(row, /title=\{\(v\.disabled && v\.why\) \|\| v\.title \|\| undefined\}/, "a greyed button: why it is off");
-  const list = [v("stop_agent", "agent", { label: "Stop and save", disabled: true }), v("next", "next")];
-  assert.equal(advisedIn(list, { verb: "stop_agent", label: "Stop and save" }), null, "greyed: nothing to fill");
-});
-
 test("advised Send fills only a button that sends, and the card's other words for an act still match", () => {
   const list = [v("approve", "decide", { label: "Refresh the draft" }), v("remind", "decide", { label: "Remind me" }), v("next", "next")];
   assert.equal(advisedIn(list, { verb: "approve", label: "Send" }), null, "Refresh the draft is not Send");

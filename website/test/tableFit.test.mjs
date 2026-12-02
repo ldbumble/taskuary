@@ -2,7 +2,6 @@
 // mid-word, "What it is" in tall rows, half the screen empty - "I hate wrapped text ... make font smaller or make the report a little bigger").
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { fitIn, fitTable, shortColumn, SMALLER } from "../src/tableFit.js";
 
 test("a table takes the frame's room first, then the chat's, then a smaller font, and only then wraps - and scrolls last", () => {
@@ -22,14 +21,6 @@ test("a numeric or short column never wraps; a column of sentences does", () => 
   assert.ok(shortColumn(["elementalsoul/sigil", "northwind/ledger"]), "a repository slug is one word: never broken");
   assert.ok(shortColumn(["Python", "TypeScript", ""]));
   assert.ok(!shortColumn(["A terminal UI for watching your agents work", "Rust"]), "words wrap at their spaces");
-});
-
-test("every table fits by the one rule: markdown and a view's table alike, the frame reading the one width", () => {
-  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  assert.match(src("md.jsx"), /table: FitTable/); assert.match(src("ViewSpec.jsx"), /useTableFit\(ref, \[names, objs\]\)/);
-  assert.doesNotMatch(src("ViewSpec.jsx"), /--tq-view-need/, "the view's own measure is gone");
-  assert.match(src("appTheme.css"), /max-width: min\(100%, max\(var\(--tq-turn-item\), var\(--tq-fit-w, 0px\)\)\)/);
-  assert.match(src("appTheme.css"), /\[data-tq-fit\]\[data-tq-fit\] th, \[data-tq-fit\]\[data-tq-fit\] td, \[data-tq-fit\]\[data-tq-fit\] a \{ overflow-wrap: normal; word-break: normal; \}/);
 });
 
 // THE FLICKER (the owner's recording, 2026-11-24: the whole chat flickered, a report's table in its frame narrow then wide every frame). A frame

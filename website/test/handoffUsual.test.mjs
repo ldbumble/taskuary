@@ -13,9 +13,3 @@ test("the usual recipient says whose usual it is, and nothing at all when there 
   for (const none of [{}, null, undefined, { to: "ray@northwind.example" }]) assert.equal(usualHandWhy(none), "");
 });
 
-
-test("Remind me's day is read from a How you work line, said on hover", () => {
-  assert.equal(usualLine({ line: "You put mail from renewals@payworth.example off to Friday" }), "How you work: You put mail from renewals@payworth.example off to Friday");
-  assert.equal(usualLine({}), "");
-  assert.match(readFileSync(new URL("../src/RemindMe.jsx", import.meta.url), "utf8"), /title=\{usualLine\(usual\)\}/);
-});

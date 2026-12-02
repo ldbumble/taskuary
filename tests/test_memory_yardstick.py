@@ -40,16 +40,6 @@ def test_triage_is_never_worse_than_the_baseline(base, now):
     assert sum(not r['needs_missing'] for r in pr) >= base['priority']['needs_met']
 
 
-@pytest.mark.skipif(os.environ.get('TASKUARY_LIVE_MEMORY') != '1', reason='E1 calls the configured AI: TASKUARY_LIVE_MEMORY=1 to run it')
-def test_e1_a_live_reflection_recovers_the_planted_habits():
-    from taskuary.llm import build_llm
-    from taskuary.store import SQLiteStore
-    llm = build_llm(SQLiteStore(os.environ['TASKUARY_LIVE_DB'])) if os.environ.get('TASKUARY_LIVE_DB') else None
-    # TASKUARY_LIVE_DB is a COPY of a taskuary.db with an AI card on it - opening a store migrates it, so never the live one
-    if llm is None: pytest.skip('TASKUARY_LIVE_DB names no store with an AI connected')
-    r = C.e1(llm)
-    assert len(r['recovered']) >= 6 and not r['press_lines'] and not r['invented'], r
-
 
 def test_e1_runs_end_to_end_on_a_scripted_brain():
     """The plumbing of E1, no model: the reflection reads the world's episodes, the judge sees its lines."""

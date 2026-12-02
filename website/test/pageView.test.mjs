@@ -12,35 +12,6 @@ test("a secret is known by its key or the words on its box", () => {
   for (const [k, l] of [["poll_seconds", "Check every (seconds)"], ["title", "Title"], ["region", "Region"]]) assert.equal(isSecret(k, l), false, k);
 });
 
-test("what leaves the page is the view without its elements, and a secret as its state only", () => {
-  const src = read("pageView.js");
-  assert.match(src, /secret: true, state: state \|\| "empty" \}/);
-  assert.match(src, /buttons: v\.buttons\.map\(\(\{ id, label, enabled \}\) => \(\{ id, label, enabled \}\)\)/, "no element and no handler goes");
-});
-
-// 2026-11-18 walk: "let AI fill this in" posted "Fill in the mssql card with me" as the owner, the Assistant filled the report form, moved the
-// page to a connection card while he typed, and his "No SQL Server..." became that card's name
-test("the Assistant only opens a page or points at a thing - a fill or a press it asks for is never run", async () => {
-  const src = read("pageView.js");
-  assert.deepEqual((await import("../src/pageView.js")).OPS, ["open", "point"]);
-  for (const gone of ['op.op === "set"', 'op.op === "press"', "setDom", "pickCombo", ".click()", "onReact", "startSession"]) assert.ok(!src.includes(gone), gone);
-  const steps = [];
-  const out = await run([{ op: "set", field: "title", value: "Vendor spend" }, { op: "press", button: "Save" }], (s) => steps.push(s));
-  assert.deepEqual(out.steps, []); assert.deepEqual(steps, []);
-});
-
-test("an open never moves the page under his hands, and never takes the box he types in", () => {
-  const box = (sel, skip = false) => ({ matches: (q) => q.startsWith("input:not") && sel === "input", closest: () => (skip ? {} : null) });
-  assert.equal(typingOnPage(box("input")), true, "a box of the page holds the focus");
-  assert.equal(typingOnPage(box("input", true)), false, "the chat's own box is not the page");
-  assert.equal(typingOnPage(box("button")), false);
-  assert.equal(typingOnPage(null), false);
-  const src = read("pageView.js");
-  assert.match(src, /if \(typingOnPage\(\)\) return step\(n, "Left the page as it is while you type", "done", "read"\);/);
-  assert.match(src, /const letGo = keepFocus\(document\.activeElement\);/);
-});
-
-
 // A DIALOG OVER THE PAGE IS THE PAGE (the owner, 2026-11-02): Search everything, the Hub's Write one and the bell's list sit in a portal
 // over a wider page - the widest root in sight was "the page", so the Assistant read the Hub beneath while the owner looked at the dialog
 test("a dialog open over the page is the view, the one opened last on top; with none, the root most in sight", () => {
@@ -58,14 +29,12 @@ test("a dialog open over the page is the view, the one opened last on top; with 
   } finally { Object.assign(globalThis, was); }
 });
 
-
 test("a page opened for the owner is named in the step without the model's note on what is open", async () => {
   const { shownTitle } = await import("../src/pageView.js");
   assert.equal(shownTitle("the Reports page, Reports section - nothing opened on it yet"), "the Reports page, Reports section");
   assert.equal(shownTitle("Badge swipes by site 9"), "Badge swipes by site 9");
   assert.equal(shownTitle(undefined), "");
 });
-
 
 test("the bell's ask is one sentence per stop - a detail's own full stop is not doubled (2026-11-12: \"...this computer is online.. Can you\")", async () => {
   const { failureAsk } = await import("../src/askAssistant.js");

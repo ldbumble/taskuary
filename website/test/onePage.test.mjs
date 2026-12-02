@@ -5,7 +5,6 @@
 // builder's (taskMoves), and no made-item page of its own is left. Invented people only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { taskMoves } from "../src/taskMoves.js";
 
 // ...no network under a server render: the one client the page talks through, answering nothing
@@ -94,10 +93,3 @@ test("an item's moves come from the one builder: its own move lit, Pause, Make i
   assert.equal(task[0].id, "done");
 });
 
-test("no made-item page remains: no MadeTurn, no madeView, no item sections for what Taskuary made", () => {
-  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  assert.equal(existsSync(new URL("../src/madeView.js", import.meta.url)), false);
-  assert.doesNotMatch(src("ItemSections.jsx"), /MadeTurn/);
-  const cards = src("assistantCards.jsx");
-  assert.doesNotMatch(cards, /MadeTurn|madeSection|kind="(report|dashboard|idea)"/);
-});

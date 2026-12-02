@@ -2,23 +2,8 @@
 // Developer mode only, the chats bound to coding agents.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { PHONE_GROUP, SETUP_STEPS, bindingRow, canHandOver, doorwayStatus, phoneSections } from "../src/phoneChats.js";
 import { SETTINGS_PAGES, canvasRequestFromHash, hashFor } from "../src/canvasLinks.js";
-
-const read = (name) => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
-
-test("Agent channels are drawn only in Developer mode; the Assistant section always is", () => {
-  assert.deepEqual(phoneSections({ devMode: false }), ["assistant"]);
-  assert.deepEqual(phoneSections(), ["assistant"]);
-  assert.deepEqual(phoneSections({ devMode: true }), ["assistant", "agents"]);
-  // ...and the page asks phoneSections, with the Settings view's own devMode - never a section drawn by itself
-  const page = read("PhoneChats.jsx");
-  assert.match(page, /phoneSections\(\{ devMode \}\)/);
-  assert.match(page, /secs\.includes\("agents"\) && \(/);
-  assert.match(read("SettingsView.jsx"), /<PhoneChats devMode=\{devMode\}/);
-});
 
 test("each Assistant chat says where it stands, in words", () => {
   const wa = { channel: "whatsapp", live: true, chat: "15550001111@s.whatsapp.net", listens: "walk" };

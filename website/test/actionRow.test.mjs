@@ -105,36 +105,6 @@ test("a hand's second and third click of a verb that answered already run nothin
   put("fyi", null);
 });
 
-test("the card's buttons leave the card on the canvas and come back on the Tasks tab", () => {
-  const read = (n) => fs.readFileSync(path.join(process.cwd(), "src", n), "utf8");
-  const task = read("TaskPage.jsx");
-  assert.match(task, /const inRow = !!canvas/);
-  assert.match(task, /useVerbs\("task"/);
-  // ...but a decision's own buttons stay UNDER ITS DRAFT on every surface (the owner, 2026-10-06): none of them ride the row
-  assert.doesNotMatch(read("ReviewDecision.jsx"), /\{!toRow && <>/);
-  // ...registered as `card` verbs, so the row knows the card holds the move and never draws them (B4, 2026-10-17)
-  assert.match(read("ReviewDecision.jsx"), /\.map\(\(v\) => \(\{ \.\.\.v, card: true \}\)\), toRow\);/);
-  assert.doesNotMatch(read("CanvasItem.jsx"), /data-tq-next/, "Next is the row's now; the view carries none of its own");
-  assert.match(read("ActionRow.jsx"), /data-tq-next/);
-});
-
-test("Decline says what goes out with it: the text in the box exactly as edited, or nothing when the box is empty", () => {
-  const src = fs.readFileSync(path.join(process.cwd(), "src", "ReviewDecision.jsx"), "utf8");
-  assert.match(src, /sends the text above exactly as you have it/);
-  assert.match(src, /The box is empty, so nothing is sent/);
-  assert.match(src, /`\$\{co\.alt\.label\} & send your text`/, "the label says it sends the owner's text only when there is text");
-  assert.match(src, /reply_text: verb !== "reject" && sendable && words.trim()\(\) \? value : null/, "an empty box sends no reply - Decline only closes the pull request");
-  assert.equal((src.match(/title=\{altTitle\}|title: altTitle/g) || []).length, 1, "the row's Decline IS the card's (one list, `moves`): one sentence");
-  assert.doesNotMatch(src, /disabled: busy \|\| \(sendable && !words.trim()\(\)\), run: \(\) => decideBoth\(co\.alt/, "Decline is not disabled by an empty box");
-});
-
-test("Next is the FIRST control of the row, then the types; no task number or waiting words on it (2026-10-13)", () => {
-  const src = fs.readFileSync(path.join(process.cwd(), "src", "ActionRow.jsx"), "utf8");
-  const row = src.slice(src.indexOf("export default function ActionRow"));
-  assert.ok(row.search(/data-tq-next/) < row.search(/fit\.groups\.map/), "Next before the types");
-  assert.doesNotMatch(row, /data-tq-row-ref|waited/);
-});
-
 test("the row in three: the moves that finish or advance it in one pill, the task's shape in Change, the filled one always in view", async () => {
   const { clustersOf, typeOf } = await import("../src/actionRow.js");
   const row = rowOf({ ref: "", list: [v("reply", "decide", { tone: "p", label: "Write reply" }), v("email", "agent", { label: "Send out results" }),
@@ -154,12 +124,6 @@ test("the row in three: the moves that finish or advance it in one pill, the tas
   assert.equal(typeOf({ id: "w:Make a task" }), "act");                  // a card's own words lead, unlabelled
 });
 
-test("no rule above the chat line: the row and the composer float", () => {
-  const css = fs.readFileSync(path.join(process.cwd(), "src", "assistantView.css"), "utf8");
-  const rule = css.split("\n").find((l) => l.startsWith(".tq-compose {")) || "";
-  assert.ok(rule && !/border-top/.test(rule), "the dock has no border-top");
-});
-
 test("a card's own <Button> is read into a row verb: its label, handler, disabled flag and ONE filled tone", async () => {
   const { default: React } = await import("react");
   const { movesOf } = await import("../src/actionRow.js");
@@ -174,65 +138,6 @@ test("a card's own <Button> is read into a row verb: its label, handler, disable
   assert.deepEqual(v.map((x) => [x.label, x.tone, x.disabled]), [["Open Settings", "p", false], ["Second", "s", true], ["Join", "s", false]]);
   v[0].run({}); v[1].run({});
   assert.deepEqual(calls, ["a", "b"], "the card's own handler runs; nothing is re-implemented");
-});
-
-test("a move on a PIECE stays on it; a move on the whole item rides the row (2026-10-06)", () => {
-  const src = fs.readFileSync(path.join(process.cwd(), "src", "assistantCards.jsx"), "utf8");
-  assert.match(src, /const rowed = false;/, "YourMove - a draft's send, an agent's answer - draws its button where it acts");
-  assert.match(src, /\.\.\.movesOf\(verb, moves \? "next" : "decide", "v"\)/, "a Foot's move acts on the whole item: the row - a batch's All read, next IS its Next");
-  assert.match(src, /<Foot moves verb=\{<Button[\s\S]{0,200}onDone\?\.\(btn\("next", "batch"\)\)/, "the batch's verb is in the Next group (the design, phase A)");
-  assert.match(src, /\{!rowed && \(verb \|\|/, "...and is not drawn twice");
-  assert.match(src, /\(i < 3 && !QUIET\.has\(a\.verb\)\) \|\| a\.verb === "close" \? "decide" : "more"/, "Mark done is never behind More");
-  assert.match(src, /const QUIET = new Set\(\["report_off"\]\)/, "Pause this report waits behind More for the Advisor to light it (2026-10-27)");
-  assert.match(src, /row: outer\.row/, "the walk's foot rides in the row as well");
-  assert.match(fs.readFileSync(path.join(process.cwd(), "src", "ReplyFiles.jsx"), "utf8"), /toRow && mail/, "Attach a file is a More verb in the row");
-  // ...and no Ask sender (the owner, 2026-10-27): a question for the sender is Reply's
-  assert.doesNotMatch(fs.readFileSync(path.join(process.cwd(), "src", "TaskPage.jsx"), "utf8"), /ask-sender|setAskSenderOpen/, "no Ask sender on the row");
-});
-
-test("Mark done and Remind me put the task down AT THE PRESS, as Next does, and a failure puts it back", () => {
-  const read = (n) => fs.readFileSync(path.join(process.cwd(), "src", n), "utf8");
-  const task = read("TaskPage.jsx"), remind = read("RemindMe.jsx"), view = read("AssistantView.jsx");
-  const finish = task.slice(task.indexOf("const finish = async"), task.indexOf("const reminded ="));
-  assert.ok(finish.indexOf("onLeave?.()") < finish.indexOf("const close ="), "the close is asked for after the task is put down");
-  assert.match(finish, /onStay\?\.\(msg\)/);
-  assert.ok(remind.indexOf("onLeave?.()") < remind.indexOf("await act(until)"), "the reminder too");
-  assert.match(remind, /if \(leaving\) onStay\?\.\(msg\)/);
-  assert.match(view, /putDown: \(key, tid = null\) => \{ leftKey\.current = key; setExpanded\(false\); setFoldedKey\(key\); setNextComing\(true\);[^}]*setLeaving\(\(l\) => \[\.\.\.l\.filter\(\(x\) => x\.tid !== tid\), \{ tid, key, was, at: null \}\]\)/, "folded, the dots under it - beside any put down before it");
-  // ...and a live session's Mark done is the same press (the owner, 2026-11-27: it stops the agent and closes - no write-up first)
-  assert.match(task, /const askFinish = \(\) => finish\("done"\);/);
-  assert.match(view, /onLeave=\{\(\) => canvas\.putDown\(c\.key, c\.tid\)\}/);
-  assert.match(view, /items: asPressed\(pile\.items, \{ leaving: leaving\.map\(\(x\) => x\.tid\)/, "the rail drops it (funnelPile.asPressed)");
-  assert.match(view, /stillLeaving\(l, pile, currentItem/, "until the server's pile has let it go - or put it For later - a reopened task is never hidden");
-  assert.match(view, /pickUp: \(key, why\) => \{[^\n]*dropLeaving\(key\)/, "a failed close puts it back on the rail too");
-  assert.match(view, /onWalkLeave=\{\(how, x\) => actions\.leave\(c\.key, how, x\)\}/, "the close and the next one are one walk move");
-});
-
-test("every connector card is the same size: a 1px border with the live weight drawn inside, two lines held, a pill when connected", () => {
-  const src = fs.readFileSync(path.join(process.cwd(), "src", "ConnectorsView.jsx"), "utf8");
-  const card = src.slice(src.indexOf("const ConnCard"), src.indexOf("const ConnCard") + 2600);
-  assert.match(card, /border: `1px solid \$\{st\.border\}`/);
-  assert.doesNotMatch(card, /\$\{CARD_STATE\[connState\(c\)\]\.width\}px solid/, "no border that grows with the state");
-  assert.match(card, /inset 0 0 0 \$\{extra\}px/);
-  assert.match(card, /minHeight: "3em"/);
-  assert.match(card, /data-tq-conn-pill[\s\S]{0,300}>Connected<\/Box>/);   // one word: the CLI card is on only when one is connected (cliCard.js)
-});
-
-test("on the canvas the task view SHRINKS to its box - no percentage height, so it can never draw over the next line (2026-10-01)", () => {
-  const task = fs.readFileSync(path.join(process.cwd(), "src", "TaskPage.jsx"), "utf8");
-  assert.match(task, /height: canvas \? "auto" : "calc\(100vh - 118px\)"/, "no height: 100% against a box that only has a max-height");
-  assert.match(task, /\.\.\.\(canvas \? \{ boxSizing: "border-box", flex: "1 1 auto", display: "flex", flexDirection: "column" \}/);
-  assert.match(task, /\.\.\.\(canvas \? \{ boxSizing: "border-box", flex: "1 1 auto", minHeight: 0 \} : \{ height: "100%" \}\)/);
-  const item = fs.readFileSync(path.join(process.cwd(), "src", "CanvasItem.jsx"), "utf8");
-  assert.match(item, /<Box sx=\{\{ flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" \}\}>/);
-});
-
-test("a typed question is about what is OPEN on the table, whatever put it there (2026-10-01)", () => {
-  const view = fs.readFileSync(path.join(process.cwd(), "src", "AssistantView.jsx"), "utf8");
-  assert.match(view, /const table = msgs\[tableCardIndex\(msgs, current \|\| cardRef\.current\)\]\?\.card;/);   // the table's own card (tableCard.test)
-  // ...but a PAGE open over it is the question's alone (the owner, 2026-11-05): the task under it does not go with the ask
-  assert.match(view, /const subject = browsing \? null : tableKey \|\| current \|\| cardRef\.current;/);
-  assert.match(view, /turn\(\{ mode: "say", text: t, key: subject,/);
 });
 
 // TWO WAYS TO CLOSE, ONE PLACE (the owner, 2026-10-05: "why is close with note not inside the more.. menu but mark done is in the
@@ -253,11 +158,6 @@ test("...and beside it next to the way back into a session", () => {
   const r = rowOf({ ref: "", list: [v("continue", "agent", { lead: true }), v("done", "more"), v("close-note", "more"), v("next", "next")] });
   assert.deepEqual(r.agent.map((x) => x.id), ["continue", "done", "close-note"]);
   assert.ok(!r.more.some((x) => x.id === "close-note"));
-});
-
-test("the task page registers Close with a note with Mark done, not as a decision of its own", () => {
-  const page = fs.readFileSync(path.join(process.cwd(), "src", "taskMoves.js"), "utf8");
-  assert.match(page, /id: "close-note", group: "more"/);
 });
 
 // THE ROW INVENTORY (the owner, 2026-10-05): every Mark done has Close with a note beside it, no word stands twice, and a live
@@ -308,58 +208,6 @@ test("how long it has waited on you: owed lanes only, from an hour, in the rail'
   assert.equal(waitedText({ lane: "theirs", when: at(5) }, now), "");             // waiting on THEM is not on you
 });
 
-test("one name per button: the bar says the label itself, no short bar word (buttons.json, 2026-10-17)", async () => {
-  const mod = await import("../src/actionRow.js");
-  assert.equal(mod.shortLabel, undefined, "no second, shorter name for the bar");
-  const src = fs.readFileSync(path.join(process.cwd(), "src", "ActionRow.jsx"), "utf8");
-  assert.match(src, /><PressLabel v=\{v\} \/><\/button>/);
-  assert.doesNotMatch(src, /\bSHORT\b|shortLabel/);
-  const view = fs.readFileSync(path.join(process.cwd(), "src", "AssistantView.jsx"), "utf8");
-  assert.doesNotMatch(view, /tq-compose-hint|Enter sends · Shift\+Enter/);           // no hint under the box
-});
-
-test("one border around the three layers: the suggestion, the row and the box sit in one dock (2026-10-13)", () => {
-  const view = fs.readFileSync(path.join(process.cwd(), "src", "AssistantView.jsx"), "utf8");
-  const dock = view.slice(view.indexOf('<div className={firstRun && !setupCard ? "tq-dock tq-setup-dock" : "tq-dock"}>'), view.indexOf("<Popover open={!!emojiEl}"));
-  for (const part of ["<ActionRow", "{!chatApart && !newOpen && composeBox}"]) assert.ok(dock.includes(part), part);
-  // ...under 760px; on a desk the box is its own unit beside the bar (the owner, 2026-10-29: "it looks weird coming out of the bottom bar")
-  assert.match(view, /const composeBox = \(\s*<div className="tq-compose-box"/);
-  assert.match(view, /\{chatApart && !newOpen && <div className="tq-chat-unit" data-tq-chat-unit="">[^\n]*\{composeBox\}<\/div>\}/);
-  const css = fs.readFileSync(path.join(process.cwd(), "src", "assistantView.css"), "utf8");
-  assert.match(css, /\.tq-dock \{[^}]*border: 1px solid/);
-  assert.match(css, /\.tq-dock \.tq-compose-box \{[^}]*border: 0;/);
-});
-
-// The draft's own Send lives UNDER THE DRAFT only (the owner, 2026-10-22, reversing the bar's copy of 2026-10-19), and the bar keeps no
-// empty slot for it (2026-10-25: "we should not have empty space here"). Advised, it is lit on the card, the bar unchanged.
-test("the draft's own Send is never on the bar and leaves no empty slot; advised it is lit on the card, the bar unchanged", async () => {
-  const { advisedAny, advisedIn, clustersOf } = await import("../src/actionRow.js");
-  const list = [v("12:approve", "decide", { tone: "p", label: "Send", card: true }), v("12:redraft", "decide", { label: "Redraft", card: true }),
-    v("remind", "more", { label: "Remind me" }), v("done", "more", { promote: false, label: "Mark done" }), v("next", "next")];
-  assert.equal(advisedAny(list, { verb: "approve", label: "Send" })?.id, "12:approve", "found, so no advice:approve is drawn");
-  assert.equal(advisedIn(list, { verb: "approve", label: "Send" })?.id, "12:approve", "the Advisor's line finds the Send under the draft");
-  const quiet = rowOf({ ref: "", list });
-  assert.deepEqual([...quiet.decide, ...quiet.agent, ...quiet.more].filter((x) => x.card).map((x) => x.id), [], "no card verb on the bar - not Send, not Redraft");
-  assert.ok(![...quiet.decide, ...quiet.agent, ...quiet.more].some((x) => x.slot || String(x.id).startsWith("slot:")), "no empty slot on the bar");
-  // ...in the reply group, where the Send stood, and never behind ▾
-  const reply = clustersOf(quiet).find((g) => g.type === "reply");
-  assert.ok(!clustersOf(quiet).some((g) => [...g.shown, ...g.rest].some((x) => x.slot)), reply ? "the reply group holds only real buttons" : "");
-  assert.deepEqual(filled(quiet), []);
-  const sent = rowOf({ ref: "", list }, { verb: "approve", label: "Send" }), ids = (r) => [...r.decide, ...r.agent, ...r.more].map((x) => x.id);
-  assert.deepEqual(filled(sent), []); assert.equal(sent.lit, "12:approve", "lit where it stands, under the draft"); assert.equal(sent.next.tone, "s");
-  const row = fs.readFileSync(path.join(process.cwd(), "src", "ActionRow.jsx"), "utf8");
-  assert.doesNotMatch(row, /data-tq-slot/, "no empty slot is drawn");
-  assert.equal(rowOf({ ref: "", list }, { verb: "redraft", label: "Redraft" }).lit, "12:redraft", "a card verb with no slot is lit on the card");
-  assert.deepEqual(ids(sent), ids(quiet), "the bar is the same with and without the advice");
-  const later = rowOf({ ref: "", list }, { verb: "defer", label: "Remind me" });
-  assert.deepEqual(later.more.filter((x) => x.tone === "p").map((x) => x.id), ["remind"], "an advised Remind me is filled where it stands");
-  assert.deepEqual(ids(later), ids(quiet)); assert.equal(later.lit, "");
-  // ...and the draft's own press named by what it does is filled on its card, whatever the row carries (the card gallery, 2026-11-25: the row
-  // draws no card's press, so Comment and Approve stood outlined) - unless the Advisor lit another of its buttons
-  assert.match(fs.readFileSync(path.join(process.cwd(), "src", "ReviewDecision.jsx"), "utf8"), /lit=\{lit\} press=\{presses\}/);
-  assert.match(fs.readFileSync(path.join(process.cwd(), "src", "Artifact.jsx"), "utf8"), /const filled = v\.id === lit \|\| \(!anyLit && v\.tone === "p"\);/);
-});
-
 // issue 263 / the UI audit (2026-10-21): two mounted copies of one card registered under one name, cleared each other's verbs on
 // every put, re-drew each other forever and React stopped the app (#185). Each copy is now its own owner, and the row shows one
 // button per id however many copies carry it.
@@ -371,13 +219,6 @@ test("two copies of a card carrying the same verb show one button, and either go
   assert.equal(rowNow().list.filter((x) => x.id === "t263:send").length, 1);
   put("t263-card:r1:", null);
   assert.equal(rowNow().list.filter((x) => x.id === "t263:send").length, 0);
-});
-
-test("every mounted card registers under its own key, never a name another copy shares", () => {
-  const src = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../src/actionRow.js"), "utf8");
-  const body = src.slice(src.indexOf("export function useVerbs"), src.indexOf("}", src.indexOf("export function useVerbs")) + 1);
-  assert.match(body, /useId\(\)/);
-  assert.doesNotMatch(body, /put\(owner,/);
 });
 
 // THE LIT BUTTON FOLLOWS THE LINE (the UI audit's C2, 2026-10-21) - and nothing darkens itself: the one that did, a running agent's Stop

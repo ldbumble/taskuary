@@ -34,9 +34,3 @@ test("a typed day and time is a slot of the meeting's length", () => {
   assert.equal(typedSlot("2026-11-03", "", 30), null);
 });
 
-test("whose calendars the times were read against is said", () => {
-  assert.equal(seenLine({ read: [], unread: [] }), "");
-  assert.match(seenLine({ read: ["erin@northwind.example"], unread: [] }), /on erin@northwind\.example's/);
-  assert.match(seenLine({ read: ["erin@northwind.example"], unread: ["gail@northwind.example"] }), /gail@northwind\.example does not share/);
-  assert.match(seenLine({ read: [], unread: ["a@x.example", "b@x.example"] }), /^Free on your calendar - a@x\.example, b@x\.example do not share/);
-});

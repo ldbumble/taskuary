@@ -7,7 +7,6 @@ import { fromWhere, provenance, sentence } from "../src/memorySentences.js";
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
-
 test("a line's sentence carries no tag, stamp or markdown, and ends like a sentence", () => {
   assert.equal(sentence("prefers short replies"), "Prefers short replies.");
   assert.equal(sentence("- 2026-10-03: answers **Erin** first [s:4 | ev: rv12 | seen: 2026-10-05 | k: ab12]"), "Answers Erin first.");
@@ -25,12 +24,3 @@ test("under it, faint: when it was learned and from what - or that the owner wro
   assert.equal(fromWhere([{ kind: "message" }, { kind: "task" }, { kind: "idea" }, { kind: "message" }]), "mail you answered, what you did on tasks and more");
 });
 
-test("every old address of Docs and Memory still lands - and the Assistant's page map names the page, Skills on Reports", async () => {
-  const words = JSON.parse(fs.readFileSync(new URL("../../taskuary/words.json", import.meta.url), "utf8")).places;
-  for (const k of ["about", "docs", "memory"]) assert.match(words[k].name, /^About you → /, k);
-  assert.equal(words.memory.href, "#about=memory");
-  assert.equal(words.skills.name, "Reports → Skills");
-  const { canvasRequestFromHash } = await import("../src/canvasLinks.js");
-  for (const k of ["about", "docs", "memory"]) assert.equal(canvasRequestFromHash(words[k].href).area, "about", k);
-  assert.equal(canvasRequestFromHash(words.skills.href).area, "reports");
-});

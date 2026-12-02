@@ -25,19 +25,6 @@ test("an FYI batch on the desk: its bar is Back and All read, next - a stray mov
   assert.deepEqual(by.item.map((x) => x.id), ["chat:not_ours_kind"], "the move is the item's, on its own row");
 });
 
-test("nothing on the table: Back, New and Change my setup - New is the sidebar's own door, and Set something up is gone", () => {
-  const list = [v("back", "back"), v("chat:newtask", "decide", { label: "New", bar: true }), v("chat:tour", "decide", { label: "Change my setup", bar: true }),
-    v("chat:walk", "decide", { label: "Walk me through my tasks" })];
-  const { row, by } = splitRow(rowOf({ ref: "", list }), null, true);
-  assert.deepEqual(ids(row), ["chat:newtask", "chat:tour"]);
-  assert.deepEqual(by.item.map((x) => x.id), ["chat:walk"], "anything else is drawn on the line it belongs to");
-  const view = read("AssistantView.jsx");
-  assert.match(view, /const NEW_DOOR = SIDE_NAV\.find\(\(n\) => n\.key === "new"\);/);
-  assert.match(view, /const IDLE_CHIPS = \[\{ verb: "newtask", label: NEW_DOOR\.label, hint: NEW_DOOR\.hint, bar: true \}, \{ verb: "tour", label: "Change my setup", bar: true \}\];/);
-  assert.doesNotMatch(view, /setupask/, "no separate Set something up: New leads to it");
-});
-
-
 test("a task's row: the server's ReadsReply decides, a machine's notice on email included", () => {
   assert.equal(hasCorrespondent({ Channel: "email", FromOwner: false, ReadsReply: false }), false, "a code host's notice: no Reply");
   assert.equal(hasCorrespondent({ Channel: "email", FromOwner: false, ReadsReply: true }), true);

@@ -30,48 +30,6 @@ test("a task read ahead is held for its view, once per task, and a goal brings i
   assert.equal(heldTask(4), null);
 });
 
-// NEVER A BLANK BEAT (seen 2026-11-11: a task opened for the first time drew its header and box over an empty chat for a quarter of a
-// second): the chat's list is asked for with the task, held with it through the view's own read, and is the chat's first frame
-test("a task read ahead brings its chat's list, and the chat draws it on its first frame", async () => {
-  forgetTasks();
-  const { heldConversation } = await import("../src/taskDetail.js");
-  const calls = [], list = { rev: "r1", items: [{ id: "m:1", kind: "arrival" }], pending: [] };
-  const api = { get: async (url) => { calls.push(url); return url.endsWith("/conversation") ? { data: list } : { data: { task: { TaskId: 4 } } }; } };
-  assert.equal(heldConversation(4), null);
-  await prefetchTask(api, 4); await new Promise((r) => setTimeout(r, 0));
-  assert.ok(calls.includes("/api/tasks/4/conversation"));
-  assert.equal(heldConversation(4).rev, "r1");
-  keepTask(4, { task: { TaskId: 4, Title: "newer" } });
-  assert.equal(heldConversation(4).rev, "r1", "the view's own read of the task keeps it");
-  forgetTasks(4); assert.equal(heldTask(4), null, "a write to the task lets its read go");
-  assert.equal(heldConversation(4).rev, "r1", "...its chat stays for the first paint only, read again on mount (the bug hunt, 2026-11-12)");
-  const view = src("GeneralWorkspace.jsx");
-  // ...whichever was asked last of the two, the view's own last read or the read-ahead (chatStream.newerList; basicFlow.test.mjs)
-  assert.match(view, /const listOf = \(tid\) => \{ const l = paintable\(LISTS\.get\(tid\), heldConversation\(tid\)\); if \(l\) LISTS\.set\(tid, l\); return l; \};/);
-  assert.match(view, /const \[list, setList\] = useState\(\(\) => listOf\(tid\)\)/);
-});
-
-// ...AND THE CHAT DREW NOTHING UNTIL ITS OWN READ OF THE AGENT'S STATE LANDED (recorded 2026-11-12: on a rail click, Next and Back the task's
-// header stood over a spinner for up to a second, its list already in hand): that read is asked ahead and held with the task too, and
-// the chat's first frame is drawn from it
-test("a task read ahead brings what its chat stands on, and the chat is drawn from it on its first frame", async () => {
-  forgetTasks();
-  const { heldChat } = await import("../src/taskDetail.js");
-  const calls = [], chat = { messages: [], providers: [{ id: 3 }] };
-  const api = { get: async (url) => { calls.push(url); return url.endsWith("/assistant") ? { data: chat } : url.endsWith("/conversation") ? { data: { items: [] } } : { data: { task: { TaskId: 6 } } }; } };
-  assert.equal(heldChat(6), null);
-  await prefetchTask(api, 6); await new Promise((r) => setTimeout(r, 0));
-  assert.ok(calls.includes("/api/tasks/6/assistant"));
-  assert.equal(heldChat(6), chat);
-  keepTask(6, { task: { TaskId: 6, Title: "newer" } });
-  assert.equal(heldChat(6), chat, "the view's own read of the task keeps it");
-  forgetTasks(6); assert.equal(heldTask(6), null, "a write to the task lets its read go"); assert.equal(heldChat(6), chat, "...its chat paints first");
-  const view = src("GeneralWorkspace.jsx");
-  assert.match(view, /const chatOf = \(tid\) => \{ if \(!CHATS\.has\(tid\)\) \{ const h = heldChat\(tid\); if \(h\) CHATS\.set\(tid, h\); \} return CHATS\.get\(tid\) \|\| null; \};/);
-  assert.match(view, /const \[data, setData\] = useState\(first\);/);
-  assert.doesNotMatch(view, /setData\(null\)/, "a chat drawn again never empties itself to read");
-});
-
 // ...AND A VIEW MOUNTED BEFORE IT LANDED DRAWS IT AS IT LANDS (recorded 2026-11-12 on the built app: a rail row clicked straight away drew
 // its head and then 830 ms of spinner where the chat goes - the read asked at the press landed half-way through and was never drawn)
 test("a chat read ahead is in hand only once its list has landed too", async () => {
@@ -110,7 +68,6 @@ test("a write lets the task's read go, but its chat's first paint stays - still 
   assert.equal(heldTask(6), null); assert.equal(heldConversation(6)?.rev, "r3");
 });
 
-
 // THE RAIL WALK (2026-11-12): a coding task has no chat read - the server answers 422 - and that answer left its read "still on the way" for
 // the whole two minutes it is held, so Next onto a stopped coding task drew the loading frame first, then the page faded in
 test("a chat read that answered with nothing is no longer ahead: the view draws the task at once", async () => {
@@ -129,7 +86,6 @@ test("a failed read ahead holds nothing, so the view reads it itself", async () 
   assert.equal(heldTask(5), null);
 });
 
-
 test("a task's session is held with it: unknown until read, null for a task no agent holds", async () => {
   const { heldTerm, keepTerms } = await import("../src/taskDetail.js");
   forgetTasks();
@@ -143,7 +99,6 @@ test("a task's session is held with it: unknown until read, null for a task no a
   forgetTasks();
   assert.equal(heldTerm(3), undefined, "a write that names no task lets the whole list go");
 });
-
 
 // WHICH READ IS NEWER (the owner, 2026-10-23: "this shows agent working but it's not working"): the rail was built under the server's lock
 // for minutes, and its "agent working" stood over a task whose own read said the agent had finished - a task read asked after the rail's

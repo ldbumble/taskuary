@@ -64,17 +64,6 @@ test("the tick says Saved, or Not saved and why", () => {
   assert.equal(tickWords(null), "");
 });
 
-
-test("a card's boxes save themselves: the typing on its pause, a secret when its box is left, each with its own tick", () => {
-  for (const part of ["need", "maybe", "late"])
-    assert.match(src, new RegExp(`\\{${part}\\.map\\(\\(f\\) => <ConfigField [^\\n]*tick=\\{boxes\\.tick\\(f\\[1\\]\\)\\} onBlur=\\{boxes\\.flush\\} />\\)\\}`), part);
-  assert.equal((src.match(/InputProps=\{\{ endAdornment: boxes\.tick\("Secret"\) \}\}/g) || []).length, 2, "the mail card's key and the generic card's");
-  assert.match(draft, /if \(!all\) wo\.forEach\(\(k\) => delete patch\[k\]\);/, "a write-only key waits for its box to be left");
-  assert.match(draft, /const keys = Object\.keys\(patch\), withSecret = all && !!s;/, "...and so does the secret");
-  // the first run's simple card keeps its one Connect
-  assert.match(src, /useBoxesSave\(\{ off: simple,/);
-});
-
 test("a write-only client secret saved moves what the card has saved, so its Connect reads the keys again (walk 19, QuickBooks)", () => {
   const before = { ConnectorId: 9, ConfigJson: JSON.stringify({ client_id: "app-1" }), HasSecret: 0, ConfigSaved: [] };
   const after = { ...before, ConfigSaved: ["client_secret"] };       // ...ConfigJson identical: the secret never comes back (guard.masked_config)

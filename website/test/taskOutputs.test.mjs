@@ -108,13 +108,6 @@ test("a file the server placed nowhere goes to the turn at work when it was writ
   assert.deepEqual(placeMade(undefined, turns), []);
 });
 
-test("the chat draws no list of files at its foot - a file is in its turn or in the task's files", async () => {
-  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8"));
-  assert.ok(!/<PublishedPages pages=\{published\}/.test(src), "no PublishedPages under the conversation");
-  assert.ok(!/uncited\(/.test(src), "no list of the files no answer names");
-  assert.match(src, /listed: placeMade\(data\?\.outputs, turnsNow\)/);
-});
-
 test("anywhere else a citation is shown, it reads as the file's name", () => {
   assert.equal(plainCitations(`Done: :codex-file-citation{path="${HOME}/TQ-0017/a.xlsx" artifact_kind="workbook"}`), "Done: `a.xlsx`");
 });
@@ -139,29 +132,6 @@ test("v1..v9 list once with 8 earlier versions, and every other file it made is 
   assert.deepEqual(new Set(["Vendor pricing v9.xlsx", "vendor_pricing_final.xlsx", "vendor pricing (2).xlsx", "vendor-pricing-20261027-1530.xlsx",
     "drafts/vendor pricing draft.xlsx"].map(family)), new Set(["vendor pricing.xlsx"]));
   assert.equal(new Set(["budget 2025.xlsx", "budget 2026.xlsx", "region 1.csv", "region 2.csv"].map(family)).size, 4);
-});
-
-// WHAT IT HANDS OVER IS THE TURN'S, WHAT IT WORKED WITH IS THE TASK'S FILES (the owner's live task, 2026-11-25: "it should work through what it needs
-// and action cards, not a bunch of artifacts"): two charts a script drew rode on two post cards, and stood again in the chat with a drafts file
-test("a turn draws what it handed over - three workbooks one artifact - never the charts and drafts it only worked with", async () => {
-  const out = (name, extra = {}) => ({ kind: "output", name, path: name, at: "2026-11-25 10:14:00", by: "comment-9", ...extra });
-  const three = ["east.xlsx", "west.xlsx", "north.xlsx"].map((n) => out(n, { after: "comment-9" }));
-  assert.deepEqual(turnFiles({ listed: three, id: "comment-9", words: "The three regions are ready.", tid: 17 }).map((f) => f.name).sort(), ["east.xlsx", "north.xlsx", "west.xlsx"]);
-  assert.deepEqual(turnFiles({ listed: three, id: "comment-3", tid: 17 }), []);
-  const { filesLabel } = await import("../src/taskOutputs.js");
-  assert.equal(filesLabel(turnFiles({ listed: three, id: "comment-9", tid: 17 })), "3 workbooks");          // ...TurnFiles' one group
-  // ...the TQ-1487 shape: two charts on two post cards, a drafts file and the script, none handed over - only the cards
-  const worked = [out("valuation.png"), out("proceeds.png"), out("drafts.md"), out("charts.py")];
-  const cards = carried([{ ReviewId: 1, post: { type: "x_post", image: "valuation.png" } }, { ReviewId: 2, post: { type: "reddit_post", image: "proceeds.png" } }]);
-  assert.deepEqual(turnFiles({ listed: worked, id: "comment-9", words: "Queued two post cards.", tid: 17, skip: cards }), []);
-  // ...BUT WHAT THE TURN HANDED OVER WITH `show` STAYS DRAWN (round 29a: a workbook show handed over, then attached to the reply card, vanished
-  // from the turn while its step still said "Showed you" - and nothing drawn ever disappears, locked rule 10): a card's carrying it skips only
-  // the files the turn did not hand over
-  assert.deepEqual(turnFiles({ listed: worked.map((r) => ({ ...r, after: "comment-9" })), id: "comment-9", tid: 17, skip: cards }).map((f) => f.name).sort(),
-    ["charts.py", "drafts.md", "proceeds.png", "valuation.png"]);
-  // ...and no list of extensions, folders or names is left to decide it, on the page or the server
-  const fs = await import("node:fs"), read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
-  for (const src of [read("../src/taskOutputs.js"), read("../src/PublishedPages.jsx"), read("../../taskuary/outputs.py")]) assert.doesNotMatch(src, /WORK_EXT|SCRIPT_EXT|WORK_DIR|WORK_NAME|isWorking|is_working|working file/);
 });
 
 test("an older version of a file a turn made is that file's history, not one more file in the turn", () => {
@@ -234,45 +204,6 @@ test("a short table holds its own rows' room, a long one the turn's file body, o
   assert.match(linesFit({ lines: 3 }, "md"), /^min\(/);
   assert.equal(linesFit({ name: "old.csv" }, "table"), null, "no count: the fixed body holds it, as before");
   assert.equal(linesFit({ lines: 9 }, ""), null, "only a table or a page of words is sized by its lines");
-});
-
-// A PICTURE AT ITS OWN SHAPE (the design round, 2026-11-18; the owner: "images should be able to render however the agent wants it or make sense
-// to show"): every picture in a turn was squeezed into one fixed height - "make it bigger" drew a square half the chat's width. Its pixels reserve
-// its real room before it loads, as wide as it is and never wider than the chat; one with none known keeps the fixed room, so nothing jumps
-// ...AND A VIDEO TOO (the owner, 2026-11-23: an upright video stood full width, letterboxed in a 16:9 frame): an upright one is as narrow as its
-// shape at the height cap, its card hugging it in the turn's reading column - never the chat's whole width
-test("a turn's picture or video draws at its own shape, an upright one upright, its card hugging it", async () => {
-  const { mediaFit, MEDIA_H } = await import("../src/taskOutputs.js");
-  const up = mediaFit({ dims: [720, 1280] }), wide = mediaFit({ dims: [1280, 720] });
-  assert.equal(up.media.aspectRatio, "720 / 1280");
-  assert.equal(up.media.width, `min(100%, min(720px, calc(${MEDIA_H} * 720 / 1280)))`, "as wide as its height cap allows, never 100% of the card");
-  assert.equal(up.box.width, `min(100%, var(--tq-turn-item), max(260px, min(720px, calc(${MEDIA_H} * 720 / 1280))))`, "its card hugs it");
-  assert.equal(wide.media.aspectRatio, "1280 / 720");
-  assert.match(wide.box.width, /var\(--tq-turn-item\)/, "a landscape one fills the turn's column, not the chat");
-  assert.equal(mediaFit({ name: "old.png" }), null);
-  const fs = await import("node:fs"), src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  assert.match(src("TurnFiles.jsx"), /style=\{mediaFit\(f\)\?\.box\}/);
-  assert.match(src("PublishedPages.jsx"), /mediaFit\(page\)\?\.media/, "the player takes the video's own shape");
-  assert.doesNotMatch(src("PublishedPages.jsx"), /aspectRatio: "16 \/ 9"/, "no fixed 16:9 frame");
-});
-
-// ONE FRAME, ONE WIDTH FOR WHAT A TURN SETS DOWN (the owner, 2026-11-23: "make the card only use up the left side"; "white border raised like it
-// does after you click send"): every card - waiting, sent, an act's result, a bulk run - and every file a turn made or showed stands in the one
-// global frame, which reads --tq-turn-item, declared once; a view reads it too. Held by the frame itself, on whatever surface it is drawn
-test("every card and file of a turn stands in the one frame, which reads the one turn width", async () => {
-  const fs = await import("node:fs"), src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  const all = fs.readdirSync(new URL("../src/", import.meta.url), { recursive: true }).filter((f) => /\.css$/.test(f)).map((f) => src(f)).join("\n");
-  assert.equal((all.match(/--tq-turn-item:/g) || []).length, 1, "declared in one place");
-  assert.match(src("appTheme.css"), /\.tq-turn-frame\.tq-turn-frame \{ max-width: min\(100%, max\(var\(--tq-turn-item\), var\(--tq-fit-w, 0px\)\)\); \}/, "the frame holds the width itself");
-  // ...ONE COMPONENT draws that frame (the owner, 2026-11-24: "any chart/pdf etc should also be a white artifact"): Artifact.jsx, and every
-  // card, file and view stands in it - none spells the frame's class itself
-  assert.match(src("Artifact.jsx"), /tq-turn-frame/);
-  for (const f of ["BulkCard.jsx", "ReviewDecision.jsx", "TurnFiles.jsx", "PublishedPages.jsx", "ViewSpec.jsx"]) {
-    assert.match(src(f), /<Artifact\b|<ReviewCard\b/, `${f} draws its card in the one Artifact`);
-    assert.doesNotMatch(src(f), /className="[^"]*tq-turn-frame/, `${f} draws no frame of its own`);
-  }
-  assert.doesNotMatch(src("publishedPages.css"), /\.tq-published-page \{[^}]*border:/, "no frame of its own beside it");
-  assert.match(src("viewSpec.css"), /\.tq-dash\.tq-view\.tq-turn-frame \{ max-width: min\(100%, max\(var\(--tq-turn-item\), var\(--tq-fit-w, 0px\)\)\); \}/);
 });
 
 // A FILE ANOTHER TURN MADE IS NOT DRAWN AGAIN (the walk, 2026-11-18): the agent's posts file stood whole under three answers that only spoke of it

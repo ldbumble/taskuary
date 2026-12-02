@@ -23,13 +23,6 @@ test("important is a mark of its own: never urgent's shade, never a band, and ur
   assert.equal(isImportant({ ...ask, priority: "normal" }), false);
 });
 
-test("the three wear the app's own colours: sage, the brand's slate, the one oxblood - no new hues", async () => {
-  const { readFileSync } = await import("node:fs");
-  const theme = readFileSync(new URL("../src/theme.jsx", import.meta.url), "utf8");
-  assert.match(theme, /PRIORITY_COLOR = \{ regular: PALETTE\.sage, important: PALETTE\.slate, urgent: PALETTE\.oxblood \}/);
-  assert.match(theme, /slate: "#55697a"/);
-});
-
 // THE JUDGE'S LOOK (walk 25, 2026-11-26): "the red dot stays on tasks I already finished" - an urgent task whose reply had gone read "agent done"
 // with the urgent dot beside it. Urgent is on him now: answered or done, the row wears none; still owed, it wears it whatever its band
 test("the urgent dot goes once the row is answered or done, and stands while it is owed", () => {

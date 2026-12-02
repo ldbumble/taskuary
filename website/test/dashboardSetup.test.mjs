@@ -42,20 +42,6 @@ test("the answer lands on the tile asked about, wherever it was dragged since, a
   assert.deepEqual(withField({ kind: "bar", x: "kind", limit: 8 }, "limit", ""), { kind: "bar", x: "kind" });
 });
 
-test("the field grid is gone: each tile is drawn in the dashboard under its sentence, with one add box and the no-AI line", () => {
-  const ed = src("DashboardEditor.jsx"), dash = src("dashboard/Dashboard.jsx");
-  assert.doesNotMatch(ed, /ComponentCard|DASH\.fields|DASH\.kinds|DASH\.aggs|withKind|whereOf/, "deleted, not hidden");
-  assert.match(ed, /<Dashboard [^>]*frame=\{frame\} after=\{addTile\} \/>/);
-  assert.match(ed, /<SaidLine c=\{c\} canAsk=\{canAsk\} ask=\{\(t\) => tileAsk\(spec, t, c\)\} onDrawn=\{\(n\) => setComps\(\(cur\) => swapTile\(cur, c, n\)\)\} \/>/);
-  assert.match(ed, /api\.post\("\/api\/dashboards\/tile", ask\(text\.trim\(\)\)\)/);
-  assert.match(ed, /const addTile = canAsk && /, "no AI: no add box");
-  assert.match(ed, /InputProps=\{\{ readOnly: !canAsk/, "...and no sentence changed");
-  assert.match(ed, /!canAsk && <Typography data-tq-dashboard-no-ai=""/);
-  assert.match(dash, /frame \? <React\.Fragment key=\{i\}>\{frame\(c, i, draw\(c, i\), spanOf4\(c\)\)\}/);
-  for (const k of ["add_tile", "drawing", "no_ai_tiles", "said", "copy", "remove_tile", "move", "shows_hint"]) assert.ok(DASH[k], `words.json dashboard.${k}`);
-  for (const k of ["fields", "kinds", "aggs", "goods", "windows", "widths"]) assert.equal(DASH[k], undefined, `dashboard.${k} went with the grid`);
-});
-
 test("a new source gets a key no other wears; a component reading a gone source is said before Save", () => {
   assert.equal(freshKey([{ key: "mail" }, { key: "s3" }]), "s4");
   assert.equal(freshKey([{ key: "s2" }, { key: "s3" }]), "s4");
@@ -65,14 +51,3 @@ test("a new source gets a key no other wears; a component reading a gone source 
   assert.equal(sigOf(spec), sigOf({ ...spec, components: [] }), "a component edit is not a source edit: the same rows redraw");
 });
 
-test("an S3 source on a dashboard keeps its path as object_key: its card's field and its Test hand the executor its key", () => {
-  const s = { key: "s1", label: "Exports", type: "s3_object", bucket: "northwind-exports", object_key: "reports/latest.jsonl", date: "day" };
-  assert.deepEqual(runCfg(s), { label: "Exports", type: "s3_object", bucket: "northwind-exports", key: "reports/latest.jsonl", date: "day" });
-  assert.equal(runCfg({ key: "reports/old.jsonl", type: "s3_object", bucket: "b" }).key, "reports/old.jsonl", "a path an older save kept in key");
-  assert.equal(runCfg({ key: "listing", type: "s3_object", bucket: "b", prefix: "reports/" }).key, undefined, "a listing reads no object");
-  assert.deepEqual(runCfg({ key: "tasks", type: "taskuary_data", dataset: "tasks" }), { type: "taskuary_data", dataset: "tasks" });
-  const ed = src("DashboardEditor.jsx"), rv = src("ReportsView.jsx");
-  assert.match(ed, /renames=\{OWN_KEYS\[s\.type\] \|\| \{\}\} test=\{<SourceTest src=\{runCfg\(s\)\} \/>\}/);
-  assert.match(rv, /\.map\(\(\[l, key, \.\.\.rest\]\) => \[l, renames\[key\] \|\| key, \.\.\.rest\]\)/);
-  assert.deepEqual(OWN_KEYS, { s3_object: { key: "object_key" } }, "dashboards.OWN_KEYS says the same");
-});

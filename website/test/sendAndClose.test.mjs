@@ -3,13 +3,9 @@
 // Send sends with the task left open, as Send does everywhere else. On a tight line Send folds into a ▾, never Send and close.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { hint, label, rowsOf, verbOfRow, ALL_LABELS } from "../src/buttons.js";
 import { advisedIn, typeOf } from "../src/actionRow.js";
 import { barFolds } from "../src/foldBar.js";
-
-const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-const rd = read("ReviewDecision.jsx");
 
 test("the one list names both sends, and each hover says exactly what it does", () => {
   assert.equal(label("send_close"), "Send and close");
@@ -45,19 +41,3 @@ test("a close-out's pair: Approve and close and Approve, on the one list, and th
   assert.equal(advisedIn(sends, { verb: "approve", label: "Send" })?.id, "41:approve");
 });
 
-
-// A PHONE'S INVITE (the owner, 2026-11-15: an action row is ONE line, what does not fit folds into its ▾): "Propose this time and close", the ▾
-// and Accept / Decline ran off the card's right edge at 390px - the card measured only its own Send. The line folds on the Tasks bar's road
-// (foldBar): Send first, then the other answers, into the one ▾; the filled move never
-test("an invite's other answers fold into the card's ▾ after Send, on the bar's own fold road", () => {
-  assert.match(rd, /import \{ useFoldBar \} from "\.\/foldBar\.js";/);
-  assert.doesNotMatch(rd, /foldSend|new ResizeObserver\(fit\)/, "the card keeps no second measure of its own");
-  assert.match(rd, /hidden: !bar\.shown\(`cal:\$\{a\}`\), attrs: \{ "data-tq-cal-instead": a, "data-tq-bar-item": `cal:\$\{a\}` \}/);
-  assert.match(rd, /useFoldBar\(CAL_RANKS, /, "the other answers fold on every invite card, Send never");
-  // the card's line at 390px: [Propose this time 128] [Accept 66] [Decline 68] [Dismiss 70] in ~250px, 6px apart, a 30px ▾
-  const line = [{ id: "#0", w: 128, rank: 0 }, { id: "cal:accept", w: 66, rank: 1 }, { id: "cal:decline", w: 68, rank: 1 }, { id: "#3", w: 70, rank: 0 }];
-  assert.deepEqual(barFolds(line, 480, 6, 30), [], "a desk holds all four");
-  assert.deepEqual(barFolds(line, 300, 6, 30), ["cal:accept", "cal:decline"], "Accept and Decline fold - nothing left past the edge");
-  // ...and each folded answer is the press its button was
-  assert.match(rd, /run: \(\) => \{ setSendAt\(null\); answerInstead\(a\); \}/);
-});

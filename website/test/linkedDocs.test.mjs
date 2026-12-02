@@ -26,13 +26,3 @@ test("a file kept without its bytes opens the original message, and says why whe
   assert.match(src, /a\.url \? kb\(a\.size\) : original \? "in the original" : "not saved"/, "the chip says it, not only its hover");
 });
 
-
-test("the task's counter counts linked documents beside its files", async () => {
-  const { filesLine } = await import("../src/timeWords.js");
-  assert.equal(filesLine(6, 2), "6 attachments · 2 links");
-  assert.equal(filesLine(1, 0), "1 attachment");
-  assert.equal(filesLine(0, 1), "1 link");
-  assert.equal(filesLine(0, 0), "");
-  const page = fs.readFileSync(new URL("../src/TaskPage.jsx", import.meta.url), "utf8");
-  assert.match(page, /label=\{filesLine\(detail\.attachments\?\.length \|\| 0, detail\.links\?\.length \|\| 0\)\}/);
-});

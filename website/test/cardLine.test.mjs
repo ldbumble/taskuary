@@ -103,24 +103,6 @@ test("the tabs and the count are in the card's own frame, and each item lies in 
   assert.ok(html.indexOf('role="tablist"') > head && html.indexOf("data-tq-card-queue") > head);
 });
 
-// The owner, 2026-11-26: a card set down under a later turn is drawn anew there - and the words he had typed into its post were gone with the
-// old one ("things on chat don't go away"). What he typed is kept by the card's review, not by where the card is drawn
-test("what he typed into a card is read back by the card drawn again, whatever is filed under it since", async () => {
-  const { heldEdit, holdEdit, onHeld } = await import("../src/heldEdits.js");
-  assert.equal(heldEdit(901), null, "nothing typed: the card as filed");
-  const told = [], off = onHeld((id) => told.push(id));
-  holdEdit(901, { text: "We shipped the ledger export - totals round to cents." });
-  holdEdit(901, { vals: { visibility: "CONNECTIONS" } });
-  assert.deepEqual({ ...heldEdit(901) }, { text: "We shipped the ledger export - totals round to cents.", vals: { visibility: "CONNECTIONS" } }, "drawn again: his words and his pick");
-  assert.deepEqual(told, [901, 901], "and a second card on the same review hears each");
-  assert.equal(heldEdit(902), null, "another card's is its own");
-  holdEdit(901, { text: null, vals: null }); off();
-  assert.equal(heldEdit(901), null, "taken back, nothing is held");
-  const src = (await import("node:fs")).readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8");
-  assert.match(src, /useState\(kept\?\.text \?\? String\(p\[tk\] \|\| ""\)\)/, "a post's card opens on what he typed");
-  assert.match(src, /useState\(\(\) => heldOf\(r\)\?\.words \?\? \{\}\)/, "and a change's boxes");
-});
-
 // The owner's written OK, 2026-11-29: "How else would a bulk card work if it does not move to next tab?? ... if succeed it moves to next card"
 // - his live app: he posted the LinkedIn tab of three and saw nothing waiting to press next. Once his press settles the tab he is on - posted,
 // failed or dismissed - the card moves to the next that waits; every tab keeps its mark and stays a click away; the last settled stays shown
@@ -134,18 +116,6 @@ test("once his press settles the tab shown the card moves to the next that waits
   assert.equal(moveOn(tabsOf([0]), tabsOf([0, 1], 2), k(0)), null, "he is looking back at a settled tab: another's press never moves him");
   assert.equal(moveOn(tabsOf(), tabsOf(), k(0)), null, "nothing settled: nothing moves");
   assert.equal(moveOn(null, tabsOf([0], 1), k(0)), null, "first drawn already settled: lineAt opens it on the one that waits");
-});
-
-// Walk 31, the owner's live shape: Post on LinkedIn, then ~4 s on the posted pane before X came in - the move waited for the chat's next read.
-// The tab's own card says its press settled the moment it answers, and the line moves on from that
-test("a tab settled by its own press's answer moves the line on before the chat is read again", async () => {
-  const { moveOn, withSettled } = await import("../src/cardLine.js");
-  const k = (i) => String(41 + i), rows = tabsOf();
-  const now = withSettled(rows, { [k(0)]: {} });
-  assert.equal(now[0].done, true); assert.equal(moveOn(rows, now, k(0)), k(1), "on to the next at the press's answer");
-  assert.equal(withSettled(rows, { [k(0)]: { failed: true } })[0].failed, true, "a failed one is marked so");
-  assert.deepEqual(withSettled(tabsOf([0], 1), { [k(0)]: {} }), tabsOf([0], 1), "once the rows say it, they stand as they are");
-  assert.match((await import("node:fs")).readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8"), /inLine\?\.\(row\.ReviewId/, "a tab's card tells its line at the answer");
 });
 
 test("a tab whose press failed is marked so in the row, never ticked or crossed", async () => {

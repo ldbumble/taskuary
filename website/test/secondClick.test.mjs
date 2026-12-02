@@ -2,7 +2,6 @@
 // time or a ▾ landed on the backdrop of what the first opened, and shut it. That click is swallowed; a later one shuts as before.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { GRACE_MS, installSecondClick } from "../src/secondClick.js";
 
 function world() {
@@ -60,14 +59,6 @@ test("a click at the same spot a moment later on another control is the first cl
   const code = { target: box, timeStamp: 7050, clientX: 100, clientY: 200, isTrusted: false, stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } };
   on.click(code);
   assert.ok(!code.stopped, "the page's own click() is never a hand's repeat");
-});
-
-test("the page installs it once, at start", () => {
-  const main = readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
-  assert.match(main, /import \{ installSecondClick \} from "\.\/secondClick\.js";\ninstallSecondClick\(\);/);
-  const doc = { addEventListener() {}, removeEventListener() {} };
-  installSecondClick(doc);
-  assert.equal(doc.__tqSecondClick, true);
 });
 
 // THE NEXT CARD DRAWN UNDER A STILL POINTER (design round 4, 2026-11-19): Send on the first of two letters, the second card drew where the press

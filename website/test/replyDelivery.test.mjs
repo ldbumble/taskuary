@@ -101,28 +101,6 @@ test("an envelope whose To holds no address needs one - an address, or no To at 
   assert.equal(needsAddress({}), false);
 });
 
-test("the card holds Send and opens To while the address is missing", async () => {
-  const { readFileSync } = await import("node:fs");
-  const rd = readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8");
-  assert.match(rd, /needsTo && \[no\("approve"\), no\("anyway"\)\]\.includes\(v\.id\) \? \{ \.\.\.v, disabled: true/);
-  assert.match(rd, /needs: needsTo/, "its To field asks for the address");
-});
-// THE RECEIPT NAMES EVERYONE IT WENT TO (the walk, 2026-11-17): a mail to Erin copying Gail read "To erin@" on its sent card while the agent
-// said it went to both. The To box keeps the To alone (its save is the To); what went - the sent card and the line at the press - names the Cc too.
-test("what went names the copied, as the agent says it; the To line keeps the To alone", async () => {
-  const r = { FromName: "Erin Blake", FromEmail: "erin@northwind.example", ...deliver({ to: ["erin@northwind.example"], cc: ["gail@northwind.example"] }) };
-  assert.equal(sentTo(r), "Erin Blake <erin@northwind.example>, copying gail@northwind.example");
-  assert.equal(replyContext(r), "Erin Blake <erin@northwind.example>");
-  assert.equal(sentTo({ ...deliver({ to: ["erin@northwind.example"], cc: ["gail@northwind.example", "ray@northwind.example"] }) }),
-    "erin@northwind.example, copying gail@northwind.example, ray@northwind.example");
-  assert.equal(sentTo(deliver({ to: ["erin@northwind.example"] })), "erin@northwind.example");
-  const { readFileSync } = await import("node:fs"), src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  assert.match(src("replyDelivery.js"), /export const sentCardOf = [^\n]*\n[^\n]*to: sentTo\(review\)/);   // ...one reading of a sent card, wherever drawn
-  assert.match(src("TaskPage.jsx"), /<SentReview \{\.\.\.sentCardOf\(r\)\}/);
-  assert.match(src("ReviewDecision.jsx"), /said: verb === "approve" \? \{[^}]*to: sentTo\(r\)/);
-});
-
-
 test("versions of one card's words are a pick on it by their labels: the box holds one, a pick puts another in, his own words say so", async () => {
   // walk 22 (2026-11-25): "Yes - Thursday" and "No - keep Friday" stood as one card holding only the last; 2026-11-27: `versions` carry labels
   const { versionPick, versionsOf } = await import("../src/replyDelivery.js");

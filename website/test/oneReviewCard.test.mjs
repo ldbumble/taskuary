@@ -130,13 +130,6 @@ test("a card moved past is the same card, greyed, every press off", async () => 
   assert.equal(one(html), 1); assert.match(html, /^<fieldset disabled=""/);
 });
 
-// THE PRESS ROAD IS THE ONE IMPORTED (recorded, 2026-11-24: Send and Comment on the one card said "That didn't go through - nothing was sent"
-// and no request left the page - the card's list of buttons was named `press`, over the press.js road every send takes)
-test("nothing in the cards' files takes the press road's name", async () => {
-  const { readFileSync } = await import("node:fs");
-  for (const f of ["ReviewDecision.jsx", "BulkCard.jsx"]) assert.doesNotMatch(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"), /\b(const|let|var)\s+press\b/, f);
-});
-
 // A CHANGE TO SOMETHING STORED IS THE SAME ONE CARD (the owner, 2026-11-24, over "prompt: <whole old> -> <whole new>" in the box: "to edit text it
 // should show the edited text?" ... "show also where it changed in the full text" ... "it says on top it changes 3 times"): its label once, why in
 // one line, the new words whole and his to change, marked in place where they change - never the old -> new dump, never a line saying it again

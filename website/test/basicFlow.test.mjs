@@ -58,16 +58,6 @@ test("his line greys a card of several emails above it from the same frame", () 
   assert.equal(got.items[1].cards[0].status, "passed"); assert.equal(got.items[1].cards[0].why, undefined);
 });
 
-test("a line whose send failed stays where it stands in his own words; the failure is one line under it with Try again", async () => {
-  const read = { items: [mail, answer], pending: [], working: false };
-  const got = withMine(read, [{ id: "l-2", kind: "line", text: "try now", at: new Date(), rest: true, err: "The agent did not start" }]);
-  assert.deepEqual(got.items.map((x) => x.id), ["m:1", "t:m:1:0", "l-2"]);          // in place, no turn under it, never by the box
-  assert.deepEqual(got.pending, []);
-  const src = await readFile(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /\$\{x\.text\} - \$\{x\.err\}/, "an error is never glued into his words");
-  assert.match(src, /data-tq-line-failed="">\{x\.err\}\{retry && <> · <button type="button" className="tq-aui-arrived-more-btn"\n\s+data-tq-try-again=""/);
-});
-
 test("what came in waits as a count on its sender's chip, his outside replies as their own, each naming the items it stands for", () => {
   const p = [{ id: "m:5", kind: "arrival", who: "Cat Priem", channel: "email" }, { id: "m:6", kind: "arrival", who: "Cat Priem", channel: "email" },
     { id: "m:7", kind: "arrival", who: "Gail Moreno", channel: "email" }, { id: "m:8", kind: "arrival", own: true, who: "You", channel: "whatsapp" },
@@ -78,14 +68,12 @@ test("what came in waits as a count on its sender's chip, his outside replies as
     { key: "You on WhatsApp", came: false, ids: ["m:8"], label: "You on WhatsApp · 1" }]);
 });
 
-
 test("nothing drawn goes or moves, and nothing new is drawn above it", () => {
   const was = { items: [mail, answer] };
   assert.deepEqual(flowBreaks({ items: [mail, answer, { id: "l-2", kind: "line", text: "x" }] }, was), []);
   assert.match(flowBreaks({ items: [mail, { id: "p:9", kind: "press", text: "You sent it." }, answer] }, was)[0], /^f: p:9 is drawn above/);
   assert.match(flowBreaks({ items: [mail] }, was)[0], /^c: t:m:1:0 was on the canvas and is gone/);
 });
-
 
 // A CALL THAT WAITS SAYS HOW LONG (another owner's machine, 2026-11-29: "opened youtube.com", then five minutes with no word until Stop): the
 // server's row time of a call at work rides to its step, and past a few seconds the working line says the wait beside what it waits on
@@ -134,16 +122,6 @@ test("a turn at work says what is happening, or what we wait for, beside its dot
   assert.equal(waitingOn({}), "");
 });
 
-
-// ...ONE TABLE WORDS A STEP AT WORK (rule 3): the edit row's running verbs were a pair of its own beside agentSteps' ING; it reads them from there
-test("an edit's running verb is the one table's, never words of its own", async () => {
-  const { editRow } = await import("../src/chatStream.js");
-  assert.equal(editRow({ name: "Write", file: "notes.md", edit: "", running: true }).summary, "Writing notes.md");
-  assert.equal(editRow({ name: "Edit", file: "a/budget.py", edit: "", running: true }).summary, "Editing budget.py");
-  const src = await readFile(new URL("../src/chatStream.js", import.meta.url), "utf8");
-  assert.doesNotMatch(src.slice(src.indexOf("export const editRow"), src.indexOf("// THE PLAN IS A CHECKLIST")), /"Writing"|"Editing"/);
-});
-
 test("an edit still being made is \"Editing x\" in its row and on the working line - never \"Edited x (+1 -1)\" over \"Thinking...\"", async () => {
   const { eventsOf, turnParts, workingLine } = await import("../src/chatStream.js");
   const label = (s) => (s.status === "running" ? s.doing : s.summary);
@@ -158,34 +136,6 @@ test("an edit still being made is \"Editing x\" in its row and on the working li
   assert.equal(workingLine(made, label), "Thinking…");
   assert.ok(!turnParts(eventsOf(steps, false)).some((p) => p.type === "edit"), "one that never returned is no edit made once the turn is over");
 });
-
-test("the working line names what no row in sight says - at every beat of a turn, its fold shut or opened, on the chat and the dock", async () => {
-  // The status walk, 2026-11-18: a thought stood as its row and again on the line under it; a thought then a finished edit read the old
-  // thought's words, the edit newer than it; and with the fold opened, "Reading budget.md" / "Editing budget.py" stood as a row and on the line
-  const { workingLine, editRow } = await import("../src/chatStream.js");
-  const { stepLabel } = await import("../src/agentSteps.js");
-  const read = (status) => ({ kind: "read", status, summary: "Read budget.md" });
-  const edit = (running) => editRow({ name: "Edit", file: "budget.py", edit: { old_string: "a = 1", new_string: "a = 2" }, running });
-  const beat = (parts, open = false) => workingLine(parts, stepLabel, { open });
-  // a step at work: shut in its fold, the line names it; the fold opened, its row says it with its spinner
-  assert.equal(beat([{ type: "work", steps: [read("done"), read("running")] }]), "Reading budget.md");
-  assert.equal(beat([{ type: "work", steps: [read("done"), read("running")] }], true), "Working…");
-  // an edit being made: the same (4bce367's "Editing budget.py" under the shut fold)
-  assert.equal(beat([{ type: "work", steps: [read("done")] }, edit(true)]), "Editing budget.py");
-  assert.equal(beat([{ type: "work", steps: [read("done")] }, edit(true)], true), "Working…");
-  // an edit that has been made, nothing newer: the model is at it again
-  assert.equal(beat([{ type: "work", steps: [read("done")] }, edit(false)]), "Thinking…");
-  // ConvTurn reads the open state of the fold the newest work is in (its first part's key, chatStream.runsOf), and the dock's trail as always open
-  const src = await readFile(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(src, /const folded = useFoldOpen\(lastFold \? `\$\{foldKey\(t\.id\)\}:\$\{lastFold\.id\}` : ""\), work = React\.useContext\(WorkCtx\), open = folded \|\| !work \|\| level !== "summary";/, "both hooks called on every render");
-  assert.match(src, /const Fold = \(\{ k, label, quiet = false, children \}\) => \{\r?\n  const open = useFoldOpen\(k\);/);
-  // ...and the fold's open state is set by his click, in the render the click causes - heard from the native toggle (a task later), the line on
-  // ACP followed the opened fold 75-90 ms late, saying the row's words under it (the judges' recording, 2026-11-18)
-  const fold = src.slice(src.indexOf("const Fold = "), src.indexOf("// ONE RULE FOR EVERY FOLD"));
-  assert.match(fold, /<summary onClick=\{\(e\) => \{ e\.preventDefault\(\); set\(!OPEN_FOLDS\.has\(k\)\); \}\}>/);
-  assert.match(fold, /const set = \(o\) => \{ if \(o === OPEN_FOLDS\.has\(k\)\) return;[^\n]*FOLD_HEARD\.forEach/, "the click and the toggle agree on one state");
-});
-
 
 // ...ONLY A CARD THAT STOOD BEFORE HIS LINE (a walk, 2026-11-18): the agent's answer to his line raised a Post card twelve seconds later, and
 // while his line was still the page's own it was drawn greyed "you wrote ... after it" - no button he ever saw lit

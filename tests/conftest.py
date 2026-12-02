@@ -535,18 +535,27 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
-    config.addinivalue_line('markers', 'timeout(seconds): a hard limit - past it every thread is dumped and the run ends, never a hang')
+    config.addinivalue_line('markers', f'timeout(seconds): raise the hard limit (default {TIMEOUT}s) - past it the test is named, every thread dumped, the run ended')
+
+
+# EVERY TEST HAS A HARD LIMIT (the owner, 2026-12-01: "i hate the hung tests"): a hung test held its shard to the job's 35 minutes and
+# named nothing. Past the limit - its setup and teardown included, where a hang often sits - the test is named, every thread's stack is
+# dumped, and the run ends in seconds. The slowest test in CI takes ~50s on Windows; a file that needs longer marks itself timeout(s).
+TIMEOUT = 60
 
 
 @pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_call(item):
-    "A test marked timeout(s) that runs past s seconds ends the run with every thread's stack (faulthandler) - no test may hang."
+def pytest_runtest_protocol(item, nextitem):
     import faulthandler
-    m = item.get_closest_marker('timeout')
-    if m: faulthandler.dump_traceback_later(float(m.args[0]), exit=True)
+    m = item.get_closest_marker('timeout'); s = float(m.args[0]) if m else TIMEOUT
+    def hung():
+        capman = item.config.pluginmanager.getplugin('capturemanager')
+        if capman: capman.suspend_global_capture(in_=True)   # ...else what it says goes to a capture os._exit never prints
+        sys.stderr.write(f'\n\nTIMEOUT: {item.nodeid} ran past {s:.0f}s - every thread follows\n'); sys.stderr.flush()
+        faulthandler.dump_traceback(all_threads=True); os._exit(3)
+    t = threading.Timer(s, hung); t.daemon = True; t.start()
     try: yield
-    finally:
-        if m: faulthandler.cancel_dump_traceback_later()
+    finally: t.cancel()
 
 
 @pytest.fixture(autouse=True)

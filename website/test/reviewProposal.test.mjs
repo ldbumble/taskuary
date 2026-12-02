@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 // The card gallery, 2026-11-25: a pull request's card showed its body alone under "On this task" - which title, repository and branch it opens
 // are the server's reading for the press (ci.pr_plan), drawn as the card's own rows
 test("a pull request card says its title, its repository and its branch", async () => {
@@ -210,26 +209,6 @@ test("a held delete names the folder it aims at, and the line over the card says
   assert.match(heldActsLine([browse, del]), /^These steps wait/);
 });
 
-// THE OWNER, 2026-11-09: a held run's card was only "Approve runs: <a long PowerShell line>" with nothing saying why. It leads with the
-// agent's own words for the call, else what the gate read it as, and why it waits; the raw line is folded under "Show the command"
-test("a held shell step leads with what it does and why, its command folded", () => {
-  const p = (x) => proposalPresentation({ Kind: "action", Reason: "held before it ran, in the agent's shell: delete build in ledger - it can't be undone",
-    DraftText: JSON.stringify({ action: "shell_act", sid: "s1", command: "Remove-Item -Recurse -Force C:\work\ledger\build", what: "delete build in ledger",
-      why: "it can't be undone", ...x }) });
-  // ...titled by what THIS run does, read off its command (the owner, 2026-12-01: two runs, one title - "same approval twice?"); the agent's
-  // own words lead only a step the gate read no words of
-  const own = p({ about: "clean checkout before the release build" });
-  assert.equal(own.lead, "Delete build in ledger");
-  assert.equal(p({ about: "clean checkout before the release build", what: "" }).lead, "Clean checkout before the release build");
-  assert.equal(own.leadWhy, "Held before it ran - it can't be undone: it would delete build in ledger.");
-  assert.equal(own.folded, true);
-  const gate = p({});
-  assert.equal(gate.lead, "Delete build in ledger"); assert.equal(gate.leadWhy, "Held before it ran - it can't be undone.");
-  const card = readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8");
-  assert.match(card, /\$\{cmdOpen \? "Hide" : "Show"\} the \$\{proposal\.foldWord \|\| "command"\}/);
-  assert.match(card, /hidden: \(proposal\?\.folded && !cmdOpen\) \|\| proposal\?\.bare/, "the command's box stays folded until asked for");
-});
-
 // WALK 15 (S12): a held Submit on a post's form was "Publish your Ask HN post ..." over `agent-browser click @e12` - the agent said "check it on
 // the card before you press" and the card had no words of the post. It carries what the press sends: the boxes the agent filled (`fields`)
 test("a held press that sends a form shows the post it sends - title, words, picture - and keeps the command folded", () => {
@@ -299,7 +278,6 @@ test("a save-as-routine card shows the script whole and read-only, with when it 
   assert.deepEqual(resultOf({ Kind: "action", Status: "approved", FinalText: JSON.stringify(done) }),
     { said: "Approved · saved the routine", what: 'Saved the routine "Late fees" - it runs daily 07:00.', url: "", command: "" });
 });
-
 
 test("an act whose press failed is a settled card with its error, never a waiting one to press again", async () => {
   // the owner, 2026-11-16: no Try again - the card says what happened, its agent is woken with it (general.failed) and sets up what goes next

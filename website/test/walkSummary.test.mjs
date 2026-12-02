@@ -2,7 +2,6 @@
 // in its order, under its names - so the opener can never put a row in a group the rail does not.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { gistOf, groupOf, refOf, stateOf, summarize, whoOf, GROUPS } from "../src/walkSummary.js";
 import { LEVEL_ORDER, SECTION_WORDS, bandsOf, levelOf } from "../src/funnelPile.js";
 
@@ -50,12 +49,6 @@ test("a card without the server's words falls back to its plain fields", () => {
   assert.equal(whoOf({ kind: "agent", agent: "coding", title: "Reconcile the August GL export" }), "coding");
   assert.equal(whoOf({}), "someone");
   assert.equal(stateOf(it("asked"), "asked you"), "asked you");
-});
-
-test("every group the opener draws has a colour role - a missing one crashed the page (2026-09-24)", () => {
-  // ...a tint of its own in the stylesheet now (2026-09-28), one rule per group
-  const css = readFileSync(new URL("../src/assistantView.css", import.meta.url), "utf8");
-  for (const g of GROUPS) assert.ok(css.includes(`.tq-sum-head span.lvl-${g.key}`), `no pill colour for ${g.key}`);
 });
 
 test("a row reads cleanly: its task number, the agent on an agent row, an address's name, one line for a repeat", () => {

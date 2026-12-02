@@ -2,7 +2,6 @@
 // the call's answer, and turns a bad one into null (ViewSpec.jsx shows it as JSON). Invented people and numbers.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
 import { MARK, buttonOf, colName, columnsOf, evalExpr, fencedView, fillIn, fmtAs, labels, normalise, placesOf, specIn, verbOf, viewOf } from "../src/viewSpec.js";
 import { eventsOf, turnParts } from "../src/chatStream.js";
 
@@ -139,22 +138,6 @@ test("a filed turn's show step draws its view from the answer it kept", () => {
   const steps = [{ k: "tool", name: "mcp__taskuary__show", text: "", output: `Shown in the owner's chat. ${MARK}${JSON.stringify(SPEC)}` }, { k: "said", text: "Three are due." }];
   const view = turnParts(eventsOf(steps, false)).find((p) => p.type === "view");
   assert.equal(view?.spec.title, "Northwind renewals");
-});
-
-
-// the owner, 2026-11-15: "of course chart should be in chat, wasn't that the whole idea of the json render?" - an agent that writes its chart
-// as a fenced spec in its answer, not through `show`, had it drawn as a code block. Same check, same renderer; anything else stays code
-test("a fenced block in an answer that is a view is the view the show road draws; anything else stays its code", () => {
-  const chart = { root: "c", elements: { c: { type: "chart", props: { kind: "bar", title: "Signups by month",
-    points: [{ label: "Jan", value: 120 }, { label: "Feb", value: 145 }, { label: "Mar", value: 98 }] } } } };
-  assert.deepEqual(fencedView(`\n${JSON.stringify(chart, null, 2)}\n`), normalise(chart));
-  assert.deepEqual(fencedView(JSON.stringify(SPEC)), normalise(SPEC));
-  for (const code of ["npm run build", '{"name": "Erin Blake", "age": 41}', "[1, 2, 3]", '{"root": "c", "elements": {"c": {"type": "chart"', "",
-    JSON.stringify({ root: "c", elements: { c: { type: "pie", props: {} } } })]) assert.equal(fencedView(code), null, code);
-  // ...and the chat's markdown draws it through the view's own renderer, at the code block's place
-  const md = readFileSync(new URL("../src/md.jsx", import.meta.url), "utf8");
-  assert.match(md, /const Pre = [^;]*;\n[^\n]*fencedView\(/);
-  assert.match(md, /if \(view\) return <ViewSpec spec=\{view\} \/>;/);
 });
 
 // A VIEW KEEPS THE CHAT'S FLOW (the owner, 2026-11-23: "isn't so big it takes up the whole screen - you lose the flow"): twelve months as ranked

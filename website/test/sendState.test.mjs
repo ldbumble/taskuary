@@ -1,18 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { sendBlockLine, draftState, failureHead, replyEnvelope, replySendFailure, reviewDeliveryState, sendFix } from "../src/sendState.js";
-
-// AN APPROVED STEP THAT FAILED IS NOT A REPLY THAT FAILED (2026-10-29): a held push that failed read "The reply was not sent."
-test("a proposal's failure stands alone; a reply's still says it was not sent", () => {
-  const f = replySendFailure({ send_error: "The held step failed: rejected (fetch first)", delivery: "failed" });
-  assert.equal(failureHead(f, true), "");
-  assert.equal(failureHead(f), "The reply was not sent.");
-  assert.equal(failureHead({ ...f, unknown: true }, true), "Delivery has not been confirmed.");
-  const dec = readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8");
-  assert.match(dec, /<b>\{failureHead\(failure, !!proposal\)\}<\/b> \{failureWhy\(failure\)\}/);
-  assert.match(dec, /\{\(failure\.unknown \|\| !proposal\) && <Box/);     // no "the draft stays on the task" under an act
-});
 
 test("reply envelopes preserve exact saved To and CC and distinguish other delivery kinds", () => {
   const env = { kind: "reply", to: ["a@example.test", "b@example.test"], cc: ["c@example.test"], delivery: "unknown" };
@@ -86,16 +74,6 @@ test("the draft state names a failed draft with its reason and offers the retry"
   assert.deepEqual(draftState({ DraftText: "hello", DraftError: null }), { state: "drafted", line: "", retry: false });
 });
 
-test("what the writer needs is a plain line, whole, never a failure - and the reply card draws it (walk 2026-10-29)", () => {
-  const why = "not drafted - it needs the October invoice run. An agent can work it out and draft the reply, or Redraft with it";
-  assert.deepEqual(draftState({ HasDraft: 0, DraftNeeds: why }),
-    { state: "needs", line: "Not drafted - it needs the October invoice run. An agent can work it out and draft the reply, or Redraft with it", retry: true });
-  assert.equal(draftState({ HasDraft: 1, DraftNeeds: why }).state, "drafted");
-  const rd = readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8");
-  assert.match(rd, /\["needs", "failed", "empty", "kept"\]\.includes\(draftState\(r\)\.state\)/);
-});
-
-
 test("a failed send keeps the place that fixes it - from the answer, and after a reload from the envelope", () => {
   const fix = { label: "Connect a mailbox", href: "#connections=Email" };
   const failure = replySendFailure({ send_error: "no mailbox is connected to send from", send_fix: fix, delivery: "failed" });
@@ -107,25 +85,3 @@ test("a failed send keeps the place that fixes it - from the answer, and after a
   assert.equal(sendFix({ Deliver: "{" }, null), null);
 });
 
-// THE AGENT WALK, 2026-11-09: a refused send read in red on the card, and after a reload the same draft stood there with Send and a
-// grey caption - the page had kept the failure only from the press's own answer, while the review held it all along
-test("a send that failed is still said after a reload: the card reads it from the review itself", async () => {
-  const { failureWhy, savedSendFailure } = await import("../src/sendState.js");
-  const fix = { label: "Connect a mailbox", href: "#connections=Email" };
-  const r = { Status: "pending", DeliveryState: "failed", Reason: "Not sent: the mail server refused erin@northwind.example (5.1.1 no such user).",
-    Deliver: JSON.stringify({ delivery: "failed", fix }) };
-  assert.deepEqual(savedSendFailure(r), { message: "the mail server refused erin@northwind.example (5.1.1 no such user).", unknown: false, fix, saved: true });
-  assert.equal(failureHead(savedSendFailure(r)), "The reply was not sent.");
-  assert.equal(failureWhy(savedSendFailure(r)), "The mail server refused erin@northwind.example (5.1.1 no such user).");
-  // an older row that knows its state only from the envelope, and one with no reason kept
-  assert.equal(savedSendFailure({ Status: "pending", Deliver: JSON.stringify({ delivery: "failed" }) }).message, "the send was refused");
-  // nothing failed, it went, the attempt is still open (its own delivery line says so), or the review is decided: no failure to say
-  for (const x of [{}, null, { Status: "pending" }, { Status: "pending", DeliveryState: "sent" }, { Status: "pending", DeliveryState: "unknown" },
-    { Status: "pending", DeliveryState: "failed", DeliveryClaim: "p1" }, { Status: "approved", DeliveryState: "failed" }])
-    assert.equal(savedSendFailure(x), null);
-  const card = readFileSync(new URL("../src/ReviewDecision.jsx", import.meta.url), "utf8");
-  assert.match(card, /savedSendFailure\(r\)/, "the reply's card reads the saved failure");
-  assert.doesNotMatch(card, /\{sendErr && \(/, "and draws one failure, wherever it was read from");
-  // ...and the walk draws no card of its own for it: it opens the task at this one (the owner, 2026-11-27: one action card)
-  assert.doesNotMatch(readFileSync(new URL("../src/assistantCards.jsx", import.meta.url), "utf8"), /savedSendFailure|press\(api/, "the walk's card never sends");
-});

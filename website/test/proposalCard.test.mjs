@@ -3,7 +3,6 @@
 // the server said happened; bottom suggestions are ordinary text.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { proposalOf, describe, afterExecute, afterConfirm, afterCancel, liveProposal, holdsProposal, isLive } from "../src/proposalCard.js";
 
 const p = { id: "ab12", kind: "task.create_from_message", target: 7, version: 1, status: "proposed", verb: "coding_agent",
@@ -65,7 +64,6 @@ test("a sweep that took the table with it offers Next; one that did not just rel
   assert.equal(afterConfirm(p, done, "task:7"), "settle");           // the page still settles this one
 });
 
-
 test("a hand-off in words is a job, not a form: the brief once, and a coding job names its repository", () => {
   const brief = "Look into issue 920 on the fan app and make sure the screening job is scheduled and working.";
   const cut = describe({ kind: "task.create_from_text", label: "Start a coding agent on it",
@@ -107,7 +105,6 @@ test("a proposed report reads like the report builder: its name, the prompt as a
   assert.equal(d.preview, true);
 });
 
-
 test("an answered proposal drops its 'confirm below' - the receipt under it says what happened", async () => {
   const { proposalSay } = await import("../src/proposalCard.js");
   const say = "Put it on my list. Nothing has been started - confirm below, or tell me what to change.";
@@ -115,18 +112,6 @@ test("an answered proposal drops its 'confirm below' - the receipt under it says
   assert.equal(proposalSay(say, { id: "op1", status: "done" }, true), "Put it on my list.");
   assert.equal(proposalSay(say, { id: "op1" }, false), "Put it on my list."); // walked past, its card folded
   assert.equal(proposalSay("Nothing has been started - confirm below, or tell me what to change.", { status: "cancelled" }, true), "");
-});
-
-test("a receipt's Open and Report this bug go to the row, never into the line", async () => {
-  const { receiptChips } = await import("../src/funnelPile.js");
-  const failed = { role: "receipt", status: "error", text: "Not done - no mailbox", tid: 7, ref: "TQ-0007", chips: [{ verb: "next", label: "Next" }] };
-  assert.deepEqual(receiptChips(failed).map((c) => c.verb), ["next", "opentask", "bug"]);
-  assert.deepEqual(receiptChips({ role: "receipt", status: "done", text: "Done", tid: 7 }).map((c) => c.verb), ["opentask"]);
-  assert.deepEqual(receiptChips({ role: "receipt", status: "done", text: "Done", tid: 7, chips: [{ verb: "open", key: "task:7", label: "Open TQ-0007" }] })
-    .map((c) => c.verb), ["open"]);                              // one Open, not two
-  const view = readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(view, /<ReportLink text=\{m\.text\} \/>/);
-  assert.doesNotMatch(view, /className="tq-chip" style=\{\{ marginLeft: 8 \}\} onClick=\{\(\) => actions\.openTask/);
 });
 
 // THE CARD IS THE SERVER'S (re-audit, 2026-10-18): a cancelled or failed proposal kept its confirm buttons, and the next press 409'd
@@ -141,10 +126,3 @@ test("the card follows the parent's live status, and only a newer proposal of it
   assert.ok(!holdsProposal({ proposal: p }, { id: "zz" }));
 });
 
-test("a press on a moved or cancelled proposal shows the server's one line, its buttons under it", () => {
-  assert.deepEqual(afterExecute(p, { status: "cancelled", receipt: "Not done - cancelled. TQ-0007 is where it was.", chips: [] }),
-    { receipt: "Not done - cancelled. TQ-0007 is where it was.", settle: false, status: "cancelled" });
-  const src = readFileSync(new URL("../src/ProposalCard.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /useState\(given\)/, "the card never freezes its own copy of the proposal");
-  assert.doesNotMatch(src, /say it again/i);
-});

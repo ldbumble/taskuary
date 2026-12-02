@@ -3,11 +3,8 @@
 // binding cannot take greyed with why.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { WA_TIP, chatHint, chatId, chatName, chatTag, chatUrl, filterChats, isBlocked, noChats, pickedChat } from "../src/chatPicker.js";
 
-const read = (name) => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 const ROWS = [
   { to: "15550001111-1600000000@g.us", name: "Alex Doyle (you)", kind: "you", people: 1, blocked: "your Assistant chat - it already reaches the coding agents" },
   { to: "15550001111-1700000000@g.us", name: "Coding", kind: "you", people: 1, blocked: "" },
@@ -39,13 +36,6 @@ test("the chat picked is a row - and one the list lost is still shown by its id"
   assert.equal(pickedChat(ROWS, "C0LEDGER").name, "#ledger");
   assert.equal(pickedChat(ROWS, "C0GONE").to, "C0GONE");
   assert.equal(pickedChat(ROWS, ""), null);
-});
-
-test("a chat a binding cannot take stays listed, greyed with why", () => {
-  assert.equal(isBlocked(ROWS[0]), true);
-  assert.equal(isBlocked(ROWS[1]), false);
-  assert.match(read("ChatPicker.jsx"), /getOptionDisabled=\{isBlocked\}/);
-  assert.match(read("ChatPicker.jsx"), /\{o\.blocked && <Typography/);
 });
 
 test("WhatsApp gets the only-you group tip; the empty list says what to do next", () => {

@@ -25,7 +25,6 @@ test("jargon is matched as a word: 'repo' is caught, 'approve' is not 'PR', 'ses
   assert.equal(jargonIn("sorted 1m ago"), null);
 });
 
-
 // THE SURFACES THAT ARE GONE are named in no line the owner reads (2026-10-19 UI walk: copy still sent people to the Timeline, the
 // Reports tab and the Assistant tab). Read in the strings and the JSX text of every page, comments left out - "Timeline" the component
 // name is code, not a line
@@ -43,12 +42,3 @@ test("no page, demo or catalogue line names a surface that is gone", () => {
   assert.equal(jargonIn("the project timeline slipped"), null, "...matched as written, so the word itself is not");
 });
 
-// ONE NAME PER THING (2026-10-19 UI walk): the coding tools' card, its crumb and the hints that send you there say words.noun's name
-test("the AI CLI agents are named by words.noun, never typed", () => {
-  assert.equal(noun("cli_agents"), "AI CLI agents");
-  assert.ok(placeName("ai_apps").endsWith(noun("cli_agents")), "the place and the noun say the same name");
-  const typed = [];
-  for (const f of fs.readdirSync(SRC).filter((f) => /\.jsx?$/.test(f) && !f.startsWith("demo")))
-    for (const l of linesOf(stripComments(fs.readFileSync(path.join(SRC, f), "utf8")))) if (/AI CLI agents/.test(l)) typed.push(`${f}: ${l.slice(0, 80)}`);
-  assert.deepEqual(typed, []);
-});

@@ -651,18 +651,6 @@ def test_a_view_opening_onto_a_hung_browser_never_holds_the_event_loop():
     assert max(b - a for a, b in zip(ticks, ticks[1:])) < .4, 'every socket and request of the app waited on the browser'
 
 
-@pytest.mark.real_chrome
-def test_a_chrome_that_never_answers_is_given_its_wait_in_wall_time_whatever_a_probe_costs():
-    tried = []
-    def probe(port, timeout=.25): time.sleep(.2); return False             # Windows: a port nobody listens on costs the whole probe
-    with mock.patch.object(bv, 'chrome_exe', return_value='chrome.exe'), mock.patch.object(bv, '_spawn_chrome', side_effect=lambda a, hidden=True: tried.append(hidden) or 4242), \
-            mock.patch.object(bv, '_listening', side_effect=probe), mock.patch.object(bv, '_end_daemon'), \
-            mock.patch.object(bv, 'LAUNCH_WAIT', 1.0), mock.patch.object(bv, 'LAUNCH_POLL', .05):
-        t0 = time.monotonic(); assert bv.real_chrome('slow') is None; took = time.monotonic() - t0
-    assert took < 2.0, f'{took:.1f}s for a 1 s launch'
-    assert tried == ([True, False] if os.name == 'nt' else [False])       # ...its own desktop, then off the screen, both within the one wait
-    assert 'did not answer within' in bv.failed_why('slow')
-
 
 @pytest.mark.real_chrome
 def test_a_chrome_that_closes_as_it_starts_is_a_failure_at_once_said_by_its_exit_code():

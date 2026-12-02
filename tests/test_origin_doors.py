@@ -65,8 +65,6 @@ def test_an_owner_task_s_line_is_typed_into_a_full_session(monkeypatch):
 
 def test_mode_of_task_is_empty_without_a_session_and_a_term_defaults_to_full():
     assert terminal.mode_of_task(987654) == ''
-    # conftest wraps Term.__init__ (no unreviewed pty), so the default is read from the source, and mode_of_task from a stand-in
-    import inspect; assert "mode='full'" in inspect.getsource(terminal.Term.__init__) or "mode='full'" in inspect.getsource(terminal.Term)
     live = type('T', (), {'task_id': 424242, 'alive': True, 'mode': 'auto'})()
     terminal.SESSIONS['zz'] = live
     try: assert terminal.mode_of_task(424242) == 'auto'

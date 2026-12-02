@@ -1263,14 +1263,12 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         post cards that carried the charts. A file the agent only wrote is listed for the task's files and placed under no turn (`after`); one it
         hands over with `show` is - and its picture on a card is the card's alone."""
         (self.d / 'drafts.md').write_text('# Drafts')
+        # ...shown before the card is raised: while a card waits, a show is held for his press (CLAUDE.md, locked rule 3)
+        said, err = tool(self.tid, 'show', files=['drafts.md', 'notes.txt']); self.assertFalse(err, said)
+        self.assertEqual([r['name'] for r in json.loads(said.partition(agenttools.FILES_MARK)[2])], ['drafts.md', 'notes.txt'], 'drawn at its step')
         tool(self.tid, 'propose', kind='post', network='x', text='Three tools, compared.', picture='tools-compared.png')
-        payload = lambda: server._assistant_payload(self.tid)
-        with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
-            got = {o['name']: o for o in payload()['outputs']}
-            self.assertEqual(set(got), {'notes.txt', 'drafts.md'}); self.assertFalse([n for n, o in got.items() if 'after' in o])
-            said, err = tool(self.tid, 'show', files=['drafts.md', 'notes.txt']); self.assertFalse(err, said)
-            got = {o['name']: o for o in payload()['outputs']}
-        self.assertTrue(got['drafts.md'].get('handed') and got['notes.txt'].get('handed'), got)
+        with mock.patch('taskuary.terminal.live_sessions', return_value=[]): got = {o['name']: o for o in server._assistant_payload(self.tid)['outputs']}
+        self.assertEqual(set(got), {'notes.txt', 'drafts.md'}, "the card's picture is the card's alone"); self.assertFalse([n for n, o in got.items() if 'after' in o])
 
     def test_three_networks_raised_in_one_call_are_one_card_with_a_tab_each_and_none_posts(self):
         # the owner, 2026-11-26: what one call raises together is ONE card - different acts a tab each, each pressed by itself, never the list

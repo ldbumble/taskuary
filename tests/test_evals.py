@@ -301,3 +301,17 @@ def test_an_ai_that_refused_to_connect_stops_the_run_and_the_rest_say_why(tmp_pa
     run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
     assert len(ran) == 1 and run['totals']['ran'] == 1
     assert all('did not connect on' in t['skipped'] and 'budget is used up' in t['skipped'] for t in run['tasks'][1:])
+
+
+def test_a_gateway_that_only_stalled_skips_that_task_and_the_next_one_runs(tmp_path, monkeypatch):
+    import evals.run as er
+    ran, waits = [], []
+    slow = {'secs': 30.7, 'ok': False, 'why': 'The server did not answer in time. It may be down, or this network may block it - try again in a minute.'}
+    def fake(spec, road, model, out, *a):
+        ran.append(spec['id'])
+        return {'task': spec['id'], 'road': road, 'model': model, 'spec': spec, 'owner': {}, 'conversations': {}, 'records': {}, 'sites': [], 'shots': [],
+                'error': 'RuntimeError: did not connect', 'connect': [slow] * 3 if len(ran) == 1 else [{'secs': 1, 'ok': True, 'why': ''}], 'wall': 1.0}
+    monkeypatch.setattr(er, 'run_task', fake); monkeypatch.setattr(er.time, 'sleep', waits.append)
+    run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
+    assert len(ran) == len(run['tasks']) > 1 and waits == [er.STALL_WAIT]
+    assert run['tasks'][0]['skipped'] == 'no AI (gateway timeout)' and not any(t['skipped'] for t in run['tasks'][1:])

@@ -686,6 +686,9 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
     for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
     sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
     got, woken = {}, []
+    from taskuary import chatlog
+    chatlog.put(s, tid, 'line', 'l:gail', {'text': 'Tell Gail too'})
+    chatlog.step(s, tid, 'run1', 'c1', {'k': 'said', 'text': 'The portal is live - setting the mail to Gail up.'})      # ...the turn his line began
     with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), \
             mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append(a) or 'woke'), mock.patch.object(presswait, 'HOLD_MAX', None):
         t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to='gail@northwind.example',
@@ -699,12 +702,16 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         assert presswait.task_held(s, tid), 'and the task is his to move while it does (taskstate)'
         # ...ONE READING ON EVERY SURFACE (general.needs_him): the header and the rail read his move, and the chat no agent at work over it
         assert general.needs_him(s, tid)['review'] == rv['ReviewId'] and not general.at_work(tid), 'the chat reads his move, never "working"'
-        from taskuary import chatlog
         d = chatlog.serve(s, tid)
         assert not d['working'] and not d['started'] and not any(x['kind'] == 'turn' and x.get('state') in chatlog.LIVE for x in d['items']), \
             'no "working 3m 58s" counting under a card that waits on him (the hold probe, 2026-12-01)'
+        assert [x['state'] for x in d['items'] if x['kind'] == 'turn'][-1] == chatlog.WAITS, d['items']
         assert verdicts.decide(s, rv, 'reject')['ok']
         t.join(10)
+        # ...AND HIS PRESS PUTS IT BACK AT WORK IN PLACE (walk 38: the turn was filed done while it waited, and its last steps ran under a chat at
+        # rest while the header read "agent working")
+        d = chatlog.serve(s, tid)
+        assert d['working'] and [x['state'] for x in d['items'] if x['kind'] == 'turn'][-1] in chatlog.LIVE, d['items']
     assert not t.is_alive() and 'turned it down' in got['came_of_it'] and 'after_press' not in got, got
     # ...and only that (the hold probe, 2026-12-01: "nothing went" beside "he turned it down" in one answer): what it said before his press is over
     assert set(got) <= {'ok', 'review', 'review_id', 'came_of_it'}, got

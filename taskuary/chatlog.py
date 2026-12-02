@@ -536,13 +536,25 @@ def ran(store, tid: int) -> None:
     """A ROUTINE'S RUN OF STEPS IS ITS TASK'S TURN (flow.turn), written as it goes: each step under it in order, at work while the run has the
     task (workflows.at_work), its last word once it is over. One key for the run (`run:<task>:<run>`), so a task read mid-run goes on in place."""
     from . import flow, workflows
+    from .conversation import stamp
     tid = int(tid)
     if not (ft := flow.turn(store, tid, workflows.at_work(tid))): return
     opener(store, tid)              # ...under what started it, its first run's chat opens on the routine as every task's opens on its item
-    key = ft['id']
-    put(store, tid, 'turn', key, {k: ft[k] for k in ('at', 'started', 'ended', 'text')} if ft['state'] == 'done' else {'at': ft['at'], 'started': ft['started']},
-        state=ft['state'], src=f'run:{tid}')
-    for i, s in enumerate(ft['steps']): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
+    key, skip, at = ft['id'], 0, {}
+    # ...AND WHAT IT DOES AFTER HIS PRESS IS A NEW TURN UNDER THE CARD (rule 10: what comes back comes at the bottom): a run that stopped on a
+    # step for his yes ended its turn there, its words his record; going on, it is the next part (`<run>+<steps before>`), never that turn rewritten
+    with store.lock:
+        segs = [dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND (Key=? OR substr(Key, 1, ?)=?) ORDER BY Id",
+                                                   (tid, key, len(key) + 1, f'{key}+'))]
+    if segs and (last := segs[-1])['State'] not in LIVE and (ft['state'] in LIVE or json.loads(last['Body'] or '{}').get('text') != ft['text']):
+        with store.lock: skip = store.cx.execute(f"SELECT COUNT(*) FROM chatlog WHERE Kind='step' AND Parent IN ({','.join('?' * len(segs))})",
+                                                 [s['Id'] for s in segs]).fetchone()[0]
+        key, at = f'{key}+{skip}', {'at': stamp(now := time.time()), 'started': now}
+    elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
+    if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}
+    head = {'at': ft['at'], 'started': ft['started'], **at}
+    put(store, tid, 'turn', key, {**head, 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
+    for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
 
 
 @_safe

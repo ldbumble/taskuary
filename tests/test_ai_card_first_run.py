@@ -171,3 +171,18 @@ def test_an_ai_card_says_what_its_access_code_has_spent_and_the_list_never_waits
     assert llm.spend_line(S(), card) == '' and len(started) == 1, 'a read in flight is not started again'
     llm._spend_cache[901] = (llm.time.time(), 'Spent $60.00 of $80.00')
     assert llm.spend_line(S(), card) == 'Spent $60.00 of $80.00' and len(started) == 1
+
+
+def test_a_connect_pressed_again_asks_the_model_again_rather_than_handing_back_its_kept_timeout(monkeypatch):
+    "Walk 38: a retry within a minute answered 'did not answer in time' in half a second without asking the gateway."
+    from taskuary import firstrun
+    firstrun._ANSWERED.clear(); calls = []
+    monkeypatch.setattr(firstrun, '_ask', lambda c, conf, m: calls.append(m) or (None, TimeoutError('slow')))
+    monkeypatch.setattr(firstrun, 'tier_models', lambda *a, **k: {})
+    from taskuary import llm
+    monkeypatch.setattr(llm, 'list_models', lambda *a, **k: [])
+    c, conf = {'Type': 'hipaa_ai', 'Secret': 'k'}, {'model': 'm1'}
+    for _ in range(2):
+        try: firstrun.first_answer(c, conf)
+        except Exception: pass
+    assert calls == ['m1', 'm1']

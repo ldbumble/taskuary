@@ -351,12 +351,14 @@ _ANSWERED: dict = {}
 # ...and ONE QUESTION IN FLIGHT PER MODEL: a reader that needs a model already being asked waits for that answer, never asks again
 _ASKING: dict = {}
 _ASK_LOCK = threading.Lock()
+def _key(c: dict, conf: dict, model: str) -> tuple:
+    from hashlib import sha256
+    road = {x: v for x, v in conf.items() if x not in ('light_model', 'strong_model', TIER_BOX.get(c.get('Type'), 'model'))}     # ...its tier boxes are not its road
+    return c.get('Type'), json.dumps(road, sort_keys=True, default=str), sha256(str(c.get('Secret') or '').encode()).hexdigest(), model
 def asked(c: dict, conf: dict, model: str) -> tuple:
     "(True, None) when `model` on card `c` answers itself; (False, its error) when it fails or another model answers for it; (None, the timeout) when slow."
     from concurrent.futures import Future
-    from hashlib import sha256
-    road = {x: v for x, v in conf.items() if x not in ('light_model', 'strong_model', TIER_BOX.get(c.get('Type'), 'model'))}     # ...its tier boxes are not its road
-    k = (c.get('Type'), json.dumps(road, sort_keys=True, default=str), sha256(str(c.get('Secret') or '').encode()).hexdigest(), model)
+    k = _key(c, conf, model)
     with _ASK_LOCK:
         if (hit := _ANSWERED.get(k)) and time.monotonic() - hit[0] < (ANSWER_KEEP if hit[1] else MISS_KEEP): return hit[1], hit[2]
         mine = (fut := _ASKING.get(k)) is None
@@ -394,6 +396,11 @@ def first_answer(c: dict, conf: dict, alias: str = '') -> str:
     try: tiers = tier_models(llm.list_models(c['Type'], conf, c.get('Secret') or ''), alias)
     except Exception as e: logger.debug(f'{c["Type"]}: no model list beside its own model - {e}'); tiers = {}
     ms = list(dict.fromkeys(m for m in (own, tiers.get('model')) if m)) or ['']
+    # ...HIS PRESS ASKS AGAIN (walk 38: a retry within a minute handed back the kept "did not answer in time" in half a second, asking nothing):
+    # a no kept for these models is dropped here, so the connect he pressed asks them; the tiers filled after it still reuse what it heard
+    with _ASK_LOCK:
+        for m in ms:
+            if (hit := _ANSWERED.get(k := _key(c, conf, m))) and not hit[1]: _ANSWERED.pop(k, None)
     behind = [m for m in (tiers.get('strong_model'),) if m and m not in ms and not str(conf.get('strong_model') or '').strip()]
     cx, ex = contextvars.copy_context(), ThreadPoolExecutor(len(ms) + len(behind), thread_name_prefix='card-test')
     try:

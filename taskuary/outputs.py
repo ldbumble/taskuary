@@ -631,12 +631,31 @@ def _cell(v) -> str:
     return s if len(s) <= CELL else s[:CELL - 1] + '…'
 
 
-_REF = re.compile(r"(?<![A-Za-z_!'])\$?([A-Z]{1,3})\$?(\d+)(?![\w(!])")
-_RANGE = re.compile(r"(?<![A-Za-z_!'])\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)")
+# ...a reference may name its sheet (Data!$B$2, 'Q4 data'!B2): a summary sheet sums the data sheet beside it (walk 38: =SUMIF(Data!...) previewed)
+_SHEET = r"(?:('[^']+'|[A-Za-z_][\w.]*)!)?"
+_REF = re.compile(rf"(?<![\w!'.]){_SHEET}\$?([A-Z]{{1,3}})\$?(\d+)(?![\w(!])")
+_RANGE = re.compile(rf"(?<![\w!'.]){_SHEET}\$?([A-Z]{{1,3}})\$?(\d+):\$?([A-Z]{{1,3}})\$?(\d+)")
+_OPS = {'=': lambda a, b: a == b, '<>': lambda a, b: a != b, '<': lambda a, b: a < b, '>': lambda a, b: a > b, '<=': lambda a, b: a <= b, '>=': lambda a, b: a >= b}
+def _meets(v, crit) -> bool:
+    "Does cell value `v` meet a SUMIF criterion - a number, a word (any case), or either after an operator ('>100', '<>Rye')."
+    op, x = (m[1] or '=', m[2]) if isinstance(crit, str) and (m := re.fullmatch(r'\s*(<=|>=|<>|<|>|=)?(.*)', crit, re.S)) else ('=', crit)
+    try: x = float(x)
+    except (TypeError, ValueError): return op in ('=', '<>') and _OPS[op](str(v).strip().lower(), str(x).strip().lower())
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and _OPS[op](v, x)
+def _sumif(rng, crit, total=None): return sum(_flat([t for r, t in zip(rng, rng if total is None else total) if _meets(r, crit)]))
 _FNS = {'SUM': lambda *a: sum(_flat(a)), 'AVERAGE': lambda *a: (lambda v: sum(v) / len(v))(_flat(a)), 'MIN': lambda *a: min(_flat(a)),
-        'MAX': lambda *a: max(_flat(a)), 'COUNT': lambda *a: len(_flat(a)), 'ROUND': lambda x, n=0: round(x, int(n)), 'ABS': abs}
+        'MAX': lambda *a: max(_flat(a)), 'COUNT': lambda *a: len(_flat(a)), 'ROUND': lambda x, n=0: round(x, int(n)), 'ABS': abs, 'SUMIF': _sumif}
 def _flat(a): return [x for v in a for x in (v if isinstance(v, list) else [v]) if isinstance(x, (int, float)) and not isinstance(x, bool)]
 def _col(c: str) -> int: return functools.reduce(lambda n, ch: n * 26 + ord(ch) - 64, c, 0)
+
+
+class Book(dict):
+    "A workbook's cells as written, formulas kept, {sheet: {(row, col): value}} - each sheet read up to GRID rows the first time it is named."
+    def __init__(self, wb): super().__init__(); self.wb = wb
+    def __missing__(self, k):
+        if k not in self.wb.sheetnames: return None
+        g = self[k] = {(i + 1, j + 1): v for i, r in enumerate(self.wb[k].iter_rows(max_row=GRID, values_only=True)) for j, v in enumerate(r) if v is not None}
+        return g
 
 
 # ...EACH CELL WORKED OUT ONCE A PREVIEW, AND NONE PAST WHAT WAS READ (walk 35: a workbook's preview never came, and every request of the page
@@ -644,42 +663,56 @@ def _col(c: str) -> int: return functools.reduce(lambda n, ch: n * 26 + ord(ch) 
 # named twice, multiplied it - with no bound. `memo` keeps each cell's value for one sheet; a range past the rows read (GRID) or larger than
 # SPAN cells is not worked out (its formula shows), and a number is a float, so a power too large is an overflow, never a computation
 SPAN = 100_000
-def worked_out(grid: dict, at: tuple, seen=None, memo: dict = None):
-    """A formula's value from the sheet's own cells - references, ranges, + - * / ^ and SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS - or None
-    where it uses anything else (another sheet, text, a function not here). A workbook an agent writes with openpyxl keeps no values, and its
-    preview read "=B8+E8" where the owner wanted 48,500 (walk 2, 2026-11-21). The formula is parsed and checked node by node, never run."""
-    v, seen, memo = grid.get(at), seen or set(), {} if memo is None else memo
-    # ...an empty cell is 0 as Excel reads it, a word is '' - skipped in a range, a failure in a sum of its own
-    if not (isinstance(v, str) and v.startswith('=')): return v if isinstance(v, (int, float)) and not isinstance(v, bool) else (0 if v is None else '')
+def worked_out(book: dict, at: tuple, seen=None, memo: dict = None):
+    """A formula's value from the book's own cells - references (its own sheet's, or another's by name), ranges, + - * / ^, comparisons, and
+    SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS, SUMIF, IF - or None where it uses anything else (a function not here, a sheet not in the book).
+    A workbook an agent writes with openpyxl keeps no values, and its preview read "=B8+E8" where the owner wanted 48,500 (walk 2, 2026-11-21).
+    `at` is (sheet, row, col). The formula is parsed and checked node by node, never run."""
+    s, r, c = at
+    g, seen, memo = book[s], seen or set(), {} if memo is None else memo
+    if g is None: return None
+    v = g.get((r, c))
+    # ...an empty cell is 0 as Excel reads it, a word itself - skipped in a range, a failure in a sum of its own, matched by SUMIF
+    if not (isinstance(v, str) and v.startswith('=')): return v if isinstance(v, (int, float, str)) and not isinstance(v, bool) else (0 if v is None else '')
     if at in memo: return memo[at]
     if at in seen: return None
     seen = seen | {at}
-    cell = lambda c, r: worked_out(grid, (int(r), _col(c)), seen, memo) if int(r) <= GRID else None
-    def span(a, b, c, d):
+    on = lambda sh: sh.strip("'") if sh else s
+    cell = lambda sh, c, r: worked_out(book, (on(sh), int(r), _col(c)), seen, memo) if int(r) <= GRID else None
+    def span(sh, a, b, c, d):
         if int(d) > GRID or (int(d) - int(b) + 1) * (_col(c) - _col(a) + 1) > SPAN: return [None]
-        return [cell(c_, r_) for r_ in range(int(b), int(d) + 1) for c_ in (_letters(i) for i in range(_col(a), _col(c) + 1))]
-    memo[at] = out = _worked(grid, v, cell, span)
+        return [cell(sh, c_, r_) for r_ in range(int(b), int(d) + 1) for c_ in (_letters(i) for i in range(_col(a), _col(c) + 1))]
+    memo[at] = out = _worked(v, cell, span)
     return out
-def _worked(grid: dict, v: str, cell, span):
+def _worked(v: str, cell, span):
     import ast
     vals = {}
     def put(x): vals[k := f'_v{len(vals)}'] = x; return k
     e = _RANGE.sub(lambda m: put(span(*m.groups())), v[1:])
-    e = _REF.sub(lambda m: put(cell(*m.groups())), e).replace('^', '**')
+    e = _REF.sub(lambda m: put(cell(*m.groups())), e).replace('^', '**').replace('<>', '!=')
+    e = re.sub(r'(?<![<>!=])=(?!=)', '==', e)                        # ...Excel's = compares
     try: tree = ast.parse(e, mode='eval')
     except SyntaxError: return None
-    ok = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Load, ast.Name, ast.Call, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.UAdd)
+    ok = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Load, ast.Name, ast.Call, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub,
+          ast.UAdd, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.Gt, ast.LtE, ast.GtE)
     for n in ast.walk(tree):
-        if not isinstance(n, ok) or (isinstance(n, ast.Constant) and not isinstance(n.value, (int, float))): return None
-        if isinstance(n, ast.Name) and n.id not in vals and n.id not in _FNS: return None
-        if isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in _FNS and not n.keywords): return None
+        if not isinstance(n, ok) or (isinstance(n, ast.Constant) and not isinstance(n.value, (int, float, str))): return None
+        if isinstance(n, ast.Name) and n.id not in vals and n.id not in (*_FNS, 'IF'): return None
+        if isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in (*_FNS, 'IF') and not n.keywords): return None
+        if isinstance(n, ast.Call) and n.func.id == 'IF' and len(n.args) not in (2, 3): return None
+    # ...IF takes only the branch its test chose (=IF(B7=0, 0, C7/B7) never divides by the 0 it guards against)
+    class _If(ast.NodeTransformer):
+        def visit_Call(self, n):
+            self.generic_visit(n)
+            return ast.IfExp(n.args[0], n.args[1], n.args[2] if len(n.args) == 3 else ast.Constant(False)) if n.func.id == 'IF' else n
+    tree = ast.fix_missing_locations(_If().visit(tree))
     if any(x is None or (isinstance(x, list) and None in x) for x in vals.values()): return None
     fl = lambda x: [fl(y) for y in x] if isinstance(x, list) else float(x) if isinstance(x, int) and not isinstance(x, bool) else x
     for n in ast.walk(tree):
         if isinstance(n, ast.Constant) and isinstance(n.value, int): n.value = float(n.value)
     try: out = eval(compile(tree, '<cell>', 'eval'), {'__builtins__': {}}, {**_FNS, **{k: fl(x) for k, x in vals.items()}})
     except (ArithmeticError, TypeError, ValueError): return None
-    return (int(out) if isinstance(out, float) and out.is_integer() and abs(out) < 2 ** 53 else out) if isinstance(out, (int, float)) else None
+    return (int(out) if isinstance(out, float) and out.is_integer() and abs(out) < 2 ** 53 else out) if isinstance(out, (int, float)) and not isinstance(out, bool) else None
 def _letters(n: int) -> str: return '' if n <= 0 else _letters((n - 1) // 26) + chr(65 + (n - 1) % 26)
 def _num(x) -> str: return f'{x:.2f}'.rstrip('0').rstrip('.') if isinstance(x, float) and round(x, 2) != int(x) else str(int(round(x)))   # as a stored number reads
 
@@ -711,12 +744,12 @@ def sheet(p: Path, name: str = '') -> dict:
         names = wb.sheetnames
         ws = wb[name] if name in names else wb[names[0]]
         fs = fx[ws.title].iter_rows(values_only=True)
-        # ...and one nothing worked out is worked out here from the sheet's own cells (worked_out), else read as itself
-        grid, memo = {(i + 1, j + 1): g for i, f in enumerate(fx[ws.title].iter_rows(max_row=GRID, values_only=True)) for j, g in enumerate(f) if g is not None}, {}
+        # ...and one nothing worked out is worked out here from the book's own cells (worked_out), else read as itself
+        book, memo = Book(fx), {}
         def shown(c, g, at):
             v, fmt = getattr(c, 'value', None), getattr(c, 'number_format', '') or ''
             if v is None and isinstance(g, str) and g.startswith('='):
-                try: v = worked_out(grid, at, memo=memo)
+                try: v = worked_out(book, (ws.title, *at), memo=memo)
                 except RecursionError: v = None                  # ...a chain deeper than Python goes shows its formula
                 if v is None: return g
             return formatted(v, fmt)

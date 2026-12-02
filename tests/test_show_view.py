@@ -410,6 +410,28 @@ def test_a_sheet_of_formulas_nothing_worked_out_previews_its_numbers():
     assert rows[7] == ['Total', '-4500', '15666.67', '=VLOOKUP(A1,A1:B3,2)'] and rows[8][1:] == ['=A1+1', '56500', '']
 
 
+def test_a_summary_sheet_over_a_data_sheet_previews_its_numbers():
+    """Walk 38: a Q4 workbook's summary sheet previewed "=SUMIF(Data!$B$2:$B$10, A7, Data!$C$2:$C$10)" and "=IF(B7=0, 0, C7/B7)" - another
+    sheet's cells, a match on a word and a guarded division. Each is worked out from the book; IF takes only the branch its test chose."""
+    import tempfile
+    from pathlib import Path
+    from openpyxl import Workbook
+    from taskuary import outputs
+    wb = Workbook(); ws = wb.active; ws.title = 'Summary'
+    data = wb.create_sheet('Data'); data.append(['Month', 'Product', 'Revenue', 'Units'])
+    for row in (['Oct', 'Rye', 1200, 150], ['Nov', 'Sourdough', 2000, 210], ['Dec', 'Rye', 1800, 230], ['Dec', 'Pastry box', 0, 0]): data.append(row)
+    ws.append(['Product', 'Revenue', 'Units', 'Per unit', 'Share'])
+    for i, p in enumerate(['Rye', 'Sourdough', 'Pastry box', 'Bagels'], 2):
+        ws.append([p, f'=SUMIF(Data!$B$2:$B$10, A{i}, Data!$C$2:$C$10)', f"=SUMIF('Data'!B2:B10,\"{p}\",Data!D2:D10)", f'=IF(C{i}=0, 0, B{i}/C{i})',
+                   f'=IF($B$6<>0, B{i}/$B$6, 0)'])
+    ws.append(['Total', '=SUM(B2:B5)', '=SUMIF(C2:C5,">100")', '=IF(B6>4000,"big","small")', '=Nowhere!A1'])
+    p = Path(tempfile.mkdtemp()) / 'sales-q4.xlsx'; wb.save(p)
+    rows = outputs.sheet(p)['rows']
+    assert rows[1:5] == [['Rye', '3000', '380', '7.89', '0.6'], ['Sourdough', '2000', '210', '9.52', '0.4'],
+                         ['Pastry box', '0', '0', '0', '0'], ['Bagels', '0', '0', '0', '0']], rows
+    assert rows[5] == ['Total', '5000', '590', '=IF(B6>4000,"big","small")', '=Nowhere!A1'], rows
+
+
 def test_a_sheet_of_chained_formulas_previews_at_once_and_reads_nothing_past_what_it_read():
     """Walk 35: a workbook's preview never came, and every request of the page crawled for a minute beside it - each formula's cells were worked
     out again for every formula naming them, without bound. A cell named twice down a chain (`=B{r-1}+B{r-1}*0.05`) doubled the work each row;

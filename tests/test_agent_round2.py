@@ -452,7 +452,7 @@ class CheckBackTests(unittest.TestCase):
         s = MemoryStore(); tid = owner_task(s, 'Get a corrected Trainly quote'); agenttools.heard(tid)     # ...as its turn began
         cb ={'when': 'Thursday 26 November', 'what': 'Dana Holt sent the corrected quote'}
         ended = {'type': 'tool_call', 'name': 'mcp__taskuary__end_turn', 'detail': {'tool_call_id': 't9', 'args': {
-            'did': 'Drafted the emails to Dana Holt and Alex Doyle', 'check_back': cb}}}
+            'did': 'Drafted the emails to Dana Holt and Alex Doyle', 'nothing_left': False, 'check_back': cb}}}
         def file(trace):
             with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
             try:

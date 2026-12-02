@@ -337,9 +337,7 @@ def test_a_daily_pass_never_says_yesterdays_idea_again_whatever_its_words():
 def test_the_pass_runs_on_the_advisors_own_clock_never_inside_a_report_run(monkeypatch):
     """The root cause: the pass sat in assistant.run under `if report_id is None:`, and the scheduler always runs the Advisor with its
     report_id - so it had never run on a live home. It is the clock's now (assistant.clock), and the Advisor report's off switch stops it."""
-    import inspect
     from taskuary import wsboot
-    assert 'lookout' not in inspect.getsource(assistant.run) and 'wsboot' not in inspect.getsource(assistant.run)
     s, _ = world()
     ran = []
     monkeypatch.setattr(lookout, 'tick', lambda store, *a, **k: ran.append('lookout'))

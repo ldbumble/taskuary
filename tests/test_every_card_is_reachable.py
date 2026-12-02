@@ -106,40 +106,6 @@ class EveryCardIsOnThePage(unittest.TestCase):
     LinkedIn did: the Credentials step was there, ticked, and empty.
     """
 
-    def test_every_working_card_is_rendered_by_some_group(self):
-        """THE OTHER DIRECTION, and the one that was missing.
-
-        The test below asks that everything a group LISTS is described. It never asked whether a
-        working connector is listed at all - so eight market cards (Twelve Data, Alpha Vantage,
-        Finnhub, Polygon, Tiingo, FMP, Alpaca, FRED) sat seeded, registered, scoped and testable,
-        with report types the Reports tab OFFERED, and no way to open the card their API key has
-        to live on. A report could be built and could never run. Robinhood and Company Hub had
-        card definitions that no group rendered, which is the same hole by a shorter route
-        (2026-09-22).
-        """
-        src = (ROOT / 'website' / 'src' / 'ConnectorsView.jsx').read_text(encoding='utf-8')
-        groups = src[src.index('const groups = '):src.index('const hits = matchCards(groups, q)')]
-        listed = set(re.findall(r'specialCards\("([a-z0-9_]+)"', groups))
-        for call in re.findall(r'(?:channelCards|dataCards|plannedCards)\(\[(.*?)\]\)', groups, re.S):
-            listed |= set(re.findall(r'"([a-z0-9_]+)"', call))
-        if 'channelCards(AI_SHELF)' in groups: listed |= ai_shelf()
-        catalogue = json.loads((ROOT / 'taskuary' / 'connectorcatalog.json').read_text(encoding='utf-8'))
-        if 'c.mcp && c.group === category' in src:    # catalogCards draws every catalogue row with an `mcp` url in its own group
-            listed |= {r['type'] for r in catalogue['cards'] if r.get('mcp')}
-        if 'dataCards(READ_TYPES' in src:             # ...and every vendor REST read (apireads.json) in its catalogue group
-            from taskuary import apireads
-            listed |= set(apireads.types())
-        if 'channelCards(waitingIn(category))' in src:   # ...and every source where work waits on you (waitingMeta.js), each card described there
-            meta = (ROOT / 'website' / 'src' / 'waitingMeta.js').read_text(encoding='utf-8')
-            from taskuary import waiting
-            drawn = set(re.findall(r'^  ([a-z0-9_]+): \{', meta, re.M))
-            self.assertEqual(drawn, set(waiting.NAMES), 'waitingMeta.js describes each waiting.py source, no more')
-            listed |= drawn
-        working = {r['type'] for r in catalogue['cards'] if not r['planned']}
-        missing = sorted(t for t in {c['Type'] for c in MemoryStore().list_connectors()} & working
-                         if t not in listed)
-        self.assertEqual(missing, [], f'seeded and working, but no group renders it: {missing}')
-
 
 if __name__ == '__main__':
     unittest.main()

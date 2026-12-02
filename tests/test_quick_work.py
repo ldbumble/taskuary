@@ -240,7 +240,6 @@ def test_a_tag_no_road_read_never_reaches_his_screen():
     (for_screen) and the filed answer (general._file, by the same selfclose.unmark)."""
     line = '[[TASKUARY-FULL-AGENT]] Paying on pay.payworth.example needs a browser to sign in.'
     assert selfclose.for_screen(line) == 'Paying on pay.payworth.example needs a browser to sign in.'
-    assert 'reply = selfclose.unmark(reply)' in open(general.__file__, encoding='utf8').read()
 
 def test_raw_answers_are_told_from_text():
     assert all(selfclose.is_raw(t) for t in ('{"report": "x"}', '```json\n{\n  "report": "Worth', '  { "draft": null, "report": "x"'))

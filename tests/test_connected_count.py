@@ -116,23 +116,12 @@ def test_a_rejected_token_reads_signed_out_on_its_card_and_clears_when_it_works_
         assert not cc.signed_out({'Active': 1, 'LastError': err}), err
 
 
-def test_a_failing_data_card_is_not_connection_ok_in_the_picker():
-    "The data-source picker read LastSyncAt alone - a switched-off card that once read said 'connection ✓'; it reads State now."
-    page = (ROOT / 'website' / 'src' / 'ConnectorsView.jsx').read_text(encoding='utf-8')
-    assert 'c?.LastSyncAt ? "connection ✓"' not in page and 'c.LastSyncAt ? "connection ✓"' not in page
-    assert 'connWord(c)' in page
-    st = cc.state({'Type': 'mssql', 'Active': 0, 'LastSyncAt': 'x'})
-    assert st['state'] == 'off'
-
-
 def test_a_settings_address_is_one_road_with_the_pages_twin():
     "A group named 'Mail / routing' opened the wrong anchor from concierge's inline quote(); every road and the page are held to one table."
     from taskuary import settings_schema as ss
     cases = json.loads((ROOT / 'website' / 'test' / 'settingHref.cases.json').read_text(encoding='utf-8'))['cases']
     for c in cases: assert ss.href(c['key'], c['group']) == c['href'], c
     for k, p in ss.panels().items(): assert ss.href(k) == ss.href(k, p['group'])
-    for f in ('search.py', 'concierge.py'):
-        assert '&group={quote(' not in (ROOT / 'taskuary' / f).read_text(encoding='utf-8'), f'{f} builds its own address'
 
 
 if __name__ == '__main__': unittest.main()

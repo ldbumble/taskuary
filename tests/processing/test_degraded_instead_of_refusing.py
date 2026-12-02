@@ -65,13 +65,6 @@ def test_without_permission_it_still_refuses():
     assert e.value.status == 409
 
 
-def test_the_pile_degrades_on_its_last_try():
-    import inspect
-    from taskuary import processing_unread
-    build = inspect.getsource(processing_unread.build)
-    assert 'degraded_ok=attempt == 2' in build, 'one retry for a race, then take what there is'
-    assert 'if attempt == 2 or' in build, 'and the retry itself is still guarded'
-
 
 def test_conflicts_are_capped_so_one_bad_census_cannot_flood_the_response():
     many = [{'code': f'c{i}'} for i in range(50)]

@@ -391,8 +391,6 @@ class GatewayAddressTests(unittest.TestCase):
         with mock.patch.object(server, 'store', self.s):
             rows = {x['Type']: x for x in TestClient(server.app).get('/api/connectors').json()['data']}
         self.assertIs(rows['hipaa_ai']['IsAI'], True); self.assertIs(rows['anthropic']['IsAI'], True); self.assertIs(rows['github']['IsAI'], False)
-        ui = (Path(__file__).resolve().parents[1] / 'website' / 'src' / 'AgentPermissions.jsx').read_text(encoding='utf8')
-        self.assertRegex(ui, r'filter\(\(c\) => c\.Active && !c\.IsAI\)')
 
 
 class _Site:

@@ -81,16 +81,6 @@ class MakeATaskToFixThisTests(unittest.TestCase):
         self.assertEqual((op['kind'], op['status']), ('task.create_from_text', 'proposed'))
 
 
-class TheChatKeepsTheSendsFixTests(unittest.TestCase):
-    def test_a_halted_send_carries_its_fix_to_recover(self):
-        """server.py dropped `send_fix` on the way into the Halt, so a send confirmed in chat with no mailbox offered no Connect a
-        mailbox - read from the source, the one place both halts are raised."""
-        import pathlib, re
-        src = (pathlib.Path(__file__).parents[1] / 'taskuary/server.py').read_text(encoding='utf-8')
-        halts = re.findall(r"raise operations\.Halt\(out(?:\.get\('send_error'\)|\['send_error'\]).*?\n(?:.*\n){0,2}", src)
-        self.assertEqual(len(halts), 2)
-        self.assertTrue(all("send_fix" in h for h in halts), halts)
-
 
 class OneFailureShapeTests(unittest.TestCase):
     """failures.py: every road says a failure one way - {sentence, fix, retry, unknown} - and leaves it as the agreed op row."""

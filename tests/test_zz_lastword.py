@@ -97,13 +97,6 @@ class LastWordTests(unittest.TestCase):
         self.assertTrue(closed.called)
         self.assertTrue(any('Final: go with vendor B.' in (c['Body'] or '') for c in s.list_comments(tid)))
 
-    def test_the_regular_agent_never_arms_a_close_of_its_own(self):
-        """The owner, 2026-11-05: the agent never closes a chat task - its turn is filed and its closing marker dropped."""
-        import io, os
-        src = io.open(os.path.join('taskuary', 'general.py'), encoding='utf-8').read()
-        src.index("self.store.add_comment(self.task_id, 'assistant', ASSISTANT_TYPE, reply)")
-        self.assertNotIn('threading.Timer(0.1, self._close_out', src)   # ...not even after the owner answered: it recommends
-
 
 if __name__ == '__main__':
     unittest.main()

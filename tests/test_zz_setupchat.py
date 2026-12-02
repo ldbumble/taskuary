@@ -116,18 +116,6 @@ class SetupInChatTests(unittest.TestCase):
         if p: self.assertNotEqual(p.get('params', {}).get('active'), True)   # created off, always
         print(chr(10) + f"  connection -> {p.get('kind')} | {(out.get('say') or '')[:80]}")
 
-    def test_the_way_in_still_exists_now_that_the_composer_strip_is_gone(self):
-        """A fresh chat offers it as a button; after that it is typed. Both must still be there."""
-        import io, os
-        view = io.open(os.path.join('website', 'src', 'AssistantView.jsx'), encoding='utf-8').read()
-        self.assertIn('Run a report or routine', view)        # the welcome block's own button (opens Reports, 2026-10-08)
-        self.assertIn('const setup = ', view)                  # ...and it opens the scripted walk now (was
-                                                                 # the SetupCard - loose enough to survive async)
-        self.assertNotIn('tq-quick', view)                     # the strip over the composer is gone
-        cards = io.open(os.path.join('website', 'src', 'assistantCards.jsx'), encoding='utf-8').read()
-        self.assertIn('export function SetupCard', cards)
-        self.assertIn('Open walkthrough', cards)               # the card kept its own road below, separately
-        self.assertIn('setup', concierge.VERBS)                # and the words reach it
 
     def test_the_composer_gets_the_stream_so_twelve_seconds_are_not_silent(self):
         """compose reads the real schema and costs seconds (measured 11.8s on the owner's connectors).

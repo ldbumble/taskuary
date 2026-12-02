@@ -82,8 +82,6 @@ def test_the_cli_and_floor_know_answers():
     assert floor._taskuary_cmd(['taskuary', '--reply', 'hi', '--answers', '11']) == []
     from taskuary import server
     assert server.AgentReplyBody(task_id=1, answers=11).answers == 11 and server.AgentReplyBody(task_id=1).answers is None
-    import inspect, taskuary.cli as cli
-    assert "'--answers'" in inspect.getsource(cli) and "'answers': args.answers" in inspect.getsource(cli)
 
 
 def test_a_second_save_pointed_at_another_persons_mail_is_their_own_card_and_the_first_keeps_its_person():

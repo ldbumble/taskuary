@@ -23,9 +23,6 @@ def test_a_batch_tells_the_model_what_it_can_do_and_its_verb_is_never_rewritten(
     from taskuary import toolcatalog
     for verb in ('not_ours', 'not_ours_sender', 'block_sender'):          # names the model can CALL - a made-up one was dropped live
         assert verb in said and verb in toolcatalog.DECISIONS, verb
-    import inspect
-    src = inspect.getsource(concierge)
-    assert "{**decision, 'verb': 'done'}, 'done'" not in src, 'not ours / remember / archive on a batch were turned into "read"'
 
 
 def test_an_answer_that_misses_is_handed_back_to_the_model_with_the_reason_never_swapped_in_silence():

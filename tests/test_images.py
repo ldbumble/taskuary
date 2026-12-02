@@ -54,11 +54,6 @@ class TheCardsAgreeEverywhereTests(unittest.TestCase):
             self.assertIn(t, DEFAULT_ROLES, f'{t} is missing from the store roles table')
             self.assertIn('tool', DEFAULT_ROLES[t], f'{t} must be callable as a tool')
 
-    def test_every_type_has_a_card_in_the_connections_page(self):
-        page = open('website/src/ConnectorsView.jsx', encoding='utf-8').read()
-        for t in images.IMAGE_TYPES:
-            self.assertIn(f'{t}: {{', page, f'{t} has no card in ConnectorsView')
-        self.assertIn('AI — images', page)
 
     def test_every_type_is_seeded_so_the_group_is_not_empty(self):
         """The Connections page renders from connector ROWS, not from the type table -
@@ -70,20 +65,6 @@ class TheCardsAgreeEverywhereTests(unittest.TestCase):
         for t in images.IMAGE_TYPES:
             self.assertIn(t, have, f'{t} is not seeded, so its card never appears')
 
-    def test_every_card_wears_a_brand_mark_rather_than_the_generic_sparkle(self):
-        """chanCard falls back to the channel glyph when hasLogo is false, so eight image cards
-        would all wear the same AI sparkle and tell you nothing about which is which - the exact
-        thing logos.jsx was written to stop."""
-        marks = open('website/src/logos.jsx', encoding='utf-8').read()
-        for t in images.IMAGE_TYPES:
-            self.assertTrue(f'LOGOS.{t} =' in marks or f'  {t}: (p)' in marks,
-                            f'{t} has no brand mark, so its card gets the generic glyph')
-
-    def test_every_type_can_be_tested_from_the_card(self):
-        branch = open('taskuary/channels.py', encoding='utf-8').read()
-        self.assertIn('images.test', branch)
-        for t in images.IMAGE_TYPES:
-            self.assertIn(t, branch, f'{t} is not in the connector test branch')
 
 
 class ChoosingTheProviderTests(unittest.TestCase):

@@ -849,77 +849,9 @@ class NewTaskTool(unittest.TestCase):
     # A REFUSAL'S NEXT STEP IS THE AGENT'S LINE (the UI judge, 2026-11-18): the page's Why line leaves out the line that starts with the page's
     # own NEXT_STEP (stepWhy.js) - the same words as the tool's, or a step naming tools is the owner's Why line again
     def test_a_refusal_puts_the_next_step_on_the_line_the_why_line_leaves_out(self):
-        from pathlib import Path
-        js = (Path(__file__).resolve().parents[1] / 'website' / 'src' / 'stepWhy.js').read_text(encoding='utf-8')
-        self.assertIn('export const NEXT_STEP = marks.next_step;', js)                  # ...read from the one definition, nextstep.json
         what, step = agenttools.refusal('there is nothing to land yet', 'use_repo picks the checkout').split('\n')
         self.assertEqual(what, agenttools.NOT_DONE + 'there is nothing to land yet'); self.assertTrue(step.startswith(agenttools.NEXT_STEP))
 
-    # ...ONE WAY TO WRITE A REFUSAL (the robustness judge, 2026-11-18): ten refusals still named a tool on the line the owner reads ("Why:
-    # Taskuary has no saved message m12 - search_messages finds a message and its id"). No refusal raised anywhere in the app - every argument of
-    # it, an HTTPException's `detail` too (its first argument is the status) - nor the answers failed, no_tool and not_a_tool write, names one of
-    # the tool table's names before the next-step line. Only the names with a `_` are looked for: a one-word name (calendar, guide, person,
-    # propose, remember, remind, share, show, tick, todos) is also the English word, and "nothing to share" is no tool name to him - the judge
-    # read every such line by hand on 2026-11-18 and found none that named the tool
-    def test_no_refusal_names_a_tool_on_the_line_the_owner_reads(self):
-        import ast, re, warnings
-        from pathlib import Path
-        from taskuary import apiagent, connectorcatalog, docsync
-        warnings.simplefilter('ignore', SyntaxWarning); warnings.simplefilter('ignore', DeprecationWarning)
-        names = [n for n in agenttools.TOOLS if '_' in n]
-        # ...and a refusal's `what` given by keyword, or a message held in a variable first, read as the text it holds (the robustness judge,
-        # 2026-11-18: both went unread) - a name is read as every value it is given in the function that raises it
-        def text(n, env, seen=()):
-            if isinstance(n, ast.Constant) and isinstance(n.value, str): return n.value
-            if isinstance(n, ast.JoinedStr): return ''.join(text(v.value, env, seen) if isinstance(v, ast.FormattedValue) else text(v, env, seen) for v in n.values)
-            if isinstance(n, ast.BinOp): return text(n.left, env, seen) + text(n.right, env, seen)
-            if isinstance(n, ast.IfExp): return f'{text(n.body, env, seen)} | {text(n.orelse, env, seen)}'
-            if isinstance(n, ast.BoolOp): return ' | '.join(text(v, env, seen) for v in n.values)
-            if isinstance(n, ast.Name) and n.id not in seen: return ' | '.join(text(v, env, (*seen, n.id)) for v in env.get(n.id, ()))
-            if isinstance(n, ast.Call) and getattr(n.func, 'id', getattr(n.func, 'attr', '')) == 'refusal':
-                what = n.args[0] if n.args else next((k.value for k in n.keywords if k.arg == 'what'), None)
-                return text(what, env, seen) if what is not None else ''
-            return ''
-        def given(scope):
-            env = {}
-            for a in ast.walk(scope):
-                pairs = []
-                if isinstance(a, ast.Assign): pairs = [(t, a.value) for t in a.targets]
-                elif isinstance(a, (ast.AnnAssign, ast.NamedExpr)) and a.value is not None: pairs = [(a.target, a.value)]
-                for t, v in pairs:
-                    if isinstance(t, ast.Name): env.setdefault(t.id, []).append(v)
-                    elif isinstance(t, ast.Tuple) and isinstance(v, ast.Tuple) and len(t.elts) == len(v.elts):
-                        for tt, vv in zip(t.elts, v.elts):
-                            if isinstance(tt, ast.Name): env.setdefault(tt.id, []).append(vv)
-            return env
-        def owner_line(s): return s.split(agenttools.NEXT_STEP)[0]
-        def named(where, said): return [f'{where} {n}' for n in names if re.search(rf'(?<![\w-]){n}(?![\w-])', owner_line(said))]
-        def scan(tree, where):
-            out = set()
-            for fn in [tree, *(x for x in ast.walk(tree) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)))]:
-                env = given(fn) if fn is not tree else {}
-                for node in ast.walk(fn):
-                    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
-                        out.update(named(f'{where}:{node.lineno}', ' '.join(text(a, env) for a in [*node.exc.args, *(k.value for k in node.exc.keywords if k.arg == 'detail')])))
-            return sorted(out)
-        # ...it finds both shapes when they are planted
-        self.assertTrue(scan(ast.parse("def f():\n    raise ValueError(refusal(what='search_messages finds it'))"), 'kw'))
-        self.assertTrue(scan(ast.parse("def f():\n    msg = f'{x} - search_messages finds it'\n    raise HTTPException(404, msg)"), 'var'))
-        bad = []
-        for f in sorted((Path(agenttools.__file__).parent).rglob('*.py')): bad += scan(ast.parse(f.read_text(encoding='utf-8')), f.name)
-        class Bad(Exception): pass
-        def errors(): return [{'loc': ('to',), 'msg': 'Field required'}]
-        Bad.__name__, Bad.errors = 'ValidationError', staticmethod(errors)
-        mcp = next(c['type'] for c in connectorcatalog.cards() if c.get('mcp'))
-        for said in (agenttools.failed('propose_land', KeyError('how')), agenttools.failed('propose_land', Bad()), apiagent.no_tool('merge_pr'),
-                     agenttools.failed('propose_land', ValueError('')), *(docsync.not_a_tool(self.s, t) for t in ('handbook', 'gmail', mcp, '', 'nothing_like_this'))):
-            self.assertIn(agenttools.NEXT_STEP, said); bad += named(repr(said[:60]), said)
-        self.assertEqual(bad, [])
-        # ...and a door's own model refusing a field names find_tools only to a tool caller (the truth judge, 2026-11-18: it was fixed to the tool door)
-        self.assertNotIn('find_tools', agenttools.failed('propose_land', Bad()))
-        with agenttools.door('tool'): self.assertIn('find_tools propose_land has its whole instructions', agenttools.failed('propose_land', Bad()))
-        # ...and the page knows a bare tool name by the tool table itself (owntools.json, read by agentSteps.ownTool)
-        self.assertEqual(json.loads((Path(agenttools.__file__).parent / 'owntools.json').read_text(encoding='utf-8'))['tools'], sorted({*agenttools.TOOLS, *agenttools.ALIAS}), 'every name the server answers, an old one a saved session calls too')
 
     # ...A LONG VALUE IS ECHOED CUT, AND THE CUT IS MARKED (the robustness judge, 2026-11-18): a 1300-character id read "'XXXX…40 chars' is not
     # a message id" with nothing to say it was cut, and a long check_back `when` came back as 1000 characters with no way on

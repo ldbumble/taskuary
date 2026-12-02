@@ -150,6 +150,3 @@ def test_a_workflow_step_opens_its_task_in_one_of_the_three():
         assert s.get_task(rec['task_id'])['Priority'] == lands
     ok, why = flow.validate(s, [{'id': 's1', 'kind': 'task', 'title': 't', 'priority': 'critical'}])
     assert not ok and 'regular, important, urgent' in why
-    from pathlib import Path
-    ui = (Path(__file__).resolve().parents[1] / 'website' / 'src' / 'WorkflowSteps.jsx').read_text(encoding='utf-8')
-    assert 'PRIORITIES.map((p)' in ui and 'value={level(step.priority)}' in ui

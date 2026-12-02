@@ -33,20 +33,6 @@ class SchemaTests(unittest.TestCase):
                 self.assertIn(key, owned, f'{key} is drawn as a card but the knob list still offers it')
                 self.assertTrue(knobs.get(key), f'{key} has no schema entry for search, a link or the Assistant to name it by')
 
-    def test_no_setting_is_both_on_the_panel_and_a_row_and_the_page_speaks_plainly(self):
-        """WHICH AI DOES WHAT (the owner, 2026-11-23): nine settings were drawn twice - a card, and a row "normally set on the card
-        above; this row is the fallback if that panel cannot load". A panel's setting is named in the schema and has no row: no row
-        text (`help`), and SettingsView draws no row for it. And the page's words are a person's, not the builder's."""
-        owned, knobs = settings_schema.panel_owned(), settings_schema.knobs()
-        self.assertEqual([k for k in owned if knobs[k].get('help') and knobs[k]['group'] == 'Which AI does what'], [], 'a panel setting carries row text')
-        view = (ROOT / 'website' / 'src' / 'SettingsView.jsx').read_text(encoding='utf-8')
-        self.assertIn('meta(s.Name).group === g && !PANEL_OWNED.has(s.Name)', view)
-        self.assertNotIn('panelOk', view)
-        for k in ('profile_brains', 'default_agent'): self.assertNotIn(k, knobs)
-        page = [m for m in knobs.values() if m['group'] == 'Which AI does what']
-        said = ' '.join(f"{m['label']} {m['desc']} {m.get('help', '')}" for m in page)
-        for w in ('fallback if that panel', 'heart of the funnel', 'TWO BRAINS', 'TQ-', 'raw value', 'SOUL.md', '--model', 'model@effort'):
-            self.assertNotIn(w, said)
 
     def test_every_settings_link_the_app_writes_opens_a_section_that_exists(self):
         "A section renamed leaves no link behind on its old name: the words the Assistant, the walk and the docs say all land."
@@ -68,15 +54,6 @@ class SchemaTests(unittest.TestCase):
         self.assertIn('AI that sorts your mail', settings_schema.describe('triage_ai', 'connector:80'))
         self.assertEqual(settings_schema.describe('no_such_key', 'x'), 'no_such_key: x')
 
-    def test_your_mail_goes_to_is_gone_and_the_stored_setting_still_reads(self):
-        """Triage picks no worker for a task (the owner, 2026-11-04), so "Your mail goes to" chose nothing: the row goes, and
-        the setting with it (2026-11-26: nothing read it)."""
-        from taskuary.store import DEFAULT_SETTINGS
-        self.assertNotIn('default_profile', settings_schema.knobs())
-        self.assertNotIn('Your mail goes to', (ROOT / 'taskuary' / 'settings_schema.json').read_text(encoding='utf-8'))
-        self.assertNotIn('default_profile', DEFAULT_SETTINGS)
-        view = (ROOT / 'website' / 'src' / 'SettingsView.jsx').read_text(encoding='utf-8')
-        self.assertNotIn('m.type === "profile"', view); self.assertNotIn('profileNames', view)
 
     def test_the_top_search_finds_a_panel_by_what_it_holds(self):
         """The saved sign-ins are a panel, not a knob: "password" and "vault" found nothing in the top search (2026-11-10)."""

@@ -78,7 +78,8 @@ class CodexTests(Base):
         # ...with the choices it offered, a button each (walk 13: written as prose, nothing to press); its answers still go as words
         self.assertEqual([(q['text'], q['choices']) for q in qs], [('Which branch?', ['main', 'release']), ('Backfill September?', ['Yes', 'No'])])
         turn = [e for e in ws.events(self.s, self.tid, 'run1') if e['Kind'] == 'turn_end'][-1]
-        self.assertEqual(turn['Text'], 'Found the cap.', 'the marker never reaches the card as text')
+        # ...the question stays in its words, as every road files them (turnend.file - selfclose.asked_inline); the marker never reaches the card
+        self.assertEqual(turn['Text'], 'Found the cap.\n\nWhich branch?\n\nBackfill September?')
 
     def test_its_answers_go_back_as_one_turn_through_its_queue(self):
         for i, q in enumerate(['Which branch?', 'Backfill September?'], 1):

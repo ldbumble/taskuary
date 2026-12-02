@@ -5,7 +5,7 @@ the pane said "Claude: the agent stopped in the middle of its turn ... (the CLI 
 again at 00:38" - the start queue was about to run the agent the owner had just stopped."""
 from unittest import mock
 
-from taskuary import blackboard as bb, general, ingest, workerstate as ws
+from taskuary import blackboard as bb, general, ingest, turnend, workerstate as ws
 from taskuary.clipool import MID_TURN
 from taskuary.store import MemoryStore
 
@@ -73,10 +73,10 @@ def test_stop_pressed_fast_is_heard_once_a_turn():
     from unittest import mock
     from types import SimpleNamespace
     from taskuary import general
-    s = MemoryStore(); tid = task(s); general.STOPPED_AT.pop(tid, None)
+    s = MemoryStore(); tid = task(s); turnend.STOPPED_AT.pop(tid, None)
     ses = SimpleNamespace(stop=lambda: True, busy=True, turn_at=1000.0)
     with mock.patch.object(general, 'session_for', return_value=ses), mock.patch.object(general, 'turn_started', return_value=1000.0):
-        assert all(general.stop_turn(s, tid) for _ in range(10))
+        assert all(turnend.stop(s, tid) for _ in range(10))
     assert len([a for a in s._rows("SELECT * FROM audit WHERE EntityId=? AND Action='stopped_turn'", (tid,))]) == 1
 
 

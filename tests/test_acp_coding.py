@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import acpcoding, agents, blackboard, chatlog, codingchat, devphone, general, peers, session_artifacts, shellgate, terminal, waitroom
+from taskuary import acpcoding, agents, blackboard, chatlog, codingchat, devphone, general, peers, session_artifacts, shellgate, terminal, turnend, waitroom
 from taskuary.store import MemoryStore
 from taskuary import cardqueue, llm, origin
 
@@ -605,7 +605,7 @@ def test_a_peers_note_never_begins_a_turn_on_an_agent_he_stopped_and_rides_the_t
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_HANG', '1')
     t = open_(s, tid, repo, seed='look at the totals'); assert until(lambda: t.in_turn)
-    assert general.stop_turn(s, tid) and idle(t)
+    assert turnend.stop(s, tid) and idle(t)
     other = s.create_task({'Title': 'Add a subtotal', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
     s.add_peer_note(other, tid, 'task', '', 'totals.py is free again')
     assert peers.deliver(s, tid) == {'delivered': 0, 'state': 'stopped'} and peers.tick(s) == 0 and t.turns == 1 and not t.busy
@@ -635,7 +635,7 @@ def test_a_turn_he_stops_before_its_first_step_leaves_nothing_at_work_under_his_
             if at is not None and (got['working'] or [x for x in xs[at:] if x.get('state') in ('working', 'starting')]): bad.append([(x['kind'], x.get('state')) for x in xs])
             time.sleep(.02)
     r = threading.Thread(target=read, daemon=True); r.start()
-    assert general.stop_turn(s, tid) and idle(t)
+    assert turnend.stop(s, tid) and idle(t)
     time.sleep(.3); done.set(); r.join(2)
     assert not bad, bad[:3]
 
@@ -657,7 +657,7 @@ def test_a_line_typed_into_a_turn_he_then_stops_is_answered_by_one_turn_under_th
     mine = lambda: [u['content']['text'] for u in codingchat.acp_updates(tid, t.sid) if (u.get('_meta') or {}).get('taskuary') == 'owner']
     assert until(lambda: mine() == ['Comment the totals function.', 'And mention rounding.'] and not t._echoes), (mine(), t._echoes)
     if hold == 'said': assert until(lambda: any(u['content']['text'] == 'On it. ' for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'agent_message_chunk'))
-    assert general.stop_turn(s, tid)
+    assert turnend.stop(s, tid)
     kinds = lambda: [x['kind'] for x in conversation.items(s, tid)['items']]
     if hold == 'said':
         assert idle(t) and t.turns == 1 and not conversation.items(s, tid)['working'] and kinds()[-1] == 'press'
@@ -669,7 +669,7 @@ def test_a_line_typed_into_a_turn_he_then_stops_is_answered_by_one_turn_under_th
     told = next(x for k, x in reversed(t.history) if k == 'brief')
     assert 'And mention rounding.' in told and 'stopped your turn' in told and sum('mention rounding' in x for k, x in t.history if k == 'you') == 1
     # ...and stopped again, it stays stopped: the lines were handed over, and his stop is his
-    assert general.stop_turn(s, tid) and idle(t, 2)
+    assert turnend.stop(s, tid) and idle(t, 2)
     assert until(lambda: not conversation.items(s, tid)['working']) and t.turns == 2 and not t._q
     # ...and NOT DROPPED (decided 2026-11-12: a line stopped twice is still answered): it rides on the next turn he starts
     general.take_line(s, tid, 'Thanks.', line_id='l-three')

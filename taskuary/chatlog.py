@@ -6,6 +6,7 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
 import hashlib, json, logging, os, re, sqlite3, threading, time
+from . import turnend            # ...every closer of a turn's row ends it there (turnend.close_row: its state and when it ended)
 
 logger = logging.getLogger(__name__)
 
@@ -106,17 +107,10 @@ def _goes_on_(store, tid: int, below: int) -> None:
                          "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if not t: return
     b = json.loads(t['Body'] or '{}')
-    _end_(store, t)
+    turnend.close_row_(store, t, 'done')
     store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
                      (int(tid), f"{t['Key'].split('+')[0]}+{below}", 'turn', time.time(), t['Src'],
                       json.dumps({'cont': t['Key'], 'started': time.time(), 'ended': None, 'text': '', **({'sid': b['sid']} if b.get('sid') else {})}), t['State']))
-
-
-def _end_(store, r) -> None:
-    """A turn row set done in place, with when it ended where it had none - every writer that ends one stamps `ended` (his live task,
-    2026-12-02: parts ended by a split or by the next turn stood done with no end, read as ending at their last step). Under the store's lock."""
-    b = json.loads(r['Body'] or '{}'); b['ended'] = b.get('ended') or time.time()
-    store.cx.execute("UPDATE chatlog SET State='done', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps(b, default=str), r['Id']))
 
 
 def _update(store, tid: int, old: dict, state, patch: dict) -> bool:
@@ -129,7 +123,7 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
         logger.warning(msg); patch = {k: v for k, v in patch.items() if k not in bad}
     new = {k: v for k, v in {**body, **(patch or {})}.items() if not (k in (patch or {}) and v is None)}     # ...a None in the patch takes that field off
     st = old['State'] if state is None else state
-    if old['Kind'] == 'turn' and st == 'done' and not new.get('ended'): new['ended'] = time.time()      # ...every turn set done says when (_end_)
+    if old['Kind'] == 'turn' and st == 'done' and not new.get('ended'): new['ended'] = time.time()      # ...every turn set done says when (turnend.close_row_)
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
     _bump(store, tid)
@@ -196,7 +190,7 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
                                        (int(tid), k, 'turn', time.time(), f'sid:{sid}', json.dumps(body, default=str), last['State'] if last and last['State'] in LIVE else 'working'))
                 t = {'Id': cur.lastrowid}
                 # ...and the part above his line is over: the work goes on below it (the same turn's state, carried down, never two at work)
-                if last and last['State'] in LIVE: _end_(store, last)
+                if last and last['State'] in LIVE: turnend.close_row_(store, last, 'done')
             if t.get('State') == 'starting': store.cx.execute("UPDATE chatlog SET State='working', Rev=Rev+1 WHERE Id=?", (t['Id'],))
             cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                    (int(tid), key, 'step', t['Id'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
@@ -437,7 +431,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
     ahead = (o := open_turn(store, tid)) and o['State'] in LIVE and not _kids(store, o) and json.loads(o['Body'] or '{}').get('ahead')
     # ...one turn at work, ever: a turn the agent never answered is over when the next begins - before what this hand-over took is appended
-    if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)): update(store, tid, old['Key'], state='done')
+    if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
     # ...what made the task stands above the first thing heard on it - a turn's start, or his line a turn is on its way for
     if any(k in ('turn', 'line') for k, _ in new): opener(store, tid, at, his=any(k == 'line' for k, _ in new))
     for k, r in new:
@@ -465,7 +459,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     lines = [r for k, r in new if k == 'line']
     answered = lines and all(store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Kind='turn' AND Key LIKE ? LIMIT 1", (tid, f't:{r}:%')) for r in lines)
     if not any(k == 'turn' for k, _ in new) and lines and not answered and not (open_turn(store, tid) or {}).get('State') in LIVE:
-        if (old := _live(store, tid)): update(store, tid, old['Key'], state='done')
+        if (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
         put(store, tid, 'turn', f't:{time.time_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, state='starting', src='heard', at=at)
 
 
@@ -688,7 +682,7 @@ def pressed(store, tid: int, aid: int, action: str) -> None:
     # ...and so does Remind me with a day: it puts the agent to rest (remind.rest stops its turn), so no turn would ever hear it - kept for one,
     # the line stood by the box while the turn ran and was gone the moment it stopped
     stops = action == 'stopped_turn' or action == 'remind' and bool(_detail(store, aid).get('to'))
-    if live and (stops or action in ENDS): update(store, tid, live['Key'], state='stopped' if stops else 'done')
+    if live and (stops or action in ENDS): turnend.close_row(store, tid, live['Key'], 'stopped' if stops else 'done')
     put(store, tid, 'press' if m.get('press') else 'note', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
         **({'perm': m['perm']} if m.get('perm') else {}), **({'stop': True} if action == 'stopped_turn' else {})}, src=f'audit:{aid}')
 def _detail(store, aid: int) -> dict:
@@ -702,7 +696,7 @@ def failed(store, tid: int) -> None:
     with store.lock:
         live = store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
                                 "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-    if live: update(store, tid, live['Key'], state='failed')
+    if live: turnend.close_row(store, tid, live['Key'], 'failed')
 
 
 def his(body) -> dict:
@@ -1407,7 +1401,7 @@ def _serve(store, tid: int, level: str = None) -> dict:
     if not at_work: flush(store, tid)
     if not at_work and (t := _live(store, tid)):
         with store.lock: n = store.cx.execute('SELECT COUNT(*) FROM chatlog WHERE Parent=?', (t['Id'],)).fetchone()[0]
-        if n or json.loads(t['Body'] or '{}').get('text'): update(store, tid, t['Key'], state='done')
+        if n or json.loads(t['Body'] or '{}').get('text'): turnend.close_row(store, tid, t['Key'], 'done')
     left_note(store, tid, at_work)
     got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid)); w = got.pop('also')      # ...one view of the hand-over, as above
     # ...the same rule on what this read holds (its answer may be filed between the check above and the read): the newest thing a finished

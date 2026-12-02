@@ -8,7 +8,7 @@ import json, time, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import agenttools, events, general, proposals, shellgate as sg, terminal as term, verdicts
+from taskuary import agenttools, events, general, proposals, shellgate as sg, terminal as term, turnend, verdicts
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory
 
@@ -85,14 +85,14 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
 
     def test_the_x_on_a_turn_is_one_press_whatever_agent_works_it(self):
         # ...a general chat's turn stopped read "cancelled" as a failure, a coding one's nothing at all (the side-by-side walk, 2026-11-11)
-        chat = SimpleNamespace(stop=lambda: True); general.STOPPED_AT.clear()      # ...each test's task numbers start again at 1
-        with mock.patch.object(general, 'session_for', return_value=chat): self.assertTrue(general.stop_turn(self.s, self.tid))
-        general.STOPPED_AT.clear()                     # ...another turn, on another agent: its own stop (a stop is heard once a turn)
-        with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(term, 'cancel_turn', return_value=True):
-            self.assertTrue(general.stop_turn(self.s, self.tid))
-        general.STOPPED_AT.clear()
-        with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(term, 'cancel_turn', return_value=False):
-            self.assertFalse(general.stop_turn(self.s, self.tid), 'nothing at work: nothing stopped, nothing said')
+        chat = SimpleNamespace(stop=lambda: True); turnend.STOPPED_AT.clear()      # ...each test's task numbers start again at 1
+        with mock.patch.object(general, 'session_for', return_value=chat): self.assertTrue(turnend.stop(self.s, self.tid))
+        turnend.STOPPED_AT.clear()                     # ...another turn, on another agent: its own stop (a stop is heard once a turn)
+        with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(turnend, '_cancel', return_value=True):
+            self.assertTrue(turnend.stop(self.s, self.tid))
+        turnend.STOPPED_AT.clear()
+        with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(turnend, '_cancel', return_value=False):
+            self.assertFalse(turnend.stop(self.s, self.tid), 'nothing at work: nothing stopped, nothing said')
         self.assertEqual(self.lines(), ['You stopped the agent.', 'You stopped the agent.'])
 
     def test_a_stopped_turn_is_a_turn_in_the_chat(self):
@@ -100,7 +100,7 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         # head, where a coding chat keeps "AGENT · ran 1s" - the turn stands, ended at the stop, between his line and the press
         self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Start the draft for Paula Vance')
         self.s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:00' WHERE TaskId=?", (self.tid,))
-        with mock.patch.object(general, 'session_for', return_value=SimpleNamespace(stop=lambda: True)): general.stop_turn(self.s, self.tid)
+        with mock.patch.object(general, 'session_for', return_value=SimpleNamespace(stop=lambda: True)): turnend.stop(self.s, self.tid)
         shown = [(m['role'], bool(m.get('press'))) for m in general.shown_history(self.s, self.tid)]
         self.assertEqual(shown[-3:], [('user', False), ('assistant', False), ('user', True)])
 

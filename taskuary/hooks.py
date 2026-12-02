@@ -503,12 +503,10 @@ def _events(t, p: dict) -> None:
             ws.record(st, tid, sid, 'answered', request_id=ws.request_id_for(text), text=str(p.get('response') or 'answered'), source='hook')
         elif ev == 'Stop':
             close(('stalled',), 'the run spoke again')
-            # a session with no question tool asks with the marker: every line of it is a question, one group. One with ask_owner was never
-            # told it, and nothing of its words is read as a question (selfclose.asks_in_words)
-            from . import selfclose
-            said, asks = str(p.get('last_assistant_message') or ''), []
-            if selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')): said, asks = selfclose.ask_markers(said)
-            ws.record(st, tid, sid, 'turn_end', text=said[:4000], source='hook', asks=bool(asks))
+            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): a session with no question tool asks with the marker (selfclose.asks_in_words)
+            from . import selfclose, turnend
+            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''), s=t, failed=bool(p.get('taskuary_failed')),
+                         worded=selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
             try:
@@ -520,11 +518,6 @@ def _events(t, p: dict) -> None:
                 agent = getattr(t, 'agent', '') or 'agent'
                 outcomes.stopped(st, tid, f'agent:{agent}', facts={'pr': bool(ci.pr_of(st, tid)), 'agent': agent})
             except Exception as e: logger.debug(f'task {tid}: the stop was not ledgered - {e}')
-            # ...with the choices it offered, a button each as on every road (general._file; walk 13): its answer still goes as words
-            g = ws.group_key('|'.join(q for q, _ in asks)) if len(asks) > 1 else None
-            for i, (q, c) in enumerate(asks, 1):
-                ws.record(st, tid, sid, 'input_needed', request_id=ws.question_id(g, i) if g else ws.request_id_for(q),
-                          text=q, choices=c, source='hook')
             # ...and a turn that asked only in its PROSE asked nothing here (the owner, 2026-11-10: "why would we ask anything in the
             # assistant rail? remove that no need for that ever"). A light model used to read every last message and write its own
             # wording of a question onto the row - over a card already standing in the task with the same ask. What the agent means
@@ -541,7 +534,9 @@ def _events(t, p: dict) -> None:
             if len(t.subagents) < was:
                 from . import blackboard as bb
                 bb.drain_later(st)
-        elif ev == 'Interrupt': ws.record(st, tid, sid, 'turn_end', text='interrupted', source='hook')
+        elif ev == 'Interrupt':             # ...a stop, recorded as every road records one (turnend.cut): its session lives on
+            from . import turnend
+            turnend.cut(st, tid, sid, 'hook', 'stopped')
         elif ev == 'SessionEnd':
             # the run's own ending, before the pty's EOF gets there - unless the process lives on, or it was signed out: the pane
             # opens it again for the sign-in (terminal.signed_out), so its worker never reads as gone

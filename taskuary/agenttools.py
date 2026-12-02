@@ -1774,10 +1774,18 @@ def _show_roots() -> list:
 # "Starter ,400" while the chat said "$1,400", and nothing read the file back. What each says rides in show's answer - the file as he will open
 # it, read by the reader a card's files are (read_back): a fact, on every brain and shell. A picture is skipped - it has no text to read
 SHOWN_SAY, SHOWN_CHARS = 'WHAT THE FILES YOU SHOWED SAY, as the owner will open them', 1500
+# WHY A FILE WAS NOT SHOWN, IN ITS READER'S WORDS: the agent is told how to show it again, he is told what was not shown and why, plainly
+NOT_SHOWN = {'outside': ("only a file in your task's outputs folder ($TASKUARY_OUTPUTS) or your own temp scratch folder can be shown - save it there "
+                         'and show it again', "it is not one of this task's files, so it was kept out of your chat"),
+             'missing': ('there is no such file', 'the agent named a file that is not there')}
+def not_shown(name: str, why: str, owner: bool = False) -> str:
+    "File `name` not shown for `why` (a NOT_SHOWN key, else the reason itself), said to the agent - or, `owner`, to him."
+    w = NOT_SHOWN[why][owner] if why in NOT_SHOWN else why
+    return f'{name} was not shown - {w}.' if owner else f'{name}: {w}'
 
 
-def show_files(store, tid: int, paths) -> str:
-    "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each."
+def show_files(store, tid: int, paths, refused: list = None) -> str:
+    "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`."
     from pathlib import Path
     from . import outputs, session_artifacts
     from .general import file_name
@@ -1795,9 +1803,8 @@ def show_files(store, tid: int, paths) -> str:
         except (OSError, ValueError): p = None
         n = file_name(raw)
         if p is None or not any(p.is_relative_to(r) for r in roots):
-            why.append(f"{n}: only a file in your task's outputs folder ($TASKUARY_OUTPUTS) or your own temp scratch folder can be shown - "
-                       'save it there and show it again'); continue
-        if not p.is_file(): why.append(f'{n}: there is no such file'); continue
+            why.append((n, 'outside')); continue
+        if not p.is_file(): why.append((n, 'missing')); continue
         # ...AND EVERY FILE IS READ BACK, DRAWN OR NOT (walk 10, 2026-11-23: a deck's ".pptx cannot be shown" read nothing back, and a stale
         # "212" in it went to the board after "update everything")
         reads.append(p); ok.append((n, p, title))
@@ -1807,10 +1814,12 @@ def show_files(store, tid: int, paths) -> str:
         if p.is_relative_to(outputs.folder(tid).resolve()):
             rows.append({**outputs.row(tid, p, outputs.rel(tid, p)), **({'title': title} if title else {})}); continue
         try: a = session_artifacts.shown(store, tid, p, 'agent')
-        except (OSError, ValueError) as e: why.append(f'{n}: {e}'); continue
+        except (OSError, ValueError) as e: why.append((n, str(e))); continue
         rows.append({'id': a['ArtifactId'], 'name': a.get('Name') or p.name, **({'title': title} if title else {}), 'path': f"shown:{a['ArtifactId']}", 'kind': 'shown',
                      'content_type': a.get('ContentType') or '', 'size': a.get('Size') or 0, 'url': f"/api/task-artifacts/{a['ArtifactId']}"})
     from . import attachtext
+    if refused is not None: refused.extend(not_shown(n, w, owner=True) for n, w in why)
+    why = [not_shown(n, w) for n, w in why]
     say = attachtext.block(attachtext.of_paths(reads), SHOWN_SAY, file_cap=SHOWN_CHARS)
     if not rows and not say: raise ValueError('nothing was shown - ' + '; '.join(why))
     # ...WHERE it stands is the chat's, not the agent's to say (the walk, 2026-11-22: told "under your answer", the agent wrote "the chart below"

@@ -1323,7 +1323,7 @@ def _guards(stack, sort=None, live=None, agenda=None):
     from taskuary import toolcatalog
     stack.enter_context(mock.patch.object(toolcatalog, '_offered', lambda store, kind: True))
     # ...nor a general hand-off's chat session: no first turn is sent to an AI (concierge.handoff_task)
-    from taskuary import general
+    from taskuary import general, turnend
     stack.enter_context(mock.patch.object(general, 'start_session', return_value=mock.Mock()))
     # ...and the AI and coding tool a job is started on count as there (concierge._made_now), and a message is drafted by a stand-in
     from taskuary import outbox
@@ -1335,7 +1335,7 @@ def _guards(stack, sort=None, live=None, agenda=None):
     stack.enter_context(mock.patch.object(terminal, 'live_sessions', return_value=[{'taskId': int(live), 'sid': f's{live}'}] if live else []))
     # a running session on one task, where the case says so - what Stop and save is drawn by (concierge._on_task)
     stack.enter_context(mock.patch.object(terminal, 'for_task', lambda tid, **k: {'sid': f's{tid}'} if live and int(tid) == int(live) else None))
-    stack.enter_context(mock.patch.object(concierge, 'stop_turn', lambda tid: bool(live) and int(tid) == int(live)))      # the x's road, never a real session
+    stack.enter_context(mock.patch.object(turnend, 'stop', lambda _st, tid: bool(live) and int(tid) == int(live)))      # the x's road, never a real session
     stack.enter_context(mock.patch.object(ingest, '_spawn'))
     # ...and no agent starts, nothing is typed into a session: the dispatch door answers as a start would (concierge._start_agent, 2026-11-02),
     # and the waiting room holds every note as for an agent at work (concierge._tell_now)

@@ -30,6 +30,9 @@ REQUESTS = ('input_needed', 'approval_needed', 'stalled')
 # A job ending wakes the run for a turn of its own: `working` with this text, which is not the owner speaking.
 WAKE = 'woken by background work'
 TERMINAL = ('failed', 'disconnected', 'stopped')
+# ...A STOP IS ONE RECORD ON EVERY ROAD (turnend.cut), and never an answer: whether its run is over is the session's own fact (_live) - a stop
+# ends the run only where no session lives on, and the phone and the channels are never told it as the turn's answer
+def run_over(kind: str, tid) -> bool: return kind in TERMINAL and (kind != 'stopped' or _live(tid) is None)
 # ONE SENTENCE PER SUB-STATE of a blocked agent, from lanes.json (the desktop reads the same entry in
 # funnelPile.js). Seven surfaces each spelled "parked at its prompt" their own way, and none of them
 # could say "stuck on a rate limit" at all, because each composed its sentence from two booleans
@@ -160,14 +163,14 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
         except Exception as e: logger.debug(f'task {tid}: the turn end was not passed on - {e}')
         try:                                     # ...and what it left of a press handed to it fails on its card, the tabs moved stand again
             from . import cardqueue
-            cardqueue.turn_over(store, tid, ended=kind in TERMINAL)
+            cardqueue.turn_over(store, tid, ended=run_over(kind, tid))
         except Exception as e: logger.debug(f'task {tid}: the end of its turn was not settled on its cards - {e}')
     if kind == 'turn_end' or kind in REQUESTS:    # ...and its answer, or what it waits on, to the chats bound to it (agentchannels.py)
         try:
             from . import agentchannels
             agentchannels.on_event(store, tid, kind, text, source)
         except Exception as e: logger.debug(f'task {tid}: not said on its channel - {e}')
-    if kind in RESTS or kind in TERMINAL:         # ...and to the phone chat his line set it going from (remote_assistant.promise)
+    if kind in RESTS or kind in TERMINAL and kind != 'stopped':         # ...and to the phone chat his line set it going from (remote_assistant.promise)
         try:
             from . import remote_assistant
             remote_assistant.turn_ended(store, tid)

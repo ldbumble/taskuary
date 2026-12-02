@@ -1732,7 +1732,7 @@ def scene_opened(store, tid: int) -> bool:
 def _play_scene(store, tid: int):
     """Each reply as the real roads take one: the mail filed on the thread and heard with the turn it wakes (conversation.hear), the agent's
     `show` call and the server's own checked answer as the call Taskuary took (chatlog.shown), its words filed as its answer - and at the end the invite, a card."""
-    from . import calwrite, chatlog, conversation, general, live, viewspec
+    from . import calwrite, chatlog, conversation, general, live, turnend, viewspec
     from .testing import Factory
     f, pace, days = Factory(store), float(os.environ.get(SCENE_PACE) or SCENE_BEAT), _scene_days()
     f.actor = 'triage'
@@ -1742,7 +1742,7 @@ def _play_scene(store, tid: int):
     words = lambda i: SCENE[i][3].format(*(d.strftime('%A') for d in days))
     def answer(i):
         if words(i): rest(.7); store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words(i))
-        elif (t := chatlog.open_turn(store, tid)): chatlog.flush(store, tid); chatlog.update(store, tid, t['Key'], state='done', ended=time.time())      # ...a turn that only drew
+        elif (t := chatlog.open_turn(store, tid)): chatlog.flush(store, tid); turnend.close_row(store, tid, t['Key'], 'done')      # ...a turn that only drew
         store._poke('task-changed', task_id=int(tid))
     try:
         rest(3.2)                           # ...the thread's first mail read, then the agent's turn begins on it by itself (conversation.hear)

@@ -5,7 +5,7 @@ Invented people only."""
 import threading, time, unittest
 from unittest import mock
 
-from taskuary import cardqueue, conversation, events, general, selfclose
+from taskuary import cardqueue, conversation, events, general, selfclose, turnend
 from taskuary.store import MemoryStore
 
 
@@ -367,7 +367,7 @@ class TheList(unittest.TestCase):
         self.say('Compare both in detail.', 'l-two', wait=False)
         self.at_work()
         self.say('Also the price.', 'l-three', wait=False)
-        self.assertTrue(general.stop_turn(self.s, self.tid))              # ...the first read follows it, the stopped turn still letting go
+        self.assertTrue(turnend.stop(self.s, self.tid))              # ...the first read follows it, the stopped turn still letting go
         got = self.list(); drawn = [x['id'] for x in got['items'] if x['kind'] == 'press']; at = [x['id'] for x in got['items']].index(drawn[0])
         # ...stopped from the press, and what waited handed over in the same step (2026-11-12): from the first read the stop, his line, and
         # the turn at work that answers it - nothing spins above them, nothing waits by the box
@@ -393,7 +393,7 @@ class TheList(unittest.TestCase):
             self.say('Set up the Monday routine.', 'l-one', wait=False)
             self.assertTrue(until(lambda: general.starting(self.tid)))
             self.assertIsNone(general.session_for(self.tid))
-            self.assertTrue(general.stop_turn(self.s, self.tid), 'heard while it starts')
+            self.assertTrue(turnend.stop(self.s, self.tid), 'heard while it starts')
             self.assertIn(('press', None), [(x['kind'], x.get('state')) for x in self.list()['items']])
             up.set()
             self.assertTrue(until(lambda: self.tid not in general.STOP_ASKED and not general.starting(self.tid)
@@ -415,7 +415,7 @@ class TheList(unittest.TestCase):
         self.say('Compare both in detail.', 'l-two', wait=False)
         self.at_work()
         ses = general.session_for(self.tid); ses.trace = [*ses.trace, load]
-        self.assertTrue(general.stop_turn(self.s, self.tid))
+        self.assertTrue(turnend.stop(self.s, self.tid))
         got = self.list()                                                    # ...the live trace, while its CLI lets go
         self.brain.delay = 0; self.rest()
         self.assertFalse([x for x in got['items'] if x.get('state') == 'stopped'], self.kinds(got))
@@ -438,7 +438,7 @@ class TheList(unittest.TestCase):
         self.brain.delay = HOLD
         self.say('Compare both in detail.', 'l-two', wait=False)
         self.at_work()
-        self.assertTrue(general.stop_turn(self.s, self.tid))
+        self.assertTrue(turnend.stop(self.s, self.tid))
         self.assertTrue(getattr(general.session_for(self.tid), 'busy', False))                  # ...still letting go
         self.say('Go on, compare them now.', 'l-three', wait=False)
         got = self.list(); ids = [x['id'] for x in got['items']]
@@ -461,7 +461,7 @@ class TheList(unittest.TestCase):
         self.say('Compare both in detail.', 'l-two', wait=False)
         self.at_work()
         self.brain.delay = 0
-        self.assertTrue(general.stop_turn(self.s, self.tid))
+        self.assertTrue(turnend.stop(self.s, self.tid))
         self.say('Go on, compare them now.', 'l-three', wait=False); self.rest()
         # ...the stopped turn's hand-over 25 s before the line that began the next
         grp = self.s._one("SELECT Grp FROM heard WHERE TaskId=? AND Ref='l-three'", (self.tid,))['Grp']
@@ -529,7 +529,7 @@ class TheList(unittest.TestCase):
         self.say('Compare both in detail.', 'l-two', wait=False)
         self.at_work()
         self.brain.delay = 0
-        self.assertTrue(general.stop_turn(self.s, self.tid))
+        self.assertTrue(turnend.stop(self.s, self.tid))
         sec = int(conversation.ep(general.press_lines(self.s, self.tid)[-1]['createdAt']))
         # ...late in that second, yet after all that stood above l-two: sec + 0.9 fixed put it above the first turn whenever that turn began
         # in the second's last tenth (CI on Windows) - the turn's id moved and the list read it as gone
@@ -954,7 +954,7 @@ class TheList(unittest.TestCase):
         def take(s, *a, **k): hold.wait(10); return real(s, *a, **k)
         with mock.patch.object(general.GeneralSession, '_take', take):
             self.say('Go on, compare them now.', 'l-three', wait=False)
-            self.assertTrue(general.stop_turn(self.s, self.tid)); self.brain.delay = 0
+            self.assertTrue(turnend.stop(self.s, self.tid)); self.brain.delay = 0
             for t in stopped: t.join(10)
             got = self.list()
             self.assertTrue(general.working(self.s, self.tid) and got['working'], self.kinds(got))

@@ -560,10 +560,10 @@ def pytest_runtest_protocol(item, nextitem):
 
 @pytest.fixture(autouse=True)
 def no_stop_left_over():
-    """general.STOPPED_AT keeps a turn's stop by task number (a stop is heard once a turn, 2026-11-22): each test's tasks number from 1 again,
+    """turnend.STOPPED_AT keeps a turn's stop by task number (a stop is heard once a turn, 2026-11-22): each test's tasks number from 1 again,
     so one test's stop read as the next one's already heard."""
-    from taskuary import general
-    general.STOPPED_AT.clear(); yield
+    from taskuary import turnend
+    turnend.STOPPED_AT.clear(); yield
 
 
 @pytest.fixture(autouse=True)

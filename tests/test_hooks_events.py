@@ -297,7 +297,9 @@ class CodexTests(Base):
         self.assertEqual(self.state()['state'], 'approval_needed')
         self.fire('PostToolUse', cli='codex', sid='thr-1', tool_name='shell', tool_input={'command': 'git push'}, tool_response={})
         self.fire('Interrupt', cli='codex', sid='thr-1')
-        self.assertEqual(ws.events(self.s, self.tid, 'run1')[-1]['Kind'], 'turn_end')
+        # ...a stop, recorded as every road records one (turnend.cut): the run goes on, its session the fact of that
+        self.assertEqual(ws.events(self.s, self.tid, 'run1')[-1]['Kind'], 'stopped')
+        self.assertTrue(self.state()['live']); self.assertIsNone(ws.ended(self.s, self.tid))
         self.fire('SessionEnd', cli='codex', sid='thr-1', reason='other')
         self.assertEqual(self.state()['state'], 'disconnected')
 

@@ -41,6 +41,10 @@ V = {
                    read=('/search', {'query': 'Ledger', 'filter': {'property': 'object', 'value': 'page'}}, {'object': 'list', 'results': [], 'has_more': False}),
                    write=('POST', '/comments', {'parent': {'page_id': 'p1'}, 'rich_text': [{'text': {'content': 'Numbers checked.'}}]}),
                    base='https://api.notion.com/v1', no=(401, {'object': 'error', 'status': 401, 'code': 'unauthorized', 'message': 'API token is invalid.'})),
+    'search_console': dict(cfg={}, key='', rides={'Authorization': 'Bearer g-tok'},
+                           read=('/sites/https%3A%2F%2Fnorthwind.example%2F/searchAnalytics/query', {'startDate': '2026-11-01', 'endDate': '2026-11-30'}, {'rows': []}),
+                           write=('PUT', '/sites/https%3A%2F%2Fnorthwind.example%2F/sitemaps/https%3A%2F%2Fnorthwind.example%2Fsitemap.xml', None),
+                           base='https://www.googleapis.com/webmasters/v3', no=(403, {'error': {'code': 403, 'status': 'PERMISSION_DENIED'}})),
 }
 GOOGLE = (mock.patch('taskuary.sheets._token', return_value='g-tok'), mock.patch('taskuary.sheets.google_sheets_connection', return_value={}))
 TOKEN = {'access_token': 'cr-jwt', 'token_type': 'Bearer', 'expires_in': 3600}

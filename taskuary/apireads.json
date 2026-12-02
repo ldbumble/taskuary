@@ -257,6 +257,7 @@
       "desc": "Your GA4 property's users, sessions, pages and events as reports and an agent tool, with the Google Sheets card's sign-in - POST /properties/<id>:runReport."},
     "search_console": {"title": "Google Search Console", "base": "https://www.googleapis.com/webmasters/v3", "auth": "google", "probe": "/sites",
       "post": ["/sites/[^/]+/searchAnalytics/query"], "scope_hint": "the webmasters.readonly scope",
+      "writes": [["PUT", "/sites/[^/]+/sitemaps/[^/]+"]], "write_example": "/sites/<site, url-encoded>/sitemaps/<sitemap url, url-encoded>", "write_scope": "the webmasters scope (not .readonly)",
       "docs": "https://developers.google.com/webmaster-tools/v1/searchanalytics/query", "key": "", "key_page": "",
       "desc": "Your sites' search clicks, impressions, queries and positions as reports and an agent tool, with the Google Sheets card's sign-in - POST /sites/<site>/searchAnalytics/query."},
     "google_ads": {"title": "Google Ads", "base": "https://googleads.googleapis.com/{api_version}", "defaults": {"api_version": "v22"}, "auth": "google",

@@ -518,7 +518,7 @@ class TheServer(unittest.TestCase):
         # ...A MISS IN HIS DOCUMENTS IS NO MISS IN HIS MAIL (walk 36: an empty knowledge search, and both posts went out generic while a
         # colleague's mail held the facts): the same words found in his saved mail come back with it
         self.assertIn('Nothing in the knowledge base matches', text); self.assertIn('Renewal terms', text); self.assertIn(f'[{self.mid}]', text)
-        text, err = tool(self.tid, 'calendar', days=3)
+        text, err = tool(self.tid, 'calendar', since='today', until='tomorrow')
         self.assertFalse(err, text)
 
     def _mail(self, tid, ext, subject, body='', frm=('Gail Moreno', 'gail@northwind.example'), at='2026-11-02 09:00:00', **kw):
@@ -1688,7 +1688,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         ls = {n: agenttools.TOOLS[n][2] for n in ('guide', 'find_tools', 'routines')}
         self.assertEqual(set(ls['guide']['properties']), {'topic'})
         self.assertEqual(set(ls['find_tools']['properties']), {'query'})
-        self.assertEqual(set(ls['routines']['properties']), {'routine'})
+        self.assertEqual(set(ls['routines']['properties']), {'routine', 'run'})
 
     def test_a_field_the_card_does_not_use_is_named_in_its_answer(self):
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], subject='Calendar off')
@@ -1788,8 +1788,8 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         # the owner, 2026-11-29: "make sure it knows to search tools roster to do its job" - what it finds is its manual: what it does, its
         # fields, an example - from the schema the door checks its calls against; a connector's operations come the same way, never up front
         said, err = tool(self.tid, 'find_tools', query='calendar')
-        self.assertFalse(err, said); self.assertIn(f"calendar: {agenttools.TOOLS['calendar'][1]} Its fields: days: number", said)
-        self.assertIn('Example: calendar {"days": 12}', said)
+        self.assertFalse(err, said); self.assertIn(f"calendar: {agenttools.TOOLS['calendar'][1]} Its fields: since: text; until: text", said)
+        self.assertIn('Example: calendar {', said)
         said, _ = tool(self.tid, 'find_tools', query='company hub')
         self.assertIn('Company Hub (connector_id', said); self.assertIn('handbook_search', said)
 
@@ -1804,7 +1804,7 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         self.assertEqual([c['type'] for c in call('my_task')['content']], ['text'], 'handed once')
         self.assertIn('my_task', listed(), 'listed whole from then on')
         # ...a wrong call already handed it (the door), so the first call that runs carries it no more
-        no = call('calendar', days='lots'); self.assertTrue(no['isError']); self.assertIn('Its fields: days: number', no['content'][0]['text'])
+        no = call('calendar', since={'day': 'lots'}); self.assertTrue(no['isError']); self.assertIn('Its fields: since: text', no['content'][0]['text'])
         self.assertEqual([c['type'] for c in call('calendar')['content']], ['text'])
         # ...and a road that hands its model one text gets it after the answer (the API loop's browser: apiagent.run_tool)
         out, gave = agenttools.handed(agenttools.Pictured('Done: read'), 'tick')
@@ -1903,10 +1903,10 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         ev = [{'start': '2026-12-08 10:00', 'end': '2026-12-08 11:00', 'subject': 'busy', 'all_day': False}]
         with mock.patch.object(cal, 'reachable', lambda st: True), mock.patch.object(cal, 'agenda', lambda *a, **k: {
                 'events': ev, 'errors': [], 'sources': ['outlook'], 'start': '2026-12-08T00:00', 'end': '2026-12-09T00:00', 'tz': 'UTC'}):
-            said, err = tool(self.tid, 'calendar', days=1)
-        self.assertFalse(err, said); self.assertIn('10:00-11:00 AM · busy', said)
-        with mock.patch.object(cal, 'run_calendar', side_effect=KeyError('status')), mock.patch.object(cal, 'reachable', lambda st: True):
-            said, err = tool(self.tid, 'calendar', days=1)
+            said, err = tool(self.tid, 'calendar', since='2026-12-08', until='2026-12-08')
+        self.assertFalse(err, said); self.assertIn('2026-12-08 10:00-11:00 busy', said)
+        with mock.patch.object(cal, 'read', side_effect=KeyError('status')), mock.patch.object(cal, 'reachable', lambda st: True):
+            said, err = tool(self.tid, 'calendar', since='2026-12-08', until='2026-12-08')
         self.assertTrue(err and said.startswith(agenttools.NOT_DONE), said)
         self.assertIn('failed inside Taskuary', said); self.assertNotIn('was not given', said); self.assertEqual(said.count(agenttools.NEXT_STEP), 1, said)
 
@@ -1977,3 +1977,105 @@ def test_find_tools_stays_the_same_tool_when_a_search_finds_something(monkeypatc
     monkeypatch.setattr(agenttools, 'found_on', lambda tid: {'browser', 'search_messages'})
     after = next(t for t in agenttools.listing(tid=7) if t['name'] == 'find_tools')
     assert before == after
+
+
+# EVERY CONNECTED CARD IS AN AGENT TOOL (the owner, 2026-12-02: "agents should get all the connected cards like normal. Why not?"): a card he
+# switched on - nothing else set on it - is in list_systems with its reads, a read runs at the agent's call, and a write is still a card (rule 9)
+def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wait():
+    from taskuary import connectorcatalog, docsync, scopes
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    for c in s.list_connectors(): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1}, 'test')
+    listed, ran, missing = docsync.agent_systems(s, tid=tid), [], {}
+    stub = {k: (lambda k: lambda cfg: ran.append(k) or ('1 row', 'a\n1'))(k) for k in REGISTRY}
+    have = {c['Type'] for c, _ in docsync.tool_cards(s, tid)}
+    for cat in connectorcatalog.cards():
+        kinds = docsync._kinds({'Type': cat['type']})
+        if not kinds or cat.get('planned') or not s.connectors_by_type(cat['type']): continue
+        if cat['type'] not in have: missing[cat['type']] = 'not an agent tool'; continue
+        c = s.connectors_by_type(cat['type'])[0]
+        if f"(connector_id {c['ConnectorId']}, " not in listed: missing[cat['type']] = 'not in list_systems'; continue
+        body = {'query': 'SELECT 1', 'connector_id': c['ConnectorId']}
+        reads = [k for k in kinds if k not in ('mcp', 'graphql', 'aws') and scopes.kind_of(k, body) == 'read']
+        writes = [k for k in kinds if k in scopes.REACHES or scopes.kind_of(k, body) == 'send_connector']
+        with mock.patch.object(server, 'store', s), mock.patch.dict(REGISTRY, stub):
+            for k in reads[:1]:
+                ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
+                # ...ran, or reached the card's own road and failed on what the card holds (a screen with no provider to borrow)
+                reached = ran == [k] or ('"ok": false' in said and 'queued' not in said and 'agent tool' not in said)
+                if err or not reached: missing[cat['type']] = f'its read {k} did not run: {said[:200]}'
+            for k in writes[:1]:
+                ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
+                if ran: missing[cat['type']] = f'its write {k} ran with no press'
+    assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
+
+
+def test_a_card_switched_off_for_agents_stays_off_and_one_never_set_becomes_a_tool(tmp_path):
+    "The store tells his choice from the default by his save: a card whose roles he saved keeps them; one never touched gains the tool role, once."
+    from taskuary.store import SQLiteStore
+    db = str(tmp_path / 't.db')
+    s = SQLiteStore(db)
+    pg, jira = s.get_connector_by_type('postgresql'), s.get_connector_by_type('jira')
+    s.save_connector({'ConnectorId': pg['ConnectorId'], 'Roles': 'report'}, 'old')        # ...as a build before this one seeded it
+    s.save_connector({'ConnectorId': jira['ConnectorId'], 'Roles': 'trigger'}, 'owner')
+    s.audit('connector', jira['ConnectorId'], 'edit', 'owner', detail={'ConnectorId': jira['ConnectorId'], 'Roles': 'trigger'})     # his Off for agents
+    s._exec("DELETE FROM setting WHERE Name='tool_by_default'")
+    s = SQLiteStore(db)
+    assert s.get_connector(pg['ConnectorId'])['Roles'] == 'report,tool'
+    assert s.get_connector(jira['ConnectorId'])['Roles'] == 'trigger'
+
+
+class OneRoadForEveryRead(TheServer):
+    def test_the_certified_figures_are_reached(self):
+        "semantic.block tells every agent to fetch a certified number with run_system type metric - no card holds it, and it answered 403."
+        with mock.patch.dict(REGISTRY, {'metric': lambda cfg: ('Revenue · all · 2026-07 = 1,200.00', 'Revenue proved')}):
+            said, err = tool(self.tid, 'run_system', type='metric', name='revenue', period='2026-07')
+        self.assertFalse(err, said); self.assertIn('1,200.00', said)
+
+    def test_the_calendar_reads_last_week(self):
+        "The agents' calendar took only days ahead; the Assistant's a start day. One read, any dates - past ones too."
+        from taskuary import calendar as cal, lookups
+        got = {}
+        def agenda(store, days=14, start=None, tid=None, end=None):
+            got.update(start=start, end=end)
+            return {'events': [{'start': '2026-11-20 10:00', 'end': '2026-11-20 10:30', 'all_day': False, 'subject': 'Ledger review', 'who': ['Erin Blake']}],
+                    'errors': [], 'sources': ['outlook: alex@northwind.example'], 'start': start.isoformat(), 'end': end.isoformat(), 'tz': 'UTC'}
+        with mock.patch.object(cal, 'agenda', agenda), mock.patch.object(cal, 'reachable', lambda st: True):
+            said, err = tool(self.tid, 'calendar', since='2026-11-16', until='2026-11-22')
+            self.assertFalse(err, said); self.assertIn('Ledger review', said); self.assertIn('Erin Blake', said)
+            self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-16', '2026-11-23'))
+            self.assertIn('Ledger review', lookups.calendar_read(self.s, {'since': '2026-11-16', 'until': '2026-11-22'}))
+            said, err = tool(self.tid, 'calendar', since='last spring')
+        self.assertTrue(err); self.assertIn('not a day', said)
+
+    def test_a_linked_document_is_read_by_the_attachment_read(self):
+        "A shared sheet a mail links to: read_message lists it, read_attachment reads it - the curl line a coding agent's context carried is gone."
+        from taskuary import linkdocs
+        self.s._exec("UPDATE message SET TaskId=?, BodyText=?, Direction='out' WHERE MessageId=?", (self.tid, 'The bills: https://example.com/bills.csv', self.mid))
+        text, err = tool(self.tid, 'read_message', id=self.mid)
+        doc = re.search(r'"document": "(m\d+/D[0-9a-f]{7})"', text)
+        self.assertTrue(doc, text)
+        with mock.patch.dict(linkdocs.RESOLVERS, {'web': lambda st, d, full, off, lim: linkdocs.table('bills', [['vendor', 'amount'], ['Payworth', '400']], off, lim)}):
+            said, err = tool(self.tid, 'read_attachment', document=doc[1])
+        self.assertFalse(err, said); self.assertIn('Payworth,400', said)
+
+    def test_a_saved_report_is_read_now_and_a_routine_is_his_press(self):
+        "A saved report's rows are a read - run at the agent's call, landing nowhere; a routine is his Run now, as a card."
+        self.s.save_source({'Channel': 'report', 'Address': 'Open bills', 'Active': 1,
+                            'ConfigJson': json.dumps({'title': 'Open bills', 'type': 'rss', 'url': 'https://example.com/feed'})}, 'owner')
+        with mock.patch.dict(REGISTRY, {'rss': lambda cfg: ('2 items', 'Payworth 400\nTrainly 90')}):
+            said, err = tool(self.tid, 'routines', routine='Open bills', run=True)
+        self.assertFalse(err, said); self.assertIn('Trainly 90', said)
+        self.s.save_source({'Channel': 'report', 'Address': 'Chase vendors', 'Active': 1,
+                            'ConfigJson': json.dumps({'title': 'Chase vendors', 'type': 'agent', 'prompt': 'chase them'})}, 'owner')
+        with mock.patch('taskuary.server._rerun_report', side_effect=AssertionError('it ran')):
+            said, err = tool(self.tid, 'routines', routine='Chase vendors', run=True)
+        self.assertIn('Not run yet', said)
+
+    def test_a_tracker_item_is_read(self):
+        from taskuary import trackers
+        card = self.s.get_connector_by_type('jira')
+        self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Secret': 'tok'}, 'test')
+        with mock.patch.dict(trackers.STATE, {'jira': lambda c, key: {'item': key, 'title': 'Ledger import', 'status': 'In Progress', 'done': False, 'to': None, 'why': ''}}):
+            said, err = tool(self.tid, 'run_system', type='jira_item', item='NW-12')
+        self.assertFalse(err, said); self.assertIn('NW-12 is In Progress', said)

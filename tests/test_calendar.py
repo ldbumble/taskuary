@@ -136,7 +136,7 @@ class AgendaTests(unittest.TestCase):
         from taskuary import lookups
         s = self._three(); s.set_setting('calendar_enabled', '1', 't')
         with mock.patch('taskuary.channels.graph_token', return_value='tok'), mock.patch('taskuary.calendar.requests.get', self._graph(down=self.BOXES[1])):
-            ag = cal.agenda(s, days=3); said = lookups.calendar_read(s, {'days': 3})
+            ag = cal.agenda(s, days=3); said = lookups.calendar_read(s, {'until': 'tomorrow'})
         self.assertEqual([e['mailbox'] for e in ag['events']], [self.BOXES[0], self.BOXES[2]])
         self.assertEqual(len(ag['errors']), 1); self.assertTrue(ag['errors'][0].startswith(self.BOXES[1] + ':'))
         for b in (self.BOXES[0], self.BOXES[2]): self.assertIn(f'With {b}', said)

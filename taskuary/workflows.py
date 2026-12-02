@@ -499,6 +499,34 @@ def lookup(store, name: str = '') -> str:
                                          + (f":\n{x['prompt']}" if x.get('prompt') else '') for x in steps)])
 
 
+def rerun_card(store, tid: int, src: dict) -> dict:
+    "His Run now of a saved report or routine, as one card on task `tid` (proposals 'rerun_report') - {review, says}, or ValueError why not."
+    from . import proposals
+    from .selfclose import CARD_TAIL
+    title = cfg_of(src).get('title') or src.get('Address') or f"report {src['SourceId']}"
+    q = proposals.queue(store, tid, {'action': 'rerun_report', 'source_id': src['SourceId'], 'title': str(title)}, 'taskuary', refused=(miss := []))
+    if not q: raise ValueError(f"not run: {miss[0] if miss else 'it was not put to him'}")
+    return {'review': q['reviewId'], 'says': f'Not run yet: running "{title}" again: {CARD_TAIL}'}
+
+
+def read_now(store, tid: int, name: str) -> str:
+    """A saved report's or dashboard's rows NOW, as its own run reads them (reports.run_source_parts) - a read, so it runs on an agent's call
+    (locked rule 9), lands nowhere and sends nothing. A routine, or a report that writes, is his Run now: its card. Each source's card is
+    one the agent on task `tid` may use (workstreams.may_use)."""
+    from . import reports, scopes
+    from .workstreams import may_use
+    src = named_setup(store, name)
+    if not src: raise ValueError(f'no routine or report is called {name!r} - routines with no name lists them')
+    cfg = cfg_of(src)
+    subs = [s for s in cfg.get('sources') or [] if s.get('type')] or [cfg]
+    if is_workflow(src) or cfg.get('type') == 'assistant' or any(scopes.kind_of(s.get('type') or 'rest', s) != 'read' for s in subs): return rerun_card(store, tid, src)['says']
+    for s in subs:
+        c = reports._connector(store, reports.card_of(s.get('type')), s.get('connector_id'))
+        if c and not may_use(store, tid, c['ConnectorId']): raise ValueError(f"it reads {c.get('Name') or c['Type']}, an account of another profile")
+    head, body = reports.stack(reports.run_source_parts(store, subs))
+    return f"{cfg.get('title') or src.get('Address')} (#{src['SourceId']}), read now: {head}\n\n{body}"
+
+
 # A CHANGE TO SOMETHING STORED SHOWS WHAT IT WILL SAY (the owner, 2026-11-24, over a card whose box held "prompt: <whole old> -> <whole new>":
 # "to edit text it should show the edited text?"): each set of words it rewrites is a box of its own holding the NEW words, beside what they were
 # (texts: {key, label, was, now}), and what else it changes is a fact read off (rows: {label, was, now}). One place for the card, the press that

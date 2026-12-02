@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from taskuary import scopes, treg
-from taskuary.reports import CARD_OF, REGISTRY
+from taskuary.reports import card_of, REGISTRY
 
 
 class TheLadder(unittest.TestCase):
@@ -28,7 +28,7 @@ class TheLadder(unittest.TestCase):
     def test_all_three_resolve_to_the_card(self):
         for t in ('treg_tools', 'treg_search', 'treg_call'):
             self.assertIn(t, REGISTRY)
-            self.assertEqual(CARD_OF[t], 'treg')
+            self.assertEqual(card_of(t), 'treg')
 
 
 class TheCall(unittest.TestCase):

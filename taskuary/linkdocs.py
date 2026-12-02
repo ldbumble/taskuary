@@ -186,6 +186,13 @@ def find_on_task(store, tid, did) -> dict | None:
     return next((d for d in of_task(store, tid) if d['id'] == did or d['url'] == did), None)
 
 
+def full(store, d: dict, offset=0, limit=0, fresh: bool = True) -> dict:
+    """One document IN FULL, as every reader asks for it (the task's page, an agent's read_attachment): a table's rows from `offset` (up to
+    FULL_ROWS a call), a text from character `offset`, and `related` - the files beside it in its folder."""
+    got = read(store, d, auto=False, full=True, fresh=fresh, offset=offset, limit=max(0, min(int(limit or 0), FULL_ROWS)))
+    return {'id': d['id'], 'kind': d['label'], 'url': d['url'], 'name': name_of(d, got), **got}
+
+
 # ── reading: the cache, the gates, the resolvers ─────────────────────────────────────────────
 def _key(d): return f"link:{hashlib.sha256(d['url'].encode()).hexdigest()}-v{VERSION}"
 

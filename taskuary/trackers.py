@@ -20,6 +20,7 @@ from loguru import logger
 NAMES = {'jira': 'Jira', 'monday': 'Monday', 'linear': 'Linear'}
 VERBS = ('comment', 'move', 'assign', 'close')
 TYPES = {f'{t}_{v}': (t, v) for t in NAMES for v in VERBS}
+ITEMS = {f'{t}_item': t for t in NAMES}          # ...and the read: one item as its tracker holds it (state)
 NEED = {'comment': 'body', 'move': 'status', 'assign': 'assignee', 'close': ''}
 # an item key goes into a Jira URL path and a GraphQL variable: its own shape, nothing that could walk elsewhere
 KEY = {'jira': re.compile(r'^[A-Z][A-Z0-9_]*-\d+$'), 'monday': re.compile(r'^\d+$'),
@@ -258,8 +259,22 @@ def _assign(t, c, s, item, who: str) -> str:
     return str(u['name'])
 
 
+def item(type_: str):
+    "The REGISTRY executor for an item's read - what the close-out reads (state), for any call."
+    t = ITEMS[type_]
+    def executor(cfg):
+        c, key = cfg.get('_card') or {}, str(cfg.get('item') or '').strip()
+        if c.get('Type') != t: raise RuntimeError(f'no {NAMES[t]} connection')
+        if not KEY[t].match(key): raise RuntimeError(f'{key!r} is not a {NAMES[t]} item key' if key else f'{type_} needs the item')
+        s = STATE[t](c, key)
+        return f"{s['item']} is {s['status']} in {NAMES[t]}", json.dumps({k: v for k, v in s.items() if k != 'uuid'}, default=str)
+    executor.__doc__ = f'{{"item": "<its key>"}} - one {NAMES[t]} item: its title, status, whether it is done and the moves its workflow offers. Read-only.'
+    return executor
+
+
 def run(type_: str):
     "The REGISTRY executor for one act - run only from the owner's press (proposals.execute) or the owner's own tools/run call."
+    if type_ in ITEMS: return item(type_)
     t, v = TYPES[type_]
     def executor(cfg):
         if why := check({**{k: x for k, x in cfg.items() if k not in ('_card', 'token')}, 'type': type_}): raise RuntimeError(why)

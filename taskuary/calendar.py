@@ -181,7 +181,7 @@ def read_all(jobs: list) -> tuple:
     return events, errors
 
 
-def agenda(store, days: int = DAYS, start: datetime = None, tid: int = None) -> dict:
+def agenda(store, days: int = DAYS, start: datetime = None, tid: int = None, end: datetime = None) -> dict:
     """{events, errors, sources, start, end, tz} - every calendar the cards can reach, from `start`
     (now, unless a caller wants the whole day) for `days` days. `tid`: read for the agent on that task - its own profile's calendars
     and the untagged ones (workstreams.may_use)."""
@@ -189,7 +189,7 @@ def agenda(store, days: int = DAYS, start: datetime = None, tid: int = None) -> 
     tz = tz_of(store)
     now = datetime.now(tz).replace(second=0, microsecond=0)
     start = start or now
-    end = start + timedelta(days=days)
+    end = end or start + timedelta(days=days)
     sources, jobs = [], []
     # ...THE DEMO'S OWN WEEK (demo.agenda, as Find times reads it): its Outlook card is a prop, and read it went to Microsoft and drew a real
     # sign-in refusal, trace ids and all, on the demo's day card (the overnight fix round, 2026-11-12)
@@ -377,3 +377,37 @@ def run_calendar(cfg: dict):
     ag = agenda(st, days, tid=cfg.get('_task'))
     head = f"{len(ag['events'])} event(s) in the next {days} days" + (f" · {len(ag['errors'])} calendar(s) unreadable" if ag['errors'] else '')
     return head, (render(ag) or 'no calendar is connected - the Outlook card reads calendars once Calendars.Read is granted')
+
+
+# ONE CALENDAR READ, ANY DATES (2026-12-02): the agents' `calendar` took only days ahead and the Assistant's calendar.read a start day - an
+# agent could not read last week's meetings. Both are this, from `since` through `until`.
+def day_of(store, v, default):
+    "'today', 'tomorrow', 'yesterday' or YYYY-MM-DD as the start of that day in his zone; `default` for none; None for what is no day."
+    w, today = str(v or '').strip().lower(), datetime.now(tz_of(store)).replace(hour=0, minute=0, second=0, microsecond=0)
+    if not w: return default
+    if w in (rel := {'today': 0, 'tomorrow': 1, 'yesterday': -1}): return today + timedelta(days=rel[w])
+    try: return today.replace(year=int(w[:4]), month=int(w[5:7]), day=int(w[8:10])) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', w) else None
+    except ValueError: return None
+
+
+def read(store, since=None, until=None, tid: int = None) -> str:
+    """His meetings from the day `since` (today by default) through the day `until` (DAYS on by default), every calendar the cards reach -
+    one line each, with who and where, and which calendars were read and which not. `tid`: an agent's read, its own profile's calendars."""
+    start = day_of(store, since, day_of(store, 'today', None))
+    if start is None: raise ValueError(f'{since!r} is not a day - since: today, tomorrow, yesterday or YYYY-MM-DD')
+    last = day_of(store, until, start + timedelta(days=DAYS - 1))
+    if last is None: raise ValueError(f'{until!r} is not a day - until: today, tomorrow, yesterday or YYYY-MM-DD')
+    if last < start: raise ValueError(f'until ({last:%Y-%m-%d}) is before since ({start:%Y-%m-%d})')
+    ag = agenda(store, start=start, end=last + timedelta(days=1), tid=tid)
+    # WHICH calendars, said every time (2026-10-26): asked "what calendar did you check?" the model could only say the read did not name one
+    blind = unread_mail(store)
+    unread = (f"NOT read - no calendar comes with these cards: {'; '.join(blind)} (a Gmail card reads its calendar only once Sign in with "
+              f"Google is done on it; IMAP carries none). An event there is not in this answer either way." if blind else '')
+    if not ag['sources']: return '\n'.join(['No calendar is connected - an Outlook card brings its calendar with it, a Gmail card once '
+                                            'Sign in with Google is done on it.'] + ([unread] if unread else []))
+    ev = [f"{e['start']}{'-' + e['end'][11:] if e.get('end') and not e.get('all_day') else ''} {'(all day) ' if e.get('all_day') else ''}"
+          f"{e['subject']}{' @ ' + e['where'] if e.get('where') else ''}{' with ' + ', '.join(e['who'][:5]) if e.get('who') else ''}"
+          for e in ag['events']]
+    cut = [f'the first {MAX_EVENTS} only - a narrower since and until reads the rest'] if len(ev) >= MAX_EVENTS else []
+    return '\n'.join([f"{ag['start'][:10]} to {last:%Y-%m-%d} ({ag['tz']}), read from {'; '.join(ag['sources'])}:"] + (ev or ['nothing booked'])
+                     + cut + [f'could not read one calendar: {x}' for x in ag['errors']] + ([unread] if unread else []))

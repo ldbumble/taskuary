@@ -129,10 +129,14 @@ def message(store, mid, tid=None) -> dict | None:
     thread = list(filter(reader(store, tid), store.thread_messages(m.get('ConversationId'), m.get('Subject'), 40) or [m]))
     # ...with the addresses its words carry (channels.kept_links): "pay at the link below" was read whole and still had no link in it
     from .channels import kept_links
+    from . import linkdocs
     return {**_hit(m), 'body': str(m.get('BodyText') or ''), 'to': str(m.get('RecipientsJson') or ''), 'links': kept_links(m),
             'messages': [_hit(x) for x in thread if x.get('Channel') != 'assistant'],
             'attachments': [{'id': x['AttachmentId'], 'name': x.get('Name'), 'bytes': x.get('Size')}
-                            for x in store.list_attachments(m['MessageId']) or [] if not x.get('Inline')]}
+                            for x in store.list_attachments(m['MessageId']) or [] if not x.get('Inline')],
+            # ...and the documents its words link to (linkdocs), read by read_attachment `document` - a shared sheet is the mail's file too
+            'documents': [{'document': f"m{m['MessageId']}/{d['id']}", 'name': linkdocs.name_of(d, linkdocs.peek(d)), 'url': d['url']}
+                          for d in linkdocs.of_msg(m)]}
 
 
 def says(hits: list, store=None, tid=None) -> str:

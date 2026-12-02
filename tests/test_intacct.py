@@ -432,11 +432,11 @@ class TheWriteIsGatedTests(unittest.TestCase):
 
     def test_the_card_ships_read_and_the_writes_need_write(self):
         from taskuary import scopes
-        from taskuary.reports import CARD_OF, CONNECTION_OF, REGISTRY
+        from taskuary.reports import card_of, CONNECTION_OF, REGISTRY
         for t in ('intacct_create', 'intacct_update'):
             self.assertIn(t, REGISTRY)
             self.assertEqual(scopes.needs(t), 'write')
-            self.assertEqual(CARD_OF[t], 'intacct')       # it runs on the Intacct card's five credentials
+            self.assertEqual(card_of(t), 'intacct')       # it runs on the Intacct card's five credentials
             self.assertIn(t, CONNECTION_OF)
         self.assertEqual(scopes.needs('intacct'), 'read')
 

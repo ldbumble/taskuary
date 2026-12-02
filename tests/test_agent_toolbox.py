@@ -3,6 +3,7 @@ know which tools they can call, and nothing outbound leaves without a press). Ev
 on the session's OWN task; propose tools light a button and send nothing.
 """
 import json, re, unittest
+import pytest
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import agents, agenttools, config, guard, server, viewspec
@@ -1813,7 +1814,7 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         """His live log, 2026-11-30: "mssql", "SQL Server" and "Microsoft SQL Server mssql tool description fields" each answered run_system's
         generic manual - `type` and `connector_id` - so the agent never learnt the SQL Server tool takes `query`, and went to its shell."""
         card = self.s.get_connector_by_type('mssql')
-        self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool',
+        self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in',
                                'ConfigJson': json.dumps({'server': 'sql.northwind.example', 'database': 'ledger'})}, 'test')
         ex = {'type': 'mssql', 'connector_id': card['ConnectorId'], 'query': 'SELECT TOP 5 name FROM sys.tables', 'max_rows': 200}
         for q in ('mssql', 'SQL Server', 'Microsoft SQL Server', 'Microsoft SQL Server mssql tool description fields', 'PCC database'):
@@ -1924,6 +1925,7 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)
 
 
+@pytest.mark.timeout(300)      # ...a find for every catalogue card, twice: minutes on a laptop
 def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its_manual_and_a_call_the_door_takes():
     """The owner, 2026-11-30: "can you make sure all tools are not stuck". Before: every one of the catalogue's tool cards (165 with a tool type)
     answered find_tools by its name with run_system's generic manual alone - no fields, no call - and seven (a network file share, X, Amazon,
@@ -1935,7 +1937,7 @@ def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its
     s = MemoryStore()
     tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     for c in s.list_connectors():
-        if docsync._kinds(c): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
+        if docsync._kinds(c): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
     stuck = {}
     for n in agenttools.TOOLS:
         said = agenttools.find(s, tid, n)
@@ -1983,7 +1985,7 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
     from taskuary import connectorcatalog, docsync, scopes
     s = MemoryStore()
     tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-    for c in s.list_connectors(): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1}, 'test')
+    for c in s.list_connectors(): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': 'stand-in'}, 'test')   # ...signed in: connected
     listed, ran, missing = docsync.agent_systems(s, tid=tid), [], {}
     stub = {k: (lambda k: lambda cfg: ran.append(k) or ('1 row', 'a\n1'))(k) for k in REGISTRY}
     have = {c['Type'] for c, _ in docsync.tool_cards(s, tid)}

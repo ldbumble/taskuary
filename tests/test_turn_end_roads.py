@@ -104,6 +104,25 @@ def test_a_cut_turn_is_one_record_on_every_road():
     assert {(e['Kind'], e['Text']) for r in ('api', 'acp', 'hook') for e in ws.events(s, tid, f'r-{r}')} == {('stopped', 'stopped')}
 
 
+@pytest.mark.parametrize('road', ['api', 'acp', 'codex-interrupt'])
+def test_a_stop_is_one_record_its_session_says_whether_the_run_is_over_and_nobody_is_told_it_as_an_answer(road):
+    "A stop is `stopped` on every road (a Codex pane's Interrupt too); while its session lives the run is not over, and no phone or channel hears it."
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin')
+    t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd=CWD, agent='coding', label='coding', argv=['codex'], cli='codex', mode='full', last=1.,
+                        ext_id='thr-1', started='2026-12-02 09:00:00', typed=[], files=lambda: [], tail=lambda n=3: [], idle=lambda: 0.,
+                        witness=SimpleNamespace(note=lambda n: None), store=s, bg={})
+    with mock.patch.dict(term.SESSIONS, {'run1': t}, clear=True), mock.patch('taskuary.remote_assistant.turn_ended') as phone, \
+         mock.patch('taskuary.agentchannels.on_event') as channel, mock.patch('taskuary.cardqueue.turn_over') as cards:
+        if road == 'codex-interrupt': hooks.receive({'hook_event_name': 'Interrupt', 'session_id': 'thr-1', 'cwd': CWD}, cli='codex')
+        else: turnend.cut(s, tid, 'run1', road, 'stopped')
+        assert [(e['Kind'], e['Text']) for e in ws.events(s, tid, 'run1')] == [('stopped', 'stopped')]
+        assert ws.status(s, tid)['live'] and ws.ended(s, tid) is None, 'the session lives on: the run is not over'
+        assert cards.call_args.kwargs == {'ended': False}
+        t.alive = False
+        assert ws.ended(s, tid) == 'stopped' and ws.run_over('stopped', tid), 'its session gone, the stop is how it ended'
+    assert not phone.called and not channel.called, 'a stop is never told as the turn\'s answer'
+
+
 def test_every_closer_of_a_turns_row_stamps_when_it_ended():
     "Task 1536: a turn's row is ended by whichever closer comes first - the next turn, his stop, a failure - and each says when it ended."
     s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin')

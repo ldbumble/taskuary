@@ -534,7 +534,9 @@ def _events(t, p: dict) -> None:
             if len(t.subagents) < was:
                 from . import blackboard as bb
                 bb.drain_later(st)
-        elif ev == 'Interrupt': ws.record(st, tid, sid, 'turn_end', text='interrupted', source='hook')
+        elif ev == 'Interrupt':             # ...a stop, recorded as every road records one (turnend.cut): its session lives on
+            from . import turnend
+            turnend.cut(st, tid, sid, 'hook', 'stopped')
         elif ev == 'SessionEnd':
             # the run's own ending, before the pty's EOF gets there - unless the process lives on, or it was signed out: the pane
             # opens it again for the sign-in (terminal.signed_out), so its worker never reads as gone

@@ -1669,7 +1669,7 @@ def _show_files(store, tid: int, named: list):
     why = []
     try: said = agenttools.show_files(store, tid, named, why)
     except ValueError: said = ''
-    for w in why: store.add_comment(tid, 'assistant', 'agent', f'{w}.')
+    for w in why: store.add_comment(tid, 'assistant', 'agent', w)
     if said: chatlog.shown(store, tid, said)
 
 

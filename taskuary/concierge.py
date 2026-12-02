@@ -3375,6 +3375,10 @@ def read_op(store, kind: str, params: dict) -> str:
         why = f"That CALL did not run - {p['why']}. Here is the tool; CALL it again with what it needs.{NEWLINE}" if p.get('why') else ''
         return why + toolcatalog.describe(str(p.get('kind') or '').strip(), store)
     if kind == 'knowledge.search': return know(store, str(p.get('query') or ''))
+    if kind == 'mailbox.read':
+        from . import mailboxread
+        try: return mailboxread.says(mailboxread.read(store, **{k: str(p.get(k) or '') for k in ('folder', 'since', 'until', 'who', 'words', 'page', 'box')}))
+        except ValueError as e: return f'Nothing was read - {e}.'
     if kind == 'timeline.search':
         sel = {k: v for k, v in p.items() if k != 'limit'}
         if sel.get('select'): sel = sel['select']

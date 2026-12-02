@@ -170,9 +170,9 @@ def test_metrics_count_tokens_cost_and_asks():
 SPECS = load()
 
 
-def test_there_are_ten_to_twenty_tasks_with_unique_ids():
+def test_there_are_ten_to_twenty_five_tasks_with_unique_ids():
     ids = [s['id'] for s in SPECS]
-    assert 10 <= len(ids) <= 20 and len(set(ids)) == len(ids)
+    assert 10 <= len(ids) <= 25 and len(set(ids)) == len(ids)
 
 
 @pytest.mark.parametrize('spec', SPECS, ids=lambda s: s['id'])

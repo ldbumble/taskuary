@@ -46,10 +46,22 @@ SHOW_EXAMPLE = ('{"title":"Expense tools for 40 people","elements":{"top":{"type
              '"rows":[["Spendly Free",0,0],["Payworth Basic",200,5],["Payworth Pro",540,13.5]]}},"todo":{"type":"checklist","props":{"title":"Rollout",'
              '"items":[{"text":"Pick the plan","done":true},{"text":"Invite the team","done":false}]}}}}')
 TOOLS = {
-    'search_messages': ('read', "Search the owner's saved mail and chat messages by words, sender, subject and date (YYYY-MM-DD), "
-                                "best match first. It reaches only what Taskuary has polled. Read-only.",
+    'search_messages': ('read', "Search Taskuary's saved copy of the owner's mail and chat messages by words, sender, subject and date "
+                                "(YYYY-MM-DD), best match first, with how far the saved copy reaches in each folder. Read-only.",
                         _S({'words': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR, 'limit': _INT}),
                         ('GET', '/api/agent/messages')),
+    # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
+    # one read the Advisor and the Assistant take too (mailboxread)
+    'read_mailbox': ('read', "Read the owner's connected mailboxes themselves (Outlook, Gmail, IMAP) - not Taskuary's saved copy: any folder, "
+                             "any dates, a page at a time, newest first. Each message's date, folder, sender, recipients, subject and first "
+                             "words; each folder's count and whether more remain. Read-only.",
+                     _S({'folder': {**_STR, 'description': 'inbox, sent, all (the whole mailbox) or a folder by its name; none: inbox and sent'},
+                         'since': {**_STR, 'description': 'YYYY-MM-DD'}, 'until': {**_STR, 'description': 'YYYY-MM-DD, inclusive'},
+                         'who': {**_STR, 'description': 'the other side: an address or a name'}, 'words': {**_STR, 'description': 'words in the mail'},
+                         'page': {**_STR, 'description': 'the page token of the last answer'},
+                         'per': {**_INT, 'description': f'how many on a page, up to {__import__("taskuary.mailboxread", fromlist=["PER"]).PER}'},
+                         'box': {**_STR, 'description': 'one mailbox by its address; none: every connected one'}}),
+                     ('GET', '/api/agent/messages')),
     'read_message': ('read', "One saved message in full - body, recipients, its thread and its attachments' ids. `id`: m1073 or 1073."
                              " Read-only.",
                      _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073'},
@@ -358,7 +370,7 @@ CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_turn whole too: the locked agents.md ends every turn with it
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
-    'search_messages': 'search his saved mail and chats', 'read_message': 'one saved message whole', 'read_attachment': "a mail attachment's text",
+    'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail attachment's text",
     'my_task': "this task's brief and to-dos", 'search_tasks': 'search his tasks, mail, chats, pull requests',
     'person': 'who someone is, and what he has had with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'search his knowledge base', 'owner_memory': 'what he said, what was learned',
@@ -1294,7 +1306,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'search_messages':
         hits = mailsearch.search(store, a.get('sender', ''), a.get('subject', ''), a.get('words', ''), a.get('since', ''), a.get('until', ''),
                                  a.get('limit') or 20, tid=tid)
-        return _out(mailsearch.says(hits, store), fence_it=bool(hits))
+        return _out(mailsearch.says(hits, store, tid), fence_it=bool(hits))
+    if name == 'read_mailbox':
+        from . import mailboxread
+        r = mailboxread.read(store, **{k: a.get(k) or '' for k in ('folder', 'since', 'until', 'who', 'words', 'page', 'box')},
+                             per=a.get('per') or mailboxread.PER, tid=tid)
+        return _out(mailboxread.says(r), fence_it=bool(r['hits']))
     if name == 'read_message':
         mid = mailsearch.message_id(a.get('id'))
         m = mailsearch.message(store, mid, tid)

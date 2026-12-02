@@ -28,6 +28,7 @@
   "propose_post",
   "propose_reply",
   "read_attachment",
+  "read_mailbox",
   "read_message",
   "remember",
   "remind",

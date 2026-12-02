@@ -112,7 +112,12 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     boxes = mailboxes(store, tid)
     # ...said by the one road the session has (the agent walk, 2026-11-10): the tool and the command stood side by side
     how = 'propose (kind email) with `from` set to one' if tooled else '`taskuary --draft "<text>" --to <address> --subject "<subject>" --from <one of them>`'
-    mail = ('MAILBOXES you can send FROM (an email waits for the owner\'s Send): ' + ', '.join(f"{m['address']} ({m['kind']})" for m in boxes)
+    # ...AND READ, EACH ITSELF, BY THE ONE MAILBOX READ (mailboxread; his live task, 2026-12-02: listed "tools: calendar, onedrive_save", the
+    # connected Outlook read as no way into its own mail, and the agent handed him a browser sign-in to it)
+    from .mailboxread import TOOL, boxes as readable
+    reads = {c['ConnectorId'] for _, c in readable(store, tid)} if tooled else set()
+    said = lambda m: f"{m['address']} ({m['kind']}{', read with ' + TOOL if m['connector_id'] in reads else ''})"
+    mail = ('MAILBOXES you can send FROM (an email waits for the owner\'s Send): ' + ', '.join(map(said, boxes))
             + f' - {how}; they are not run_system tools.') if boxes else ''
     # ...AND THE ACCOUNTS ITS BROWSER CAN SIGN IN TO (ledger.accounts): one task's sign-up is the next task's inbox
     from . import ledger
@@ -122,7 +127,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     mail = '\n'.join(x for x in (mail, kept, act_cards(store, tid), elsewhere(store, tid)) if x)
     if not tools: return mail
     lines = [f"- {c['Name'] or c['Type']} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)}) - tools: {', '.join(k)}"
-             for c, k in tools]
+             + (f"; its mail itself, any folder and dates: {TOOL}" if c['ConnectorId'] in reads else '') for c, k in tools]
     # ...BY THE ONE ROAD THE SESSION HAS (the recorded walk, 2026-11-12: a session with Taskuary's tools read "Call one: curl ..." too, ran the
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)
     call = ('Call one with run_system {"type": "<one of its tools>", "connector_id": <id>, ...its fields}' if tooled else
@@ -198,6 +203,8 @@ def system_manual(c: dict, kinds) -> str:
         ex = {'type': k, 'connector_id': c['ConnectorId'], **dict(shown)}
         took = '; '.join(f'{f}: {kind}' for f, kind, _ in fields) or 'none beyond type and connector_id'
         lines.append(f"- {k}: {does + ' ' if does else ''}Its fields: {took}. Example: run_system {json.dumps(ex, ensure_ascii=False)}")
+    from .mailboxread import KINDS, TOOL
+    if c['Type'] in KINDS: lines.append(f'- its mail itself, any folder and dates: {TOOL}, a tool of its own (not run_system)')
     return '\n'.join(lines)
 def _words(c: dict, kinds) -> set:
     from .connectorcatalog import by_type
@@ -258,7 +265,9 @@ def not_a_tool(store, t, tid=None) -> str:
     own = [k for k in real if card_of(k) == t]
     cat = next((c for c in connectorcatalog.cards() if c['type'] == t), None)
     # ...what the name is, then the way in on the agent's own next-step line (agenttools.refusal): the tool names are the agent's to read
-    if own: what, step = f'"{t}" is a connection, not a tool', f'call one of its tools: {", ".join(own)}.'
+    from .agenttools import TOOLS
+    if t in TOOLS and t not in REGISTRY: what, step = f'"{t}" is a tool of its own, not one of a system', f'call {t} itself.'
+    elif own: what, step = f'"{t}" is a connection, not a tool', f'call one of its tools: {", ".join(own)}.'
     elif t in MAILBOXES:
         boxes = ', '.join(m['address'] for m in mailboxes(store) if m['kind'] == t)
         what, step = (f'"{t}" is a mailbox, not a tool', f'an email from it is propose (kind email) with `from` set to its address'

@@ -249,7 +249,10 @@ product: fix the code, never the test.
    agent once.
 5. **Hand-off on a page.** A step handed to him shows that step; his "I'm done" wakes the agent
    once. The agent may open and read a connected service's site, and hand him its sign-in where
-   reading needs it; posting or sending there goes only through its card. Where a service is not
+   reading needs it; posting or sending there goes only through its card. A service Taskuary reads
+   itself - connected, with a read tool - is read with that tool: a hand-off of its sign-in is
+   refused with that fact, and nothing is put to him (the owner, 2026-12-02, to "a sign-in hand-off
+   on a service that's connected with a read tool is refused with the fact": "Yes"). Where a service is not
    connected its card comes first, and its sign-in is his step only after his press - drawn on that
    card, as its next step. No
    sign-in is put to him beside a card that waits: one thing is asked at a time, and what the

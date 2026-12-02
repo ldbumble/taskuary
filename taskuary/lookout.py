@@ -100,7 +100,7 @@ READS = {'search_mail': 'search_mail {q, sent, days}: messages in and out whose 
                     'from one sender (a failure, a complaint, a question), the threads that drag (default 60 days)',
          'memory': "memory {q}: the lines of the owner's memory and JOB.md that hold any word of q",
          'mailbox': "mailbox {name, q, sent, days}: the connected mailbox itself, asked directly - mail Taskuary never stored (sent outside "
-                    "its sync, older than its first sync): name is the other side (an address or a name), q words in the subject, sent true "
+                    "its sync, older than its first sync): name is the other side (an address or a name), q words in it, sent true "
                     "for the Sent folder, false for the Inbox, null both; days back (default 30). Cite it as mailbox"}
 READ_CHARS, READS_PER_STEP, HITS = 10000, 4, 12
 SPEND_DAYS, SPEND_ROWS, SPEND_EACH, TWICE_DAYS, REPEAT_DAYS, REPEAT_MIN, REPEAT_ROWS, DRAG_N, DRAG_DAYS = 90, 20, 6, 10, 60, 3, 8, 4, 10
@@ -371,6 +371,7 @@ def owed(store) -> tuple:
 CONFIRM, SENT_LOOK, JUDGE = 3, 10, 3
 
 
+def _back(days: int) -> str: return (_now() - timedelta(days=days)).date().isoformat()
 def _days_since(at) -> int:
     try: return max(0, (_now() - datetime.fromisoformat(str(at)[:19])).days)
     except ValueError: return DAYS
@@ -384,7 +385,7 @@ def _thread(h: dict, conv, subject) -> bool:
 def _answered_in_box(store, who: str, at: str, conv, subject) -> bool:
     "Did `who` write on this thread after `at`, as the mailbox's Inbox has it?"
     from . import mailboxread
-    hits, _ = mailboxread.search(store, who, '', 'inbox', _days_since(at) + 1, 10)
+    hits = mailboxread.read(store, 'inbox', _back(_days_since(at) + 1), who=who, per=10)['hits']
     return any(h['at'] > str(at)[:19] and _thread(h, conv, subject) for h in hits)
 
 
@@ -401,7 +402,7 @@ def in_mailbox(store, cs: list) -> tuple:
             if _answered_in_box(store, a['who_email'], a['asked_at'], (m or {}).get('ConversationId'), (m or {}).get('Subject')): continue
             c = c | {'facts': f"{c.get('facts')} The mailbox itself shows no reply either."}
         out.append(c)
-    hits, _ = mailboxread.search(store, folder='sent', days=DAYS, limit=SENT_LOOK)
+    hits = mailboxread.read(store, 'sent', _back(DAYS), per=SENT_LOOK)['hits']
     cut, lines, judged = _ago(hours=assistant.cfg(store)['followup_h']), [], 0
     for h in hits:
         if judged >= JUDGE: break
@@ -788,14 +789,14 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
         if ls: seen['memory'] = seen.get('memory', '') + text + '\n'
         return f'memory "{_one(r.get("q"), 60)}" (cite it as memory):\n{text}'
     if t == 'mailbox':
+        # ...BY THE ONE READ EVERY ROAD TAKES (mailboxread.read, said by mailboxread.says): a task agent's read_mailbox, the Assistant's too
         from . import mailboxread
         who, q, sent, days = _one(r.get('name'), 120), _one(r.get('q'), 120), r.get('sent'), _days(r.get('days'))
-        if not (who or q): return 'mailbox: say whose mail (name) or what subject (q) to look for'
-        hits, errs = mailboxread.search(store, who, q, '' if sent is None else 'sent' if sent else 'inbox', days, HITS)
-        ls = [mailboxread.line(h) for h in hits]
-        for l in ls: seen_add(seen, l)
-        said = ('\n'.join(ls) or ('- nothing' if mailboxread.boxes(store) else '- no mailbox is connected to ask'))
-        return f'mailbox "{who or q}" ({days} days, cite it as mailbox):\n{said}' + (f"\n(not asked: {'; '.join(errs)})" if errs else '')
+        if not (who or q): return 'mailbox: say whose mail (name) or what words (q) to look for'
+        said = mailboxread.says(mailboxread.read(store, '' if sent is None else 'sent' if sent else 'inbox', _back(days), who=who, words=q, per=HITS))
+        for l in said.splitlines():
+            if l.startswith('- mailbox '): seen_add(seen, l)
+        return f'mailbox "{who or q}" ({days} days, cite it as mailbox):\n{said}'
     return f'no tool "{_one(t, 30)}" - the tools are {", ".join(READS)}'
 
 

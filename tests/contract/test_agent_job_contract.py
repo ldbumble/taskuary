@@ -560,6 +560,23 @@ def test_a_connected_services_sign_in_is_his_step_where_reading_needs_it(w):
     assert browserview.handing(w.s, w.tid)
 
 
+def test_a_service_taskuary_reads_itself_is_read_with_its_tool_and_its_sign_in_is_never_handed_to_him(w):
+    """The owner, 2026-12-02, to "a sign-in hand-off on a service that's connected with a read tool is refused with the fact": "Yes". His
+    live task: asked for six months of his Outlook mail, the agent handed him the Microsoft sign-in of the very mailbox Taskuary was connected
+    to. Connected with a read tool, the service is read with that tool: the hand-over - on its own site or on the shared sign-in page on its
+    way there - is answered with the fact and the tool, and nothing is put to him. LinkedIn, with none, keeps its sign-in as his step (above)."""
+    ol = w.s.get_connector_by_type('outlook')
+    w.s.save_connector({'ConnectorId': ol['ConnectorId'], 'Active': 1, 'Secret': 'stand-in', 'ConfigJson': json.dumps({'auth': 'user', 'account': 'alex@northwind.example'})}, 'owner')
+    w.s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': ol['ConnectorId'], 'Active': 1}, 'owner')
+    for url in ('https://outlook.office.com/mail/sentitems',
+                'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=c1&redirect_uri=https%3A%2F%2Foutlook.office.com%2Fmail%2F'):
+        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': url}), mock.patch.object(browsergate, 'page_error', return_value=''):
+            said, _ = w.agent('hand_over', what='sign in to Outlook so I can read your Sent folder')
+        got = json.loads(said)
+        assert got['ok'] is False and 'is connected' in got['why'] and 'read_mailbox' in got['why'], said
+        assert browserview.handing(w.s, w.tid) is None, f'nothing is put to him: {url}'
+
+
 def test_where_a_network_is_not_connected_its_card_comes_first_and_its_sign_in_at_his_press(w):
     """The owner, 2026-11-22: "card first, sign-in at the press". On real runs both Codex and Claude, asked for posts with X not set up, opened
     x.com and handed him "Sign in to X" with no card raised. The site's page is his step only once his press on the card (Post via the

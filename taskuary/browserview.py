@@ -1049,11 +1049,13 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     if (bad := page_error(sid)): return {'ok': False, 'why': f'nothing was handed to him - {bad.removeprefix("TASKUARY: ")}'}
     # ...NOR, WHERE A SERVICE WITH A CARD IS NOT CONNECTED, BEFORE HIS PRESS ON ITS CARD HANDED THE ACT OVER (browsergate.card_first). A connected
     # one's sign-in, where reading his own page needs it, is his step like any other (the owner, 2026-11-25: "if it can read my posts, then it
-    # should read it") - only its act is its card's (browsergate.card_site)
+    # should read it") - only its act is its card's (browsergate.card_site) - unless Taskuary reads that service itself (browsergate.read_card:
+    # the owner, 2026-12-02), where a sign-in page's own address, query and all (page_url), says which service it signs in to
     # ...NOR THE PRESS ITS GATE JUST ANSWERED WITH A FACT, WHILE THAT FACT STANDS (browsergate.refused_press): the same answer at this door
-    from .browsergate import asked, card_act, card_first, refused_press
+    from .browsergate import _site, asked, card_act, card_first, refused_press, shared_signin
     url = state(sid, fresh=True).get('url')
-    if (fact := card_first(store, tid, url) or card_act(store, url, what, said=asked(store, tid)) or refused_press(store, tid, sid, what)):
+    whole = (w if _site(w := page_url(sid)) == _site(url) else url) if shared_signin(url) else url
+    if (fact := card_first(store, tid, whole) or card_act(store, url, what, said=asked(store, tid)) or refused_press(store, tid, sid, what)):
         return {'ok': False, 'why': f'nothing was handed to him - {fact}'}
     # ...A SITE NAMED IS A SIGN-IN ONLY ON A PAGE THAT ASKS ONE (walk 10: "Enter your date of birth" on signup.live.com, named with its site,
     # took the saved sign-in's road and answered "Taskuary is signing in" while the step went to him): a page read with no box a sign-in

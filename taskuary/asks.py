@@ -78,7 +78,9 @@ def state(store, tid: int, rail: list = None) -> tuple:
         return 'finished', ('done' + (f': {found}' if found else '') if t.get('Status') == 'done' else 'dropped')
     row = next((i for i in (rail if rail is not None else _rail(store)) if i.get('tid') == tid), None)
     # ...and a task the turn's rail was built before is not quiet while its agent works: said in the rail's own words for that lane
-    if not row: return ('working', funnel.LANE_WORDS['working'][0]) if _live(tid) else ('quiet', '')
+    if not row:
+        from . import lanes, taskstate
+        return ('working', lanes.word('working')) if taskstate.working(store, tid) else ('quiet', '')
     lane, says = row.get('lane') or 'quiet', str(row.get('why') or '').strip()
     owed = slots.all_(store, tid)
     if owed and lane == 'approve':

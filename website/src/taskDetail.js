@@ -109,9 +109,11 @@ export function noteRead(tid, data, at = now()) {
   if (!id || data?.task?.TaskId !== id || (was && was.at > at)) return;
   // ...and THE TASK'S OWN RECOMMENDED MOVE rides the same read (the owner, 2026-11-09: "the agents while running should recommend actions, no
   // assistant"): the payload's `recommended` - the agent's turn and the task's facts, read by the server (rulebook.recommended)
-  const r = { at, state: data.state || null, live: !!data.session?.alive, rec: "recommended" in data ? data.recommended || null : was?.rec ?? null };
+  // ...and its State: whether anything runs for it now (State.working - the one answer the rail row's agent lane is taken back by)
+  const r = { at, state: data.state || null, status: data.State || null, working: !!data.State?.working,
+    rec: "recommended" in data ? data.recommended || null : was?.rec ?? null };
   reads.set(id, r);
-  if (!was || was.state !== r.state || was.live !== r.live) watchers.forEach((f) => f(id));
+  if (!was || was.state !== r.state || was.working !== r.working) watchers.forEach((f) => f(id));
   recWatchers.forEach((f) => f(id, r));
 }
 // the task's own read when it was asked after the rail's last one - else null, and the rail's row stands

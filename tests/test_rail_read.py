@@ -61,7 +61,7 @@ class RailReadTests(unittest.TestCase):
         items += [{'mid': 100 + n, 'who': 'Gail Moreno', 'title': f'Notice {n}', 'lane': 'fyi'} for n in range(12)]
         block = concierge._rail_block({'items': items})
         self.assertIn('...and 17 more', block)
-        self.assertIn('THE WHOLE RAIL: 37 rows (Tasks 25, FYI 12)', block)
+        self.assertIn('THE WHOLE RAIL: 37 rows (Tasks 25, FYI 12; on you: 25 - TQ-0000', block)      # ...and what is on him, by the census
         self.assertIn('pipe.read', block)
 
     def test_it_is_a_look_up_the_model_is_offered(self):

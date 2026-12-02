@@ -98,12 +98,19 @@ def level_of(item: dict) -> str:
 def waits_on_you(item: dict) -> bool: return bool((LANE.get(item.get('lane')) or {}).get('waits'))
 
 
+# A STATE THAT IS NOT HIS MOVE (lanes.json `on_you: false` on a lane, a kind or a state): waiting on them, an agent working, trying again, his
+# answer given, closed - every other state of a task is his
+NOT_ON_YOU = {r['key'] for g in ('lanes', 'kinds', 'states') for r in VOCAB[g] if r.get('on_you') is False}
+def key_on_you(key: str) -> bool: return bool(key) and key not in NOT_ON_YOU
+
+
 def on_you(item: dict, level: str = None) -> bool:
-    """ON YOU, the one answer the opener's headline, the greeting and the header all give: drawn under Tasks, and in a
-    lane that is the owner's move - waiting on THEM, or an agent working, sits under Tasks as the owner's task, but it is on
-    somebody else."""
+    """ON YOU, the one answer the opener's headline, the greeting, the header and the census all give: drawn under Tasks, and its state
+    the owner's move - its task's (State.on_you, taskstate.status) where it has one, else its lane's. Waiting on THEM, or an agent working,
+    sits under Tasks as the owner's task, but it is on somebody else."""
     if item.get('settling'): return False
-    return (level or level_of(item)) in ON_YOU_SECTIONS and (LANE.get(item.get('lane')) or {}).get('on_you', True)
+    st = item.get('State') or {}
+    return (level or level_of(item)) in ON_YOU_SECTIONS and (st['on_you'] if 'on_you' in st else item.get('lane') not in NOT_ON_YOU)
 
 
 def census(items) -> dict:

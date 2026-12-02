@@ -655,10 +655,11 @@ def keep_promises(store, force: bool = False) -> int:
             with concierge.delivering(concierge.PHONE), railwalk.seated(f"{p['channel']}:{chat}"): nxt = concierge.surface(store, it['key'], actor='owner')
             text = turn_text(nxt, lead=f'{ref} is back:', store=store)
         else:
-            state = agent_state({'kind': 'agentdone', 'tid': tid}, store) if t.get('Status') not in ('done', 'dropped') else ''
-            said = (f'{ref} is back: the agent {state}.' if state.startswith('failed') else f'{ref} is finished - nothing on it waits on you.')
+            rs = run_state(store, {'kind': 'agentdone', 'tid': tid}) if t.get('Status') not in ('done', 'dropped') else {}
+            failed = rs.get('key') == 'failed'
+            said = (f"{ref} is back: the agent {rs['word']}." if failed else f'{ref} is finished - nothing on it waits on you.')
             # ...a failed one with its way on first, as its card offers it (R2 on the phone, A2)
-            again = [(buttons.label('try_again'), {'t': 'continue', 'tid': tid})] if state.startswith('failed') else []
+            again = [(buttons.label('try_again'), {'t': 'continue', 'tid': tid})] if failed else []
             text = turn_text({'say': said, 'item': None}, store=store,
                              extra=again + [(f'Open {ref}', {'t': 'open', 'key': f'task:{tid}'}), (concierge.CHIP_WORDS['next'], {'t': 'next'})])
         send(store, p['channel'], chat, text, p.get('connector_id'))
@@ -2556,41 +2557,31 @@ def agent_report(store, tid) -> dict:
     return {'summary': field('Summary'), 'actions': field('Actions'), 'verdict': field('Determination')} if rep else {}
 
 
-def _says(sub: str) -> str:
-    """lanes.json's sentence for a blocked agent's sub-state (workerstate.says), without the agent: the card's line names it."""
-    from . import workerstate as ws
-    return ws.says(sub, '\x00').replace('\x00', '').strip()
+def run_state(store, item: dict | None) -> dict:
+    """{key, word} of a row's task as every surface says it - its State (taskstate.status: the rail's, the header's, the Advisor's), never the
+    phone's own words (walk 6, H1: its own word for a task waiting to start, another on the desk). A run that FAILED by its own word, whatever
+    its session does, is `failed` with its why (owner-approved R2, 2026-10-21; F5). A row with no task behind it: its own word (lanes.word)."""
+    it = item or {}
+    from . import funnel, taskstate, workerstate as ws
+    tid = it.get('tid')
+    t = store.get_task(int(tid)) if store is not None and str(tid or '').isdigit() else None
+    if not t:
+        k = it.get('kind') if it.get('kind') in lanes.WORD else it.get('lane') or ''
+        return {'key': k, 'word': lanes.word(k)}
+    st = it.get('State') or taskstate.status(store, t)
+    if st['key'] == 'working': return st
+    try: failed = ws.ended(store, int(tid), live_too=True) == 'failed'
+    except Exception as e:
+        logger.debug(f'the phone could not read how the run ended: {e}'); failed = False
+    if not failed: return st
+    why = str((funnel.run_failed(store, int(tid), live_too=True) or {}).get('sentence') or '').rstrip('.')
+    return {'key': 'failed', 'word': f'failed - {why[:1].lower()}{why[1:]}' if why else 'failed'}
 
 
 def agent_state(item: dict | None, store=None) -> str:
-    """The agent's state off the task's one reading (taskstate), in the rail's own words. A run that ended by its OWN word says so - "failed -
-    <why>" (owner-approved R2, 2026-10-21) or finished - and "is waiting on you" is said only of a run that is (F5)."""
-    it = item or {}
-    kind, lane = it.get('kind'), it.get('lane')
-    sub = it.get('state') if it.get('state') in ('asking', 'approval', 'stalled', 'parked') else 'asking' if it.get('asking') else 'parked'
-    from . import funnel, taskstate, workerstate as ws
-    st = taskstate.task_state(store, tid=int(it['tid'])) if store is not None and str(it.get('tid') or '').isdigit() else None
-    if st is None or not st.t:
-        # ...a row with no task behind it: its own lane is all there is
-        if kind == 'agent': return 'working' if lane == 'working' else _says(sub)
-        return {'working': 'working', 'queued': 'handed over, not started', 'stopped': 'stopped', 'saved': lanes.word('saved')}.get(lane) or \
-            ('finished' if kind == 'agentdone' or it.get('summary') else '')
-    # THE TASK'S ONE READING (taskstate - walk 6, H1): the phone kept its own, in which a parked session counted as "working", so four finished
-    # tasks read "agent working" on the phone while the desktop chip said "agent done"
-    tid = int(it['tid'])
-    k = st.key
-    if k == 'working': return 'working'
-    # ...FAILED whatever the session does, as the desk's R2 reads it: a run that failed with its session still open read "is waiting on you"
-    try: failed = ws.ended(store, tid, live_too=True) == 'failed'
-    except Exception as e:
-        logger.debug(f'the phone could not read how the run ended: {e}'); failed = False
-    if failed:
-        why = str((funnel.run_failed(store, tid, live_too=True) or {}).get('sentence') or '').rstrip('.')
-        return f'failed - {why[:1].lower()}{why[1:]}' if why else 'failed'
-    if k == 'agentdone' and not it.get('asking'): return 'finished'
-    if kind == 'agent': return 'stopped - its work is saved' if it.get('paused') else _says(sub)
-    if k in ('yours', 'theirs', 'closed', 'dropped', 'held'): return ''        # no agent's state to say: the header says the task's
-    return {'queued': 'handed over, not started', 'stopped': 'stopped'}.get(k) or taskstate.status(store, st.t, key=k)['word']
+    "The agent's line on the card, in run_state's words - '' where no agent's state is to say (the header says the task's)."
+    rs = run_state(store, item)
+    return '' if rs['key'] in ('yours', 'theirs', 'closed', 'dropped', 'held', 'answered', 'watching') else rs['word']
 
 
 def card_lines(store, item: dict | None) -> list:
@@ -2606,18 +2597,6 @@ def card_lines(store, item: dict | None) -> list:
         out += ['', f"{DOT_YOU} **Waits for your press** · {cardqueue.what(store, {'rids': [rv['ReviewId']], 'rows': [rv]})}"] + \
                ([_quote(_cut(words, 1500))] if words else [])
     return out
-
-
-def status_word(store, item: dict | None) -> str:
-    "The task's status word, as every surface draws it (taskstate.status) - '' for a row with no task behind it."
-    tid = (item or {}).get('tid')
-    if store is None or not str(tid or '').isdigit(): return ''
-    from . import taskstate
-    try:
-        st = taskstate.task_state(store, tid=int(tid))
-        return str(taskstate.status(store, st.t, key=st.key)['word'] or '') if st.t else ''
-    except Exception as e:
-        logger.debug(f'the phone could not read the task state: {e}'); return ''
 
 
 def held(item: dict | None) -> bool:
@@ -2703,26 +2682,21 @@ def story_block(store, item: dict | None, draft: str = '', say: str = '', full: 
     from . import concierge, funnel
     it = item or {}
     kind, ch = it.get('kind'), str(it.get('channel') or '')
-    # ...the task's status in the words the header pill and the rail draw (taskstate.status, one function) - the phone's own read "reply sent
-    # · task still open" on a task that never had a reply (walk 6, H1)
-    word = ((status_word(store, it) if kind not in ('review', 'action') else '')          # ...a card row keeps the rail's own word for it
-            or {'agentdone': lanes.word('agentdone'), 'wrapup': 'reply sent · task still open'}.get(kind)      # ...a row with no task to read
-            or ('your task' if is_own(it) and kind not in ('agent', 'review', 'action') else '') or funnel.lane_word(it))
-    # ...and the header reads the run the body reads: "agent waiting on you" sat over "failed - <why>" (F5)
-    state = agent_state(it, store)
-    if state.startswith('failed') and kind not in ('agentdone', 'wrapup'): word = funnel.LANE_WORDS['stopped'][0]
-    elif state == 'finished' and kind == 'agent': word = lanes.word('agentdone')
-    elif state == 'working' and kind != 'agent': word = funnel.LANE_WORDS['working'][0]
+    # ...the task's status in the words the header pill and the rail draw (run_state: taskstate.status, one function) - a card row keeps the
+    # rail's own word for it; and the header reads the run the body reads: "agent waiting on you" sat over "failed - <why>" (F5)
+    rs = run_state(store, it); state = agent_state(it, store)
+    word = (lanes.word('stopped') if rs['key'] == 'failed' and kind not in ('agentdone', 'wrapup') else
+            funnel.lane_word(it) if kind in ('review', 'action') else rs['word'] or funnel.lane_word(it))
     # A STRANGER'S HELD MAIL says it is held, once (F8): it read "waiting to start" and "handed over, not started" over a task
     # nothing will start until the owner chooses - the rail's own `held` state and its word
-    hold = stranger_held(store, it) and state != 'working'
+    hold = stranger_held(store, it) and rs['key'] != 'working'
     if hold: word, state = lanes.word('held'), ''
     head = ' · '.join(x for x in (word, str(it.get('ref') or '')) if x)
     # IMPORTANT SAYS SO ON THE CARD, in the words urgent's heads-up uses (the owner, 2026-10-25: the phone says "(important)" too) - the
     # desktop's slate dot has no colour here; urgent outranks it, as on the rail
     from .processing_order import level
     if head and not is_urgent(it) and level(it.get('priority')) == 'important': head = f'{head} (important)'
-    mark = funnel.mark_for({**it, 'lane': 'stopped'} if state.startswith('failed') and kind == 'agent' else it)
+    mark = funnel.mark_for({**it, 'lane': 'stopped'} if rs['key'] == 'failed' and kind == 'agent' else it)
     if head and mark: head = f'{mark} {head}'
     age = concierge.funnel_age(it)
     said = lead_line(store, it, '') or _cut(it.get('title') or '', 160)
@@ -2775,7 +2749,7 @@ def story_block(store, item: dict | None, draft: str = '', say: str = '', full: 
     found = rep.get('summary') or ' '.join(str(it.get('summary') or '').split())
     # ...and a regular agent files no report: what it RETURNED is its last finished turn. The phone showed only its
     # follow-up question, never the answer above it (2026-10-06: "in whatsapp you just see the question")
-    if not found and (kind == 'agent' or state == 'finished'): found = last_result(store, it.get('tid'))
+    if not found and (kind == 'agent' or rs['key'] in ('agentdone', 'chat_done')): found = last_result(store, it.get('tid'))
     # ...a finished agent with no summary on the card: the assistant's own line says what it found
     if not found and kind == 'agentdone' and say: found = say
     if found or state:
@@ -2864,9 +2838,9 @@ def _after_the_run(store, out: dict, item: dict) -> tuple[dict, list]:
     tid = item.get('tid')
     if store is None or not str(tid or '').isdigit() or item.get('kind') not in ('agent', *_TASKISH): return out, []
     if held(item) and item.get('kind') != 'agent': return out, []
-    state = agent_state(item, store)
+    state = run_state(store, item)['key']
     have = {c.get('verb'): c['label'] for c in out.get('chips') or [] if isinstance(c, dict) and c.get('verb')}
-    if state.startswith('failed'):
+    if state == 'failed':
         go = buttons.label('try_again')
         out = _recast(out, drop={'continue'})          # the desk's Continue, which asks for a note first: one tap here runs it
         _offer([(go, {'t': 'continue', 'tid': int(tid)})])
@@ -2874,7 +2848,7 @@ def _after_the_run(store, out: dict, item: dict) -> tuple[dict, list]:
         fix = _fix_pick((funnel.run_failed(store, int(tid), live_too=True) or {}).get('fix'))
         if fix: _offer([fix])
         return {**out, 'lead_verb': 'try_again'}, [go] + ([fix[0]] if fix else [])
-    if state == 'finished':
+    if state in ('agentdone', 'chat_done'):
         done = have.get('close') or concierge.CHIP_WORDS['close']
         if 'close' not in have: _offer([(done, {'t': 'close', 'tid': int(tid)})])
         return {**out, 'lead_verb': 'close'}, [done]
@@ -2923,7 +2897,7 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
     item = out.get('item') or {}
     # A RUN THAT FAILED ASKS NOTHING, though its session is still up and its last question still on the row: the card read "answer the
     # agent" and offered its old answers over "failed - <why>" (R2)
-    if item.get('kind') == 'agent' and item.get('asking') and agent_state(item, store).startswith('failed'):
+    if item.get('kind') == 'agent' and item.get('asking') and run_state(store, item)['key'] == 'failed':
         item = {**item, 'asking': False, 'choices': [], 'questions': [], 'state': 'parked'}; out = {**out, 'item': item}
     out, key = _chips_on(store, out, item, table)
     if item and 'hold' not in item and stranger_held(store, item): item = {**item, 'hold': True}; out = {**out, 'item': item}

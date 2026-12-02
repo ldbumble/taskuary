@@ -1,8 +1,6 @@
 // Shared Task Hub atoms: chips, channel icons, relative time. Light + compact.
 import { says } from "./laneSays.js";
-import { laneMeta, taskStateMeta } from "./funnelPile.js";
-import { chatReady } from "./railStatus.js";
-import { isGeneralKind } from "./autostart.js";
+import { taskStateMeta } from "./funnelPile.js";
 import { AGENT, NOT_SENT, READY } from "./taskLifecycle.js";
 import { WORD } from "./lanes.js";
 import { ago, agoMins, durSince, plural } from "./timeWords.js";
@@ -780,54 +778,20 @@ export const isWaiting = (s) => (s?.waiting ?? (s?.idle >= IDLE_WAITING));
 // reads, so this costs nothing, and a question left for an hour should say so on the rail rather than only inside the task. The task
 // list and the task page each typed this once (2026-10-18).
 export const askedAgo = (t) => (t?.Session && isWaiting(t.Session) ? `asked you ${agoMins((Number(t.Session.idle) || 0) / 60)}` : "");
-// A LIVE SESSION SPEAKS FOR ITSELF. The run row says `running` for as long as the pty is up,
-// including while the CLI sits at its prompt waiting for an answer - so the rail read "agent
-// working" on TQ-0004 while the page header, the Wall and the toast all said the agent had
-// stopped and was waiting (2026-09-18). The run row decides only when there is no session to ask.
-export const busyNow = (t) => (t?.Session?.alive ? !isWaiting(t.Session) : t?.RunStatus === "running");
-// The ladder, top down: dropped, done, an agent is ACTUALLY running it, else it is yours.
-// "in_progress with nothing running" used to read as "agent working" - a task whose agent
-// finished without closing it then sat there looking busy and nobody was told.
-// THE RAIL SAYS WHAT THE WORK RAIL SAYS. Everything that was not done, dropped or busy fell
-// through to ONE red "needs you", so an agent parked on a question and a reply waiting for your
-// yes wore the identical chip - two different moves, one word (the owner, 2026-09-22: "right now
-// it has tags needs you, which is agent stopped but now you are going to move that to reply
-// needed... just keep the same tags in in progress like in work").
-// The words come from taskuary/lanes.json, the one vocabulary the Work rail, chat and the
-// Timeline already build their tables from, so this rail cannot invent a fourth one.
-const taskLane = (t) => {
-  if (t.Session?.alive) return isWaiting(t.Session) ? "blocked" : "working";
-  if (t.RunStatus === "running") return "working";
-  if (t.RunStatus === "error") return "broken";        // it failed: your move, never back to queued
-  if (t.ReviewStatus === "pending") return "approve";  // a reply, or an action, waits for your yes
-  return "yours";                                      // real work with nobody on it
-};
-const laneState = (lane) => {
-  const m = laneMeta(lane), c = ROLES[m.role || "muted"];
-  return { key: lane, label: m.word, solid: c.solid, c: { bg: c.tint, fg: c.ink, bd: c.bd } };
-};
-// THE SERVER'S STATE WINS (taskstate.py, T1-T9): one rule for the list and the Board, the rail's own. `key` stays the
-// bucket the list files it under - a closed task, the agent's or yours, is done; a continued one is live work again.
-const fromServer = (k) => {
+// THE SERVER'S STATE IS THE TASK'S STATE (taskstate.status, sent as `State` on every task row - T1-T9): its key, its word and its mark,
+// the rail's and the header's own. `key` stays the bucket the list files it under - a closed task, the agent's or yours, is done; a
+// continued one is live work again. The page never reads a state of its own from the session or the run (the list's "agent working" over a
+// session that only waited, 2026-09-18; task 1536, 2026-12-02).
+export const stateOf = (t) => {
+  const s = t?.State, k = s?.key;
+  if (!k) return t?.Status === "dropped" ? ST.dropped : t?.Status === "done" ? ST.done : ST.queued;
   if (k === "closed") return ST.done;
   if (k === "dropped") return ST.dropped;
-  const m = taskStateMeta(k);
-  if (!m) return null;
-  const c = ROLES[m.role || "muted"];
-  return { key: k === "agentdone" ? "done" : k, state: k, label: m.word, mark: m.mark,
-    solid: c.solid, c: { bg: c.tint, fg: c.ink, bd: c.bd } };
-};
-export const stateOf = (t) => {
-  if (!t) return ST.queued;
-  const server = t.State && fromServer(t.State);
-  if (server) return server;
-  if (t.Status === "dropped") return ST.dropped;
-  if (t.Status === "done") return ST.done;
-  return laneState(taskLane(t));
+  const c = ROLES[(taskStateMeta(k) || {}).role || "muted"];
+  return { key: k === "agentdone" ? "done" : k, state: k, label: s.word, mark: s.mark, solid: c.solid, c: { bg: c.tint, fg: c.ink, bd: c.bd } };
 };
 export const StateChip = ({ task }) => {
-  // ...a chat task's waiting move reads "agent ready for you" (railStatus.chatReady) - the key, and the filter it files under, stay
-  const s0 = stateOf(task), st = { ...s0, label: chatReady({ key: s0.state || s0.key, word: s0.label }, isGeneralKind(task?.Kind)).word };
+  const st = stateOf(task);
   // the rail's mark leads the word, as it does on the rail (⏳ waiting to start, 👋 agent waiting on you)
   return <Chip size="small" label={st.mark && st.mark !== "spinner" ? `${st.mark} ${st.label}` : st.label}
     sx={{ bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 10.5, fontWeight: 600 }} />;

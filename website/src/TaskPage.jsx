@@ -68,7 +68,7 @@ import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { remotePicture, wordsOnly } from "./mailLinks.js";
 import ChatThread from "./ChatThread.jsx";
 import { MailChain, NoteText } from "./MailText.jsx";
-import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, isWaiting, TaskuaryMark, assignedAgent } from "./ui.jsx";
+import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, TaskuaryMark, assignedAgent } from "./ui.jsx";
 import { Md, looksMd } from "./md.jsx";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ForwardToInboxIcon from "@mui/icons-material/ForwardToInbox";
@@ -95,7 +95,7 @@ import { chatOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
 import { ASK_TAG } from "./newTask.js";
 import { letterCards, waitingEmails, wentOut,
-  AGENT, agentPhase, focusStage, generalAnswered, hasCorrespondent, ownerControlsCompletion, pageState, pendingProposals, pendingReplyReview, reopenedDetail, replyPhase, replySource, sentElsewhere, sentReplyReview, sessionWord, taskPhase, isUnsentReply, unsentReplyReview,
+  AGENT, agentPhase, focusStage, hasCorrespondent, ownerControlsCompletion, pageState, pendingProposals, pendingReplyReview, reopenedDetail, replyPhase, replySource, sentElsewhere, sentReplyReview, sessionWord, taskPhase, isUnsentReply, unsentReplyReview,
 } from "./taskLifecycle.js";
 import { askNote, closeoutOf, decidedAsk, heldGroups, splitHeld } from "./reviewProposal.js";
 import PassedCard, { isPassed, isReplaced } from "./PassedCard.jsx";
@@ -667,10 +667,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // right often enough to be trusted, and wrong silently when it was not.
   const [repos, setRepos] = useState([]);
   const sessionAlive = !!detail?.session?.alive;
-  // ...and AT WORK unless it has answered (generalAnswered: only a chat's session says `busy`; a pty never does, and is read by its quiet).
-  // A chat's CLI stays open half an hour after its answer, and this page read the whole task every 12 s of it (stress round, 2026-11-18):
-  // its next turn - his line, a mail it wakes for - pokes task-changed, which reads at once
-  const sessionAtWork = sessionAlive && !generalAnswered(true, detail?.session);
+  // ...and AT WORK only while something runs for it (State.working - taskstate.working, the one answer): a chat's CLI stays open half an hour
+  // after its answer, and this page read the whole task every 12 s of it (stress round, 2026-11-18): its next turn - his line, a mail it wakes
+  // for - pokes task-changed, which reads at once
+  const sessionAtWork = sessionAlive && !!detail?.State?.working;
   const hasRunningRun = (detail?.runs || []).some((r) => r.Status === "running");
   const hasAgentReport = (detail?.comments || []).some((c) => /^(?:AGENT|CODER) REPORT(?:\r?\n|$)/.test(String(c.Body || "").trimStart()));
   const hasTranscript = !!detail?.transcript;
@@ -1217,7 +1217,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const agentOpening = isGeneral && !!detail?.starting && detail?.task?.TaskId === selected;
   const liveSession = !!term?.alive || agentOpening;
   // ...and a start held back for a free agent slot says "Waiting its turn" in its place (QueuedStart)
-  const queuedRow = (listRow?.State === "queued" ? listRow?.Queued : null) || (detail?.task?.TaskId === selected ? detail?.queued : null) || null;
+  const queuedRow = (listRow?.State?.column === "queued" ? listRow?.Queued : null) || (detail?.task?.TaskId === selected ? detail?.queued : null) || null;
   // No "are you sure" box on a live session (the owner, 2026-10-19: "this should be a hover over the buttons"): the press
   // is the decision, and what it does to the agent is said on the button's hover (markDoneHint).
   // MARK DONE STOPS THE AGENT AND CLOSES THE TASK (the owner, 2026-11-27): no write-up of the app's own runs behind it - the chat is the record
@@ -1488,9 +1488,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // the list's row for this task carries the server's state (taskstate.py): the page reads the same verdict - and on the table,
   // where there is no row, the detail's own (pageState)
   const rowState = pageState(listRow, detail);
-  const answered = generalAnswered(isGeneral, term);
+  // ...AT WORK IS THE SERVER'S ONE ANSWER (State.working - taskstate.working): never the session's own word read here, which said "agent
+  // working 11m" over a turn held on a card already pressed, nothing running (the owner's task 1536, 2026-12-02), or over a held push
+  const working = detail?.task?.TaskId === selected && !!detail?.State?.working;
   const agentState = agentPhase({
-    session: term?.alive ? { ...term, waiting: answered || isWaiting(term) } : null,
+    session: term?.alive ? { ...term, waiting: !working } : null,
     run: liveRun, transcript: detail?.transcript, report,
     conversation: generalStarted, finished: rowState === "agentdone", state: rowState,
     handed: !!assignedAgent(t?.Assignee) || ["queued", "held"].includes(rowState) || !!detail?.transcript || !!report || generalStarted,
@@ -2160,8 +2162,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // task - the live session's own word first, then the rail's row (on the canvas), then the server's state (railStatus.taskStatus)
   // ...and the rail's agent lane only while no newer read of this task takes it back: a rail built while the agent worked said "agent
   // working" over the Result of the agent that had finished (railStatus.agentGone) - the row beside it takes the same read
-  const status = taskStatus({ chat: chatOf(rail, isGeneral), queued: queuedRow, live: term?.alive ? { alive: true, waiting: agentState === AGENT.waiting } : null, rail, state: rowState,
-    server: rowState && rowState === detail?.state ? detail?.status : null,     // ...the server's words for the very state the page read
+  const status = taskStatus({ chat: chatOf(rail, isGeneral), queued: queuedRow, live: term?.alive ? { alive: true, waiting: !working } : null, rail, state: rowState,
+    server: rowState && rowState === detail?.state ? detail?.State : null,     // ...the server's words for the very state the page read
     closed: ["done", "dropped"].includes(t?.Status), cantSend: !!pendingReview && cantSend, page: rail?.tid ? pageRead(rail.tid) : null,
     owed: pendingReview ? !String(pendingReview.FinalText || pendingReview.DraftText || "").trim() : null });
   const continueHere = !liveSession && notDone && (barContinue || (stage !== "agent" && canContinue));

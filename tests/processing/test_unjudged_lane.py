@@ -11,7 +11,8 @@ The band is not the bug - an unjudged row is not work until somebody decides it 
 """
 import pytest
 
-from taskuary.funnel import LANES, LANE_MARKS, LANE_WORDS
+from taskuary.funnel import LANES, LANE_MARKS
+from taskuary.lanes import word
 from taskuary.processing_all import row_lane
 from taskuary.processing_order import feed_band
 
@@ -40,7 +41,7 @@ def test_a_failed_report_is_still_its_own_thing():
 
 def test_the_lane_is_in_the_shared_vocabulary():
     assert 'unjudged' in LANES
-    assert LANE_WORDS['unjudged'][0] == "couldn't sort this"   # plain words: "triage" is the app's own word, not the owner's
+    assert word('unjudged') == "couldn't sort this"   # plain words: "triage" is the app's own word, not the owner's
     assert LANE_MARKS['unjudged']
 
 
@@ -52,4 +53,4 @@ def test_a_standing_mute_cannot_hide_a_triage_failure():
 
 @pytest.mark.parametrize('lane', sorted(LANES))
 def test_every_lane_has_a_word_and_a_mark(lane):
-    assert LANE_WORDS.get(lane) and LANE_MARKS.get(lane)
+    assert word(lane) and LANE_MARKS.get(lane)

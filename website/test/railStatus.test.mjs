@@ -120,7 +120,7 @@ test("a draft its channel cannot send wears no flag and no 'ready to send' - on 
 test("a newer read of the task takes back the rail's agent lane - on the row, its line and the header pill alike", () => {
   const row = { lane: "working", kind: "agent", tid: 7, why: "An agent is working on this; nothing needs your input yet" };
   for (const [state, word] of [["approve", "ready to send"], ["agentdone", "agent finished"], ["stopped", "agent stopped"], ["saved", "stopped and saved"]]) {
-    const page = { live: false, state };
+    const page = { working: false, state };
     const st = railStatus(row, false, page), pill = taskStatus({ rail: row, state, page });
     assert.equal(st.word, word, state); assert.equal(st.spins, false, `${state}: nothing spins`);
     assert.deepEqual(pill, st, `${state}: the header pill says what the row says`);
@@ -130,20 +130,24 @@ test("a newer read of the task takes back the rail's agent lane - on the row, it
     assert.equal(rowWhy(row, { ...page, rec: { why: "Finished - nothing is left for you." } }), "Finished - nothing is left for you.", `${state}: the read's own words`);
   }
   // a reply its channel cannot send is a draft to copy here too
-  assert.equal(railStatus(row, true, { live: false, state: "approve" }).key, "unsendable");
+  assert.equal(railStatus(row, true, { working: false, state: "approve" }).key, "unsendable");
+  // ...AND A HELD CARD THE PAGE READ WAITING ON HIM TAKES BACK "agent working" (the owner's task 1536, 2026-12-02: a push waited for his press
+  // while the agent's other steps ran, and the row read "An agent is working on this" with no hand)
+  assert.equal(railStatus(row, false, { working: false, state: "blocked" }).key, "blocked");
+  assert.equal(railStatus(row, false, { working: false, state: "blocked" }).badge, BADGE.blocked);
   // ...and an agent waving on a stale rail is taken back the same way
-  assert.equal(railStatus({ lane: "blocked", tid: 7 }, false, { live: false, state: "agentdone" }).word, "agent finished");
+  assert.equal(railStatus({ lane: "blocked", tid: 7 }, false, { working: false, state: "agentdone" }).word, "agent finished");
   // the rail stands when no newer read speaks, when that read still has the agent live, or itself names an agent state
   assert.equal(railStatus(row, false, null).spins, true);
-  assert.equal(railStatus(row, false, { live: true, state: "agentdone" }).spins, true);
-  assert.equal(railStatus(row, false, { live: false, state: "working" }).spins, true);
-  assert.equal(railStatus(row, false, { live: false, state: null }).spins, true);
+  assert.equal(railStatus(row, false, { working: true, state: "agentdone" }).spins, true);
+  assert.equal(railStatus(row, false, { working: false, state: "working" }).spins, true);
+  assert.equal(railStatus(row, false, { working: false, state: null }).spins, true);
   assert.equal(rowWhy(row, null), row.why);
   // ...and only an agent lane is ever taken back: a reply ready to send is the rail's own word whatever the read says
-  assert.equal(agentGone({ lane: "approve" }, { live: false, state: "agentdone" }), false);
-  assert.equal(railStatus({ lane: "approve", kind: "review" }, false, { live: false, state: "agentdone" }).word, "ready to send");
+  assert.equal(agentGone({ lane: "approve" }, { working: false, state: "agentdone" }), false);
+  assert.equal(railStatus({ lane: "approve", kind: "review" }, false, { working: false, state: "agentdone" }).word, "ready to send");
   // a live session on the page still leads everything
-  assert.equal(taskStatus({ live: { alive: true, waiting: false }, rail: row, page: { live: false, state: "approve" } }).key, "working");
+  assert.equal(taskStatus({ live: { alive: true, waiting: false }, rail: row, page: { working: false, state: "approve" } }).key, "working");
 });
 
 // A CHAT TASK'S WAITING MOVE IS THE AGENT'S (the owner, 2026-11-05: "we can remove reply ready for you since it can be any action")
@@ -209,9 +213,9 @@ test("an agent at rest reads the server's state, never the live session's own wa
 test("a task waiting for somebody's input says whose on the rail row and in the header alike - the server's words (taskstate.standing)", () => {
   // walks 14-16: "agent done" over the email that asked Erin for the numbers - the row now carries taskstate.status, named
   const status = { key: "theirs", word: "waiting for Erin's input", hint: "", spins: false };
-  const row = { lane: "theirs", kind: "task", tid: 7, chat: true, status };
+  const row = { lane: "theirs", kind: "task", tid: 7, chat: true, State: status };
   assert.equal(railStatus(row).word, "waiting for Erin's input");
   assert.equal(taskStatus({ chat: true, rail: row, state: "theirs", server: status }).word, "waiting for Erin's input");
   assert.equal(taskStatus({ chat: true, live: { alive: true, waiting: true }, state: "theirs", server: status }).word, "waiting for Erin's input");
-  assert.equal(railStatus({ ...row, status: { ...status, key: "blocked" } }).word, "waiting for their input", "another state's words are never borrowed");
+  assert.equal(railStatus({ ...row, not_sent: true }).key, "not_sent", "a send the server refused says so over it");
 });

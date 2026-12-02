@@ -23,10 +23,10 @@ export const AGENT = { waiting: WORD.blocked, working: WORD.working, saved: WORD
 
 // THE SERVER'S STATE WHEREVER THE PAGE OPENS: the list's row carries it, and a task opened on the table has no row - its own detail
 // carries the same word (server task_detail). Without it an agent's own close read "stopped and saved" and opened on Close out (2026-10-21).
-export const pageState = (listRow, detail) => (!closedRowOverOpen(listRow, detail) && listRow?.State) || detail?.state || null;
+export const pageState = (listRow, detail) => (!closedRowOverOpen(listRow, detail) && listRow?.State?.key) || detail?.state || null;
 // ...but a row still saying CLOSED over a task the detail has open is the list a poll behind a Reopen (2026-10-23): the page opened at the
 // press and the stale row put it back to closed until Tasks re-read
-const closedRowOverOpen = (listRow, detail) => ["closed", "dropped"].includes(listRow?.State)
+const closedRowOverOpen = (listRow, detail) => ["closed", "dropped"].includes(listRow?.State?.key)
   && !!detail?.task?.Status && !["done", "dropped"].includes(detail.task.Status);
 // THE PAGE AS IT STANDS ONCE THE SERVER HAS REOPENED IT - drawn at the answer, before the detail is read again: open, any Remind me date
 // cleared (server task.reopen), and an owner's "closed" read as the task on you ('yours'); an agent's finished run stays 'agentdone'
@@ -59,11 +59,6 @@ export const agentPhase = ({ session, run, transcript, report, conversation, fin
 export const sessionWord = (s) => (s ? JSON.stringify([!!s.alive, !!s.waiting, s.state || null, s.line || null, s.request?.request_id || null,
   (s.questions || []).length, !!s.held, !!s.promptPending, s.busy ?? null]) : "");
 
-// A general agent's chat stays open after it answers, so "the session exists" is not "it is working": open and not busy is an
-// answer waiting on you (the owner, 2026-10-15: the heading said "researcher is working" under its finished answer). A pty
-// session has no `busy`, so a coding agent is never read this way.
-// ...and not while the server says it is not waiting (general.waiting): a session opened for a turn that has not taken yet is idle, not answered
-export const generalAnswered = (isGeneral, session) => !!(isGeneral && session?.alive && session.busy === false && session.waiting !== false);
 
 // Action proposals (write a skill, push a branch, close an issue) share the review table
 // with outbound replies, but they are not communication. A proposal is normally queued after

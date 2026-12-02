@@ -253,8 +253,8 @@ def pipe_read(store, p: dict) -> str:
     words = {**{s: s for s in funnel.lanes.LEVEL_ORDER}, **{w.lower(): s for s, w in funnel.SECTION_WORDS.items()}, 'tasks': 'task', 'report': 'reports'}
     if want in ('', 'all', 'everything', 'rail'): xs, said = items, 'every row'
     elif want in words: xs, said = [i for i in items if funnel.level_of(i) == words[want]], funnel.SECTION_WORDS[words[want]]
-    elif want in funnel.LANE_WORDS: xs, said = [i for i in items if i.get('lane') == want], f'lane {want}'
-    else: return f'There is no rail section {want!r} - section: {" | ".join(funnel.lanes.LEVEL_ORDER)} (or a lane: {", ".join(funnel.LANE_WORDS)}).'
+    elif want in funnel.lanes.LANE: xs, said = [i for i in items if i.get('lane') == want], f'lane {want}'
+    else: return f'There is no rail section {want!r} - section: {" | ".join(funnel.lanes.LEVEL_ORDER)} (or a lane: {", ".join(funnel.lanes.LANE)}).'
     if who: xs = [i for i in xs if who in f"{shows(i)['who']} {i.get('who') or ''} {i.get('email') or ''}".lower()]
     head = f"THE RAIL: {len(items)} rows ({rail_counts(items)}). {said}{' from ' + who if who else ''}: {len(xs)}."
     if not xs: return head + ' None.'

@@ -1,8 +1,11 @@
 """The phone tells a task card in the task page's three colours, and names who asked (the owner, 2026-09-28: "make sure
 whatsapp/telegram matches this new color scheme"; "why does advisor say YOU in the task? it's the advisor").
 """
-from taskuary import remote_assistant as ra
+from taskuary import lanes, remote_assistant as ra
 from taskuary.store import MemoryStore
+
+
+def rail(key): return {'key': key, 'word': lanes.word(key)}     # the State the rail's row wears (funnel.one_state)
 
 
 def _task(s, **fields):
@@ -20,7 +23,7 @@ def test_a_task_the_advisor_made_is_the_advisors_ask_never_yours():
 def test_the_three_parts_wear_the_task_pages_three_colours():
     s = MemoryStore(); tid = _task(s)
     item = {'kind': 'agent', 'lane': 'blocked', 'asking': True, 'tid': tid, 'ref': 'TQ-0001', 'who': 'Erin Blake', 'channel': 'email',
-            'agent': 'coding', 'tail': ['Which branch?'], 'choices': ['main', 'release']}
+            'agent': 'coding', 'tail': ['Which branch?'], 'choices': ['main', 'release'], 'State': rail('blocked')}
     story, move = ra.story_block(s, item), ra.move_block(s, item)
     assert f'{ra.DOT_TASK} **Erin Blake** asked' in story          # 1 the task - slate
     assert f'{ra.DOT_AGENT} **Coding agent**' in story             # 2 the agent - sage
@@ -94,7 +97,7 @@ def test_a_general_run_with_no_session_mode_is_a_general_agent():
     s = MemoryStore()
     tid = s.create_task({'Title': 'Summarise the vendor contract', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     text = ra.story_block(s, {'kind': 'agent', 'lane': 'working', 'tid': tid, 'ref': 'TQ-0001', 'agent': 'claude', 'working': 'claude',
-                              'who': 'claude', 'channel': ''})
+                              'who': 'claude', 'channel': '', 'State': rail('working')})
     assert f'{ra.DOT_AGENT} **Agent**' in text, text   # Agent, never the profile (F32, 2026-11-08)
 
 

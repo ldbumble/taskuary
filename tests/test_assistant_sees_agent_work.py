@@ -57,7 +57,8 @@ def test_the_assistant_the_dock_and_their_reads_all_carry_it():
 def test_the_rail_the_assistant_reads_says_where_each_task_stands_and_counts_what_waits_on_him_by_it():
     """Walk 21, the phone: "Five items need you today" - the dashboard said four. One of the five he had answered by email himself, its row
     still under the title it was opened with ("Erin needs you to confirm ..."); the model read each row's lane word over its title. A task's
-    row now says where it stands (taskstate.standing, the header's and the dashboard's reading), and the count of what waits on him is that."""
+    row now says where it stands (State.said, the header's and the dashboard's reading), and what is on him is counted as every surface counts
+    it (lanes.census): the task nobody works is his, as its row says."""
     s = MemoryStore(); tid = agent_task(s)
     done = s.create_task({'Title': 'Erin needs you to confirm Friday at 2 pm', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     rail = concierge._rail_block({'items': [{'tid': tid, 'ref': f'TQ-{tid:04}', 'who': 'Alex Doyle', 'title': 'Compare expense tools', 'lane': 'approve'},
@@ -65,4 +66,4 @@ def test_the_rail_the_assistant_reads_says_where_each_task_stands_and_counts_wha
                                              'lane': 'blocked'}]}, store=s)
     erin = next(r for r in rail.splitlines() if f'TQ-{done:04}' in r)
     assert 'no input awaited from anyone' in erin and 'waiting on you' not in erin, erin
-    assert f'waiting for your input: 1 - TQ-{tid:04}' in rail, rail
+    assert f'on you: 2 - TQ-{tid:04}, TQ-{done:04}' in rail, rail

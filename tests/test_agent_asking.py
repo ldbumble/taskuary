@@ -14,7 +14,7 @@ class RailReadsTheSessionTests(unittest.TestCase):
                  'line': 'coding is waiting on you', 'tail': ['Shall I also fix the import?']}]
         card = funnel.from_agents(s, live_state=live)[0]
         self.assertFalse(card['asking'])
-        self.assertEqual(card['why'], 'coding is waiting on you')
+        self.assertEqual(card['why'], 'waiting for your input')
 
 
 class RegularAgentQuestionTests(unittest.TestCase):

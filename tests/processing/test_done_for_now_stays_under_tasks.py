@@ -86,3 +86,16 @@ def test_a_chat_agent_over_a_card_of_his_that_waits_is_waiting_for_him_on_the_ra
     key = taskstate.task_state(store, tid=tid, session=parked[0]).key
     r = row(store, tid, parked)
     assert (r['lane'], r.get('chat_done'), key) == ('blocked', None, 'blocked'), (r['lane'], r.get('chat_done'), key)
+
+
+def test_the_rows_line_is_the_headers_status_word(store):
+    """Walk 39: the header read "waiting for your input" over a row that read "Agent is waiting on you", and "agent done" over "the agent is
+    done for now - type to carry on". A row with nothing more to say than its state says it in the header's words (taskstate.status)."""
+    from taskuary import landing, taskstate
+    tid = answered(store)
+    parked = [{'taskId': tid, 'sid': 'g1', 'agent': 'assistant', 'mode': 'assistant', 'alive': True, 'started': STAMP, 'waiting': True,
+               'state': 'parked', 'idle': 0, 'tail': []}]
+    word = lambda: taskstate.status(store, store.get_task(tid), parked[0])['word']
+    assert (row(store, tid, parked)['why'], word()) == ('your reply went out - agent done', 'agent done')
+    landing._save(store, tid, {'proposal': {'how': 'pr', 'at': STAMP}})
+    assert (row(store, tid, parked)['why'], word()) == ('waiting for your input', 'waiting for your input')

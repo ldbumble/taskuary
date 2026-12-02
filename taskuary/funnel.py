@@ -40,7 +40,10 @@ def _reason_said(reason) -> str:
 # ever"): a row whose agent asked says only that it waits on you - the question is the card inside the task, where it is answered. An
 # approval or a stall is no question, and keeps its words
 def rail_line(agent, req: dict) -> str:
-    return agent_says('parked', agent) if sub_state(req=req) == 'asking' else request_line(agent, req)
+    return waits_line() if sub_state(req=req) == 'asking' else request_line(agent, req)
+# ...AND A ROW WITH NO MORE TO SAY THAN ITS STATE SAYS IT IN THE HEADER'S WORDS (walk 39: "Agent is waiting on you" under a header that read
+# "waiting for your input", "the agent is done for now - type to carry on" under "agent done"): the one wording, where the header reads it
+def waits_line() -> str: return lanes.word('blocked')
 
 # ONE VOCABULARY, in taskuary/lanes.json - the words, roles and marks a lane wears, loaded here and
 # imported by the desktop (website/src/funnelPile.js) from the same file. They were two hand-kept
@@ -377,7 +380,7 @@ def from_feed(store, rows: list, *, canonical=False) -> list:
             if r['TaskId'] in agents: continue
             agents.add(r['TaskId'])
             out.append(_item(f"agent:{r['TaskId']}", 'agent', 'blocked', r.get('Title') or subj, agent=r.get('Working') or 'agent',
-                             why=agent_says('parked'), **base))
+                             why=waits_line(), **base))
             if group: threads[group] = out[-1]
             continue
         base['working'] = r.get('Working') or ''             # an agent has it: build() lets these go, by name
@@ -973,8 +976,8 @@ def chat_done(store, task: dict, when=None) -> dict:
     moment its reply went, then left the rail at the next Next as a report that had been read (the agent walk, 2026-11-09)."""
     from . import taskstate
     tid = task['TaskId']
-    why = (f"your {'reply' if w['reply'] else 'message'} went out - the agent is done for now, and the task is still open" if (w := taskstate.chat_moved_on(store, tid))
-           else 'the agent is done for now - type to carry on, and the task is still open')
+    went, word = taskstate.chat_moved_on(store, tid), lanes.word('chat_done')
+    why = f"your {'reply' if went['reply'] else 'message'} went out - {word}" if went else word
     return _item(f"wrap:{tid}", 'wrapup', 'yours', task.get('Title') or f'task {tid}', who='you', when=when, tid=tid,
                  priority=task.get('Priority'), chat_done=True, why=why)
 
@@ -1015,7 +1018,7 @@ def paused_conversation(store, item: dict, st=None) -> dict:
             # assistant started here" - its timeline row's own reason - and "who should take it?"): the agent waiting on you, as from_agents says it
             if item.get('lane') in ('yours', 'queued') and store.waiting_on_owner(tid):
                 return item | {'key': f'agent:{tid}', 'kind': 'agent', 'lane': 'blocked', 'who': task_kinds.SHOWN, 'agent': task_kinds.SHOWN, 'mode': 'assistant',
-                               'asking': False, 'why': agent_says('parked')}
+                               'asking': False, 'why': waits_line()}
             if item.get('lane') in ('yours', 'queued') and st.key == 'agentdone':
                 return item | {k: v for k, v in chat_done(store, task).items() if k in ('key', 'kind', 'lane', 'who', 'why', 'chat_done')}
             return item
@@ -1100,7 +1103,7 @@ def from_agents(store, live_state=_LIVE_UNSET, now: datetime = None) -> list:
         out.append(_item(f"agent:{tid}", 'agent', 'blocked', task.get('Title') or f'task {tid}', who=agent, when=t.get('started'),
                          tid=tid, agent=agent, priority=task.get('Priority'), asking=asking, tail=tail[-4:], sid=t.get('sid'), mode=t.get('mode') or 'terminal',
                          channel=src,
-                         why=t.get('line') or agent_says('asking' if asking else 'parked', agent)))
+                         why=(t.get('line') or agent_says(t['state'], agent)) if t.get('state') in ('asking', 'approval', 'stalled') else waits_line()))
     return out
 
 

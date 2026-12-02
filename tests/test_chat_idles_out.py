@@ -248,7 +248,7 @@ class IdleOut(unittest.TestCase):
             [i] = [i for i in funnel.pile(s, force=True, quiet=True).get('items') or [] if i.get('tid') == tid]
             return i['kind'], i['lane'], i['why'], i['shows']
         live = row()
-        self.assertEqual(live[:3], ('agent', 'blocked', 'Agent is waiting on you'))
+        self.assertEqual(live[:3], ('agent', 'blocked', 'waiting for your input'))
         with mock.patch.dict(terminal.SESSIONS, dict(terminal.SESSIONS)): terminal.shutdown_sessions()
         general.drop_session(tid); terminal.recover_after_restart(s)
         self.assertEqual(row(), live)

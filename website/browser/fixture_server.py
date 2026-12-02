@@ -658,6 +658,33 @@ def _install_fresh_routes(app, store):
         if body.get("text"): store.add_comment(tid, "assistant", general.ASSISTANT_TYPE, body["text"])
         return {"ok": True, "reviewIds": rids}
 
+    @app.post("/api/fixture/chat-step")
+    def fixture_chat_step(body: dict = Body(...)):
+        """One step of a turn at work, as its agent's trace and tools write it (browser/order-rec.mjs - the owner's live app, 2026-12-02: a page
+        shown, then a question, then a video made while it waited): `start` a task with his line and a turn at work; `show` a picture of the
+        task's folder handed over by the show tool; `ask` its question card; `work` a command it ran. His answer goes by the page's own route (/api/reviews/{id}/decide)."""
+        import base64, json, time
+        from taskuary import agenttools, chatlog, general, outputs, proposals
+        if body.get("start"):
+            tid = store.create_task({"Title": body["start"], "Kind": "general", "Status": "open"}, "owner")
+            store.add_comment(tid, "owner", general.USER_TYPE, body.get("line") or body["start"])
+            chatlog.put(store, tid, "turn", "t:1", {"started": time.time()}, state="working")
+            return {"taskId": tid}
+        tid, op = int(body["taskId"]), body.get("op")
+        if op == "show":
+            p = outputs.folder(tid) / body.get("name", "page.png"); p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="))
+            return {"said": agenttools.call(store, tid, "show", {"files": [str(p)]}, {})}
+        if op == "ask":
+            p, why = proposals.asks_card("", [{"question": body.get("question") or "Which one should the post name?", "choices": ["The first", "The second"]}])
+            proposals.queue(store, tid, p, "agent")
+            rid = store._one("SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?", (tid,))["m"]
+            return {"reviewId": rid, "shown": json.loads(store.get_review(rid)["DraftText"])}
+        if op == "work":
+            chatlog.step(store, tid, "fx-run", f"c-{time.time_ns()}", {"k": "tool", "name": "Bash", "detail": body.get("detail") or "ffmpeg -i frames clip.mp4"}, state="completed")
+            return {"ok": True}
+        return {"ok": False, "why": f"no op {op!r}"}
+
     @app.post("/api/fixture/no-readonly")
     def fixture_no_readonly(body: dict = Body(...)):
         """The stand-in CLI as one with no read-only mode Taskuary can hold it to (clis.READONLY): with a version too old for its reviewer

@@ -403,6 +403,13 @@
     "euka": {"title": "Euka", "base": "https://api.euka.ai/api/v1", "auth": "bearer", "probe": "/me",
       "post": ["/dashboard/[a-z0-9-]+", "/videos/search"],
       "docs": "https://api.euka.ai/docs", "key": "OpenAPI key (starts euka_openapi_)", "key_page": "Euka: Settings, then Integrations, then OpenAPI keys",
-      "desc": "Your TikTok Shop brands, stores, creators, GMV Max campaigns and videos as reports and an agent tool - GET /brands, POST /dashboard/performance-overview."}
+      "desc": "Your TikTok Shop brands, stores, creators, GMV Max campaigns and videos as reports and an agent tool - GET /brands, POST /dashboard/performance-overview."},
+    "notion": {"title": "Notion", "base": "https://api.notion.com/v1", "auth": "bearer", "probe": "/users/me",
+      "headers": {"Notion-Version": "{notion_version}"}, "defaults": {"notion_version": "2026-03-11"},
+      "post": ["/search", "/data_sources/[^/]+/query"],
+      "writes": [["POST", "/pages"], ["PATCH", "/pages/[^/]+"], ["PATCH", "/blocks/[^/]+/children"], ["POST", "/comments"]],
+      "write_example": "/pages", "write_says": "writes to your Notion pages - everyone the page is shared with sees the change or the comment",
+      "docs": "https://developers.notion.com/reference/intro", "key": "internal integration secret", "key_page": "notion.so/my-integrations - share the pages with the integration",
+      "desc": "Pages shared with your integration show on your work rail as they change; pages, databases and their rows as reports and an agent tool - POST /search, /data_sources/<id>/query."}
   }
 }

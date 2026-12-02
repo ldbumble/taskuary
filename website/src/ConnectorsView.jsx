@@ -354,7 +354,8 @@ const META = {
     howto: ["Create an internal integration at notion.so/my-integrations and copy its secret.",
       "SHARE the pages or databases you care about with the integration (page → ⋯ → Connections) — it sees nothing else.",
       "Paste the secret under Credentials (write-only). Test authenticates the integration.",
-      "Every sync surfaces pages edited since the last poll. It ships as a feed; flip the trigger role on if edits should become work."] },
+      "Every sync surfaces pages edited since the last poll. It ships as a feed; flip the trigger role on if edits should become work.",
+      "A notion_read report or agent searches and reads the shared pages and databases (POST /v1/search). An agent's notion_write - a page, an edit or a comment - waits on its task as a card until you press it."] },
   // ── helpdesks and the newer trackers (inboxes.py): one road - Test learns who you are, every sync reads what is pointed at you ──
   zendesk: { group: "Project management", channel: "zendesk", srcLabel: "Help center", srcPh: "added by Test",
     fields: [["subdomain (the \"yourco\" in yourco.zendesk.com)", "subdomain"], ["agent email (the one the token acts as)", "email"]],

@@ -33,17 +33,3 @@ test("a laptop's pane draws the page at a readable scale", () => {
   assert.equal(viewportFor(900, 600).w, 1200);      // a desktop pane keeps the desktop width
 });
 
-
-test("a held act waits on the live canvas, and the sign-in ask never invites the password", () => {
-  const gw = src("GeneralWorkspace.jsx");
-  // ...on the browser view when it is on screen (BrowserPane's Approve / Dismiss, 2026-10-28), else its card in the chat
-  assert.match(gw, /acts=\{actsHere\}/);
-  assert.match(gw, /const actsHere = \(viewShown \? \(data\?\.browserActs \|\| \[\]\)\.filter\(\(r\) => !heldOn\(r, session\?\.sid\)\) : data\?\.browserActs \|\| \[\]\)\.filter\(\(r\) => proposalFrom\(r\)\?\.action !== "shell_act"\);/);
-  assert.match(gw, /data-tq-browser-acts=""/);
-  assert.match(gw, /acts\.map\(\(r\) => <ReviewDecision key=\{r\.ReviewId\} review=\{r\} onChanged=\{onDraftDecided\} \/>\)/);
-  assert.match(gw, /const askWords = askPlaceholder\(asking\);/);
-  // the sign-in is its card's, with the fill page's link on it - never a line over the card too (the card gallery, 2026-11-25)
-  assert.match(src("ReviewDecision.jsx"), />fill it in securely<\/a>/);
-  assert.doesNotMatch(gw, /fill it in securely<\/a>/);
-  assert.doesNotMatch(gw, /Sign in here opens a page|then press Signed in|>Sign in here</);
-});

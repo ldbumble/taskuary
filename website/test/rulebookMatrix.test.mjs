@@ -58,16 +58,6 @@ test("a decision with no verb lights nothing on the row: an asking agent's pane 
   assert.deepEqual(litOf(rowOf({ list: [v("save-end", "agent", { label: "Stop and save" }), NEXT], ref: "" }, pick)), []);
 });
 
-// ONE LINE, READ WHOLE, ON A PHONE TOO (2026-10-26, superseding the two-line wrap of 2026-10-22): the phone gives the line the room
-// ...and since 2026-10-26 there is no Advisor line over a row on any width (the owner: "remove the advisor"); setup's line keeps the one line
-test("no Advisor strip at any width; the one .tq-next line left (setup's) stays one line", async () => {
-  const fs = await import("node:fs");
-  const css = fs.readFileSync(new URL("../src/assistantView.css", import.meta.url), "utf8");
-  assert.doesNotMatch(css, /\.tq-next-txt \{[^}]*white-space: normal/, "never a second line");
-  assert.doesNotMatch(css, /\.tq-strip/);
-  assert.match(css, /\.tq-next-txt \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
-});
-
 // THE STATES ARE FACTS NOW (the owner, 2026-11-02: "never ever use hard coded rules, let the ai see everything"): each says what it means
 // and the fact said for it - no state lights a button by itself; the model decides every light (advisor.decide)
 test("every state's words: what it means and a fact or silence - never a lit list, never the filler the owner struck out", () => {

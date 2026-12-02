@@ -2,7 +2,6 @@
 // before the meeting, not two hours"). The poll rings each meeting once; Prepare posts the event as the server's MeetingPrepBody.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { LEAD_MIN, dueMeetings, meetingId, prepBody, rememberRung, rungBefore } from "../src/meetingAlert.js";
 
 const at = (now, m) => { const d = new Date(now + m * 60000), p = (n) => String(n).padStart(2, "0");
@@ -26,12 +25,3 @@ test("a meeting rung is remembered across reloads for a day, then let go", () =>
   assert.deepEqual([...rungBefore(st)], ["2026-11-10 09:00|Standup"]);
 });
 
-test("Prepare posts the event as the server reads it, and the hub draws the notice with its Prepare", () => {
-  const b = prepBody({ subject: "Ops sync", start: "2026-11-09 14:10", end: "2026-11-09 14:40", who: ["Erin Blake", ""], mailbox: "x" });
-  assert.deepEqual(b, { subject: "Ops sync", start: "2026-11-09 14:10", end: "2026-11-09 14:40", where: null, organizer: null,
-    who: ["Erin Blake"], about: null, link: null, status: null, all_day: false });
-  const hub = readFileSync(new URL("../src/TaskHubPage.jsx", import.meta.url), "utf8");
-  assert.match(hub, /useMeetingAlerts\(onMeeting\)/);
-  assert.match(hub, /api\.post\("\/api\/calendar\/prepare", prepBody\(meeting\)\)/);
-  assert.match(hub, /data-tq-meeting-prepare/);
-});

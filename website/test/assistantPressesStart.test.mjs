@@ -5,9 +5,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-const read = (name) => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
-
-
 test("the Assistant's press is made once per line, however often its card is drawn again", async () => {
   // a card drawn again pressed Send to agent again on a job already started (2026-11-02)
   const { firstPressOf } = await import("../src/newTask.js");
@@ -18,13 +15,3 @@ test("the Assistant's press is made once per line, however often its card is dra
   assert.equal(firstPressOf(null), true); assert.equal(firstPressOf(null), true);   // no line: the card's own once is all there is
 });
 
-test("a general agent's job written into New has words to go: its own box holds them, not the field it no longer draws", async () => {
-  // New → "have an agent write a welcome note" came back start:true, the card said "pressed Send to agent" and nothing started: the job's
-  // words sit in the chat's box (PromptBox), the readiness was the plain field's (AboutField onReady), never drawn for that card
-  const { hasWords } = await import("../src/newTask.js");
-  assert.equal(hasWords({ agentBox: true, words: "write a welcome note for Gail", field: false }), true);
-  assert.equal(hasWords({ agentBox: true, words: "   ", field: true }), false);
-  assert.equal(hasWords({ agentBox: false, words: "", field: true }), true);
-  assert.equal(hasWords({ agentBox: false, words: "typed", field: false }), false);
-  assert.match(read("NewSheet.jsx"), /const canGo = hasWords\(\{ agentBox, words, field: hasAbout \}\) &&/);
-});

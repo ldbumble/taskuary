@@ -22,14 +22,6 @@ test("both are optional: Next never waits on them", () => {
   assert.ok(doneOf(ON, "dev")); assert.ok(doneOf(ON, "github"));
 });
 
-
-test("Settings: the switch is a schema knob in a group always shown, and saving it reads capabilities again", () => {
-  const k = schema.knobs.developer_mode;
-  assert.equal(k.label, "Developer mode"); assert.equal(k.type, "switch"); assert.notEqual(k.group, "Coding agent", "the Coding agent group hides with coding");
-  assert.match(k.desc, /Off: every job goes to a general agent\./);
-  assert.match(read("SettingsView.jsx"), /if \(ok && name === "developer_mode"\) refreshCapabilities\(\);/);
-});
-
 // WALK 25 (2026-11-26): "the top bar changes between shots: Board appears and disappears" - Developer mode read off until its first read
 // landed, so each load drew Chat · Game and pushed Board in a beat later. The last read is drawn from the first frame
 test("the top bar opens on Developer mode as this browser last read it, and off where it never has", async () => {

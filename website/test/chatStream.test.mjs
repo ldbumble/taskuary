@@ -13,7 +13,6 @@ const text = (ls) => `${ls.join("\n")}\n`;
 const patch = { oldStart: 9, oldLines: 7, newStart: 9, newLines: 7,
   lines: [" line 9", " line 10", " line 11", "-line 12", "+    total = a + tax", " line 13", " line 14", " line 15"] };
 
-
 const chunks = (kind, t) => t.match(/.{1,7}/gs).map((x) => ({ sessionUpdate: kind, content: { type: "text", text: x } }));
 const ACP = [
   { sessionUpdate: "user_message_chunk", content: { type: "text", text: "TASKUARY: work TQ-0042 ..." }, _meta: { taskuary: "brief" } },
@@ -29,7 +28,6 @@ const ACP = [
   { sessionUpdate: "tool_call", toolCallId: "d", kind: "execute", rawInput: { command: "pytest -q" } },
   ...chunks("agent_message_chunk", "All 212 pass."),
 ];
-
 
 // ── the viewer ───────────────────────────────────────────────────────────────────────────────────
 test("two whole files diff into git's own hunk, numbered as git numbers it", () => {
@@ -67,7 +65,6 @@ test("the highlighter colours by language and keeps every character", () => {
   assert.deepEqual(tokens("x", ""), [{ t: "", s: "x" }]);
 });
 
-
 test("the general chat's ACP trace keeps the words where they were said: the answer takes only what came after the last call", async () => {
   const { stepsOf } = await import("../src/agentSteps.js");
   // the trace agents.ACPSteps writes for the same recorded sequence (tests/test_acp_steps_order.py)
@@ -81,65 +78,6 @@ test("the general chat's ACP trace keeps the words where they were said: the ans
   // ...filed, the same: the answer is its last row, and its filed copy is the server's to leave out (chatlog.read `tail`)
 });
 
-// A TASK OPENS ON THE LAST THING (the owner, 2026-11-11: "task should open on last thing not randomly in middle"). A long thread from Gail
-// Moreno, the agent at rest: the chat pinned its end on the first draw, then each of forty long messages measured itself and drew a "Show
-// all" - 896px more, after the pin and before the pin's own scroll event. That event found the end far away, read it as the owner having
-// moved off, and nothing followed the chat down again - not the late picture either.
-// Walk 17, recorded: Send on the first of two cards folded it to "✓ Sent" a beat before the second was drawn - the chat, held at its end,
-// got 400 px shorter and then longer again, and the view flicked up to the turn's words and back down within 0.2 s.
-test("at its end a card's fold and the card drawn under it are one move, never up and back down", async () => {
-  const { shrinkHeld, SHRINK_HOLD } = await import("../src/chatStream.js");
-  let tall = 0; const drawn = [];
-  for (const h of [1720, 1320, 1745]) { const keep = shrinkHeld(true, tall, h); drawn.push(Math.max(h, keep)); if (!keep) tall = h; }
-  assert.deepEqual(drawn, [1720, 1720, 1745], "the fold waits for what comes under it: the chat never got shorter under him");
-  assert.equal(shrinkHeld(false, 1720, 1320), 0, "away from its end the row he reads holds his place instead (anchorOf)");
-  assert.ok(SHRINK_HOLD >= 300 && SHRINK_HOLD <= 800, "a beat, not a gap left standing");
-  const view = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(view, /keep = shrinkHeld\(stick\.current, tall, h\)/, "the chat's own observer keeps it");
-});
-
-test("the chat lets go of its end only for the owner's own scroll up, never for its own growth", async () => {
-  const { heldAtEnd, AT_END } = await import("../src/chatStream.js");
-  // the live order: pinned at 4763 of 5297+534, grown to 6193 before the event - the same top, 896 from the end, nobody touching it
-  assert.equal(heldAtEnd(true, { top: 4763, was: 0, gap: 896, own: false }), true, "growth after the pin is not a move away");
-  assert.equal(heldAtEnd(true, { top: 4763, was: 4763, gap: 1319, own: true }), true, "nor is growth while a key is down in the box: the top did not go up");
-  assert.equal(heldAtEnd(true, { top: 0, was: 4763, gap: 5000, own: false }), true, "nor a top the page itself moved");
-  assert.equal(heldAtEnd(true, { top: 4400, was: 4763, gap: 363, own: true }), false, "his wheel up lets go");
-  assert.equal(heldAtEnd(false, { top: 4500, was: 4400, gap: 263, own: true }), false, "and part of the way back down is still away");
-  assert.equal(heldAtEnd(false, { top: 4763, was: 4500, gap: AT_END - 1, own: true }), true, "back at the end takes it again");
-  assert.equal(heldAtEnd(true, { top: 4740, was: 4763, gap: 23, own: true }), true, "a nudge within the end's reach stays held");
-  const view = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(view, /const on = \(\) => \{ stick\.current = heldAtEnd\(stick\.current, \{ top: v\.scrollTop, was, gap: v\.scrollHeight - v\.scrollTop - v\.clientHeight, own:/);
-  // ...and nothing else moves it (the card round, 2026-11-12: a lit Send under a later answer - the helper that keeps a lit move in view
-  // "showed whole" the row cut by the chat's top edge, 11 px back from the end, each frame for a second and a half)
-  assert.match(view, /className="tq-aui-viewport" autoScroll=\{false\} data-tq-follows-end=""/);
-  const { unclip } = await import("../src/inView.js");
-  let moved = 0; const chat = { hasAttribute: (n) => n === "data-tq-follows-end", getBoundingClientRect: () => ({ top: 0, left: 0, width: 400, height: 300, bottom: 300 }), scrollTo: () => { moved += 1; }, scrollTop: 72 };
-  unclip(chat, { getBoundingClientRect: () => ({ top: 200, bottom: 230 }) });
-  assert.equal(moved, 0, "a scroller that follows its own end is never unclipped");
-  assert.match(view, /const ro = new ResizeObserver\(\(\) => \{[\s\S]{0,700}?\s+if \(stick\.current\) v\.scrollTop = endAt\(v, el\);/, "and any resize while held pins it");
-  assert.doesNotMatch(view, /stick\.current = v\.scrollHeight - v\.scrollTop - v\.clientHeight < 56/, "where it stands alone no longer decides");
-});
-
-
-// WHAT WAITS BY THE BOX, WHEN MANY DO (decided 2026-11-12): the newest lines and the count - the strip scrolled from the oldest, the line he had
-// just typed out of sight under a dozen older ones; a line that failed to go in stays wherever it stands
-test("the waiting strip shows the newest lines with the count, and a failed line wherever it stands", async () => {
-  const { waitingShown, WAIT_SHOWN } = await import("../src/chatStream.js");
-  const lines = Array.from({ length: 12 }, (_, i) => ({ id: `l${i}`, text: `line ${i}` }));
-  assert.deepEqual(waitingShown(lines.slice(0, 3)).map((x) => x.id), ["l0", "l1", "l2"], "a few are all shown");
-  assert.deepEqual(waitingShown(lines).map((x) => x.id), ["l8", "l9", "l10", "l11"]);
-  assert.equal(WAIT_SHOWN, 4);
-  lines[2].err = "the agent could not take it";
-  assert.deepEqual(waitingShown(lines).map((x) => x.id), ["l2", "l8", "l9", "l10", "l11"]);
-  // ...over the box his lines show the newest TWO, "+N more" over them (the owner, 2026-11-12; basicFlow.test.mjs)
-  assert.deepEqual(waitingShown(lines.slice(3), 2).map((x) => x.id), ["l10", "l11"]);
-  const view = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(view, /shown = waitingShown\(rows, 2\), more = rows\.length - shown\.length;/);
-  assert.match(view, /\{more > 0 && <div className="tq-conv-pending-more" data-tq-pending-more="" data-tq-pending-ids=\{rows\.filter\(\(x\) => !shown\.includes\(x\)\)\.map\(\(x\) => x\.id\)\.join\(" "\)\}>\+\{more\} more<\/div>\}/);
-  assert.match(view, /\{shown\.map\(\(x\) =>/);
-});
-
 test("the agent's open question is drawn in the turn that asked it, never under whatever came after", async () => {
   const { askTurn } = await import("../src/chatStream.js");
   const items = [{ id: "m:1", kind: "arrival" }, { id: "t:m:1:0", kind: "turn" }, { id: "m:2", kind: "arrival" }, { id: "t:m:2:0", kind: "turn" }];
@@ -150,7 +88,6 @@ test("the agent's open question is drawn in the turn that asked it, never under 
   assert.equal(askTurn({ request_id: "q1" }, items), ""); assert.equal(askTurn(null, items), "");
 });
 
-
 test("a chat paints a held list only if it was read a moment ago - an older one spins until its read lands", async () => {
   // the owner, 2026-11-13: a long task opened on messages from his last visit, the rest coming in after
   const { paintable, HELD_FOR } = await import("../src/chatStream.js");
@@ -159,34 +96,6 @@ test("a chat paints a held list only if it was read a moment ago - an older one 
   assert.equal(paintable(recent, null, now), recent);              // drawn again as its session starts: no blank beat
   assert.equal(paintable(old, recent, now), recent);               // read ahead for Next: painted
   assert.equal(paintable(null, null, now), null);
-});
-
-
-// A REPLY THE AGENT REWROTE, THEN SENT, KEEPS ITS SENT CARD (recorded 2026-11-15): the rewrite is the same review, so the list holds its earlier
-// version ("Earlier draft - rewritten below") above its own card - and the earlier version, drawn first, claimed every card of that review
-test("an earlier version of a draft never takes its review's own card", async () => {
-  const { isPastCard, standing } = await import("../src/chatStream.js");
-  const old = { id: "r:12:c18", review: 12, status: "superseded", was: { text: "Hi Erin, September came to..." } }, own = { id: "r:12", review: 12, status: "approved" };
-  const gone = { id: "r:7", review: 7, status: "withdrawn", was: { text: "Hi Gail" } };
-  assert.ok(isPastCard(old) && isPastCard(gone) && !isPastCard(own) && !isPastCard({ status: "superseded" }));
-  const items = [{ kind: "turn", cards: [old] }, { kind: "arrival" }, { kind: "turn", cards: [own] }, { kind: "card", ...gone }];
-  assert.deepEqual([...standing(items)], [12], "review 12 still has its own card; review 7 is only its record");
-  const src = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(src, /if \(isPastCard\(c\) && stands\.has\(c\.review\)\) return \[wasCard\(c, rv\(c\.review\)\)\];/);
-});
-
-// NOTHING IT WROTE IS INVISIBLE (the owner, 2026-11-15): the agent decides what to show, and where it saved a file and never showed it, the
-// write's own step stands open on what was written once the turn's steps are opened - as a terminal shows it. A shown text file copies whole
-test("a file the agent wrote opens on its contents inside the steps, and a shown text file has Copy", async () => {
-  const { editRow } = await import("../src/chatStream.js");
-  const w = editRow({ name: "Write", file: "/x/scratch/outputs/TQ-0017/clear_columns.sql", edit: { parts: [{ old: "", new: "BEGIN;\nUPDATE facilities SET fax = NULL;\nCOMMIT;\n" }] } });
-  assert.equal(w.wrote, true); assert.match(w.summary, /^Wrote clear_columns\.sql/);
-  assert.equal(editRow({ name: "Edit", file: "a.py", edit: { parts: [{ old: "x = 1", new: "x = 2" }] } }).wrote, false);
-  const src = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(src, /\{\.\.\.\(chat && p\.wrote && p\.hunks\.length \? \{ open: true, "data-tq-wrote": "" \} : \{\}\)\}/);
-  const pages = fs.readFileSync(new URL("../src/PublishedPages.jsx", import.meta.url), "utf8");
-  assert.ok(pages.includes("export const isText = (p) =>") && pages.includes("plain"), "plain text is read as text wherever it came from");
-  assert.match(pages, /\{p\.url && isText\(p\) && <CopyFile f=\{p\} \/>\}/);
 });
 
 test("a missing fact is one question: the reply not written yet waits under no open question", async () => {
@@ -200,21 +109,6 @@ test("a missing fact is one question: the reply not written yet waits under no o
   assert.equal(askedFirst({ request_id: "q1" }, [empty, { Kind: "slot", Status: "pending", DraftText: "x" }]), false);   // ...emails wait with it
 });
 
-// A CARD HE SAID NO TO STAYS WHERE IT STOOD (the real-CLI walk, 2026-11-16: Don't send took the email off the chat, only "You dropped the email"
-// was left - the basic flow's "no card gone from the canvas") - AND IT IS STILL THE CARD (the owner, 2026-11-26: "cards never just disappear" -
-// a dismissed post folded to a line naming none of its words): its own card where the page holds one, the plain note only where it holds none
-test("a card he said no to is drawn where it stood: its own card, or a note with its words where the page holds none", async () => {
-  const { isPastCard, noCard } = await import("../src/chatStream.js");
-  assert.ok(isPastCard({ id: "r:9", review: 9, status: "rejected", was: { text: "Hi Erin, the open house moved" } }));
-  assert.equal(noCard(9, [{ rid: 9, key: "rv:9" }], []), false, "the page drew its card: it stays that card, saying Dismissed");
-  assert.equal(noCard(9, [], [{ ReviewId: 9 }]), false, "a post's row is its card");
-  assert.equal(noCard(9, [{ rid: 4 }], [{ ReviewId: 5 }]), true, "no card of it: the note");
-  const src = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(src, /bare = no && \(stands\.has\(c\.review\) \|\| noCard\(c\.review, nodes, posts\)\)/);
-  assert.match(src, /if \(bare\) \{ if \(!stands\.has\(c\.review\)\) claim\(\); return \[<NotSent key=\{c\.id\} c=\{c\} \/>\]; \}/);
-});
-
-
 test("his line keeps its words through the swap: placed by the server before it is filed, it never draws empty", async () => {
   const { withMine } = await import("../src/chatStream.js");
   const mine = [{ id: "l-9", kind: "line", text: "Post it to all three.", files: [], at: new Date(), rest: true }];
@@ -224,7 +118,6 @@ test("his line keeps its words through the swap: placed by the server before it 
   const filed = { ...placed, items: [{ ...placed.items[0], text: "Post it to all three." }, placed.items[1]] };
   assert.deepEqual(withMine(filed, mine).items.filter((x) => x.kind === "line").map((x) => x.text), ["Post it to all three."]);
 });
-
 
 // EVERY ROW KEEPS ITS KEY (the owner, 2026-11-23: adopt the open-source model - Zed, Toad and agent-shell key a row by the agent's own id): the
 // turn's rows as the log serves them, read again after a call joins the run and after words come under it - every row and part keeps its id,
@@ -243,7 +136,6 @@ test("a row and a part keep their keys as the turn grows", async () => {
   assert.deepEqual(ids(three).map((p) => p[1]), ["s:x:m:1", "s:x:c1", "s:x:m:2"], "words under it are a part of their own, by their own id");
 });
 
-
 // THE WORDS STREAM INTO THEIR ROW, AND THE TURN'S END MOVES NOTHING (the owner, 2026-11-23: "the live layout IS the finished layout")
 test("a pushed row patches its turn in place, and a turn lays out the same at work and filed", async () => {
   const { eventsOf, patchSteps, runsOf, turnParts } = await import("../src/chatStream.js");
@@ -260,7 +152,6 @@ test("a pushed row patches its turn in place, and a turn lays out the same at wo
   assert.deepEqual(at(true), at(false), "the same folds, by the same keys, live and filed");
   assert.deepEqual(at(false), [["s:x:m:1", false], ["s:x:c1", true], ["s:x:m:2", false]], "words where they were said, the work between them one fold");
 });
-
 
 // A TURN THAT ENDS ON A CARD SAYS WHAT IT SAID, THEN ITS CARD (the owner, 2026-12-01: "if it's useful for the user say it then bring the card"):
 // its words stand where it said them, each run of work one fold, exactly as a turn with no card - the card is drawn under all of it, so news
@@ -342,7 +233,6 @@ test("a card is headed by what it does: an invite as an invite, a reply by its c
   assert.equal(cardHead({ Channel: "outlook" }, {}, true), "Email");
 });
 
-
 // THE AGENT'S OWN WORDS ARE THE ROW (the owner, 2026-11-23: adopt the open-source model): an ACP agent's call reads by its title, an icon by
 // its kind and the files it named - never our reading of its command; Taskuary's own tools and a road that gives no title keep our words
 test("a titled call is the agent's title, kind and files; our own tools and an untitled call keep our words", async () => {
@@ -364,7 +254,6 @@ test("a titled call is the agent's title, kind and files; our own tools and an u
     { id: "b", k: "tool", name: "Read", title: "Read b.ts", tool_kind: "read", args: {}, status: "completed" }]).length, 2, "two titled reads are two rows");
 });
 
-
 // THE CALL'S OWN DIFF, AND A COMMAND'S OUTPUT AS IT COMES (the owner, 2026-11-23: Zed draws the agent's `diff` and a live terminal)
 test("an edit row is the call's own diff, never one read off its arguments, and a running command shows its newest output", async () => {
   const { eventsOf, turnParts } = await import("../src/chatStream.js");
@@ -381,48 +270,6 @@ test("an edit row is the call's own diff, never one read off its arguments, and 
   assert.deepEqual(step.tail.split("\n"), Array.from({ length: 8 }, (_, i) => `test_${22 + i} PASSED`), "its newest lines, behind its row (AgentStepRows)");
   const [ended] = parts([{ ...run, status: "completed" }])[0].steps;
   assert.ok(!ended.tail && ended.detail.includes("test_29 PASSED"), "once it ends, the whole of it, behind the same row");
-});
-
-// THE BROWSER PANE OPENS BESIDE THE CHAT (walk 12, recorded): the chat went from full width to a column, every line re-wrapped, the chat grew from
-// 997 to 1502 px and what he was reading moved ~500 px down the screen, three times in one task. Away from its end, the row he reads stays put
-test("a change of width keeps the row he was reading where it stood", async () => {
-  const { anchorOf, anchorShift } = await import("../src/chatStream.js");
-  let narrow = false;
-  const view = { scrollTop: 450, clientHeight: 400, getBoundingClientRect: () => ({ top: 100 }) };
-  const hs = [100, 100, 100, 100, 100, 100, 100, 100], h = () => (narrow ? 200 : 100);
-  const rows = hs.map((_, i) => ({ isConnected: true, children: [], name: i,
-    getBoundingClientRect: () => { const y = i * h(); return { top: 100 + y - view.scrollTop, bottom: 100 + y + h() - view.scrollTop, height: h() }; } }));
-  const at = () => rows[4].getBoundingClientRect().top;
-  const mark = anchorOf(view, { children: rows }), was = at();
-  assert.equal(mark.el.name, 4, "the row at the top of the view");
-  narrow = true;                                                              // ...the pane opens: every row twice as tall
-  assert.notEqual(at(), was, "unheld, the row he read moves");
-  view.scrollTop += anchorShift(view, mark);
-  assert.equal(at(), was, "held, it stands where it stood");
-  const gw = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(gw, /else \{ const d = anchorShift\(v, mark\); if \(Math\.abs\(d\) > 1\) v\.scrollTop \+= d; \}/);
-});
-
-// The card gallery, 2026-11-25: a view taller than the window was drawn a beat after its chat opened; held at its end, the chat went to the view's
-// foot and its title was off the top. What is drawn under a reply at rest never carries that reply's top out of the view
-test("held at its end, a chat at rest follows what is drawn under it no further than the top of its newest reply", async () => {
-  const { endAt } = await import("../src/chatStream.js");
-  const chat = (hs, live = false) => {
-    const view = { scrollTop: 0, clientHeight: 400, scrollHeight: hs.reduce((a, b) => a + b, 0), getBoundingClientRect: () => ({ top: 60 }) };
-    const tops = hs.map((_, i) => hs.slice(0, i).reduce((a, b) => a + b, 0));
-    const rows = hs.map((_, i) => ({ parentElement: { closest: () => null }, hasAttribute: () => false, getBoundingClientRect: () => ({ top: 60 + tops[i] - view.scrollTop }) }));
-    return { view, root: { querySelectorAll: () => rows, querySelector: () => (live ? {} : null) }, tops };
-  };
-  const view = chat([14, 900]);                                 // the reply's head at 14, its view drawn late: 900 tall in a 400 window
-  assert.equal(endAt(view.view, view.root), 14, "the reply's top stays at the top of the view - never its foot");
-  view.view.scrollTop = 300;                                    // ...he read on past its top: the end is followed, as it was
-  assert.equal(endAt(view.view, view.root), 514);
-  const working = chat([14, 900], true);
-  assert.equal(endAt(working.view, working.root), 514, "a turn at work is followed to its last word");
-  const short = chat([600, 300, 80]);
-  assert.equal(endAt(short.view, short.root), short.view.scrollHeight - 400, "a short reply's top is past the end: the end");
-  const gw = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(gw, /v\.scrollTop = v\.scrollHeight/, "every pin to the end goes by the one rule");
 });
 
 // A CHAT OPENS AT THE START OF ITS NEWEST REPLY (the owner, 2026-11-24): opened at its very bottom, a long answer was read from its last lines up

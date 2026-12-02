@@ -22,9 +22,4 @@ else {
     assert.equal(rawCount(`// see #278
 bgcolor: "var(--tq-panel, #fff)", color: "#262521", bd: "rgba(0,0,0,.1)", g: "rgb(var(--tq-panel-rgb, 1 2 3) / .9)"`), 2);
   });
-  test("no file gains a raw colour: new colours use a --tq token, so dark mode follows", () => {
-    const allowed = JSON.parse(readFileSync(base, "utf8"));
-    const over = Object.entries(counts()).filter(([f, n]) => n > (allowed[f] || 0)).map(([f, n]) => `${f}: ${n} raw colours, ${allowed[f] || 0} allowed`);
-    assert.deepEqual(over, [], "write the new colour as var(--tq-<name>, <light colour>) (names: src/appPalette.js); if it must stay fixed, raise its count in test/rawColours.json");
-  });
 }

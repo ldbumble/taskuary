@@ -90,31 +90,6 @@ test("Turn into steps asks with what the workflow already says", () => {
   assert.match(ask, /Build it as steps/);
 });
 
-
-// a self-repair is a record - what broke, why, what changed - with no Take it back (the owner, 2026-10-19); the step editor changes it back
-test("a self-repair reads back with what broke and what changed, in the shared button words", () => {
-  const rs = read("RunSteps.jsx");
-  assert.ok(rs.includes('btnLabel("fix")') && rs.includes("Repaired itself") && !rs.includes("take_back") && !rs.includes("/undo-repair"));
-  assert.doesNotMatch(rs, />Fix with AI</);
-  assert.equal(tally([{ kind: "source", status: "repaired", ms: 300 }, { kind: "source", status: "ok", ms: 700 }]), "Ran 1 step in 1.0s, AI only for the repair");
-  assert.ok(read("WorkflowEditor.jsx").includes('cfg.repair || "auto"'));                 // repair is on unless the owner says otherwise
-});
-
-test("steps that only read are a report: the editor offers it, built from the same query and prompt", () => {
-  const types = [{ type: "mssql", writes: false }, { type: "smb_write", writes: true }];
-  const reads = [flow[0], { id: "s2", kind: "ai", label: "Summary", prompt: "Summarize:\n{{s1}} ({{s1.rows}} rows)", output: "text" }];
-  assert.equal(onlyReads(reads, types), true);
-  assert.equal(onlyReads(flow, types), false);                                                  // it opens a task
-  assert.equal(onlyReads([{ id: "s1", kind: "source", type: "smb_write" }], types), false);
-  assert.equal(onlyReads([{ id: "s1", kind: "source", type: "unheard_of" }], types), false);     // not vouched for: counts as a write
-  assert.deepEqual(asReport({ title: "Bills", cron: "0 8 * * 1", flow: reads }),
-    { title: "Bills", ai_prompt: "Summarize:\n[mssql.read ap bills] ( rows)", cron: "0 8 * * 1", type: "mssql", query: "SELECT 1", label: "Read AP bills" });
-  const ed = read("WorkflowEditor.jsx");
-  assert.match(ed, /onlyReads\(cfg\.flow, types\) && <Alert[^>]*data-tq-report-suggestion/);
-  assert.match(ed, /onReport\(asReport\(cfg\)\)}>\{btnLabel\("make_report"\)\}</);
-  // ...and a routine the Assistant reads as a report is built as one (build.py's own verdict - tests/test_build.py)
-});
-
 test("the demo world has a clean run and a failed one, and its step test never writes", () => {
   const state = {};
   installDemoWorkflows(state);

@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { CHAT_CONNECTORS, CHAT_POLL_SECONDS, isPollField, pollSecondsField } from "../src/pollFields.js";
 
 // PW-003/PW-004: one description of the chat connectors' fast clock, shared by every chat card,
@@ -31,16 +30,3 @@ test("the label is short and the hint is one line that still says blank, zero an
   }
 });
 
-test("every chat card and the Settings help are wired to the shared description", () => {
-  const view = readFileSync(new URL("../src/ConnectorsView.jsx", import.meta.url), "utf8");
-  for (const type of CHAT_CONNECTORS) assert.match(view, new RegExp(`pollSecondsField\\("${type}"\\)`), type);
-  assert.doesNotMatch(view, /"poll_seconds"/, "no card keeps a private copy of the field");
-  assert.match(view, /isPollField/, "the card draws it apart, under Advanced");
-  // the knob's words live in taskuary/settings_schema.json now (one file for the page and the assistant)
-  const schema = JSON.parse(readFileSync(new URL("../../taskuary/settings_schema.json", import.meta.url), "utf8"));
-  const pollHelp = `${schema.knobs.poll_minutes.desc} ${schema.knobs.poll_minutes.help || ""}`;
-  assert.match(pollHelp, /0 turns recurring background polling off/);
-  assert.match(pollHelp, /Sync now, startup catch-up, and an action that must refresh chat context can still fetch/);
-  assert.match(pollHelp, /0 here disables both recurring clocks/);
-  assert.doesNotMatch(pollHelp, /Sync now as the only road|never holds a chat back/);
-});

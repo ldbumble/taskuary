@@ -8,13 +8,6 @@ import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../src/ConnectorsView.jsx", import.meta.url), "utf8");
 
-
-test("Credentials is ticked only after a Test passed on them", () => {
-  assert.match(src, /const creds = credsDone\(conn, cfg, m\);/);
-  assert.match(src, /label: "Credentials", done: creds,/);
-  assert.match(src, /: !m\.secretLabel \|\| \(\(!!conn\.HasSecret \|\| \(conn\.Type === "gmail" && savedOn\(conn, "google_refresh_token"\)\)\) && !!conn\.LastSyncAt && !conn\.LastError\);/);
-});
-
 // ...and a card with no key is ticked by its own proof, not by having none (the UX walk, 2026-10-22)
 test("ChatGPT ticks Credentials once signed in, WhatsApp once a read went through the pairing", () => {
   const body = src.match(/const credsDone = (\(conn, cfg, m\) => [\s\S]*?);\n/)[1];

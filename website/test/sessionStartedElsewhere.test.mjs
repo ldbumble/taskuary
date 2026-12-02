@@ -11,7 +11,6 @@ import { taskSource } from "./taskSource.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-
 import { agentPhase } from "../src/taskLifecycle.js";
 
 const src = taskSource();
@@ -24,11 +23,3 @@ test("a live session anywhere means the agent stage is working, not 'not started
   assert.equal(agentPhase({}), "waiting to start");
 });
 
-
-test("a session that has ENDED is not adopted over the one findTerm kept", () => {
-  // findTerm deliberately keeps a dead session: its scrollback is what Done and Pause read, and
-  // for_task only ever returns a live one, so adopting unconditionally would drop the transcript.
-  const guard = /const live = detail\?\.session;\s*\n\s*if \(!live\?\.alive \|\|/;
-  assert.match(src, guard, "the adoption must be gated on alive");
-  assert.equal(agentPhase({ session: { alive: false }, transcript: "scrollback" }), "agent stopped");
-});

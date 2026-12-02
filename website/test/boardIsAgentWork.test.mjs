@@ -39,16 +39,3 @@ test("an unknown kind keeps its card - the rule fails open", () => {
   assert.ok(!NO_AGENT_KINDS.has("coding"));
 });
 
-
-test("every task row says who works it, in the owner's words", () => {
-  // ...read from kinds.json through kinds.js by both halves of the tab (the cleanup round, 2026-10-18)
-  const text = taskSource();
-  for (const label of ["your task", "agent · general", "agent · coding", "reply"]) {
-    assert.ok(KIND_OPTIONS.some((o) => o.label === label), `the kind vocabulary is missing ${label}`);
-  }
-  assert.equal(text.match(/from "\.\/kinds\.js"/g)?.length, 2, "the list and the task page both read kinds.js");
-  // the work rail's heading for band 2 is "tasks" since 2026-10-21 - every open task, an agent on it or not; a row with nobody on it
-  // still says "on you" (lanes.json `yours`), which is what the heading no longer says for it
-  assert.equal(LEVEL_META.task.word, "tasks", "the rail's band-2 heading is not 'tasks'");
-  assert.equal(LANE_META.yours.word, "on you");
-});

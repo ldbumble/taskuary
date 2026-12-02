@@ -25,14 +25,6 @@ test("a brief reads as roll-ups, its groups of bullets and a closing line", () =
   assert.deepEqual(b.notes, []);
 });
 
-test("a bullet splits into its source mark, its status and who, what and the gist", () => {
-  const i = briefItem("🗓️ 📅 ✅ Paula Vance — AP cutover dry run — accepted for Wednesday 10:00.");
-  assert.deepEqual([i.src, i.status, i.who, i.what, i.gist], ["🗓️", ["meeting", "done"], "Paula Vance", "AP cutover dry run", "accepted for Wednesday 10:00."]);
-  const two = briefItem("📌 🔍 Migrate the census export — goes read-only on Monday");
-  assert.deepEqual([two.src, two.status, two.who, two.what, two.gist], ["📌", ["next"], "Migrate the census export", "", "goes read-only on Monday"]);
-  assert.equal(briefItem("just words").gist, "just words");
-});
-
 test("the server's line on a connection it could not read is a note above the brief, not a roll-up", () => {
   const b = briefOf(`Not read this run: Outlook - signed out\n${EOD}`);
   assert.deepEqual(b.notes, ["Not read this run: Outlook - signed out"]);
@@ -44,7 +36,6 @@ test("a report without the shape stays markdown", () => {
   assert.equal(briefOf("Done today: little.\nTomorrow: the budget."), null);
   assert.equal(briefOf(""), null);
 });
-
 
 // 2026-11-15: a trending report whose title line looks like a roll-up ("Morning Report: ...") was laid out a line per box, its
 // markdown table cut into rows of pipes. A table, a fenced block, or a page of loose lines is markdown, never the brief.

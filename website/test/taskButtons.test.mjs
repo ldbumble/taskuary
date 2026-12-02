@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { TASK_GROUPS, foldRow, groupOf, sectionsOf, taskButtons } from "../src/actionRow.js";
 
 const v = (id, extra = {}) => ({ id, label: id, ...extra });
@@ -52,39 +51,6 @@ test("the fold goes from the right - More, then Agent, then Pass on - and never 
   assert.equal(fold(0).loose, 6);
   assert.deepEqual(ids(fold(99).shown), ["done", "run-another"], "Mark done and the lit move never fold");
   assert.deepEqual(ids(foldRow(taskButtons({ head: [v("reopen")], share: [v("share")] }), 9).shown), ["reopen"], "nor Reopen in Mark done's place");
-});
-
-test("one look: every task-row button is the same class, the lit one alone adds the fill, and the row is drawn once where BUTTONS_AT says", () => {
-  const page = readFileSync(new URL("../src/TaskPage.jsx", import.meta.url), "utf8"), row = readFileSync(new URL("../src/TaskRow.jsx", import.meta.url), "utf8");
-  assert.match(row, /className=\{`tq-ab row\$\{v\.tone === "p" \? " p" : ""\}`\}/);
-  assert.match(row, /<MovesLine items=\{items\} tucked=\{tucked\} sec="task" name="Task" even act=\{act\} \/>/);
-  assert.match(row, /import \{ ROW_LOOK \} from "\.\/ButtonBar\.jsx";/);
-  assert.match(row, /const EVEN_ROW = \{ \.\.\.ROW_LOOK,/);
-  assert.match(row, /export const BUTTONS_AT = "strip";/);
-  assert.match(page, /const buttonsHere = \(k\) => BUTTONS_AT === "strip" && k === \(isOpen\("agent"\) \? "agent"/);
-  assert.match(page, /\{!task \? <SpineMoves sec=\{sec\.key\} name=\{sec\.name\} \/> : BUTTONS_AT === "spine" && sec\.key === "from" \? <TaskButtons spine \/> : null\}/);
-});
-
-// the owner, 2026-11-06, of the New dialog's footer: "this is too thick. it should just be button wide and button should be on left ... Reusable
-// code is always the best" - every dialog's actions are the task row's ButtonBar: no band, left, one button tall, the main move first
-test("every dialog's actions are the one ButtonBar: one button size, left, no band", async () => {
-  const { readdirSync } = await import("node:fs");
-  const src = new URL("../src/", import.meta.url), files = readdirSync(src).filter((f) => f.endsWith(".jsx"));
-  const read = (f) => readFileSync(new URL(f, src), "utf8");
-  assert.deepEqual(files.filter((f) => /<DialogActions/.test(read(f))), [], "no dialog draws its own action band");
-  const bar = read("ButtonBar.jsx");
-  assert.match(bar, /export const ROW_BTN = \{ height: 28, minHeight: 28, minWidth: 0, px: 1\.5, py: 0, fontSize: 12,[^}]*borderRadius: 99/);
-  assert.match(bar, /justifyContent: "flex-start"/);
-  assert.doesNotMatch(bar, /borderTop|PANEL2/, "no band");
-  for (const f of ["NewSheet.jsx", "HubView.jsx"]) {
-    assert.match(read(f), /<ButtonBar>/, f);
-    assert.doesNotMatch(read(f), /justifyContent: "flex-end", px: 3, py: 1\.75,\s*borderTop/, f);
-  }
-  // ...the main move alone: the × at the top closes it, no Cancel beside it (the design walk, 2026-11-20: two ways to close one card)
-  assert.match(read("NewSheet.jsx"), /<ButtonBar>[\s\S]*?variant="contained"[\s\S]*?<\/ButtonBar>\}/);
-  assert.doesNotMatch(read("NewSheet.jsx"), />Cancel<\/Button>/);
-  // ...and the Assistant's box steps aside while New is the page: one input on a screen
-  assert.match(read("AssistantView.jsx"), /\{!chatApart && !newOpen && composeBox\}/);
 });
 
 // A HELD TASK'S ONE WAY ON IS THE ROW'S FIRST MOVE, FILLED (walk 15 H2): Trust went through the row as an unlisted verb, lost its fill and

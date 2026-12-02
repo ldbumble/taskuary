@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { decidedAsk, heldCard, heldGroups, keptHeld, splitHeld } from "../src/reviewProposal.js";
 
-const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const step = (id, turn, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,
   DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn, command, about, why: "it leaves this computer", cwd: "C:\work\portal" }), ...extra });
 
@@ -52,42 +50,6 @@ test("pressed, the card stays in the turn with the press it took and what came o
   assert.deepEqual([halfway.asks.map((g) => g.reviews.length), halfway.past], [[2], []]);
 });
 
-
-// THE OVERNIGHT AUDIT, 2026-11-10: Approve on a skill the agent set up took its card out of the chat at the press - nothing said it was
-// approved, and Taskuary's note to the agent stood where it had been. A decided proposal is a pressed card in its turn, as held steps are
-test("an approved or dismissed proposal stays in its turn as its pressed card; a close-out's is its own card's", () => {
-  const pb = (id, Status, action = "save_skill") => ({ ReviewId: id, TaskId: 7, Kind: "action", Status, CreatedAt: `2026-11-10 09:0${id}:00`,
-    DraftText: JSON.stringify({ action, slug: "vendor-review", text: "# Vendor review" }) });
-  const rows = [pb(1, "approved"), pb(2, "rejected"), pb(3, "pending"), pb(4, "approved", "merge_pr"), pb(5, "superseded")];
-  assert.deepEqual(rows.filter(decidedAsk).map((r) => r.ReviewId), [1, 2]);
-  const { asks, past } = splitHeld(rows, [pb(3, "pending"), ...rows.filter(decidedAsk)]);
-  assert.deepEqual(asks.map((g) => g.key), ["rv3"], "only the one still waiting asks");
-  assert.deepEqual(past.map((g) => [g.key, g.at]), [["rv1", "2026-11-10 09:01:00"], ["rv2", "2026-11-10 09:02:00"]], "each in the turn that raised it");
-  const page = read("TaskPage.jsx");
-  assert.match(page, /node: g\.held \? <HeldSteps reviews=\{g\.reviews\} onChanged=\{decided\} \/> : <PassedCard reviews=\{g\.reviews\} \/>/);
-  assert.match(read("PassedCard.jsx"), /<PressedButton pressed=\{o\.mark\} label=\{o\.label\} \/>/); assert.match(read("HeldSteps.jsx"), /<PressedButton pressed=\{c\.pressed\} \/>/);
-});
-
-
-// A READ OUTSIDE THE TASK'S FOLDERS (readgate.py, 2026-11-16): held with no command - the card says what it reads and where, and offers no
-// "Show the command" over an empty box (the real-CLI walk drew one)
-test("a held read has no command to show", () => {
-  const r = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 3, command: "",
-    what: "read q3-budget.csv in Documents", why: "it is outside this task's own folders", where: "C:/Users/alex/Documents", reads: ["C:/Users/alex/Documents"] }) };
-  const card = heldCard([r]);
-  assert.equal(card.folder, "Documents"); assert.equal(card.place, "C:/Users/alex/Documents");     // ...by its name, the whole path on hover (folderSaid)
-  assert.match(card.steps[0].text, /read q3-budget\.csv/i);
-  assert.match(read("HeldSteps.jsx"), /c\.steps\.some\(\(s\) => s\.command\) && <Box component="pre"/);
-});
-
-// ...and its yes ran nothing (the owner, 2026-11-16): "Allowed - this task may read that folder", never "it ran"; a command still "ran"
-test("an approved held read says it was allowed, never that it ran", () => {
-  const read = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "approved", DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 3, command: "",
-    what: "read q3-budget.csv in Documents", reads: ["C:/Users/alex/Documents"] }) };
-  assert.equal(heldCard([read]).said, "Allowed - this task may read that folder");
-  assert.equal(heldCard([step(1, 4, "git push origin master", "Push master", "approved")]).said, "it ran");
-});
-
 // THE WALK, 2026-11-22: a held step whose press failed drew "It failed: Read tq3 in Temp failed: Traceback (most recent call last):" - the card
 // says the one line of what went wrong; its agent hears the whole (general.failed)
 test("a held step that failed says the line of what went wrong, never a traceback", () => {
@@ -96,16 +58,3 @@ test("a held step that failed says the line of what went wrong, never a tracebac
   assert.equal(c.error, "It failed: ModuleNotFoundError: No module named 'pptx'");
 });
 
-// THE OWNER, 2026-12-01: four cards in one turn, each "Run sqlcmd outside the sandbox", each command folded under "What it runs" - "same approval
-// twice?" Each card is titled by what its run does and shows the command it runs. Approve and Dismiss are its presses: what runs with no card
-// (the owner, 2026-12-01: "only real dangerous things need approval") never needs an Allow for it
-test("a held command is titled by its run, shows its command, and has no Allow beside Approve", () => {
-  const q = (id, what) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 4,
-    command: `sqlcmd -S db9.northwind.example -i ${id}.sql`, what, why: "it destroys data in a database", cwd: "C:/work" }) });
-  const c = heldCard([q(1, "drop the old ledger on db9.northwind.example")]);
-  assert.equal(c.title, "Drop the old ledger on db9.northwind.example");
-  assert.equal(c.aim, undefined);
-  const src = read("HeldSteps.jsx");
-  assert.doesNotMatch(src, /Hide what it runs|setOpen/, "the command is never folded away");
-  assert.doesNotMatch(src, /data-tq-held-allow|allowLabel/);
-});

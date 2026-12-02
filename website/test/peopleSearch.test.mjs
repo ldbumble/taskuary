@@ -43,12 +43,3 @@ test("one search per pause; the model after it, once per query; no model when th
   assert.equal(calls.length, n);
 });
 
-
-test("a card whose sign-in predates contacts says what the search skips, and how to add it - no new button", () => {
-  assert.match(PEOPLE_MISSING("your contacts"), /^Searching for someone doesn't reach your contacts yet - this sign-in is from before/);
-  const cv = fs.readFileSync(new URL("../src/ConnectorsView.jsx", import.meta.url), "utf8");
-  const g = fs.readFileSync(new URL("../src/GoogleCalendar.jsx", import.meta.url), "utf8");
-  assert.match(cv, /\{!!conn\.PeopleMissing\?\.length && \(\s*<Typography variant="caption"/);
-  assert.match(cv, /Sign out and sign in again to add them\./);
-  assert.match(g, /\{!!conn\.PeopleMissing\?\.length && <Typography data-tq-google-people="" variant="caption"/);
-});

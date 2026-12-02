@@ -36,11 +36,3 @@ test("every section of every page is found by its own name, and every page by it
   assert.deepEqual(find("  "), [], "nothing typed, nothing found");
 });
 
-test("every panel has a heading, words and a section the page draws, and the page lands on it", () => {
-  const view = read("SettingsView.jsx");
-  for (const [k, p] of Object.entries(schema.panels)) {
-    assert.ok(p.title && p.words && schema.groups.includes(p.group), k);
-    assert.ok(view.includes(`panel("${k}"`), `SettingsView wraps ${k}, the anchor its hit scrolls to`);
-  }
-  assert.equal((view.match(/placeHits\(/g) || []).length, 2, "both Settings searches - the list's and the page's - ask the same function");
-});

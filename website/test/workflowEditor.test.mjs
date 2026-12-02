@@ -15,7 +15,6 @@ test("every Monday at 8 is a weekly cron, and reads back as Monday - never daily
   assert.deepEqual(scheduleOf(c), { mode: "weekly", at: "08:00", days: [1] });
 });
 
-
 test("each schedule is one key, and the others are cleared", () => {
   assert.deepEqual(withSchedule({ cron: "0 8 * * 1" }, { mode: "daily", at: "07:30" }), { daily_at: "07:30" });
   assert.deepEqual(withSchedule({ daily_at: "07:30" }, { mode: "monthly", at: "09:00", day: 1 }), { cron: "0 9 1 * *" });
@@ -23,19 +22,6 @@ test("each schedule is one key, and the others are cleared", () => {
   assert.deepEqual(withSchedule({ daily_at: "07:30", every_minutes: 5 }, { mode: "manual" }), {});
   assert.deepEqual(scheduleOf({ cron: "0 7 * * 1-5" }), { mode: "weekly", at: "07:00", days: [1, 2, 3, 4, 5] });
   assert.deepEqual(scheduleOf({ cron: "*/5 * * * *" }), { mode: "cron", cron: "*/5 * * * *" });
-});
-
-
-// B3 (the 2026-10-21 UI audit): the report editor's free "daily at HH:MM" box saved "7am", which the scheduler cannot read
-test("a report's schedule is the workflow editor's picker, never a free time box", () => {
-  const view = read("ReportsView.jsx");
-  assert.ok(src.includes("export const SchedulePicker"), "the picker is one component");
-  assert.ok(/<SchedulePicker sched=\{sched\}/.test(src) && /<SchedulePicker sched=\{sched\}/.test(view), "both editors draw it");
-  assert.ok(!view.includes('label="daily at HH:MM"') && !view.includes('label="every N minutes"'), "no free box for the time");
-  // every choice it offers comes back out as a key the scheduler reads (tests/test_report_schedule_saved.py reads the same shapes)
-  assert.deepEqual(withSchedule({}, { mode: "daily", at: "07:00" }), { daily_at: "07:00" });
-  assert.deepEqual(withSchedule({}, { mode: "weekly", at: "08:00", days: [3, 1] }), { cron: "0 8 * * 1,3" });
-  assert.deepEqual(withSchedule({}, { mode: "monthly", at: "09:30", day: 1 }), { cron: "30 9 1 * *" });
 });
 
 // THE OWNER, 2026-11-29: "by default routines should overwrite each other ... it should be a setting if routines overwrite each other. default

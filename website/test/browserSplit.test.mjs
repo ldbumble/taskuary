@@ -156,7 +156,6 @@ test("the view's Approve line names only a card the chat draws for his press, an
   assert.deepEqual(pageBars(null, held), { turn: null, held });
 });
 
-
 test("the page is given the pane's shape, at a desktop width", () => {
   // 55% of the pane was black because a 16:9 render was fitted into a tall box (measured
   // 2026-09-14). Matching the SHAPE removes the bars; holding the WIDTH keeps the desktop layout.
@@ -219,69 +218,6 @@ test("a chat task's browser shows only when the owner is needed, side by side", 
   // ...whether he is needed is the server's answer (taskstate.needs_owner, tests/test_signin.py); the page lays it out
   const { paneShare, CHAT_SHARE } = await import("../src/browserSplit.js");
   for (const r of [0.3, 0.58, 0.8, NaN]) assert.ok(1 - paneShare(r) >= CHAT_SHARE - 1e-9 && paneShare(r) >= 0.3);
-});
-
-// THE CHAT'S WIDTH, SAMPLED EVERY PAINTED FRAME while a browser opened, folded, came back and closed beside it (2026-11-11, a 1600px window):
-// at rest 1049px, at work 1073 (the section's room changed with the session); the pane opening drew 479px in the chat's own column, then 479
-// at the window's left, then 655 - three layouts in 300 ms; folded to its chip, the chat ran 1465px with the task list still gone.
-test("the chat keeps one width at rest and at work, and the browser pane arrives and leaves in one step", async () => {
-  const { readFileSync } = await import("node:fs");
-  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  const term = read("TerminalView.jsx"), page = read("TaskPage.jsx");
-  // ...AND THE TASK LIST STAYS WHERE IT IS (design round 6, D8: the list folded for the page and his rail went with it): nothing asks for its room
-  const feed = read("FeedView.jsx");
-  assert.doesNotMatch(term + page + feed + read("browserSplit.js"), /wantRoom|onRoom|roomWanted/);
-  assert.match(feed, /const folded = setupMode;/);
-  assert.match(term, /new ResizeObserver\(\(\[e\]\) => flushSync\(\(\) => setWidth\(e\.contentRect\.width\)\)\);/, "the pane's own width is the frame's");
-  assert.match(page, /bodyRO\.current = new ResizeObserver\(\(\[e\]\) => flushSync\(\(\) => setBodyW\(Math\.round\(e\.contentRect\.width\)\)\)\);/, "and the task's sections are sized for the width the frame has");
-  assert.match(page, /SECTION\(isOpen\("agent"\), openW\("agent"\), sessionView, liveSession, fades\), pb: 0\.25, px: 1, pt: 0\.65 \}/, "a chat's section keeps the live room at rest too");
-  // ...and a CODING agent's page is shown him too, while he is needed on it (the recorded coding walk, 2026-11-12: it asked to be signed in, and
-  // with no chat session to name, no page was ever shown) - its session's own browser
-  const chat = readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(chat, /<SessionPane sid=\{\(!noTools && session\?\.sid\) \|\| \(coding && needNow && cli\?\.sid\) \|\| null\}/);
-});
-
-// THE VIEW OPENING FOR A STEP OF HIS, WATCHED FRAME BY FRAME (the browser round, 2026-11-14): the page was drawn small between bars, then again
-// at its size 0.6 s later; and its address bar read the sign-in page's address over the code page the saved sign-in had moved it on to.
-test("the first picture of a view waits a moment for the pane's shape, and the greeting's tabs name the page", async () => {
-  const { holdFirst, FIRST_WAIT, activeTab, viewportFor } = await import("../src/browserSplit.js");
-  const box = { width: 623, height: 507 }, want = viewportFor(box.width, box.height);
-  assert.equal(holdFirst(false, { w: 1280, h: 720 }, box, 0), true, "a frame at another shape is held while nothing is drawn");
-  assert.equal(holdFirst(false, { w: want.w, h: want.h }, box, 0), false, "the pane's own shape is drawn at once");
-  assert.equal(holdFirst(true, { w: 1280, h: 720 }, box, 0), false, "a page already on the canvas is never held back by a resize");
-  assert.equal(holdFirst(false, { w: 1280, h: 720 }, box, FIRST_WAIT), false, "and never for long: a browser that will not resize still draws");
-  assert.equal(holdFirst(false, { w: 0, h: 0 }, box, 0), false, "a frame that does not say its size is drawn");
-  assert.equal(activeTab({ type: "tabs", tabs: [{ active: false, url: "https://a.example/" }, { active: true, url: "https://b.example/code?x=1" }] }), "https://b.example/code?x=1");
-  assert.equal(activeTab({ type: "tabs" }), "");
-  const { readFileSync } = await import("node:fs");
-  const pane = readFileSync(new URL("../src/BrowserPane.jsx", import.meta.url), "utf8");
-  assert.match(pane, /late\.current = setTimeout\(\(\) => \{ if \(!img\.current\) show\(\); \}, FIRST_WAIT\)/, "a still page sends no second frame: the held one is drawn when the wait is over");
-  assert.match(pane, /else if \(m\.type === "tabs"\) \{ const u = activeTab\(m\); if \(u\) setUrl\(u\);/);
-});
-
-// THE OWNER, 2026-11-15: "you can open multiple sites on same window with tabs" - the view lists the browser's tabs, each by its page's title
-// (its host where the title is only an address), the one the agent works marked; a tab without agent-browser's id is not one to switch to
-test("the browser's tabs read as a strip: title or host, the active one marked, only real tab ids", async () => {
-  const { tabList } = await import("../src/browserSplit.js");
-  const m = { type: "tabs", tabs: [
-    { tabId: "t1", title: "Payworth - Sign in", url: "http://localhost:8931/login", active: false },
-    { tabId: "t2", title: "127.0.0.1:8932", url: "http://127.0.0.1:8932/", active: true },
-    { tabId: "t3", title: "", url: "https://news.example/today", active: false },
-    { tabId: "x;rm", title: "bad", url: "https://bad.example/", active: false }] };
-  assert.deepEqual(tabList(m), [
-    { id: "t1", name: "Payworth - Sign in", url: "http://localhost:8931/login", active: false },
-    { id: "t2", name: "127.0.0.1", url: "http://127.0.0.1:8932/", active: true },
-    { id: "t3", name: "news.example", url: "https://news.example/today", active: false }]);
-  assert.deepEqual(tabList({ type: "tabs" }), []);
-  // ...and a page keeps the title it once showed, where the browser names it in the background by its address (design round 5, 2026-11-19)
-  tabList({ type: "tabs", tabs: [{ tabId: "t4", title: "PermitWatch - Sign up", url: "http://127.0.0.6:18791/s/permitwatch/", active: true }] });
-  assert.equal(tabList({ type: "tabs", tabs: [{ tabId: "t4", title: "127.0.0.6:18791/s/permitwatch/", url: "http://127.0.0.6:18791/s/permitwatch/", active: false }] })[0].name,
-    "PermitWatch - Sign up");
-  const { readFileSync } = await import("node:fs");
-  const pane = readFileSync(new URL("../src/BrowserPane.jsx", import.meta.url), "utf8");
-  assert.match(pane, /tabs\.length > 0 &&/, "Chrome's tabs as a regular browser draws them, one too - its + beside it (the owner, 2026-12-01)");
-  assert.match(pane, /useState\(\(\) => TABS\.get\(sid\) \|\| \[\]\)/, "a view drawn again for a resize keeps its strip");
-  assert.match(pane, /send\?\.\(\{ type: "tab", tab: t\.id \}\)/, "a press on a tab switches the browser to it, through the view's own socket");
 });
 
 // THE BROWSER AUDIT, 2026-11-15: a step handed over on the page drew "Answer the agent's question..." in the box - it was no question

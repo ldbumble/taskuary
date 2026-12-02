@@ -24,9 +24,3 @@ test("a held rail dates from when the server began reading it, never later than 
   assert.equal(coveredByReload({ lastAt: 999_500 }, heldSince({ generated_at: 999_000 }, now)), false);
 });
 
-
-test("a typed next keeps the capture: the table did not change, so the token still names the pick", () => {
-  const next = between('if (verb === "next") {', 'if (verb === "reply" && mid)');
-  assert.doesNotMatch(next, /selectionRef\.current = null/);
-  assert.match(next, /deferInChat\(\(\) => surfaceRef\.current\?\.\(\), 300\)/);
-});

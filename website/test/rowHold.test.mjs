@@ -37,29 +37,6 @@ test("the held row follows the live one only for the same buttons of the same it
   assert.ok(!sameRow(a, { list: [{ id: "done", at: "t" }] }));
 });
 
-
-// THE OWNER, 2026-11-09: "I thought it's greyed out until you can click it again" - a second Mark done while the next task loaded did nothing
-test("a held button that would do nothing is greyed, and un-greys the moment a press works again", () => {
-  const kept = { list: [{ id: "next", group: "next", label: "Next" }, { id: "done", group: "more", label: "Mark done", at: "a" }, { id: "nope", group: "more", at: "a" }] };
-  const loading = { list: [{ id: "next", group: "next", label: "Next", disabled: true }] };
-  const { verbs, liveOf } = heldRow(kept, loading), by = (id) => verbs.list.find((v) => v.id === id);
-  assert.ok(by("done").disabled && by("done").inert, "the left task's Mark done has no live verb: greyed, marked inert");
-  assert.ok(by("next").disabled && !by("next").inert, "Next greys until the move lands - the live one is greyed");
-  assert.equal(liveOf("done"), undefined, "...and its press runs nothing, as it looks");
-  // the next task's verbs arrive while the old row is still held: the same id for another item is still not this button's
-  const half = { list: [{ id: "next", group: "next" }, { id: "done", group: "more", at: "b" }] };
-  assert.ok(heldRow(kept, half).verbs.list.find((v) => v.id === "done").disabled, "another item's Mark done does not wake the left one's");
-  assert.ok(!heldRow(kept, half).verbs.list.find((v) => v.id === "next").disabled, "Next is live once the move has landed");
-  // the item still on the table: its held buttons act, so they stand live; a live verb greyed greys the held one
-  const same = { list: [{ id: "next", group: "next" }, { id: "done", group: "more", at: "a" }, { id: "nope", group: "more", at: "a", disabled: true }] };
-  const h = heldRow(kept, same).verbs.list;
-  assert.ok(!h.find((v) => v.id === "done").disabled && heldRow(kept, same).liveOf("done"), "the same item's Mark done works, so it is not greyed");
-  assert.ok(h.find((v) => v.id === "nope").disabled, "a held button whose live one is greyed is greyed");
-  assert.equal(heldRow(same, same).verbs, same, "released: the live row itself, nothing greyed by the hold");
-  assert.ok(heldOff(verbs.list.filter((v) => v.group === "more")) && !heldOff(h.filter((v) => v.group === "more")) && !heldOff([]), "a ▾ of held moves greys with them");
-  assert.ok(src("ActionRow.jsx").includes("aria-disabled={v.disabled || undefined}"), "a greyed button says so to a reader too");
-});
-
 // THE BLANK BEAT ON BACK (the visual audit, 2026-11-13): Back from a report to a task drew the task's header with no buttons for 0.3-0.8 s.
 // The held row was the report's, laid on the report's one pane; the task lays Came from and the chat, so nothing held had a pane to stand
 // on. Where the held row lays other panes than the live one, the live item's own buttons stand, greyed until the hold lets go

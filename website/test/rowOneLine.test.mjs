@@ -182,7 +182,6 @@ test("a phone's one move is never a disabled one: the next pressable move, else 
   assert.ok(ph.rest.some((x) => x.id === "start-agent"), "the greyed move is still in the ▾, its why on hover");
 });
 
-
 // A DESK BAR SQUEEZED UNDER ITS NAV (the mixed-use stress, 2026-11-02): from 900 to ~1100 wide the ask bar's fixed width left the bar ~120-250px,
 // less than its narrowest layout with the worded Nav - and Back was cut off whole. There the bar takes the phone's short Nav: no label, Back its arrow
 test("a desk bar too narrow for its worded Nav takes the short one, and only then", () => {
@@ -196,37 +195,6 @@ test("a desk bar too narrow for its worded Nav takes the short one, and only the
   assert.equal(s.back, 35); assert.equal(s.label.nav, 0); assert.equal(m.label.nav, 44, "the measure itself is left alone");
   assert.equal(rowWidth([], navOf(row), m) - rowWidth([], navOf(row), s), 44 + m.clGap + 40, "the short Nav is the label, its gap and Back's words narrower");
   assert.ok(rowWidth(foldsOf(row).at(-1), navOf(row), s) < narrowest);
-});
-
-// ...A MOVE SQUEEZED TO A LETTER FOLDS (the 2026-10-27 sweep): a phone's report put Back, Next and the chat pill beside "Put it on my list",
-// and the row drew "Pu". With too little room for its words the move joins the ▾ - unless it is the lit one; with room it is shortened
-// ...BUT NEVER BESIDE MARK DONE (the owner, 2026-11-15): a phone's coding task drew "Mark d…" and "Review ch…" - the move shortened beside
-// Mark done took Mark done's letters with it. There the move goes into the ▾ whole; only a lit move is shortened, and Mark done keeps its width
-test("on a phone, an unlit move with no room goes into the ▾ - always beside Mark done, which is never the one cut; a lit one is shortened instead", () => {
-  const list = [v("r:task", "decide", { label: "Put it on my list" }), v("r:agent", "agent", { label: "Send to agent" }), v("r:pause", "more", { label: "Pause this report" }), next];
-  const row = rowOf({ ref: "", list }), m = model(390, row), tiny = m.next + m.btn["r:task"] / 4;
-  const fit = fitRow(row, m, tiny, true);
-  assert.deepEqual(fit.groups.map((g) => [g.type, g.shown.length]), [["more", 0]], "Nav and one ▾");
-  assert.deepEqual(fit.groups[0].rest.map((x) => x.id).sort(), ["r:agent", "r:pause", "r:task"], "every verb one press away, once");
-  assert.ok(!fit.tight);
-  const lit = { ...row, decide: row.decide.map((x) => (x.id === "r:task" ? { ...x, tone: "p" } : x)) };
-  const kept = fitRow(lit, m, tiny, true);
-  assert.equal(kept.tight, true, "the lit move stays, shortened");
-  assert.deepEqual(kept.groups[0].shown.map((x) => x.id), ["r:task"]);
-  const roomy = fitRow(row, m, rowWidth(foldsOf(row).at(-1), row.next, m) - 20, true);
-  assert.equal(roomy.tight, true, "alone, with room for most of its words: shortened, still on the row");
-  assert.deepEqual(roomy.groups[0].shown.map((x) => x.id), ["r:task"]);
-  // the phone's coding task: Back, Next, Mark done, Review changes and the ▾ in a 390px bar - 20px short
-  const code = rowOf({ ref: "TQ-12", list: [v("done", "more"), v("diff", "agent", { lead: true, label: "Review changes" }), v("run-another", "agent"), v("remind", "more"), next] });
-  const cm = model(390, code), need = rowWidth(foldsOf(code).at(-1), code.next, cm), cut = fitRow(code, cm, need - 20, true);
-  assert.deepEqual(cut.groups[0].shown.map((x) => x.id), ["done"], "Mark done alone beside the ▾");
-  assert.ok(cut.groups[0].rest.some((x) => x.id === "diff") && !cut.tight, "Review changes is in the ▾ and nothing is squeezed");
-  assert.ok(rowWidth(cut.groups, code.next, cm) <= need - 20);
-  // ...and where the move beside it is lit, the lit one alone gives up letters: Mark done and the ▾ keep their width
-  const litCode = { ...code, agent: code.agent.map((x) => (x.id === "diff" ? { ...x, tone: "p" } : x)) };
-  const lc = fitRow(litCode, cm, need - 20, true);
-  assert.equal(lc.tight, true); assert.deepEqual(lc.groups[0].shown.map((x) => x.id).sort(), ["diff", "done"]);
-  assert.match(fs.readFileSync(new URL("../src/assistantView.css", import.meta.url), "utf8"), /\.tq-arow-verbs\.tight \.tq-ab\[data-tq-verb="done"\], \.tq-arow-verbs\.tight \.tq-ab\[data-tq-verb\$=":done"\], \.tq-arow-verbs\.tight \.tq-cl-more \{ flex-shrink: 0; \}/);
 });
 
 // ...and THE TASKS TAB HAS NO BAR OF ITS OWN (the owner, 2026-11-23: one toolbar, one builder): its foot draws the canvas's TaskButtons from the

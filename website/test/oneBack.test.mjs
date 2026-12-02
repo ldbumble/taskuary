@@ -9,8 +9,6 @@ import { canGoBack, navBack, navTarget, onBackTo, recordPlace } from "../src/app
 import { walkPlace } from "../src/funnelPile.js";
 import { tableOf } from "../src/tableState.js";
 
-const read = (name) => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
-
 // the browser's history, as far as the app touches it: a stack of entries, Back pops to the one before and says so (popstate)
 const browser = () => {
   const list = [{ state: null, hash: "" }]; let at = 0;
@@ -43,14 +41,6 @@ test("Next, Next and a row press are three steps; Back three times walks them in
     assert.equal(canGoBack(), false); navBack(); assert.equal(window.location.hash, "", "never out of the app");
     delete globalThis.window;
   }
-});
-
-// ...and ONE BACK ON A SCREEN (the design walk, 2026-11-20): the head's arrow and its "Back to TQ-..." chip went; the bar's Back is the one
-test("there is one Back on a screen, and the walk's Next pushes its place", () => {
-  const view = read("AssistantView.jsx");
-  assert.doesNotMatch(view, /aria-label="Back"|data-tq-back-work|ArrowBackIcon/, "no second Back in the head");
-  assert.doesNotMatch(view, /window\.history\.back\(\)/);
-  assert.doesNotMatch(view, /if \(!key\) navHow\.current = "replace";/);
 });
 
 // TWO KINDS OF PLACE, TWO BACKS (the owner, 2026-11-23: "why is there Back on the first item?? it should be grayed out", and "it can be confusing

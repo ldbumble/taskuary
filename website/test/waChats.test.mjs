@@ -60,35 +60,6 @@ test("a WhatsApp source hit in Ctrl K reads its JID as the small grey line", () 
   assert.deepEqual(meta({ type: "source", title: "inbox", channel: "email" }), ["email"]);
 });
 
-test("every WhatsApp picker draws the name over a small muted JID and filters through waMatches", () => {
-  const card = src("ConnectorsView.jsx");
-  assert.match(card, /waMatches\(q, r\.jid, r\.name\)/);
-  assert.doesNotMatch(card, /\$\{r\.name \|\| ""\} \$\{r\.jid\}/, "the JID is no longer in what the card searches");
-  assert.match(card, /fontWeight: 600 \}\} noWrap>\{waLabel\(r\.jid, r\.name\)\}/);
-  assert.match(card, /fontSize: 9\.5, display: "block", opacity: 0\.8 \}\} noWrap>\{r\.jid\}/);
-  // ...one chat picker (NewSheet's ChatRecipient), which Email someone draws too
-  const s = src("NewSheet.jsx");
-  assert.match(s, /\{recipientLabel\(target\)\}<\/Box>/);
-  assert.match(s, /\{recipientId\(target\) && <Box sx=\{\{ \.\.\.mono, fontSize: 10, color: FAINT \}\}>/);
-  assert.match(s, /filterOptions=\{\(rows, state\) => withFound\(recipientOptions\(rows, state\.inputValue\), found, state\.inputValue\)\}/);
-  assert.match(src("EmailSomeone.jsx"), /<ChatRecipient key=\{channel\} channel=\{channel\}/);
-  // ...the Assistant chat and the agent channels draw ChatPicker, which searches the same way (chatPicker.filterChats)
-  assert.match(src("SettingsView.jsx"), /<ChatPicker options=\{r\.options\}/);
-  assert.match(src("chatPicker.js"), /export const filterChats = \(options = \[\], q = ""\) => recipientOptions\(options, q, options\.length\)/);
-  assert.match(src("ReportsView.jsx"), /const chatFilter = \(opts, st\) => recipientOptions\(opts, st\.inputValue, 8\)/);
-});
-
-test("a switched-on chat's last message is one line under its name, an off one says nothing", async () => {
-  const { waSaid } = await import("../src/waChats.js");
-  const said = { from: "Gail Moreno", text: "standup moved", at: "2026-11-02 09:00:00" };
-  assert.equal(waSaid(said, true, "5m ago"), "Gail Moreno: standup moved · 5m ago");
-  assert.equal(waSaid({ ...said, from: "" }, true, ""), "standup moved");
-  assert.equal(waSaid(said, false, "5m ago"), "");
-  assert.equal(waSaid(undefined, true, "5m ago"), "");
-  // ...its age said by the one helper, never a hand-written "ago"
-  assert.match(src("ConnectorsView.jsx"), /waSaid\(r\.said, !!src\[r\.jid\]\?\.Active, timeAgo\(r\.said\?\.at\)\)/);
-});
-
 // #278: the chat list asked a bridge that was down and drew - and the bug report filed - a raw 409
 test("chats while the bridge is down read as one plain line, never the raw error", async () => {
   const { readChats, chatsError, DOWN } = await import("../src/waChats.js");

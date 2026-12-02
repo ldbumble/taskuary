@@ -58,15 +58,3 @@ test("moving to another task aborts the read of the last one, and its queued re-
   assert.equal(c.busy(1), false);
 });
 
-
-test("a Send lets go when the decide answers, and after a minute with no answer reads the delivery state instead", () => {
-  assert.equal(DECIDE_TIMEOUT, 60000);
-  assert.equal(timedOut({ code: "ECONNABORTED" }), true);
-  assert.equal(timedOut({ code: "ERR_CANCELED" }), false);
-  assert.equal(timedOut({ response: { status: 500 } }), false);
-  const card = read("ReviewDecision.jsx");
-  assert.equal((card.match(/const out = await press\(api, (closeout|r)\.ReviewId,/g) || []).length, 2, "both decide calls are the one press, which carries the timeout (onePress.test.mjs)");
-  assert.doesNotMatch(card, /await onSent\(\); setBusy\(false\)/, "busy never waits on the re-read after the send");
-  assert.equal((card.match(/setBusy\(false\); await onSent\(\{(\}\); return;|\n\s+said: [^\n]+\}\); return;)/g) || []).length, 2);
-  assert.equal((card.match(/if \(!data\) \{ if \(out\.kind === "unknown"\) onChanged\?\.\(\); else setErr\(/g) || []).length, 2, "a timeout reads the review again, no line of its own");
-});

@@ -381,10 +381,11 @@ def take_name(store, tid: int, name: str) -> bool:
     return True
 
 
-def take_kept(store, tid: int, ids=None, **how) -> list:
+def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
     """The owner's kept lines (`ids`, else all) taken as his lines of the conversation (store.take_lines) - by the turn that takes them, any
     agent's. `how`: what else this hand-over is (conversation.hear's `turn`, `sid`) - ONE hand-over is written down once, so what it took
-    stands together, in the order it came."""
+    stands together, in the order it came. `told=False`: a line its card's answer already carries to the agent (a questions card he answered
+    in words) - taken, never told again as a line of its own (locked rule 4: his answer reaches the agent once)."""
     from . import conversation
     # ...THE HAND-OVER, written down (conversation.hear): from here each stands in the chat where the agent heard it
     # ...heard and taken in ONE step: read between the two, a line that was taken and not yet heard stood for a frame at the time it was
@@ -394,7 +395,7 @@ def take_kept(store, tid: int, ids=None, **how) -> list:
         conversation.hear(store, tid, rows, **how)
         got = store.take_lines(tid, WAITING_TYPE, USER_TYPE, line_said, ids={r['CommentId'] for r in rows}) if rows else []
     from . import events                 # ...each line one event: what the turn that took it is told (events.take)
-    events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
+    if told: events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
     return got
 # A SESSION THAT ENDED UNDER A LINE (failed, closed, idled out) - never "reload the page" (the owner, 2026-11-07): say_line starts a fresh one,
 # which takes the kept line. 'has ended' is what every caller reads it by
@@ -4009,7 +4010,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
         # and on Codex a prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
         answers = ws.line_answers(store, tid, text, actor)
         if presswait.holds_task(store, tid) or any(presswait.holding(x[2:]) for x in answers if str(x).startswith('rv')):
-            take_kept(store, tid, [wid]); answered(tid, every=True)
+            take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True)
             return {'kept': wid, 'answered': True}
     if not wait:
         threading.Thread(target=lambda: _start_behind(store, tid, t, text, files, actor, line_id, wid, kw), daemon=True, name=f'line-{tid}').start()

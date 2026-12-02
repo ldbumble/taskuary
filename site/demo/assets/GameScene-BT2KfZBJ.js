@@ -1,8 +1,12 @@
+<<<<<<<< HEAD:site/demo/assets/GameScene-BT2KfZBJ.js
 <<<<<<<< HEAD:site/demo/assets/GameScene-3NLD0rMW.js
 import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,ew as xc}from"./index-DIwlMfqC.js";/**
 ========
 import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,ew as xc}from"./index-VLtK8h9Z.js";/**
 >>>>>>>> origin/whole-email-chain:site/demo/assets/GameScene-BT2KfZBJ.js
+========
+import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,ep as xc}from"./index-BjVQgC3R.js";/**
+>>>>>>>> origin/fix-walk-state-truth:taskuary/web/assets/GameScene-B1JbwV1v.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

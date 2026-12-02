@@ -233,7 +233,8 @@ def card(store, r: dict) -> None:
     its error, is the same state. A send still going out is no state yet."""
     if not r or not r.get('TaskId') or not r.get('ReviewId'): return
     r = store.get_review(r['ReviewId']) or r
-    if r.get('DeliveryState') == 'sending' or r.get('Status') == 'held': return
+    from . import card as cards
+    if cards.delivery(r) == 'sending' or r.get('Status') == 'held': return
     if r.get('Status') == 'pending' and r.get('Kind') != 'action' and not str(r.get('DraftText') or '').strip(): return     # ...a reply nobody wrote yet is no card
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
     from . import general, proposals
@@ -243,23 +244,23 @@ def card(store, r: dict) -> None:
         from .cardqueue import what, _words
         label = what(store, {'rids': [rid], 'rows': [r]}, True)
     except Exception: label = ''
-    err = str(r.get('ActError') or '').replace(AGENT_TOLD, '').strip()
+    err, d = cards.act_error(r).replace(AGENT_TOLD, '').strip(), cards.delivery(r)
     # ...HIS WORDS, where he changed the card's before pressing: what went, or what he pressed Send on that did not go
     went, snap = str(r.get('FinalText') or ''), (store._one('SELECT Text FROM draft_snapshot WHERE ReviewId=? ORDER BY Id DESC LIMIT 1', (rid,)) or {}).get('Text')
-    pressed = r.get('Status') in ('approved', 'edited') or r.get('DeliveryState') in general.NOT_GONE
+    pressed = r.get('Status') in ('approved', 'edited') or d in ('failed', 'unknown')
     final = went if r.get('Kind') != 'action' and pressed and went.split() and (snap.split() != went.split() if snap else r.get('Status') == 'edited') else ''
     try: result = (json.loads(r.get('FinalText') or '{}') or {}).get('result') if r.get('Kind') == 'action' else None
     except (TypeError, ValueError, AttributeError): result = None
     answers = proposals.answered(result)             # ...a questions card's: each answer whole, never a cut of its record
-    body = dict(rid=rid, act=r.get('Kind') == 'action', what=label, status=r.get('Status'), delivery=r.get('DeliveryState'), error=err.rstrip('. '),
-                cut=err.startswith(ACT_CUT), note=r.get('DecideNote'), reason=r.get('Reason') if r.get('DeliveryState') in general.NOT_GONE else '',
+    body = dict(rid=rid, act=r.get('Kind') == 'action', what=label, status=r.get('Status'), delivery=d or None, error=err.rstrip('. '),
+                cut=err.startswith(ACT_CUT), note=cards.note(r) or None, reason=r.get('Reason') if d in ('failed', 'unknown') else '',
                 by=r.get('DecidedBy'), final=final, **_said_result(result, answers), **({'answers': answers} if answers else {}), words=_words(r) if r.get('Status') == 'pending' else '',
-                back=bool(olds) and r.get('Status') == 'pending' and not r.get('DeliveryState') and not err, **_went(r))
+                back=bool(olds) and r.get('Status') == 'pending' and not d and not err, **_went(r))
     if olds and _card(olds[-1]) == _card(body): return
     # ...ITS OWN CALL'S, where a turn at work wrote it - NEVER WHAT AN INPUT GREYED (walk 25, 2026-11-26: his press marks the task at work before
     # his line is heard, so the greying that line did was filed as the turn's own and never said - it answered "waiting for your Send" over a
     # greyed card): that is the input's doing, told to the turn the input begins
-    add(store, tid, 'card', f'card:{rid}:{len(olds)}:{_card(body)[:200]}', **body, own=general.at_work(tid) and not (r.get('Status') == 'superseded' and r.get('DecideNote') == proposals.SET_ASIDE))
+    add(store, tid, 'card', f'card:{rid}:{len(olds)}:{_card(body)[:200]}', **body, own=general.at_work(tid) and not proposals.greyed_by_input(r))
 
 
 def _said_result(result, answers) -> dict:
@@ -273,7 +274,8 @@ def _said_result(result, answers) -> dict:
 
 def _went(r: dict) -> dict:
     "Whom a sent card went to, as its envelope says it after the send - {to, cc} - else nothing."
-    if r.get('DeliveryState') != 'sent': return {}
+    from .card import sent
+    if not sent(r): return {}
     try: d = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): return {}
     ls = lambda x: [str(a) for a in (x if isinstance(x, list) else [x] if x else [])]

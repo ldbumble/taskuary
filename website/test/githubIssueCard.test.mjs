@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { actionFor, cardOf, changed, fieldsOf, isCardReview, pressable, stateOf, textKey, valuesOf, wordsOf } from "../src/actionCard.js";
+import { actionFor, cardOf, changed, fieldsOf, isCardReview, pressable, textKey, valuesOf, wordsOf } from "../src/actionCard.js";
+import { actState as stateOf } from "../src/cardView.js";
 
 const ISSUE = { action: "run_tool", type: "github_issue", repo: "northwind/portal", title: "Login page warns about the certificate",
   body: "Users see a certificate warning on login since Monday.", labels: "bug" };

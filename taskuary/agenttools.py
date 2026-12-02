@@ -679,7 +679,7 @@ def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
     says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
     and his press wakes the agent once."""
-    from . import cardqueue, events, presswait, verdicts
+    from . import card, cardqueue, events, presswait, verdicts
     # ...THE LANDING QUESTION TOO (the design review, 2026-12-01: the push card answered at once): a card with no review row, held on its own
     # record - settled once it landed or the chat moved past it (cardqueue's units no longer hold it), or Taskuary said what came of his press
     # (landing._hand_back: refused, stopped on conflicts)
@@ -692,8 +692,8 @@ def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
     said_ = lambda: [e for e in events.pending(store, tid) if e['kind'] in ('note', 'said') and e['id'] > began]
     # ...his step on a page is settled with its card where its request closes (workerstate.record -> pagestep.sync), never in this loop: synced
     # here every beat under the store's lock, it held the lock for seconds (task 1514, 2026-12-02)
-    settled = lambda: all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
-                          for r in (store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
+    settled = lambda: all(card.state_of(r) not in ('pending', 'pressed') and r['ReviewId'] not in verdicts._RUNNING
+                          for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
     try: said = _came_of(store, tid, rids, land, said_, gone)
@@ -1887,7 +1887,8 @@ def replaced(store, doors, tid: int, was: list, out, old, why: str):
     # as its earlier reply having gone out, and it told the owner to check before Send - four times in one chat (the owner, 2026-11-09)
     now = {r['rid'] for r in verdicts.unsent(store, tid)}
     hit = [r['rid'] for r in was if _names(old, r)]
-    gone = next((i for i in hit if i not in now and (store.get_review(i) or {}).get('Status') == 'closed_unsent'), None)
+    from .card import state_of
+    gone = next((i for i in hit if i not in now and state_of(store.get_review(i) or {}) == 'withdrawn'), None)     # ...taken back in its place
     return {**o, 'replaced': gone} if gone else {**o, 'not_replaced': w.get('why')}
 
 

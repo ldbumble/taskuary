@@ -106,7 +106,7 @@ def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape)
     do, became = SHAPES[shape]
     do(w, ids)
     first = ids[1] if 'X' in shape else ids[0]
-    from taskuary.conversation import _card
+    from taskuary.card import drawn as _card
     assert _card(w.s.get_review(first))['status'] == became
     if shape in MOVES_ON: return moved_on(w, ids, first)
     stands(w, ids, {first})

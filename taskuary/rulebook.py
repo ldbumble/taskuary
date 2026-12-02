@@ -14,6 +14,7 @@ surface reads (decide) live here too, at the end.
 
 A sentence is only a checkable fact the card does not show, never one explaining a button ("buttons do the talking", the owner)."""
 import contextlib, contextvars, hashlib, json, re
+from .card import waiting_row
 from datetime import date, datetime, timedelta
 from loguru import logger
 from . import buttons, concierge, words
@@ -230,7 +231,7 @@ def state(store, item: dict, verbs: list) -> tuple:
     if (wb := watch.back(t)) == 'handled': return 'watch_handled', {'who': _name((_inbound(store, it) or [{}])[-1])}
     if wb == 'quiet': return 'watch_quiet', {}
     # ...and ONE STILL WATCHED says what it waits for (watch.line; the owner, 2026-11-25: its row read "<sender> asked 2 hours ago")
-    if watch.watching(t) and not store.waiting_on_owner(t['TaskId']): return 'watching', {'back': (b := watch.back_when(t))[:1].upper() + b[1:]}
+    if watch.watching(t) and not waiting_row(store, t['TaskId']): return 'watching', {'back': (b := watch.back_when(t))[:1].upper() + b[1:]}
     # THE WRITER SAID WHAT IT NEEDS (store.set_review_draft_needs): no failure - the work is an agent's, so Continue the one that worked it,
     # else Send to agent. Its reason is on the card already, so nothing is said (walk 2026-10-29: it lit "New task to fix this")
     if draft_needs(store, it) or reply_unwritten(store, it): return 'needs_agent', {}
@@ -388,8 +389,7 @@ def went_after(store, item: dict, last_in: dict) -> tuple:
     outs = [m for m in ms if str(m.get('Direction') or 'in') == 'out']
     convs = {m.get('ConversationId') for m in ms if str(m.get('Direction') or 'in') != 'out' and m.get('Status') not in ('context', 'history')} - {None, ''}
     last = _dt(last_in.get('SentAt') or last_in.get('CreatedAt'))
-    try: took = store._rows("SELECT DecidedAt, CreatedAt, MessageId, AnswersMid FROM review WHERE TaskId=? AND (DeliveryState='sent' OR (DeliveryState IS NULL AND "
-                            "Status IN ('approved','edited','sent'))) AND Kind NOT IN ('action','slot')", (int(tid),)) if tid else []
+    try: took = store.sent_replies(task_id=int(tid)) if tid else []
     except Exception: took = []
     xs = [(_dt(x.get('DecidedAt') or x.get('CreatedAt')), bool(x.get('MessageId') or x.get('AnswersMid'))) for x in (r, *took) if x] +          [(_dt(m.get('SentAt') or m.get('CreatedAt')), m.get('ConversationId') in convs) for m in outs]
     went = [x for x in xs if x[0] and last and x[0] > last]
@@ -466,7 +466,7 @@ def _recommended(store, it: dict, verbs: list | None, f: dict | None, unlit: boo
     pick = lambda *vs: next((v for v in vs if v in on), None)
     if st in QUIET or st in FAILED: v = None              # ...what failed is never sent again as it stood
     elif st == 'action_held': v = None if unconnected(store, it) else pick('approve', 'send_close')
-    elif st == 'draft_ready' or ((w := store.waiting_on_owner(int(tid)) if tid else None) and (w.get('FinalText') or w.get('DraftText'))):
+    elif st == 'draft_ready' or ((w := waiting_row(store, int(tid)) if tid else None) and (w.get('FinalText') or w.get('DraftText'))):
         v = None if unconnected(store, it) else pick('send_close', 'approve')
     elif tid and (said := agent_word(store, tid)) is not None: v, why = (pick('close'), NOTHING_LEFT) if said == 'nothing_left' else (None, why)
     # ...an agent that writes no summary (a coding agent's terminal) says it by ending its work: its own last word, never the owner's reply
@@ -573,8 +573,8 @@ def _acted(store, target_kind, target_id) -> str:
     """What the owner's acts left on the target: each draft - there or not, how it was decided, whether it went - and the newest
     operation that ran on it, done, failed or declined (a chat's proposed operation still waiting for its yes is no act yet - but a step
     held for the owner's Approve is a pending review, so it is in the reviews read here, and the revision moves when one lands: the
-    2026-11-02 audit). DeliveryState alone skipped every NULL, so a reply sent with no delivery receipt (Status approved, DeliveryState
-    NULL) changed nothing it saw."""
+    2026-11-02 audit). A send's receipt alone skipped every row without one, so a reply sent with no delivery receipt changed nothing it
+    saw (store.reviews_revision reads them all)."""
     col = 'TaskId' if target_kind == 'task' else 'MessageId'
     if target_kind == 'idea':                         # an idea carries no draft; its acts are its own operations
         op = store._one("SELECT OpId, Status FROM operation WHERE TargetKind='idea' AND TargetId=? AND Status<>'proposed' ORDER BY rowid DESC LIMIT 1", (int(target_id),)) or {}
@@ -582,8 +582,7 @@ def _acted(store, target_kind, target_id) -> str:
     # ...and whether its draft could not be written: a Reply whose draft failed left the line it was judged before standing (2026-10-19)
     # ...and THE DRAFT'S OWN WORDS: a redraft keeps its review, so "Redraft: it promises an invite" stood over the redraft that had
     # already dropped the promise - the draft was never read again (walk 2026-10-29). The revision is hashed, so the text costs nothing
-    rv = store._one(f"SELECT GROUP_CONCAT(ReviewId || ':' || IFNULL(Status,'') || ':' || IFNULL(DeliveryState,'') || ':' || (IFNULL(DraftError,'')<>'') || (IFNULL(DraftNeeds,'')<>'')"
-                    f" || ':' || IFNULL(FinalText, IFNULL(DraftText,'')), ',') AS d FROM (SELECT * FROM review WHERE {col}=? ORDER BY ReviewId)", (int(target_id),)) or {}
+    rv = {'d': store.reviews_revision(col, int(target_id))}
     op = store._one("SELECT OpId, Status FROM operation WHERE TargetKind=? AND TargetId=? AND Status<>'proposed' ORDER BY rowid DESC LIMIT 1",
                     (target_kind, int(target_id))) or {}
     return f"{rv.get('d') or ''}/{op.get('OpId') or ''}:{op.get('Status') or ''}"
@@ -664,7 +663,7 @@ def _msgs(store, item, target_kind, target_id) -> list:
 def _draft(store, item, target_kind, target_id):
     """The draft waiting for the owner's yes on this item, or None."""
     r = store.get_review(int(item['rid'])) if item.get('rid') else None
-    if not r and target_kind == 'task': r = store.waiting_on_owner(int(target_id))
+    if not r and target_kind == 'task': r = waiting_row(store, int(target_id))
     if not r and target_kind == 'message': r = store._one("SELECT * FROM review WHERE MessageId=? AND Status='pending' ORDER BY ReviewId DESC LIMIT 1", (int(target_id),))
     return r if r and r.get('Status') in ('pending', 'held') and (r.get('FinalText') or r.get('DraftText')) else None
 
@@ -719,12 +718,13 @@ def failure(store, item: dict) -> dict | None:
         from .failures import classify
         c = classify(str(r['DraftError']))
         return {'what': 'the reply could not be drafted', 'why': c['sentence'], 'fix': ok(c['fix']), 'unknown': False, 'kind': 'draft'}
-    if r.get('DeliveryState') in ('failed', 'unknown'):
+    from .card import delivery
+    if (d := delivery(r)) in ('failed', 'unknown'):
         try: env = json.loads(r.get('Deliver') or '{}') or {}
         except (TypeError, ValueError): env = {}
         why = re.sub(r'^Not sent:\s*', '', str(r.get('Reason') or '')).rstrip('.')
-        return {'what': 'the reply was not sent' if r['DeliveryState'] == 'failed' else 'the reply may not have gone',
-                'why': why, 'fix': ok(env.get('fix')) if isinstance(env, dict) else None, 'unknown': r['DeliveryState'] == 'unknown', 'kind': 'send'}
+        return {'what': 'the reply was not sent' if d == 'failed' else 'the reply may not have gone',
+                'why': why, 'fix': ok(env.get('fix')) if isinstance(env, dict) else None, 'unknown': d == 'unknown', 'kind': 'send'}
     # ...and a report's card or a connection's row has no task: its failure lives on the report or the connector (failures.standing)
     from . import failures
     if (on := failures.target_of(item)) and (f := failures.standing(store, *on)): return f
@@ -785,7 +785,8 @@ def delivery_fix(store, item: dict) -> dict | None:
     r = (store.get_review(int(item['rid'])) if item.get('rid') else None) or {}
     try: env = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): env = {}
-    if isinstance(env, dict) and (r.get('DeliveryState') or env.get('delivery')) == 'failed' and ok(env.get('fix')): return ok(env['fix'])
+    from .card import delivery
+    if isinstance(env, dict) and (delivery(r) or env.get('delivery')) == 'failed' and ok(env.get('fix')): return ok(env['fix'])
     try: ops = store.operations_for(item.get('tid'), [item['mid']] if item.get('mid') else [])
     except Exception: ops = []
     last = ops[-1] if ops else {}
@@ -890,7 +891,7 @@ def _agent_ready(store, item: dict) -> str:
 def unconnected(store, item: dict) -> bool:
     "Whether the card waiting on the item says Connect <X> instead of its Send."
     from . import outbound
-    r = (store.get_review(int(item['rid'])) if item.get('rid') else None) or (store.waiting_on_owner(int(item['tid'])) if item.get('tid') else None)
+    r = (store.get_review(int(item['rid'])) if item.get('rid') else None) or (waiting_row(store, int(item['tid'])) if item.get('tid') else None)
     return bool(r) and r.get('Status') == 'pending' and bool(outbound.review_connect(store, r))
 
 

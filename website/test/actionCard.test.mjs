@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { POST_PICTURE, actionFor, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, isCardReview, postHead, pressable, shownOf, stateOf, textKey, valuesOf, wordsOf } from "../src/actionCard.js";
+import { POST_PICTURE, actionFor, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, isCardReview, postHead, pressable, shownOf, textKey, valuesOf, wordsOf } from "../src/actionCard.js";
+import { actState as stateOf } from "../src/cardView.js";
 
 const read = (name) => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 const rv = (p, extra = {}) => ({ ReviewId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify(p), ...extra });
@@ -61,16 +62,15 @@ test("waiting is live only on the newest turn; done keeps its words and link; an
   assert.equal(stateOf(row("approved", { ...POST, publish: "draft" })).said, "Saved as a draft");
   assert.equal(stateOf(row("rejected"), true).said, "Not posted · dismissed");
   // ...handed for the site: "Handed" only once the agent has it (the owner, 2026-12-02: "Never leave user hanging..")
-  const via = (result) => row("approved", { ...POST, result: { browser: true, ...result } });
+  const via = (result) => cardOf(rv(POST, { Status: "approved", FinalText: JSON.stringify({ ...POST, result: { browser: true, ...result } }) }));
   assert.equal(stateOf(via({})).handing, true);
   assert.match(stateOf(via({ told: "2026-12-02 09:00:00" })).said, /^Handed to the agent/);
   // ...and once its Post ran under his press, posted while its agent checks it went (the owner, 2026-12-02: "otherwise just end yes")
-  assert.equal(stateOf(via({ told: "2026-12-02 09:00:00", acted: "2026-12-02 09:01:00" })).said, "Posted - the agent is checking it went");
+  assert.equal(stateOf(via({ told: "2026-12-02 09:00:00", acted: "2026-12-02 09:01:00" })).said, "Posted - the agent is checking it went.");
 });
 
 
 test("a post whose press failed is over: no box, no button, its error the line", async () => {
-  const { stateOf } = await import("../src/actionCard.js");
   const st = stateOf({ Status: "superseded", ActError: "the network refused the post", post: { type: "linkedin_post" } });
   assert.equal(st.live, undefined); assert.equal(st.failed, true); assert.equal(st.done, false);
 });

@@ -6,7 +6,7 @@
 import { label } from "./buttons.js";
 
 // A SEND THAT NEVER ANSWERS (2026-10-23): the decide POST had no timeout, so behind a stalled server the button read "Sending…"
-// for minutes. After a minute the press lets go and the card reads the review again: the server keeps the attempt's DeliveryState,
+// for minutes. After a minute the press lets go and the card reads the review again: the server keeps the attempt's delivery state,
 // so the card shows its own Sending… / Check delivery state - never a second free send and never a sentence of our own.
 export const DECIDE_TIMEOUT = 60000;
 export const timedOut = (e) => e?.code === "ECONNABORTED" || e?.code === "ETIMEDOUT";
@@ -32,53 +32,12 @@ export function replySendFailure(data) {
   return message ? { message, unknown, ...(fix ? { fix } : {}) } : null;
 }
 
-// THE FAILURE A RELOAD READS (the agent walk, 2026-11-09): the review's own record of a send that did not go (store.finish_review_delivery:
-// DeliveryState 'failed', the reason, the fix in the envelope). The card said it in red only from the press's answer - a refresh left the same
-// draft with Send and a grey caption. Not while an attempt is open or unconfirmed: that state has its own line (reviewDeliveryState)
-export function savedSendFailure(review) {
-  let env = null;
-  try { env = typeof review?.Deliver === "string" ? JSON.parse(review.Deliver) : review?.Deliver; } catch { env = null; }
-  if (review?.Status !== "pending" || review.DeliveryClaim) return null;
-  // ...and an ACT whose press failed (store.review_act_failed keeps it as ActError): the same line, after the same reload
-  if ((review.DeliveryState || env?.delivery) !== "failed") return review.ActError ? { message: String(review.ActError), unknown: false, saved: true } : null;
-  const message = String(review.Reason || "").replace(/^Not sent:\s*/, "").trim() || "the send was refused";
-  return { message, unknown: false, ...(env?.fix?.href ? { fix: env.fix } : {}), saved: true };
-}
-
 // THE FAILURE'S HEADLINE: a reply that did not go says so; a PROPOSAL that failed sent no reply at all - an approved push that failed
 // read "The reply was not sent. it ran and failed: ..." (2026-10-29) - so its own sentence stands alone ("The held step failed: ...")
 // ...and its reason is a sentence of its own after it: "The reply was not sent. the mail server refused..." read as one run-on line
 export const failureWhy = (failure) => String(failure?.message || "").trim().replace(/^./, (c) => c.toUpperCase());
 export const failureHead = (failure, act = false) =>
   failure?.unknown ? "Delivery has not been confirmed." : act ? "" : "The reply was not sent.";
-
-// THE PLACE THAT FIXES A FAILED SEND (outbound.Fixable): from the answer just now, else from the envelope a reload reads - a fix
-// that lived only in the answer was gone after a refresh, and the sentence was all that was left
-export function sendFix(review, failure) {
-  if (failure?.fix?.href) return failure.fix;
-  let env = null;
-  try { env = typeof review?.Deliver === "string" ? JSON.parse(review.Deliver) : review?.Deliver; } catch { env = null; }
-  return (review?.DeliveryState || env?.delivery) === "failed" && env?.fix?.href ? env.fix : null;
-}
-
-// An uncertain send keeps the exact attempted payload. Checking it is a different
-// action from authorizing a new send, and a live claim never offers another one.
-export function reviewDeliveryState(review) {
-  const parse = (value) => {
-    try { return typeof value === "string" ? JSON.parse(value) : value; } catch { return null; }
-  };
-  const saved = parse(review?.DeliveryEnvelope);
-  const envelope = parse(review?.Deliver);
-  const state = review?.DeliveryState || envelope?.delivery || "";
-  const active = !!review?.DeliveryClaim || state === "sending";
-  const frozen = active || state === "unknown";
-  return { state, active, frozen, canCheck: state === "unknown" && !active,
-    body: frozen ? saved?.body ?? review?.FinalText ?? review?.DraftText ?? "" : null,
-    envelope: frozen ? saved?.envelope || envelope || {} : null,
-    label: active ? state === "unknown" ? "Checking delivery…" : label("approve", "busy") : label("approve", "check"),
-    line: active ? "Delivery is in progress. The attempted text, recipients and attachments are kept unchanged while the provider responds."
-      : state === "unknown" ? "The provider has not confirmed this attempt. Check delivery to look for the original reply. A missing receipt will not send it again. The attempted text, recipients and attachments stay unchanged." : "" };
-}
 
 export function sendBlockLine(rv) {
   if (!rv || rv.CanSend !== false) return "";

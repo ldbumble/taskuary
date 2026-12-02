@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from loguru import logger
 from . import aiusage, memory
 from .kinds import ASSISTANT
+from .card import note
 from . import shipped
 
 REFLECT_AT, EPISODE_AT, DAYS, SEED_DAYS = 3, 10, 14, 30   # corrections that start a reflection; or episodes, once a day; the first window
@@ -189,7 +190,7 @@ def gather(store, since: str) -> str:
     out = [f'DRAFT VERDICTS: {len(ok)} sent unchanged, {len(dec)} corrected:']
     for r in dec[:15]:
         out.append(f"  rv{r['ReviewId']} [{r['Status']}] \"{(r.get('Subject') or r.get('Title') or '')[:70]}\" from {r.get('FromEmail') or '?'}"
-                   + (f" - owner's note: {str(r['DecideNote'])[:120]}" if r.get('DecideNote') else ''))
+                   + (f" - owner's note: {n[:120]}" if (n := note(r)) else ''))
         if r['Status'] == 'edited': out += [f"    DRAFT: {str(r.get('DraftText') or '')[:400]}", f"    SENT:  {str(r.get('FinalText') or '')[:400]}"]
     if (said := memory.lessons(store, since)):
         out.append("VERDICT LESSONS (the owner's verdicts, already learned lines - generalise ACROSS them, cite the id each names):")

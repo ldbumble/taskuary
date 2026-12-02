@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendBlockLine, draftState, failureHead, replyEnvelope, replySendFailure, reviewDeliveryState, sendFix } from "../src/sendState.js";
+import { sendBlockLine, draftState, failureHead, replyEnvelope, replySendFailure } from "../src/sendState.js";
+import { deliveryState as reviewDeliveryState, sendFix } from "../src/cardView.js";
 
 test("reply envelopes preserve exact saved To and CC and distinguish other delivery kinds", () => {
   const env = { kind: "reply", to: ["a@example.test", "b@example.test"], cc: ["c@example.test"], delivery: "unknown" };
@@ -45,7 +46,7 @@ test("unknown delivery keeps the attempted text and envelope and offers only a c
 });
 
 test("a live claim disables another check and failed sends keep normal editing", () => {
-  for (const review of [{ DeliveryState: "sending" }, { DeliveryState: "unknown", DeliveryClaim: "fixture-claim" }]) {
+  for (const review of [{ Status: "pending", DeliveryState: "sending" }, { Status: "pending", DeliveryState: "unknown", DeliveryClaim: "fixture-claim" }]) {
     const state = reviewDeliveryState(review);
     assert.equal(state.frozen, true); assert.equal(state.active, true); assert.equal(state.canCheck, false);
   }

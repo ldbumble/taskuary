@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from loguru import logger
 
 from taskuary import browserview, config, selfclose, server, signin, vault, workerstate as ws
+from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -1209,7 +1210,7 @@ def test_a_failed_sign_up_card_a_later_sign_up_made_good_reads_done_not_a_red_fa
     ok, _ = signing_up(s, tid, UpPage(), lambda sid, site, c: c.go('data', 'https://www.rentscope.example/data') or {'ok': True, 'user': USER})
     assert ok
     r = s.get_review(rid)
-    assert (r['Status'], r['ActError']) == ('approved', None) and conversation._card(r)['status'] == 'approved'
+    assert (r['Status'], r['ActError']) == ('approved', None) and card_drawn(r)['status'] == 'approved'
     assert json.loads(r['FinalText'])['result']['performed'] == f"Done on a later try: {signin.made_words('rentscope.example', USER)}"
     assert s.get_review(other)['ActError'], 'a failure on another site is not overcome by this one'
 

@@ -9,6 +9,7 @@ This ordering activation preserves the existing read, age, mute and capacity rul
 until the separate canonical Unread/read-state cutover. All remains chronological.
 """
 import contextlib, contextvars, hashlib, json, re, threading, time, weakref
+from .card import view as card_view, waiting_row
 from datetime import datetime, timedelta
 from loguru import logger
 
@@ -361,11 +362,11 @@ def from_feed(store, rows: list, *, canonical=False) -> list:
                                        if r.get('HasDraft') else 'a reply is owed - no draft yet'),   # the agent drafts on arrival, never a chore for him (2026-11-17)
                              draft=bool(r.get('HasDraft')), summary=agent_found(store, r.get('TaskId')),
                              sig=hashlib.sha1(str(rv.get('DraftText') or '').encode()).hexdigest()[:10],   # the draft's fingerprint: a rewrite is news
-                             **base))
+                             view=(v := card_view(store, rv)), **base))
             # A SEND THE SERVER REFUSED IS NOT READY TO SEND: the row said "ready to send" in green over a reply the mail server
-            # had turned away, its reason a grey line on the card (the UI audit, 2026-10-21) - it says not sent, and why
-            if not action and rv.get('DeliveryState') == 'failed':
-                out[-1].update(not_sent=True, why=re.sub(r'^Not sent:\s*', '', str(rv.get('Reason') or '')).rstrip('.') or 'the send was refused')
+            # had turned away, its reason a grey line on the card (the UI audit, 2026-10-21) - it says not sent, and why (its card's view)
+            if not action and v['error'] and not v['doubt']:
+                out[-1].update(not_sent=True, why=re.sub(r'^Not sent:\s*', '', v['error']).rstrip('.') or 'the send was refused')
             from . import proposals
             co = proposals.CLOSEOUT.get(proposals._action(rv)) if action else None
             if not action and r.get('TaskId'):         # a reply whose task also waits on its merge: Close out runs both
@@ -1016,7 +1017,7 @@ def paused_conversation(store, item: dict, st=None) -> dict:
                                'since': _ts(q.get('at')) or item.get('since'), 'why': rail_line(None, q)}
             # ...AND A CARD OF ITS THAT WAITS ON HIM WAITS AS IT DID LIVE (walks 33/34: after a restart the row over a held card read "the
             # assistant started here" - its timeline row's own reason - and "who should take it?"): the agent waiting on you, as from_agents says it
-            if item.get('lane') in ('yours', 'queued') and store.waiting_on_owner(tid):
+            if item.get('lane') in ('yours', 'queued') and waiting_row(store, tid):
                 return item | {'key': f'agent:{tid}', 'kind': 'agent', 'lane': 'blocked', 'who': task_kinds.SHOWN, 'agent': task_kinds.SHOWN, 'mode': 'assistant',
                                'asking': False, 'why': waits_line()}
             if item.get('lane') in ('yours', 'queued') and st.key == 'agentdone':

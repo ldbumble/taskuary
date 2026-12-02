@@ -5977,14 +5977,14 @@ class SQLiteStore:
         else:         q += " AND rv.Kind<>'slot'"             # a task's emails (slots.py) are never its reply
         if live_only: q += f' AND {_NOT_ORPHAN} AND {_VISIBLE_PENDING}'
         return self._one(q + ' ORDER BY rv.ReviewId DESC LIMIT 1', (task_id, kind) if kind else (task_id,))
-    def waiting_on_owner(self, task_id, kinds=()):
-        """WHAT WAITS ON HIS PRESS ON THIS TASK - the newest card that stands (_stands: never one held behind another, never one the thread
-        moved past): a reply draft, one of its emails (slots.py), a proposal. `kinds` narrows it (('draft', 'draft_reply'): the reply).
-        Every surface that shows or lights a card asks this - the pill, the rail, the desk's lit Send, the phone, the Assistant - so none of
-        them names a card another one holds back (the audit, 2026-11-19: the desk lit Send on a reply the queue held)."""
+    def _waiting_on_owner(self, task_id, kinds=()):
+        """The newest pending row of this task that stands (_stands: never one held behind another, never one the thread moved past) - the SQL
+        under card.waiting_row, which every surface that shows or lights a card asks (the audit, 2026-11-19: the desk lit Send on a reply the
+        queue held). Read through card.py only."""
         rows = self._rows(f"SELECT rv.* {_REVIEW_FROM} WHERE rv.TaskId=? AND rv.Status='pending' AND {_NOT_ORPHAN} AND {_VISIBLE_PENDING} "
                           "ORDER BY rv.ReviewId DESC", (task_id,))
         return next(iter(self._stands([r for r in rows if not kinds or r['Kind'] in kinds])), None)
+    waiting_on_owner = _waiting_on_owner        # ...the name the owner's contract and older tests read; the app asks card.waiting_row
     def sent_reply(self, message_id=None, task_id=None):
         """The newest reply that actually passed the send gate for this message/task.
 
@@ -5993,6 +5993,34 @@ class SQLiteStore:
         check, so message history alone can briefly (and falsely) look unanswered.
         """
         return next(iter(self.sent_replies(message_id=message_id, task_id=task_id, limit=1)), None)
+    def review_answers(self, rid: int, mid) -> None:
+        "Reply `rid`, still his to send and no send under way, answers message `mid` from now on (wrapup.by_email)."
+        self._exec("UPDATE review SET MessageId=?, AnswersMid=? WHERE ReviewId=? AND Status IN ('pending','held') AND DeliveryClaim IS NULL", (mid, mid, int(rid)))
+    def sent_receipts(self) -> list:
+        "Every review whose words went out, with words - {ReviewId, DecidedAt}: what the ledger's record of sends is backfilled from."
+        return self._rows("SELECT ReviewId, DecidedAt FROM review WHERE (DeliveryState='sent' OR (DeliveryState IS NULL AND Status IN ('approved','edited','sent'))) "
+                          "AND COALESCE(NULLIF(FinalText,''), DraftText, '')<>''")
+    def sent_edits(self, after: int, tags_like: str, limit: int = 40) -> list:
+        "Letters that went with words of his in place of the draft's, on tasks tagged like `tags_like`, newer than review `after` - newest first."
+        return self._rows("SELECT rv.ReviewId, rv.DraftText, rv.FinalText, t.Tags FROM review rv JOIN task t ON t.TaskId=rv.TaskId "
+                          "WHERE rv.Kind<>'action' AND rv.ReviewId>? AND IFNULL(rv.DeliveryState,'')='sent' AND IFNULL(rv.DraftText,'')<>'' "
+                          "AND IFNULL(rv.FinalText,'')<>'' AND rv.FinalText<>rv.DraftText AND t.Tags LIKE ? ORDER BY rv.ReviewId DESC LIMIT ?",
+                          (int(after), tags_like, int(limit)))
+    def owner_corrections(self, actors, skip_note: str, since: str) -> list:
+        "The drafts he edited, threw away or said needed no reply since `since` - each settled by one of `actors`, none with note `skip_note`."
+        return self._rows(f"SELECT * FROM review WHERE DecidedBy IN ({','.join('?' * len(actors))}) AND Status IN ('edited','rejected','no_reply') "
+                          "AND IFNULL(DecideNote,'')<>? AND IFNULL(DecidedAt,CreatedAt)>=? ORDER BY IFNULL(DecidedAt,CreatedAt)", (*actors, skip_note, since))
+    def mark_delivery(self, rid, state: str, at: str = None) -> None:
+        "Write a send's delivery state as a provider would (a test's world, a fault injected): 'sent' also settles a pending row approved."
+        if state == 'sent':
+            self._exec("UPDATE review SET Status=CASE WHEN Status='pending' THEN 'approved' ELSE Status END, DeliveryState='sent', DecidedAt=? WHERE ReviewId=?", (at or _now(), rid))
+        else: self._exec('UPDATE review SET DeliveryState=? WHERE ReviewId=?', (state, rid))
+    def reviews_revision(self, col: str, target_id: int) -> str:
+        "Every review on a task or a message (`col`: TaskId | MessageId) as one string that moves whenever any of them does - its words, its state, its send."
+        if col not in ('TaskId', 'MessageId'): raise ValueError(col)
+        return (self._one(f"SELECT GROUP_CONCAT(ReviewId || ':' || IFNULL(Status,'') || ':' || IFNULL(DeliveryState,'') || ':' || (IFNULL(DraftError,'')<>'') || "
+                          f"(IFNULL(DraftNeeds,'')<>'') || ':' || IFNULL(FinalText, IFNULL(DraftText,'')), ',') AS d FROM (SELECT * FROM review WHERE {col}=? "
+                          "ORDER BY ReviewId)", (int(target_id),)) or {}).get('d') or ''
     def sent_replies(self, message_id=None, task_id=None, conversation_id=None, limit=50) -> list:
         "sent_reply's receipts, newest first - for a message, a task, or every task on a conversation (by the mail each answers)."
         where, values = ["(rv.DeliveryState='sent' OR (rv.DeliveryState IS NULL AND rv.Status IN ('approved','edited','sent')))", "rv.Kind<>'action'", "rv.Kind<>'slot'",

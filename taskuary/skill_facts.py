@@ -36,11 +36,9 @@ def _seen(store) -> dict:
 
 def edits(store, slug: str, after: int = None) -> list:
     """What he changed before sending, on tasks worked from skill `slug`: [{'rid', 'draft', 'sent'}], newest first - a letter that went
-    (DeliveryState sent) whose words are not the draft's. `after`: only edits newer than that review (none: than the last a proposal read)."""
+    (its send confirmed) whose words are not the draft's. `after`: only edits newer than that review (none: than the last a proposal read)."""
     after = _seen(store).get(slug, 0) if after is None else after
-    rows = store._rows("SELECT rv.ReviewId, rv.DraftText, rv.FinalText, t.Tags FROM review rv JOIN task t ON t.TaskId=rv.TaskId "
-                       "WHERE rv.Kind<>'action' AND rv.ReviewId>? AND IFNULL(rv.DeliveryState,'')='sent' AND IFNULL(rv.DraftText,'')<>'' "
-                       "AND IFNULL(rv.FinalText,'')<>'' AND rv.FinalText<>rv.DraftText AND t.Tags LIKE ? ORDER BY rv.ReviewId DESC LIMIT 40", (int(after), f'%:{slug}%'))
+    rows = store.sent_edits(after, f'%:{slug}%')
     same = lambda a, b: ' '.join(str(a).split()) == ' '.join(str(b).split())          # a change of spacing alone is no edit of his
     return [{'rid': r['ReviewId'], 'draft': r['DraftText'], 'sent': r['FinalText']} for r in rows
             if skills.of_task(r) == slug and not same(r['DraftText'], r['FinalText'])][:EDITS_MAX]

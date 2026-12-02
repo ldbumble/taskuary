@@ -6,6 +6,7 @@ live-session surface as ``terminal.Term`` so assistant-ui and xterm are only ren
 attachments, the Wall, browser association, and session lifetime all point at one session id.
 """
 import base64, contextvars, json, mimetypes, re, threading, time, uuid
+from .card import waiting_row
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from collections import deque
 from datetime import datetime
@@ -124,7 +125,7 @@ CUT_ON = '_Cut short when Taskuary restarted._'
 def cut_line(store, tid: int) -> str:
     """The sentence a cut turn ends on: where his lines wait by the box they carry on by themselves (run_kept, waitroom.deliver), and where a
     card of it waits his press is the way on - so nothing is asked of him."""
-    return CUT_ON if waiting_lines(store, tid) or store.waiting_on_owner(int(tid)) else CUT
+    return CUT_ON if waiting_lines(store, tid) or waiting_row(store, int(tid)) else CUT
 def carried_on(store, tid: int) -> None:
     """A CUT TURN THE SESSION CARRIED ON FROM TELLS HIM TO TYPE NO MORE (walk 38: "type to carry on" stood over the answer the agent gave after
     his press on the held card woke it): its line is CUT_ON once a turn after it begins."""
@@ -988,11 +989,8 @@ def _last_answer(store, tid: int) -> str:
     at = lambda sql, *a: (store._one(sql, (tid, *a)) or {}).get('at') or ''
     return max(at('SELECT MAX(CreatedAt) AS at FROM comment WHERE TaskId=? AND ActorType=?', ASSISTANT_TYPE),
                at("SELECT MAX(CreatedAt) AS at FROM worker_event WHERE TaskId=? AND Kind='turn_end'"))
-# A SEND THAT DID NOT GO, OR MAY HAVE: its card still waits (events.card says which)
-NOT_GONE = ('failed', 'unknown')
 # ...and one a restart cut while it ran (verdicts.cut_acts): it MAY have gone - never "nothing of it was done", never done again unasked
 ACT_CUT = 'Cut short when Taskuary restarted while this ran - it may have been done. Check before pressing it again.'
-def failed_act(r) -> bool: return r.get('Kind') == 'action' and r['Status'] == 'superseded' and bool(r.get('ActError'))
 # A PRESS ON A CARD WHOSE `then` NAMES THE AGENT'S OWN NEXT STEP WAKES IT, ONCE (card.carries_on): a press is otherwise a line it hears with
 # the owner's next one
 # ...AND A PRESS ON A CARD IS SAID BY ITS CARD (the owner's rules, part 4: "a card says what it did, never repeated as a chat line"): woken by
@@ -1170,14 +1168,13 @@ AGENT_TOLD = 'The agent was told and goes on from there.'
 def failed(store, tid: int, review: int, actor: str = 'owner', also=()) -> str:
     """Hand task `tid`'s agent the press on `review` that failed: 'told', 'woke' or '' - said once, as `approved` marks it. `also`: the other
     failed tabs of a set, held while a tab still waited (cardqueue.tabs_wait) - told in the same one wake."""
+    from . import card
     r = store.get_review(int(review))
-    if not r or not (failed_act(r) or r['Status'] == 'pending' and (r.get('ActError') or r.get('DeliveryState') in NOT_GONE)): return ''
+    if not r or not card.press_failed(r): return ''
     rs = [r, *(x for x in also if x['ReviewId'] != r['ReviewId'])]
     heard = lambda how: [store.audit('review', int(x['ReviewId']), TOLD, actor, 'system', {'task': int(tid), 'how': how, 'failed': True}) for x in rs]
     got = to_agent(store, tid, '', actor, pressed=True, heard=heard)
-    # ...and its card says so under the error, so the owner is not left wondering who moves next (an act's; a send's line is its own)
-    for x in rs if got else ():
-        if x.get('ActError') and 'The agent was told' not in str(x['ActError']): store.review_act_failed(x['ReviewId'], f"{str(x['ActError'])[:250].rstrip('. ')}. {AGENT_TOLD}", x.get('DecidedBy') or actor)
+    if got: card.told_failed(store, rs, actor)
     return got
 def hands_over(store, tid: int, rs: list, actor: str = 'owner') -> str:
     """Wake task `tid`'s agent once on the presses `rs` that handed it work (a set's tabs he pressed for the browser, their words already its

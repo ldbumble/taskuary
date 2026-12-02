@@ -8,6 +8,7 @@ The RULES are the file's: the first whose fact holds wins. The page reads the fa
 white section; this side reads them from the task's rows (`facts`), so the task detail and the Assistant's CANVAS can say the stage
 of a task nobody has open. Where the two could differ - a terminal that closed a second ago - the page's is what is on screen."""
 import json
+from .card import waiting_row
 from pathlib import Path
 
 _J = json.loads(Path(__file__).with_name('stages.json').read_text(encoding='utf-8'))
@@ -59,7 +60,7 @@ def state_of(store, t: dict, session=None) -> str:
     session ({alive, waiting}), when the caller has the live ones."""
     from . import taskstate
     tid = int(t['TaskId'])
-    rv, rn = store.waiting_on_owner(tid), (store.list_runs(tid) or [{}])[0]
+    rv, rn = waiting_row(store, tid), (store.list_runs(tid) or [{}])[0]
 
     row = {**t, 'ReviewStatus': t.get('ReviewStatus') or ('pending' if rv else None), 'RunStatus': t.get('RunStatus') or rn.get('Status')}
     return taskstate.state(store, row, session, store.get_dispatch(tid))

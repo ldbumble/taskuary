@@ -1,4 +1,5 @@
 import { closeoutOf } from "./reviewProposal.js";
+import { sendFailed } from "./cardView.js";
 import { WORD } from "./lanes.js";
 import { WENT } from "./sentLine.js";
 // Task, agent and reply are deliberately separate state machines. Keep these labels pure so
@@ -162,7 +163,7 @@ export const replyPhase = (reviews = []) => {
   const replyReviews = reviews.filter((review) => review.Kind !== "action");
   const latest = replyReviews[0];
   const pending = pendingReplyReview(replyReviews);
-  if (pending?.DeliveryState === "failed") return NOT_SENT;
+  if (pending && sendFailed(pending)) return NOT_SENT;
   if (pending || reviews.some((r) => r.Status === "pending" && closeoutOf(r))) return READY;
   if (sentReplyReview(replyReviews)) return "sent";
   if (latest?.Status === "no_reply") return "not needed";

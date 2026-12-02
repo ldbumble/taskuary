@@ -336,10 +336,9 @@ def owed(store, t: dict, since: str) -> str:
     if (made := ledger.rows(store, 'account', task=tid, since=since)): bits.append(f"made: {'; '.join(ledger.said(r) for r in made[:3])}")
     # ...and what he turned down today, as the cards stand NOW (walk 13: "the post goes out only when you press the card" told after he had
     # declined it) - what still waits for his press is where it stands, above
-    from . import cardqueue
-    from .conversation import _card
-    his = lambda r: (st := _card(r)['status']) == 'rejected' or st == 'closed_unsent' and r.get('DecidedBy') not in ('agent', 'assistant', 'taskuary')
-    no = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND DecidedAt>=? ORDER BY DecidedAt", (tid, since)) if his(r)]
+    from . import card, cardqueue
+    no = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND DecidedAt>=? ORDER BY DecidedAt", (tid, since))
+          if card.state_of(r) == 'done' and card.VERBS.get(r['Status']) == 'no']        # ...his no, as its card marks it (card.view: dismissed)
     if no: bits.append(f"he turned down: {'; '.join(cardqueue.what(store, {'rids': [r['ReviewId']], 'rows': [r]}) for r in no[:3])}")
     return ' · '.join(b for b in bits if b)
 

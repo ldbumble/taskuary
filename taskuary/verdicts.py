@@ -771,7 +771,7 @@ def _row_ended(store, tid: int, actor: str) -> str:
     # ...and the tabs of a set that failed while another still waited are owed theirs, all in the one wake (cardqueue.tabs_wait)
     # ...and so are its tabs he pressed for the browser meanwhile (proposals.via_browser): the agent posts them now, in the same one wake
     if (bad := cardqueue.unheard_failures(store, tid)):
-        f = next((r for r in bad if general.failed_act(r)), None)
+        f = next((r for r in bad if card.failed(r)), None)
         return general.failed(store, tid, f['ReviewId'], actor, also=bad) if f else general.hands_over(store, tid, bad, actor)
     owed = next((r for r in cardqueue.unheard(store, tid) if card.carries_on(r, store)), None)
     return general.approved(store, tid, '', '', actor, review=owed['ReviewId']) if owed else ''

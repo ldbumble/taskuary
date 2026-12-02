@@ -1,4 +1,5 @@
 import { label } from "./buttons.js";
+import { decided, notDone, stepState, viewOf } from "./cardView.js";
 import { whyFailed } from "./stepWhy.js";
 import { asksLine, asksOf, asksTitle, isAsks } from "./questionsCard.js";
 
@@ -512,13 +513,16 @@ export const resultOf = (review) => {
 // and nothing of what changed; a tracker move "✓ Approved · Where NW-12 · jira move" - while a declared act's card read "✓ Commented"): its mark
 // says what it did in the act's own word ("✓ Changed", "✓ Opened the pull request"), its line what and where, its link. A card he dismissed, or
 // whose press failed, says that. {mark, label, line, url} - PassedCard and ReviewDecision both draw this
+// ...and one his press HANDED to its agent is not done yet: it says so in the server's words (card.view), never that it ran
 export const outcomeOf = (review) => {
+  const v = viewOf(review);
+  if (v.state === "handed") return { mark: "handed", label: "✓ Handed to the agent", line: v.words.replace(/^Handed to the agent - /, ""), url: "" };
   const done = resultOf(review), p = done && proposalPresentation(review), title = p?.lead || p?.title || "";
   const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   // ...what it did where that is more than its title; else where, for a step held on a page or in a folder - a tool run's sentence names its place
   if (done) return { mark: "approved", label: `✓ ${upFirst(done.said.replace(/^Approved · (?!not done)/, ""))}`, url: done.url,
     line: (!same(done.what, title) && done.what) || (p?.destination && proposalFrom(review)?.action !== "run_tool" ? `${p.destinationLabel} ${p.destination}` : "") };
-  return failedAsk(review) ? { mark: "failed", label: "✗ Failed", line: String(review.ActError), url: "" } : { mark: "dismissed", label: "✗ Dismissed", line: "Nothing was done.", url: "" };
+  return notDone(review);
 };
 
 // ONE CARD FOR A TURN'S HELD STEPS (the owner, 2026-11-09: "this should be one action button and one card. make it smaller and more
@@ -528,8 +532,7 @@ export const outcomeOf = (review) => {
 const isHeldStep = (r) => proposalFrom(r)?.action === "shell_act";
 // ...a proposal the owner pressed, kept as its pressed card (PassedCard) - a close-out's press is its own card's (closeoutState)
 // ...and one whose press FAILED (verdicts: settled with its error, the owner 2026-11-16 - no Try again): the error is its line, its agent sets up what goes next
-export const failedAsk = (r) => r?.Kind === "action" && r.Status === "superseded" && !!r.ActError;
-export const decidedAsk = (r) => r?.Kind === "action" && (["approved", "edited", "rejected"].includes(r.Status) || failedAsk(r)) && !isHeldStep(r) && !closeoutOf(r);
+export const decidedAsk = (r) => decided(r) && !isHeldStep(r) && !closeoutOf(r);
 const turnKey = (r) => { const p = proposalFrom(r); return p?.turn == null ? `rv${r.ReviewId}` : `${r.TaskId}|${p.sid || ""}|${p.turn}|${p.where || p.cwd || ""}`; };
 // ...AND A STEP HELD AFTER HIS PRESS ON THAT CARD IS A NEW CARD (walk 30: his press failed, the agent held curl.exe in its stead, and it was
 // stacked on the failed card - two steps of one name over words saying "a new action card"): a card he pressed shows its result where it
@@ -563,8 +566,7 @@ export const heldCard = (reviews) => {
   // ...a step whose press FAILED is over and its agent's (shellgate.approve_steps, the owner 2026-11-10: "no idea what this is. it's broken"):
   // settled with its error kept, never waiting under a lit Approve
   const steps = rs.map((r, i) => ({ id: r.ReviewId, text: lead(ps[i]), command: String(ps[i].command || ""),
-    state: r.Status === "pending" ? "waiting" : ["approved", "edited"].includes(r.Status) ? "ran" : r.ActError ? "failed" : "dismissed", result: resultOf(r),
-    error: String(r.ActError || "") }));
+    state: stepState(r), result: resultOf(r), error: viewOf(r).error }));
   const waiting = steps.filter((s) => s.state === "waiting"), ran = steps.filter((s) => s.state === "ran");
   // ...the step a press failed on, in one sentence: the card's own "Step 2 failed:" leads it, never a second "The held step failed:" after it
   // ...the agent's retry after it is a card of its own (heldGroups), saying its own outcome (walk 21: one card read "Failed" over a post that went)

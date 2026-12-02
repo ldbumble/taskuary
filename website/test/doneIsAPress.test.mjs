@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { stateOf } from "../src/actionCard.js";
+import { actState as stateOf } from "../src/cardView.js";
 import { isTurn } from "../src/browserSplit.js";
 import { reviewText } from "../src/reviewProposal.js";
 

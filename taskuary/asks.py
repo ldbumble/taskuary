@@ -7,6 +7,7 @@ state is its rail lane in the rail's own words; a move into a lane that needs th
 memory store, no model call.
 """
 import json, threading, time
+from .card import waiting_row
 from email.utils import parseaddr
 from datetime import datetime, timedelta
 
@@ -134,7 +135,7 @@ def phone_text(store, t: dict, lane: str, says: str) -> tuple:
         if len(ready) > 1:
             rows.append((f"Send {'both' if len(ready) == 2 else f'all {len(ready)}'} ready ones",
                          {'t': 'sendall', 'sends': [[rv['ReviewId'], _sig(store, rv)] for rv in ready]}))
-        reply = None if emails else store.waiting_on_owner(tid, ('draft', 'draft_reply'))
+        reply = None if emails else waiting_row(store, tid, ('draft', 'draft_reply'))
         if reply and str(reply.get('DraftText') or '').strip():
             blocks.append(str(reply['DraftText']).strip())
             rows.append(('Send the reply', {'t': 'send', 'rid': reply['ReviewId'], 'sig': _sig(store, reply)}))

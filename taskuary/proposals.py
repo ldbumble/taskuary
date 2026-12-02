@@ -999,6 +999,11 @@ def passed(rv: dict | None) -> bool:
     return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, PAGE_LEFT, RUN_REPLACED)
 
 
+def greyed_by_input(rv: dict | None) -> bool:
+    "Whether review `rv` was set aside by an input that moved the chat past it (his line, a message) - the input's doing, never its agent's."
+    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') == SET_ASIDE
+
+
 def finished_without(store, tid: int, card: int = None) -> list:
     """A STEP HELD IN A TURN THAT THEN FINISHED THE JOB IS NOT LEFT LIT UNDER ITS ANSWER (the owner, 2026-11-16: a research turn's PDF read-back
     was held, it finished the report another way, and the Approve stood live under the complete answer). The turn's own word that its goal is
@@ -1114,7 +1119,7 @@ def written_past(store, tid: int) -> set:
     """THE CARDS THE CHAT HAS MOVED PAST - ONE FUNCTION FOR EVERY SURFACE (the owner, 2026-11-16: "it should be one code that action cards are no
     longer useful once the chat moves on. It should gray out immediately, but don't go away"): every pending card older than an input no agent
     has heard yet (moved_on, _older). From the moment the line is sent or the message joins, the chat draws it greyed where it stood
-    (conversation.items) and what waits on his press leaves it out (store.waiting_reviews / waiting_on_owner: the pill, the rail, the board,
+    (conversation.items) and what waits on his press leaves it out (store.waiting_reviews / card.waiting_row: the pill, the rail, the board,
     the phone); `hear` settles it for good as its agent takes the input (set_aside_drafts, by this same rule). -> the review ids."""
     from .cardqueue import fresh
     return fresh(store, ('past', int(tid)), lambda: _written_past(store, tid))

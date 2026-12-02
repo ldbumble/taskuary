@@ -351,8 +351,8 @@ def unheard_failures(store, tid: int) -> list:
     """The tabs of task `tid`'s sets whose press failed - or that he pressed for the browser (handed) - while another tab still waited, its agent
     not yet told (general.TOLD): each owed to the set's one wake, oldest first. (walk 36: X's Post via the browser woke the agent with Reddit's
     tab still waiting - it told him Reddit waited, and Reddit's press then failed unheard)"""
-    from .general import failed_act
-    return [r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and (failed_act(r) or handed(r)) and not _told(store, r)]
+    from .card import failed
+    return [r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and (failed(r) or handed(r)) and not _told(store, r)]
 
 
 def tab(store, r: dict) -> str:
@@ -487,7 +487,8 @@ def _each(u: dict) -> list:
     of them, a held step with the row it is the next press of. -> the card as units, one per fate; a card of one as it is."""
     rows = [r for r in u.get('rows') or [] if r.get('Batch')]
     if len(rows) < 2: return [u]
-    from .conversation import _card, ep
+    from .card import drawn as _card
+    from .conversation import ep
     by = {}
     for r in rows: by.setdefault(r['ReviewId'] if is_set(rows) else 'waits' if r['Status'] == 'pending' or handed(r) else _card(r)['status'], []).append(r)
     out = []
@@ -511,10 +512,10 @@ def screen(store, tid: int, skip=()) -> str:
     """THE ONE FACT OF WHAT STANDS ON THE OWNER'S SCREEN FOR TASK `tid`, AND WHAT CAME OF EACH CARD (the design round, 2026-11-18: an agent told
     him "each has its own Post button" when one stood and his next line had greyed it): each card that waits (state), each card greyed
     where the chat moved past it (written_past, proposals.passed_why) and each settled one by the state the chat draws it in
-    (conversation._card) - sent, done with its link, failed and why, turned down. Told at the head of every turn and after every press and
+    (card.drawn) - sent, done with its link, failed and why, turned down. Told at the head of every turn and after every press and
     every card raised. `skip`: review ids said elsewhere in the same words (the reply draft's own block). '' on a task that never had a card."""
     from .continuity import clock
-    from .conversation import _card
+    from .card import drawn as _card
     from .proposals import SET_ASIDE, passed_why
     from . import general, landing
     past = state(store, tid)['past']

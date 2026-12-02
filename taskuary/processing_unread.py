@@ -4,6 +4,7 @@ The funnel remains a card/navigation adapter. It no longer supplies membership,
 read policy, history windows, or an independent size limit after activation.
 """
 import contextlib, json, time, weakref
+from .card import waiting_row
 import re
 from .timewords import plural
 from .categories import agent_word
@@ -457,9 +458,9 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
             said = said[:160]
             card.update(lane='saved' if st(tid).saved else 'stopped',
                         why=f"{agent_word(task.get('Kind'))} {'failed' if end == 'failed' else 'stopped'}" + (f': {said}' if said else ''))
-        elif end == 'finished' and (waits := store.waiting_on_owner(tid)):
+        elif end == 'finished' and (waits := waiting_row(store, tid)):
             # ...but a run that finished with a post, an email or another act waiting for the owner's press is that press, not "finished - read
-            # what it found" (the owner's render check, 2026-11-08: a LinkedIn post waiting for Post read "agent done") - store.waiting_on_owner
+            # what it found" (the owner's render check, 2026-11-08: a LinkedIn post waiting for Post read "agent done") - card.waiting_row
             from .general import handles
             card.update(lane='approve', why=' '.join(str(waits.get('Reason') or 'a step waits for your yes').split())[:160], **({'chat': True} if handles(task) else {}))
         elif end == 'finished':

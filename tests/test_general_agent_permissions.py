@@ -58,7 +58,7 @@ class TheDefaultIsTheCliAgentsOwnHandsTests(unittest.TestCase):
 
     def test_it_is_told_which_systems_it_may_use_and_how(self):
         store = MemoryStore(); a_claude(self)
-        store.save_connector({'Type': 'mssql', 'Name': 'SQL Server', 'Active': 1, 'Roles': 'report,tool', 'Scope': 'read'}, 'test')
+        store.save_connector({'Type': 'mssql', 'Name': 'SQL Server', 'Active': 1, 'Roles': 'report,tool', 'Scope': 'read', 'Secret': 'stand-in'}, 'test')   # ...signed in
         tid = task(store); prompt = turn(store, tid)['prompt']
         # ...FOUND ON DEMAND (walk 9, 2026-11-23: the Company Hub's tools rode every task): a session with Taskuary's tools asks list_systems,
         # and is told there how - by Taskuary's own run_system, never a curl the shell gate holds (2026-11-12)

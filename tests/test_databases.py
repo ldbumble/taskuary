@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from taskuary import databases, scopes
-from taskuary.reports import CARD_OF, REGISTRY
+from taskuary.reports import REGISTRY, card_of
 
 
 class EveryOneIsARead(unittest.TestCase):
@@ -21,7 +21,7 @@ class EveryOneIsARead(unittest.TestCase):
     def test_all_five_are_registered_and_map_to_their_own_card(self):
         for e in databases.ENGINES:
             self.assertIn(e, REGISTRY)
-            self.assertEqual(CARD_OF[e], e)
+            self.assertEqual(card_of(e), e)
 
 
 class TheUrl(unittest.TestCase):

@@ -497,8 +497,8 @@ class CoreTests(unittest.TestCase):
         from taskuary import llm
         s = MemoryStore()
         oa = next(c for c in s.list_connectors() if c['Type'] == 'openai')
-        s.save_connector({'ConnectorId': oa['ConnectorId'], 'Active': 1, 'Secret': 'sk-x'}, 'o')
-        self.assertTrue(callable(llm.build_llm(s)))                 # auto: the cloud key
+        s.save_connector({'ConnectorId': oa['ConnectorId'], 'Active': 1, 'Secret': 'sk-x', 'ConfigJson': '{"model": "gpt-picked"}'}, 'o')
+        self.assertTrue(callable(llm.build_llm(s)))                 # auto: the cloud key, on the model he picked
         s.upsert_agent('claude', 'coding', 'cli', '{"cmd": "claude", "cwd": "C:/repo", "timeout": 9000}')
         s.set_setting('triage_ai', 'cli:claude', 'owner')
         with mock.patch('taskuary.agents.run_cli', return_value=('{"intent": "task", "why": "x"}', None, None)) as rc:

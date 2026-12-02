@@ -287,7 +287,7 @@ def test_an_agent_is_told_only_its_own_profiles_accounts(two):
     """Walk 25: the wall stood at the call alone - Harbor's agent read Northwind's mailbox and its Outlook tools in list_systems as its own,
     and only found out at the call. What it is told it has is what it may use: one list, by the one wall."""
     from taskuary import agenttools, docsync
-    two.save_connector({'ConnectorId': two.nw, 'Roles': 'trigger,tool'}, 't')          # Northwind's Outlook card runs tools (its calendar)
+    two.save_connector({'ConnectorId': two.nw, 'Roles': 'trigger,tool', 'Secret': 'stand-in'}, 't')   # Northwind's Outlook card, signed in, runs tools (its calendar)
     f = Factory(two)
     nw, hb = f.task(title='Northwind close'), f.task(title='Bakery rota')
     W.set_task(two, nw, 'northwind', 'owner'); W.set_task(two, hb, 'harbor-bakery', 'owner')

@@ -188,7 +188,7 @@ def test_no_date_is_late_only_past_their_own_answer_time(s):
     assert not card_of(s, inside).get('loose') and card_of(s, past).get('loose')
     # ...and someone the ledger knows takes ten days to answer is not late at eight: the line comes off
     with mock.patch('taskuary.outcomes.late_after', return_value=10):
-        assert not card_of(s, past).get('loose') and check(s) == {'asks': 0, 'loose': 0, 'said': 0, 'cleared': 1}
+        assert check(s) == {'asks': 0, 'loose': 0, 'said': 0, 'cleared': 1} and not card_of(s, past).get('loose')   # ...the check takes it off
 
 
 def test_a_date_takes_the_line_off_at_once_and_the_next_check_puts_it_down(s):

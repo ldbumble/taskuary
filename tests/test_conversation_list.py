@@ -673,8 +673,9 @@ class TheList(unittest.TestCase):
 
     def test_two_emails_raised_with_no_call_held_each_stand_where_they_were_raised_and_each_press_settles_its_own(self):
         """The owner, 2026-11-16: two emails "should wait on each approval step". A live agent's call is held at its card, so it raises the
-        second only after his press (presswait); two raised with no call held (here) each stand where they were raised - nothing waits out of
-        sight (2026-12-01: "dont' hide things from the user"). A press with a letter still waiting wakes nobody; the press that ends the run
+        second only after his press (presswait); two raised with no call held (here) come one after another (the owner, 2026-12-02: "Only one
+        action card waits on screen. The second is kept (never lost) and appears at the bottom the moment the first is pressed or dismissed").
+        A press with a letter still waiting wakes nobody; the press that ends the run
         wakes nobody either where no step was declared (the owner, 2026-11-25) - its next turn is told of both. What went stays where it
         stood, for good."""
         import json
@@ -688,7 +689,7 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0; self.rest()
         was = self.list(); wrote = [x for x in was['items'] if x['kind'] == 'turn'][-1]
         self.assertEqual((was['letters'], was['queue']), (wrote['id'], {'sets': {}}))
-        self.assertEqual({r['ReviewId'] for r in s.waiting_reviews() if r['TaskId'] == tid}, {ray, erin}, 'what waits on him: both')
+        self.assertEqual({r['ReviewId'] for r in s.waiting_reviews() if r['TaskId'] == tid}, {ray}, 'what waits on him: one, Erin\'s kept behind it')
         next_second()
         woke, sent = [], mock.patch('taskuary.outbound.send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
         with sent, mock.patch.object(general, 'to_agent', lambda st, t_, said, *a, **k: woke.append(said) or 'woke'), mock.patch('taskuary.learning.learn_from'):
@@ -696,16 +697,18 @@ class TheList(unittest.TestCase):
             now = self.list()
             self.assertEqual(woke, [], 'a letter still waits: the press is recorded, nobody woken (the owner, 2026-11-23: cardqueue.row_over)')
             self.assertFalse(now['working'])
-            self.assertEqual(cards(now)[wrote['id']], [(ray, 'approved'), (erin, 'pending')]); self.assertEqual(conversation.flow_breaks(now, was), [])   # ...letters are card rows
-            self.assertEqual(now['letters'], wrote['id'], 'it stands in the turn that wrote it, under the one that went')
+            self.assertEqual(cards(now)[wrote['id']], [(ray, 'approved')]); self.assertEqual(conversation.flow_breaks(now, was), [])   # ...letters are card rows
+            self.assertEqual((now['items'][-1].get('review'), now['items'][-1].get('status')), (erin, 'pending'), 'Erin\'s comes at the foot')
             self.assertTrue(verdicts.decide(s, s.get_review(erin), 'approve', None, None, 'owner')['ok'])
         self.assertEqual(woke, [], 'words he sent are said by their cards: no step declared, nobody woken (the owner, 2026-11-25)')
         self.assertIn(f'Card rv{ray} ', events.take(s, tid)[0]); self.assertIn(f'Card rv{erin} ', events.take(s, tid)[0])
-        self.assertEqual(cards(self.list())[wrote['id']], [(ray, 'approved'), (erin, 'approved')], 'each where it stood, for good')
+        got = self.list()
+        self.assertEqual((cards(got)[wrote['id']], got['items'][-1].get('status')), ([(ray, 'approved')], 'approved'), 'each where it stood, for good')
 
     def test_an_email_its_agent_took_back_is_greyed_where_it_stood(self):
-        """The owner, 2026-11-16: the push failed, "so the email that announced it is not shown as-is; the agent decides". It stood where it was
-        raised; taken back by its agent, it is greyed there - nothing drawn moves or goes."""
+        """The owner, 2026-11-16: the push failed, "so the email that announced it is not shown as-is; the agent decides". Kept behind Ray's (the
+        owner, 2026-12-02: "never 2 cards waiting") and taken back by its agent before it came up, it was never his to see - nothing drawn
+        moves or goes."""
         import json
         from taskuary import verdicts
         s, tid = self.s, self.tid
@@ -719,7 +722,7 @@ class TheList(unittest.TestCase):
         verdicts.withdraw(s, tid, 'Ray has not quoted yet', 'agent', which=str(erin))
         got = self.list()
         drawn = {c['review']: c['status'] for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
-        self.assertEqual(drawn[ray], 'pending'); self.assertNotEqual(drawn[erin], 'pending')
+        self.assertEqual(drawn[ray], 'pending'); self.assertNotIn(erin, drawn)
         self.assertEqual(conversation.flow_breaks(got, was), [])
 
     def test_an_email_the_agent_wrote_greys_where_it_stood_when_he_writes_past_it_as_a_reply_does(self):

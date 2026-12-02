@@ -665,7 +665,9 @@ class OneCardAtATime(unittest.TestCase):
         self.answered(tid, 'The push and the note to Erin are set up.', '2000-01-01 00:00:00')
         push, note = self.card(tid, '', 'open_pr'), self.email(tid, 'erin@northwind.example', 'Erin - the ledger fix is live.')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [[push['ReviewId']], [note]])
-        self.assertEqual({r['ReviewId'] for r in self.s.waiting_reviews() if r['TaskId'] == tid}, {push['ReviewId'], note})
+        # ...one card waits on his screen; the email is kept behind the push (every card queues - the owner, 2026-12-02: "never 2 cards waiting")
+        self.assertEqual({r['ReviewId'] for r in self.s.waiting_reviews() if r['TaskId'] == tid}, {push['ReviewId']})
+        self.assertEqual(cardqueue.queued(self.s, tid), {note})
         with mock.patch('taskuary.ci.open_for_task', side_effect=RuntimeError('GitHub refused the push: the branch is protected')):
             out = self.press(push)
         self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid)
@@ -939,8 +941,8 @@ def test_the_screen_fact_says_what_waits_what_is_greyed_and_what_happened():
     said = cardqueue.screen(s, tid)
     # ...each card of one by what it is, never its number (walk 11: the agent told him it drafted the reply "(rv2)")
     assert 'post on X' in said.split('Waiting for his press now:')[1].split('\n')[0] and 'The portal launches Monday.' in said, said
-    # ...and the other card that waits is said as it stands: on his screen too, with its own press (nothing is held out of sight)
-    assert 'post on Reddit' in said.split('Waiting for his press now:')[2].split('\n')[0], said
+    # ...and the other card is said as it stands: kept behind it, not on his screen yet (every card queues - the owner, 2026-12-02)
+    assert 'post on Reddit' in said.split('Queued, NOT on his screen yet')[1].split('\n')[0] and said.count('Waiting for his press now') == 1, said
     assert 'the email to gail@northwind.example' in said.split('Sent')[1].split('\n')[0] and not re.search(r'\brv\d', said), said
     s._exec("UPDATE review SET CreatedAt='2000-01-01 00:00:01' WHERE ReviewId IN (?,?)", (x, reddit))
     general.wait_line(s, tid, 'Give me a button for each', line_id='l-each')                 # ...his line greys both, the moment it is sent

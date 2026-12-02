@@ -5809,9 +5809,9 @@ class SQLiteStore:
         gone = lambda t: off[t] if t in off else off.setdefault(t, self.off_table(t))
         return [r for r in rows if not (r.get('TaskId') and r['ReviewId'] in gone(r['TaskId'])) and not cardqueue.obsolete_read(self, r.get('TaskId'), r)]
     def off_table(self, tid) -> set:
-        "The pending review ids on task `tid` that do not stand for his press: a draft the thread moved past."
-        from . import proposals
-        return proposals.written_past(self, tid)
+        "The pending review ids on task `tid` that do not stand for his press: a draft the thread moved past, a card queued behind the one he sees."
+        from . import cardqueue, proposals
+        return proposals.written_past(self, tid) | cardqueue.queued(self, tid)
     @contextlib.contextmanager
     def review_delivery_edit(self, rid):
         """Exclude send claims while attachment bytes/envelopes change, even in another process."""

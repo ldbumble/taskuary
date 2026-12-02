@@ -465,7 +465,9 @@ def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
 def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_front_of_the_next_post():
     """His live app, 2026-11-23: three post cards (X, Reddit, LinkedIn); Post via the browser on X, the agent signed in and wrote the post, and the
     gate held its final Post for his press - queued behind Reddit and LinkedIn, so Reddit stood in front, the browser said nothing waited on him,
-    and the agent ended on "I'll bring you the link". The held step is the pressed card's own next press: it stands with it, in front."""
+    and the agent ended on "I'll bring you the link". The held step is the pressed card's own next press - a row of that card, never a card of
+    its own - and one thing is asked at a time (the owner, 2026-12-02: "never 2 cards waiting"): Reddit, on his screen once X was handed, stays
+    in front; the step comes on X's card the moment Reddit is settled, and the agent is told so, never that nothing waits."""
     from taskuary import cardqueue, general, proposals, taskstate
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Post the stroller piece', 'Kind': 'general', 'Status': 'open'}, 'owner')
@@ -474,12 +476,15 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     x, rd, li = post('x_post'), post('reddit_post'), post('linkedin_post')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, x, '')
     held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
-    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x, held], [rd], [li]], 'the held step is a row of the X card'
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [x, held], [li]], 'the held step is a row of the X card, behind Reddit'
+    assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
+    s.decide_review(rd, 'rejected', None, 'owner')
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
     assert taskstate.needs_owner(None, taskstate.browser_acts(s, tid), 's1'), 'the browser shows the press that waits on him'
     # ...his press on Publish ran on the site: the X card is done
     s.decide_review(held, 'approved', None, 'owner')
     assert cardqueue.done(s, tid, 'Posted on x.example') == [x]
-    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [li]]
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li]]
 
 
 def test_a_tab_pressed_for_the_browser_wakes_nobody_while_another_tab_waits_and_the_set_is_heard_once():

@@ -1,8 +1,8 @@
 """THE CARDS ON A TASK, AS THEY STAND (the owner, 2026-12-01: "just cards should show where the agent needs the user" - "for action cards or
 approval cards it can hold up writing until that's clear then move on" - "dont' hide things from the user"). Every card on a task - a reply or
 an email to Send, an act to Approve (a push, a PR, a post, a SQL write, a held step), a calendar answer, the landing question - stands where it
-was raised, each with its own press. The call that raised it is held at it (presswait), so its agent raises no second card under a card that
-waits: there is no line to keep, and nothing is held out of sight. A card his press handed to the agent is the agent's to finish (handed);
+was raised, each with its own press. The call that raised it is held at it (presswait), and every card queues (state - the owner, 2026-12-02:
+"never 2 cards waiting"): one waits on his screen, the next is kept and drawn at the foot once it is settled. A card his press handed to the agent is the agent's to finish (handed);
 the agent hears a press through the call held at its card, or once no card of the task waits (row_over) where a step of its own follows, and
 at once where a press failed. HIS NO NEVER WAKES IT (the owner, 2026-11-26): it is recorded on its card and is that card's event
 (events.card), told as his own with the agent's next turn. A press never sends or closes another card; nothing goes without its own press.
@@ -190,12 +190,61 @@ def called(store, r: dict) -> str:
     return w if (t := tab(store, r)).casefold() in w.casefold() else f'{w} (its {t} tab)'
 
 
+# EVERY CARD QUEUES (the owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards
+# waiting" - "Only one action card waits on screen. The second is kept (never lost) and appears at the bottom the moment the first is pressed or
+# dismissed" - "everything should queue"): whatever road raised it - a held call, a session at rest, run_system, a routine's step, a restart -
+# a card of the line is a unit here, and only the head is on his screen. The rest wait behind it, in the order raised, each drawn at the foot of
+# his chat as the one before it is settled. A held call waits at its card until it is the head and settled, so the road never notices
 def state(store, tid: int) -> dict: return fresh(store, ('state', int(tid)), lambda: _state(store, tid))
 def _state(store, tid: int) -> dict:
-    "The cards on task `tid` that wait - each where it was raised, the landing question among them ('units', oldest first) - and the cards the chat moved past ('past': proposals.written_past)."
+    """The cards on task `tid` that wait ('units', the head first, the landing question among them), the ones of them behind the head that are not
+    on his screen yet ('queued': their review ids) and the cards the chat moved past ('past': proposals.written_past). The head is the one his
+    chat already draws waiting - a card on his screen never goes back behind another - else the oldest."""
     from .proposals import written_past
     past = written_past(store, int(tid))
-    return {'units': [u for u in _units(store, tid, past) if u['done'] is None], 'past': past}
+    waits = [u for u in _units(store, tid, past) if u['done'] is None]
+    # ...a card his press handed to the agent waits on the agent, not on him (handed): it holds nothing behind it
+    his, drawn = [u for u in waits if u['rids'] == [LAND] or _waits(u)], {int(k[2:]) for k in _drawn_waiting(store, tid)}
+    shown = [u for u in his if u['rids'][0] in drawn and not handed(u['rows'][0])] or his[:1]      # ...a handed card drawn waited on the agent, not on him
+    behind = [u for u in his if u not in shown]
+    return {'units': [u for u in waits if u not in behind] + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
+def _drawn_waiting(store, tid: int) -> list:
+    "The keys of the card rows his chat draws waiting on task `tid` (chatlog.advance): 'r:<review id>'."
+    try: return [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Key LIKE 'r:%' AND Key NOT LIKE 'r:%:%'", (int(tid),))
+                 if r['Key'][2:].isdigit()]
+    except Exception: return []                       # ...a store with no chat log (MemoryStore): nothing is drawn yet
+def queued(store, tid: int) -> set: return state(store, tid)['queued']
+
+
+# ...WHETHER A CARD WAITED BEHIND ANOTHER IS KEPT AS IT HAPPENS (chatlog.advance writes it the first time it finds the card queued): told after
+# the fact from the times, a card raised and the one before it settled in the same second could not be told apart, and the record survives a restart
+QUEUED = 'card_queued'
+def keep_queued(store, q: dict) -> None:
+    "Write down each card of state `q` now queued that was not already, with the card it waits behind."
+    h = head(q)
+    for rid in [r for r in q['queued'] if isinstance(r, int)]:
+        if not store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=?", (rid, QUEUED)):
+            store.audit('review', rid, QUEUED, 'taskuary', 'system', {'behind': (h or {}).get('rids', [None])[0]})
+def waited(store, tid: int, rid: int) -> dict | None:
+    """Did card `rid` of task `tid` wait behind another (keep_queued)? -> the chat row of the card it waited behind ({'Parent': None} where that
+    has none), else None. Come to the head, it is put at the chat's foot; moved past while it waited, greyed where that one stands."""
+    a = store._one("SELECT Detail FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? ORDER BY Id LIMIT 1", (int(rid), QUEUED))
+    if not a: return None
+    try: behind = (json.loads(a.get('Detail') or '{}') or {}).get('behind')
+    except (TypeError, ValueError): behind = None
+    row = store._one("SELECT * FROM chatlog WHERE TaskId=? AND Key=?", (int(tid), f'r:{behind}')) if behind else None
+    return row or {'Parent': None}
+
+
+def behind_says(store, tid: int, rids) -> str:
+    "Where cards `rids` stand when they are queued behind the head, in one sentence for their agent - '' when none of them is."
+    q = state(store, tid)
+    if not (mine := [r for r in rids if r in q['queued']]) or not (h := head(q)): return ''
+    return (f"Not on his screen yet: {', '.join(f'rv{r}' for r in mine)} waits behind {what(store, h, True)}, which waits for his press; it is "
+            "drawn at the foot of his chat once he has settled that one.")
+def head(q: dict) -> dict | None:
+    "The card on his screen that the queue waits on (state `q`): the first that waits for his press and is not queued itself."
+    return next((u for u in q['units'] if (u['rids'] == [LAND] or _waits(u)) and not set(u['rids']) & q['queued']), None)
 
 
 # WHAT IS ONE CARD, AND WHAT IS A TAB (the owner, 2026-11-26, taking back 11-25's "a run of cards is one card with tabs" - a routine change and
@@ -435,6 +484,8 @@ def screen(store, tid: int, skip=()) -> str:
                 waiting.append(f"Handed to you by his press {clock(h.get('DecidedAt'))}, NOT done yet; it is done once its own final press "
                                f"has gone. Where you cannot do it, withdraw_draft takes it back with why: {name(u, h)}")
             elif r and ids <= past: greyed(r, n)
+            elif ids & (q := state(store, tid))['queued']:
+                waiting.append(f"Queued, NOT on his screen yet - drawn at the foot of his chat once {what(store, head(q), True)} is settled: {n}")
             else:
                 # ...on the buttons its card draws where it has no Send (card.presses; walk 21: "ready to send" over Copy + Redraft)
                 from . import card

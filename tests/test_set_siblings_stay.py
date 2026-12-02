@@ -110,11 +110,12 @@ def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_and_only_where_o
 
 
 def test_separate_cards_each_stand_in_view_after_each_outcome(w):
-    "Separate calls: each card stands where it was raised, and each outcome - failed or dismissed - settles its own, the rest still waiting."
+    """Separate calls: one after another (the owner, 2026-12-02: "never 2 cards waiting"), and each outcome - failed or dismissed - settles its
+    own and brings the next, the rest still waiting."""
     a, b, d = (w.post(text=f'Post {i}.') for i in (1, 2, 3)); w.says('Three posts.')
     fail(w); press(w, a)
     cardqueue._SEEN.clear()
-    assert [r[:2] for r in drawn(w.read())] == [('card', a), ('card', b), ('card', d)] and not cardqueue.row_over(w.s, w.tid)
+    assert [r[:2] for r in drawn(w.read())] == [('card', a), ('card', b)] and not cardqueue.row_over(w.s, w.tid)
     w.net.fail = False; press(w, b, 'reject')
     assert [r[2] == 'pending' for r in drawn(w.read())][1:] == [False, True] and not cardqueue.row_over(w.s, w.tid)
 

@@ -221,12 +221,15 @@ def test_a_post_put_up_through_the_browser_keeps_every_further_press_on_its_one_
     ws.record(w.s, w.tid, 'run1', 'answered', request_id='yourturn:signin-x', text="I'm done", source='owner')
     assert not w.cards()[x].get('step') and w.s.get_review(signin['ReviewId'])['Status'] == 'approved'
     # ...and a shell step held on the way (the re-walk, 2026-11-25: the picture's upload, held, stood as a third tab behind LinkedIn)
-    li = w.act({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'We close the month in four days.'})
+    li = w.act({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'We close the month in four days.'}); w.cards()          # ...LinkedIn on his screen: X is the agent's to put up
     up = proposals.queue(w.s, w.tid, {'action': 'shell_act', 'sid': 'run1', 'turn': 0, 'command': 'agent-browser upload @e10 close.png', 'what': 'attach the picture'})['reviewId']
     got = w.cards()
-    assert got[x]['step']['review'] == up and up not in got and got[li]['status'] == 'pending', 'the held upload is the X card\'s; LinkedIn stands as its own card'
-    with mock.patch.object(proposals, '_run', return_value={'performed': 'attach the picture'}): assert w.press(up).get('ok')
+    # ...one thing asked at a time (locked 5; the owner, 2026-12-02: "never 2 cards waiting"): LinkedIn waits on his screen, the upload kept
+    # behind it as the X card's next press - never a card of its own
+    assert not got[x].get('step') and up not in got and got[li]['status'] == 'pending' and up in cardqueue.queued(w.s, w.tid), got
     w.s.decide_review(li, 'rejected', None, 'owner')
+    assert w.cards()[x]['step']['review'] == up and up not in w.cards(), 'LinkedIn settled: the held upload is the X card\'s next press'
+    with mock.patch.object(proposals, '_run', return_value={'performed': 'attach the picture'}): assert w.press(up).get('ok')
     held = proposals.queue(w.s, w.tid, {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e20'], 'what': 'Publish your post on X'})['reviewId']
     got = w.cards()
     assert got[x]['step']['review'] == held and held not in got
@@ -255,17 +258,20 @@ def test_his_no_to_a_step_of_a_card_he_handed_over_ends_that_card_as_dismissed(w
     """Walk 26, 2026-11-27, all three roads: Post via the browser on a Reddit card, the agent handed him the sign-in, he pressed Dismiss. The
     card went on reading "Handed to the agent - it puts this up on Reddit in the browser, and its Post waits for you": nobody was putting
     it up, the task read done, and the card behind it (LinkedIn) waited for good. His no to the step is his no to that card's road: it
-    reads dismissed where it stands, its agent is told so as his own, nobody is woken - and the card beside it still stands."""
+    reads dismissed where it stands, its agent is told so as his own, nobody is woken. One thing is asked at a time (locked 5; the owner,
+    2026-12-02: "never 2 cards waiting"): the sign-in is kept behind LinkedIn till that one is settled."""
     rd = w.act({'action': 'run_tool', 'type': 'reddit_post', 'text': 'We close the month in four days. Ask me anything.'})
     li = w.act({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'We close the month in four days.'})
-    assert proposals.via_browser(w.s, rd, '')['ok']; w.woken.clear()
+    assert proposals.via_browser(w.s, rd, '')['ok']; w.woken.clear(); w.cards()          # ...LinkedIn comes up on his screen
     ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:reddit.example', text='Sign in to Reddit so the post can be put up', source='api')
     got = w.cards(); step = pagestep.card_of(w.s, w.tid, 'signin:reddit.example')['ReviewId']
-    assert got[rd]['step']['review'] == step and cardqueue.handed(w.s.get_review(rd)) and got[li]['status'] == 'pending'
+    assert not got[rd].get('step') and got[li]['status'] == 'pending' and step in cardqueue.queued(w.s, w.tid), 'kept behind LinkedIn'
+    w.s.decide_review(li, 'approved', None, 'owner')
+    got = w.cards()
+    assert got[rd]['step']['review'] == step and cardqueue.handed(w.s.get_review(rd)), 'LinkedIn settled: the sign-in is the Reddit card\'s next press'
     w.s.decide_review(step, 'rejected', None, 'owner'); proposals.settle(w.s, w.s.get_review(step), 'reject')
     got = w.cards()
     assert not cardqueue.handed(w.s.get_review(rd)) and got[rd]['status'] == 'rejected' and not got[rd].get('step'), got[rd]
-    assert got[li]['status'] == 'pending', 'LinkedIn stands where it was raised'
     said = cardqueue.screen(w.s, w.tid)
     assert 'Turned down by him' in said and 'Handed to you by his press' not in said and not w.woken, said
 
@@ -289,18 +295,22 @@ def test_a_sign_in_is_one_card_that_carries_its_way_to_the_fill_page(w):
 
 def test_a_step_handed_to_him_on_a_page_is_a_card_drawn_where_it_was_handed_and_his_done_settles_it(w):
     """The owner's live task, 2026-11-25: the agent wrote "I also opened a sign-in card for whois.com", the pane read "opening browser", and no
-    card stood. The step is a card like any other: drawn where it was handed over, beside a letter that waits (nothing out of sight - the
-    owner, 2026-12-01), with its I'm done, which closes it and tells its agent once."""
+    card stood. The step is a card like any other, with its I'm done, which closes it and tells its agent once - and one thing is asked at a
+    time (locked 5; the owner, 2026-12-02: "never 2 cards waiting"): handed while a letter waits, it is kept behind it and drawn at the foot
+    once the letter is settled."""
     from taskuary import browsergate
     letter = _letter(w)
     ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='yourturn:whois', text='Your turn in the browser on whois.example: sign in to see your domain', source='api')
     got = w.cards(); step = pagestep.card_of(w.s, w.tid, 'yourturn:whois')
-    assert step and got[step['ReviewId']]['status'] == 'pending' and got[letter]['status'] == 'pending', 'both stand, each with its own press'
+    assert step and step['ReviewId'] not in got and got[letter]['status'] == 'pending', 'the letter waits on his screen, the step kept behind it'
+    w.s.decide_review(letter, 'rejected', None, 'owner')
+    got = w.cards()
+    assert got[step['ReviewId']]['status'] == 'pending' and list(got)[-1] == step['ReviewId'], 'the letter settled: the step is drawn at the foot'
     with mock.patch.object(browsergate, 'done', side_effect=lambda st, t, rid: bool(ws.record(st, t, 'run1', 'answered', request_id=rid, text="I'm done", source='owner')) or True) as done:
         assert w.press(step['ReviewId']).get('ok')
         w.press(step['ReviewId'])
     assert done.call_count == 1 and w.cards()[step['ReviewId']]['status'] == 'approved'
-    assert [k['rids'] for k in card.waiting(w.s, w.tid) if k['state'] == 'pending'] == [[letter]], 'the step is owed no more: only the letter waits'
+    assert [k['rids'] for k in card.waiting(w.s, w.tid) if k['state'] == 'pending'] == [], 'the step is owed no more: nothing waits'
 
 
 # ── THE AGENT'S QUESTIONS, ONE CARD (the owner, 2026-11-26: an interview is one card answered with one press) ────────────────────────────

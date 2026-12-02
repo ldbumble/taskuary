@@ -249,8 +249,12 @@ product: fix the code, never the test.
    card where he picks one, and only that one goes (the owner, 2026-11-27: "yes do all 10");
    one call with `networks` (different acts, the same post for several networks) is one card with a
    tab each, each done by its own press, the card moving on to the next tab that waits (rule 10);
-   separate calls are separate cards, one after another - the agent, held at the first, raises the next
-   once it is settled. A view or a file it shows never holds: several stand where it showed them. Files handed
+   separate calls are separate cards, one after another: every card queues, from whatever road raised it,
+   and only one waits on his screen; the next is kept, never lost, and drawn at the foot of his chat the
+   moment the one before it is settled (the owner, 2026-12-02: "there should never be 2 cards (you can have
+   tabs in one card) but never 2 cards waiting" - "Only one action card waits on screen. The second is kept
+   (never lost) and appears at the bottom the moment the first is pressed or dismissed" - "everything should
+   queue"). A view or a file it shows never holds: several stand where it showed them. Files handed
    over in one call are one artifact holding all of them. A review card and a file artifact are
    drawn by the same component (`website/src/Artifact.jsx`).
 9. **Every write waits for his press.** An agent's call that writes, changes, creates, deletes or
@@ -268,7 +272,10 @@ product: fix the code, never the test.
    card until the approval card is denied or approved, then the agent moves on. Cards never just
    disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card is drawn
    once, where the agent raised it - in the order of its turn, as it needs him (the owner, 2026-12-01:
-   "just cards should show where the agent needs the user"); an action card holds the agent at that
+   "just cards should show where the agent needs the user") - or, kept behind one that waited (rule 8),
+   at the foot of his chat once that one is settled; one the chat moved past while it was kept is greyed
+   where it would have stood and never comes up, and one its agent took back while it was kept was never
+   his to see (the owner, 2026-12-02: "Only one action card waits on screen."); an action card holds the agent at that
    call until he presses or dismisses it, then it goes on under it. Nothing of the agent's is drawn
    after a card that waits; only his own line may come after it. A pressed card shows its
    result where it stands. On a card with tabs, once his press settles the tab shown - posted, failed

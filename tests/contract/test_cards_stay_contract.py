@@ -175,15 +175,19 @@ def cards(request, w):
 
 # ── THE SHAPES: decided by how the agent called ──────────────────────────────────────────────────────────────────────────────────────────
 
-def test_separate_calls_are_separate_cards_each_where_it_was_raised_never_tabs_and_none_hidden(w):
-    """Two unrelated things - a call each - are two cards, each drawn where it was raised, with its own press. Never tabs of one, and never one
-    held out of sight behind the other (the owner, 2026-12-01: "just cards should show where the agent needs the user" - "dont' hide things
-    from the user"): a live agent cannot raise the second while the first holds its call, and cards raised with no call held both stand."""
+def test_separate_calls_are_separate_cards_one_after_another_never_tabs_and_never_two_waiting(w):
+    """Two unrelated things - a call each - are two cards, each with its own press, never tabs of one. Never two waiting on his screen (the
+    owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards waiting" - "Only one action
+    card waits on screen. The second is kept (never lost) and appears at the bottom the moment the first is pressed or dismissed"; "everything
+    should queue"): the first is drawn, the second kept behind it, and his press on the first brings the second at the foot of his chat."""
     a, b = separate(w); w.says('Two posts are set up.')
     assert w.read()['queue'] == {'sets': {}}
-    assert drawn(w.read()) == [('card', a, 'pending'), ('card', b, 'pending')], 'both on his screen, in the order raised'
+    assert drawn(w.read()) == [('card', a, 'pending')], 'one card waits on his screen; the second is kept behind it'
+    assert w.waiting() == [a, b], 'kept, never lost'
     assert w.press(a)['ok']
-    assert drawn(w.read()) == [('card', a, 'approved'), ('card', b, 'pending')], 'the first stays, pressed; the second where it stood'
+    got = w.read()
+    assert drawn(got) == [('card', a, 'approved'), ('card', b, 'pending')], 'the first stays, pressed; the second now waits'
+    assert rows(got)[-1] == ('card', b, 'pending'), 'at the foot of his chat'
 
 
 def test_one_call_of_different_acts_is_one_card_with_a_tab_each(w):
@@ -327,12 +331,16 @@ def test_a_no_never_wakes_the_agent_and_is_told_as_his_own_with_its_next_turn(w,
 
 
 def test_a_yes_with_no_next_step_wakes_nobody_and_one_with_a_next_step_wakes_it_once_nothing_waits(w):
-    "Locked rule 3, through cards that wait together: no `then`, no wake; a `then` wakes it once - when no card of the task still waits."
+    """Locked rule 3, through cards one after another: no `then`, no wake; a `then` wakes it once - when no card of the task still waits, the
+    one queued behind it among them (the owner's written OK, 2026-12-02: "Only one action card waits on screen. The second is kept (never lost)
+    and appears at the bottom the moment the first is pressed or dismissed")."""
     quiet = w.post(); w.says('The post is set up.')
     assert w.press(quiet)['ok'] and w.woken == []
     step, last = w.post(text='A second post.', then='reply to Gail that it is posted'), w.post(text='A third post.')
     w.says('Two more.')
+    assert last in cardqueue.queued(w.s, w.tid), 'the third is kept behind the second, not on his screen'
     assert w.press(step)['ok'] and w.woken == [], 'a card still waits behind it: nothing of the agent comes after a waiting card'
+    assert cardqueue.queued(w.s, w.tid) == set() and w.waiting() == [last], 'his press brings the one kept behind it'
     assert w.press(last, 'reject')['ok'] and len(w.woken) == 1, 'nothing waits now: the step its card named is owed, once'
     assert w.net.posted == ['The ledger portal is live.', 'A second post.']
 
@@ -406,3 +414,40 @@ def test_a_card_the_chat_moved_past_is_never_lit_or_posted_again_and_what_still_
     got = rows(w.read())
     assert old not in cards and got[-1] == ('card', old, 'pending'), f'the same words are a new card, at the foot: {got}'
     assert all(r[2] != 'pending' for r in got if r[0] == 'card' and r[1] in cards), 'the old ones stay greyed above'
+
+
+# ── A STEP HANDED TO HIM ON A PAGE IS A CARD LIKE ANY OTHER: HIS LINE MOVES PAST IT (rules 4 and 10) ────────────────────────────────────────
+
+def test_his_line_over_a_step_handed_to_him_on_a_page_sets_it_aside_and_is_the_held_calls_answer_once():
+    """Task 1514's shape, 2026-12-02: the agent's hand_over call was held at its page step; he typed a line instead. The step was the one kind
+    his line never set aside, so the card stood, the call never let go, and his line - taken as that call's answer - reached nobody. His line
+    moves the chat past it as past every card: set aside where it stood (never his no), the step's request closed, the held call answered
+    with his words once, nothing left on him, the turn at work."""
+    import time
+    from types import SimpleNamespace
+    from taskuary import agenttools, browserview, pagestep, presswait
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Renew the domain')
+    sess = SimpleNamespace(sid='run1', alive=True, busy=True, task_id=tid, store=s, send_prompt=lambda *a, **k: None)
+    with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': sess}, clear=True), \
+            mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://registrar.example/renew'}):
+        req = browserview.your_turn(s, tid, 'run1', 'sign in to see your domain', watch=None)
+        pagestep.sync(s, tid)
+        step = pagestep.card_of(s, tid, req)['ReviewId']
+        got = {}
+        th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(s, tid, [step])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not presswait.holding(step): time.sleep(.02)
+        assert general.needs_him(s, tid), 'the step is on him while it waits'
+        started = []
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: started.append(a)), mock.patch.object(general, '_start_line', lambda *a, **k: started.append(a)):
+            out = general.take_line(s, tid, 'Skip the sign-in - just tell me when it expires.', wait=False)
+        th.join(10)
+        assert not th.is_alive(), 'the held call is let go'
+        rv = s.get_review(step)
+        assert (rv['Status'], rv['DecideNote']) == ('superseded', proposals.SET_ASIDE), 'set aside where it stood - never his no'
+        assert req not in [r['RequestId'] for r in ws.open_requests(ws.events(s, tid))], 'its request is closed'
+        assert out.get('answered') and started == [], "his line is the call's answer: no turn or steer of its own"
+        assert got['said'].count('Skip the sign-in - just tell me when it expires.') == 1, got['said']
+        assert general.needs_him(s, tid) is None and general.working(s, tid), 'nothing left on him; the turn is at work'

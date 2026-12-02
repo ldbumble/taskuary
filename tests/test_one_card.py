@@ -301,3 +301,81 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
     with mock.patch('taskuary.capabilities.can_send_draft', return_value=True):       # ...a mailbox that sends
         assert card.waiting(s, t2, asks=False)[0]['presses'] == ('approve',) and card.lines(s, t2)[0]['verb'] == 'approve'
         assert [w for w, _ in ra.card_picks(s, {'tid': t2, 'rid': None})][:1] == ['Send'] and 'its card:' not in cardqueue.screen(s, t2)
+
+
+# ── EVERY CARD QUEUES (the owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards
+# waiting" - "Only one action card waits on screen. The second is kept (never lost) and appears at the bottom the moment the first is pressed
+# or dismissed" - "everything should queue"). Through the real tools and routes (the locked chat's World), invented people ─────────────────
+import pytest
+from tests.contract.test_cards_stay_contract import World, drawn, rows, separate
+
+
+@pytest.fixture
+def w(tmp_path):
+    world = World(tmp_path / 'taskuary.db')
+    with mock.patch.dict(term.SESSIONS, {}, clear=True): yield world
+    world.close()
+
+
+def test_a_card_his_line_moved_past_while_queued_is_greyed_where_it_would_have_stood_and_never_comes_up_later(w):
+    from taskuary import cardqueue
+    a, b = separate(w); w.says('Two posts are set up.'); w.read()
+    w.types('Hold both - what is on my calendar?', 'l-cal'); got = w.read()
+    assert ('card', b, 'pending') not in drawn(got) and cardqueue.queued(w.s, w.tid) == set()
+    w.says('Nothing today.'); got = w.read()
+    assert [r for r in drawn(got) if r[1] == b] in ([], [('card', b, 'passed')]), drawn(got)
+    if (b_at := next((i for i, r in enumerate(rows(got)) if r[:2] == ('card', b)), None)) is not None:
+        assert b_at < rows(got).index(('line', 'l-cal')), 'greyed above his line, where it would have stood'
+    assert w.waiting() == [] and all(r[2] != 'pending' for r in drawn(w.read())), 'nothing comes up after the chat moved on'
+
+
+def test_the_agent_is_told_its_card_is_queued_never_shown(w):
+    from taskuary import cardqueue
+    w.post(text='The ledger portal is live.')
+    said = w.agent('propose', kind='post', network='linkedin', text='A second post about the portal.')
+    b = said['review']
+    assert b in cardqueue.queued(w.s, w.tid)
+    assert 'Not on his screen yet' in json.dumps(said) and f'rv{b}' in json.dumps(said), said
+    assert 'Queued, NOT on his screen yet' in cardqueue.screen(w.s, w.tid)
+
+
+def test_a_queued_card_its_agent_took_back_is_never_drawn(w):
+    a, b = separate(w); w.says('Two posts are set up.'); w.read()
+    w.s.decide_review(b, 'superseded', None, 'agent', note='the agent took it back')
+    assert w.press(a)['ok']
+    assert [r[1] for r in drawn(w.read())] == [a], 'one card of one thing: the one taken back never stood'
+
+
+def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the_last(w):
+    from taskuary import general
+    a, b = separate(w); w.says('Two posts are set up.'); w.read()
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Two posts are set up.', 'on_you': [], 'nothing_left': False}))
+    assert w.press(a, 'reject')['ok'] and w.woken == []
+    assert drawn(w.read())[-1] == ('card', b, 'pending'), 'his no on the first never drops the second'
+    assert w.press(b)['ok'] and len(w.woken) == 1, 'the last settled, the job unmet: one wake'
+    assert w.net.posted == ['A second post about the portal.'], 'its press ran what it showed'
+
+
+def test_a_question_card_queues_like_any_card_and_one_card_waits_on_every_surface(w):
+    from taskuary import cardqueue
+    from tests.contract.test_cards_stay_contract import SRV, c
+    from taskuary import guard
+    a = w.post()
+    hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}
+    c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}})
+    rid = max(w.waiting())
+    assert rid != a and rid in cardqueue.queued(w.s, w.tid)
+    assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
+    assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
+    assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
+
+
+def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path):
+    from taskuary import cardqueue, server
+    from taskuary.store import SQLiteStore
+    a, b = separate(w); w.says('Two posts are set up.'); w.read()
+    s2 = SQLiteStore(str(tmp_path / 'taskuary.db')); cardqueue._SEEN.clear()
+    with mock.patch.object(server, 'store', s2):
+        assert [u['rids'] for u in cardqueue.state(s2, w.tid)['units']] == [[a], [b]] and cardqueue.queued(s2, w.tid) == {b}
+        assert drawn(w.read()) == [('card', a, 'pending')]

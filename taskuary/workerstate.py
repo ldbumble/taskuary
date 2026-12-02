@@ -143,6 +143,11 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
                             'ChoicesJson': json.dumps(list(choices)) if choices else None, 'Source': source, 'EventId': event_id})
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
+    if kind == 'answered' or kind in TERMINAL:   # ...a step on a page closed: its card is settled with it, here, where it closed (pagestep.sync)
+        try:
+            from . import pagestep
+            pagestep.sync(store, tid)
+        except Exception as e: logger.debug(f'task {tid}: the card of its step was not settled - {e}')
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton

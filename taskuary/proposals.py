@@ -977,6 +977,7 @@ def skill_answered(store, tid: int, actor: str) -> None:
 # (the owner, 2026-11-23). Each kind had its own road or none: a held step went past only on a pty's prompt hook, a page hand-over on the
 # owner's words, and a proposal, a post or an agent's routine stayed pressable for ever under turns that had moved on.
 SET_ASIDE = 'set aside when you moved on'
+STEP_PASSED = 'set aside: he wrote past it'       # how a step on a page his line moved past is answered (set_aside_drafts) - never his no
 LAND = 'land'                  # move_on's mark for the landing question (landing.pass_over) among the review ids
 
 
@@ -1026,6 +1027,12 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=()) -> list:
     # ...written down first: each card's own event reads it as the card is settled (events.card)
     if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': line})
     out = [r for r in [*mail, *line] if store.decide_review(r, 'superseded', None, 'taskuary', note=SET_ASIDE)]
+    # ...A STEP HANDED TO HIM ON A PAGE TOO (task 1514's shape, 2026-12-02: exempt, it stood under his line, the call held on it never let go,
+    # and his line was nobody's): its request is closed as the card is set aside - in Taskuary's words, never as his no
+    for rid in out:
+        if _action(rv := store.get_review(rid) or {}) == 'page_step':
+            from . import browsergate
+            browsergate._close(store, tid, str(json.loads(rv.get('DraftText') or '{}').get('request') or ''), STEP_PASSED, by='taskuary')
     if before and landing.pass_over(store, int(tid), before): out.append(LAND)
     return out
 
@@ -1064,7 +1071,6 @@ def _older(store, tid: int, inputs) -> list:
         # ...but a bulk card at work runs on to its end, and shows it (bulkcard: the owner, 2026-11-16)
         if r.get('Batch') and bulkcard.running(store, r['Batch']): return False
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
-        if _action(r) == 'page_step': return False              # ...a step on a page is closed by his press or the page alone (workerstate.page_step)
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
     return [r['ReviewId'] for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None
             and any(t < at and bears(store, r, m, at) for at, m in inputs)]

@@ -733,7 +733,8 @@ def test_a_coding_turn_a_restart_cut_says_so_under_his_line_and_the_line_that_wa
     assert until(lambda: (g := conversation.items(s, tid))['working'] and not g['pending'] and [x['kind'] for x in g['items']][-2:] == ['line', 'turn']), conversation.items(s, tid)
     assert [x['id'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'line'] == ['l-one', 'l-two']
     # ...and with nothing waiting, the cut says how he carries on - once (a restart with no turn under way says nothing)
-    t2 = terminal.session_for(tid); assert until(lambda: t2.in_turn)
+    # ...cut once its turn is on record as at work, not in the instant before it is written (it read as a run that left, 1 run in 2)
+    t2 = terminal.session_for(tid); assert until(lambda: t2.in_turn and conversation.items(s, tid)['working'])
     _restart(s, tid, t2); _restart(s, tid, t2)
     notes = [x['text'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'note']
     assert notes == [general.CUT_ON.strip('_'), general.CUT.strip('_')] and general.CARRY_ON in notes[-1], notes

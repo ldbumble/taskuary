@@ -253,8 +253,6 @@ class TheTool(unittest.TestCase):
         self.assertFalse(err, text)
         self.assertLess(text.index(agenttools.FILES_MARK), text.index(viewspec.MARK))
         self.assertEqual(json.loads(text.split(viewspec.MARK)[1])['elements']['a']['type'], 'stats')
-        # ...and the general chat's payload places the copy under an answer, as a file it chose to show
-        self.assertTrue(any(p['kind'] == 'shown' and p['name'] == 'dark.png' for p in server._assistant_payload(self.tid)['published']))
 
     def test_a_picture_shown_with_a_view_of_only_its_words_is_the_picture_alone(self):
         """His live app, 2026-11-25 ("really dumb visual that provides nothing"): a Codex agent showed the picture it drew together with a
@@ -398,7 +396,7 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     out = outputs.folder(tid); out.mkdir(parents=True, exist_ok=True)
     wb = Workbook(); ws = wb.active; ws.append(['Vendor', 'Q3', 'Q4']); ws.append(['Payworth', 1200, '=B2*1.1']); wb.save(out / 'forecast.xlsx')
     said = agenttools.show_files(s, tid, [str(out / 'forecast.xlsx')])
-    assert 'already' in said and 'forecast.xlsx' in said and 'cannot be shown' not in said
+    assert said.startswith("Shown in the owner's chat at this step: forecast.xlsx.") and 'cannot be shown' not in said
     assert outputs.sheet(out / 'forecast.xlsx')['rows'][1] == ['Payworth', '1200', '1320']
 
 
@@ -586,93 +584,42 @@ class TheAnswer(unittest.TestCase):
         self.assertFalse([m for m in general.press_lines(self.s, self.tid) if 'Pro' in m['content'][0]['text']])
 
 
-def test_files_handed_over_stand_in_the_order_they_were_handed():
-    """The card gallery, 2026-11-25: "three versions - pick one" stood newest first - the third version led the group, and a board pack led
-    with its clip. The files of one hand-over stand in the order the agent handed them, whatever was written last."""
+def test_one_show_call_is_one_set_of_rows_at_its_step_in_the_order_handed_each_with_its_title():
+    """The card gallery, 2026-11-25, and walk 26: three versions stood newest first, a chart and its workbook shown by two calls stood as one
+    artifact, and a title per file took a call per file. What one call shows is its own answer's rows - drawn at that step (the owner's live
+    app, 2026-12-02: placed by the turn at its foot, a page stood under a card raised after it) - in the order handed, each with its title."""
     import os, shutil
     from taskuary import outputs
     s = MemoryStore(); tid = s.create_task({'Title': 'Three versions of the banner', 'Kind': 'general'}, 'owner')
-    out = outputs.folder(tid)
-    for d in (out, outputs.turns_folder(tid)): shutil.rmtree(d, ignore_errors=True)      # ...another test's task of the same number
-    out.mkdir(parents=True, exist_ok=True)
+    out = outputs.folder(tid); shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True, exist_ok=True)
     names = ['banner-one.md', 'banner-two.md', 'banner-three.md']
     for i, n in enumerate(names): (out / n).write_text(f'# version {i + 1}\n', encoding='utf-8'); os.utime(out / n, (1_700_000_000 + i, 1_700_000_000 + i))
+    rows = lambda said: json.loads(said.partition(agenttools.FILES_MARK)[2])
     try:
-        agenttools.show_files(s, tid, [str(out / n) for n in names])
-        listed = [{**r, 'handed': True} for r in outputs.listing(tid)]
-        assert [r['name'] for r in listed] == names[::-1], 'the folder lists newest first'
-        assert [r['name'] for r in outputs.as_handed(listed, outputs.handed(tid))] == names
-        agenttools.show_files(s, tid, [str(out / names[0])])                       # ...shown again, it keeps its place
-        assert outputs.handed(tid) == names
-    finally: shutil.rmtree(out, ignore_errors=True); shutil.rmtree(outputs.turns_folder(tid), ignore_errors=True)
+        got = rows(agenttools.show_files(s, tid, [{'path': str(out / names[0]), 'title': 'Banner - first try'}, *(str(out / n) for n in names[1:])]))
+        assert [(r['name'], r['kind'], r.get('title')) for r in got] == [('banner-one.md', 'output', 'Banner - first try'), ('banner-two.md', 'output', None),
+                                                                         ('banner-three.md', 'output', None)], got
+        assert [r['name'] for r in rows(agenttools.show_files(s, tid, [str(out / names[2])]))] == ['banner-three.md'], 'the next call is its own set'
+    finally: shutil.rmtree(out, ignore_errors=True)
 
 
-def test_a_file_shown_can_carry_its_own_title_and_the_call_stays_one_artifact():
-    """The design audit, 2026-11-27 (walk 26): to give each file a title ("Crossword - print PDF", "Answer key") Codex made one `show` call per
-    file - three artifacts where one hand-over was meant. A file is a path or {path, title}: one call, one artifact, each row titled."""
-    import shutil
-    from taskuary import outputs
-    s = MemoryStore(); tid = s.create_task({'Title': 'A crossword and its key', 'Kind': 'general'}, 'owner')
-    out = outputs.folder(tid)
-    for d in (out, outputs.turns_folder(tid)): shutil.rmtree(d, ignore_errors=True)
-    out.mkdir(parents=True, exist_ok=True)
-    for n in ('grid.md', 'key.md'): (out / n).write_text(f'# {n}\n', encoding='utf-8')
-    try:
-        said = agenttools.show_files(s, tid, [{'path': str(out / 'grid.md'), 'title': 'Crossword - print copy'}, str(out / 'key.md')])
-        assert outputs.calls(tid) == [['grid.md', 'key.md']], 'one call, one hand-over'
-        assert outputs.titles(tid) == {'grid.md': 'Crossword - print copy'}, outputs.titles(tid)
-        assert 'grid.md' in said and 'key.md' in said
-    finally: shutil.rmtree(out, ignore_errors=True); shutil.rmtree(outputs.turns_folder(tid), ignore_errors=True)
-
-
-def test_a_file_of_the_tasks_folder_shown_is_drawn_by_one_road_never_a_copy_beside_it():
-    """The owner, 2026-11-27: asked to slow a GIF down, the agent wrote it and showed it in a turn at work - "and the whole page flickered". show
-    handed the file over (drawn from the task's read, `outputs`) AND kept a copy that the chat's list drew as a shown page (`published`): the
-    list came a beat first, so the picture stood as a page with an empty preview, then was swapped for the file, and everything under it jumped.
-    A file of the task's folder is drawn as that file alone - handed before its copy is kept, and the copy (the agent's `shown:` handle) is no
-    page of the chat; one from the scratch folder is still a page."""
+def test_a_file_of_the_tasks_folder_shown_is_drawn_as_that_file_never_a_copy_beside_it():
+    """The owner, 2026-11-27: a GIF written and shown in a turn at work "and the whole page flickered" - drawn as a copy, then swapped for the
+    file. A file of the task's folder is its folder row in the call's answer, with no copy kept; one from the scratch folder is a kept copy."""
     import shutil, tempfile
     from pathlib import Path
-    from taskuary import config, outputs, session_artifacts
+    from taskuary import config, outputs
     s = MemoryStore(); tid = s.create_task({'Title': 'Slow down the dancing GIF', 'Kind': 'general'}, 'owner')
-    out = outputs.folder(tid)
-    for d in (out, outputs.turns_folder(tid)): shutil.rmtree(d, ignore_errors=True)      # ...another test's task of the same number
-    out.mkdir(parents=True, exist_ok=True); gif = b'GIF89a' + bytes([0x40, 1, 0x20, 1]) + b'\0' * 16
+    out = outputs.folder(tid); shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True, exist_ok=True)
+    gif = b'GIF89a' + bytes([0x40, 1, 0x20, 1]) + b'\0' * 16
     (out / 'dance-slow.gif').write_bytes(gif)
     scratch = Path(tempfile.mkdtemp(dir=config.home() / 'scratch')); (scratch / 'before.gif').write_bytes(gif)
-    real, seen = session_artifacts.shown, []
-    def copy(*a, **k): seen.append(outputs.handed(tid)); return real(*a, **k)
     try:
-        with mock.patch.object(session_artifacts, 'shown', copy):
-            said = agenttools.show_files(s, tid, [str(out / 'dance-slow.gif'), str(scratch / 'before.gif')])
-        assert seen == [['dance-slow.gif']] * 2, 'handed over before any copy a chat could read is kept'
-        assert [p['name'] for p in outputs.pages(s, tid)] == ['before.gif'], "the folder's file is no shown page as well"
-        assert [r['name'] for r in json.loads(said.partition(agenttools.FILES_MARK)[2])] == ['dance-slow.gif', 'before.gif'], 'each keeps its handle'
-        agenttools.show_files(s, tid, [str(out / 'dance-slow.gif')])                 # ...shown again: still one road
-        assert [p['name'] for p in outputs.pages(s, tid)] == ['before.gif']
-    finally: shutil.rmtree(out, ignore_errors=True); shutil.rmtree(outputs.turns_folder(tid), ignore_errors=True); shutil.rmtree(scratch, ignore_errors=True)
-
-
-def test_each_show_call_is_a_hand_over_of_its_own():
-    """The card gallery, 2026-11-25: a chart and its workbook, each shown by a call of its own in one turn, stood as one artifact "2 files".
-    One call is one hand-over: the files of a call share its number, the next call's have the next, and the page draws each as its own."""
-    import shutil
-    from taskuary import outputs
-    s = MemoryStore(); tid = s.create_task({'Title': 'A chart and its numbers', 'Kind': 'general'}, 'owner')
-    out = outputs.folder(tid)
-    for d in (out, outputs.turns_folder(tid)): shutil.rmtree(d, ignore_errors=True)
-    out.mkdir(parents=True, exist_ok=True)
-    for n in ('chart.md', 'numbers.md', 'notes.md'): (out / n).write_text(f'# {n}\n', encoding='utf-8')
-    try:
-        agenttools.show_files(s, tid, [str(out / 'chart.md')])
-        agenttools.show_files(s, tid, [str(out / 'numbers.md'), str(out / 'notes.md')])
-        assert outputs.calls(tid) == [['chart.md'], ['numbers.md', 'notes.md']]
-        by = outputs.call_of(tid)
-        assert by['chart.md'] != by['numbers.md'] and by['numbers.md'] == by['notes.md']
-        # ...and a list kept before calls were is one hand-over, as it was drawn
-        (outputs.turns_folder(tid) / 'handed.json').write_text('["chart.md", "numbers.md"]', encoding='utf-8')
-        assert outputs.calls(tid) == [['chart.md', 'numbers.md']] and outputs.handed(tid) == ['chart.md', 'numbers.md']
-    finally: shutil.rmtree(out, ignore_errors=True); shutil.rmtree(outputs.turns_folder(tid), ignore_errors=True)
+        said = agenttools.show_files(s, tid, [str(out / 'dance-slow.gif'), str(scratch / 'before.gif')])
+        got = json.loads(said.partition(agenttools.FILES_MARK)[2])
+        assert [(r['name'], r['kind'], r['url'].rsplit('/', 2)[-2]) for r in got] == [('dance-slow.gif', 'output', str(tid)), ('before.gif', 'shown', 'task-artifacts')], got
+        assert [a['Name'] for a in s.list_task_artifacts(tid) if a['Kind'] == 'shown'] == ['before.gif'], "the folder's file is no copy as well"
+    finally: shutil.rmtree(out, ignore_errors=True); shutil.rmtree(scratch, ignore_errors=True)
 
 
 def test_the_example_a_refusal_hands_back_is_in_the_tools_own_shape():

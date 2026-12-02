@@ -2810,18 +2810,13 @@ def _assistant_payload(task_id: int, session=None):
             # the conversations of the agents run before this one: drawn IN the chat now (shown_history: every run), never a fold of their own
             'earlier': [],
             # the files the agent made for this task (outputs.py): listed on the canvas, and a chip where an answer names one
-            # ...each under the answer of the turn that made it (`after`, as a published page), so the turn shows what it made
             # ...by the turn that wrote it where that turn kept it (outputs.made_by), else by when it was made
             # ...never a file a card carries: it is drawn on that card (outputs.on_cards); nor one he attached, until a turn writes it (outputs.made)
-            # ...AND A FILE IS DRAWN ONLY WHERE IT WAS HANDED OVER (the owner's live task, 2026-11-25: "it should work through what it needs and
-            # action cards, not a bunch of artifacts"): charts a script made and a drafts file stood in the chat beside the cards that carried them.
-            # A file made is in the task's files; `by` is the turn that wrote it, so the turn whose words or summary name it draws it - placed
-            # under that turn (`after`) only once `show` handed it over (outputs.hand), what one call handed one artifact (`call`)
-            # ...the handed ones in the order he was handed them (outputs.as_handed), not newest first
-            'outputs': outputs.as_handed([{**o, 'by': (t := by.get(o['path']) or at_turn(o.get('at'))), **({'after': t, 'handed': True, 'call': gave[o['path']]} if o['path'] in gave else {}),
-                         **({'title': ts[o['path']]} if o['path'] in ts else {})}
-                        for by, cards, gave, ts in [(outputs.made_by(task_id), outputs.on_cards(store, task_id), outputs.call_of(task_id), outputs.titles(task_id))]
-                        for o in outputs.made(store, task_id) if o.get('name') not in cards], outputs.handed(task_id)),
+            # ...AND A FILE IS DRAWN IN THE CHAT ONLY WHERE `show` HANDED IT OVER, at that step (the owner's live task, 2026-11-25: "it should work
+            # through what it needs and action cards, not a bunch of artifacts"); this list is the task's files
+            'outputs': [{**o, 'by': by.get(o['path']) or at_turn(o.get('at'))}
+                        for by, cards in [(outputs.made_by(task_id), outputs.on_cards(store, task_id))]
+                        for o in outputs.made(store, task_id) if o.get('name') not in cards],
             # ...and each EARLIER turn's own version of a file a later turn changed (outputs.turn_versions): drawn under that turn instead
             'turnOutputs': [o for cards in [outputs.on_cards(store, task_id)] for o in outputs.turn_versions(task_id) if o.get('name') not in cards],
             # ONE ENTRY PER CLI, and only the installed ones: this listed a provider per worker
@@ -2843,10 +2838,6 @@ def _assistant_payload(task_id: int, session=None):
             # still open, and `resting` - typing answers it as the next turn, which starts the agent again
             # ...and a step handed over on a page that has closed since says so, its one press bringing it back (browsergate.shown_ask)
             'asking': (asking_ := taskstate.asking(store, task, session)),
-            # pages its Claude session published (claude_artifacts) and files it chose to show (selfclose.SHOW_LINE) - the
-            # conversation draws each in the turn that made it, by the cards' one rule (at_turn): a turn stopped or failed has no answer, and
-            # its page went to the NEXT turn's (the overnight walk, 2026-11-11); lists any it cannot place at its foot
-            'published': [{**r, 'after': at_turn(r.get('created_at'))} for r in outputs.pages(store, task_id)],
             # A SKILL DRAFTED IN THIS CONVERSATION IS APPROVED IN IT (the owner, 2026-10-21): "Draft ready on the task" pointed at
             # Close out, which a live session hides - Approve was reachable only after Stop and save, which nothing said to press
             'skillDrafts': [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' "

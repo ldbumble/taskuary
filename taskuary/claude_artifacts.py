@@ -93,7 +93,13 @@ def keep(store, tid: int, info: dict, by: str = 'agent') -> dict | None:
     else:
         aid = store.add_task_artifact({**fields, 'TaskId': tid, 'Kind': KIND, 'ExtId': info['artifact_id'], 'CreatedBy': by})
     store.audit('task_artifact', aid, 'update' if old else 'create', by, detail={'task_id': tid, 'kind': KIND, 'version': fields['Version']})
-    return store.get_task_artifact(aid)
+    # ...AND DRAWN WHERE IT WAS PUBLISHED, as a file `show` handed is: one row of the chat at this step, never placed by its turn afterwards
+    import json
+    from . import chatlog, outputs
+    from .agenttools import FILES_MARK
+    a = store.get_task_artifact(aid)
+    chatlog.shown(store, tid, f"Shown in the owner's chat at this step: {fields['Name']}. {FILES_MARK}{json.dumps([outputs.page_row(a)], ensure_ascii=False, separators=(',', ':'), default=str)}")
+    return a
 
 
 def capture(store, tid: int, res, text: str = '', by: str = 'agent') -> dict | None:

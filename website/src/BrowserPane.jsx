@@ -422,7 +422,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
       {!!waiting.length && <Box data-tq-browser-waits="" sx={bar}>
         <Typography sx={barText}><Box component="span" sx={{ color: CATPPUCCIN.yellow, fontWeight: 600 }}>Waits for your Approve in the chat: </Box>
           {waiting.map((h) => h.what).join("; ")}</Typography></Box>}
-      {turn && <TurnBar turn={turn} url={url} short={short} />}
+      {turn && <TurnBar turn={turn} short={short} />}
     </Box>
   );
 }
@@ -441,7 +441,7 @@ const failed = (e, data) => data?.send_error || e?.response?.data?.detail || (e 
 // (pagestep, 2026-11-25): the step is a card in the chat with its I'm done, so this bar says only what the step is - a second I'm done here
 // stood beside the card's, two presses for one step (the card gallery, g4). Every hand-over is watched and goes on by itself when the page moves on.
 export const SHORT_PANE = 360;
-function TurnBar({ turn, url = "", short = false }) {
+function TurnBar({ turn, short = false }) {
   return (
     <Box data-tq-browser-turn={turn.request_id} data-tq-browser-turn-short={short ? "" : undefined}
       sx={short ? { ...bar, flexWrap: "nowrap", py: 0.4 } : bar}>
@@ -450,12 +450,6 @@ function TurnBar({ turn, url = "", short = false }) {
         <Box component="span" sx={{ color: CATPPUCCIN.yellow, fontWeight: 600 }}>{turn.text || "Your turn in the browser"}</Box>
         {!short && <Box component="span" sx={{ color: "var(--tq-warning, #a8a196)" }}> · do it on the page, then press I'm done on its card</Box>}
       </Typography>
-      {/* ...AND IN HIS OWN BROWSER WHERE THIS ONE IS REFUSED (the owner, 2026-11-13: a registrar's "Verifying you are human" spun forever in the
-          agent's browser - a check that turns away an automated browser even with a person at it, and Approve could not get past it): the
-          same page in his everyday browser, where he does the step; his I'm done on its card hands it back */}
-      {/^https?:\/\//i.test(url) && <Box component="a" href={url} target="_blank" rel="noreferrer" data-tq-browser-own=""
-        title="If the page will not let you through here - a check that you are human that never ends - do the step in your own browser, then press I'm done on its card"
-        sx={{ ...mono, fontSize: 11, color: "var(--tq-link, #8fb3d9)", whiteSpace: "nowrap", "&:hover": { textDecoration: "underline" } }}>Open in my browser</Box>}
     </Box>
   );
 }

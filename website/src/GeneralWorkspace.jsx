@@ -17,7 +17,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { LINE_MOVED } from "./cardLine.js";
 export { checkBackDue };
@@ -40,8 +40,7 @@ import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages, { FileDialog } from "./PublishedPages.jsx";
 import { Attachments } from "./Attachments.jsx";
-import { placeShown } from "./shownPages.js";
-import { carried, forTurn, outputRefs, outputRow, placeMade, shownOnce, turnFiles } from "./taskOutputs.js";
+import { carried, forTurn, outputRefs, outputRow } from "./taskOutputs.js";
 import TurnFiles from "./TurnFiles.jsx";
 import CopyCorner from "./CopyCorner.jsx";
 import { SessionPane, TerminalPane } from "./TerminalView.jsx";
@@ -91,7 +90,7 @@ const useTurnOutputs = (id) => { const at = React.useContext(OutputsCtx); return
 const nameOf = (s) => String(s || "").trim().replace(/^.*[\\/]/, "");
 export const isOutputsFolder = (s, tid) => new RegExp(`outputs[\\\\/]TQ-0*${Number(tid)}[\\\\/]?$`, "i").test(String(s || "").trim());
 const SaidText = ({ text, mid }) => {
-  const at = useTurnOutputs(mid), shown = React.useContext(ShownCtx)[mid];
+  const at = useTurnOutputs(mid);
   const box = React.useRef(null), [viewing, setViewing] = useState(null);
   const listed = at?.listed || [];
   const fileNamed = (el) => { const n = nameOf(el?.textContent); return n ? listed.find((f) => f.name === n || nameOf(f.path) === n) : null; };
@@ -109,12 +108,12 @@ const SaidText = ({ text, mid }) => {
     const c = e.target.closest?.("code[data-tq-file-link]"), f = c && fileNamed(c); if (f) { e.preventDefault(); setViewing(f); } };
   // an answer that was only its summary block is filed as the summary's "did" (general._file): the words are the turn, so they are drawn
   // here and the summary's prose stays out (AgentSummary `answered`) - hiding them here too left the turn empty (2026-11-08 render)
-  const { text: said, files } = at ? outputRefs(text, at.tid, at.listed) : { text, files: [] }, { isShown } = shownOnce(files, shown);
+  const { text: said, files } = at ? outputRefs(text, at.tid, at.listed) : { text, files: [] };
   const chat = React.useContext(ChatCtx);
   return <>
     {!!said && <div ref={box} onClick={open} data-tq-said=""><Md text={said} /></div>}
     {/* ...in a chat the turn draws the files it made itself, once, inline (TurnFiles) */}
-    {!chat && files.map((f) => <PublishedPages key={f} pages={[outputRow(at.tid, f, at.listed)]} open={isShown(f)} />)}
+    {!chat && files.map((f) => <PublishedPages key={f} pages={[outputRow(at.tid, f, at.listed)]} />)}
     <FileDialog file={viewing} onClose={() => setViewing(null)} />
   </>;
 };
@@ -194,8 +193,16 @@ const Earlier = ({ mail }) => {
 };
 // a press's event line: its words without the closing stop, then the time - "You changed its workstream · 3:12 PM"
 export const pressLine = (words, stamp) => [String(words || "").trim().replace(/\.$/, ""), stamp].filter(Boolean).join(" · ");
-// what each answer published or showed, by the answer's id (the server's `after`): drawn under it, open - the agent chose it
-const ShownCtx = React.createContext({});
+// WHAT `show` HANDED HIM, DRAWN AT THE STEP THAT SHOWED IT (the owner's live app, 2026-12-02: a page shown, then a question card drawn above it,
+// then a video between them - each placed by its turn at the turn's foot, under whatever came after): a file of the task's folder as the file
+// of the folder (its turn's version, TurnFiles), a copy or a published page as the page it is - all one call's files one artifact. Never a
+// file a card it draws carries: that is drawn on the card only (`skip`)
+const StepCtx = React.createContext({ skip: new Set(), turn: null });
+const StepFiles = ({ p }) => {
+  const { skip, turn } = React.useContext(StepCtx), at = useTurnOutputs(turn), files = (p.files || []).filter((f) => !skip.has(f.name));
+  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path) || f), pages = files.filter((f) => f.kind !== "output");
+  return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}</>;
+};
 const WorkCtx = React.createContext(null);
 // a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04); a turn that
 // ended in its summary keeps them folded above it. A turn with no summary - older ones, a CLI that wrote none, one that died - as ever
@@ -264,8 +271,7 @@ const TurnWorkView = ({ data, now, k }) => {
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
     : p.type === "view" ? (viewAt(outs?.views, k, p) ? <ViewSpec key={p.id} spec={p.spec} was={outs?.views?.get(p.spec.id)?.was} taskId={outs?.tid} /> : null)
-    // ...a file the agent showed (show `files`) is drawn by its kept copy, placed in its turn by the server for both chats (ShownCtx), never twice
-    : p.type === "files" ? null
+    : p.type === "files" ? <StepFiles key={p.id} p={p} />
     : lvl === "everything" ? <AgentSteps key={p.id} data={{ steps: p.steps }} />
     : <WorkFold key={p.id} k={`${key}:${p.id}`} parts={[p]} draw={draw} />;
   // ONE LAYOUT, AT WORK AND FILED (the owner, 2026-11-23: "the live layout IS the finished layout" - words stay where they were said): the level
@@ -412,18 +418,16 @@ const useWaitClock = (on) => {
 const ConvTurn = ({ t, more, ran = 0, cards, foot = null, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
-  const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}`).join("|");
-  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
-  const key = t.answer || t.id, at = useTurnOutputs(key), shown = React.useContext(ShownCtx)[key];
+  const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}<${c.raised}:${c.status}`).join("|");
+  const base = useMemo(() => { const under = underCards(turnSteps(t), marks);
+    return turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }).map((p) => (p.type === "said" && under.has(p.id) ? { ...p, fold: true } : p)); }, [t.steps, t.fail, live, mk]);
+  const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
   const sum = t.summary, words = answerOf(t, base), filed = words && t.text && t.tail != null ? t.tail : words;
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
   const skills = React.useContext(SkillNames), parts = useMemo(() => skillTurn(base, words, skills, live), [base, words, skills, live]);
   const { parts: drawn, answer } = useMemo(() => foldShown(parts, filed), [parts, filed]);
-  const made = at ? turnFiles({ listed: at.listed, id: key, words, did: sum?.did, tid: at.tid, skip }) : [];
-  const names = new Set(made.map((f) => f.name));
-  const rest = shownOnce(at ? outputRefs(words, at.tid, at.listed).files : [], shown).rest.filter((p) => !names.has(p.name) && !skip.has(p.name));
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
-  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !marks.length && !foot && !made.length && !rest.length && !ask && !asked?.length;
+  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !marks.length && !foot && !ask && !asked?.length;
   // ...and never under the turn's own open question (the audit, 2026-11-15: "What is your plate number?" in its words, then "For you to do:
   // Tell me your plate number"): what it asks him IS what is left to him, said once. THE TURN'S OWN, KEPT (design round 5, I3): the list says
   // which turns say it (`on_you`, conversation.left_on_him), settled once - it never leaves a turn for the next one
@@ -447,11 +451,7 @@ const ConvTurn = ({ t, more, ran = 0, cards, foot = null, name, ask = null, aske
     {!!words && !live && <CopyCorner text={words} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
-      <CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider>
-      {/* ...WHAT IT MADE, WHERE IT STOOD WHILE IT WORKED (the API walk, 2026-11-20): under its work, above its words - an answer that comes at the
-          turn's end was drawn over a picture already on screen, and the picture jumped down */}
-      {!!rest.length && <PublishedPages pages={rest} open />}
-      {!!made.length && <TurnFiles files={made} />}
+      <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
       {!!said && <SaidText text={said} mid={key} />}
       {/* ...A TURN THAT COULD NOT FINISH, WORTH ANOTHER TRY (its summary's `retry`): one button, never "send any message on this task to try
           again" (the 2026-11-18 walks) - pressed, it is his line "Try again." and the agent goes on */}
@@ -878,9 +878,6 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const [error, setError] = useState("");
   const [ownPrompt, setOwnPrompt] = useState(null);
   const [answered, setAnswered] = useState("");          // the question this card answered (AgentAsks)
-  // the browser view is on screen: what waits on it is drawn there (SessionPane.onView). Not set*-named: the scope check (scope.test)
-  // reads this file's JSX apostrophes as strings and loses the declaration
-  const [viewShown, viewShownIs] = useState(false);
   // ...and whether the page of his step is on his screen, once read for it (SessionPane.onPage): its card says where it is (PageCtx)
   const [pageOn, pageOnIs] = useState(null);
   // the whole window, where it stands
@@ -1115,30 +1112,28 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // ...EVERY WAIT ON THE PAGE IS ONE TURN (a sign-in too - the Claude walk, 2026-11-19: a sign-in drew the toolbar's "I'm done", which only let
   // go of the page and told nobody): its one hand-back is its card's I'm done (pagestep.perform) - the page only says what the step is
   const turn = asking && waitsOnPage(asking) ? asking : null;
-  // ...a held SHELL step is the task page's card in Next steps, one card for the turn (HeldSteps) - it was drawn here a second time, per step
-  const actsHere = (viewShown ? (data?.browserActs || []).filter((r) => !heldOn(r, session?.sid)) : data?.browserActs || []).filter((r) => proposalFrom(r)?.action !== "shell_act");
+  // ...a held SHELL step is the task page's card in Next steps, one card for the turn (HeldSteps) - it was drawn here a second time, per step.
+  // AND WHAT THE CHAT DRAWS NEVER HANGS ON THE PANE (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just
+  // closing side bar"): its card and its ask stand in the chat whether the browser beside it is open or folded - closing only hides the pane
+  const actsHere = (data?.browserActs || []).filter((r) => proposalFrom(r)?.action !== "shell_act");
   // Approve runs the act and tells the agent on a thread of its own (browsergate._tell): its next turn starts a moment after the press
   const decidedOnView = () => { refresh(); setTimeout(refresh, 2000); };
   const promptUsed = (id) => { if (ownPrompt?.id === id) setOwnPrompt(null); else onPromptUsed?.(id); };
-  // ...each page in the turn that made it, as the list names it (conversation.items `published`)
-  const turnKeys = turnsNow.map((x) => ({ id: x.answer || x.id }));
-  const placed = placeShown(conv.list?.published, turnKeys);     // no hook: below the loading return
   // the task's checklist where the page has not handed it in: the row carries it (store.list_tasks selects t.*)
   const steps = checklist || (() => { try { const a = JSON.parse(task?.Checklist || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
   const thread = (
-    <SkillNames.Provider value={skills}><LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made ? "Taskuary" : AGENT_TURN}><ShownCtx.Provider value={placed.by}>
+    <SkillNames.Provider value={skills}><LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made ? "Taskuary" : AGENT_TURN}>
     <WorkCtx.Provider value={{ reviews, checklist: steps, acts: [...(data?.browserActs || []), ...(data?.skillDrafts || [])], next,
       cards: data?.cards || [], refresh }}>
     <PageCtx.Provider value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
-    {/* ...and each file in the turn that made it (placeMade): one no turn made, or a page no turn holds, is not drawn in the conversation */}
-    <OutputsCtx.Provider value={{ tid: task.TaskId, listed: placeMade(data?.outputs, turnsNow), versions: data?.turnOutputs, views: viewHomes(turnsNow) }}><TaskLinks tid={task.TaskId}>
+    <OutputsCtx.Provider value={{ tid: task.TaskId, listed: data?.outputs, versions: data?.turnOutputs, views: viewHomes(turnsNow) }}><TaskLinks tid={task.TaskId}>
     <LocalFiles.Provider value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
         attachmentsRef={attachmentsRef} onSent={sent} onClearAttachments={clearAttachments} onAttachBack={attachBack}
         onAttach={pics.add} pics={pics}
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
-        asking={turn && viewShown ? null : asking} onAnswer={answerAsk}
+        asking={asking} onAnswer={answerAsk}
         name={name}
         drafts={data?.skillDrafts || []} acts={actsHere} onDraftDecided={refresh} seed={seed}
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
@@ -1158,7 +1153,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     </TaskLinks></OutputsCtx.Provider>
     </PageCtx.Provider>
     </WorkCtx.Provider>
-    </ShownCtx.Provider></AgentNameCtx.Provider></ChatCtx.Provider></LevelCtx.Provider></SkillNames.Provider>
+    </AgentNameCtx.Provider></ChatCtx.Provider></LevelCtx.Provider></SkillNames.Provider>
   );
   /* CHIP-SIZED, AND THEY GIVE WAY (the owner, 2026-11-03, Agent beside Close out: "this ui looks weird when split? make the model choice
      smaller"): a 220px brain picker and a 150px model box that never shrank sat on the heading's title - "Tasku… / answ…" - in a ~500px
@@ -1239,7 +1234,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
             the agent asked to be signed in, and with no chat session to name, no page was ever shown him) */}
         <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
           stack taskId={task.TaskId} held={pageBars(turn, viewActs).held} turn={turn} onDecided={decidedOnView}
-          onView={viewShownIs} onPage={pageOnIs} quiet={chat} need={needNow}>{thread}</SessionPane>
+          onPage={pageOnIs} quiet={chat} need={needNow}>{thread}</SessionPane>
       </Box>
     </Box>
   );

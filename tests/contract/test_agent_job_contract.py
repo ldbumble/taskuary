@@ -427,6 +427,48 @@ def test_a_send_with_no_then_wakes_nobody_and_never_answers_the_agents_question(
     assert not err and 'Yes' in said and w.woken == [], said
 
 
+def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_grows_at_its_foot(w):
+    """The owner's live app, 2026-12-02 (Codex): its question asked from a code cell that answered "running" a second later; the model went on -
+    commands, a subagent, a video shown and its turn ended - under the question, and the page it showed before stood UNDER the card raised after
+    it. His approved design, 2026-12-02: while a card waits, every call of that turn that draws or does something is told the card waits for his
+    press; its work underneath goes on in the work above the card ("if there are subagents they can keep on working that's fine"); each thing
+    stands at the step it happened, and every read is the read before it with only something new at its foot. His answer reaches it once."""
+    from taskuary import chatlog
+    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    def screen():
+        out = []
+        got = chatlog.read(w.s, w.tid, 'everything')          # ...the chat's one order, as every page is served it (chatlog.serve)
+        for x in got['items']:
+            if x['kind'] != 'turn': out.append(x['id']); continue
+            out += [k['id'] for k in x.get('cards') or [] if k['after'] is None]
+            for st in x['steps']:
+                if st.get('name') == 'show' or not out or not out[-1].startswith('work:'): out.append(f"{'show' if st.get('name') == 'show' else 'work'}:{st['id']}")
+                out += [k['id'] for k in x.get('cards') or [] if k['after'] == st['id']]
+        return out
+    seen = []
+    def grows():
+        now = screen(); assert now[:len(seen)] == seen, f'what was on screen moved: {seen} -> {now}'; seen[:] = now
+    said, err = w.agent('show', files=[str(outputs.folder(w.tid) / w.picture('portal.png'))]); grows()
+    assert not err and seen[0].startswith('show:'), (said, seen)
+    chatlog.step(w.s, w.tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='in_progress')      # ...its call, as its trace writes it
+    ask = w.held('ask_owner', question='Should the post name the finance team?'); grows()
+    assert seen[-1] == f'r:{ask.rid}', seen
+    time.sleep(1.1)
+    chatlog.step(w.s, w.tid, 'codex1', 'c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames portal.mp4'}, state='completed'); grows()
+    said, err = w.agent('show', files=[str(outputs.folder(w.tid) / w.picture('second.png'))]); grows()
+    assert said.startswith('Not done') and 'waits for his press' in said and ask.waits(), said
+    said, err = w.agent('end_turn', did='Made the clip.', nothing_left=False); grows()          # ...its end kept, whether its job is met with it
+    assert 'Kept; card' in said and 'nothing drawn' in said and ask.waits(), said
+    selfclose.take_marks(w.tid)
+    said, err = w.agent('propose', kind='post', network='linkedin', text='The portal is live.'); grows()      # ...a card: kept behind the one that waits
+    assert seen[-1] == f'r:{ask.rid}' and [x for x in seen if x.startswith('show:')] == seen[:1], f'nothing new above or under the card: {seen}'
+    assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'
+    assert w.agent('my_task')[1] is False, 'a read goes on'
+    assert w.answer(ask.rid, 'Yes')['ok']
+    said, _ = ask.answer()
+    assert 'Yes' in said and w.woken == [], 'his answer is the held call\'s, once'
+
+
 # ── 4. QUESTION: one, standing until he answers ───────────────────────────────────────────────────────────────────────────────────────
 
 def test_the_agents_question_stands_until_answered_and_his_answer_reaches_the_agent_once(w):
@@ -635,16 +677,18 @@ def test_working_files_are_not_drawn_in_the_chat_and_a_cards_picture_is_drawn_on
     (f / 'drafts.md').write_text('# Drafts\n\nX: ...\nLinkedIn: ...\n', encoding='utf-8')
     (f / 'make_chart.py').write_text('print(1)\n', encoding='utf-8')
     w.picture('scratch-chart.png'); w.picture('portal.png'); w.picture('for-him.png')
-    rid, _ = w.post('linkedin', 'The portal is live.', picture='portal.png')
     said, err = w.agent('show', files=[str(f / 'for-him.png')])
     assert not err, said
+    rid, _ = w.post('linkedin', 'The portal is live.', picture='portal.png')
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'The LinkedIn post is set up for your press.')     # ...and its turn ends
     chat = w.chat()
     assert [m for m in chat['messages'] if m['role'] == 'assistant'], 'the turn that made them is in the chat'
-    drawn ={o['name'] for k in ('outputs', 'turnOutputs') for o in chat.get(k) or [] if o.get('after')}
+    from taskuary import agenttools, chatlog      # ...what the chat draws as files: the rows of its show steps, each where it was shown
+    drawn = {r['name'] for x in chatlog.read(w.s, w.tid)['items'] if x['kind'] == 'turn' for st in x['steps'] if agenttools.FILES_MARK in str(st.get('output'))
+             for r in json.loads(str(st['output']).partition(agenttools.FILES_MARK)[2])}
     assert drawn & {'drafts.md', 'make_chart.py', 'scratch-chart.png'} == set(), f'working files drawn in the chat: {drawn}'
     assert 'portal.png' not in drawn and w.card(rid)['post']['image'] == 'portal.png', "a card's picture is drawn on its card only"
-    assert 'for-him.png' in said and 'TASKUARY-FILES' in said, 'what the agent hands over on purpose is drawn'
+    assert 'for-him.png' in said and drawn == {'for-him.png'}, 'what the agent hands over on purpose is drawn'
     assert {'drafts.md', 'make_chart.py', 'scratch-chart.png'} <= {r['name'] for r in outputs.listing(w.tid)}, 'kept in the task files'
 
 
@@ -687,10 +731,12 @@ def test_a_turn_that_hands_over_three_sheets_draws_them_as_one_artifact_holding_
     said, err = w.agent('show', files=[str(f / n) for n in names])
     assert not err and all(n in said for n in names), said
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'The three regional sheets are ready.')
-    chat = w.chat()
-    under = {o['name']: o['after'] for o in chat['outputs'] if o.get('after') and o['name'] in names}
-    assert sorted(under) == names, f'every sheet handed over is drawn: {under}'
-    assert len(set(under.values())) == 1, 'under one turn, so they stand as one artifact (TurnFiles draws several files of a turn as one)'
+    # ...AT THE STEP THAT SHOWED THEM (the owner's approved design, 2026-12-02: placed by their turn at its foot, a page stood under a card raised
+    # after it): the call's one row in the chat carries all three, as the files of its output folder - one artifact (TurnFiles draws one call's files)
+    from taskuary import agenttools, chatlog
+    [st] = [st for x in chatlog.read(w.s, w.tid)['items'] if x['kind'] == 'turn' for st in x['steps'] if st.get('name') == 'show']
+    rows = json.loads(st['output'].partition(agenttools.FILES_MARK)[2])
+    assert [(r['name'], r['kind']) for r in rows] == [(n, 'output') for n in names], f'every sheet handed over is drawn, at its step: {rows}'
 
 
 def test_a_bulk_approval_does_every_item_with_one_press_exactly_as_shown_and_once(w):

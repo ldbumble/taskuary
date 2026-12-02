@@ -211,7 +211,11 @@ product: fix the code, never the test.
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** A card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
-   that's clear then move on"); what came of it is that call's answer, and nobody is woken. What wakes
+   that's clear then move on"); what came of it is that call's answer, and nobody is woken. Where its
+   calls do not block it (a code cell that answers "running"), the hold is Taskuary's: while the card
+   waits, every call of that turn that draws or does something is answered that the card waits for his
+   press; its work underneath - its commands, its subagents - goes on, drawn in the work above the card
+   (the owner, 2026-12-02: "if there are subagents they can keep on working that's fine"). What wakes
    the agent is its job, never the card (the owner, 2026-12-02: "the card is not waking the agent but the
    job is.. if job is to respond to email and it creates draft then you hit send nothing should happen
    after. If we went on side quest, it should go back and wake up until complete.."). A card no call
@@ -281,7 +285,10 @@ product: fix the code, never the test.
    here holds for it too (the owner, 2026-11-27: "yes do all 10").
 10. **Cards stay** (the owner, 2026-11-26: "Things on chat don't go away. No text after an approval
    card until the approval card is denied or approved, then the agent moves on. Cards never just
-   disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card is drawn
+   disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself: the chat only
+   grows at its foot, each thing at the step it happened - a file `show` handed stands at that step,
+   never placed afterwards by its turn (the owner, 2026-12-02: "the artifacts should be above question
+   never ever below"). A card is drawn
    once, where the agent raised it - in the order of its turn, as it needs him (the owner, 2026-12-01:
    "just cards should show where the agent needs the user") - or, kept behind one that waited (rule 8),
    at the foot of his chat once that one is settled; one the chat moved past, or its agent took back, while

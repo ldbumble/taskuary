@@ -151,7 +151,9 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
     assert [x['what'] for x in t['fold']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
-    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', 's:sid1:call-1')], 'a step done while it waits stands above it'
+    # ...and the card on screen is never pushed down (the owner's ruling, 2026-12-02): nothing stood above it, so it stays first and the work
+    # done while it waits is counted, never drawn over it
+    assert [(c['id'], c['after'], c.get('stays')) for c in t['cards']] == [('r:7', None, True)], 'it stays where it was raised'
 
 
 def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing_moves_at_his_press():
@@ -168,6 +170,83 @@ def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The tests pass.'})
     assert place() == [(rid, 's:sid1:call-2')], 'his press moved nothing, and what came after it is under the card'
+
+
+def _screen(s, tid) -> list:
+    """The chat top to bottom as the page draws it (chatStream.runsOf): every top row; in a turn each word, view and card its own thing, each
+    run of work one fold named by its first step - and what was said under a card that waits, from the step it was raised after, in that fold."""
+    chatlog.advance(s, tid); out = []
+    for x in chatlog.read(s, tid, 'everything')['items']:
+        if x['kind'] != 'turn': out.append(x['id']); continue
+        cs, under = x.get('cards') or [], set()
+        for c in cs:
+            ids = [st['id'] for st in x['steps']]
+            if c.get('raised') != c['after'] and c['after'] in ids: under |= set(ids[ids.index(c['raised']) + 1 if c.get('raised') in ids else 0:ids.index(c['after']) + 1])
+        things = [c['id'] for c in cs if c['after'] is None]
+        for st in x['steps']:
+            k = 'show' if st.get('name') == 'show' and st.get('status') != 'failed' else 'said' if st.get('k') == 'said' and st['id'] not in under else 'work'
+            if k != 'work' or not str(things[-1:] and things[-1]).startswith('fold:'): things.append(f'{k}:{st["id"]}' if k != 'work' else f'fold:{st["id"]}')
+            things += [c['id'] for c in cs if c['after'] == st['id']]
+        out += things
+    return out
+
+
+@pytest.mark.timeout(60)
+def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_work_joins_the_fold_above_the_card():
+    """The owner's live app, 2026-12-02 (Codex CLI): a page shown; a question card - drawn ABOVE the page already on screen; then the model,
+    its ask_owner answered "running" by its code cell, went on - commands, a subagent, a video shown and drawn between the two - with no press.
+    Read after each beat, the chat only grows at its foot: the page stands where it was shown, the work under the waiting card joins the fold
+    above it, and its own show and end_turn while the card waits are not done - the card is in front of him, and the agent is told so."""
+    from taskuary import agenttools
+    from taskuary.agenttools import FILES_MARK
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    seen = []
+    def grows():
+        now = _screen(s, tid)
+        assert now[:len(seen)] == seen, f'reordered what was on screen: was {seen}, now {now}'
+        seen[:] = now
+    assert chatlog.shown(s, tid, f"Shown in the owner's chat at this step: vendor-review.html. {FILES_MARK}" + json.dumps(
+        [{'id': 1, 'name': 'vendor-review.html', 'path': 'shown:1', 'kind': 'shown', 'content_type': 'text/html', 'size': 9, 'url': '/api/task-artifacts/1'}]))
+    grows()
+    chatlog.step(s, tid, 'codex1', 'c-read', {'k': 'tool', 'name': 'Read', 'file': 'notes.md'}, state='completed')
+    chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'questions', 'questions': [{'question': 'Send it to Erin?'}]})})
+    grows()
+    assert seen[-1] == f'r:{rid}' and seen[0].startswith('show:'), seen
+    time.sleep(1.1)
+    for ref, st in (('c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ls'}), ('c-sh2', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames clip.mp4'}),
+                    ('c-m1', {'k': 'said', 'text': 'Checking the clip while you look.'}), ('c-sub', {'k': 'tool', 'name': 'Task', 'text': 'check the clip'})):
+        chatlog.step(s, tid, 'codex1', ref, st, state='completed'); grows()
+    table = {'type': 'table', 'title': 'Clip', 'columns': ['Frame', 'Seconds'], 'rows': [{'Frame': 'intro', 'Seconds': 4}]}
+    said = agenttools.call(s, tid, 'show', table, {}); grows()
+    assert said.startswith(agenttools.NOT_DONE) and 'waits for his press' in said, said
+    said = agenttools.call(s, tid, 'end_turn', {'did': 'Made the clip.', 'nothing_left': True}, {}); grows()
+    assert 'Kept; card' in said and 'nothing drawn' in said, 'its end is kept, never drawn under the card'
+    from taskuary import selfclose; selfclose.take_marks(tid)
+    assert seen[-1] == f'r:{rid}' and len([x for x in seen if x.startswith('show:')]) == 1, f'nothing new above or under the card that waits: {seen}'
+    time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner')
+    time.sleep(1.1); chatlog.step(s, tid, 'codex1', 'c-m2', {'k': 'said', 'text': 'Sent to Erin.'}); grows()
+    assert seen[-1] == 'said:s:codex1:c-m2' and seen[-2] == f'r:{rid}', 'what comes after his press goes under the card'
+
+
+def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it_and_the_main_call_stays_held():
+    """The owner, 2026-12-02: "if there are subagents they can keep on working that's fine ... it waits when asking for approval but underneath
+    it can work on sub agents". Claude's main call is held at its card; the subagent it started before goes on - its steps join the work above
+    the card, nothing appears under it, and the card is the agent's next thing until his press."""
+    from taskuary import agenttools
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    chatlog.step(s, tid, 'cl1', 'task-1', {'k': 'tool', 'name': 'Task', 'text': 'read the vendor sheets'}, state='in_progress')
+    chatlog.step(s, tid, 'cl1', 'propose-1', {'k': 'tool', 'name': 'mcp__taskuary__propose'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Review', 'text': 'Attached.'})})
+    was = _screen(s, tid)
+    time.sleep(1.1)
+    for i in range(3): chatlog.step(s, tid, 'cl1', f'sub-{i}', {'k': 'tool', 'name': 'Read', 'file': f'vendor-{i}.csv', 'parent': 'task-1'}, state='completed')
+    chatlog.step(s, tid, 'cl1', 'task-1', {'k': 'tool', 'name': 'Task', 'text': 'read the vendor sheets'}, state='completed')
+    assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'], (was, _screen(s, tid))
+    assert agenttools.on_him(s, tid, 'my_task') is None and agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read goes on; a show waits'
+    assert agenttools.on_him(s, tid, 'propose') is None, 'a second card is kept behind the first (cardqueue), never drawn under it'
 
 
 def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():
@@ -789,7 +868,7 @@ def test_what_waits_by_the_box_is_read_beside_the_log_never_drawn_twice():
     general.wait_line(s, tid, 'Also the March numbers', line_id='l-wait')
     got = chatlog.serve(s, tid)
     assert [p['id'] for p in got['pending']] == ['l-wait'] and 'l-wait' not in [x['id'] for x in got['items']]
-    assert set(got) >= {'rev', 'items', 'pending', 'working', 'asking', 'queue', 'hold', 'letters', 'published', 'ran'}
+    assert set(got) >= {'rev', 'items', 'pending', 'working', 'asking', 'queue', 'hold', 'letters', 'ran'}
     conversation.hear(s, tid, ['l-wait'])
     got = chatlog.serve(s, tid)
     assert got['pending'] == [] and 'l-wait' in [x['id'] for x in got['items']]

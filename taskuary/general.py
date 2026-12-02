@@ -1663,17 +1663,21 @@ def _own_file(raw: str, paths: list, tid: int = None):
 
 
 def _show_files(store, tid: int, named: list, paths: list, actor='assistant'):
-    """Each file the chat chose to show (selfclose.SHOW_LINE) goes on the task as its own copy, drawn in the chat under
-    the turn that showed it; one that cannot be shown says why instead of vanishing."""
-    from . import session_artifacts
+    """Each file the chat chose to show (selfclose.SHOW_LINE) goes on the task as its own copy, drawn in the chat where it showed them - one
+    row of the chat, as `show` draws its files (chatlog.shown); one that cannot be shown says why instead of vanishing."""
+    from . import chatlog, outputs, session_artifacts
+    from .agenttools import FILES_MARK
+    kept = []
     for raw in named or []:
         p = _own_file(raw, paths, tid)
         why = "only a file from the agent's own folder can be shown" if p is None else '' if p.is_file() else 'there is no such file'
         if not why:
-            try: session_artifacts.shown(store, tid, p, actor); continue
+            try: kept.append(session_artifacts.shown(store, tid, p, actor)); continue
             except ValueError as e: why = str(e)          # its type, in words: '.exe cannot be shown - only ...'
             except OSError: why = 'it could not be read'
         store.add_comment(tid, 'assistant', 'agent', f'{file_name(raw)} was not shown - {why}.')
+    if kept: chatlog.shown(store, tid, f"Shown in the owner's chat at this step: {', '.join(a['Name'] for a in kept)}. "
+                                       f"{FILES_MARK}{json.dumps([outputs.page_row(a) for a in kept], ensure_ascii=False, separators=(',', ':'), default=str)}")
 
 
 # A FILE IS SAID BY ITS NAME, never the path the agent wrote (the overnight run, 2026-11-03): "Not attached to the reply - C:\Users\...\files\
@@ -1720,7 +1724,7 @@ def read_summary(store, tid: int, reply: str, drafted: str = '') -> tuple:
     if summ and summ['did'] and reply:
         from . import chatlog
         if chatlog.opened_only(store, tid): reply = selfclose.carried(reply, '')
-    if summ: reply = reply or summ['did']
+    if summ and not summ.get('held'): reply = reply or summ['did']      # ...one kept under a card that waits draws nothing (agenttools end_turn)
     if summ and summ.get('name'): _act(store, tid, 'naming the task', take_name, store, tid, summ['name'])
     return reply, summ
 def summary_ends(store, tid: int, summ, asks=()) -> None:
@@ -2976,6 +2980,10 @@ class GeneralSession:
                 # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
                 ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
             except Exception: pass
+            # ...AND THE TABS ITS LAST TURN LEFT ARE PUT AWAY as this one begins - every road's turn begins here (a CLI's, an API card's), so a
+            # browser opened on demand, or by an API card's agent, is tidied as a CLI's is (the owner, 2026-12-02: "does it clean it out on each agent?")
+            from . import browserview
+            shut = browserview.put_away(self.store, self.task_id, self.sid)
             # ...and a run under way is not a session saved: a mark left on the task spoke over this run's own ending (2026-11-04)
             from . import terminal
             self.store.tag_task(self.task_id, terminal.SAVED, False, 'assistant')
@@ -3034,7 +3042,7 @@ class GeneralSession:
                 # the next (a page opened, a set-up done), and in the system prompt each change reopened the warm conversation (2026-11-16)
                 if self.browser_wanted and (browserview.state(self.sid, fresh=True).get('open') or (last and browserview.start(self.sid, last))):
                     browser_tools = True
-                    late.append(browserview.brief() + ((' ' + t) if (t := browserview.tabs_now(self.store, self.task_id, self.sid)) else ''))
+                    late.append(browserview.brief() + ((' ' + t) if (t := browserview.tabs_now(self.sid, shut)) else ''))
                 elif self.browser_wanted and not last and browserview.installed():
                     browser_tools, browser_offer = True, True
                     late.append(browserview.offer()

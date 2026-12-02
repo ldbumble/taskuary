@@ -653,19 +653,24 @@ def tidy(store, tid: int, sid: str) -> list:
     return gone
 
 
+def put_away(store, tid: int, sid: str) -> list:
+    """tidy AS A TURN BEGINS, on every road (general's turn start, a coding CLI's UserPromptSubmit): the addresses of the tabs it closed - a step
+    settled or set aside since holds its tab no longer (owner_tabs), so it goes too. Never raises: a browser that does not answer closes nothing."""
+    try:
+        if sid in FILLING or not state(sid, fresh=True).get('open'): return []
+        was = {t['id']: t.get('url') or 'a blank tab' for t in pages(sid) if t.get('id')}
+        return [was[i] for i in tidy(store, tid, sid) if i in was]
+    except Exception as e: logger.debug(f"task {tid}: the tabs its last turn left were not closed - {e}"); return []
+
+
 def tidy_soon(store, tid: int, sid: str) -> None:
-    "tidy, off the caller's thread - a CLI's turn beginning (hooks: UserPromptSubmit)."
-    def go():
-        try: tidy(store, tid, sid)
-        except Exception as e: logger.debug(f'task {tid}: the tabs its last turn left were not closed - {e}')
-    threading.Thread(target=go, daemon=True, name=f'tidy-tabs-{tid}').start()
+    "put_away, off the caller's thread - a coding CLI's turn beginning (hooks: UserPromptSubmit), whose hook must answer at once."
+    threading.Thread(target=put_away, args=(store, tid, sid), daemon=True, name=f'tidy-tabs-{tid}').start()
 
 
-def tabs_now(store, tid: int, sid: str) -> str:
-    """The tabs of session `sid`'s browser as a turn begins, after the last turn's are put away (tidy) - a fact of the turn, so what it says of
-    a tab is what stands: one a tidy closed is named as closed. '' when the browser lists none."""
-    gone = {t['id']: t.get('url') for t in pages(sid) if t.get('id')}
-    shut = [gone[i] for i in tidy(store, tid, sid) if i in gone]
+def tabs_now(sid: str, shut=()) -> str:
+    """The tabs of session `sid`'s browser as a turn begins, after the last turn's were put away (`shut`, put_away's word) - a fact of the turn,
+    so what it says of a tab is what stands: one closed is named as closed. '' when the browser lists none."""
     ts, on = pages(sid), active_tab(sid)
     if not ts: return ''
     now = '; '.join(f"{t.get('url') or 'a blank tab'}{' (the one you work)' if t.get('id') == on else ''}" for t in ts)

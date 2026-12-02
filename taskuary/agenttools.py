@@ -591,7 +591,10 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         give = lambda: note_found(tid, [n]) if new else None
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
-        was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
+        if n != 'end_turn' and (c := on_him(store, tid, n)):
+            return answer(not_done=f"{n} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
+                          next='what came of it is the answer of the call that raised it, or comes as your next turn')
+        was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
         from . import presswait
         holds, tok = holder(store, tid, n), presswait.RAISED.set(raised := [])
         go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
@@ -627,7 +630,18 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
 # a card holds. So nothing of the agent's is written after a card that waits; a card raised while another waits, by any road, is kept behind
 # it until it is settled (cardqueue.state: every card queues). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
-HELD_FOR = 7 * 24 * 3600         # seconds a CLI's MCP client lets one call of ours run - his press may come days later
+def on_him(store, tid, name: str):
+    """THE CARD THAT HOLDS TASK `tid`'S AGENT, for a call of `name` - None where none does (the owner's live app, 2026-12-02, Codex: its model
+    asked from a code cell that answered "running" a second later, and went on to show a video and end its turn under the question). The
+    card in front of the line, waiting for his press, holds every call that would draw in the chat - a file shown, the turn's end - its turn at
+    work or not (the owner's ruling, 2026-12-02: "a card that waits is never pushed down"). A card it raises meanwhile is kept behind the one
+    that waits and drawn at the foot once that is settled (cardqueue.state), so it pushes nothing; its reads and its work (its commands, its
+    subagents, its browser) go on, folded above. On a road whose calls block it is never met."""
+    if name not in DRAWS or not str(tid or '').isdigit(): return None
+    from . import card
+    return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
+DRAWS = ('show', 'end_turn')       # ...the agent's own calls that draw in the chat where it stands - the rest is a card (queued) or work
+HELD_FOR = 7 * 24 * 3600        # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 class Turn:
     """The turn of session `s` a call is made in. `alive` while s lives AND that turn is still at work (general.turn_of): a turn that ended with
     the call still open - a code cell its model gave up on, a turn cut short - holds it no longer, and its card stands as one no call waits on."""
@@ -1454,6 +1468,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'end_turn':
         from . import selfclose
         keep = {k: a[k] for k in ('name', 'about', 'did', 'on_you', 'nothing_left', 'answer_is_result', 'retry', 'corrections') if k in a}
+        # ...UNDER A CARD THAT WAITS ITS FACTS ARE KEPT AND NOTHING IS DRAWN (the owner's ruling, 2026-12-02: "a card that waits is never pushed
+        # down"): whether its job is met still decides who his press wakes (card.unmet); its words stay off the chat (chatlog.read: `held`)
+        if (c := on_him(store, tid, 'end_turn')):
+            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({**keep, 'held': True}))
+            return f"Kept; card {c['id']} ({c['what'] or 'a card'}) still waits for his press - nothing drawn."
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
@@ -1714,7 +1733,7 @@ def show_files(store, tid: int, paths) -> str:
     from . import outputs, session_artifacts
     from .general import file_name
     if isinstance(paths, str): paths = [paths]
-    roots, rows, why, drawn, reads, gave, named, ok = _show_roots(), [], [], [], [], [], {}, []
+    roots, rows, why, reads, ok = _show_roots(), [], [], [], []
     for raw in list(paths or [])[:12]:
         # ...EACH FILE MAY CARRY ITS OWN TITLE (walk 26, 2026-11-27: a call per file, to title each, made three artifacts of one hand-over)
         raw, title = (raw.get('path') or '', ' '.join(str(raw.get('title') or '').split())[:120]) if isinstance(raw, dict) else (raw, '')
@@ -1733,32 +1752,21 @@ def show_files(store, tid: int, paths) -> str:
         # ...AND EVERY FILE IS READ BACK, DRAWN OR NOT (walk 10, 2026-11-23: a deck's ".pptx cannot be shown" read nothing back, and a stale
         # "212" in it went to the board after "update everything")
         reads.append(p); ok.append((n, p, title))
-        # ...and one of its task's folder is HANDED OVER: drawn in its turn as the file of the folder (this call's, one artifact), never also as a copy
-        if p.is_relative_to(outputs.folder(tid).resolve()):
-            gave.append(p)
-            if title: named[p] = title
-    # ...HANDED BEFORE ITS COPY IS KEPT (the owner, 2026-11-27: a GIF shown in a turn at work "and the whole page flickered"): a chat read between
-    # the two drew the copy as a page of its own, then swapped it for the file - the copy is the agent's handle (FILES_MARK), never drawn (pages)
-    outputs.hand(tid, gave, named)      # ...this call's files together: one hand-over, one artifact
     for n, p, title in ok:
-        # ...A WORKBOOK OR A DOCUMENT IN THE TASK'S OWN OUTPUTS FOLDER IS ALREADY IN FRONT OF HIM (the walks, 2026-11-21: show answered ".xlsx
-        # cannot be shown" while the chat drew the sheet, and the agent told him it could not be previewed): the page previews what it makes there
-        # under the turn that made it (outputs.preview_of) - said so, never refused
+        # ...ONE OF ITS TASK'S FOLDER IS THE FILE OF THE FOLDER (a workbook or a deck previewed as it is - the walks, 2026-11-21: ".xlsx cannot be
+        # shown" while the chat drew the sheet): its row, drawn at this step like every file shown - never also as a copy, never at the turn's foot
+        if p.is_relative_to(outputs.folder(tid).resolve()):
+            rows.append({**outputs.row(tid, p, outputs.rel(tid, p)), **({'title': title} if title else {})}); continue
         try: a = session_artifacts.shown(store, tid, p, 'agent')
-        except ValueError as e:
-            if p.is_relative_to(outputs.folder(tid).resolve()) and outputs.preview_of(p): drawn.append(p.name)
-            else: why.append(f'{n}: {e}')
-            continue
-        except OSError as e: why.append(f'{n}: {e}'); continue
+        except (OSError, ValueError) as e: why.append(f'{n}: {e}'); continue
         rows.append({'id': a['ArtifactId'], 'name': a.get('Name') or p.name, **({'title': title} if title else {}), 'path': f"shown:{a['ArtifactId']}", 'kind': 'shown',
                      'content_type': a.get('ContentType') or '', 'size': a.get('Size') or 0, 'url': f"/api/task-artifacts/{a['ArtifactId']}"})
     from . import attachtext
     say = attachtext.block(attachtext.of_paths(reads), SHOWN_SAY, file_cap=SHOWN_CHARS)
-    if not rows and not drawn and not say: raise ValueError('nothing was shown - ' + '; '.join(why))
+    if not rows and not say: raise ValueError('nothing was shown - ' + '; '.join(why))
     # ...WHERE it stands is the chat's, not the agent's to say (the walk, 2026-11-22: told "under your answer", the agent wrote "the chart below"
     # over a picture drawn above its words): shown, at this step
     said = ' '.join(x for x in (f"Shown in the owner's chat at this step: {', '.join(r['name'] for r in rows)}." if rows else '',
-                                f"In the owner's chat already, previewed as a file of this task: {', '.join(drawn)}." if drawn else '',
                                 f"Not shown - {'; '.join(why)}." if why else '') if x)
     if say: said = f'{said}\n{say}'
     return f'{said} {FILES_MARK}{json.dumps(rows, ensure_ascii=False, separators=(",", ":"))}' if rows else said

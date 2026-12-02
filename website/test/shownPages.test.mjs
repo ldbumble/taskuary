@@ -2,7 +2,7 @@
 // the answer that made it (the owner, 2026-10-09: "only if the agent thinks it's a good way to understand things").
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CSP, csvRows, fitSvg, folded, lineCount, lockDown, outsideLink, placeShown, safeHref, SANDBOX, sheetsOf, shut, withSheets } from "../src/shownPages.js";
+import { CSP, csvRows, fitSvg, folded, lineCount, lockDown, outsideLink, safeHref, SANDBOX, sheetsOf, shut, withSheets } from "../src/shownPages.js";
 
 // THE RED TEAM, 2026-11-24 (T8a): a published page navigated itself to evil/?d=SECRET with no click. Drawn inside a frame whose only rule is
 // frame-src 'none', Chrome refuses that navigation and the page's own scripts still run (checked in one Chrome against a stand-in server)
@@ -94,13 +94,6 @@ test("a page gets the no-network policy first, after its doctype so it keeps sta
 test("a CSV reads as rows, quotes and all", () => {
   assert.deepEqual(csvRows('Category,August\r\nSupplies,"$78,400"\n"Say ""hi""",1\n'),
     [["Category", "August"], ["Supplies", "$78,400"], ['Say "hi"', "1"]]);
-});
-
-// ...and nothing is pinned at the chat's foot (the owner, 2026-11-13): one no answer in the thread holds is not drawn in the chat at all
-test("each item sits under the answer that made it; one whose answer is not in the thread is drawn nowhere in the chat", () => {
-  const msgs = [{ id: "comment-1", role: "user" }, { id: "comment-2", role: "assistant" }];
-  const got = placeShown([{ id: 7, after: "comment-2" }, { id: 8, after: "comment-9" }, { id: 9, after: null }], msgs);
-  assert.deepEqual(got, { by: { "comment-2": [{ id: 7, after: "comment-2" }] } });
 });
 
 // WALK 28 (S1): the website the agent built drew as blue links in Times - styles.css, beside index.html, is a request the page's no-network policy

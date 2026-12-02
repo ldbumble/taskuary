@@ -3,7 +3,7 @@
 // else stays plain text.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { carried, deliverables, family, forTurn, outputOf, outputRefs, outputRow, outputUrl, placeMade, plainCitations, shownOnce, turnFiles } from "../src/taskOutputs.js";
+import { carried, deliverables, family, forTurn, outputOf, outputRefs, outputRow, outputUrl, plainCitations } from "../src/taskOutputs.js";
 
 test("a bare path to a name with spaces is that whole file, not a file called by its first word (stress test 2026-11-02)", () => {
   const listed = [{ path: "Open tasks 2026-11-02.xlsx", name: "Open tasks 2026-11-02.xlsx", kind: "output" }];
@@ -18,21 +18,6 @@ test("a bold path keeps its bold outside the file's name (stress test 2026-11-02
   const got = outputRefs("Saved: **C:/Users/alex/.taskuary/scratch/outputs/TQ-0077/report.xlsx**.", 77);
   assert.deepEqual(got.files, ["report.xlsx"]);
   assert.equal(got.text, "Saved: **`report.xlsx`**.");
-});
-
-test("a file the answer names and also showed is one card, open - the shown copy is not drawn again (stress test 2026-11-02)", () => {
-  const shown = [{ id: 7, name: "desk.svg", kind: "shown" }, { id: 8, name: "chart.png", kind: "shown" }];
-  const { isShown, rest } = shownOnce(["desk.svg"], shown);
-  assert.equal(isShown("desk.svg"), true);
-  assert.equal(isShown("notes.md"), false);
-  assert.deepEqual(rest.map((p) => p.id), [8]);
-  assert.deepEqual(shownOnce([], undefined).rest, []);
-});
-
-test("a picture shown twice in one turn is drawn once, the last showing (the walk, 2026-11-18)", () => {
-  const shown = [{ id: 9, name: "Northwind ledger portal.png", kind: "shown" }, { id: 11, name: "Northwind ledger portal.png", kind: "shown" },
-    { id: 12, name: "notes.md", kind: "shown" }];
-  assert.deepEqual(shownOnce([], shown).rest.map((p) => p.id), [11, 12]);
 });
 
 const HOME = "C:/Users/alex/.taskuary/scratch/outputs";
@@ -88,26 +73,6 @@ test("a chip resolves through the real route, and says so when the file is not t
   assert.equal(outputRow(17, "b.pdf", null).missing, false);              // listing not loaded yet: not called missing
 });
 
-// NOTHING PINNED AT THE CHAT'S FOOT (the owner, 2026-11-13): a file stood in a list under the whole conversation when no answer named it. A
-// file is in the turn that was at work when it was written, as the work card is (landing.landingTurn); one no turn made is in no turn
-test("a file the server placed nowhere goes to the turn at work when it was written; one no turn made is in no turn", () => {
-  const T = (h, m, s = 0) => new Date(2026, 10, 13, h, m, s) / 1000, at = (h, m) => `2026-11-13 ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
-  const turns = [{ id: "t:a:0", answer: "comment-4", started: T(9, 0), ended: T(9, 5) },
-    { id: "t:b:0", started: T(10, 0), ended: T(10, 4) }, { id: "t:c:0", started: T(11, 0), ended: null }];
-  const listed = [{ path: "kept.xlsx", by: "comment-4", at: at(9, 2) },        // the server's own pick stands
-    { path: "during.csv", by: null, at: at(10, 2) },                            // ...written while the second turn worked
-    { path: "live.md", by: "comment-99", at: at(11, 3) },                       // ...an answer this list has not got: the turn at work now
-    { path: "dropped in.pdf", by: null, at: at(10, 30) },                       // ...between turns: nobody's
-    { path: "before.txt", by: null, at: at(8, 0) }];
-  assert.deepEqual(placeMade(listed, turns).map((r) => [r.path, r.by]),
-    [["kept.xlsx", "comment-4"], ["during.csv", "t:b:0"], ["live.md", "t:c:0"], ["dropped in.pdf", null], ["before.txt", null]]);
-  // ...and turnFiles draws each where that turn names it, and nowhere else
-  const placed = placeMade(listed, turns), words = "The rows are in `during.csv`.";
-  assert.deepEqual(turnFiles({ listed: placed, id: "t:b:0", words, tid: 17 }).map((f) => f.path), ["during.csv"]);
-  assert.deepEqual(turnFiles({ listed: placed, id: "t:c:0", words, tid: 17 }), []);
-  assert.deepEqual(placeMade(undefined, turns), []);
-});
-
 test("anywhere else a citation is shown, it reads as the file's name", () => {
   assert.equal(plainCitations(`Done: :codex-file-citation{path="${HOME}/TQ-0017/a.xlsx" artifact_kind="workbook"}`), "Done: `a.xlsx`");
 });
@@ -132,12 +97,6 @@ test("v1..v9 list once with 8 earlier versions, and every other file it made is 
   assert.deepEqual(new Set(["Vendor pricing v9.xlsx", "vendor_pricing_final.xlsx", "vendor pricing (2).xlsx", "vendor-pricing-20261027-1530.xlsx",
     "drafts/vendor pricing draft.xlsx"].map(family)), new Set(["vendor pricing.xlsx"]));
   assert.equal(new Set(["budget 2025.xlsx", "budget 2026.xlsx", "region 1.csv", "region 2.csv"].map(family)).size, 4);
-});
-
-test("an older version of a file a turn made is that file's history, not one more file in the turn", () => {
-  const listed = [{ ...outputRow(17, "plan_v2.md"), by: "comment-3", at: "2026-11-13 10:02:00" }, { ...outputRow(17, "plan_v1.md"), by: "comment-3", at: "2026-11-13 10:01:00" }];
-  const made = turnFiles({ listed, id: "comment-3", words: `Done: ${HOME}/TQ-0017/plan_v2.md`, tid: 17 });
-  assert.deepEqual(made.map((r) => [r.path, r.earlier.map((e) => e.path)]), [["plan_v2.md", ["plan_v1.md"]]]);
 });
 
 // "TQ-0012 % Collected all-in-one v9.xlsx" is a real name an agent gave a workbook. A path on disk is its name as written - decoded, or
@@ -167,20 +126,6 @@ test("the task's folder and its files named bare become code spans the chat open
   assert.ok(!outputRefs(`see ${win("C:", "x", "scratch", "outputs", "TQ-1349", "")} now`, 1348, []).text.includes(Q));
 });
 
-test("each turn shows the file as it made it; the newest turn the file itself (the owner, 2026-11-07: same file with revisions)", () => {
-  const now = { id: "output:tools.md", path: "tools.md", name: "tools.md", kind: "output", url: "/api/task-outputs/8/tools.md", by: "comment-9" };
-  const then = { ...now, id: "output:tools.md@3", url: "/api/task-outputs/8/tools.md?turn=3", turn: "comment-3", by: "comment-3" };
-  const listed = [now], versions = [then];
-  assert.deepEqual(forTurn(listed, versions, "comment-3"), [then]);              // turn 1 reads the copy it left
-  assert.deepEqual(forTurn(listed, versions, "comment-9"), [now]);               // ...the newest turn the file as it is now
-  assert.equal(forTurn(listed, undefined, "comment-3"), listed);
-  const words = "Here is the comparison: `tools.md`";
-  assert.deepEqual(turnFiles({ listed: forTurn(listed, versions, "comment-3"), id: "comment-3", words, tid: 8 }).map((f) => f.url), [then.url]);
-  assert.deepEqual(turnFiles({ listed: forTurn(listed, versions, "comment-9"), id: "comment-9", words, tid: 8 }).map((f) => f.url), [now.url]);
-  // ...and a file since deleted is still there under the turn that made it
-  assert.deepEqual(forTurn([], versions, "comment-3"), [then]);
-});
-
 // RAW PATHS IN THE ANSWER (the product audit, 2026-11-08): the picture's whole path stood on a line of its own over its card, and a path in
 // backticks came out as ```name```. A file's own line is its card; a path in backticks is its name in them
 test("a line that is only one of the task's files goes, and a path in backticks keeps one pair", async () => {
@@ -204,28 +149,4 @@ test("a short table holds its own rows' room, a long one the turn's file body, o
   assert.match(linesFit({ lines: 3 }, "md"), /^min\(/);
   assert.equal(linesFit({ name: "old.csv" }, "table"), null, "no count: the fixed body holds it, as before");
   assert.equal(linesFit({ lines: 9 }, ""), null, "only a table or a page of words is sized by its lines");
-});
-
-// A FILE ANOTHER TURN MADE IS NOT DRAWN AGAIN (the walk, 2026-11-18): the agent's posts file stood whole under three answers that only spoke of it
-test("a file a turn only names, made by another turn, stays under the turn that made it", () => {
-  const posts = { id: "output:posts.txt", path: "posts.txt", name: "posts.txt", kind: "output", url: "/api/task-outputs/8/posts.txt", by: "comment-3" };
-  const words = `The three drafts are in ${HOME}/TQ-0008/posts.txt.`;
-  assert.deepEqual(turnFiles({ listed: [posts], id: "comment-3", words, tid: 8 }).map((f) => f.path), ["posts.txt"]);
-  assert.deepEqual(turnFiles({ listed: [posts], id: "comment-9", words, tid: 8 }), []);
-  // ...and one the listing does not place is still drawn where an answer names it
-  assert.deepEqual(turnFiles({ listed: [{ ...posts, by: null }], id: "comment-9", words, tid: 8 }).map((f) => f.path), ["posts.txt"]);
-});
-
-// ONE THING, ONE PLACE (the owner, 2026-11-23, of a post card whose picture also stood above it as a file: "don't need both"; "images that
-// are connected to text don't make it 2 artifacts but one"): what a card carries is drawn in the card, never again as a file of a turn
-test("a file a card carries is the card's alone: a post's picture, an email's attachment; a file the words only name stays a file", () => {
-  const listed = ["hill.png", "rates.xlsx", "notes.md"].map((n) => ({ path: n, name: n, by: "t1" }));
-  const post = { ReviewId: 4, post: { type: "linkedin_post", text: "A walk up the hill", image: "hill.png" } };
-  const email = { ReviewId: 5, Deliver: JSON.stringify({ to: ["erin@northwind.example"], attachments: [{ name: "rates.xlsx", path: `${HOME}/TQ-0008/rates.xlsx` }] }) };
-  const made = (skip) => turnFiles({ listed, id: "t1", words: "Made hill.png, rates.xlsx and notes.md.", tid: 8, skip }).map((f) => f.name);
-  assert.deepEqual(made(carried([post])), ["rates.xlsx", "notes.md"]);
-  assert.deepEqual(made(carried([post, email])), ["notes.md"]);
-  assert.deepEqual(made([]), ["hill.png", "rates.xlsx", "notes.md"]);   // the old road: all three, two of them beside the cards that carry them
-  // ...a picture the words merely mention, with no card carrying it, is one file
-  assert.deepEqual(turnFiles({ listed: [listed[0]], id: "t1", words: "Here is hill.png.", tid: 8, skip: carried([]) }).map((f) => f.name), ["hill.png"]);
 });

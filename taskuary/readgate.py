@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import presspolicy as pp
+from .floor import resolved
 NEVER = NEVER_WRITE = pp.why('secret')          # said as the one rulebook says it (presspolicy)
 UNKNOWN = 'where that path leads is not known until it runs'      # a path built as the line runs: nothing says it is outside (judge)
 ALLOWED = 'Allowed - this task may read that folder'      # a read's Approve, said as what it did: nothing "ran" (heldCard says the same)
@@ -33,7 +34,7 @@ _WILD = re.compile(r'[*?\[]')
 _ENV_REF = re.compile(r'''(?:os\.environ(?:\.get)?|os\.getenv|process\.env|Deno\.env\.get|\bENV|\$ENV)\s*[\[({.]?\s*["']?([A-Za-z_]\w*)["']?\s*[\])}]?''')
 
 
-def _n(p) -> str: return os.path.normcase(os.path.realpath(os.path.expanduser(str(p))))
+def _n(p) -> str: return os.path.normcase(resolved(os.path.expanduser(str(p))))
 def _in(p: str, root: str) -> bool: return bool(root) and (p == root or p.startswith(root.rstrip('\\/') + os.sep))
 
 
@@ -234,7 +235,7 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
         if sec: return [], pp.wall_of([pp.act('secret', f'{verb} {raw}')])[0]
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
-        p = os.path.realpath(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
+        p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
         held.setdefault(folder, []).append('' if folder == p else os.path.basename(p))
     over = lambda f, ns: write and replaces and any(os.path.isfile(os.path.join(f, n)) for n in ns if n)

@@ -605,8 +605,6 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         return {}
     if how == 'dismissed': return _deny(said)
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
-    from . import landing
-    if cmd and (lands := landing.push_asked(store, tid, cmd, cwd, about)): return _deny(lands[1])      # the landing card's own button, never a second card
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
@@ -745,8 +743,8 @@ def _argv(shell: str, cmd: str) -> list: return replay({'shell': shell, 'command
 def run_(p: dict, cwd: str = '', timeout: int = 300) -> tuple:
     """THE ONE EXECUTOR FOR A STEP TAKEN ON HIS PRESS (the roads audit, 2026-11-19 #8): the call as the agent's own tool would have run it
     (replay), in its folder, no input, its output read as words (text) -> (exit code, what it said). A held shell step's Approve and the
-    landing card's Push / Open a PR (landing._push, _pr) both run through it, so a push he pressed meets the git, the credentials and the
-    shell the agent's own `git push` would have - never a second git of Taskuary's own PATH."""
+    landing card's Open a PR (landing._pr) both run through it, so a push he pressed meets the git, the credentials and the shell the agent's
+    own `git push` would have - never a second git of Taskuary's own PATH."""
     from . import spawn
     r = spawn.run(replay(p), cwd=cwd or None, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)   # bytes: text() reads them
     return r.returncode, text(r.stdout) + text(r.stderr)

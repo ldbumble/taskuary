@@ -30,7 +30,7 @@ def _frozen(kind: str, state, old: dict, new: dict) -> list:
 def _strict() -> bool: return 'PYTEST_CURRENT_TEST' in os.environ
 
 
-# EVERY USE OF THE WRITER'S CONNECTION IS UNDER THE STORE'S LOCK (walk 3, 2026-11-19, a py-spy dump of the freeze): `migrated` read
+# EVERY USE OF THE WRITER'S CONNECTION IS UNDER THE STORE'S LOCK (walk 3, 2026-11-19, a py-spy dump of the freeze): a read
 # store.cx bare on a request thread while another held the lock mid-statement - sqlite's connection mutex on one side, the GIL on the
 # other, and every request stopped. The helpers take the (re-entrant) lock themselves, so no caller can forget it.
 def _bump(store, tid: int) -> None:
@@ -194,13 +194,13 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     return n            # ...a step is its road's news (run-tail), never a task-changed of its own
 
 
-def _drawn(r: dict, lit: bool) -> bool:
-    """A row of another card (`held`: a row of a card of many, a step on the card he pressed) is drawn on that card; an offer outside the line
-    only while no card of the line waits (one box, D). And a
+def _drawn(r: dict) -> bool:
+    """A row of another card (`held`: a row of a card of many, a step on the card he pressed) is drawn on that card; every other card where it
+    was raised, whatever else waits (the owner, 2026-12-01: "show where it raised like everything else"). And a
     letter that never had words is no card he saw (walk 4, 2026-11-19: a greyed "Subject / Attach a file / Send" stood where a newer draft
     replaced an empty one): once it is not his to press it draws nowhere."""
     if r['Kind'] != 'card': return True
-    if r['State'] == 'held' or r['State'] == 'offer' and lit: return False
+    if r['State'] == 'held': return False
     b = json.loads(r['Body'] or '{}')
     return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not b.get('was') and (b.get('status') or r['State']) not in ('pending', 'approved', 'edited', 'sent'))
 
@@ -271,12 +271,11 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
         n = (store._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (int(tid),)) or {}).get('Rev', 0)
         side = also() if also else None
     kids, out = {}, []
-    lit = any(r['Kind'] == 'card' and r['State'] == 'pending' for r in rows)
     land = _land(store, tid)
     for r in rows:
         if r['Parent'] is not None: kids.setdefault(r['Parent'], []).append(r)
     for r in rows:
-        if r['Parent'] is not None or not _drawn(r, lit): continue
+        if r['Parent'] is not None or not _drawn(r): continue
         x = _item(r)
         if r['Kind'] == 'turn':
             ks = kids.get(r['Id'], [])
@@ -303,7 +302,7 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             at, when = {k['Key']: k['Id'] for k in ks}, {k['Key']: k.get('At') or 0 for k in ks}
             x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))
                                                               or (when.get(s['id']) or 0) < _until(c)), None)}
-                          for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k, lit)]
+                          for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
             # ...THE LANDING CARD TOO (the design review, 2026-12-01: drawn at its turn's foot, under what its agent wrote after his press): it has no
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
@@ -353,7 +352,7 @@ def moved_past(store, out: list, tid: int = None) -> None:
             if c.get('status') == 'pending': c.update({'status': 'passed'} if c.get('review') in past else {'stands': True})   # ...one the rule keeps (his own email) still stands
 
 
-# ── the producers' doors (dual-write: the legacy reader still serves the page; the log is written beside it) ─────────────────────────
+# ── the producers' doors: each writes the log as it happens ───────────────────────────────────────────────────────────────
 def _safe(f):
     "A producer's write to the log never breaks the road it rides on: the old record is still what the agent and the page read."
     def go(*a, **k):
@@ -379,15 +378,19 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     from .conversation import _mail, stamp
     tid = int(tid)
     mails = {str(x['MessageId']): x for x in _mail(store, tid)} if any(k == 'mail' for k, _ in new) else {}
+    # ...a message a joined thread's one line already stands for (came_in: "<name>'s thread joined") is in the chat there, never again on its own
+    if mails:
+        for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='arrival' AND Key LIKE 'j:%'", (tid,)):
+            for m in (json.loads(r['Body'] or '{}').get('thread') or {}).get('mids') or []: mails.pop(str(m), None)
     presses = {m['id'].split('-')[1]: m for m in general.press_lines(store, tid)} if any(k == 'press' for k, _ in new) else {}
     # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
-    # ...and so is one a task's first read froze while its start was on its way (migrate: the old list drew it "starting" from the press)
-    ahead = (o := open_turn(store, tid)) and o['State'] in LIVE and not _kids(store, o) and (json.loads(o['Body'] or '{}').get('ahead') or o.get('Src') == 'legacy')
+    ahead = (o := open_turn(store, tid)) and o['State'] in LIVE and not _kids(store, o) and json.loads(o['Body'] or '{}').get('ahead')
     # ...one turn at work, ever: a turn the agent never answered is over when the next begins - before what this hand-over took is appended
     if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)): update(store, tid, old['Key'], state='done')
-    if any(k == 'turn' for k, _ in new): opener(store, tid, at)
+    # ...what made the task stands above the first thing heard on it - a turn's start, or his line a turn is on its way for
+    if any(k in ('turn', 'line') for k, _ in new): opener(store, tid, at, his=any(k == 'line' for k, _ in new))
     for k, r in new:
         if k == 'line':
             # ...heard at his press, a beat before its row is filed (general.take_line): its place is taken now, its words come with the row (filed)
@@ -524,11 +527,10 @@ def void(_): return None
 @_safe
 def ran(store, tid: int) -> None:
     """A ROUTINE'S RUN OF STEPS IS ITS TASK'S TURN (flow.turn), written as it goes: each step under it in order, at work while the run has the
-    task (workflows.at_work), its last word once it is over. One key for the run (`run:<task>`), the one the frozen list gives it, so a task
-    read mid-run goes on in place. A task not frozen yet is frozen whole at its first read."""
+    task (workflows.at_work), its last word once it is over. One key for the run (`run:<task>`), so a task read mid-run goes on in place."""
     from . import flow, workflows
     tid = int(tid)
-    if not migrated(store, tid) or not (ft := flow.turn(store, tid, workflows.at_work(tid))): return
+    if not (ft := flow.turn(store, tid, workflows.at_work(tid))): return
     key = ft['id']
     put(store, tid, 'turn', key, {k: ft[k] for k in ('at', 'started', 'ended', 'text')} if ft['state'] == 'done' else {'at': ft['at'], 'started': ft['started']},
         state=ft['state'], src=f'run:{tid}')
@@ -954,21 +956,26 @@ def _inputs(store, tid: int) -> bool:
 
 
 @_safe
-def opener(store, tid: int, at: float = None, above: bool = False) -> None:
+def opener(store, tid: int, at: float = None, above: bool = False, his: bool = False) -> None:
     """THE FIRST TURN'S INPUT, where nothing he typed and nothing that came in opens the chat: his own ask (New - `a:`, his line) or what
     started it (a routine, a report, his promise - `s:`). Appended before the turn it began, once. `above`: what came in is about to be drawn
-    first (came_in) - the item goes above it, unless a message of the task is that item itself (started_by `message`)."""
+    first (came_in) - the item goes above it, unless a message of the task is that item itself (started_by `message`). `his`: a line he typed
+    is about to open it - the item goes above it, and his line is his ask, said once."""
     from . import ownwork
     from .conversation import started_by, stamp, _mail
     if _inputs(store, tid): return
     t = store.get_task(int(tid)) or {}
-    row = next((x for x in _mail(store, int(tid)) if (x.get('Channel') or '') == OWN), None)
-    if not above and (said := ownwork.ask(store, t, row)):
+    ms = _mail(store, int(tid))
+    row = next((x for x in ms if (x.get('Channel') or '') == OWN), None)
+    # ...the item that made it first, where one did - his words on it are his line under it, never the item's title in his place
+    if (by := started_by(store, t)):
+        if not (above and by.get('message')):
+            put(store, tid, 'arrival', f's:{tid}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False,
+                                                   'at': t.get('CreatedAt'), 'files': 0, 'words': by['words']}, src='started', at=at)
+    # ...else his own ask - where no message came in to open it (one that did is drawn as it is heard)
+    elif not (above or his) and not any((x.get('Channel') or '') != OWN for x in ms) and (said := ownwork.ask(store, t, row)):
         when = row['T'] if row else _when(t.get('CreatedAt'))
         put(store, tid, 'line', f'a:{tid}', {'at': stamp(when), **said}, src='ask', at=at)
-    elif (by := started_by(store, t)) and not (above and by.get('message')):
-        put(store, tid, 'arrival', f's:{tid}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False,
-                                               'at': t.get('CreatedAt'), 'files': 0, 'words': by['words']}, src='started', at=at)
 
 
 def _waits_from(store, tid: int):
@@ -1025,8 +1032,8 @@ def came_in(store, tid: int) -> None:
 def advance(store, tid: int) -> None:
     """The cards on task `tid` (cardqueue.state) into the log: each card that waits is put as a pending card where it was raised (_turn_of)
     - its call is held at it (presswait), so nothing of its agent's is written under it while it waits; a card that stood is updated in place
-    as it is pressed, withdrawn or moved past, never moved. A card outside the line (Taskuary's own offer beside a reply - a skill) stands as
-    an `offer`, drawn only while no card of the line waits."""
+    as it is pressed, withdrawn or moved past, never moved. A card outside the line (his own email, a workflow's step) stands as an `offer`,
+    drawn where it was raised as every card is."""
     from . import cardqueue
     from .conversation import _card, unwritten
     from .processing_unread import OWNER_ACTORS
@@ -1105,10 +1112,7 @@ def advance(store, tid: int) -> None:
         put(store, tid, 'card', f'r:{rid}', {**_card(rv), 'offer': True}, parent=_turn_of(store, tid, rv), state='offer', src=f'review:{rid}')
     # ...AND ONE HE PRESSED BEFORE ITS ROW WAS WRITTEN STILL STANDS (nothing he did vanishes): raised and pressed - or pressed and failed -
     # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it
-    from .conversation import ep
-    with store.lock: froze = store.cx.execute("SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Src='legacy'", (tid,)).fetchone()['a'] or 0
     for rid, rv in by.items():
-        if froze and ep(rv.get('CreatedAt')) < froze - 1: continue       # ...what the old build drew was frozen as it was (migrate; a stamp is a whole second)
         if f'r:{rid}' in rows or rv['Status'] == 'pending' or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
         if cardqueue.obsolete_read(store, tid, rv): continue      # ...a held read the gate lets through now was never his to answer, answered or not
         if cardqueue._p(rv).get('card') in by: continue           # ...a card's own step stood on that card, never as one of its own
@@ -1238,120 +1242,6 @@ def live_card(store, tid: int):
     return _item(dict(r)) if r else None
 
 
-# ── MIGRATION (stage 6): what he saw stays as he saw it ───────────────────────────────────────────────────────────────────────────────────
-_BACKED = set()
-_BACKUP = {}          # db path -> {'thread': the copy at work, 'failed': when it last failed}
-BACKUP_AGAIN = 600.   # seconds before a copy that failed is tried again
-def backed_up(store) -> bool:
-    """A copy of the database before the first task is written into the log - nothing is migrated without one (backups.make, `before-chatlog`).
-    NEVER MADE INSIDE A READ (the owner's live app, 2026-11-19: the copy failed on every chat read and each read waited 6-19 s for it): made
-    once per process on its own thread, a failure remembered and tried again after BACKUP_AGAIN, never on every read. True once it exists;
-    a store in memory has nothing to lose."""
-    from pathlib import Path
-    db = getattr(store, '_path', '') or ''
-    if db in _BACKED or db == ':memory:' or not Path(db).is_file(): return True
-    try:
-        if store.get_setting('chatlog_backup', ''): _BACKED.add(db); return True
-    except Exception: return False
-    st = _BACKUP.setdefault(db, {})
-    if (t := st.get('thread')) and t.is_alive(): return False
-    if time.time() - st.get('failed', 0) < BACKUP_AGAIN: return False
-    def make():
-        from . import backups
-        try:
-            out = backups.make(db, Path(db).parent, why='before-chatlog', files=False)
-            if not out: raise RuntimeError('no database to copy')
-            store.set_setting('chatlog_backup', str(out), 'router'); _BACKED.add(db)
-        except Exception as e:
-            st['failed'] = time.time()
-            logger.warning(f'chatlog: no copy of the database before the log yet - nothing migrates; tried again in {int(BACKUP_AGAIN)} s ({e})')
-    st['thread'] = threading.Thread(target=make, daemon=True, name='chatlog-backup'); st['thread'].start()
-    return False
-
-
-def migrated(store, tid: int) -> bool:
-    with store.lock: r = store.cx.execute('SELECT Migrated FROM chatlog_task WHERE TaskId=?', (int(tid),)).fetchone()
-    return bool(r and r['Migrated'])
-
-
-def migrate(store, tid: int, legacy=None) -> bool:
-    """A TASK'S CHAT, FROZEN ONCE AS IT WAS LAST DRAWN (the spec's §4): the list the old build serves (`legacy` - conversation_legacy.items) is
-    written item by item in its order - each turn's steps and cards under it - and from then on the producers append. What waits by the box
-    stays pending; a turn at work stays at work, so its road goes on appending under it; of two cards that waited at once the front stays
-    and the other is held (one box). Done once per task, under the store's lock; True when it was done now."""
-    # ...THE LIST IT WRITES IS OF THE LOG AS IT STANDS (Windows CI, 2026-11-26: built before the lock, with the turn's answer filed in between -
-    # the freeze cleared the row that answer had just ended and wrote the turn without it, an answer in no turn for good): a log written to
-    # since the list was built is no longer that list's - it is built again, and a log that never holds still is frozen by a later read
-    for _ in range(FREEZE_TRIES):
-        if (done := _migrate(store, tid, legacy)) is not None: return done
-    # ...AND A LOG THAT NEVER HELD STILL IS FROZEN ONCE UNDER THE LOCK (macOS CI, 2026-11-26: a card raised by the read itself wrote the log on
-    # every try, the tries ran out, and the read drew the turn without its card): the list built while nothing else can write is the log's own
-    with store.lock: return bool(_migrate(store, tid, _legacy(store, tid)))
-
-
-FREEZE_TRIES = 3
-def _migrate(store, tid: int, legacy=None):
-    "One try at the freeze: True done now, False not to be done (done already, no copy yet), None when the log was written to under the list."
-    if migrated(store, tid) or not backed_up(store): return False
-    n, got = _stamp(store, tid), legacy if legacy is not None else _legacy(store, tid)
-    # ...A LIST THAT HELD NOTHING HE SAW HAS NOTHING TO FREEZE (a new coding task read as its first start began: the old list drew no line yet,
-    # the freeze wiped the line the press had heard, and his line stood by the box for good under the task's title, answered): the log is the record
-    bare = lambda x: x['kind'] == 'turn' and x.get('state') in LIVE and not (x.get('steps') or x.get('text') or x.get('cards'))
-    items, keep = got.get('items') or [], all(bare(x) for x in got.get('items') or [])   # ...still drawn: the turn at work is written beside it
-    with store.lock:
-        if migrated(store, tid): return False
-        if legacy is None and _stamp(store, tid) != n: return None
-        # ...what dual-write wrote before is the warm-up: the list is the record
-        if not keep:
-            store.cx.execute('DELETE FROM chatlog WHERE TaskId=?', (int(tid),))
-        prev = 0.
-        def row(kind, key, body, parent=None, state=None):
-            nonlocal prev
-            at = max(prev, _when(body.get('started') if kind == 'turn' else body.get('at')) if (body.get('started') or body.get('at')) else prev)
-            prev = at
-            cur = store.cx.execute('INSERT OR IGNORE INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
-                                   (int(tid), key, kind, parent, at or time.time(), 'legacy', json.dumps(body, default=str), state))
-            return cur.lastrowid
-        for x in items:
-            body = {k: v for k, v in x.items() if k not in ('id', 'kind', 'state', 'steps', 'cards', 'opening', 'doing') and not k.startswith('_')}   # (what a turn does this moment is read live: _now)
-            if x['kind'] != 'turn':
-                row(x['kind'], x['id'], body, state=x.get('status') if x['kind'] == 'card' else None); continue
-            n = row('turn', x['id'], body, state=x.get('state')); _adopt(store, tid, n)
-            if x.get('state') in LIVE and x.get('sid'):
-                store.cx.execute('UPDATE chatlog SET Src=? WHERE Id=?', (f"sid:{x['sid']}", n))
-            for i, s in enumerate(x.get('steps') or []):
-                store.cx.execute('INSERT OR IGNORE INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
-                                 (int(tid), f"{x['id']}:s{i}", 'step', n, prev or time.time(), 'legacy', json.dumps(s, default=str), s.get('status')))
-            for c in x.get('cards') or []:
-                store.cx.execute('INSERT OR IGNORE INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
-                                 (int(tid), c['id'], 'card', n, prev or time.time(), 'legacy', json.dumps({k: v for k, v in c.items() if k not in ('id', 'kind')}, default=str), c.get('status')))
-        store.cx.execute("INSERT INTO chatlog_task (TaskId, Rev, Migrated) VALUES (?, 1, datetime('now')) ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1, Migrated=excluded.Migrated",
-                         (int(tid),))
-        store.cx.commit()
-    return True
-
-
-# ...AND A CARD RAISED SINCE IS A LOG WRITTEN TO (macOS CI, 2026-11-27: the cards worker raised a sign-in's card between the list and the freeze;
-# the list had no card, the freeze wrote none and cleared where the worker had noted it - pending, drawn nowhere for good)
-def _stamp(store, tid: int) -> tuple:
-    with store.lock: return rev(store, tid), store.cx.execute('SELECT MAX(ReviewId) m FROM review WHERE TaskId=?', (int(tid),)).fetchone()['m']
-
-
-def _legacy(store, tid: int) -> dict:
-    from . import conversation_legacy
-    return conversation_legacy.items(store, int(tid))
-
-
-def migrate_open(store, stop=None) -> int:
-    "The background pass after start-up: every open task's chat frozen into the log, one at a time - a done task migrates when it is opened."
-    n = 0
-    for t in store._rows("SELECT TaskId FROM task WHERE Status NOT IN ('done','dropped') ORDER BY TaskId DESC"):
-        if stop is not None and stop.is_set(): break
-        try: n += migrate(store, t['TaskId'])
-        except Exception as e: logger.warning(f"chatlog: task {t['TaskId']} not migrated - {e}")
-    return n
-
-
 # ── THE READER (stage 8): the page's chat is the log's - and what stands beside it, read here ──────────────────────────────────────────────
 def serve(store, tid: int, level: str = None) -> dict:
     "The chat of task `tid` (_serve), its mail read once (conversation.mail_once)."
@@ -1361,13 +1251,10 @@ def serve(store, tid: int, level: str = None) -> dict:
 
 def _serve(store, tid: int, level: str = None) -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
-    what the agent asks, the line of cards and the hold. A task is frozen into the log at its first read
-    (migrate); what waits is never also drawn (an input is in one place)."""
+    what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
+    drawn (an input is in one place)."""
     from . import general, origin, workflows
     tid = int(tid)
-    # ...A TASK NOT YET FROZEN WHILE THE COPY BEFORE THE LOG IS STILL BEING MADE (backed_up, on its own thread) reads as the old build drew it -
-    # exactly what the freeze will write - and never waits for the copy
-    if not migrated(store, tid) and not migrate(store, tid) and not migrated(store, tid): return _legacy(store, tid)
     hold_ = origin.hold(store, tid)
     at_work = general.working(store, tid) if not hold_ else bool(getattr(general._live_of(tid), 'busy', False))
     # ...A TURN WHOSE ANSWER IS FILED IS OVER (recorded 2026-11-12: its session read busy a beat after the answer was filed, and the dots stood
@@ -1378,8 +1265,12 @@ def _serve(store, tid: int, level: str = None) -> dict:
     # ...AND THE TURN ENDING IS NOT YET A CHAT AT REST (`ending`): what came in while it worked stays by the box until its session lets go -
     # written at the foot by this read (came_in), the next one (its session still busy, the turn no longer the newest) read it at work again
     with store.lock: t, w = open_turn(store, tid), _waits_from(store, tid)
+    # ...AND AN INPUT HANDED OVER ON IT (general.hand - a saved sign-in typed for the answer that asked it) KEEPS ITS TURN AT WORK until the agent
+    # hears it, where that turn is the chat's newest (below): the browser audit, 2026-11-15 - for the seconds it was typed the chat read
+    # "waiting on you" over the answer that handed it over
+    handed = at_work and bool(general.HANDED.get(tid)) and w is None
     if at_work and t and t['State'] not in LIVE and w is None: at_work, ending = False, not general.HANDED.get(tid)     # (a line of his not yet heard keeps it)
-    else: ending = False                    # ...an input handed over (general.hand) begins the next turn: it stands in the chat from the first read
+    else: ending = False
     if at_work and (h := _halted(store, tid)): at_work = any(not get(store, tid, w.get('line') or f"c:{w['id']}") for w in general.waiting_lines(store, tid)) or h == 'stopped_turn' and bool(getattr(general._live_of(tid), 'owes_stop', lambda: False)())
     at_work = at_work or workflows.at_work(tid)            # ...a routine running its steps is at work with no agent at all (flow.turn)
     # ..."working" is one fact (general.working): a turn the log holds at work while nothing works has either not begun yet - nothing of it is
@@ -1397,6 +1288,7 @@ def _serve(store, tid: int, level: str = None) -> dict:
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)
     if at_work and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE and w is None and not workflows.at_work(tid):
         at_work, ending = False, not general.HANDED.get(tid)
+    if handed and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE: at_work, ending, tail['state'] = True, False, 'working'
     out = got['items'] if at_work else [x for x in got['items'] if not (x['kind'] == 'turn' and x.get('state') in LIVE)]
     # ...A TASK A STRANGER'S WORDS HOLD DRAWS NO CARD TO PRESS until he trusts them (the judge's browser round, 2026-11-19: the reply drafted on a
     # stranger's mail stood as the email card, Send lit, where the hold's line and its Trust belong): the hold is the one move, beside the list

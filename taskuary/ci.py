@@ -69,12 +69,6 @@ def _save_pr(store, task_id: int, pr: dict, actor='ci'): _save(store, task_id, '
 def _save_push(store, task_id: int, info: dict, actor='ci'): _save(store, task_id, 'push', info)
 
 
-def flow(store) -> str:
-    """'pr' (a draft pull request) or 'direct' (straight onto the default branch). The
-    owner's call: on your own repo the PR is ceremony, on a shared one it is the review."""
-    return store.get_setting('git_flow', 'pr')
-
-
 def branch_for(store, task_id: int, cwd: str) -> str:
     """The branch the agent actually worked on. Whatever is checked out IS the answer - the
     agent chose it (or stayed on the default), and guessing a name we did not create would
@@ -215,54 +209,6 @@ def _where(store, task_id: int):
     repo = repo or _cfg(store).get('default_repo')
     if not repo: raise RuntimeError('no repository known for this task')
     return cwd, repo, base_of(store, cwd, repo), branch_for(store, task_id, cwd)
-
-
-def push_direct(store, task_id: int, actor='owner') -> dict:
-    """Land the work straight on the default branch - no pull request. What the owner of
-    their own repo usually wants, and never the default.
-
-    Deliberately narrow: it pushes COMMITS THAT ALREADY EXIST. A dirty tree is refused
-    rather than committed on the agent's behalf (a generated commit message over changes
-    nobody read is exactly the step this product does not take), and nothing ahead of the
-    remote is 'nothing to do', not an error. Force is never passed: a rejected push means
-    the branch moved underneath you, and the answer is to pull, not to overwrite."""
-    from .agents import _git, _git_rc
-    cwd, repo, base, branch = _where(store, task_id)
-    if _git(cwd, 'status', '--porcelain').strip():
-        raise RuntimeError('the checkout has uncommitted changes - the agent should commit them first '
-                           '(Taskuary will not write a commit message for work nobody has read)')
-    _git(cwd, 'fetch', 'origin', base)
-    ahead = (_git(cwd, 'rev-list', '--count', f'origin/{base}..HEAD') or '0').strip()
-    if ahead in ('', '0'):
-        raise RuntimeError(f'nothing to push - HEAD is not ahead of origin/{base}')
-    sha = (_git(cwd, 'rev-parse', 'HEAD') or '').strip()
-    rc, out = _git_rc(cwd, 'push', 'origin', f'HEAD:{base}', timeout=120)
-    # git says nothing useful on success; a non-zero exit IS the rejection we must not swallow
-    if rc != 0 or re.search(r'rejected|error:|fatal:', out or '', re.I):
-        # the advice fits the refusal: "pull and rebase" was said to a token with no Contents: write, which no rebase fixes
-        why = out or ''
-        fix = (' - the token may not push here; it needs Contents: write for this repository' if re.search(
-                   r'Permission to .* denied|not granted|403|Authentication failed|could not read Username', why, re.I)
-               else ' - pull and rebase, then push again (Taskuary never force-pushes)' if re.search(r'non-fast-forward|fetch first', why, re.I)
-               else ' (Taskuary never force-pushes)')
-        raise RuntimeError('git refused the push: ' + TOKEN_URL.sub('https://', why)[:300] + fix)
-    info = {'repo': repo, 'branch': base, 'from': branch, 'sha': sha, 'commits': int(ahead),
-            'url': f'https://github.com/{repo}/commit/{sha}', 'state': 'pushed',
-            'checks': None, 'checked_at': None}
-    _save_push(store, task_id, info, actor)
-    store.add_comment(task_id, actor, 'human',
-                      f"Pushed {ahead} commit(s) straight to {base} ({sha[:7]}) - no pull request.")
-    store.audit('task', task_id, 'pushed_direct', actor,
-                detail={'repo': repo, 'base': base, 'sha': sha, 'commits': int(ahead)})
-    logger.info(f'task {task_id}: {ahead} commit(s) pushed to {repo} {base} ({sha[:7]})')
-    return info
-
-
-def land(store, task_id: int, actor='owner') -> dict:
-    """Publish this task's work the way the owner configured it: a draft pull request, or
-    straight onto the default branch. One door, so the button, the endpoint and an approved
-    proposal cannot disagree about which flow is in force."""
-    return (push_direct if flow(store) == 'direct' else open_for_task)(store, task_id, actor)
 
 
 def _already_fed(store, task_id: int) -> set:

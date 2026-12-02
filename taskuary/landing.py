@@ -11,11 +11,9 @@ working tree (merge-tree + commit-tree + a compare-and-swap of the branch ref), 
 
 The agent may PROPOSE how (propose_land); the same question shows with its pick marked, and only the owner's answer lands anything.
 
-WORK ON THE SHARED BASE IS A PUSH, ASKED WITH BUTTONS (the owner, 2026-11-09, ~20th time: "i thought actions should be cards/buttons??? why is
-this text??"). A coding agent that committed straight onto master ended its turn "Ready to push 3a1b9a8 and deploy <app> (master -> deploy) - go
-ahead?" over this card, which on a shared base asked nothing, so the owner typed "yes". Its own commits not yet on origin are the question now:
-Push (origin/<base> up to its newest own commit) and, where a deploy branch is known - the agent's proposal, else the one last deployed to from
-this repo - Push & deploy (that commit pushed to the deploy branch too). Never forced: a branch that moved refuses, and says so.
+A PUSH IS THE AGENT'S OWN `git push` (the owner, 2026-12-01: "everything else should be one way always"): work on the shared base has no
+card here - the agent pushes from its shell, and where the rulebook holds it (the default branch, a force, a delete) the card shows that exact
+command for his press (shellgate). Asked as a card (propose kind git, how push), it is told so and pushes there.
 """
 from .timewords import plural
 import bisect, json, os, re, time
@@ -24,9 +22,7 @@ from loguru import logger
 from .store import task_ref
 
 KEY = 'landing'                      # :<tid> -> {cwd, base, start, branch, proposal?, landed?}
-HOW = {'rebase': 'Rebase and fast-forward', 'merge': 'Merge commit', 'pr': 'Open a PR', 'discard': 'Discard', 'push': 'Push', 'deploy': 'Push & deploy'}
-OWN_HOW, PUSH_HOW = ('rebase', 'merge', 'pr', 'discard'), ('push', 'deploy')   # a branch of its own lands; work on the shared base is pushed
-DEPLOY_KEY = 'deploy_branch'         # :<owner/repo> -> the branch the owner last pushed to deploy it - the next card's Push & deploy
+HOW = {'rebase': 'Rebase and fast-forward', 'merge': 'Merge commit', 'pr': 'Open a PR', 'discard': 'Discard'}     # a branch of its own lands
 DIFF_CAP = 400_000
 
 
@@ -158,11 +154,6 @@ def mark_start(store, tid: int, cwd: str) -> dict | None:
     return r
 
 
-# A CHECKOUT THE OWNER NAMED IS THE TASK'S, WHATEVER AGENT WORKS IT (design round 5, 2026-11-19: "fix the rounding bug - my checkout is at
-# <path>" from New, on both CLIs. The fix was committed there, and the push was a dead end - a raw shell card in the agent's own folder on
-# one, "only you can grant that folder access in Settings -> Agents" on the other). His naming it is the go-ahead (readgate.named): its
-# first push asked - a `git push` there, or `propose` push - adopts it as where the task's work is, and the Push card asks it whatever the
-# task's kind or Developer mode. Its own commits are the ones made there since the task began that no remote has yet (own).
 def top(cwd) -> str: return _git(cwd, 'rev-parse', '--show-toplevel') if cwd and os.path.isdir(cwd) else ''
 
 
@@ -180,23 +171,8 @@ def checkout(store, tid: int) -> str:
     return record(store, tid).get('cwd') or (ns[0] if len(ns) == 1 else '') or top(agentchannels.cwd_of(store, tid))
 
 
-def adopt(store, tid: int, cwd: str = '') -> dict:
-    """The task's landing record: kept as it is where it has one; else the checkout the owner named that `cwd` is in (none given: the one he
-    named, where he named one), marked `named`. {} where neither."""
-    r = record(store, tid)
-    if r.get('cwd'): return r
-    ns = named(store, tid)
-    norm = lambda p: os.path.normcase(os.path.realpath(p))
-    at = top(cwd) if cwd else (ns[0] if len(ns) == 1 else '')
-    if not at or norm(at) not in map(norm, ns): return {}
-    if not (r := mark_start(store, tid, at) or {}): return {}
-    r['named'] = True; _save(store, tid, r)
-    store.audit('task', int(tid), 'checkout_named', 'agent', detail={'cwd': at})
-    return r
-
-
 def shown(store, tid: int) -> bool:
-    "The landing card is drawn: Developer mode on, or the work is in a checkout the owner named on this task (adopt)."
+    "The landing card is drawn: Developer mode on, or the work is in a checkout the owner named on this task."
     from . import agents
     return agents.developer_mode(store) or bool(record(store, tid).get('named'))
 
@@ -306,10 +282,6 @@ def own(store, tid: int, r: dict = None) -> dict:
     r = r if r is not None else record(store, tid)
     cwd = r.get('cwd') or ''
     if not cwd or not os.path.isdir(cwd): return {'commits': [], 'paths': {}, 'at': ''}
-    if r.get('named'):                            # ...his checkout, adopted after its commits were made: what no remote has, made since the task began
-        since = _stamp(_epoch((store.get_task(int(tid)) or {}).get('CreatedAt') or r.get('at')) + 1)   # ...not one in the second it was made: before it
-        cs = _said(cwd, 'rev-list', '--reverse', f'--since={since}', '--max-count=200', 'HEAD', '--not', '--remotes').split()
-        return {'commits': cs, 'paths': r.get('paths', {}), 'at': _stamp(int(_said(cwd, 'log', '-1', '--format=%ct', cs[-1]) or 0)) if cs else ''}
     calls, seen_ = _acp_seen(tid)
     calls, paths = [*calls, *r.get('calls', [])], {**{q: t for k, t in seen_.items() if (q := _rel(cwd, k))}, **r.get('paths', {})}
     hist = [(x[0], int(x[1])) for l in _said(cwd, 'log', '--branches', '-n', '5000', '--format=%H %ct').splitlines()
@@ -430,12 +402,10 @@ def state(store, tid: int, full: bool = False) -> dict | None:
            'files': files, 'changed': len(files), 'plus': sum(f['plus'] for f in files), 'minus': sum(f['minus'] for f in files),
            'landed': r.get('landed'), 'proposal': r.get('proposal')}
     out['name'] = out['repo'] or os.path.basename(os.path.normpath(cwd))      # ...the card names the repository it pushes to
-    out['push'] = None if mine else _unpushed(store, cwd, base, o['commits'], r.get('proposal'), out['repo'])
-    out['noRemote'] = bool(not mine and o['commits'] and not has_origin(cwd))
     # ...WORK NOT LANDED IS THE CHECKOUT'S FACT (`owed`, said in `line`), AND ITS CARD IS THE AGENT'S (the owner, 2026-11-27: "only the agent
     # raises cards"): the question stands only where the agent raised it (its proposal, nothing landed since) - none stood by itself any more
     p_ = r.get('proposal') or {}
-    out['owed'] = (mine and ahead > 0 and not r.get('landed')) or bool(out['push'])
+    out['owed'] = mine and ahead > 0 and not r.get('landed')
     out['ask'] = out['owed'] and bool(p_.get('at')) and str((r.get('landed') or {}).get('at') or '') < str(p_['at'])
     # ...a question the agent RAISED is passed once the conversation moves on (proposals.move_on): greyed, nothing pressable, until the agent
     # raises it again - every card greys in place as an input comes after it, one rule (proposals._older)
@@ -446,7 +416,7 @@ def state(store, tid: int, full: bool = False) -> dict | None:
     if out['passed']: out['ask'] = False
     # ...and a passed one keeps its answers: the page draws it as the card it was, its buttons greyed (the owner, 2026-11-18) - a press still
     # needs `ask` (land), so nothing it names can go
-    hows = (OWN_HOW if mine else PUSH_HOW[:1 + bool((out['push'] or {}).get('deploy'))]) if out['owed'] or out['passed'] else ()
+    hows = tuple(HOW) if mine and (out['owed'] or out['passed']) else ()
     # ...and no Open a PR where its origin is no GitHub repository: a button whose press could only fail (the re-walk on Codex, 2026-11-25)
     if not out['repo']: hows = tuple(k for k in hows if k != 'pr')
     out['answers'] = [{'how': k, 'label': HOW[k]} for k in hows]
@@ -482,109 +452,44 @@ _BRANCH = re.compile(r'(?!-)(?!.*(?:\.\.|//|@\{|\.lock$|/$|\.$))[A-Za-z0-9._/-]{
 def _branch_ok(b) -> bool: return bool(_BRANCH.fullmatch(str(b or '')))    # git's own ref rules, the ones a name typed by an agent breaks
 
 
-def _deploy_to(store, prop, repo) -> str:
-    "The branch a push deploys to: the agent's proposal, else the one the owner last deployed this repo to - '' when neither says."
-    d = (prop or {}).get('deploy') or (store.get_setting(f'{DEPLOY_KEY}:{repo.lower()}', '') if repo else '')
-    return d if _branch_ok(d) else ''
-
-
-def _unpushed(store, cwd, base, commits, prop, repo) -> dict | None:
-    """The task's own commits on the shared base that origin does not have yet: {'tip', 'ahead', 'to', 'deploy'} - None when there is no
-    origin to push to, or nothing of its own left to push. The tip is its newest own commit still on the base."""
-    up = sha(cwd, f'refs/remotes/origin/{base}')
-    # ...an origin with no copy of the base here yet (added, never fetched - the agent's `git remote add`): its push makes it
-    if not (commits and (up or has_origin(cwd))): return None
-    tip, on = '', sha(cwd, base) or base        # the newest by the graph, not the clock: two commits in one second sort either way
-    under = _graph(cwd, commits, on) or (lambda a, b: is_ancestor(cwd, a, b))
-    for c in commits:
-        if under(c, on) and (not tip or under(tip, c)): tip = c
-    if not tip or (up and is_ancestor(cwd, tip, up)): return None
-    ahead = int(_said(cwd, 'rev-list', '--count', f'{up}..{tip}') or 0) if up else sum(under(c, tip) for c in commits)
-    return {'tip': tip, 'ahead': ahead, 'to': base, 'deploy': _deploy_to(store, prop, repo)}
-
-
-def _graph(cwd, shas, top, n=200):
-    """`is_ancestor(a, b)` for two of `shas` (commits by their sha), b being `top` or below it - from ONE walk of the history between `top` and
-    a base all of them share. Asked a pair a process, a task's 600 commits cost 1,225 processes, ~80 s, each time its base moved. None where
-    git cannot say."""
-    if not _SHA.fullmatch(top) or not all(_SHA.fullmatch(h) for h in shas): return None
-    shas, bases = list(dict.fromkeys([*shas, top])), []
-    for i in range(0, len(shas), n):                      # ...a common base of the bases of each part is a base of all: the command line stays short
-        if not (b := _ok(_fixed(cwd, 'merge-base', '--octopus', *shas[i:i + n])).split()): return None
-        bases.append(b[0])
-    while len(bases) > 1:
-        if not (b := _ok(_fixed(cwd, 'merge-base', '--octopus', *bases[:n])).split()): return None
-        bases = [b[0], *bases[n:]]
-    m = bases[0]
-    # ...every commit below `top` and above the base: a path between two of them never leaves it (each is the base or above it)
-    rc, out, _ = _fixed(cwd, 'rev-list', '--parents', '--topo-order', top, f'^{m}')
-    if rc != 0: return None
-    up = {(p := l.split())[0]: p[1:] for l in out.splitlines() if l.strip()}
-    at = {h: i for i, h in enumerate(up)}                 # ...in topological order: a commit's ancestors all stand after it
-    def under(a, b) -> bool:
-        if a == b or a == m: return True
-        if b == m or a not in up or b not in up or at[a] < at[b]: return False
-        if b == top: return True                          # ...the walk is top's own ancestors
-        seen, todo = set(), [b]
-        while todo:
-            x = todo.pop()
-            if x == a: return True
-            if x not in seen: seen.add(x); todo += [p for p in up[x] if p in up and at[p] <= at[a]]
-        return False
-    return under
-
-
-def has_origin(cwd) -> bool: return _kept(cwd, 'remote', 'get-url', 'origin')[0] == 0
-NO_REMOTE = "this checkout has no remote to push to"
-
-
 def said(s: dict) -> str:
     "One line: what changed and what is asked."
     if not s: return ''
     n = f"{plural(s['changed'], 'file')} changed, +{s['plus']} -{s['minus']}"
     if s.get('landed'): return f"{s['branch']} landed ({HOW.get(s['landed'].get('how'), s['landed'].get('how'))}) - {n}."
-    if (p := s.get('push')): return (f"{plural(p['ahead'], 'commit')} on {s['base']} of {s['name']} not on origin yet, up to {p['tip'][:7]}: {n}. Push it"
-                                     + (f" and deploy it to {p['deploy']}?" if p['deploy'] else '?'))
-    if s.get('noRemote'): return f"{plural(s['commits'], 'commit')} on {s['base']} of {s['name']}, not pushed - {NO_REMOTE}: {n}."
     if s['owed']: return f"{s['branch']} is {plural(s['ahead'], 'commit')} ahead of {s['base']}: {n}. How should it land?"
     if s['own']: return f"{s['branch']} has nothing {s['base']} does not already have."
-    return f"The agent worked on {s['base']} itself, shared with other agents - {n} by its own commits and edits; there is no branch of its own to land."
+    return (f"The agent worked on {s['base']} itself, shared with other agents - {n} by its own commits and edits; there is no branch of its own "
+            "to land - its own `git push` sends it.")
 
 
 def _repo(cwd) -> str:
     from . import shellgate
-    return shellgate.repo_of(cwd, said=_kept(cwd, 'remote', 'get-url', 'origin'))      # ...origin's URL as has_origin read it
+    return shellgate.repo_of(cwd, said=_kept(cwd, 'remote', 'get-url', 'origin'))
 
 
 NO_GITHUB = "this checkout's origin is not a GitHub repository"          # ...one sentence for the raise (propose) and the press (_pr)
-def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent', deploy: str = '') -> dict:
-    """The agent's own read of how its work should land: the close-out's question shows it marked. It lands nothing. On the shared base
-    that is a push - `deploy` names the branch a push to deploys (the card's Push & deploy)."""
-    how, deploy = str(how or '').strip().lower(), str(deploy or '').strip()
+def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> dict:
+    """The agent's own read of how its branch should land: the close-out's question shows it marked. It lands nothing. A push is never
+    asked here - it is the agent's own `git push` (PUSHED_BY_SHELL)."""
+    how = str(how or '').strip().lower()
+    if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
     if how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
-    if deploy and not _branch_ok(deploy): raise ValueError(f'{deploy!r} is not a branch name to deploy to')
-    if how == 'push' and deploy: how = 'deploy'
-    if how == 'deploy' and not deploy: raise ValueError('deploy needs the branch it deploys to: `deploy`')
     r = record(store, tid)
     # ...raised again after it was passed (pass_over): asking is the agent's to judge, never refused - its card is live again
     prev = dict(r.get('proposal') or {})
     # ...asked now, it is after every input it heard - in that input's own second too (`moved`, pass_over)
     if [(r.get('proposal') or {}).pop('passed', None), r.pop('moved', None)] != [None, None]: _save(store, tid, r)
-    if deploy:                                    # ...read into the question below: its Push & deploy button is drawn from it
-        r['proposal'] = {**(r.get('proposal') or {}), 'deploy': deploy}; _save(store, tid, r)
     s = state(store, tid)
     if not s:
         from .agenttools import refusal
         raise ValueError(refusal('no session of this task started in a git checkout - there is nothing to land yet',
                                  'work in the checkout the change belongs in - use_repo picks it (find_repos lists them)'))
-    if s.get('noRemote'): raise ValueError(f"{s['line']} The owner sees that on the card. Where he gave you its address, `git remote add origin <url>` "
-                                           "and ask for the push again; else ask him for it in one question.")
     if not shown(store, tid):                     # ...a card the page would not draw is never told to its agent as on his screen (round 6, D1)
         from .agenttools import refusal
         raise ValueError(refusal('no Push card can be drawn here: Developer mode is off and this is not a checkout the owner named on this task',
                                  'ask him in one question for the folder of his checkout this work belongs in'))
     if not s['owed']: raise ValueError(s['line'])
-    if how == 'discard' and not s['own']: raise ValueError('discard is only for a branch of your own')
     # ...AND A PULL REQUEST NO PRESS COULD OPEN IS NEVER RAISED (the re-walk on Codex, 2026-11-25: the checkout's origin pushed to a local folder;
     # the Open a PR card stood, and his press failed with what was known when it was raised) - the press's own refusal (_pr), said now
     if how == 'pr' and s['own'] and not s['repo']:
@@ -596,157 +501,42 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent', depl
     # ...and asked again while it still stands (a press refused, a better why) it keeps its place in the line of cards (cardqueue): recorded
     # on the real CLI, 2026-11-16 - a Push refused and raised again went behind the email announcing it, and the agent took the email back
     stands = prev.get('at') and not prev.get('passed') and str((r.get('landed') or {}).get('at') or '') < str(prev['at'])
-    r['proposal'] = {'how': how, 'why': ' '.join(str(why or '').split())[:400], 'at': time.strftime('%Y-%m-%d %H:%M:%S'), **({'deploy': deploy} if deploy else {}),
+    r['proposal'] = {'how': how, 'why': ' '.join(str(why or '').split())[:400], 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
                      'raised': prev.get('raised') if stands and prev.get('raised') else time.time(),       # ...its place among its turn's steps (chatlog._land)
                      **({'first': prev.get('first') or prev['at']} if stands else {})}
     _save(store, tid, r)
-    store.add_comment(tid, actor, 'agent', f"Proposes to land {s['branch']}: {HOW[how]}" + (f' to {deploy}' if deploy else '') + (f" - {r['proposal']['why']}" if r['proposal']['why'] else '') + '.')
+    store.add_comment(tid, actor, 'agent', f"Proposes to land {s['branch']}: {HOW[how]}" + (f" - {r['proposal']['why']}" if r['proposal']['why'] else '') + '.')
     store.audit('task', tid, 'land_proposed', actor, detail={'how': how})
     try:                                          # ...and asked on a chat bound to the task (agentchannels.py): answered there by the owner alone
         from . import agentchannels
         agentchannels.landing_proposed(store, tid)
     except Exception as e: logger.debug(f'{task_ref(tid)}: the landing question was not put on its channel - {e}')
-    # ...A SECOND ASK IS THE SAME ONE CARD, SAID SO (walk 36: a branch push and a force-push over main, a call each, stood as ONE Push card carrying
-    # the second's why - the agent told him "both are cards"): no card is added, and what its press does not do is a step of the agent's own
-    again = (" That is this task's one landing card, already up - no second card was raised; it now carries this why. Its press pushes the "
-             "work as the card shows; a push it does not do (forced, or onto another branch) is a git step in your shell, which runs it or waits "
-             "for his press as it needs.") if stands else ''
+    # ...A SECOND ASK IS THE SAME ONE CARD, SAID SO (walk 36: two calls stood as ONE card carrying the second's why - the agent told him "both are
+    # cards"): no card is added
+    again = " That is this task's one landing card, already up - no second card was raised; it now carries this why." if stands else ''
     from . import presswait
     from .cardqueue import LAND
     presswait.raised(LAND)                        # ...the call that raised it holds at it (agenttools.held), as at any card
     return {'ok': True, 'says': f"The owner sees the {HOW[how]} card now - nothing lands until they press it." + again}
 
 
-# A GIT ACT PROPOSED ANY WAY IS THE CARD'S BUTTONS (the owner, 2026-11-09: "actions should be cards/buttons"): `propose {"action": "push"}`,
-# a TASKUARY-PROPOSE mark of `land` or `open_pr` - with "Agents may push / deploy" off a land/open_pr proposal was REFUSED, and the agent,
-# left with no road, asked "go ahead?" in words. On a task whose work is in a checkout each is the landing card's question instead: the
-# owner's press is the push, so no agent switch gates it. Elsewhere (no checkout, nothing to land) the proposal goes its old way.
-GIT_ACTS = {'push_direct': 'push', 'land': '', 'open_pr': 'pr'}      # ...by the act's own name: an agent asks with propose kind git (agenttools.GIT_HOW)
+# A GIT ACT PROPOSED ANY WAY IS THE CARD'S BUTTONS (the owner, 2026-11-09: "actions should be cards/buttons"): `land` or `open_pr` on a task
+# whose own branch waits to land is the landing card's question. A PUSH IS ONE ROAD (the owner, 2026-12-01: "everything else should be one way
+# always. show where it raised like everything else"): the agent's own `git push`, held for his press where the rulebook says, its card the
+# exact command - asked as a card it is told so, wherever it asks
+GIT_ACTS = frozenset({'push_direct', 'land', 'open_pr'})      # ...by the act's own name: an agent asks with propose kind git (agenttools.GIT_HOW)
+PUSHED_BY_SHELL = ("no card was raised: a push is your own `git push`, run in your shell. Next: run it there - a push to the default branch, a "
+                   "force or a delete waits for his press with that exact command on its card, and a branch of your own goes at once.")
 
 
 def from_proposal(store, tid: int, p: dict) -> dict | None:
-    "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has nothing to land."
+    "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has no branch of its own to land."
     a = str((p or {}).get('action') or '').strip()
-    line = str((p or {}).pop('line', '') or '').strip()                 # ...the push line it asked, never a field of any card (_asked)
     if a not in GIT_ACTS: return None
-    if a == 'push_direct': adopt(store, tid, str(p.get('cwd') or ''))   # ...his named checkout, where it is one
+    if a == 'push_direct': raise ValueError(PUSHED_BY_SHELL)
     s = state(store, tid)
-    if a == 'push_direct' and not s:
-        from .agenttools import refusal
-        raise ValueError(refusal('this task has no checkout to push from', 'give `cwd`: the git checkout the owner named for this work'))
-    if s and s.get('noRemote'): return propose(store, tid, 'push')        # ...refused with why, and the way past
-    if not (s and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
-    # ...AND A PUSH THE ONE RULEBOOK RUNS IS NO CARD (walk 37: "push fix-rounding" stood as a Push card beside the push to main - the owner, 2026-11-30:
-    # "create a new branch i don't care about"): the push asked, read as the shell's own would be (shellgate.acts, presspolicy)
-    from . import presspolicy as pp, shellgate
-    from .agenttools import refusal
-    # ...THE PUSH ASKED IS THE LINE IT GAVE, NEVER A PLAINER ONE (the visual check, 2026-12-01: `git push --force origin fix-rounding:main` was answered
-    # "a push of fix-rounding waits for nobody's press. Next: run `git push origin fix-rounding`" - the force and the target dropped, and on HIPAA AI
-    # the force-push never reached him): a line no Push card's press does is the shell's own, judged by the one rulebook as its own push would be
-    target = p.get('deploy') or p.get('target')
-    if GIT_ACTS[a] == 'push' and (ask := _asked(line, s)) is not None:
-        if ask is False:
-            held = pp.held(shellgate.acts(line, s['cwd']))
-            raise ValueError(refusal(f"no card was raised: no Push card's press does `{line}`" + (f" - it {held[0]['what']}, which waits for his press" if held else ''),
-                                     f"run `{line}` in your shell{' - it waits there for his press' if held else ''}"))
-        if ask != s['branch']: target = ask
-    if GIT_ACTS[a] == 'push' and not target and pp.decide(shellgate.acts(f"git push origin {s['branch']}", s['cwd']))[0] == pp.RUN:
-        raise ValueError(refusal(f"no card was raised: a push of {s['branch']} waits for nobody's press", f"run `git push origin {s['branch']}` in your shell"))
-    how = 'pr' if s['own'] and GIT_ACTS[a] in ('', 'pr') else 'push' if not s['own'] else GIT_ACTS[a]
-    if s['own'] and how == 'push': how = 'pr'                     # a branch of its own goes out as a pull request, never straight over the base
-    return propose(store, tid, how, str(p.get('why') or ''), deploy=str(target or '') if not s['own'] else '')
-
-
-def _asked(line: str, s: dict):
-    """The branch a push line the agent gave lands on, where a Push card's press does exactly it (one plain push of this task's branch);
-    False for a push line no press of the card does (forced, a delete, another branch's work, more than a push); None where it gave no push line."""
-    from .browsergate import _segments
-    from .shellgate import _name
-    segs = _segments(_TO_NOWHERE.sub(' ', line)) if line else None
-    if not segs or not any(len(x) > 1 and _name(x[0]) == 'git' and x[1] == 'push' for x in segs): return None
-    if len(segs) != 1 or not (pu := _push_of(segs[0])): return False
-    src, dst = (s['branch'] if x in ('', 'HEAD') else x.removeprefix('refs/heads/') for x in pu)
-    return dst if src == s['branch'] and _branch_ok(dst) else False
-
-
-# AN AGENT'S OWN `git push` IS THE CARD'S QUESTION TOO (the agent walk, 2026-11-09). Told to call propose_land, a coding agent ran
-# `git add ... && git commit ... && git push` in its shell instead, and the owner got "THE AGENT ASKS - It wants to run ..." with Allow once /
-# Reject - the line cut mid-word, the push not on it - beside a card built to ask it with one Push. A plain push of the task's own work from
-# its own checkout is that card's question, on every road a shell step is held by (shellgate.check, gate.tool_call). What the button is
-# not - forced, tags, a delete, another remote or checkout, a push inside another shell's string - is held the way any other step is.
-_PUSH_OPTS = frozenset('-u --set-upstream -q --quiet -v --verbose --progress --porcelain'.split())
-_TO_NOWHERE = re.compile(r'\s\d?>{1,2}\s*(?:&\d|/dev/null|\$null|nul)(?=\s|$|[;&|)])', re.I)     # `2>&1`, `>/dev/null`: no part of what is pushed
-_MOVES = frozenset('cd pushd popd chdir set-location sl'.split())
-
-
-def _push_of(argv: list) -> tuple | None:
-    "(src, dst) of one plain `git push [origin [src[:dst]]]`, '' where git's own default decides - None for anything else."
-    from .shellgate import _name
-    if len(argv) < 2 or _name(argv[0]) != 'git' or argv[1] != 'push': return None
-    opts, w = {t for t in argv[2:] if t.startswith('-')}, [t for t in argv[2:] if not t.startswith('-')]
-    if opts - _PUSH_OPTS or len(w) > 2 or w[:1] not in ([], ['origin']): return None
-    src, _, dst = (w[1] if len(w) > 1 else '').partition(':')
-    if src.startswith('+') or (len(w) > 1 and not src): return None             # forced, or `:branch` - a delete
-    return src, dst or src
-
-
-def _top(cwd) -> str: return os.path.normcase(os.path.realpath(_git(cwd, 'rev-parse', '--show-toplevel') or cwd))
-
-
-def _where(segs, cwd) -> str | None:
-    "The folder a line's pushes run in: `cwd`, moved by each `cd` before them - None for a move after one, or one that names no single folder."
-    for a in segs:
-        if _push_of(a): return cwd if not any(_moves(b) for b in segs[segs.index(a):]) else None
-        if _moves(a):
-            w = [t for t in a[1:] if not t.startswith('-')]
-            if len(w) != 1: return None
-            cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(w[0])))
-    return cwd
-
-
-def _moves(argv) -> bool:
-    from .shellgate import _words
-    return _words(argv)[0] in _MOVES
-
-
-def push_asked(store, tid: int, cmd: str, cwd: str = '', about: str = '') -> tuple | None:
-    """A shell line that pushes this task's own work, as the card's question. (True, words for the agent): the push is on the card, marked.
-    (False, words): the line does more than push - none of it runs, and the agent is told to ask with propose_land after the rest.
-    None: the card's buttons are not this push (or there is no card: Developer mode off, no checkout) - held like any other step."""
-    from . import shellgate
-    from .browsergate import _segments
-    todo, segs = shellgate.acts(cmd, cwd), _segments(_TO_NOWHERE.sub(' ', str(cmd or ''))) or []
-    pushes = [p for a in segs if (p := _push_of(a))]
-    if not cwd or not todo or len(pushes) != len(todo) or any(a['what'] != shellgate.GIT['push'] for a in todo): return None
-    if (at := _where(segs, cwd)) is None: return None
-    r = record(store, tid) or adopt(store, tid, at)
-    if not (r.get('cwd') and shown(store, tid)) or _top(at) != _top(r['cwd']): return None
-    s = state(store, tid)
-    if not s: return None
-    cur, to = head_branch(at), set()
-    for src, dst in pushes:
-        src, dst = (cur if x in ('', 'HEAD') else x.removeprefix('refs/heads/') for x in (src, dst))
-        if not src or src != s['branch'] or (s['own'] and dst != src) or not _branch_ok(dst): return None
-        to.add(dst)
-    live = set() if s['own'] else to - {s['base']}
-    if len(live) > 1: return None
-    how, deploy = 'pr' if s['own'] else 'push', next(iter(live), '')
-    button = HOW['deploy' if deploy else how]
-    if any(not _push_of(a) and not _moves(a) for a in segs):   # the commit in the same line has not run: nothing to put on the card yet
-        ask = f"propose (kind git, how {how}{f', deploy {deploy}' if deploy else ''})"
-        from .gate import wall
-        return False, wall(f"a push from this task's checkout is the owner's {button} button, never a shell step",
-                           f"Run the rest of the line without the push, then call {ask} - they get the button, and Taskuary tells you when it went.")
-    # ...a passed question is still the owner's press: the agent's own push raises it again, never runs (proposals.move_on)
-    if not (s['owed'] or s.get('passed')): return None
-    try:
-        if s.get('passed') or ((s['proposal'] or {}).get('how'), (s['proposal'] or {}).get('deploy') or '') != ('deploy' if deploy else how, deploy):
-            propose(store, tid, how, about, deploy=deploy)
-    except ValueError: return None
-    return True, (f"{shellgate.HELD}: this push is the owner's {button} button on the task now, not a shell step - {state(store, tid)['line']} Nothing "
-                  "is pushed until they press it. " + __import__("taskuary.selfclose", fromlist=["CARD_TAIL"]).CARD_TAIL)
-
-
+    if not (s and s['own'] and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
+    return propose(store, tid, 'pr', str(p.get('why') or ''))
 
 
 def asked(store, tid) -> bool:
@@ -819,6 +609,7 @@ def land(store, tid: int, how: str, actor: str = 'owner') -> dict:
 
 
 def _land(store, tid: int, how: str, actor: str) -> dict:
+    if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
     if how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
     s = state(store, tid)
     if s and s.get('passed'):
@@ -827,9 +618,7 @@ def _land(store, tid: int, how: str, actor: str) -> dict:
         p = s.get('proposal') or {}
         raise ValueError(passed_why(store, {'TaskId': tid, 'CreatedAt': p.get('at') or s.get('at'), 'DecidedAt': p.get('passed')}))
     if not s or not s['ask']: raise ValueError((s or {}).get('line') or 'nothing to land on this task')
-    if how == 'discard' and not s['own']: raise ValueError('discard is only offered for a branch the agent made itself')
     if how not in {a['how'] for a in s['answers']}: raise ValueError(f"{HOW[how]} is not offered here - {s['line']}")
-    if how in PUSH_HOW: return _push(store, tid, s, how, actor)
     cwd, base, br = s['cwd'], s['base'], s['branch']
     head, said_ = head_branch(cwd), ''
     if how == 'rebase':
@@ -955,10 +744,9 @@ def _landed(store, tid, how, said_, actor, at_sha='', **extra) -> dict:
     _save(store, tid, r)
     store.add_comment(tid, actor, 'human', said_)
     store.audit('task', tid, 'landed', actor, detail={'how': how, 'sha': at_sha[:12], **extra})
-    # ...AND THE AGENT GOES ON, as it does after a push (_push): a branch landed or a pull request opened was the press its turn waited on
-    # (the owner, 2026-11-09: "when you hit approve the agent continues and says what it did and what the next steps are")
-    if how not in PUSH_HOW:
-        _went(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
+    # ...AND THE AGENT GOES ON: a branch landed or a pull request opened was the press its turn waited on (the owner, 2026-11-09: "when you hit
+    # approve the agent continues and says what it did and what the next steps are")
+    _went(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
     return {'ok': True, 'how': how, 'says': said_, **extra}
 
 
@@ -967,38 +755,6 @@ def _went(store, tid, text):
     from . import card, events
     if card.carries_on(record(store, tid).get('proposal')): return _hand_back(store, tid, text)     # at work or at rest (general.approved)
     events.note(store, int(tid), text)
-
-
-def _push(store, tid, s, how, actor) -> dict:
-    """Push the task's own commits on the shared base: origin/<base> up to its newest one, and for Push & deploy that commit to the deploy
-    branch too. Never forced - a branch that moved refuses, and says what was and was not pushed. Kept as ci's PUSHED mark, so the CI watch
-    follows it as it follows any push."""
-    from . import ci
-    cwd, base, p = s['cwd'], s['base'], s['push']
-    tip, done, refused = p['tip'], [], ''
-    for b in [base] + ([p['deploy']] if how == 'deploy' else []):
-        rc, out, err = _push_as_agent(cwd, 'push', 'origin', f'{tip}:refs/heads/{b}')
-        if rc:
-            why = ci.TOKEN_URL.sub('https://', (err or out))[:300]
-            fix = ' - pull and rebase, then push again (never forced)' if re.search(r'non-fast-forward|fetch first|rejected', why) else ''
-            if not done: raise Refused(f"the push of {tip[:7]} to {b} was refused: {why}{fix} - nothing was pushed")
-            # ...THE BASE WENT, THE DEPLOY DID NOT (stress round, 2026-11-18): refused as a whole, the agent heard "Nothing went out, and the
-            # question stays" - and none stayed, the base having nothing left to push. What went is kept as the push it is; the rest is said
-            refused = f" The deploy to {b} was refused: {why}{fix}."
-            break
-        done.append(b)
-    went = 'deploy' if how == 'deploy' and not refused else 'push'
-    if went == 'deploy' and s['repo']: store.set_setting(f"{DEPLOY_KEY}:{s['repo'].lower()}", p['deploy'], actor)
-    ci._save_push(store, tid, {'repo': s['repo'], 'branch': base, 'from': base, 'sha': tip, 'commits': p['ahead'], 'state': 'pushed',
-                               'url': f"https://github.com/{s['repo']}/commit/{tip}" if s['repo'] else '', 'checks': None, 'checked_at': None}, actor)
-    said_ = f"Pushed {plural(p['ahead'], 'commit')} to origin/{base} ({tip[:7]})" + (f" and deployed it to {p['deploy']}." if went == 'deploy' else '.') + refused
-    # ...with how many went: once pushed none of its own is left to count, and the card it stays as says what it pushed (landing.js landingTitle)
-    out = _landed(store, tid, went, said_, actor, tip, commits=p['ahead'], **({'deploy': p['deploy']} if went == 'deploy' else {}))
-    # ...a deploy refused is handed back; what went wakes it only where it named a step of its own after the press (_went)
-    (_hand_back if refused else _went)(store, tid, f"{said_} The owner pressed {HOW[how]} on your proposal." + (
-        f" Do what the refusal needs, then deploy {tip[:7]} to {p['deploy']} with your own `git push` - it is held for the owner's press - or say in a line why you cannot."
-        if refused else ''))
-    return out
 
 
 def _pr(store, tid, s, actor) -> dict:

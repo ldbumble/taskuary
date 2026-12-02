@@ -59,14 +59,9 @@ MAX = 5                      # per transcript: a loop proposing 200 pushes is a 
 # ...and the same for a comment on, or the close of, the GitHub issue a task came from: "Reply to issue/PR authors" and "GitHub is the issue
 # tracker" decide what Taskuary drafts and files by itself - an agent's card for his press is his explicit say-so, never refused by them
 ACTIONS = {
-    # 'land' does whatever the owner's git_flow says (a draft PR, or straight onto the
-    # default branch) - the agent asks to PUBLISH, the owner decides what publishing means.
-    # open_pr / push_direct force one road for an agent that means one specifically.
-    'land': ('publish this work (a draft pull request, or straight to the default branch - your setting)',
-             (), None),
+    # 'land' and 'open_pr' open a draft pull request; a push is the agent's own `git push` (landing.PUSHED_BY_SHELL), never a card raised here
+    'land': ('publish this work as a draft pull request', (), None),
     'open_pr': ('open a DRAFT pull request for this task', (), None),
-    'push_direct': ('push these commits STRAIGHT onto the default branch - no pull request',
-                    (), None),
     'comment_issue': ('post a PUBLIC comment on the linked issue/PR', ('body',), None),
     'close_issue': ('close the linked GitHub issue', (), None),
     # the close-out of a task whose work is an open pull request (CLOSEOUT below): raised by the finish, never by an agent
@@ -1356,10 +1351,9 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
     "The act itself, for execute."
     if a == ASKS: return {'answers': [{'question': q['question'], 'answer': w} for q, w in zip(asks_of(p), p.get('answers') or answers_of(p))],
                           **({'files': p['files']} if p.get('files') else {})}
-    if a in ('land', 'open_pr', 'push_direct'):
+    if a in ('land', 'open_pr'):
         from . import ci
-        fn = {'land': ci.land, 'open_pr': ci.open_for_task, 'push_direct': ci.push_direct}[a]
-        r = fn(store, tid, actor, **({'p': p, 'review': rv.get('ReviewId')} if a == 'open_pr' else {}))      # ...a pull request as its card showed it
+        r = ci.open_for_task(store, tid, actor, **({'p': p, 'review': rv.get('ReviewId')} if a == 'open_pr' else {}))      # ...a pull request as its card showed it
         out = {'pr': r.get('number'), 'branch': r.get('branch'), 'sha': (r.get('sha') or '')[:7],
                'url': r.get('url')}
         out = {k: v for k, v in out.items() if v}

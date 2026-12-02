@@ -795,19 +795,21 @@ class ReadingOutside(unittest.TestCase):
         """The owner, 2026-11-17, on the same task after the fix: the old card still stood, "Read craft-floor.md in reference · Dismissed ·
         nothing was run" - "it told you to get rid of it". A held read the gate would let through now was never his to answer: it is not
         drawn, pending or answered. A read it still holds stays, and so does a card whose command holds something else."""
-        from taskuary import cardqueue, conversation, proposals, taskstate
+        from taskuary import cardqueue, chatlog, conversation, proposals, taskstate
         claude = os.path.join(self.docs, 'claude-home'); ref = os.path.join(claude, 'skills', 'impeccable', 'reference'); os.makedirs(ref, exist_ok=True)
         hist = os.path.join(self.docs, 'claude-home-other')
         def held(folder, cmd='', status='rejected'):
             proposals.queue(self.s, self.tid, {'action': 'shell_act', 'sid': 'run1', 'command': cmd, 'cwd': self.work, 'what': f'read x in {os.path.basename(folder)}',
                                                'why': 'outside', 'where': folder, 'reads': [folder]}, 'agent')
             rid = self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (self.tid,))[0]['ReviewId']
+            chatlog.advance(self.s, self.tid)        # ...drawn as it was raised (the cards worker), then answered
             if status != 'pending': self.s._exec("UPDATE review SET Status=? WHERE ReviewId=?", (status, rid))
             return rid
         with mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': claude}):
             gone, gone2, kept, both = held(ref), held(ref, status='pending'), held(hist), held(ref, cmd='git push origin main')
             self.s._exec("UPDATE review SET DecidedBy='owner' WHERE ReviewId=?", (gone,))
             allowed = held(ref, status='approved')
+            chatlog.advance(self.s, self.tid)
             cards = [c['review'] for x in conversation.items(self.s, self.tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
             queue = cardqueue.state(self.s, self.tid)
             self.assertNotIn(gone2, [x for u in queue['units'] for x in u['rids']])
@@ -989,7 +991,7 @@ class TwoGatesAtOnce(unittest.TestCase):
         import threading
         s = MemoryStore(); tid = Factory(s).task('Fill the invoice templates'); go = threading.Barrier(4)
         # ...a push: held on every OS (a C:/ path is a relative one on macOS, and its delete held nothing there - CI run 43895206403)
-        with mock.patch.object(sg, 'trusted', return_value=''), mock.patch('taskuary.landing.push_asked', return_value=None):
+        with mock.patch.object(sg, 'trusted', return_value=''):
             def hold(): go.wait(); sg.check(s, tid, 'run1', 'git push origin main', 'Bash', '')
             ts = [threading.Thread(target=hold) for _ in range(4)]
             for t in ts: t.start()

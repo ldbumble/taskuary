@@ -14,6 +14,23 @@ def world(kind='general'):
     return s, s.create_task({'Title': 'Vendor review for Erin', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
 
 
+# EVERY CARD STANDS WHERE IT WAS RAISED (the owner, 2026-12-01: "everything else should be one way always. show where it raised like everything
+# else"): his own email - a card outside the line of cards - was hidden while the agent's card waited, and stood again once that was pressed
+@pytest.mark.timeout(60)
+def test_his_own_email_is_drawn_where_it_was_raised_while_another_card_waits():
+    from taskuary import conversation, general, proposals
+    s, tid = world()
+    general.wait_line(s, tid, 'Send Paula the numbers and archive the old sheet', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
+    proposals.queue(s, tid, {'action': 'shell_act', 'sid': 'run1', 'command': 'rm -rf /srv/northwind/old-sheet', 'cwd': '/w', 'what': 'delete old-sheet',
+                             'why': 'outside'}, 'agent')
+    mine = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Paula - the numbers are attached.',
+                         'Reason': 'your email - send it when you are ready', 'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []})})
+    chatlog.advance(s, tid)
+    got = conversation.items(s, tid)['items']
+    drawn = {c.get('review') for x in got for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
+    assert mine in drawn and len(drawn) == 2, got
+
+
 def test_an_item_is_appended_once_and_keeps_its_place_through_every_update():
     s, tid = world()
     a = chatlog.put(s, tid, 'line', 'l-1', {'text': 'Send Erin the review', 'at': 100.0})
@@ -94,7 +111,7 @@ def test_every_kind_of_card_stands_after_the_step_that_raised_it_never_at_the_to
     f = CARD_KINDS[kind]
     if kind == 'the landing question':
         from taskuary import landing
-        landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'push', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
+        landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
         rid = 'land'
     elif kind == 'a failure':
         rid = None; chatlog.put(s, tid, 'fail', 'f:1', {'text': 'The push was refused.'}, parent='t:1')
@@ -624,10 +641,11 @@ def test_a_card_raised_the_second_before_its_turns_answer_waits_lit_in_that_turn
         cid = s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three emails, one card.')
         s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (at(0), cid))
         return [(x['kind'], x.get('status'), [c.get('status') for c in x.get('cards') or []]) for x in chatlog.serve(s, tid)['items']]
-    assert chat(1) == [('turn', None, ['pending'])]
+    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task)
+    assert chat(1) == [('line', None, []), ('turn', None, ['pending'])]
     # ...and one raised seconds before stands lit too, never greyed - under its turn's words, as every card that waits (waits_last, 2026-11-26:
     # it stood alone ABOVE them, the turn's answer drawn under a card he had yet to press)
-    assert chat(3) == [('turn', None, ['pending'])]
+    assert chat(3) == [('line', None, []), ('turn', None, ['pending'])]
 
 
 def test_a_card_raised_during_its_tasks_first_read_stands_in_its_turn():
@@ -639,7 +657,7 @@ def test_a_card_raised_during_its_tasks_first_read_stands_in_its_turn():
     s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, 'Get the October statement from the vendor portal.')
     ws.record(s, tid, 'run1', 'input_needed', request_id='signin:portal.vendor.example', text='Sign in to Vendor portal to continue', source='api')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The portal wants you signed in before I can download it.')
-    assert [(x['kind'], [c.get('status') for c in x.get('cards') or []]) for x in chatlog.serve(s, tid)['items']] == [('turn', ['pending'])]
+    assert [(x['kind'], [c.get('status') for c in x.get('cards') or []]) for x in chatlog.serve(s, tid)['items']] == [('line', []), ('turn', ['pending'])]
 
 
 def test_a_tab_names_a_thing_as_its_card_writes_it():
@@ -677,33 +695,6 @@ def test_every_tool_call_is_one_row_in_plain_words_and_summary_folds_them_to_one
     t = chatlog.detailed({'kind': 'turn', 'state': 'done', 'text': 'Done.', 'steps': steps}, 'summary')
     assert [s['k'] for s in t['steps'] if s not in t['fold']] == ['said'] and t['folded'] == 6      # ...its one line is the page's (chatStream.foldLine)
     assert len(chatlog.detailed({'kind': 'turn', 'state': 'done', 'steps': steps}, 'everything')['steps']) == 7
-
-
-def test_migration_freezes_what_he_saw_and_a_turn_at_work_goes_on_in_its_own_row(tmp_path, monkeypatch):
-    """MIGRATION (the spec's §4): the list as last served is written as it stood, after a copy of the database is made; a turn at work keeps
-    working in the same row across a restart; two cards that stood lit at once both stand, as they were drawn."""
-    from taskuary.store import SQLiteStore
-    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path))
-    s = SQLiteStore(str(tmp_path / 'taskuary.db'))
-    tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
-    legacy = {'items': [{'id': 'l-1', 'kind': 'line', 'at': '2026-11-19 09:00:00', 'text': 'Review the vendor tool', 'files': []},
-                        {'id': 't:l-1:0', 'kind': 'turn', 'state': 'done', 'text': 'Drafted both.', 'started': 1.0, 'steps': [{'k': 'tool', 'name': 'Read', 'file': 'tool.md'}],
-                         'cards': [{'id': 'r:7', 'kind': 'card', 'review': 7, 'what': 'draft_reply', 'status': 'pending'},
-                                   {'id': 'r:8', 'kind': 'card', 'review': 8, 'what': 'draft_reply', 'status': 'pending'}]},
-                        {'id': 'l-2', 'kind': 'line', 'at': '2026-11-19 09:05:00', 'text': 'Also check the price', 'files': []},
-                        {'id': 't:l-2:0', 'kind': 'turn', 'state': 'working', 'sid': 'sid9', 'text': '', 'started': 2.0, 'steps': []}]}
-    import time as t_
-    assert not chatlog.migrate(s, tid, legacy=legacy), 'nothing is frozen before the copy, which is made on its own thread - never in the read'
-    end = t_.time() + 10
-    while not chatlog.backed_up(s) and t_.time() < end: t_.sleep(0.05)
-    assert chatlog.migrate(s, tid, legacy=legacy) and not chatlog.migrate(s, tid, legacy=legacy), 'once'
-    assert s.get_setting('chatlog_backup', '') and (tmp_path / 'backups').exists(), 'a copy before anything was written'
-    rows = {r['Key']: r['State'] for r in s._rows('SELECT Key, State FROM chatlog WHERE TaskId=?', (tid,))}
-    assert (rows['r:7'], rows['r:8'], rows['t:l-2:0']) == ('pending', 'pending', 'working')
-    chatlog._FEEDS.clear()                                               # ...a restart in the middle: the road comes back and goes on
-    chatlog.feed(s, tid, 'sid9', 'trace', {'type': 'progress', 'name': 'text', 'detail': 'The price is on the second page.'})
-    t = s._rows("SELECT Id FROM chatlog WHERE Key='t:l-2:0'")[0]['Id']
-    assert [r['Parent'] for r in s._rows("SELECT Parent FROM chatlog WHERE TaskId=? AND Kind='step' AND Src LIKE 'sid9:%'", (tid,))] == [t]
 
 
 def test_the_page_reads_the_log_through_a_timeline_and_nothing_he_saw_moves():
@@ -1265,26 +1256,6 @@ def test_an_answer_filed_a_beat_after_a_read_ended_its_turn_is_that_turns_words_
     general.wait_line(s, tid, 'Thanks', line_id='l-2'); conversation.hear(s, tid, ['l-2'])
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The X version is shortened to fit.')
     assert [x['kind'] for x in chatlog.read(s, tid, 'everything')['items']][-1] == 'turn'
-
-
-def test_an_answer_filed_while_a_chat_is_first_read_keeps_its_turn():
-    """Windows CI, 2026-11-26: a task's first read built the list to freeze (chatlog.migrate), the turn's answer was filed on its own thread,
-    and the freeze then cleared the log and wrote the list built before it - the turn without its answer, for good ("answer comment-2 ...
-    is in no turn"). The freeze writes a list only of the log as it stands: one written to since the list was built is read again."""
-    from unittest import mock
-    from taskuary import conversation, general
-    s, tid = world()
-    general.wait_line(s, tid, 'Send Erin the review', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
-    real, filed = chatlog._legacy, []
-    def late(st, t):
-        got = real(st, t)
-        if not filed: filed.append(s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Sent Erin the review.'))    # ...between the list and its freeze
-        return got
-    with mock.patch.object(chatlog, '_legacy', late): conversation.items(s, tid)
-    got = conversation.items(s, tid)
-    assert filed and chatlog.migrated(s, tid) and not got['working']
-    assert chatlog.missing(s, tid, got) == []
-    assert [x['text'] for x in got['items'] if x['kind'] == 'turn' and x.get('answer') == f'comment-{filed[0]}'] == ['Sent Erin the review.']
 
 
 def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_tab_of_the_card_above_it():

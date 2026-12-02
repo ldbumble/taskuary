@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import cardqueue, chatlog, context, funnel, general, origin, outbound, proposals, server
+from taskuary import cardqueue, context, funnel, general, origin, outbound, proposals, server
 from tests.processing.test_cold_rail_after_restart import _traced, _two_profiles, home, restarted  # noqa: F401 - the shared home
 
 OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
@@ -42,12 +42,12 @@ def desk(restarted, monkeypatch):
     monkeypatch.setattr(context, 'warm', lambda *a, **k: None)
     started = mock.MagicMock(); started.return_value.send_prompt.return_value = 'On it.'
     monkeypatch.setattr(general, 'start_session', started)
-    # ...the rail as he left it before the press. His first open makes what it makes once, each on its own thread - the one copy of the home
-    # before the chat log (chatlog.backed_up) and his mailboxes' signatures read off Sent mail (signatures._later) - and then the rail is built,
+    # ...the rail as he left it before the press. His first open makes what it makes once, on its own thread - his mailboxes' signatures read
+    # off Sent mail (signatures._later) - and then the rail is built,
     # its kept holds judged until judging lifts nothing more (a trusted line lifting a stranger's task is recorded once), and built again
     for path in (f'/api/tasks/{tid}', f'/api/tasks/{tid}/conversation'): c.get(path)
     for _ in range(200):
-        if chatlog.backed_up(s) and not any(t.name == 'account-signature' for t in threading.enumerate()): break
+        if not any(t.name == 'account-signature' for t in threading.enumerate()): break
         time.sleep(0.05)
     server._pile_payload(force=True, fyi=50)
     gen = lambda: s._one("SELECT Gen FROM change_gen WHERE Tbl='trust'")['Gen']

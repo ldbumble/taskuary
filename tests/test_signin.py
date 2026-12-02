@@ -415,7 +415,7 @@ class Asking(unittest.TestCase):
         with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Looking at the toll account first.')
             self.s._exec("UPDATE comment SET CreatedAt=datetime('now','localtime','-1 minute')")        # ...said a minute before the ask
-            conversation.items(self.s, self.tid); self.assertTrue(chatlog.migrated(self.s, self.tid))
+            conversation.items(self.s, self.tid)
             since = time.time()
             conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=since, ahead=True)
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read it.')

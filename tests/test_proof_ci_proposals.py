@@ -5,6 +5,8 @@ asks, deterministic code validates, you approve). HTTP and pty faked.
 import json, unittest
 from unittest import mock
 
+import pytest
+
 from taskuary import ci, github, proof, proposals, terminal, verdicts
 from taskuary.store import MemoryStore
 
@@ -418,81 +420,24 @@ def git_says(**answers):
 
 
 class DirectPushTests(unittest.TestCase):
-    """git_flow=direct: the commits already in the checkout go straight onto the default
-    branch. Deliberately narrow, and every refusal is one the owner can act on."""
+    """A push straight onto the default branch is the agent's own `git push` (the owner, 2026-12-01: "one way always"): the land door asked
+    for it says so, and CI still follows a push that went."""
     def _armed(self):
         s = armed(MemoryStore())
         cid = s.get_connector_by_type('github')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'ConfigJson': json.dumps({'default_repo': 'o/r', 'default_base': 'main'})}, 't')
-        s.set_setting('git_flow', 'direct', 't')
         tid = s.create_task({'Title': 'fix the importer', 'Kind': 'coding', 'Status': 'waiting'}, 't')
         return s, tid
 
-    def test_pushes_and_records_where_it_went(self):
+    @pytest.mark.timeout(60)
+    def test_the_land_door_asked_to_push_straight_says_it_is_the_agents_own_git_push(self):
+        from fastapi import HTTPException
+        from taskuary import landing, server
+        self.assertNotIn('push_direct', proposals.ACTIONS)
+        self.assertFalse(hasattr(ci, 'push_direct'))
         s, tid = self._armed()
-        with mock.patch.object(terminal, 'session_for', return_value=FakeSession()), \
-             mock.patch.object(terminal, 'guess_repo', return_value=('o/r', '')), \
-             git_says(**{'status': '', 'rev-list': '2', 'rev-parse': 'abc1234def567', 'push': 'Everything up-to-date', 'fetch': ''}):
-            out = ci.push_direct(s, tid)
-        self.assertEqual((out['branch'], out['commits'], out['sha'][:7]), ('main', 2, 'abc1234'))
-        at = ci.landing_of(s, tid)
-        self.assertEqual((at['kind'], at['branch']), ('push', 'main'))
-        self.assertTrue(any('straight to main' in c['Body'] for c in s.list_comments(tid)))
-
-    def test_dirty_checkout_is_refused_not_committed(self):
-        s, tid = self._armed()
-        with mock.patch.object(terminal, 'session_for', return_value=FakeSession()), \
-             mock.patch.object(terminal, 'guess_repo', return_value=('o/r', '')), \
-             git_says(**{'status': ' M taskuary/x.py', 'rev-list': '1'}):
-            with self.assertRaises(RuntimeError) as e: ci.push_direct(s, tid)
-        self.assertIn('uncommitted changes', str(e.exception))
-
-    def test_nothing_ahead_is_nothing_to_do(self):
-        s, tid = self._armed()
-        with mock.patch.object(terminal, 'session_for', return_value=FakeSession()), \
-             mock.patch.object(terminal, 'guess_repo', return_value=('o/r', '')), \
-             git_says(**{'status': '', 'rev-list': '0', 'fetch': ''}):
-            with self.assertRaises(RuntimeError) as e: ci.push_direct(s, tid)
-        self.assertIn('nothing to push', str(e.exception))
-
-    def test_a_silent_non_zero_exit_is_a_refusal_too(self):
-        """git writes push output to stderr and _git() returned '' for any failure - so a rejected
-        push used to be filed as 'Pushed' (audit 2026-09-02)."""
-        s, tid = self._armed()
-        with mock.patch.object(terminal, 'session_for', return_value=FakeSession()), \
-             mock.patch.object(terminal, 'guess_repo', return_value=('o/r', '')), \
-             git_says(**{'status': '', 'rev-list': '1', 'rev-parse': 'z', 'fetch': ''}), \
-             mock.patch('taskuary.agents._git_rc', lambda cwd, *a, **k: (128, '')):
-            with self.assertRaises(RuntimeError) as e: ci.push_direct(s, tid)
-        self.assertIn('git refused the push', str(e.exception))
-        self.assertIsNone(ci.landing_of(s, tid))
-
-    def test_rejected_push_is_never_forced(self):
-        s, tid = self._armed()
-        with mock.patch.object(terminal, 'session_for', return_value=FakeSession()), \
-             mock.patch.object(terminal, 'guess_repo', return_value=('o/r', '')), \
-             git_says(**{'status': '', 'rev-list': '1', 'rev-parse': 'z', 'fetch': '',
-                         'push': '! [rejected] main -> main (fetch first)'}):
-            with self.assertRaises(RuntimeError) as e: ci.push_direct(s, tid)
-        self.assertIn('never force-pushes', str(e.exception))
-
-    def test_his_push_goes_with_the_agents_switch_off(self):
-        s, tid = self._armed()
-        s.set_setting('agent_push_enabled', '0', 't')
-        try: ci.push_direct(s, tid)
-        except RuntimeError as e: self.assertNotIn('pushing is off', str(e))
-
-    def test_land_follows_the_setting(self):
-        s, tid = self._armed()
-        with mock.patch.object(ci, 'push_direct', return_value={'sha': 'x'}) as direct, \
-             mock.patch.object(ci, 'open_for_task') as pr:
-            ci.land(s, tid)
-        direct.assert_called_once(); pr.assert_not_called()
-        s.set_setting('git_flow', 'pr', 't')
-        with mock.patch.object(ci, 'push_direct') as direct2, \
-             mock.patch.object(ci, 'open_for_task', return_value={'number': 1}) as pr2:
-            ci.land(s, tid)
-        pr2.assert_called_once(); direct2.assert_not_called()
+        with mock.patch.object(server, 'store', s), self.assertRaises(HTTPException) as e: server.task_land(tid, flow='direct')
+        self.assertEqual(e.exception.status_code, 422); self.assertEqual(e.exception.detail, landing.PUSHED_BY_SHELL)
 
     def test_ci_feedback_on_a_direct_push_says_it_is_already_on_the_branch(self):
         s, tid = self._armed()

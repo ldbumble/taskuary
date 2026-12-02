@@ -206,10 +206,11 @@ def test_a_step_taskuary_refuses_is_told_to_the_agent_with_the_way_on():
     from taskuary import browsergate, landing
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'coding', 'Status': 'open'}, 'owner')
-    told, way = [], "a push from this task's checkout is the owner's Push button - call propose_land (how push)"
+    told, way = [], "Taskuary's own devtools refusal"
     call = {'toolCall': {'toolCallId': 'c', 'kind': 'execute', 'rawInput': {'command': 'git push origin master'}},
             'options': [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]}
-    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(landing, 'push_asked', return_value=(False, way)),          mock.patch.object(browsergate, '_tell', lambda store, t, text, **k: told.append((t, text))):
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(browsergate, 'devtools', return_value=way), \
+         mock.patch.object(browsergate, '_tell', lambda store, t, text, **k: told.append((t, text))):
         assert gate.answerer({'store': s, 'task_id': tid, 'cwd': HERE})(call) == {'outcome': 'selected', 'optionId': 'n'}
     assert len(told) == 1 and told[0][0] == tid and way in told[0][1] and 'git push origin master' in told[0][1] and "Taskuary's own answer, not the owner's" in told[0][1]
 

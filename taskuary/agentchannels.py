@@ -455,7 +455,7 @@ def ask_landing(store, b: dict, tid: int):
     opts = [(a['label'], a['how']) for a in s['answers']]
     _save_state(store, b, ask={'kind': 'land', 'tid': int(tid), 'options': opts})
     prop = s.get('proposal') or {}
-    said = f" The agent proposes {landing.HOW[prop['how']]}." if prop.get('how') else ''
+    said = f" The agent proposes {landing.HOW.get(prop['how'], prop['how'])}." if prop.get('how') else ''
     own = next((x.get('name') for x in b['members'] if x.get('role') == OWNER), '') or 'the owner'
     say(store, b, f"{task_ref(tid)}: {s['line']}{said}\nReply with a number - it lands only on {own}'s pick:\n{_numbered(opts)}", tid)
 

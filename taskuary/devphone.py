@@ -107,7 +107,7 @@ def land(store, p: dict) -> str:
     if not s['ask']: return f"{task_ref(tid)}: {s['line']}"
     prop = s.get('proposal') or {}
     _ON.choices = [(f"{a['label']} {task_ref(tid)}", {'t': LAND_ACT, 'tid': tid, 'how': a['how']}) for a in s['answers']]
-    return (f"{task_ref(tid)}: {s['line']}" + (f" The agent proposes {landing.HOW[prop['how']]}" + (f" - {prop['why']}" if prop.get('why') else '') + '.' if prop.get('how') else '')
+    return (f"{task_ref(tid)}: {s['line']}" + (f" The agent proposes {landing.HOW.get(prop['how'], prop['how'])}" + (f" - {prop['why']}" if prop.get('why') else '') + '.' if prop.get('how') else '')
             + ' The answers are under your line; ask the owner which - it lands only on their pick.')
 
 

@@ -171,7 +171,6 @@ def card_key(p: dict) -> str:
 # no second kind of approval box, and nothing that times out into a refusal he never saw (the owner, 2026-11-27).
 OWN_SERVER = 'taskuary'
 ALLOWED, REFUSED, HELD = 'allowed', 'refused', 'held'
-CARD = 'card'           # held, and already the owner's button (the landing card's Push): never a second card for it
 
 
 def tool_of(tc: dict) -> dict:
@@ -286,10 +285,6 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
                              "put his card on", 'Run it from a task, where it is his one card.')
     how, said = pp.answer(store, int(tid), todo, cwd)
     if how == 'dismissed': return REFUSED, said
-    if not how:
-        from . import landing
-        # a push of the task's own work is the landing card's Push (landing.push_asked) - before any other button is drawn for it
-        if t['command'] and (lands := landing.push_asked(store, int(tid), t['command'], cwd, str(raw.get('description') or ''))): return (CARD if lands[0] else REFUSED), lands[1]
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
                 paths=paths, write=w, replaces=over, waits=bool(ctx.get('waits')))
     if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own'}.get(
@@ -310,10 +305,8 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         finally: presswait.RAISED.reset(tok)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
-        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once. The
-        # landing card a shell push raised too (CARD), as the hook holds it on Claude (the visual check, 2026-12-01: on HIPAA AI the push was
-        # answered at once, and the agent's closing paragraphs were drawn under the Push card that waited)
-        if answer in (HELD, CARD) and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
+        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once
+        if answer == HELD and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
             if held is not None: held[iid] = why
             return acp.Later(lambda gone: _settled(raised[-1], gone, params, iid, t, held, told, ctx, trace, why))
         # ...HELD, IT WAITS AT THE CALL FOR HIS PRESS (presswait): his Approve lets this very call run, his Dismiss answers it with his no
@@ -325,10 +318,10 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         # ...a file it was let write is its own work from now on: reading it back is never asked (readgate.wrote)
         if answer == ALLOWED and (t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS):
             readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
-        if answer != ALLOWED and held is not None: held[iid] = why if answer in (HELD, CARD) else f'Taskuary refused it: {why}'
+        if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
-        tell = answer in (REFUSED, CARD) and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
+        tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
         if tell:
             words_ = f'{step} was not run - ' + (why if why.startswith(DISMISSED) else f"Taskuary's own answer, not the owner's: {why}")
             if told is not None: told.append({'words': words_, 'tell': True})

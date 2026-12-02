@@ -69,10 +69,10 @@ def test_a_coding_agent_whose_turn_ended_with_nothing_left_is_done_for_now(store
     assert lanes.lane_section(r['lane']) == 'task', 'still open, still under Tasks'
     with mock.patch('taskuary.terminal.live_sessions', return_value=parked): lit = rulebook.recommended(store, r)
     assert ((lit or {}).get('verb'), (lit or {}).get('label')) == ('close', 'Mark done'), 'Mark done is the lit button'
-    landing._save(store, tid, {'proposal': {'how': 'push', 'at': STAMP}})
-    assert (row(store, tid, parked)['lane'], key()) == ('blocked', 'blocked'), 'its Push card waits on you'
-    landing._save(store, tid, {'proposal': {'how': 'push', 'at': STAMP}, 'landed': {'how': 'push', 'at': STAMP[:-1] + 'z'}})
-    assert key() == 'agentdone', 'pushed: nothing is left'
+    landing._save(store, tid, {'proposal': {'how': 'pr', 'at': STAMP}})
+    assert (row(store, tid, parked)['lane'], key()) == ('blocked', 'blocked'), 'its landing card waits on you'
+    landing._save(store, tid, {'proposal': {'how': 'pr', 'at': STAMP}, 'landed': {'how': 'pr', 'at': STAMP[:-1] + 'z'}})
+    assert key() == 'agentdone', 'landed: nothing is left'
 
 
 def test_a_chat_agent_over_a_card_of_his_that_waits_is_waiting_for_him_on_the_rail_as_in_the_header(store):
@@ -82,7 +82,7 @@ def test_a_chat_agent_over_a_card_of_his_that_waits_is_waiting_for_him_on_the_ra
     tid = answered(store)
     parked = [{'taskId': tid, 'sid': 'g1', 'agent': 'assistant', 'mode': 'assistant', 'alive': True, 'started': STAMP, 'waiting': True,
                'state': 'parked', 'idle': 0, 'tail': []}]
-    landing._save(store, tid, {'proposal': {'how': 'push', 'at': STAMP}})
+    landing._save(store, tid, {'proposal': {'how': 'pr', 'at': STAMP}})
     key = taskstate.task_state(store, tid=tid, session=parked[0]).key
     r = row(store, tid, parked)
     assert (r['lane'], r.get('chat_done'), key) == ('blocked', None, 'blocked'), (r['lane'], r.get('chat_done'), key)

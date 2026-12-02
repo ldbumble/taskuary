@@ -211,9 +211,6 @@ async def _lifespan(_app):
             from . import recentlydeleted; recentlydeleted.purge(store)
         except Exception as e: logger.warning(f'Recently deleted not purged: {e}')
         backups.start(config.db_path())               # a copy of the database and its files once a day, the newest three kept
-        try:                                          # ...and the copy before the chat's log, on its own thread from the start: never in a read
-            from . import chatlog; chatlog.backed_up(store)
-        except Exception as e: logger.warning(f'the copy before the chat log was not begun: {e}')
         # ...and the agents' records kept before slim(), written again in its form, once
         threading.Thread(target=slim_records, daemon=True, name='taskuary-slim-records').start()
     else:
@@ -6935,15 +6932,13 @@ def task_diff(tid: int, scope: str = 'task'):
 
 @app.post('/api/tasks/{tid}/land')
 def task_land(tid: int, flow: str = None):
-    """Publish this task's work the way Settings says: a DRAFT pull request, or the commits
-    pushed straight onto the default branch. `flow` overrides for this one task. Never
-    merges, never force-pushes. His press is the yes: 'Agents may push / deploy' says only whether an agent may go without one."""
+    """Publish this task's work as a DRAFT pull request. Never merges, never force-pushes. A push straight onto the default branch is the
+    agent's own `git push`, held for his press on the card that shows it (shellgate) - one road (the owner, 2026-12-01)."""
     if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import ci
+    from . import ci, landing
+    if flow == 'direct': raise HTTPException(422, landing.PUSHED_BY_SHELL)
     try:
-        if flow == 'direct': return ci.push_direct(store, tid, ACTOR)
-        if flow == 'pr': return ci.open_for_task(store, tid, ACTOR)
-        return ci.land(store, tid, ACTOR)
+        return ci.open_for_task(store, tid, ACTOR)
     except Exception as e:
         raise HTTPException(422, str(e)[:300])
 

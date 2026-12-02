@@ -855,7 +855,7 @@ class TheChatMovedOn(unittest.TestCase):
         self.assertEqual(out['send_error'], proposals.passed_why(self.s, self.s.get_review(rid)))
 
     def test_the_landing_question_greys_by_the_same_rule(self):
-        landing._save(self.s, self.tid, {'start': 'abc', 'cwd': HELD, 'base': 'master', 'proposal': {'how': 'push', 'why': 'ship it', 'at': '2026-11-16 09:00:00'}})
+        landing._save(self.s, self.tid, {'start': 'abc', 'cwd': HELD, 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': '2026-11-16 09:00:00'}})
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[cardqueue.LAND]])
         general.wait_line(self.s, self.tid, 'what needs to deploy?', line_id='l-deploy')
         self.assertEqual(cardqueue.state(self.s, self.tid)['units'], [], 'greyed: no longer the card that stands')
@@ -869,13 +869,13 @@ class TheChatMovedOn(unittest.TestCase):
         """Recorded on the real CLI, 2026-11-16: Push was refused, the agent set the push up again, and it went behind the email announcing it
         - which then stood first; the agent took the email back and wrote it again. A card asked again while it still stands keeps its place."""
         from taskuary import conversation
-        ask = {'owed': True, 'ask': True, 'own': False, 'branch': 'master', 'answers': [{'how': 'push'}], 'line': '1 commit on master not on origin yet'}
-        landing._save(self.s, self.tid, {'start': 'abc', 'cwd': HELD, 'base': 'master', 'proposal': {'how': 'push', 'why': 'ship it', 'at': '2026-11-16 09:00:00'}})
+        ask = {'owed': True, 'ask': True, 'own': True, 'branch': 'fix', 'repo': 'northwind/ledger', 'answers': [{'how': 'pr'}], 'line': 'fix is 1 commit ahead of master'}
+        landing._save(self.s, self.tid, {'start': 'abc', 'cwd': HELD, 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': '2026-11-16 09:00:00'}})
         note = self.s.add_review({'TaskId': self.tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Erin - the fix is live.', 'Reason': 'assistant wrote this email - approve to send',
                                   'Deliver': json.dumps({'channel': 'email', 'to': ['erin@northwind.example'], 'cc': [], 'subject': 'Fix', 'slot': 'erin'})})
         self.s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:05' WHERE ReviewId=?", (note,))
         with mock.patch.object(landing, 'state', return_value=ask), mock.patch('taskuary.agentchannels.landing_proposed', lambda *a: None):
-            landing.propose(self.s, self.tid, 'push', 'the push was refused - asking again')
+            landing.propose(self.s, self.tid, 'pr', 'the pull request was refused - asking again')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[cardqueue.LAND], [note]])
 
     def test_a_draft_the_working_turn_wrote_after_his_line_says_it_was_written_before_the_agent_read_it(self):

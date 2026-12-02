@@ -103,29 +103,17 @@ class TheList(unittest.TestCase):
             return real(system, user, **k)
         with mock.patch.object(general.llm_mod, 'build_llm', side_effect=lambda *a, **k: flaky):
             with self.assertRaises(Exception): self.say('Suggest two.', 'l-one')
-            got = self.list()
-            self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-2:]], [('l-one', None), ('t:l-one:0', 'failed')])
+            got = self.list(); k = got['items'][-1]['id']
+            self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-2:]], [('l-one', None), (k, 'failed')])
             next_second()                       # (his note comes in a later second)
             real.delay = HOLD
             self.say('Try once more, just the Mill.', 'l-two', wait=False)
             for when in ('at work', 'answered'):
                 if when == 'answered': real.delay = 0; self.rest()
                 got = self.list()
-                self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-4:-1]], [('l-one', None), ('t:l-one:0', 'failed'), ('l-two', None)], when)
+                self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-4:-1]], [('l-one', None), (k, 'failed'), ('l-two', None)], when)
                 self.assertEqual(got['items'][-3]['fail'], "The AI provider didn't answer.", when)
-            self.assertIsNone(got['items'][-3]['fix']); self.assertEqual(got['items'][-1]['text'], 'Answer 2.')
-
-    def test_an_answer_from_before_the_ledger_stands_under_the_message_it_answered(self):
-        """Every task whose agent answered before hand-overs were written down (the owner's older tasks, the demo's): an answer with no
-        turn mark before it was placed at the start of time, above the mail it answered - "the chat begins with the agent's turn". A turn
-        nobody marked stands at its own time, after the input it answered."""
-        next_second(); self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Two venues: the Mill and the Quay. I would pick the Mill.')
-        next_second(); self.mail('Thanks - which one has parking?')
-        next_second(); self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The Mill has forty spaces.')
-        self.assertFalse(self.s._rows('SELECT 1 FROM heard WHERE TaskId=?', (self.tid,)))  # nothing was ever written down as heard
-        got = self.list()
-        self.assertEqual([x['kind'] for x in got['items']], ['arrival', 'turn', 'arrival', 'turn'], self.kinds(got))
-        self.assertEqual([x['text'][:8] for x in got['items'] if x['kind'] == 'turn'], ['Two venu', 'The Mill'])
+            self.assertIsNone(got['items'][-3].get('fix')); self.assertEqual(got['items'][-1]['text'], 'Answer 2.')
 
     def test_a_line_at_rest_is_heard_at_the_press_with_its_turn_under_it_and_keeps_its_names(self):
         self.brain.delay = HOLD
@@ -350,8 +338,8 @@ class TheList(unittest.TestCase):
     def test_what_comes_in_while_his_line_waits_waits_by_the_box_with_it_and_nothing_enters_above_what_was_drawn(self):
         """The recorded flood on a pane, 2026-11-11: the pane read at rest while his lines waited, so each message that came in was drawn at
         once - and when the hand-over took them all, in the order they came, his lines entered above messages already on the screen."""
-        old = self.mail('Before his line.')
-        general.wait_line(self.s, self.tid, 'Near a station.', line_id='l-w')               # kept: nobody has taken it yet, nothing is at work
+        old = self.mail('Before his line.'); next_second()
+        general.wait_line(self.s, self.tid, 'Near a station.', line_id='l-w'); next_second()  # kept: nobody has taken it yet, nothing is at work
         new = self.mail('After his line.')
         got = self.list()
         self.assertEqual([x['id'] for x in got['pending']], ['l-w', f'm:{new}']); drawn = [x['id'] for x in got['items']]
@@ -751,7 +739,7 @@ class TheList(unittest.TestCase):
         got = self.list()
         # ...the turn that wrote it, found by its card - a slow runner may file a turn after it before this read (CI, 2026-11-22)
         turn = next(x for x in got['items'] if x['kind'] == 'turn' and its in [c['review'] for c in x.get('cards') or []])
-        self.assertEqual((got['letters'], [c['review'] for c in turn['cards']]), (turn['id'], [its]))   # waiting: its card, at the end of its turn (letters are card rows)
+        self.assertEqual((got['letters'], [c['review'] for c in turn['cards']]), (turn['id'], [its, his]))   # waiting: its card, at the end of its turn (letters are card rows)
         next_second()
         self.brain.delay = HOLD; self.say('Actually, the Quay.', 'l-two', wait=False); self.at_work()
         self.assertTrue(proposals.passed(s.get_review(its))); self.assertEqual(s.get_review(his)['Status'], 'pending')
@@ -944,7 +932,7 @@ class TheList(unittest.TestCase):
             self.brain.delay = 0
             self.assertTrue(filed.wait(30))
             reads = [self.list() for _ in range(2)]                                        # ...its answer filed, its session not let go
-            self.assertEqual([(g['working'], [p['id'] for p in g['pending']], g['items'][-1]['id']) for g in reads], [(False, [f'm:{mid}'], 't:l-one:0')] * 2)
+            self.assertEqual([(g['working'], [p['id'] for p in g['pending']], g['items'][-1]['kind']) for g in reads], [(False, [f'm:{mid}'], 'turn')] * 2)
             go.set()
         self.rest(); got = self.list()
         self.assertEqual((got['pending'], got['items'][-1]['id']), ([], f'm:{mid}'))
@@ -1449,20 +1437,6 @@ class TheList(unittest.TestCase):
         with mock.patch('taskuary.taskstate.asking', return_value={**got['asking'], 'text': 'Pick one', 'choices': ['Mill', 'Quay'], 'turn': None, 'said': None}): tool = self.list()['asking']
         self.assertEqual((tool['turn'], tool.get('said')), (asked['id'], None), tool)
 
-    def test_a_question_a_coding_turn_ended_in_is_said_once(self):
-        """A coding agent's words are its turn's steps, not its text: the demo's #214 ended "Push it to a branch and open a pull request
-        for your review?" and the chat drew that line twice - in the turn, and again as the agent's question under it."""
-        from taskuary import codingchat
-        at = '2026-11-12 13:21:56.715'
-        ups = [{'sessionUpdate': 'agent_message_chunk', 'messageId': m, 'content': {'type': 'text', 'text': t}, '_at': at, '_t': conversation.ep(at) + n / 1000}
-               for n, (m, t) in enumerate([('a', 'Fixed and tested.'), ('b', 'Push it to a branch and open a pull request for your review?')])]
-        ask = {'request_id': 'q2', 'kind': 'input_needed', 'text': 'Push it to a branch and open a pull request for your review?', 'choices': []}
-        with mock.patch.object(codingchat, 'owned', return_value=[{'sid': 's1', 'source': 'acp', 'updates': ups, 'at': at}]), \
-             mock.patch.object(codingchat, 'sessions', return_value=[]), mock.patch.object(general, 'handles', return_value=False),              mock.patch('taskuary.taskstate.asking', return_value=dict(ask)):
-            got = self.list()
-        self.assertIn(('turn', 'done'), self.kinds(got))
-        self.assertTrue(got['asking'].get('said'), got['asking'])
-
     def test_the_agents_markers_never_reach_the_list(self):
         block = f'{selfclose.SUMMARY_OPEN}{{"about": "", "did": "Looked at both.", "on_you": []}}'
         self.assertEqual(conversation.clean(f'Both are free in March.\n\n{block}{selfclose.SUMMARY_CLOSE}'), 'Both are free in March.')
@@ -1591,11 +1565,6 @@ def test_a_routine_run_opens_on_the_routine_and_its_objective():
     assert [x['kind'] for x in xs] == ['arrival', 'turn'], xs
     assert (xs[0]['head'], xs[0]['words']) == ('From the routine Weekly post drafts', 'Draft three posts about this week at Northwind'), xs[0]
     assert not conversation.flow_breaks(got)
-    # ...and a run's chat drawn before this, without it, never has it drawn under what was already there
-    t1 = s.create_task({'Title': 'Weekly post drafts - 2026-11-11 09:00', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{sid}'}, 'schedule')
-    s.add_comment(t1, 'assistant', general.ASSISTANT_TYPE, 'The drafts of last week.')
-    s._exec("INSERT INTO shown (TaskId, Key, Seq) VALUES (?, 'old', 1)", (t1,))
-    assert [x['kind'] for x in conversation.items(s, t1)['items']] == ['turn']
     # ...and a task his own words began draws his line, never a start row
     t2 = s.create_task({'Title': 'Venues', 'Kind': 'general', 'Status': 'open', 'Source': 'report'}, 'owner')
     s.add_comment(t2, 'owner', general.USER_TYPE, 'Which venue is cheapest?')
@@ -1689,22 +1658,6 @@ def test_an_answer_its_messages_streamed_as_steps_is_drawn_once():
         assert said_once(body, seen) == body, 'the answer keeps its own opener'
     st = _said([{'k': 'said', 'text': 'Reading the vendor page first.'}, {'k': 'tool', 'name': 'Read'}, {'k': 'said', 'text': f'{p1}\n\nThe sign-ups each need a browser.'}], p1, set())
     assert [x.get('text') for x in st] == ['Reading the vendor page first.', None, 'The sign-ups each need a browser.'], 'the working stays; the answer is said once'
-
-
-def test_a_turn_counts_from_its_own_head_not_the_turn_before():
-    """Design round 6, D6 (both walks): he typed while the agent worked; the turn under his 7:25 line read "7:25 AM · working 1m 28s" ten
-    seconds after his Enter - its clock was the CLI turn's, begun at 7:23 above his line. A turn's clock starts where its head does."""
-    from taskuary import conversation, conversation_legacy
-    from taskuary.store import MemoryStore
-    from taskuary.testing import Factory
-    s = MemoryStore(); tid = Factory(s).task('Build the Q3 board pack')
-    ep, a, b = conversation.ep, '2026-11-19 07:23:00', '2026-11-19 07:25:00'
-    out = [{'id': 'l1', 'kind': 'line', 'at': a}, {'id': 't1', 'kind': 'turn', 'at': a, 'started': ep(a) + 0.4, 'ended': ep(a) + 60},
-           {'id': 'l2', 'kind': 'line', 'at': b}, {'id': 't2', 'kind': 'turn', 'at': a, 'started': ep(a) + 0.4, 'ended': None}]
-    conversation_legacy.dated(s, tid, out)
-    assert (out[1]['started'], out[3]['at'], out[3]['started']) == (ep(a) + 0.4, b, ep(b)), out
-    out[3].update(at=a, started=ep(a) + 0.4, ended=ep(b) + 30); conversation_legacy.dated(s, tid, out)          # ...and the same once it is done
-    assert (out[3]['at'], out[3]['started']) == (b, ep(b)), 'ran 30s, never 2m 30s'
 
 
 def test_a_lists_number_is_no_sentence_said_twice():

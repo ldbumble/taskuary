@@ -1657,7 +1657,8 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
         self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'skill', 'routine', 'git', 'system', 'setting', 'break_out'})
         self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
-        for f in ('deploy', 'routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
+        for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
+        self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
         for gone in ('action', 'then'): self.assertNotIn(gone, p)
         # ...and what is read but never listed (the tool budget, 2026-11-28): a default Taskuary fills, an alias of a listed field, a kind's own shape
         for read in ('cwd', 'repo', 'prompt', 'changes'): self.assertNotIn(read, p)

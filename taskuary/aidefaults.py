@@ -27,7 +27,9 @@ from .kinds import ASSISTANT
 # One row per default. `gear` says WHICH of a CLI profile's two models this slot sets, and is
 # the reason a coding brain and a triage brain can be the same agent without fighting over one field.
 SLOTS = [
-    {'key': 'triage_ai', 'label': 'Sorting new mail', 'pick': 'brain', 'gear': 'light',
+    # ...on an AI card its model is the card's quick box (`card_box`), which every one-shot job on that AI runs: this page is its ONE editor -
+    # the card itself shows no model box, and nothing fills it for him (the owner, 2026-12-02: "make sure they don't clash")
+    {'key': 'triage_ai', 'label': 'Sorting new mail', 'pick': 'brain', 'gear': 'light', 'card_box': 'light_model',
      'desc': 'Reads each new message and decides: a task to do, a question to answer, or something to file. '
              'It also writes what Taskuary remembers, and rewrites a reply when you press Redraft.',
      'why': 'One message in, one short answer out - a quick, cheap model does this well.'},
@@ -163,8 +165,8 @@ def auto_target(store):
     return None
 
 
-def _strong_home(store, cfg, out: dict) -> tuple:
-    "('cli', key) or ('connector', id) - where this card's brain keeps its strong gear; () for a card with no brain to keep one."
+def _home(store, cfg, out: dict) -> tuple:
+    "('cli', key) or ('connector', id) - where this card's brain keeps what is set on it; () for a card with no brain."
     if out.get('connector'): return ('connector', out['connector'])
     if not out.get('cli'): return ()
     if SLOT[out['key']]['pick'] == 'cli': return ('cli', str(out['value']).removeprefix('cli:'))
@@ -173,16 +175,11 @@ def _strong_home(store, cfg, out: dict) -> tuple:
 
 
 def resolve(store, cfg, slot_key: str) -> dict:
-    """What this slot is set to, what will run, and which screen owns the model - and the brain's STRONG model, what hard work
-    steps up to (the router, 2026-10-25). It belongs to the brain like the other gears, so two cards on one brain show one.
-    Blank is no strong tier: nothing is guessed from a model's name."""
+    """What this slot is set to, what will run, and which screen owns the model. Hard work's model is not a job's: it is the Hard row
+    under AI routing (brainroute.by_level), the one place for it (the owner, 2026-12-02)."""
     out = _resolve(store, cfg, slot_key)
     out.update(_runs(store, cfg, slot_key, out))
-    home = () if out.get('kind') == 'decision' else _strong_home(store, cfg, out)
-    if home and home[0] == 'cli': out['strong_model'] = str(_conn(cfg, home[1]).get('strong_model') or '')
-    elif home:
-        try: out['strong_model'] = str(json.loads((store.get_connector(home[1]) or {}).get('ConfigJson') or '{}').get('strong_model') or '')
-        except ValueError: out['strong_model'] = ''
+    home = () if out.get('kind') == 'decision' else _home(store, cfg, out)
     # ...and the owner's own "may read sensitive data" mark on that brain, off by default and never set by code (the data seam)
     if home:
         from .brainroute import may_read_sensitive
@@ -309,8 +306,8 @@ def _resolve(store, cfg, slot_key: str) -> dict:
             # light gear, which is triage's (the card showed and saved the light model while every agent ran the main one)
             from .brainroute import _base
             light, dflt, owner = model_on(store, s['model_setting'], f'cli:{key}', settings), _base(store, f'cli:{key}', cfg), 'this page'
-        # ...triage's quick model a blank box runs (climodels.gears' light model): triage reads at its own effort (brainroute.choose)
-        else: dflt, owner = climodels.split_pick(climodels.gears(cli).get('light') or '')[0] or LIGHT_DEFAULT.get(cli, ''), f"the {key} connection's quick model"
+        # ...triage's: a blank box is the CLI's own model (an effort where the CLI's quick gear is one: LIGHT_DEFAULT)
+        else: dflt, owner = LIGHT_DEFAULT.get(cli, ''), f"the {key} connection's quick model"
         model, effort = ('', light[7:]) if light.startswith('effort:') else climodels.split_pick(light)
         if slot_key == 'concierge_ai' and not effort:
             from .llm import ASSISTANT_EFFORT
@@ -319,9 +316,8 @@ def _resolve(store, cfg, slot_key: str) -> dict:
         # a blank box runs the gear's default model, so its efforts and version are that model's
         seen = model or ('' if dflt.startswith('effort:') else dflt)
         out.update(model=model, effort=effort, choices=cat['choices'], efforts=_efforts(cat, seen), resolved=_resolved(cat, seen),
-                   default_hint=said if slot_key == 'assistant_ai' else f"{said} - the {ASSISTANT if slot_key == 'concierge_ai' else 'quick'} default",
+                   default_hint=said if slot_key == 'assistant_ai' or not dflt else f"{said} - the {ASSISTANT if slot_key == 'concierge_ai' else 'quick'} default",
                    owner=owner, owner_link='' if owner == 'this page' else 'ai_apps', cli=cli)
-        if not light and not dflt: out['note'] = f"no quick model set - this runs on {cli}'s main model"
         from .agents import runs_here
         # a brain that does not start is not "what will run": the card said claude while triage failed on it
         if not runs_here({'cmd': conn.get('cmd') or cli}): out.update(ready=False, note=f"'{cli}' is not installed on this machine")
@@ -336,13 +332,14 @@ def _resolve(store, cfg, slot_key: str) -> dict:
     # A slot with its own model setting OWNS its model - save wrote it there (see `save` below),
     # so reading the connector's back showed the wrong box and an override you set looked lost.
     own = model_on(store, s['model_setting'], value or f"connector:{c['ConnectorId']}", settings) if s.get('model_setting') else ''
-    out.update(model=own or str(conf.get('model') or ''), choices=_conn_models(c['Type']),
+    mine = s.get('model_setting') or s.get('card_box')          # ...a box this page owns: blank in it is the card's own model, said as the hint
+    out.update(model=own or str(conf.get(s.get('card_box') or 'model') or ''), choices=_conn_models(c['Type']),
                default_hint=str(conf.get('model') or '') or _conn_default(c['Type']),
-               owner=('this page' if s.get('model_setting') else f"the {c['Name']} card"),
-               owner_link='' if s.get('model_setting') else f"connector:{c['ConnectorId']}",
+               owner=('this page' if mine else f"the {c['Name']} card"),
+               owner_link='' if mine else f"connector:{c['ConnectorId']}",
                connector=c['ConnectorId'])
     if not value: out['note'] = f"auto — currently {c['Name']}"
-    if not out['model']: out['note'] = (out['note'] + '; ' if out['note'] else '') + f"blank = {_conn_default(c['Type'])}"
+    if not out['model']: out['note'] = (out['note'] + '; ' if out['note'] else '') + f"blank = {out['default_hint']}"
     return out
 
 
@@ -395,16 +392,17 @@ def _resolved(cat: dict, model: str) -> str:
     return i if i != model else ''
 
 
-# What a blank model box means per AI connection, said rather than left to look unconfigured: the model make_llm runs
-# (llm.PROVIDER_DEFAULT, the one table), else what the owner has to name. No model id is typed here - the picker's choices
-# are the provider's own list for that key (/api/ai/models), and a box takes any name typed into it (the router, 2026-10-25).
+# What a blank model box means per AI connection, said rather than left to look unconfigured: HIPAA AI's gateway alias, else what the owner
+# has to name. No model id is typed here (the owner, 2026-12-02: "never name models") - the picker's choices are the provider's own list
+# for that key (/api/ai/models), and a box takes any name typed into it (the router, 2026-10-25).
 _CONN_HINT = {'ollama': '(required - name the model you pulled)', 'azure_openai': '(the deployment name on the card)',
               'chatgpt': '(the first model your plan lists)'}
+NEEDS_MODEL = '(required - pick one it lists)'
 
 
 def _conn_default(t: str) -> str:
-    from .llm import PROVIDER_DEFAULT
-    return PROVIDER_DEFAULT.get(t) or _CONN_HINT.get(t, '')
+    from .llm import OPENAI_COMPATIBLE
+    return _CONN_HINT.get(t, '') or (OPENAI_COMPATIBLE.get(t) or ('', ''))[1] or NEEDS_MODEL
 def _conn_models(t: str) -> list: return []
 
 
@@ -432,26 +430,18 @@ def judge_options(store) -> list:
     return out
 
 
-def apply(store, cfg, slot_key: str, value=None, model=None, effort=None, actor: str = 'owner', strong=None, sensitive=None) -> dict:
+def apply(store, cfg, slot_key: str, value=None, model=None, effort=None, actor: str = 'owner', sensitive=None) -> dict:
     """Point a slot at a brain/agent and set the model it runs on, writing each half to the
-    screen that owns it. `model`/`effort`/`strong` of None mean "leave alone"; '' means "clear"."""
+    screen that owns it. `model`/`effort` of None mean "leave alone"; '' means "clear"."""
     if slot_key not in SLOT: raise ValueError(f'unknown slot: {slot_key}')
     s = SLOT[slot_key]
     if value is not None:
         # the coding card offers `cli:<key>`, but default_brain keeps a CLI by its bare key (everything that runs one reads it so)
         if s['pick'] == 'cli' and str(value).startswith('cli:'): value = str(value)[4:]
         store.set_setting(slot_key, str(value), actor)
-    if strong is not None:
-        # the strong gear lives where the brain's other gears do: the CLI connection, or the AI card's own config
-        home, strong = _strong_home(store, cfg, resolve(store, cfg, slot_key)), str(strong).strip()
-        if not home: raise ValueError('no brain on this card to set a strong model on')
-        if home[0] == 'cli': _save_gear(store, cfg, home[1], 'strong_model', strong)
-        else:
-            store.merge_connector_config(home[1], {'strong_model': strong or None})
-        store.audit('setting', 0, 'save', actor, detail=f'{slot_key} strong_model={strong or "(none)"}')
     if sensitive is not None:
         # the mark lives on the brain like its gears: two cards on one brain show one mark
-        home = _strong_home(store, cfg, resolve(store, cfg, slot_key))
+        home = _home(store, cfg, resolve(store, cfg, slot_key))
         if not home: raise ValueError('no brain on this card to mark')
         if home[0] == 'cli': _save_gear(store, cfg, home[1], 'sensitive_ok', '1' if sensitive else '')
         else:
@@ -492,6 +482,6 @@ def apply(store, cfg, slot_key: str, value=None, model=None, effort=None, actor:
         else:
             cid = cur.get('connector')
             if not cid: raise ValueError('no AI connector to set a model on')
-            store.merge_connector_config(cid, {'model': model or None})
+            store.merge_connector_config(cid, {s.get('card_box') or 'model': model or None})
     store.audit('setting', 0, 'save', actor, detail=f'{slot_key} model={model or "(default)"}{"@" + effort if effort else ""}')
     return resolve(store, cfg, slot_key)

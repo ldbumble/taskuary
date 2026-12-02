@@ -305,7 +305,20 @@ def dismiss(store, key: str, actor: str = 'owner') -> dict:
 
 def collect(store, all_of_them: bool = False) -> list:
     out = []
+    from .connectorcatalog import needs_model
+    from .llm import needs_model as named_only
     for c in store.list_connectors():
+        # an AI card on with no model (saved before setup asked for one) runs nothing: said once, here, with where to pick it - since
+        # when this time, its stamp cleared once a model is picked
+        k = f"needs_model_since:{c['ConnectorId']}"
+        if not (c.get('Active') and needs_model(c)):
+            if named_only(c.get('Type') or '') and store.get_setting(k): store.set_setting(k, '', 'problems')
+        else:
+            if not (since := store.get_setting(k)): store.set_setting(k, since := datetime.now().isoformat(sep=' ', timespec='seconds'), 'problems')
+            out.append({'key': f"connector:{c['ConnectorId']}", 'title': f"{c.get('Name') or c['Type']} needs its model",
+                        'detail': 'It is on with no model chosen, so nothing it is picked for runs. Pick one of the models it lists on its card.',
+                        'since': since, 'where': 'Connections', 'connector': str(c['ConnectorId']), 'fix': 'Open the card', 'now': True})
+            continue
         err = str(c.get('LastError') or '').strip()
         if not (c.get('Active') and err): continue
         if signed_out(c):

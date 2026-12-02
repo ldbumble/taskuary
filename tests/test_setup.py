@@ -329,7 +329,7 @@ class TheWizardActuallySetsUpTests(unittest.TestCase):
         self._reset()
         cid = server.store.get_connector_by_type('anthropic')['ConnectorId']
         r = c.post('/api/connectors', json={'ConnectorId': cid, 'Type': 'anthropic',
-                                            'Name': 'Anthropic', 'Secret': 'sk-test', 'Active': True})
+                                            'Name': 'Anthropic', 'Secret': 'sk-test', 'Active': True, 'ConfigPatch': {'model': 'x-core'}})
         self.assertEqual(r.status_code, 200)
         with mock.patch('taskuary.llm.test_ai', return_value='model responded: ok'):
             out = c.post(f'/api/connectors/{cid}/test', json={}).json()
@@ -518,7 +518,7 @@ class TheAiRowCanBeTickedFromThePageItSendsYouToTests(unittest.TestCase):
         from taskuary import llm
         was, had = self._was(), server.store.get_connector_by_type('anthropic')
         try:
-            server.store.save_connector({'ConnectorId': had['ConnectorId'], 'Secret': 'sk-x', 'Active': 1}, 't')
+            server.store.save_connector({'ConnectorId': had['ConnectorId'], 'Secret': 'sk-x', 'Active': 1, 'ConfigJson': '{"model": "x-core"}'}, 't')
             for cli in ('gemini', 'claude'):
                 server.store.set_setting('triage_ai', '', 't')
                 self.assertIsNotNone(llm._build_llm(server.store), f'before {cli}')

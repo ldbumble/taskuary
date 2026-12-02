@@ -22,7 +22,7 @@ def section_rows(items: list) -> list:
 
 
 # ── browsing Connections and Settings, as numbered picks ─────────────────────────────────────────────────────────
-_RANK = ('connected', 'signed_out', 'failing', 'not_signed_in', 'off')     # a type's best card speaks for it
+_RANK = ('connected', 'signed_out', 'needs_model', 'failing', 'not_signed_in', 'off')     # a type's best card speaks for it
 def _connected(store) -> dict:
     """{type: the state of its best card} - connectorcatalog.state, the one the desktop card reads: its line, lower-cased for a sentence."""
     from .connectorcatalog import state

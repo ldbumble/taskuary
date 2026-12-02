@@ -112,14 +112,28 @@ class KeyAndMailTests(unittest.TestCase):
         s = MemoryStore()
         cid = s.get_connector_by_type('anthropic')['ConnectorId']
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': False, 'detail': '401 invalid key'}):
-            bad = firstrun.choose_key(s, 'anthropic', 'sk-ant-wrong-key-123')
+            bad = firstrun.choose_key(s, 'anthropic', 'sk-ant-wrong-key-123', config={'model': 'x-core'})
         self.assertFalse(bad['ok']); self.assertIn('401 invalid key', bad['why'])
         self.assertFalse(s.get_connector(cid)['Active'])
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': True, 'detail': 'ok'}):
-            good = firstrun.choose_key(s, 'anthropic', 'sk-ant-right-key-456')
+            good = firstrun.choose_key(s, 'anthropic', 'sk-ant-right-key-456', config={'model': 'x-core'})
         self.assertTrue(good['ok']); self.assertEqual(s.get_setting('triage_ai'), f'connector:{cid}')
         self.assertEqual(s.get_setting('assistant_ai'), f'connector:{cid}', 'the key runs general work too')
         self.assertTrue(s.get_connector(cid)['Active'])
+
+    def test_a_key_whose_provider_needs_a_model_asks_him_for_one_from_its_list_first(self):
+        "The owner, 2026-12-02: \"never name models .. ask user to set it based on what they have available\" - nothing is tested before it."
+        s = MemoryStore(); cid = s.get_connector_by_type('anthropic')['ConnectorId']
+        with mock.patch('taskuary.llm._list_models', return_value=['x-core', 'x-deep']), mock.patch('taskuary.channels.test_connector') as tested:
+            out = firstrun.choose_key(s, 'anthropic', 'sk-ant-right-key-456')
+        self.assertEqual((out['ok'], out['models']), (False, ['x-core', 'x-deep'])); self.assertIn('Pick the model', out['why'])
+        self.assertFalse(tested.called); self.assertFalse(s.get_connector(cid)['Active'])
+        with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}):
+            self.assertTrue(firstrun.choose_key(s, 'anthropic', 'sk-ant-right-key-456', config={'model': 'x-deep'})['ok'])
+        self.assertEqual(json.loads(s.get_connector(cid)['ConfigJson'])['model'], 'x-deep')
+        # ...HIPAA AI needs none: its gateway's alias is its model
+        from taskuary import llm
+        self.assertFalse(llm.needs_model('hipaa_ai'))
 
     def test_gmail_is_switched_on_its_mailbox_read_and_the_owner_named_from_the_address(self):
         s = MemoryStore()
@@ -456,13 +470,13 @@ class NonCoderAuditTests(unittest.TestCase):
     def test_a_failed_key_is_the_lines_too_and_survives_a_reload(self):
         cid = self.s.get_connector_by_type('anthropic')['ConnectorId']
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': False, 'detail': '401 invalid key'}):
-            out = firstrun.choose_key(self.s, 'anthropic', 'sk-ant-wrong-key-123')
+            out = firstrun.choose_key(self.s, 'anthropic', 'sk-ant-wrong-key-123', config={'model': 'x-core'})
         fix = firstrun._fix(self.s)
         self.assertEqual((fix['key'], fix['why']), (f'c{cid}', out['why']))
         a, b, c, d = self.at(ready=False, inbound=())
         with a, b, c, d: self.assertEqual(firstrun.state(self.s)['next'], out['why'])
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}):
-            self.assertTrue(firstrun.choose_key(self.s, 'anthropic', 'sk-ant-right-key-456')['ok'])
+            self.assertTrue(firstrun.choose_key(self.s, 'anthropic', 'sk-ant-right-key-456', config={'model': 'x-core'})['ok'])
         self.assertIsNone(firstrun._fix(self.s))
 
     def test_every_mail_answer_writes_the_line_even_one_that_never_reached_the_server(self):

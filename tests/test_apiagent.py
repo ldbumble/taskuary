@@ -1060,7 +1060,7 @@ class EveryCardTests(unittest.TestCase):
                 {'id': 't2', 'type': 'function', 'function': {'name': 'file_read', 'arguments': '{"path": "b.csv"}'}}]},
             {'role': 'tool', 'tool_call_id': 't1', 'content': 'Payworth,4200'}, {'role': 'tool', 'tool_call_id': 't2', 'content': 'Trainly,3900'},
             {'role': 'user', 'content': 'You are out of steps for this turn.'}]
-    CFG = {'azure_openai': {'endpoint': 'https://res.example', 'deployment': 'gpt-x'}, 'vertex_ai': {'project': 'p1'},
+    CFG = {'azure_openai': {'endpoint': 'https://res.example', 'deployment': 'gpt-x'}, 'vertex_ai': {'project': 'p1', 'model': 'x-core'},
            'ollama': {'model': 'llama3'}, 'hipaa_ai': {'base_url': 'https://gateway.example'}}
 
     def test_every_card_type_gets_the_tool_loop(self):
@@ -1068,13 +1068,13 @@ class EveryCardTests(unittest.TestCase):
         fake = types.SimpleNamespace(Anthropic=lambda **k: None, BadRequestError=Exception)
         with mock.patch.dict('sys.modules', {'anthropic': fake}):
             for t in llm.AI_TYPES:
-                with self.subTest(t): self.assertTrue(apiagent.can(llm.make_llm(t, self.CFG.get(t, {}), 'k')))
+                with self.subTest(t): self.assertTrue(apiagent.can(llm.make_llm(t, self.CFG.get(t, {'model': 'x-core'}), 'k')))
 
     def test_only_a_card_with_its_own_search_says_it_searches(self):
         for t in ('groq', 'mistral', 'ollama', 'deepseek', 'cerebras'):
-            with self.subTest(t): self.assertFalse(hasattr(llm.make_llm(t, self.CFG.get(t, {}), 'k'), 'search'))
+            with self.subTest(t): self.assertFalse(hasattr(llm.make_llm(t, self.CFG.get(t, {'model': 'x-core'}), 'k'), 'search'))
         for t in ('openai', 'azure_openai', 'gemini', 'hipaa_ai', 'openrouter', 'perplexity'):
-            with self.subTest(t): self.assertTrue(callable(llm.make_llm(t, self.CFG.get(t, {}), 'k').search))
+            with self.subTest(t): self.assertTrue(callable(llm.make_llm(t, self.CFG.get(t, {'model': 'x-core'}), 'k').search))
 
     def test_the_loop_reads_as_the_messages_api_takes_it(self):
         system, msgs, fns = llm.to_anthropic(self.LOOP, apiagent.FILES)
@@ -1107,11 +1107,11 @@ class EveryCardTests(unittest.TestCase):
     def test_an_anthropic_card_searches_with_its_own_server_tool(self):
         with mock.patch.object(llm, '_anthropic_web', return_value='Python 3.15.2 - https://python.example/') as web, \
              mock.patch.dict('sys.modules', {'anthropic': mock.MagicMock()}):
-            self.assertIn('python.example', llm.make_llm('anthropic', {}, 'k').search('latest python'))
-        self.assertEqual(web.call_args.args[1], llm.PROVIDER_DEFAULT['anthropic'])
+            self.assertIn('python.example', llm.make_llm('anthropic', {'model': 'x-core'}, 'k').search('latest python'))
+        self.assertEqual(web.call_args.args[1], 'x-core')
 
     def test_openai_and_azure_search_through_the_responses_api(self):
-        for t, cfg, where in (('openai', {}, 'https://api.openai.com/v1/responses'),
+        for t, cfg, where in (('openai', {'model': 'x-core'}, 'https://api.openai.com/v1/responses'),
                               ('azure_openai', self.CFG['azure_openai'], 'https://res.example/openai/v1/responses')):
             sent = []
             def post(url, headers, body, timeout):
@@ -1140,7 +1140,7 @@ class EveryCardTests(unittest.TestCase):
         self.assertEqual(llm._google_url('vertex_ai', {'project': 'p1'}, 'meta/llama'), '')
 
     def test_a_card_with_no_search_of_its_own_goes_to_a_search_card(self):
-        s = MemoryStore(); apiagent.BRAINS[(1, 'g')] = llm.make_llm('groq', {}, 'k')
+        s = MemoryStore(); apiagent.BRAINS[(1, 'g')] = llm.make_llm('groq', {'model': 'x-core'}, 'k')
         cards = [{'Type': 'tavily', 'Active': 1, 'HasSecret': 1, 'ConnectorId': 5}]
         try:
             with mock.patch.object(s, 'list_connectors', return_value=cards), mock.patch.object(apiagent, 'call_taskuary', return_value='[1] Payworth'):

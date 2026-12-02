@@ -81,7 +81,7 @@ def is_run(r: dict) -> bool: return bool(r.get('Sid')) or (r.get('Job') in RUN_J
 def ran_model(store, tid, picks=()) -> str:
     """THE MODEL THAT RAN this task's agent: its newest run's own record (Ran, the model that answered; else the one its route named) - what
     every surface names it by, never the card's configured model the router stepped past (walk 38: the head read "HIPAA AI · claude-sonnet-5-5"
-    over a run whose every call went to gemini-4-hydrogen). Only a run on one of `picks` where they are given (the AI it is on now); ''
+    over a run whose every call went to the card's model). Only a run on one of `picks` where they are given (the AI it is on now); ''
     before any run."""
     try: rs = store.brain_routes(int(tid), limit=20) if str(tid or '').isdigit() else []
     except Exception: return ''

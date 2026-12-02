@@ -8306,6 +8306,9 @@ def connectors(request: Request):
     # FellBack: the card's calls are answered by another model than the one asked for (brainroute.fell_line) - the bell's own line
     from .brainroute import fell_line
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
+    # NeedsModel: an AI card that runs only the model he names, with none named (connectorcatalog.needs_model) - its Test and its switch wait on it
+    from .connectorcatalog import needs_model
+    rows = [c | {'NeedsModel': needs_model(c)} if c['IsAI'] else c for c in rows]
     # Spend: what the card's own access code has spent against its cap, as its gateway keeps it (llm.spend_line) - kept, never waited for
     from .llm import spend_line
     rows = [c | {'Spend': spend_line(store, c)} if c['IsAI'] else c for c in rows]
@@ -8467,6 +8470,14 @@ def save_connector(body: ConnectorBody):
         from . import llm
         try: patch = {**patch, 'base_url': llm.gateway_url(patch['base_url'])}
         except ValueError as e: raise HTTPException(422, str(e))
+    # AN AI CARD IS SWITCHED ON WITH ITS MODEL (the owner, 2026-12-02: "there should be a box to choose model and it won't let you enable
+    # before that"): a card that runs only the model he names is not turned on while its box names none
+    if fields.get('Active') and not (current or {}).get('Active'):
+        from .connectorcatalog import needs_model
+        try: conf = json.loads((fields['ConfigJson'] if fields.get('ConfigJson') is not None else (current or {}).get('ConfigJson')) or '{}')
+        except ValueError: conf = {}
+        if needs_model({'Type': typ, 'ConfigJson': json.dumps({**(conf if isinstance(conf, dict) else {}), **(patch or {})})}):
+            raise HTTPException(422, f'{name} runs only the model you pick - pick one of the models it lists, then switch it on')
     cid = store.save_connector(fields, ACTOR)
     if patch: store.merge_config('connector', cid, patch, keep=guard.WRITE_ONLY_CONFIG.get(typ, ()))
     # the keys a patch changed, never their values: a field's save may be a client secret
@@ -8487,11 +8498,6 @@ def save_connector(body: ConnectorBody):
         except Exception as e:
             from .say import plain_failure
             discovery = {'error': plain_failure(e)}      # shown under Save: "401 Client Error ... api.github.com" helped nobody
-    # an AI card switched on or given its key here fills its empty model boxes from what it lists (firstrun.fill_tiers)
-    from . import llm as _llm
-    if c.get('Type') in _llm.AI_TYPES and c.get('Active') and (c.get('Secret') or c['Type'] == 'ollama') and ('Secret' in fields or fields.get('Active')):
-        from . import firstrun
-        firstrun.fill_tiers(store, cid)
     # an organisation's AI card switched on here: each job still unpointed goes to the model that fits it (firstrun.models_by_job)
     if c.get('Type') == 'hipaa_ai' and c.get('Active') and c.get('Secret') and ('Secret' in fields or fields.get('Active')):
         from . import firstrun
@@ -8499,7 +8505,7 @@ def save_connector(body: ConnectorBody):
         # ...and what a save found is SAID HERE, per kind of card (the owner's screen, 2026-11-11: this card's save read "authenticated as
         # undefined · undefined repos discovered" - the page had spelled GitHub's sentence over whatever a save returned)
         ms = [m for m in (discovery.get('fast'), discovery.get('agent')) if m]
-        discovery['said'] = ('connected · its models: ' + ', '.join(dict.fromkeys(ms))) if ms else 'saved · its gateway listed no models yet - press Test'
+        discovery['said'] = 'connected · ' + (f"its models: {', '.join(dict.fromkeys(ms))}" if ms else "its gateway's own model - pick others under Settings")
     from .docsync import sync_connections
     sync_connections(store, ACTOR)
     return {'ok': True, 'connectorId': cid, 'discovery': discovery}
@@ -8603,10 +8609,6 @@ def connector_test(cid: int, body: ConnectorTestBody | None = None):
         return {**out, 'draft': True}
     out = test_connector(store, cid)
     store.audit('connector', cid, 'test_ok' if out['ok'] else 'test_failed', ACTOR, detail=out['detail'])
-    from . import llm as _llm
-    if out['ok'] and c['Type'] in _llm.AI_TYPES:
-        from . import firstrun
-        out['tiers'] = firstrun.fill_tiers(store, cid)
     if not out['ok']: _failed_test(cid, c.get('Name') or c.get('Type'), out)
     # the test rewrote LastError, which the rail does not count as a change (touch_connector): without this the pile kept the old
     # error, Next put the row down under it, and the new one raised it again the moment Next was pressed (the card's Check again)
@@ -11766,11 +11768,10 @@ def _heal_ended():
 
 
 def _agent_tier():
-    "A card's untouched agent model to its model tier, once (firstrun.move_agent_tier) - it asks the gateway, so behind the start, never in it."
+    "The models an earlier update guessed for a card, forgotten once (firstrun.forget_guessed)."
     from . import firstrun
-    try:
-        if (moved := firstrun.move_agent_tier(store, cfg)): logger.info(f'agents moved to the model tier: {moved}')
-    except Exception as e: logger.warning(f'agent tier not moved: {e}')
+    try: firstrun.forget_guessed(store)
+    except Exception as e: logger.warning(f'guessed models not cleared: {e}')
 
 
 def catch_up_on_startup():
@@ -12837,14 +12838,13 @@ class AiDefaultBody(BaseModel):
     value: str = None                   # None = leave the brain/agent alone, only touch the model
     model: str = None                   # None = leave alone; '' = clear back to the provider default
     effort: str = None
-    strong_model: str = None            # None = leave alone; '' = no strong tier on this brain
     sensitive_ok: bool = None           # None = leave alone; the owner's "may read sensitive data" mark on this brain
 
 
 @app.post('/api/ai/defaults')
 def set_ai_default(body: AiDefaultBody):
     from . import aidefaults
-    try: return aidefaults.apply(store, cfg, body.slot, body.value, body.model, body.effort, ACTOR, strong=body.strong_model, sensitive=body.sensitive_ok)
+    try: return aidefaults.apply(store, cfg, body.slot, body.value, body.model, body.effort, ACTOR, sensitive=body.sensitive_ok)
     except ValueError as e: raise HTTPException(422, str(e))
 
 

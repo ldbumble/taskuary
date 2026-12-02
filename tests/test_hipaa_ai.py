@@ -46,230 +46,180 @@ class HipaaAiTests(unittest.TestCase):
 
 
 class ModelsByJobTests(unittest.TestCase):
-    """Turning the card on fills each job's model from the gateway's own list (the owner, 2026-10-16: "pull the models available,
-    then use lowest quickest for triage/assistant/advisor, and then ... sonnet default for agent work")."""
-    MODELS = ['hipaa-ai', 'claude-opus-5-5', 'gemini-2.5-pro', 'claude-sonnet-5-5', 'gemini-3.8-flash']
-    # what the gateway listed on 2026-11-15: Claude listed but over its quota, a new Gemini generation, a stranger's flash
-    GATEWAY = ['gemini-3.8-flash', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gemini-2.5-pro', 'gemini-4-hydrogen', 'deepseek-v4.1-flash', 'hipaa-ai']
+    """Turning the card on points the jobs at it; each job's model is his, picked under Settings > Which AI does what from what the gateway
+    lists (the owner, 2026-12-02: "why would you hard code some random words pro/flash. dumb. Just ask user to set it"). Blank is the card's
+    own model - the gateway's own alias, which the gateway maps."""
+    LISTED = ['qm-swift-3', 'qm-core-4', 'qm-deep-4', 'hipaa-ai']        # names that say nothing: the gateway's list, as it lists it
 
-    def test_the_fastest_model_for_triage_and_the_assistant_and_sonnet_for_the_agent(self):
-        from taskuary import firstrun
-        tiers = lambda ms: (lambda t: (t['light_model'] or t['model'], t['model']))(firstrun.tier_models(ms, 'hipaa-ai'))
-        self.assertEqual(tiers(self.MODELS), ('gemini-3.8-flash', 'claude-sonnet-5-5'))
-        self.assertEqual(tiers(['x-pro', 'x-flash']), ('x-flash', 'x-pro'))
-        self.assertEqual(tiers([]), ('', ''))
-
-    def test_gemini_4_neon_is_the_step_up_for_hard_jobs_and_hydrogen_stays_the_everyday_agent(self):
-        """The owner, 2026-11-19: "add neon for hard jobs, keep hydrogen for quick and easy" - Neon, listed beside Hydrogen, fills the strong box
-        that hard work steps up to; Hydrogen stays the agent and Flash the quick work."""
-        from taskuary import firstrun
+    def _card(self, conf=None):
         s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-        s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1, 'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1'})}, 'owner')
-        with mock.patch('taskuary.llm.list_models', return_value=self.GATEWAY + ['gemini-4-neon']),              mock.patch('taskuary.firstrun.answers', side_effect=lambda c, conf, m: 'claude' not in m):
-            firstrun.fill_tiers(s, cid)
-        conf = json.loads(s.get_connector(cid)['ConfigJson'])
-        self.assertEqual((conf['model'], conf['light_model'], conf.get('strong_model')), ('gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-4-neon'))
-
-    def test_where_claude_does_not_answer_the_agents_get_the_newest_generation_and_flash_keeps_the_quick_work(self):
-        """The owner, 2026-11-15: where Claude does not answer, agents on a HIPAA AI card run the newest Gemini generation - not 2.5 Pro, "way
-        overpriced for its intelligence" - and Gemini Flash stays for triage and the Assistant, never another vendor's flash. The gateway lists
-        Claude whether or not its quota lets it answer (LiteLLM then answers with Gemini under Claude's name): each agent tier is asked once."""
-        from taskuary import firstrun
-        s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-        s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1, 'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1'})}, 'owner')
-        asked = []
-        def answers(c, conf, m): asked.append(m); return 'claude' not in m
-        with mock.patch('taskuary.llm.list_models', return_value=self.GATEWAY), mock.patch('taskuary.firstrun.answers', side_effect=answers):
-            firstrun.fill_tiers(s, cid); out = firstrun.models_by_job(s, {}, cid)      # as setup does: its boxes, then its jobs
-        self.assertEqual(out, {'fast': 'gemini-3.8-flash', 'agent': 'gemini-4-hydrogen'})
-        self.assertEqual(s.get_setting('assistant_model'), 'gemini-4-hydrogen'); self.assertEqual(s.get_setting('concierge_model'), 'gemini-3.8-flash')
-        conf = json.loads(s.get_connector(cid)['ConfigJson'])
-        self.assertEqual((conf['model'], conf['light_model'], conf.get('strong_model')), ('gemini-4-hydrogen', 'gemini-3.8-flash', None), 'no step "up" to 2.5 Pro')
-        self.assertEqual(len(asked), len(set(asked)) * 2, 'each model asked once a pass, never again within it')
-        # ...and a fallback the gateway made is not an answer: another model answered under the one asked for
-        def post(url, headers=None, json=None, timeout=None):
-            r = mock.Mock(status_code=200, headers={'x-litellm-attempted-fallbacks': '1'})
-            r.json.return_value = {'model': 'gemini-2.5-pro', 'choices': [{'message': {'content': 'ok'}}]}; return r
-        with mock.patch.object(firstrun, 'answers', ANSWERS), mock.patch('taskuary.llm.requests.post', side_effect=post):
-            self.assertFalse(firstrun.answers(s.get_connector(cid, with_secret=True), {'base_url': 'https://ai.northwind.example/v1'}, 'claude-sonnet-5-5'))
-
-    def test_an_install_from_before_moves_its_untouched_agent_model_once_and_never_the_owners(self):
-        from taskuary import firstrun
-        for box, writer, moved in (('', None, True), ('hipaa-ai', None, True), ('gemini-3.8-flash', None, False)):
-            s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-            s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1,
-                              'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1', 'model': box})}, 'owner')
-            s.set_setting('assistant_ai', f'connector:{cid}', 'migration')
-            with mock.patch('taskuary.llm.list_models', return_value=['hipaa-ai', 'gemini-2.5-pro', 'gemini-4-hydrogen', 'gemini-3.8-flash']):
-                firstrun.move_agent_tier(s, {})
-                self.assertEqual(json.loads(s.get_connector(cid)['ConfigJson'])['model'], 'gemini-4-hydrogen' if moved else box, box)
-                s.merge_connector_config(cid, {'model': 'hipaa-ai'})
-                self.assertEqual(firstrun.move_agent_tier(s, {}), [], 'once')
-        # ...and the agents' own model: a quick one Taskuary saved moves, the one the owner picked by hand stays
-        for writer, want in (('migration', 'gemini-4-hydrogen'), ('owner', 'gemini-3.8-flash')):
-            s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-            s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1,
-                              'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1', 'model': 'gemini-4-hydrogen'})}, 'owner')
-            s.set_setting('assistant_ai', f'connector:{cid}', writer); s.set_setting('assistant_model', 'gemini-3.8-flash', writer)
-            with mock.patch('taskuary.llm.list_models', return_value=['gemini-4-hydrogen', 'gemini-3.8-flash']): firstrun.move_agent_tier(s, {})
-            self.assertEqual(s.get_setting('assistant_model'), want, writer)
-
-    def test_the_2_5_pro_taskuary_chose_moves_to_the_new_generation_and_the_owners_own_2_5_pro_stays(self):
-        """The rule before (b781bce82) set agents to Gemini 2.5 Pro and its move ran once on that rule. A new rule moves again: a tier Taskuary
-        wrote - its fill, its move, the agents' model it saved - goes to the newest generation; a 2.5 Pro the owner typed in stays."""
-        from taskuary import firstrun
-        listed = ['hipaa-ai', 'gemini-2.5-pro', 'gemini-4-hydrogen', 'gemini-3.8-flash']
-        for by_owner in (False, True):
-            s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-            s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1, 'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1'})}, 'owner')
-            # as the rule before left it: its fill, its once-done mark, the agents on 2.5 Pro
-            fill = {'model': 'gemini-2.5-pro', 'strong_model': 'gemini-2.5-pro', 'light_model': 'gemini-3.8-flash'}
-            s.merge_connector_config(cid, fill); s.audit('connector', cid, 'fill_tiers', 'system', detail=fill)
-            s.set_setting('agent_tier_moved', '1', 'migration')
-            s.set_setting('assistant_ai', f'connector:{cid}', 'migration'); s.set_setting('assistant_model', 'gemini-2.5-pro', 'owner' if by_owner else 'migration')
-            if by_owner: s.audit('connector', cid, 'edit', 'owner', detail={'ConnectorId': cid, 'config_keys': ['model']})
-            with mock.patch('taskuary.llm.list_models', return_value=listed): firstrun.move_agent_tier(s, {})
-            conf = json.loads(s.get_connector(cid)['ConfigJson'])
-            want = 'gemini-2.5-pro' if by_owner else 'gemini-4-hydrogen'
-            self.assertEqual((conf['model'], s.get_setting('assistant_model'), conf['light_model']), (want, want, 'gemini-3.8-flash'), by_owner)
-            self.assertIsNone(conf.get('strong_model'), "Taskuary's 2.5 Pro is no step up from Gemini 4")
-            with mock.patch('taskuary.llm.list_models', return_value=listed + ['gemini-4-carbon']):
-                self.assertEqual(firstrun.move_agent_tier(s, {}), [], 'once per rule')
-
-    def test_turning_it_on_sets_each_job_and_only_blank_ones_when_asked(self):
-        from taskuary import firstrun, aidefaults
-        s = MemoryStore()
-        cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1,
-                          'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1'})}, 'owner')
-        with mock.patch('taskuary.llm.list_models', return_value=self.MODELS), mock.patch('taskuary.config.load', return_value={}):
-            out = firstrun.models_by_job(s, {}, cid)
-        self.assertEqual(out, {'fast': 'gemini-3.8-flash', 'agent': 'claude-sonnet-5-5'})
+                          'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1', **(conf or {})})}, 'owner')
+        return s, cid
+
+    def _conf(self, s, cid): return json.loads(s.get_connector(cid)['ConfigJson'] or '{}')
+
+    def test_nothing_picks_a_model_off_its_name(self):
+        from taskuary import firstrun
+        self.assertFalse(any(hasattr(firstrun, f) for f in ('tier_models', 'fill_tiers', 'card_tiers', '_LIGHT', '_STRONG', '_LEAD')))
+        s, cid = self._card()
+        listed = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'claude-opus-5-5', 'hipaa-ai']
+        with mock.patch('taskuary.llm.list_models', return_value=listed): out = firstrun.models_by_job(s, {}, cid)
+        self.assertEqual(out, {'fast': '', 'agent': ''}, "the card's own model for every job")
+        conf = self._conf(s, cid)
+        self.assertEqual([conf.get(k) for k in ('model', 'light_model', 'strong_model')], [None, None, None])
         for slot in ('triage_ai', 'concierge_ai', 'assistant_ai'): self.assertEqual(s.get_setting(slot), f'connector:{cid}')
-        self.assertEqual(s.get_setting('assistant_model'), 'claude-sonnet-5-5')
-        self.assertEqual(s.get_setting('concierge_model'), 'gemini-3.8-flash')
+        self.assertEqual([s.get_setting(k) or '' for k in ('assistant_model', 'concierge_model')], ['', ''])
+
+    def test_setup_says_the_models_his_card_names(self):
+        from taskuary import firstrun
+        s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3'})
+        self.assertEqual(firstrun.models_by_job(s, {}, cid), {'fast': 'qm-swift-3', 'agent': 'qm-core-4'})
         t = MemoryStore(); t.set_setting('triage_ai', 'cli:claude', 'owner')
         tid = t.get_connector_by_type('hipaa_ai')['ConnectorId']
         t.save_connector({'ConnectorId': tid, 'Secret': 'hai-code-123', 'Active': 1}, 'owner')
-        with mock.patch('taskuary.llm.list_models', return_value=self.MODELS):
-            firstrun.models_by_job(t, {}, tid, only_blank=True)
+        firstrun.models_by_job(t, {}, tid, only_blank=True)
         self.assertEqual(t.get_setting('triage_ai'), 'cli:claude', "the owner's own pick stays")
         self.assertEqual(t.get_setting('assistant_ai'), f'connector:{tid}')
 
-    def test_switching_it_on_from_connections_fills_only_the_unpointed_jobs(self):
+    def test_switching_it_on_from_connections_fills_only_the_unpointed_jobs_and_no_model(self):
         from fastapi.testclient import TestClient
         from taskuary import server
         s = MemoryStore(); s.set_setting('triage_ai', 'cli:claude', 'owner')
         cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.llm.list_models', return_value=self.MODELS):
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.llm.list_models', return_value=self.LISTED):
             r = TestClient(server.app).post('/api/connectors', json={'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1}).json()
-        # ...and the save says what THIS card found, in its own words - never GitHub's sentence with nothing in it (the owner's screen,
-        # 2026-11-11: "authenticated as undefined · undefined repos discovered · undefined sources added")
-        self.assertEqual(r['discovery'], {'fast': 'gemini-3.8-flash', 'agent': 'claude-sonnet-5-5',
-                                          'said': 'connected · its models: gemini-3.8-flash, claude-sonnet-5-5'})
+        # ...and the save says what THIS card found, in its own words - never GitHub's sentence with nothing in it (2026-11-11)
+        self.assertEqual(r['discovery'], {'fast': '', 'agent': '', 'said': "connected · its gateway's own model - pick others under Settings"})
         self.assertEqual((s.get_setting('triage_ai'), s.get_setting('assistant_ai')), ('cli:claude', f'connector:{cid}'))
+        self.assertNotIn('light_model', self._conf(s, cid))
+
+    def test_switched_off_and_on_it_asks_its_gateway_nothing(self):
+        """Walk 21: the card switched off and on held its save 97 s while its list was read and each model asked again."""
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3'})
+        for slot in ('triage_ai', 'concierge_ai', 'assistant_ai'): s.set_setting(slot, f'connector:{cid}', 'owner')
+        s.save_connector({'ConnectorId': cid, 'Active': 0}, 'owner')
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.llm.list_models', side_effect=AssertionError('asked the gateway')), \
+             mock.patch('taskuary.firstrun.answers', side_effect=AssertionError('asked a model')):
+            r = TestClient(server.app).post('/api/connectors', json={'ConnectorId': cid, 'Active': 1}).json()
+        self.assertEqual(r['discovery']['said'], 'connected · its models: qm-swift-3, qm-core-4')
 
     def test_switching_it_on_never_takes_a_job_a_brain_already_runs(self):
         """2026-11-09: switched on in Connections, the card took the general agent off the Claude Code the blank slot already ran on, and
-        wrote it as the owner's pick - a general ask then started on a gateway nobody chose. A ready CLI, or another AI card on, keeps
-        every blank job blank; with neither, the card fills them, saved for the owner, never as their choice."""
+        wrote it as the owner's pick. A ready CLI, or another AI card on, keeps every blank job blank; with neither, the card fills them,
+        saved for the owner, never as their choice."""
         from taskuary import firstrun
         for ready, other in ((['claude'], False), ([], True)):
             s = MemoryStore()
             if other: s.save_connector({'ConnectorId': s.get_connector_by_type('azure_openai')['ConnectorId'], 'Secret': 'az-key-123456', 'Active': 1}, 'owner')
             cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
             s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1}, 'owner')
-            with mock.patch('taskuary.llm.list_models', return_value=self.MODELS), mock.patch('taskuary.agents.ready_brains', return_value=ready):
-                firstrun.models_by_job(s, {}, cid, only_blank=True)
+            with mock.patch('taskuary.agents.ready_brains', return_value=ready): firstrun.models_by_job(s, {}, cid, only_blank=True)
             self.assertEqual([s.get_setting(k) or '' for k in ('triage_ai', 'concierge_ai', 'assistant_ai')], ['', '', ''], (ready, other))
         s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1}, 'owner')
-        with mock.patch('taskuary.llm.list_models', return_value=self.MODELS), mock.patch('taskuary.agents.ready_brains', return_value=[]):
-            firstrun.models_by_job(s, {}, cid, only_blank=True)
+        with mock.patch('taskuary.agents.ready_brains', return_value=[]): firstrun.models_by_job(s, {}, cid, only_blank=True)
         self.assertEqual((s.get_setting('assistant_ai'), s.setting_writer('assistant_ai')), (f'connector:{cid}', 'migration'))
 
-
-class CardTiersTests(unittest.TestCase):
-    """Set up or tested, an AI card's EMPTY model boxes are filled from what it lists (the owner, 2026-11-09) - never one they filled."""
-    MODELS = ['gemini-3.8-flash', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gemini-2.5-pro', 'hipaa-ai']
-    OWNERS = {'model': 'claude-sonnet-5-5', 'light_model': 'gemini-3.8-flash', 'strong_model': 'claude-opus-5-5'}
-
-    def _card(self, conf=None, typ='hipaa_ai'):
-        s = MemoryStore(); cid = s.get_connector_by_type(typ)['ConnectorId']
-        s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1, 'ConfigJson': json.dumps(conf or {})}, 'owner')
-        return s, cid
-
-    def _conf(self, s, cid): return json.loads(s.get_connector(cid)['ConfigJson'])
-
-    def test_the_ranking_reads_the_family_words(self):
-        from taskuary import firstrun
-        self.assertEqual(firstrun.tier_models(self.MODELS, 'hipaa-ai'), self.OWNERS)
-        self.assertEqual(firstrun.tier_models(['gpt-5', 'gpt-5-mini', 'gpt-4.1']), {'model': 'gpt-5', 'light_model': 'gpt-5-mini', 'strong_model': ''})
-        self.assertEqual(firstrun.tier_models(['only-one']), {'model': 'only-one', 'light_model': '', 'strong_model': ''})
-        self.assertEqual(firstrun.tier_models([]), {'model': '', 'light_model': '', 'strong_model': ''})
-
-    def test_the_newest_generation_leads_over_an_old_pro_and_a_quick_model_never_leads_a_full_one(self):
-        """The owner, 2026-11-15: the generation in the id ranks, not the word "pro" - Gemini 4 over Gemini 2.5 Pro. At one generation the plain
-        model is the agent (Hydrogen, his price/speed pick) and the one named stronger (Carbon) the strong tier; the quick tier is the agent's
-        family's flash, never another vendor's because its number is higher; a flash is the agent only over its own family's older ones."""
-        from taskuary import firstrun
-        t = lambda ms: firstrun.tier_models(ms, 'hipaa-ai')
-        listed = ['gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-4-hydrogen', 'deepseek-v4.1-flash', 'hipaa-ai']
-        self.assertEqual(t(listed), {'model': 'gemini-4-hydrogen', 'light_model': 'gemini-3.8-flash', 'strong_model': ''})
-        self.assertEqual(t(listed + ['gemini-4-carbon', 'gemini-4-argon']), {'model': 'gemini-4-hydrogen', 'light_model': 'gemini-3.8-flash', 'strong_model': 'gemini-4-carbon'})
-        self.assertEqual(t(listed + ['claude-sonnet-5-5', 'claude-opus-5-5']), {'model': 'claude-sonnet-5-5', 'light_model': 'gemini-3.8-flash', 'strong_model': 'claude-opus-5-5'})
-        self.assertEqual(t(['gemini-1.5-pro', 'gemini-3.8-flash']), {'model': 'gemini-3.8-flash', 'light_model': '', 'strong_model': ''})
-        self.assertEqual(t(['gemini-3.8-pro', 'gemini-3.8-flash'])['model'], 'gemini-3.8-pro')
-
-    def test_the_gateway_card_gets_exactly_the_owners_three(self):
-        from taskuary import firstrun
-        s, cid = self._card({'base_url': 'https://ai.northwind.example/v1'})
-        with mock.patch('taskuary.llm.list_models', return_value=self.MODELS): firstrun.fill_tiers(s, cid)
-        self.assertEqual({k: self._conf(s, cid).get(k) for k in self.OWNERS}, self.OWNERS)
-
-    def test_a_box_the_owner_filled_is_kept(self):
-        from taskuary import firstrun
-        s, cid = self._card({'strong_model': 'gemini-2.5-pro'})
-        with mock.patch('taskuary.llm.list_models', return_value=self.MODELS): firstrun.fill_tiers(s, cid)
-        c = self._conf(s, cid)
-        self.assertEqual((c['strong_model'], c['model'], c['light_model']), ('gemini-2.5-pro', 'claude-sonnet-5-5', 'gemini-3.8-flash'))
-
-    def test_one_model_is_the_model_and_no_strong_tier(self):
+    def test_a_fallback_the_gateway_made_is_no_answer(self):
+        "Another model answered under the one asked for (LiteLLM's fallback): that model does not answer itself."
         from taskuary import firstrun
         s, cid = self._card()
-        with mock.patch('taskuary.llm.list_models', return_value=['claude-sonnet-5-5', 'hipaa-ai']): firstrun.fill_tiers(s, cid)
-        c = self._conf(s, cid)
-        self.assertEqual((c.get('model'), c.get('strong_model'), c.get('light_model')), ('claude-sonnet-5-5', None, None))
+        def post(url, headers=None, json=None, timeout=None):
+            r = mock.Mock(status_code=200, headers={'x-litellm-attempted-fallbacks': '1'})
+            r.json.return_value = {'model': 'qm-core-4', 'choices': [{'message': {'content': 'ok'}}]}; return r
+        with mock.patch.object(firstrun, 'answers', ANSWERS), mock.patch('taskuary.llm.requests.post', side_effect=post):
+            self.assertFalse(firstrun.answers(s.get_connector(cid, with_secret=True), {'base_url': 'https://ai.northwind.example/v1'}, 'qm-deep-4'))
 
-    def test_azure_fills_its_tiers_beside_the_deployment_it_names(self):
-        from taskuary import firstrun
-        s, cid = self._card({'endpoint': 'https://az.example', 'deployment': 'mine'}, 'azure_openai')
-        with mock.patch('taskuary.llm.list_models', return_value=['gpt-4.1', 'gpt-5', 'gpt-5-mini']): firstrun.fill_tiers(s, cid)
-        c = self._conf(s, cid)
-        self.assertEqual((c['deployment'], c.get('strong_model'), c['light_model'], c.get('model')), ('mine', None, 'gpt-5-mini', None))
 
-    def test_the_cards_test_and_save_fill_it(self):
-        from fastapi.testclient import TestClient
-        from taskuary import server
+class GuessedModelsTests(unittest.TestCase):
+    """An install from before (2026-12-02): the update before this one read each card's quick and strong model off their names and saved
+    them - the gateway's older quick model sorted his mail beside the agent's. What it guessed is cleared once, so that work runs on the card's
+    own model; what he saved stays."""
+    def _card(self, fill, typed=None):
         s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.llm.list_models', return_value=self.MODELS),              mock.patch('taskuary.agents.ready_brains', return_value=['claude']):
-            TestClient(server.app).post('/api/connectors', json={'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1})
-        self.assertEqual({k: self._conf(s, cid).get(k) for k in self.OWNERS}, self.OWNERS)
+        s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1, 'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1'})}, 'owner')
+        s.merge_connector_config(cid, fill); s.audit('connector', cid, 'fill_tiers', 'system', detail=fill)
+        if typed:
+            s.merge_connector_config(cid, typed); s.audit('connector', cid, 'edit', 'owner', detail={'ConnectorId': cid, 'config_keys': list(typed)})
+        return s, cid
 
-    def test_switched_off_and_on_a_card_with_nothing_to_fill_asks_its_gateway_nothing(self):
-        """Walk 21: the card switched off and on held its save 97 s while its list was read and each model asked again - with every box already
-        filled and every job already pointed - and the top bar, which reads setup again on the save's answer, said "Setup: pick your AI" while the
-        AI answered. A switch-on with nothing to fill answers at once, saying the card's own models."""
-        from fastapi.testclient import TestClient
-        from taskuary import server
-        s, cid = self._card(self.OWNERS)
-        for slot in ('triage_ai', 'concierge_ai', 'assistant_ai'): s.set_setting(slot, f'connector:{cid}', 'owner')
-        s.save_connector({'ConnectorId': cid, 'Active': 0}, 'owner')
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.llm.list_models', side_effect=AssertionError('asked the gateway')), \
-             mock.patch('taskuary.firstrun.answers', side_effect=AssertionError('asked a model')):
-            r = TestClient(server.app).post('/api/connectors', json={'ConnectorId': cid, 'Active': 1}).json()
-        self.assertEqual(r['discovery']['said'], 'connected · its models: gemini-3.8-flash, claude-sonnet-5-5')
-        self.assertEqual(self._conf(s, cid), {**self._conf(s, cid), **self.OWNERS})
+    def test_a_guessed_quick_and_strong_model_are_cleared_once_and_the_agents_model_stays(self):
+        from taskuary import firstrun
+        s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3', 'strong_model': 'qm-deep-4'})
+        self.assertEqual(firstrun.forget_guessed(s), [(cid, 'light_model', 'qm-swift-3'), (cid, 'strong_model', 'qm-deep-4')])
+        conf = json.loads(s.get_connector(cid)['ConfigJson'])
+        self.assertEqual((conf.get('model'), conf.get('light_model'), conf.get('strong_model')), ('qm-core-4', None, None))
+        s.merge_connector_config(cid, {'light_model': 'qm-swift-3'})
+        self.assertEqual(firstrun.forget_guessed(s), [], 'once')
+        self.assertEqual(json.loads(s.get_connector(cid)['ConfigJson'])['light_model'], 'qm-swift-3', 'one he picks after it stays')
+
+    def test_one_he_typed_stays_whatever_its_generation(self):
+        from taskuary import firstrun
+        for typed in ('qm-swift-3', 'qm-swift-4', 'qm-swift-5'):
+            s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3'}, {'light_model': typed})
+            self.assertEqual(firstrun.forget_guessed(s), [], typed)
+            self.assertEqual(json.loads(s.get_connector(cid)['ConfigJson'])['light_model'], typed)
+
+    def test_the_jobs_model_a_migration_saved_for_the_card_is_cleared_and_his_own_stays(self):
+        from taskuary import aidefaults, firstrun
+        for writer, want in (('migration', ''), ('owner', 'qm-swift-3')):
+            s, cid = self._card({'model': 'qm-core-4'})
+            aidefaults.keep_model(s, 'concierge_model', 'qm-swift-3', writer, f'connector:{cid}')
+            firstrun.forget_guessed(s)
+            self.assertEqual(s.get_setting('concierge_model') or '', want, writer)
+
+
+class OneRoadTests(unittest.TestCase):
+    """Settings > Which AI does what is the one place a job's model is picked (the owner, 2026-12-02: "we have another place in settings for
+    this. make sure they don't clash"): the card holds the connection, and no job silently takes another's model."""
+    def _card(self, conf):
+        s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1,
+                          'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1', **conf})}, 'owner')
+        for k in ('triage_ai', 'concierge_ai', 'assistant_ai'): s.set_setting(k, f'connector:{cid}', 'owner')
+        return s, cid
+
+    def test_sorting_mails_model_on_settings_is_the_cards_quick_box_and_leaves_the_agents_model_alone(self):
+        from taskuary import aidefaults
+        s, cid = self._card({'model': 'qm-core-4'})
+        out = aidefaults.apply(s, {}, 'triage_ai', f'connector:{cid}', 'qm-swift-3')
+        conf = json.loads(s.get_connector(cid)['ConfigJson'])
+        self.assertEqual((conf['model'], conf['light_model']), ('qm-core-4', 'qm-swift-3'))
+        self.assertEqual((out['model'], out['default_hint'], out['owner']), ('qm-swift-3', 'qm-core-4', 'this page'))
+        aidefaults.apply(s, {}, 'triage_ai', None, '')
+        self.assertNotIn('light_model', json.loads(s.get_connector(cid)['ConfigJson']), 'blank is the card model')
+        self.assertEqual(aidefaults.resolve(s, {}, 'triage_ai')['default_hint'], 'qm-core-4')
+        s2, c2 = self._card({})
+        self.assertEqual(aidefaults.resolve(s2, {}, 'triage_ai')['default_hint'], 'hipaa-ai', "blank on a bare card is the gateway's own alias")
+
+    def test_the_assistant_never_rides_sorting_mails_quick_model(self):
+        from taskuary import brainroute
+        s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3'})
+        self.assertEqual(brainroute.choose(s, 'assistant').gear, 'main')
+        self.assertEqual(brainroute.choose(s, 'assistant', want_pick=f'connector:{cid}', gear='light').gear, 'main')
+        self.assertEqual(brainroute.choose(s, 'triage').gear, 'light')
+
+    def test_a_quick_model_the_gateway_no_longer_lists_runs_on_the_cards_own_never_a_failed_call(self):
+        s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-gone-2'})
+        seen = []
+        def make(t, conf, key): seen.append(conf.get('model')); return lambda *a, **k: 'ok'
+        for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-core-4'), (['qm-core-4', 'qm-gone-2'], 'qm-gone-2@low'), ([], 'qm-gone-2@low')):
+            llm._models_cache.clear(); seen.clear()
+            with mock.patch('taskuary.llm.list_models', return_value=listed), mock.patch('taskuary.llm.make_llm', side_effect=make):
+                llm._build_llm(s, f'connector:{cid}', None, None, None, None, False, None, False, None, 'light', None, None, backups=[])
+            self.assertEqual(seen, [want], listed)
+
+    def test_settings_runs_line_says_the_model_sorting_mail_runs_on(self):
+        "The Runs line said the agents' quick level (the card's model, low effort) while every mail was sorted on the quick box."
+        from taskuary import brainroute
+        s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3'})
+        for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-swift-3'), (['qm-core-4'], 'qm-core-4')):
+            llm._models_cache.clear()
+            with mock.patch('taskuary.llm.list_models', return_value=listed):
+                self.assertEqual(brainroute.runs(s, 'triage', {})['model'], want, listed)
 
 
 class _Gateway:

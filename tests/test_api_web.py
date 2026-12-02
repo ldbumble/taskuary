@@ -46,8 +46,8 @@ class OpenAIFamilyTests(unittest.TestCase):
         self.assertTrue(all(c.args[0].endswith('/chat/completions') for c in post.call_args_list))
 
     def test_only_openai_and_azure_of_the_compatible_surfaces_claim_search(self):
-        self.assertTrue(llm.make_llm('openai', {}, 'k').takes_web)
-        self.assertFalse(llm.make_llm('groq', {}, 'k').takes_web)
+        self.assertTrue(llm.make_llm('openai', {'model': 'x-core'}, 'k').takes_web)
+        self.assertFalse(llm.make_llm('groq', {'model': 'x-core'}, 'k').takes_web)
 
 
 class AnthropicTests(unittest.TestCase):

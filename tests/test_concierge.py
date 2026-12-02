@@ -432,12 +432,12 @@ class BrainTests(unittest.TestCase):
             self.assertEqual(out['say'], 'Next up: TQ-0001.')          # a few words: the card carries the rest (2026-10-21)
             self.assertEqual(seen, {}, 'the introduction asks no model at all, so there is no gear to pick')
             concierge.say(s, 'what did she attach?', key=f'review:{r}')                                 # a question: the model's
-            self.assertEqual((seen['name'], seen['model'], seen['resume'], seen['cwd']), ('claude', 'sonnet@low', None, None))   # the Assistant default (haiku broke its contract, 2026-09-24) at low effort, tools off
+            self.assertEqual((seen['name'], seen['model'], seen['resume'], seen['cwd']), ('claude', None, None, None))   # the CLI's own model - none named (2026-12-02) - tools off
             self.assertEqual(seen['extra'], ['--include-partial-messages'])     # its words drawn as they are written (agents.spoken)
             self.assertTrue(str(seen['keep']).startswith(f'{concierge.LIVE_KEY}:'))    # one live CLI process per chat (clipool)
             self.assertIn('I am Taskuary', seen['system'])
             concierge.say(s, 'and when did she send it?', key=f'review:{r}')                            # ...and the same conversation, resumed
-            self.assertEqual((seen['name'], seen['model'], seen['resume'], seen['cwd']), ('claude', 'sonnet@low', 'sess-1', None))   # tools off
+            self.assertEqual((seen['name'], seen['model'], seen['resume'], seen['cwd']), ('claude', None, 'sess-1', None))   # tools off
             self.assertNotIn('WHAT YOU CAN DO YOURSELF', seen['system'])                                # ...so it is not told it has any
             tid = general.dock_task(s)[0]['TaskId']
             self.assertEqual(concierge._sid(s, tid), 'sess-1')
@@ -453,7 +453,7 @@ class BrainTests(unittest.TestCase):
         with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
             c = TestClient(server.app)
             self.assertEqual(c.post('/api/concierge/ai', json={'pick': ''}).json()['pick'], 'cli:claude')   # back to the default
-            self.assertEqual(c.get('/api/concierge').json()['model'], 'sonnet')
+            self.assertEqual(c.get('/api/concierge').json()['model'], '')          # the CLI's own: no model named for it
 
     def test_codex_gets_medium_effort_and_the_assistant_model_is_its_own_not_triages(self):
         s = store()

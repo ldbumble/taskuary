@@ -72,28 +72,20 @@ class AiCardFirstRunTests(unittest.TestCase):
         self.assertIn('plain words instead of the JSON', out['detail'])
         self.assertIn('Happy to help Alex', out['detail'])
 
-    def test_the_test_email_is_sorted_on_the_model_triage_will_run(self):
-        """Switching triage to the gateway's quickest model came AFTER the test email, so the mail was sorted on a model nobody
-        had tried. Tried first now - and one that cannot sort it leaves the card's own model doing the job."""
+    def test_the_test_email_is_sorted_on_the_cards_own_model_and_no_model_is_picked_for_him(self):
+        """The test email is sorted on the model that will sort the mail. Nothing reads a model's tier off its name (the owner, 2026-12-02):
+        a gateway that lists several models leaves every box blank - the card's own model, the gateway's alias - until he picks one."""
         good = lambda b: said(json.dumps(VERDICT))
         with _Proxy(self.allow, good, models=('card-default', 'x-flash', 'x-sonnet')) as p: out = self.choose(p)
         self.assertTrue(out['ok'], out)
-        self.assertEqual(p.bodies[-1]['model'], 'x-flash')
-        # the quick model is the card's light tier now (firstrun.fill_tiers); its model box keeps the normal one
+        self.assertNotIn(p.bodies[-1]['model'], ('x-flash', 'x-sonnet'))
         conf = json.loads(self.s.get_connector(self.cid)['ConfigJson'])
-        self.assertEqual((conf['light_model'], self.card_model()), ('x-flash', 'x-sonnet'))
-        llm._FORMAT_FROM.clear(); self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']
-        flaky = lambda b: said('I cannot help with that.') if b.get('model') == 'x-flash' else good(b)
-        with _Proxy(self.allow, flaky, models=('card-default', 'x-flash', 'x-sonnet')) as p: out = self.choose(p)
-        self.assertTrue(out['ok'], out)
-        self.assertIn('x-flash', [b.get('model') for b in p.bodies])
-        self.assertNotEqual(self.card_model(), 'x-flash')
-        self.assertNotIn('light_model', json.loads(self.s.get_connector(self.cid)['ConfigJson']))
+        self.assertEqual([conf.get(k) for k in ('model', 'light_model', 'strong_model')], [None, None, None])
         self.assertEqual(self.s.get_setting('triage_ai'), f'connector:{self.cid}')
 
-    def test_connecting_asks_each_tier_model_once_and_both_at_once(self):
-        """Walk 35, D5: connecting the gateway took 1-8 minutes - the tiers (fill_tiers) and the jobs (models_by_job) each asked the model and
-        strong tiers "ok?", one after the other, so a slow strong model was waited on four times. Each is asked once a connect, both at once."""
+    def test_connecting_asks_each_model_his_boxes_name_once_and_all_at_once(self):
+        """Walk 35, D5: connecting the gateway took 1-8 minutes - each model was asked "ok?" one after the other, a slow one waited on four
+        times. Each model the card names is asked once a connect, all at once."""
         import threading, time
         asked, live, peak, lock = [], [0], [0], threading.Lock()
         def answer(b):
@@ -104,31 +96,30 @@ class AiCardFirstRunTests(unittest.TestCase):
                 return said('ok')
             return said(json.dumps(VERDICT))
         t0 = time.monotonic()
-        with _Proxy(self.allow, answer, models=('card-default', 'x-hydrogen', 'x-neon')) as p: out = self.choose(p)
+        with _Proxy(self.allow, answer, models=('card-default', 'x-core', 'x-deep')) as p:
+            out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, 'model': 'x-core', 'light_model': 'x-deep'})
         took = time.monotonic() - t0
         self.assertTrue(out['ok'], out)
-        self.assertEqual(sorted(asked), ['x-hydrogen', 'x-neon'], 'each tier model asked once a connect')
-        self.assertEqual(peak[0], 2, 'the model and strong tiers asked at once')
+        self.assertEqual(sorted(asked), ['x-core', 'x-deep'], 'each model asked once a connect')
+        self.assertEqual(peak[0], 2, 'asked at once')
         self.assertLess(took, 2.4, f'one round of probes, not four in a row: {took:.1f}s')
 
-    def test_a_slow_strong_model_never_holds_the_connect_and_a_saved_tier_is_not_asked_again(self):
+    def test_a_slow_model_never_holds_the_connect(self):
         """Walk 36: the strong model took longer than its 180 s read timeout - the connect failed whole though the quick model answered in a
-        second, and a card whose strong box was already saved still waited it out (220 s) to fill its quick one. The card works once one of
-        its models answers; a slow one is given PROBE_WAIT and kept as slow; a box already saved is not asked again."""
+        second. The card works once one of its models answers; a slow one is given PROBE_WAIT and kept as slow."""
         import time
         asked = []
         def answer(b):
             asked.append(b['model'])
-            if b['model'] == 'x-neon': time.sleep(3)
+            if b['model'] == 'x-deep': time.sleep(3)
             return said('ok') if 'Reply with: ok' in json.dumps(b.get('messages')) else said(json.dumps(VERDICT))
-        for boxes in ({'model': 'x-neon', 'strong_model': 'x-neon'}, {'model': 'x-hydrogen', 'strong_model': 'x-hydrogen'}):
+        for boxes in ({'model': 'x-core', 'strong_model': 'x-deep'}, {'light_model': 'x-core', 'model': 'x-deep'}):
             firstrun._ANSWERED.clear(); asked.clear(); self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']
-            with mock.patch.object(firstrun, 'PROBE_WAIT', 1, create=True), _Proxy(self.allow, answer, models=('x-hydrogen', 'x-neon')) as p:
+            with mock.patch.object(firstrun, 'PROBE_WAIT', 1, create=True), _Proxy(self.allow, answer, models=('x-core', 'x-deep')) as p:
                 t0 = time.monotonic(); out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, **boxes})
                 took = time.monotonic() - t0
             self.assertTrue(out['ok'], (boxes, out))
             self.assertLess(took, 2.5, f'{boxes}: the connect waited on a slow model: {took:.1f}s')
-            if boxes['model'] == 'x-hydrogen': self.assertNotIn('x-neon', asked, 'a strong box already saved is not asked to fill the quick one')
 
     def test_with_only_the_card_every_job_that_needs_an_ai_has_one_and_coding_has_none(self):
         with _Proxy(self.allow, lambda b: said(json.dumps(VERDICT))) as p: self.assertTrue(self.choose(p)['ok'])
@@ -178,7 +169,6 @@ def test_a_connect_pressed_again_asks_the_model_again_rather_than_handing_back_i
     from taskuary import firstrun
     firstrun._ANSWERED.clear(); calls = []
     monkeypatch.setattr(firstrun, '_ask', lambda c, conf, m: calls.append(m) or (None, TimeoutError('slow')))
-    monkeypatch.setattr(firstrun, 'tier_models', lambda *a, **k: {})
     from taskuary import llm
     monkeypatch.setattr(llm, 'list_models', lambda *a, **k: [])
     c, conf = {'Type': 'hipaa_ai', 'Secret': 'k'}, {'model': 'm1'}

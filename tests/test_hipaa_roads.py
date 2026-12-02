@@ -108,14 +108,14 @@ def triage_answer(body):
 
 
 class SetupRoad(unittest.TestCase):
-    "(a) The card's Connect: the code is tried, the gateway's list fills each job's model, and the test email is sorted on them."
+    "(a) The card's Connect: the code is tried, the jobs are pointed at the card, and the test email is sorted on its own model - none picked for him."
     def test_connect_tries_the_code_lists_the_models_and_sorts_the_test_mail(self):
         from taskuary import firstrun
         s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
         with Gateway(triage_answer) as g, mock.patch('taskuary.config.load', return_value={}):
             out = firstrun.choose_key(s, 'hipaa_ai', CODE, cid=cid, config={'base_url': 'ai.northwind.example'})
         self.assertTrue(out['ok'], out)
-        self.assertEqual({c['model'] for c in g.calls} - {'hipaa-ai'}, {FLASH}, 'the test email went to the model that will sort the mail')
+        self.assertEqual({c['model'] for c in g.calls}, {'hipaa-ai'}, "the test email went to the card's own model, which will sort the mail")
         self.assertEqual(s.get_setting('triage_ai'), f'connector:{cid}')
 
     def test_the_model_list_offers_the_gateways_models(self):
@@ -124,9 +124,9 @@ class SetupRoad(unittest.TestCase):
 
     def test_the_chooser_lists_the_cards_own_models_first(self):
         # walk 32: the chooser showed the gateway's other models up front and the card's own strong one under "More (5)"
-        s = MemoryStore(); cid = card(s, model=PRO, strong_model=OPUS, light_model=FLASH); llm._models_cache.pop(cid, None)
+        s = MemoryStore(); cid = card(s, model=PRO, light_model=FLASH); llm._models_cache.pop(cid, None)
         with Gateway(): got = llm.connector_models(s, cid)['models']
-        self.assertEqual(got[:3], [PRO, OPUS, FLASH], 'its model, strong and quick tiers lead, from its own boxes')
+        self.assertEqual(got[:2], [PRO, FLASH], 'its model and quick box lead, from its own boxes')
         self.assertEqual(sorted(got), sorted(MODELS), 'and nothing the gateway lists is dropped')
 
 
@@ -250,7 +250,8 @@ class EffortRoad(unittest.TestCase):
         s = MemoryStore(); pick = f'connector:{card(s, FLASH)}'
         self.assertEqual(brainroute.lift(s, pick, 'light', cfg={}), f'{FLASH}@low')
         self.assertEqual(brainroute.lift(s, pick, 'strong', cfg={}), f'{FLASH}@high')
-        t = MemoryStore(); tp = f'connector:{card(t, FLASH, strong_model=OPUS)}'
+        t = MemoryStore(); tp = f'connector:{card(t, FLASH)}'
+        brainroute.save_by_level(t, {'hard': {'pick': tp, 'model': OPUS}})          # hard work's one place: the Hard row
         self.assertEqual(brainroute.strong_of(t, tp, cfg={}), OPUS)
 
     def test_quick_jobs_send_low_effort_and_the_gateway_takes_it(self):

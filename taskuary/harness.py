@@ -264,12 +264,11 @@ def card_id(name: str) -> int | None:
     return int(n[len(PREFIX):]) if n.startswith(PREFIX) and n[len(PREFIX):].isdigit() else None
 
 
-def gears(cfg: dict, model: str) -> tuple:
-    """(quick, normal, hard) for a card's agent (brainroute's three gears): its model thinking less, its model, its strong model - else its
-    model thinking hard. Never its light model: Flash is for triage and one-shot jobs, not agent work (the owner's ruling)."""
+def gears(model: str, strong: str = '') -> tuple:
+    """(quick, normal, hard) for a card's agent (brainroute's three gears): its model thinking less, its model, the Hard row's model on this
+    card (brainroute.strong_of) - else its model thinking hard. Never its light model: that is for sorting mail, not agent work (the owner's ruling)."""
     from .climodels import split_pick
     m, e = split_pick(model)
-    strong = str(cfg.get('strong_model') or '').strip()
     return f'{m}@low', f'{m}@{e}' if e else m, strong or f'{m}@high'
 
 
@@ -478,7 +477,9 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     model, srv = _provider(t, cfg)[3], config.load()['server']
     base = relay.base(srv, cid)            # ...the relay, which sends on to the card's own address (_provider) masked
     e = split_pick(cfg.get('model'))[1]
-    quick, normal, hard = gears(cfg, f'{model}@{e}' if e else model)
+    from .brainroute import strong_of
+    strong = strong_of(store, f'connector:{cid}')
+    quick, normal, hard = gears(f'{model}@{e}' if e else model, strong)
     chosen = split_pick(chosen)[0] if chosen else ''
     d, label = folder(cid), f'{(store.get_connector(cid) or {}).get("Name") or t} (card {cid})'
     if h == 'codex':
@@ -493,7 +494,7 @@ def row(store, name: str, chosen: str = '') -> dict | None:
         _UNREAD.pop(cid, None)
         env = {'CODEX_HOME': str(home)}
     else:
-        strong = split_pick(hard)[0] if cfg.get('strong_model') else ''
+        strong = split_pick(strong)[0]
         f = d / 'opencode.json'
         _write(f, json.dumps(opencode_config(label, base, model, strong, chosen), indent=2))
         quick, normal, hard = (oc_name(x) for x in (quick, normal, hard))

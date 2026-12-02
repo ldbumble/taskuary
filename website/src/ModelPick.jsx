@@ -24,17 +24,20 @@ export function useCardModels(connectors = [], on = true) {
 }
 export const useModels = (connector, on = true) => useCardModels([connector], on)[String(connector)] || null;
 
-export default function ModelPick({ value, models, connector, ready = true, disabled, placeholder, label, ai, onSave, width = 260 }) {
+// `owed`: a box that must name a model and names none - its list opens by itself once read, and a list of exactly one is that one
+export default function ModelPick({ value, models, connector, ready = true, disabled, placeholder, label, ai, onSave, width = 260, owed = false }) {
   const live = useModels(connector, ready);
   const list = live?.length ? live : (models || []).map(idOf).filter(Boolean);
   const [v, setV] = useState(value || "");
+  const [open, setOpen] = useState(false);
   useEffect(() => setV(value || ""), [value]);
+  useEffect(() => { if (!owed || value || !live?.length) return; if (live.length === 1) onSave(live[0]); else setOpen(true); }, [owed, live]);  // eslint-disable-line react-hooks/exhaustive-deps
   const commit = (next) => { const id = idOf(next); if (id !== (value || "")) onSave(id); };
   const name = (o) => { const m = (models || []).find((x) => idOf(x) === o); return (typeof m === "object" && m?.label) || o || ""; };
   const off = offList(value, live);
   return (
     <Box>
-      <Autocomplete freeSolo={!list.length} forcePopupIcon openOnFocus size="small" options={list} value={v || null} disabled={!ready || !!disabled}
+      <Autocomplete freeSolo={!list.length} forcePopupIcon openOnFocus size="small" open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} options={list} value={v || null} disabled={!ready || !!disabled}
         getOptionLabel={name} onInputChange={(_e, next) => !list.length && setV(next)}
         onChange={(_e, next) => { setV(idOf(next)); commit(next); }} onBlur={() => !list.length && commit(v)}
         sx={{ minWidth: width }} renderInput={(p) => <TextField {...p} label={label} placeholder={placeholder}

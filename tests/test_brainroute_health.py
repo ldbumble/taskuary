@@ -11,9 +11,11 @@ from taskuary import agents, brainroute, llm
 from taskuary.store import MemoryStore
 
 
-def _card(s, typ, **conf):
+def _card(s, typ, strong_model='', **conf):
+    "An AI card; `strong_model` is the Hard row under AI routing on it - hard work's one place (the owner, 2026-12-02)."
     cid = s.get_connector_by_type(typ)['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1, 'ConfigJson': json.dumps(conf)}, 'owner')
+    if strong_model: brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': strong_model}})
     return f'connector:{cid}'
 
 

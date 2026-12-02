@@ -213,9 +213,8 @@ def all_done(store) -> str:
     return ' '.join([ALL_DONE] + extra)
 
 
-# the quick gear per CLI when the agent profile names no light_model: the assistant's turns are two
-# sentences, and the coding model is the wrong tool for them (Connections > AI CLI agents sets it)
-ASSISTANT_DEFAULT = llm_mod.ASSISTANT_DEFAULT      # the Assistant's model when none is set: one tier over the light gear
+# the Assistant's gear per CLI when no model is picked for it: an effort on the CLI's own model, where its quick gear is one
+ASSISTANT_DEFAULT = llm_mod.ASSISTANT_DEFAULT
 LIVE_KEY = 'concierge'                  # clipool key prefix for the chat's live CLI process
 SID_KEY = 'concierge_cli_sid'          # the CLI's own conversation, resumed turn to turn (per dock task)
 CURRENT_KEY = 'assistant_current'      # what is on the table, per dock task - persisted, validated on restore (PW-162)
@@ -296,8 +295,8 @@ def brain(store, trace=None, cancel=None, resume=None, fast=False, keep: str = N
             cli = re.split(r'[\\/]', str(prof.get('cmd') or name))[-1].lower().rsplit('.', 1)[0]
             # ...a card's model as its harness names it (harness.spell); the CLI's own defaults and fast tier are not the card's
             model = (harness.spell(store, p, model_of(store)) if card else model_of(store)) or None
-            # the Assistant's OWN model - never the profile's light model, which is triage's: it rode haiku and broke its
-            # contract in the 2026-09-24 audit, where sonnet held (ASSISTANT_DEFAULT)
+            # the Assistant's OWN model - never the profile's light model, which is triage's: a quick model broke its contract in the
+            # 2026-09-24 audit, where the CLI's own held (ASSISTANT_DEFAULT)
             dflt = '' if model or card else ASSISTANT_DEFAULT.get(cli, '')
             if (model or '').startswith('effort:'): dflt, model = model, None       # codex: a gear is an effort, not a model
             if dflt and not dflt.startswith('effort:'): model = dflt
@@ -329,14 +328,15 @@ def brain(store, trace=None, cancel=None, resume=None, fast=False, keep: str = N
 
 
 def look_brain(store, trace=None, cancel=None):
-    """The card's QUICK model, for the pass of a turn that only chooses a look-up (the owner, 2026-11-26: a tester waited 30 s and more for
-    Monday's calendar) - None where the Assistant speaks on it already: a CLI, a card with no quick model, no model chosen for the Assistant
-    (the card's quick gear is then its every pass, brainroute._fixed)."""
+    """The QUICK model for the pass of a turn that only chooses a look-up (the owner, 2026-11-26: a tester waited 30 s and more for Monday's
+    calendar): the model he set for quick work under AI routing, on the Assistant's own AI - None where there is none, it is the model the
+    Assistant speaks on already, or the Assistant is a CLI (its session is its every pass)."""
     from . import demo, brainroute
     p, m = pick(store), model_of(store)
-    quick = '' if demo.enabled() or not m or is_cli(store) else brainroute.quick_of(store, p)     # ...a card on its harness is that CLI
+    q = brainroute.by_level(store).get('quick') or {}
+    quick = '' if demo.enabled() or is_cli(store) or q.get('pick') != p else q.get('model') or ''
     if not quick or llm_mod.split_effort(quick)[0] == llm_mod.split_effort(m)[0]: return None
-    try: return llm_mod.build_llm(store, pick=p, trace=trace, cancel=cancel, gear='light', job='assistant')
+    try: return llm_mod.build_llm(store, pick=p, model=quick, trace=trace, cancel=cancel, job='assistant')
     except Exception as e:
         logger.debug(f'concierge: no quick model for the look-up pass - {e}'); return None
 
@@ -5971,7 +5971,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # conversation so far is read here too, so it holds what came before this line and never the line itself, said again below it.
     from . import toolcatalog, pageview
     own_cli = llm is None and is_cli(store)
-    # ...the card's quick model for the look-up pass, on a turn of words alone: a picture is the usual model's to see
+    # ...the quick model for the look-up pass, on a turn of words alone: a picture is the usual model's to see
     look = look_brain(store, trace, cancel) if llm is None and not own_cli and not images else None
     llm = _brain_for(store, tid, llm, trace, cancel)
     if llm and not own_cli: llm = _Timed(llm, cancel)     # the turn's one clock (TURN_WAIT)

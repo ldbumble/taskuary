@@ -169,21 +169,15 @@ CONNECT = 4         # net.CONNECT: a dead IPv6 route on Windows is given up on i
 # first "flash" the gateway listed, thinking as it liked: up to 1,535 reasoning tokens to write down 66 words, and 6-18 s a clip where its twin
 # at low effort answers in 2-4. The card's own model is the one its setup proved answers; it hears when the gateway's /model/info says so
 def _gateway_model(cfg, base, key):
-    """The card's voice_model; else, of the models the gateway says take audio, the card's own model when it is one, else the one its tiers
-    lead with (firstrun.tier_models); else, from a gateway with no such list, a Gemini it lists."""
+    """The card's voice_model; else its own model, where the gateway's /model/info says it takes audio or keeps no such list; else the first
+    model that list says hears. Nothing is read off a model's name: blank is the gateway's own alias, which the gateway maps."""
     from . import llm
-    from .firstrun import tier_models
     if cfg.get('voice_model'): return cfg['voice_model']
-    own = llm.split_effort(str(cfg.get('model') or '').strip())[0]
+    own = llm.split_effort(str(cfg.get('model') or '').strip())[0] or llm.OPENAI_COMPATIBLE['hipaa_ai'][1]
     if (base, own) not in _GW_MODEL:
-        if hear := llm.audio_models('hipaa_ai', cfg, key): pick = own if own in hear else tier_models(hear, llm.OPENAI_COMPATIBLE['hipaa_ai'][1])['model']
-        else:
-            try: ids = [m.get('id') or '' for m in requests.get(f'{base}/models', headers={'Authorization': f'Bearer {key}'}, timeout=(CONNECT, 30)).json().get('data', [])]
-            except (requests.RequestException, ValueError, AttributeError): ids = []
-            gem = [i for i in ids if 'gemini' in i.lower()]
-            pick = next((i for i in gem if 'flash' in i.lower()), None) or (gem[0] if gem else None)
-        _GW_MODEL[base, own] = pick
-    return _GW_MODEL[base, own] or own or 'hipaa-ai'
+        hear = llm.audio_models('hipaa_ai', cfg, key)
+        _GW_MODEL[base, own] = None if not hear or own in hear else hear[0]
+    return _GW_MODEL[base, own] or own
 
 
 # ...AND ONE CALL STUCK BEHIND THE MODEL IS ASKED AGAIN BESIDE IT: that 149.5 s was 148.2 s inside Vertex with no retry or fallback, while a

@@ -1,8 +1,5 @@
-"""The strong gear: a third model on each brain, set by the owner, blank by default - and blank means no strong tier.
-
-Nothing is guessed from a model's name (setup never assumes an AI): the router steps up only to a model the owner put in the
-"strong model" box of a card.
-"""
+"""The strong gear: hard work's model, set by the owner on the Hard row under AI routing, blank by default - and blank means no
+strong model. Nothing is guessed from a model's name (setup never assumes an AI)."""
 import json
 from pathlib import Path
 from unittest import mock
@@ -35,46 +32,54 @@ def test_the_strong_gear_runs_the_strong_model():
 def test_a_blank_strong_gear_is_no_strong_tier_and_never_the_light_one():
     s = _cli_store(model='sonnet', light_model='haiku')
     assert _ran(s, 'strong') == 'sonnet'
-    # ...where the router asks for one, a blank box on Claude Code is its opus at high effort (climodels.gears, the owner's ruling 2026-11-20)
-    assert brainroute.strong_of(s, 'cli:claude', {'cli_connections': {'claude': {'cmd': 'claude', 'model': 'sonnet'}}}) == 'opus@high'
+    # ...and nothing is read off a name: with no Hard row, a CLI has no strong model of its own
+    assert brainroute.strong_of(s, 'cli:claude', {'cli_connections': {'claude': {'cmd': 'claude', 'model': 'sonnet'}}}) == ''
 
 
-def test_an_api_card_s_strong_gear_is_swapped_in_for_the_call():
+def test_hard_work_s_model_is_the_hard_row_on_that_ai_and_no_other():
+    "One place for hard work's model (the owner, 2026-12-02): the Hard row under AI routing - another AI has no strong model by it."
     s = MemoryStore()
     cid = s.get_connector_by_type('anthropic')['ConnectorId']
-    s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
-                      'ConfigJson': json.dumps({'model': 'claude-sonnet-5', 'strong_model': 'claude-opus-5'})}, 'owner')
-    s.set_setting('ai_route_mode', 'fixed', 'owner')                 # a caller's own gear, as the cards run it (Auto picks the gear)
-    seen = []
-    with mock.patch.object(llm, 'make_llm', lambda t, conf, key: seen.append(conf['model']) or (lambda *a, **k: 'ok')):
-        llm.build_llm(s, pick=f'connector:{cid}', job='draft')
-        llm.build_llm(s, pick=f'connector:{cid}', gear='strong', job='draft')
-    assert seen == ['claude-sonnet-5', 'claude-opus-5']
-    assert brainroute.strong_of(s, f'connector:{cid}') == 'claude-opus-5'
+    s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1, 'ConfigJson': json.dumps({'model': 'x-core'})}, 'owner')
+    brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': 'x-deep'}})
+    assert brainroute.strong_of(s, f'connector:{cid}') == 'x-deep' and brainroute.strong_of(s, 'cli:claude') == ''
 
 
-def test_the_card_saves_the_strong_model_on_the_brain_that_owns_it():
-    s = _cli_store(); s.set_setting('triage_ai', 'cli:claude', 'owner'); s.set_setting('default_brain', 'claude', 'owner')
+def test_no_job_has_a_strong_model_box_of_its_own():
+    s = _cli_store(); s.set_setting('triage_ai', 'cli:claude', 'owner')
     cfg = {'cli_connections': {'claude': {'cmd': 'claude'}}}
-    with mock.patch.object(config, 'save'), mock.patch.object(cli_connections, 'sync'), \
-         mock.patch('taskuary.agents.runs_here', lambda profile: True):
-        assert aidefaults.resolve(s, cfg, 'triage_ai')['strong_model'] == ''      # blank by default
-        r = aidefaults.apply(s, cfg, 'triage_ai', strong='opus')
-        assert cfg['cli_connections']['claude']['strong_model'] == 'opus' and r['strong_model'] == 'opus'
-        # ...and it is the BRAIN's: the coding card on the same CLI shows the same strong model
-        assert aidefaults.resolve(s, cfg, 'default_brain')['strong_model'] == 'opus'
-        aidefaults.apply(s, cfg, 'triage_ai', strong='')
-        assert 'strong_model' not in cfg['cli_connections']['claude']
+    with mock.patch('taskuary.agents.runs_here', lambda profile: True):
+        assert 'strong_model' not in aidefaults.resolve(s, cfg, 'triage_ai')
+    import inspect
+    assert 'strong' not in inspect.signature(aidefaults.apply).parameters
 
 
-def test_an_api_card_keeps_its_strong_model_in_its_own_config():
+def test_a_strong_model_he_saved_on_a_brain_moves_to_the_hard_row_once():
+    "Existing installs: his saved strong model is the Hard row now - the agents' own brain's first - and is taken off every brain, logged."
+    from taskuary import firstrun
     s = MemoryStore()
-    cid = s.get_connector_by_type('openai')['ConnectorId']
-    s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1, 'ConfigJson': '{}'}, 'owner')
-    s.set_setting('triage_ai', f'connector:{cid}', 'owner')
-    aidefaults.apply(s, {}, 'triage_ai', strong='gpt-5')
-    assert json.loads(s.get_connector(cid)['ConfigJson'])['strong_model'] == 'gpt-5'
-    assert aidefaults.resolve(s, {}, 'triage_ai')['strong_model'] == 'gpt-5'
+    a, b = (s.get_connector_by_type(t)['ConnectorId'] for t in ('openai', 'anthropic'))
+    for cid, m in ((a, 'x-deep'), (b, 'y-deep')):
+        s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
+                          'ConfigJson': json.dumps({'model': 'x-core', 'strong_model': m})}, 'owner')
+    cfg = {'cli_connections': {'claude': {'cmd': 'claude', 'strong_model': 'z-deep'}}}
+    with mock.patch.object(brainroute, 'choose', return_value=mock.Mock(pick=f'connector:{b}')), \
+         mock.patch.object(config, 'save'), mock.patch.object(cli_connections, 'sync'):
+        assert firstrun.strong_to_hard(s, cfg) == {'pick': f'connector:{b}', 'model': 'y-deep'}
+    assert brainroute.by_level(s)['hard'] == {'pick': f'connector:{b}', 'model': 'y-deep'}
+    assert not any(json.loads(s.get_connector(c)['ConfigJson']).get('strong_model') for c in (a, b))
+    assert 'strong_model' not in cfg['cli_connections']['claude']
+    assert len([r for r in s.list_audit('setting', 0, 50) if r['Action'] == 'strong_to_hard']) == 3
+    assert firstrun.strong_to_hard(s, cfg) == {}, 'once: nothing is left to move'
+
+
+def test_the_hard_row_he_set_wins_over_a_saved_strong_model():
+    from taskuary import firstrun
+    s = MemoryStore(); cid = s.get_connector_by_type('openai')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1, 'ConfigJson': json.dumps({'strong_model': 'x-deep'})}, 'owner')
+    brainroute.save_by_level(s, {'hard': {'pick': 'cli:claude', 'model': 'q-deep'}})
+    assert firstrun.strong_to_hard(s, {}) == {} and brainroute.by_level(s)['hard']['model'] == 'q-deep'
+    assert not json.loads(s.get_connector(cid)['ConfigJson']).get('strong_model')
 
 
 def test_the_provider_list_is_one_cached_read_that_fails_soft():

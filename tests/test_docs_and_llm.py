@@ -355,7 +355,7 @@ class LocalAndOpenRouterTests(unittest.TestCase):
     def test_openrouter_is_one_key_over_the_openai_schema(self):
         s = MemoryStore()
         orc = next(c for c in s.list_connectors() if c['Type'] == 'openrouter')
-        s.save_connector({'ConnectorId': orc['ConnectorId'], 'Active': 1, 'Secret': 'sk-or-x', 'ConfigJson': '{}'}, 'o')
+        s.save_connector({'ConnectorId': orc['ConnectorId'], 'Active': 1, 'Secret': 'sk-or-x', 'ConfigJson': '{"model": "x-core"}'}, 'o')
         seen = {}
         def fake_post(url, headers=None, json=None, timeout=None):
             seen.update(url=url, headers=headers, body=json); return self._R()
@@ -363,7 +363,7 @@ class LocalAndOpenRouterTests(unittest.TestCase):
             llm.build_llm(s)('sys', 'user')
         self.assertEqual(seen['url'], 'https://openrouter.ai/api/v1/chat/completions')
         self.assertEqual(seen['headers']['Authorization'], 'Bearer sk-or-x')
-        self.assertEqual(seen['body']['model'], 'openrouter/auto')       # empty model box still works
+        self.assertEqual(seen['body']['model'], 'x-core')
         # a catalog model rides through as-is, and `triage_ai` can name this brain explicitly
         s.save_connector({'ConnectorId': orc['ConnectorId'], 'ConfigJson': '{"model": "meta-llama/llama-3.3-70b-instruct"}'}, 'o')
         ol = next(c for c in s.list_connectors() if c['Type'] == 'ollama')

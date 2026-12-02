@@ -14,8 +14,9 @@ def _post(body, status=200):
 def test_ask_stronger_runs_once_on_the_strong_gear_with_no_cap_and_is_on_the_fold():
     s = MemoryStore(); cid = s.get_connector_by_type('openai')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
-                      'ConfigJson': json.dumps({'model': 'gpt-5-mini', 'strong_model': 'gpt-5-pro'})}, 'owner')
+                      'ConfigJson': json.dumps({'model': 'gpt-5-mini'})}, 'owner')
     s.set_setting('assistant_ai', f'connector:{cid}', 'owner')
+    brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': 'gpt-5-pro'}})     # hard work's one place
     s.set_setting(brainroute.CAP_KEY, '0', 'owner')                     # the day's cap is spent: the agent's own ask is not under it
     tid = s.create_task({'Title': 'Which contract wins', 'Status': 'open', 'Kind': 'general'}, 'owner')
     sent = []

@@ -5178,6 +5178,18 @@
       ]
     },
     {
+      "type": "sweepwidget",
+      "title": "SweepWidget",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your giveaways, their entries and winners as reports and an agent tool (SweepWidget's API is on its Enterprise plan); an entry or a giveaway changed waits for your press.",
+      "match": [
+        "sweepwidget",
+        "giveaway",
+        "sweepstakes"
+      ]
+    },
+    {
       "type": "square_mcp",
       "system": "square",
       "title": "Square",

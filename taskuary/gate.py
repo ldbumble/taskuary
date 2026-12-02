@@ -61,7 +61,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(wall(never, NEVER_INSTEAD))
-    if pp.decide([*reads, *(shellgate.acts(cmd, cwd) if cmd else [])])[0] == pp.RUN: return {}
+    if pp.decide([*reads, *(shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else [])])[0] == pp.RUN: return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=reads, argv=argv, waits=waits)
 
 
@@ -278,7 +278,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
     reads, never = readgate.judge(store, tid, paths, cwd, w, replaces=over) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
     if never: return REFUSED, wall(never, NEVER_INSTEAD)
-    todo = pp.held((shellgate.acts(t['command'], cwd) if t['command'] else []) + reads)
+    todo = pp.held((shellgate.acts(t['command'], cwd, shellgate.began(store, tid)) if t['command'] else []) + reads)
     if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "

@@ -29,10 +29,12 @@ or a mail goes out on his press.
 A DELETE ON THE OWNER'S COMPUTER WAITS TOO (the same ruling's "delete"; the desktop stress test, 2026-11-03: asked to remove the folder it
 had just unzipped into Downloads, a general agent ran `Remove-Item -Recurse -Force` at once - gone for good, not in the Recycle Bin). What
 is held is a delete tool by name (rm, del, Remove-Item, rmdir... and the .NET / Python calls that delete) aimed OUTSIDE the agent's own
-folder: its working folder and the temp folder are its to tidy, everything else is the owner's. A target it cannot read - a variable set
-somewhere else, a pipe into Remove-Item - is held, never let through for being hard to read.
+folder: its working folder, and in the temp folder what it made there since its task began, are its to tidy; everything else is the owner's
+(walk 38: his folder sat under the temp folder, and the agent's delete of his file there ran with no card). A target it cannot read - a
+variable set somewhere else, a pipe into Remove-Item - is held, never let through for being hard to read.
 """
 import contextvars, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfile, threading
+from datetime import datetime
 from loguru import logger
 from .gate import deny as _deny
 from . import presspolicy as pp
@@ -168,10 +170,26 @@ def _under(p: str, root: str) -> bool:
 def _path(t: str) -> str: return re.sub(r'^/([a-zA-Z])(?=/|$)', r'\1:', t) if os.name == 'nt' else t     # Git Bash's /c/Users is C:/Users
 
 
-def _target(t: str, cwd: str, here=None, literal: bool = False) -> tuple:
-    """(is it the agent's own to delete - inside its working folder or the temp folder, how the owner reads it, the folder it is in).
-    `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own. `literal`: a path the line
-    spelled out whole (_joins), whose brackets are its name's own."""
+def began(store, tid):
+    "When task `tid` began, as an epoch - None where no task is known."
+    try: t = store.get_task(int(tid)) if store is not None and str(tid or '').isdigit() else None
+    except Exception: t = None
+    try: return datetime.fromisoformat(str(t['CreatedAt'])).timestamp() if t and t.get('CreatedAt') else None
+    except ValueError: return None
+
+
+def _made(p: str, since) -> bool:
+    "Did the agent make `p` - not there at all, or born no earlier than its task (`since`; None: no task known, so the temp folder is its own)?"
+    if since is None: return True
+    try: st = os.stat(p)
+    except OSError: return True
+    return (getattr(st, 'st_birthtime', None) or st.st_ctime) >= since
+
+
+def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> tuple:
+    """(is it the agent's own to delete - inside its working folder, or in the temp folder and made since its task began, how the owner reads it,
+    the folder it is in). `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own.
+    `literal`: a path the line spelled out whole (_joins), whose brackets are its name's own."""
     here = cwd if here == '' else here
     if not t or (not literal and re.search(r'[$`(%]', t)): return False, '', ''
     t = _path(t)
@@ -181,8 +199,8 @@ def _target(t: str, cwd: str, here=None, literal: bool = False) -> tuple:
         t = os.path.join(here, t)
     p, n = _real(t), os.path.normpath(t)
     name, parent = os.path.basename(n), os.path.basename(os.path.dirname(n))
-    roots = [r for r in (cwd, tempfile.gettempdir(), '/tmp') if r]
-    return any(_under(p, r) for r in roots), (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
+    mine = bool(cwd) and _under(p, cwd) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
+    return mine, (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
 
 
 # A PATH POWERSHELL JOINS ON THE LINE IS READ (walk 35, D6: `Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')`, with `$base` set
@@ -199,12 +217,12 @@ def _joins(seg: str, env: dict) -> tuple:
     return _JOIN.sub(sub, seg), got
 
 
-def deletes(cmd: str, cwd: str = '', env: dict = None) -> list:
+def deletes(cmd: str, cwd: str = '', env: dict = None, since=None) -> list:
     """Every delete in a shell line aimed outside the agent's own folder: [{'tool', 'what', 'why', 'where', 'command'}], one per line at
     most - `where` the folder the first named target sits in, for the card's In. Read by the delete tools' own names, through
     `if (...) { ... }` blocks, `cmd /c` and `bash -c "..."`."""
     raw, env = str(cmd or ''), {} if env is None else env
-    found = _deletes(raw, cwd, env)
+    found = _deletes(raw, cwd, env, since=since)
     if not found['tools']: return []
     known = list(dict.fromkeys(found['named']))
     more = len(known) > 3 or (known and found['blind'])
@@ -216,7 +234,7 @@ def deletes(cmd: str, cwd: str = '', env: dict = None) -> list:
     return [{'tool': found['tools'][0], 'kind': 'delete_outside', 'what': what, 'why': UNDONE, 'where': (found['places'] or [''])[0], 'command': raw[:400], **key}]
 
 
-def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
+def _deletes(raw: str, cwd: str, env: dict, here='', since=None) -> dict:
     # `here`: the folder the line has moved to - `cd ~/Downloads && rm -rf notes` deletes in Downloads, not in the agent's own folder
     # (the stress test's second delete, 2026-11-03). '' is the agent's own folder; None a `cd` it could not read
     named, places, blind, tools, paths = [], [], False, [], []
@@ -246,7 +264,7 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
         if tool in ('bash', 'sh', 'powershell', 'pwsh', 'cmd'):
             inner = next((i for i, x in enumerate(w) if x.lower() in ('-c', '-command', '/c', '/k')), None)
             if inner is not None:
-                d = _deletes(' '.join(w[inner + 1:]), cwd, env, here)
+                d = _deletes(' '.join(w[inner + 1:]), cwd, env, here, since)
                 named += d['named']; places += d['places']; tools += d['tools']; paths += d['paths']; blind, here = blind or d['blind'], d['here']
             continue
         finds = tool == 'find' and '-delete' in w
@@ -263,7 +281,7 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
             continue
         for a in args:
             j = joined_.get(a.strip('()'))
-            own, said, place = _target(j, cwd, here, literal=True) if j else _target(_expand(a, env), cwd, here)
+            own, said, place = _target(j, cwd, here, literal=True, since=since) if j else _target(_expand(a, env), cwd, here, since=since)
             if own: continue
             tools.append(tool)
             if said: named.append(said); places.append(place); paths.append(_real(os.path.join(place, os.path.basename(os.path.normpath(_path(j or _expand(a, env)))))))
@@ -275,10 +293,11 @@ def _deletes(raw: str, cwd: str, env: dict, here='') -> dict:
     return done()
 
 
-def acts(cmd: str, cwd: str = '') -> list:
+def acts(cmd: str, cwd: str = '', since=None) -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
-    (deletes), and one that reads what another program holds or stops Taskuary (_kept) - [{'tool', 'what', 'why', 'command'}]."""
-    return [_push(a, cwd) for a in _outward(cmd)] + deletes(cmd, cwd) + _kept(cmd) + _local(cmd, cwd)
+    (deletes; `since` when its task began - began()), and one that reads what another program holds or stops Taskuary (_kept) -
+    [{'tool', 'what', 'why', 'command'}]."""
+    return [_push(a, cwd) for a in _outward(cmd)] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
 
 
 # A PUSH IS AS ITS GRAMMAR AND ITS BRANCH SAY (the owner, 2026-11-30: "create a new branch i don't care about" - and #2, a push to the default
@@ -592,7 +611,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     `argv`: the call as the brain's own tool made it, where it gave a list (Codex) - replayed as it is on Approve (replay).
     `waits`: the road that made the call holds it at the call for his press (presswait) - the answer then carries the card's `wait` token,
     and its refusal is what the call is told only if the wait ends with no press (the card stays; his press runs it then)."""
-    o, todo = pp.decide((acts(cmd, cwd) if cmd else []) + list(reads or []))
+    o, todo = pp.decide((acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
     if o == pp.RUN: return {}
     from . import gate
     if o == pp.NEVER: return _deny(gate.wall(*pp.wall_of(todo)))

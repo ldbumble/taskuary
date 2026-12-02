@@ -189,7 +189,7 @@ def opened(store, tid, p: dict) -> bool:
     from . import floor, shellgate
     if p.get('action') != 'shell_act' or not p.get('reads'): return False
     cwd = p.get('cwd') or ''
-    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd)) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
+    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd, shellgate.began(store, tid))) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
     ok, nev = own(store, tid, cwd) + _open(), [_n(x) for x in floor.kept_secret()]
     return all(not any(_in(_n(f), r) for r in nev) and any(_in(_n(f), r) for r in ok) for f in p['reads'])
 

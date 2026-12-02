@@ -2721,9 +2721,7 @@ def _ran_on(task_id: int, tr=None):
             name = c.get('Name') or c.get('Type') or 'AI connector'
         else: name = pick.split(':', 1)[-1] or pick
         from .aidefaults import runs                 # ...the model as that brain runs it: a Claude name saved on Codex is Codex's own
-        from .aiusage import ran_model               # ...and the one that answered, by its run's own record, before what was saved
-        from .harness import road
-        return {'brain': name, 'model': ran_model(store, task_id, (pick, road(store, pick))) or runs(store, pick, saved.get('Model')), 'pick': pick}
+        return {'brain': name, 'model': runs(store, pick, saved.get('Model')), 'pick': pick}
     # ...with the pick it is in the AI pickers (`pick`), so the task's head marks the one at work (TaskPage's SwitchAi)
     if tr and tr['Brain']: return {'brain': tr['Brain'], 'model': '', 'pick': f"cli:{tr['Brain']}"}
     return None

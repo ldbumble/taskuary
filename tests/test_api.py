@@ -1356,15 +1356,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(next(r for r in server.store.feed() if r['MessageId'] == mid)['HasDraft'], 1)
 
 
-    def test_handoff_sends_his_own_words(self):
-        tid = c.post('/api/tasks', json={'Title': 'AD account for Christina'}).json()['taskId']
-        with mock.patch.object(server.outbound, 'send_email', return_value={'channel': 'email', 'to': ['ross@corp.com']}):
-            out = c.post(f'/api/tasks/{tid}/handoff', json={'to': 'ross@corp.com', 'text': 'take this please'}).json()
-        self.assertEqual(out['sent']['to'], ['ross@corp.com'])
-        self.assertTrue(any('Handed off to ross@corp.com' in cm['Body'] for cm in server.store.list_comments(tid)))
-        # a chat hand-off needs a chat: this task never came from one
-        self.assertEqual(c.post(f'/api/tasks/{tid}/handoff',
-                                json={'to': 'ross', 'channel': 'teams', 'text': 'x'}).status_code, 422)
+    def test_handoff_puts_his_own_words_on_one_card(self):
+        tid = c.post('/api/tasks', json={'Title': 'AD account for Erin'}).json()['taskId']
+        with mock.patch('taskuary.capabilities.can_send', return_value=True), mock.patch.object(server.outbound, 'send_email') as send:
+            out = c.post(f'/api/tasks/{tid}/handoff', json={'to': 'ray@northwind.example', 'text': 'take this please'}).json()
+        rv = server.store.get_review(out['review'])
+        self.assertEqual((rv['DraftText'], json.loads(rv['Deliver'])['to'], send.called), ('take this please', ['ray@northwind.example'], False))
+        # a chat hand-off needs somewhere to go: nobody named and no chat it came from
+        with mock.patch('taskuary.capabilities.can_send', return_value=True):
+            self.assertEqual(c.post(f'/api/tasks/{tid}/handoff', json={'channel': 'teams', 'text': 'x'}).status_code, 422)
         # ...and a send with no words is refused: it used to have the model write the forward and send it in one step, unseen
         with mock.patch.object(server.outbound, 'send_email') as send:
             no = c.post(f'/api/tasks/{tid}/handoff', json={'to': 'erin@northwind.example', 'text': '  '})

@@ -149,7 +149,7 @@ def test_an_email_to_two_people_is_one_email_with_both_on_its_to():
     s = MemoryStore(); tid = _own_ask(s)
     door = lambda tid, text, to, subject, files=(), cc=(), mailbox='', guessed=(), slot='', replaces=False: slots.draft(
         s, tid, text, to, subject, slot, 'assistant', cc=cc, mailbox=mailbox, guessed=guessed, replaces=replaces)
-    with mock.patch.object(outbound, 'new_from', return_value=None):
+    with mock.patch.object(outbound, 'from_box', return_value=None):
         out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'email', 'to': ['erin@northwind.example', 'Gail Moreno <gail@northwind.example>'],
                                                              'subject': 'Agenda', 'text': 'Hi both - the agenda is below.'}, {'draft': door}))
     assert out['ok'], out
@@ -163,7 +163,7 @@ def test_an_email_to_two_people_is_one_email_with_both_on_its_to():
 def test_a_second_letter_to_one_person_is_its_own_card_unless_it_says_what_it_replaces():
     from taskuary import slots
     s = MemoryStore(); tid = _own_ask(s, 'Portal seats')
-    with mock.patch.object(outbound, 'new_from', return_value=None):
+    with mock.patch.object(outbound, 'from_box', return_value=None):
         a = slots.draft(s, tid, 'Paula - please add Erin to the portal.', to='paula@northwind.example', subject='Portal seat', agent='assistant')
         b = slots.draft(s, tid, 'Paula - the invoice for October is attached.', to='paula@northwind.example', subject='Invoice', agent='assistant')
         assert a['ok'] and b['ok'] and a['review_id'] != b['review_id'], (a, b)

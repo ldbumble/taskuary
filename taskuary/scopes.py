@@ -144,6 +144,28 @@ ACTIONS = {
     'python_script': 'admin',    # ...and code on THIS one (reports.run_python_script): it has no card, so no agent's call reaches it at all
 }
 
+# A CODE HOST'S ACTS, ONE KEY EACH, whichever road takes one - its card's executor (github_issue, github_close above) or a `git`/`gh`/`glab`
+# line (shellgate maps its argv to the key): (the act in his words, the Authority a repository's card needs before its agent's act there runs
+# on its own - shellgate.trusted). None: never on its own, on any Authority - a delete, a secret, a gist, a repository made, archived or renamed.
+CODE_HOST = {
+    'git_push': ("push the agent's commits out of this computer", 'write'),
+    'github_pr': ('open a pull request', 'write'), 'github_pr_comment': ('post a public comment on a pull request', 'write'),
+    'github_pr_review': ('post a review on a pull request', 'write'), 'github_pr_ready': ('mark a pull request ready', 'write'),
+    'github_workflow_run': ('start a workflow run', 'write'), 'github_run_cancel': ('cancel a workflow run', 'write'),
+    'gitlab_mr': ('open a merge request', 'write'), 'gitlab_mr_note': ('post a public comment', 'write'),
+    'github_pr_merge': ('merge a pull request', 'admin'), 'github_pr_close': ('close a pull request', 'admin'),
+    'gitlab_mr_merge': ('merge a merge request', 'admin'), 'github_release': ('publish a release', 'admin'),
+    'github_release_upload': ('upload files to a release', 'admin'), 'code_host_api': ('change something on the code host through its API', 'admin'),
+    # ...an issue opened, commented or closed on the switch a push uses (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
+    # setting like everything else"): his card tool's call and a `gh`/`glab` line alike
+    'github_issue': ('open an issue', 'write'), 'github_comment': ('post a public comment on an issue', 'write'), 'github_close': ('close an issue', 'write'),
+    'github_issue_delete': ('delete an issue', None), 'github_release_delete': ('delete a release', None),
+    'github_repo_delete': ('delete a repository', None), 'github_repo_create': ('create a repository', None),
+    'github_repo_archive': ('archive a repository', None), 'github_repo_rename': ('rename a repository', None),
+    'github_secret': ('set a secret', None), 'github_secret_delete': ('delete a secret', None), 'github_gist': ('publish a gist', None),
+    'github_run_delete': ('delete a workflow run', None),
+}
+
 # Where each connection starts: FULL, the way a CLI agent with full permissions can already do anything its credentials
 # reach (the owner, 2026-10-05: "default should be permission of agents are the same as cli tools full permissions. you can
 # limit if you want"). The owner narrows a connection on its card or under Settings -> Agent permissions; the read-first
@@ -163,7 +185,7 @@ REACHES = {
     'linkedin_post': 'posts on LinkedIn under your name', 'bluesky_post': 'posts on Bluesky under your name',
     'mastodon_post': 'posts on Mastodon under your name', 'reddit_post': 'posts in a subreddit under your name',
     'x_post': 'posts on X under your name', 'zoho_invoice_send': 'sends an invoice to a customer',
-    # ...an issue too (2026-11-06): GitHub tells everyone watching the repository - a trusted repository's agent still waits for Create issue
+    # ...an issue too (2026-11-06): GitHub tells everyone watching the repository - unless the repository is trusted (CODE_HOST, server._tool_ran)
     'github_issue': 'opens an issue on GitHub - everyone watching the repository is told',
     'github_close': 'closes an issue on GitHub - everyone watching it is told',
     'robinhood_order': 'places an order with your money', 'treg_call': 'calls a paid endpoint that can publish or order',
@@ -202,11 +224,11 @@ def _gql_op(query) -> str:
 def kind_of(action, cfg: dict = None, tool: dict = None) -> str:
     """An agent's call to this executor as one kind of the owner's rulebook (presspolicy): a read, Taskuary's own store, his saved script (no
     agent's call reaches it), else a send or write through his connection (locked rule 9). An MCP tool is a read only where its own server
-    marks it read-only (mcp.read_only, fail closed); a GraphQL document only where it is a query; an executor nobody classified is a write."""
+    marks it read-only (gate.kind_of_tool, fail closed); a GraphQL document only where it is a query; an executor nobody classified is a write."""
     a = (action or '').strip().lower()
     if a == 'mcp':
-        from .mcp import read_only
-        return 'read' if read_only(tool or {}) else 'send_connector'
+        from .gate import kind_of_tool
+        return 'read' if kind_of_tool(tool) == 'read' else 'send_connector'
     if a == 'aws':
         from .aws import is_read
         return 'read' if is_read(cfg) else 'send_connector'

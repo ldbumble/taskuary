@@ -49,6 +49,51 @@ def test_never_trusted_steps_ask_even_on_full_authority():
         assert _check(s, tid, cmd).get('hookSpecificOutput', {}).get('permissionDecision') == 'deny', cmd
 
 
+def test_a_trusted_repos_shell_steps_go_by_their_line_in_the_one_table():
+    """One table (scopes.CODE_HOST) - the trust a shell line gets is its act's line there: an issue opened, commented or closed on the switch
+    a push uses (the owner, 2026-12-02: "github on trusted repo should just run ... make it a setting like everything else"), a merge at
+    admin, a delete never."""
+    from taskuary import scopes
+    for scope in ('write', 'admin'):
+        s, tid = _world(scope)
+        for cmd, key in (('gh issue create -t x -b y', 'github_issue'), ('gh issue comment 3 -b done', 'github_comment'),
+                         ('gh issue close 3', 'github_close'), ('gh pr create --fill', 'github_pr'), ('gh pr merge 12', 'github_pr_merge'),
+                         ('gh issue delete 3 --yes', 'github_issue_delete')):
+            need = scopes.CODE_HOST[key][1]
+            runs = need is not None and shellgate.RANK[scope] >= shellgate.RANK[need]
+            assert (_check(s, tid, cmd) == {}) == runs, (scope, cmd)
+
+
+def test_an_issue_act_goes_by_his_one_trust_switch_on_both_roads():
+    """His trust on a repo is one setting, the one his pushes go by: on (its card at Write), an issue opened, commented or closed runs unpressed
+    from the shell (gh, glab) and from his card tool (github_issue, github_close) alike; off (the card at Read), every one of them is a card."""
+    from fastapi.testclient import TestClient
+    from taskuary import config, guard, server
+    from taskuary.reports import REGISTRY
+    srv = config.load()['server']
+    for scope, on in (('write', True), ('read', False)):
+        s, tid = _world(scope)
+        lab = s.save_connector({'Type': 'gitlab', 'Name': 'GitLab', 'Active': 1, 'Scope': scope}, 't')
+        s.save_source({'Channel': 'gitlab', 'Address': 'northwind/portal', 'ConnectorId': lab, 'Active': 1}, 't')
+        for cmd in ('gh issue create -t x -b y', 'gh issue comment 3 -b done', 'gh issue close 3'):
+            assert (_check(s, tid, cmd) == {}) == on, (scope, cmd)
+        for cmd in ('glab issue create -t x -d y', 'glab issue note 3 -m done', 'glab issue close 3'):
+            assert (_check(s, tid, cmd, urls=['https://gitlab.com/northwind/portal.git']) == {}) == on, (scope, cmd)
+        gh = s.get_connector_by_type('github')
+        s.save_connector({'ConnectorId': gh['ConnectorId'], 'Roles': 'tool', 'Secret': 'ghp_stand_in'}, 't')
+        ran, hdr = [], {'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, tid)}
+        with mock.patch.object(server, 'store', s), mock.patch.dict(REGISTRY, {t: (lambda t: lambda cfg: ran.append(t) or ('done', ''))(t)
+                                                                               for t in ('github_issue', 'github_close')}):
+            for t, args in (('github_issue', {'title': 'Export drops the last row'}), ('github_close', {'number': 3})):
+                r = TestClient(server.app).post('/api/tools/run', headers=hdr, json={'type': t, 'connector_id': gh['ConnectorId'],
+                                                                                     'repo': 'northwind/ledger', 'task_id': tid, **args})
+                assert (r.status_code == 200 and r.json().get('ok') and not r.json().get('queued')) == on, (scope, t, r.text)
+        assert ran == (['github_issue', 'github_close'] if on else []), (scope, ran)
+        cards = [json.loads(v['DraftText']) for v in s.list_reviews() if v.get('Kind') == 'action']
+        assert len([p for p in cards if p.get('action') == 'shell_act']) == (0 if on else 6), scope
+        assert [p['type'] for p in cards if p.get('action') == 'run_tool'] == ([] if on else ['github_close', 'github_issue']), scope
+
+
 def test_a_step_aimed_past_the_trusted_repo_still_asks():
     """The trust is the checkout's own origin. A push to a URL or another remote, a GitHub CLI call naming another repository, a git run
     in another folder, or a step after a `cd` reaches somewhere the card never covered - each asks, as on any untrusted repo."""

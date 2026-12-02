@@ -64,8 +64,8 @@ class DefinitionTests(unittest.TestCase):
     def test_a_workflow_is_read_as_a_definition_and_a_skill_stays_a_procedure(self):
         s = store(); sid = workflow(s)
         d = workflows.definition(s, s.get_source(sid))
-        self.assertEqual((d['title'], d['runs_on'], d['allowed_actions'], d['connections'], d['inputs']),
-                         ('Weekly access review', 'general', ['write'], ['entra'], {'window': '7d'}))
+        self.assertEqual((d['title'], d['runs_on'], d['connections'], d['inputs']),
+                         ('Weekly access review', 'general', ['entra'], {'window': '7d'}))
         self.assertEqual((d['approvals'], d['done_when'], d['schedule']), ('revoking a grant', 'the review is posted', {'cron': '0 8 * * 1'}))
         self.assertTrue(workflows.is_workflow(s.get_source(sid)))
         self.assertFalse(workflows.is_workflow({'type': 'agent', 'prompt': 'read only'}))                   # a report reads; it is not a workflow

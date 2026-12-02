@@ -756,13 +756,12 @@ def _ms() -> str: return f'{time.time_ns() // 1_000_000}'
 @_safe
 def feed(store, tid: int, sid: str, road: str, event, keep: bool = False) -> None:
     """ONE EVENT OF A ROAD'S RECORD, as it comes. An ACP update ('acp') is the record; a trace event ('trace': stream-json, Codex's JSONL, the
-    API agent's loop) is first said as the ACP updates it stands for (conversation.acp_of_trace); a CLI's own log ('claude-log', 'codex-log')
-    is read by its parser. `keep`: the updates are the task's own record too (codingchat.record_general - a coding session keeps its own)."""
+    API agent's loop) is first said as the ACP updates it stands for (conversation.acp_of_trace). `keep`: the updates are the task's own
+    record too (codingchat.record_general - a coding session keeps its own)."""
     if not store or not tid or event is None: return
     # ...his stop is his press's line in the chat, never an error step of the turn (the trace marks it: general.send_prompt)
     if isinstance(event, dict) and event.get('type') == 'error' and isinstance(event.get('detail'), dict) and event['detail'].get('stop'): return
     f = _feeds(store).setdefault((int(tid), sid), {'run': _ms(), 'n': 0, 'k': 0, 'ents': {}, 'ids': {}, 'last': None, 'dirty': set()})
-    if road in _LOGS: return _logged_road(store, tid, sid, road, event, f)
     if road == 'trace':
         if not isinstance(event, dict): return
         if event.get('type') == 'prompt': f['run'], f['acp'] = _ms(), False          # ...a run begins: what it numbers is its own
@@ -875,15 +874,6 @@ def _ends_failed(store, tid: int, n: int, why: str) -> None:
         if not t or (b := json.loads(t['Body'] or '{}')).get('answer') or b.get('fail') or t['State'] == 'stopped': return
         _update(store, tid, dict(t), 'failed', {'fail': cli_quota(why) or why.strip()}); store.cx.commit()
     _poke(store, tid)
-
-
-_LOGS = ('claude-log', 'codex-log')
-def _logged_road(store, tid: int, sid: str, road: str, event, f: dict) -> None:
-    "A line of a CLI's own log, read by its parser into the steps it keeps, each written by its own id (steps_of)."
-    from . import sessionrecord
-    st = f.setdefault('log', {'out': []})
-    {'claude-log': sessionrecord._claude_line, 'codex-log': sessionrecord._codex_line}[road](st, event)
-    steps_of(store, tid, sid, st['out'])
 
 
 @_safe

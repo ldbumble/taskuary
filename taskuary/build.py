@@ -48,8 +48,7 @@ def preview_problem(store, cfg: dict) -> str:
     """'' when the report's dry run answered; else what went wrong. A report whose executor WRITES is not previewed - its dry run would
     post (server.report_preview) - and is said so instead."""
     from . import scopes, server
-    types = [cfg.get('type')] + [s.get('type') for s in cfg.get('sources') or [] if isinstance(s, dict)]
-    if any(scopes.needs(t) != 'read' for t in types if t): return ''
+    if any(scopes.kind_of(s.get('type'), s) != 'read' for s in [cfg, *(s for s in cfg.get('sources') or [] if isinstance(s, dict))] if s.get('type')): return ''
     out = server.report_preview(cfg)
     return '' if out.get('ok') else str(out.get('error') or 'the preview did not answer')
 

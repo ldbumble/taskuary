@@ -55,9 +55,10 @@ class ReadGateTests(unittest.TestCase):
         """Fail closed: an unannotated tool is not evidence of safety."""
         with _with(FakeSession()), self.assertRaises(PermissionError):
             robinhood.run_robinhood_read({**CFG, 'tool': 'cancel_order'})
-        self.assertFalse(mcp.read_only({'name': 'x'}))
-        self.assertFalse(mcp.read_only({'name': 'x', 'annotations': {'readOnlyHint': 'yes'}}))   # not the string
-        self.assertTrue(mcp.read_only({'name': 'x', 'annotations': {'readOnlyHint': True}}))
+        from taskuary.gate import kind_of_tool
+        self.assertNotEqual(kind_of_tool({'name': 'x'}), 'read')
+        self.assertNotEqual(kind_of_tool({'name': 'x', 'annotations': {'readOnlyHint': 'yes'}}), 'read')   # not the string
+        self.assertEqual(kind_of_tool({'name': 'x', 'annotations': {'readOnlyHint': True}}), 'read')
 
     def test_a_tool_this_account_does_not_have_is_refused(self):
         with _with(FakeSession()), self.assertRaises(ValueError):

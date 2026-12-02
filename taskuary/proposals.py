@@ -1520,6 +1520,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         out = workflows.save_script_routine(store, p, actor)
     else:                                   # run_tool
         from .reports import REGISTRY, resolve_cfg
+        from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
         cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', PINNED)}
         if p.get('image'):
@@ -1534,5 +1535,5 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # ...ON A CONNECTION SWITCHED OFF, HIS PRESS SWITCHES IT ON (the owner, 2026-11-25: "it should find a way around it"): the card said so
         if str(p.get('connector_id') or '').isdigit() and (c := store.get_connector(int(p['connector_id']))) and not c.get('Active'):
             store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1}, actor)
-        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': True})))
+        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': scopes.kind_of(p['type'], cfg) != 'read'})))
     return out

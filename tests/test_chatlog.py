@@ -383,7 +383,13 @@ def test_the_same_turn_reads_the_same_on_every_road_at_every_level(kind, level):
     for road, events in ROADS.items():
         s = MemoryStore(); tid = s.create_task({'Title': 'Vendor totals', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
         conversation.hear(s, tid, turn=True)
-        for e in events: chatlog.feed(s, tid, 'sid1', road, e)
+        if road == 'claude-log':                         # ...a CLI's own log, by its parser, as codingchat reads it (chatlog.logged)
+            from taskuary import sessionrecord
+            st = {'out': []}
+            for e in events: sessionrecord._claude_line(st, e)
+            chatlog.steps_of(s, tid, 'sid1', st['out'])
+        else:
+            for e in events: chatlog.feed(s, tid, 'sid1', road, e)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Two vendor files; the totals are in totals.csv.')
         t = chatlog.read(s, tid, level)['items'][-1]
         core = lambda xs: [(x['k'], x.get('name'), x.get('text'), x.get('detail'), x.get('file')) for x in xs]
@@ -849,7 +855,10 @@ def test_codex_and_a_terminal_cli_log_write_their_steps_as_every_other_road():
     from taskuary import conversation, general
     s, tid = world()
     conversation.hear(s, tid, turn=True)
-    for e in events: chatlog.feed(s, tid, 'cx1', 'codex-log', e)
+    from taskuary import sessionrecord                   # ...the log's own parser, as codingchat reads a CLI's sessions (chatlog.logged)
+    st = {'out': []}
+    for e in events: sessionrecord._codex_line(st, e)
+    chatlog.steps_of(s, tid, 'cx1', st['out'])
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Two vendor files.')
     t = chatlog.read(s, tid, 'everything')['items'][-1]
     tool = next(x for x in t['steps'] if x['k'] == 'tool')

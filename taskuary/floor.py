@@ -39,13 +39,19 @@ def _forms(p, cwd: str = '') -> set:
     out = set()
     for q in {_strip(p), _strip(os.path.expandvars(os.path.expanduser(str(p or ''))))}:
         if cwd and not os.path.isabs(q): q = os.path.join(cwd, q)
-        out |= {_cf(os.path.normcase(f(q))) for f in (os.path.abspath, os.path.realpath)}
+        out |= {_cf(os.path.normcase(f(q))) for f in (os.path.abspath, resolved)}
     return out
+
+def resolved(p) -> str:
+    """`p` resolved through its links - or as written where Windows cannot resolve it (the owner's live app, 2026-12-02: a network share it could
+    not reach raised "the network path was not found" out of realpath, and the read gate crashed instead of holding the read for his press)."""
+    try: return os.path.realpath(p)
+    except OSError: return os.path.abspath(p)
 
 def _norm(p, cwd: str = '', real: bool = True) -> str:
     p = os.path.expandvars(os.path.expanduser(_strip(p)))
     if cwd and not os.path.isabs(p): p = os.path.join(cwd, p)
-    return _cf(os.path.normcase((os.path.realpath if real else os.path.abspath)(p)))
+    return _cf(os.path.normcase((resolved if real else os.path.abspath)(p)))
 
 def protected() -> list:
     "Taskuary's own folder, every stranger task's folder, and the places credentials live, as normalised prefixes (symlink-resolved and as written)."

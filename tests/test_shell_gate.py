@@ -528,6 +528,20 @@ class ReadingOutside(unittest.TestCase):
         while not self.told and time.time() < end: time.sleep(.01)
         return [f'{t}\n{events.take(self.s, self.tid)[0]}' for t in self.told]
 
+    def test_a_network_share_it_cannot_reach_is_held_never_a_crash(self):
+        """The owner's live app, 2026-12-02: an agent read a folder on a network share the computer could not reach (\\\\host\\c$\\...);
+        resolving the path raised from inside Windows (OSError: the network path was not found) and the gate crashed with a traceback. A
+        path that cannot be resolved is still a path outside the work area: judged as any other folder there is, never a crash."""
+        from taskuary import readgate as rg
+        share = r'\\fileserver.example\c$\Payroll\errors'
+        real = os.path.realpath
+        def unreachable(p, *a, **k):
+            if str(p).startswith('\\\\fileserver.example'): raise OSError(53, 'The network path was not found')
+            return real(p, *a, **k)
+        with mock.patch('os.path.realpath', side_effect=unreachable):
+            got = rg.judge(self.s, self.tid, [share], self.work)
+        self.assertEqual(got, rg.judge(self.s, self.tid, [r'\elsewhere.example\share\Payroll\errors'], self.work))
+
     def test_a_shell_line_is_read_for_the_paths_it_names(self):
         from taskuary import readgate as rg
         here = os.path.join(self.docs, 'conftest.py')

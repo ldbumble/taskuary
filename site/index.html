@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Taskuary — AI agents that do your work. You approve what leaves.</title>
-<meta name="description" content="AI agents that work your mail, chats and tickets. Each one does the work and hands you one card to press: Send, Post, Merge. Free, open source, runs on your computer with the AI you already have.">
+<title>Taskuary — Your proactive, local work partner</title>
+<meta name="description" content="Your proactive work partner. Not another chat box. Taskuary turns your email, chats, texts, calendar invites, files, tickets and notifications into a prioritized task list, thinks through the next step with you, and waits for your click before anything goes out. Runs on your computer.">
 <link rel="icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta property="og:title" content="Taskuary — AI agents that do your work">
-<meta property="og:description" content="AI agents that work your mail, chats and tickets. Each one does the work and hands you one card to press: Send, Post, Merge. Free, open source, runs on your computer with the AI you already have.">
+<meta property="og:title" content="Taskuary — Your proactive work partner. Not another chat box.">
+<meta property="og:description" content="Taskuary turns your email, chats, texts, calendar invites, files, tickets and notifications into a prioritized task list, thinks through the next step with you, and waits for your click before anything goes out. Runs on your computer.">
 <meta property="og:image" content="https://taskuary.com/og.png">
 <meta property="og:url" content="https://taskuary.com/">
 <meta property="og:type" content="website">
@@ -135,6 +135,36 @@
   .stars{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
   .oss .more{display:flex;gap:8px;margin-top:12px;font-size:13.5px;color:var(--dim)}
 
+  /* IN ACTION: three examples drawn as small mocks of the app - what came in, what the agent worked out, the card that waits
+     on his press. The press is played once when the example scrolls into view; with no script, or reduced motion, it simply stands. */
+  .exs{display:grid;gap:16px;margin-top:34px}
+  .ex{background:var(--panel);border:1px solid var(--bd);border-radius:12px;overflow:hidden;min-width:0}
+  .ex-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:11px 18px;border-bottom:1px solid var(--bd);background:var(--bg)}
+  .ex-bar .n{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--sage-ink);font-weight:600}
+  .ex-bar h3{margin:0;font-size:16px;letter-spacing:-.01em}
+  .ex-bar .via{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .ex-panes{display:grid;grid-template-columns:1fr 1.15fr 1.1fr}
+  .ex-pane{padding:16px 18px 18px;border-left:1px solid var(--bd);min-width:0}
+  .ex-pane:first-child{border-left:0}
+  .ex-pane.you{background:linear-gradient(180deg,var(--alert-tint),var(--panel) 80%)}
+  .ex-h{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:10px}
+  .ex-row{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px;color:var(--dim);line-height:1.4}
+  .ex-row b{display:block;color:var(--ink);font-weight:600}
+  .ex-row.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+  .ex-row.off{opacity:.55}
+  .ex-facts{display:grid;gap:8px;font-size:13.5px;color:var(--dim);line-height:1.45}
+  .ex-facts b{color:var(--ink);font-weight:600}
+  .ex-slot{display:inline-block;font-family:var(--mono);font-size:12px;border:1px solid var(--bd);border-radius:6px;padding:3px 8px;margin:6px 6px 0 0;background:#fff;color:var(--ink);transition:background .3s,color .3s,border-color .3s}
+  .ex-slot.pick{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ex-card{background:var(--panel);border:1px solid var(--alert-bd);border-radius:10px;padding:12px 14px 14px;font-size:13px;color:var(--dim);line-height:1.45;transition:opacity .45s ease,transform .45s ease}
+  .ex-card .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--alert);font-weight:600}
+  .ex-card .hd{color:var(--ink);font-weight:600;margin:4px 0 2px}
+  .ex-card .msg{background:var(--bg);border-radius:7px;padding:8px 10px;margin:8px 0 12px;color:var(--ink)}
+  .ex-card .fine{font-size:12px;margin:-4px 0 12px}
+  .ex-btn{display:inline-block;background:var(--accent);color:#fff;font-weight:600;font-size:13px;padding:6px 14px;border-radius:8px;transition:background .35s}
+  .ex-btn.done{background:var(--sage)}
+  .ex.wait .ex-card{opacity:0;transform:translateY(6px)}
+
   footer{margin-top:96px;border-top:1px solid var(--bd);padding:26px 0 40px;color:var(--faint);font-size:13.5px}
   footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
   footer a{color:var(--dim)}
@@ -149,6 +179,9 @@
     .flow > div:first-child{border-top:0}
     .flow .arrow{display:none}
     .grid,.dl,.oss{grid-template-columns:1fr}
+    .ex-panes{grid-template-columns:1fr}
+    .ex-pane{border-left:0;border-top:1px solid var(--bd)}
+    .ex-pane:first-child{border-top:0}
     .pillars{grid-template-columns:1fr 1fr}
     section{padding-top:64px}
   }
@@ -172,7 +205,7 @@
     <a class="brand" href="/"><img src="/icon.png" alt=""> Taskuary <span class="tag" id="vertag">v0.4</span></a>
     <div class="links">
       <a class="hide" href="#how">How it works</a>
-      <a class="hide" href="#features">Features</a>
+      <a class="hide" href="#features">Why Taskuary</a>
       <a href="/docs/">Docs</a>
       <a class="hide" href="https://github.com/ldbumble/taskuary">GitHub</a>
       <a class="btn primary sm" href="#download">Download</a>
@@ -182,9 +215,9 @@
   <!-- One headline, one download, the star beneath it, then the product itself. The nav is only
        the top things (the owner, 2026-10-11: "this is looking busy ... star should not be on top"). -->
   <div class="wrap intro">
-    <h1>Agents do the work. <span class="accent">You approve.</span></h1>
-    <p class="sub"><b>Mail, chats, tickets and reports arrive in one list, and an agent works each one.</b>
-      It reads the thread, looks things up, drafts the reply, builds the sheet, fills in the form. Where the next step is yours, it hands you one card to edit and press: Send, Post, Merge. Nothing is sent in your name until you press it.</p>
+    <h1>Your proactive work partner.<br><span class="accent">Not another chat box.</span></h1>
+    <p class="sub"><b>Taskuary connects to your emails, chats, Slack, WhatsApp, Teams, texts, calendar invites, PDFs, spreadsheets, tickets and notifications</b>
+      — turning every inflow into a prioritized task list, thinking through the next step with you, and waiting for your click before anything goes out.</p>
     <div class="get">
       <a class="btn primary big" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -194,10 +227,10 @@
       <div class="fine">Windows · or <a href="#download">pip install taskuary</a> on macOS and Linux · <a href="/demo/">try it in your browser</a></div>
     </div>
     <div class="pillars">
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>Runs on your computer</b><span>Your data stays with you.</span></div></div>
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></svg></div><div><b>Private by design</b><span>Only what a task needs goes to your AI. Saved passwords are never shown to it.</span></div></div>
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5z"/></svg></div><div><b>Free and open source</b><span>No subscription.</span></div></div>
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><b>Minutes to set up</b><span>Pick your AI and an inbox.</span></div></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>Runs on your computer</b><span>Your data stays there.</span></div></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></svg></div><div><b>Built for sensitive work</b><span>A HIPAA AI option for healthcare, legal and finance.</span></div></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5z"/></svg></div><div><b>Zero prompt engineering</b><span>It starts working before you ask.</span></div></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><b>Minutes to set up</b><span>Engineered with real depth, never vibe-coded.</span></div></div>
     </div>
   </div>
   <div class="wrap shot">
@@ -206,9 +239,9 @@
   </div>
   <div class="wrap after" id="how">
     <div class="flow">
-      <div><div class="n">01 · IT ARRIVES</div><h3>Everything in one place</h3><p>Email, Teams, Slack, WhatsApp, tickets and reports — one list, sorted by what each needs from you.</p><span class="arrow">→</span></div>
-      <div><div class="n">02 · IT GETS WORKED</div><h3>An agent on each task</h3><p>As it arrives, an agent reads the thread, looks things up and does the work.</p><span class="arrow">→</span></div>
-      <div><div class="n">03 · IT GETS DONE</div><h3>You press the last button</h3><p>Every email, post and merge waits as a card. Edit it, press it, or say no.</p></div>
+      <div><div class="n">01 · INFLOW</div><h3>Every inflow, one workspace</h3><p>Emails, chats, texts, calendar invites, tickets, documents and notifications become one prioritized task list.</p><span class="arrow">→</span></div>
+      <div><div class="n">02 · TASKUARY</div><h3>It thinks through the next step</h3><p>Taskuary sorts and preps each task: reads the thread, checks your files and calendar, drafts the reply.</p><span class="arrow">→</span></div>
+      <div><div class="n">03 · YOU</div><h3>Review it and press Send</h3><p>Edit the card if you like, or say no. Nothing goes out until you press it.</p></div>
     </div>
   </div>
 </header>
@@ -216,34 +249,34 @@
 <section id="features">
   <div class="wrap">
     <div class="head">
-      <div class="eyebrow">what it does</div>
-      <h2>Everything people ask of you, in one list.</h2>
-      <p class="lead">Sorted as it arrives, worked by an agent, waiting on your press.</p>
+      <div class="eyebrow">why taskuary</div>
+      <h2>Simple to set up. Built with real engineering depth.</h2>
+      <p class="lead">Anyone can use it on day one, and developers can inspect the architecture underneath. Built over months of real-world beta testing by engineers with decades of experience.</p>
     </div>
     <div class="grid">
       <div class="card you">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-        <h3>Nothing goes out without you</h3><p>Every email, message and post is a card you can edit, send or turn down. What you typed is what goes.</p>
+        <h3>Hard-coded control</h3><p>Nothing leaves without your click. Taskuary never sends an email, posts a message or changes one of your connected systems on its own: it sits in a clean approval card until you review it and press Send.</p>
       </div>
       <div class="card">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg></div>
-        <h3>Watch the work happen</h3><p>Each task is one chat: what the agent did, what it found, and the one step that needs you.</p>
+        <h3>All your tools</h3><p>Every inflow, one workspace. Connects to the tools you already use — Outlook, Gmail, Slack, Teams, WhatsApp, SMS, calendars, spreadsheets, CRMs and local files — without changing how your team works.</p>
       </div>
       <div class="card">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg></div>
-        <h3>Reports in plain English</h3><p>"Every Monday, unpaid invoices over 30 days, to me and Erin." Read from your systems and sent on schedule.</p>
+        <h3>Zero prompt engineering</h3><p>It starts working before you ask. You don't have to know how to “talk to AI”: every email, chat, text, calendar invite, ticket, document or notification becomes a task that Taskuary sorts and preps for you.</p>
       </div>
       <div class="card">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></div>
-        <h3>Tell it once</h3><p>"Not our task." "Ray owns the ledger now." Every agent knows from then on, and your edits teach it how you write.</p>
+        <h3>Not vibe-coded</h3><p>Months of testing, decades of craft. This isn't a weekend prototype: Taskuary was engineered over months of rigorous beta testing by programmers with decades of experience, built for reliability.</p>
       </div>
       <div class="card">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></div>
-        <h3>Uses the AI you have</h3><p>Claude Code, Codex or Gemini on your own plan, an API key, a local model, or your organisation's HIPAA AI.</p>
+        <h3>Built for healthcare, legal and finance</h3><p>For work where privacy is non-negotiable: run it on your organisation's HIPAA AI, or on a local model. Or use Claude Code, Codex or Gemini on your own plan.</p>
       </div>
       <div class="card">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-        <h3>Your data stays home</h3><p>Runs on your computer and keeps your data in one folder there. Only what a task needs goes to the AI you choose; with a local model, nothing leaves. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
+        <h3>Local. Fully yours.</h3><p>Most AI tools live on someone else's cloud server. Taskuary runs on your own computer and keeps your mail, chats, client records and credentials there. Only what a task needs goes to the AI you choose; with a local model, nothing leaves. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
       </div>
     </div>
     <div class="logos">
@@ -252,12 +285,107 @@
   </div>
 </section>
 
+<section id="examples">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">in action</div>
+      <h2>Taskuary in action</h2>
+      <p class="lead">See how Taskuary turns everyday inflow across your tools into finished, ready-to-approve work.</p>
+    </div>
+    <div class="exs">
+      <div class="ex">
+        <div class="ex-bar"><span class="n">Example 1</span><h3>Daily inflow</h3><span class="via">email + calendar</span></div>
+        <div class="ex-panes">
+          <div class="ex-pane"><div class="ex-h">1 · Inflow</div>
+            <div class="ex-row off"><b>Newsletter</b>FYI, nothing to do</div>
+            <div class="ex-row on"><b>Paula Vance · email</b>Can we move Thursday's call?</div>
+            <div class="ex-row"><b>Erin Blake · Teams</b>Q4 deck link</div>
+          </div>
+          <div class="ex-pane"><div class="ex-h">2 · What Taskuary worked out</div>
+            <div class="ex-facts">
+              <div><b>Request:</b> move the Thursday 11:00 AM call.</div>
+              <div><b>Your calendar is free:</b><br><span class="ex-slot" data-pick>Thu 2:00 PM</span><span class="ex-slot">Fri 10:30 AM</span></div>
+            </div>
+          </div>
+          <div class="ex-pane you"><div class="ex-h">3 · Ready for your press</div>
+            <div class="ex-card"><div class="k">Calendar invite</div>
+              <div class="hd">Call with Paula Vance · Thu 2:00 PM</div>To: paula@client.example
+              <div class="msg">Thursday at 2:00 PM works. Here's the new invite.</div>
+              <span class="ex-btn" data-done="Sent ✓">Send</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="ex">
+        <div class="ex-bar"><span class="n">Example 2</span><h3>Confidential intake</h3><span class="via">on your organisation's HIPAA AI</span></div>
+        <div class="ex-panes">
+          <div class="ex-pane"><div class="ex-h">1 · Inflow</div>
+            <div class="ex-row on"><b>referrals@clinic.example · email</b>Referral #4821.pdf</div>
+            <div class="ex-row"><b>Your EMR</b>connected, read only</div>
+          </div>
+          <div class="ex-pane"><div class="ex-h">2 · What Taskuary worked out</div>
+            <div class="ex-facts">
+              <div><b>Read:</b> Referral #4821.pdf, summed up in the task.</div>
+              <div><b>Match:</b> an active patient record in your EMR.</div>
+              <div><b>Your data:</b> stays on your computer. Only this referral went to the AI you chose.</div>
+            </div>
+          </div>
+          <div class="ex-pane you"><div class="ex-h">3 · Ready for your press</div>
+            <div class="ex-card"><div class="k">Reply</div>
+              <div class="hd">Re: Referral #4821</div>To: referrals@clinic.example
+              <div class="msg">Thank you for the referral. The patient is on file, and intake is booked for Tuesday at 10:00 AM.</div>
+              <span class="ex-btn" data-done="Sent ✓">Send</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="ex">
+        <div class="ex-bar"><span class="n">Example 3</span><h3>Cross-system prep</h3><span class="via">QuickBooks + CRM + calendar</span></div>
+        <div class="ex-panes">
+          <div class="ex-pane"><div class="ex-h">1 · Connected systems</div>
+            <div class="ex-row on"><b>QuickBooks</b>14 open bills</div>
+            <div class="ex-row on"><b>CRM</b>call notes</div>
+            <div class="ex-row on"><b>Calendar</b>2:00 PM review</div>
+          </div>
+          <div class="ex-pane"><div class="ex-h">2 · What Taskuary worked out</div>
+            <div class="ex-facts">
+              <div><b>QuickBooks:</b> 14 open bills checked against the vendor's statement. One is missing: Payworth #1182.</div>
+              <div><b>CRM:</b> last call's notes summed up.</div>
+              <div><b>Brief for 2:00 PM:</b> Q3 P&amp;L down 4%, driven by a delayed vendor rebate.</div>
+            </div>
+          </div>
+          <div class="ex-pane you"><div class="ex-h">3 · Ready for your press</div>
+            <div class="ex-card"><div class="k">QuickBooks</div>
+              <div class="hd">Bill for Payworth · $4,180 on QuickBooks</div>From the vendor's statement, by mail
+              <div class="msg">Vendor: Payworth<br>Amount: $4,180 · Bill no. 1182</div>
+              <div class="fine">Nothing is entered in QuickBooks until you press it.</div>
+              <span class="ex-btn" data-done="Entered ✓">Enter the bill</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">faq</div>
+      <h2>Frequently asked questions</h2>
+    </div>
+    <div class="oss">
+      <div class="card"><h3>Do I need to know how to write AI prompts?</h3><p>No. Taskuary watches your connected systems — email, chats, calendars, QuickBooks, CRMs, files and more — and starts preparing the work automatically.</p></div>
+      <div class="card"><h3>Can Taskuary send emails or messages without me?</h3><p>Never. Every outgoing email, message, CRM update or financial entry is held in an approval card until you click Send.</p></div>
+      <div class="card"><h3>Is it safe for health and financial data?</h3><p>It is built for it. Taskuary runs on your computer and keeps your data there, off third-party clouds. Only what a task needs goes to the AI you choose: your organisation's HIPAA AI, or a local model, where nothing leaves at all.</p></div>
+      <div class="card"><h3>Is this just another vibe-coded wrapper?</h3><p>No. Taskuary was engineered over months of real-world beta testing by developers with decades of experience — simple on the surface, deep underneath.</p></div>
+    </div>
+  </div>
+</section>
+
 <section id="download">
   <div class="wrap">
     <div class="head">
       <div class="eyebrow">download</div>
-      <h2>Download today.</h2>
-      <p class="lead">One app, three ways to install. Everything stays in one folder on your computer. New to it? <a href="/docs/">Start here</a>.</p>
+      <h2>Ready to put Taskuary to work?</h2>
+      <p class="lead">Download Taskuary for your computer today: one app, three ways to install, everything in one folder on your computer. New to it? <a href="/docs/">Start here</a>.</p>
     </div>
     <div class="dl">
       <div class="card">
@@ -309,7 +437,7 @@ docker compose up -d</div>
       </div>
       <div class="card">
         <h3>Get involved</h3>
-        <p>Star it so others find it. Open an issue if something is off.</p>
+        <p>Star the project on GitHub to follow our engineering updates. Open an issue if something is off.</p>
         <div class="stars">
           <a class="btn primary sm" href="https://github.com/ldbumble/taskuary"><span class="star">★</span> Star on GitHub <span class="n" id="starcard"></span></a>
           <a class="btn ghost sm" href="/demo/">Try the demo</a>
@@ -331,7 +459,7 @@ docker compose up -d</div>
     <a href="https://github.com/ldbumble/taskuary/blob/master/LICENSE">MIT License</a>
     <a href="https://github.com/ldbumble/taskuary/blob/master/SECURITY.md">Security</a>
     <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a>
-    <span class="right mono">it arrives → it gets worked → you approve</span>
+    <span class="right mono">your proactive work partner, on your computer</span>
   </div>
 </footer>
 
@@ -349,6 +477,22 @@ docker compose up -d</div>
       btn.textContent = 'copied'; setTimeout(function(){ btn.textContent = 'copy'; }, 1400);
     });
   }
+  // each example plays its press once as it scrolls into view: the slot is picked, the card arrives, the button says what came of it.
+  // Once, never a loop; with reduced motion or no observer the examples simply stand as drawn.
+  (function(){
+    if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if (!e.isIntersecting) return;
+        var ex = e.target, slot = ex.querySelector('[data-pick]'), btn = ex.querySelector('.ex-btn');
+        io.unobserve(ex);
+        setTimeout(function(){ if (slot) slot.classList.add('pick'); }, 700);
+        setTimeout(function(){ ex.classList.remove('wait'); }, 1300);
+        setTimeout(function(){ btn.classList.add('done'); btn.textContent = btn.getAttribute('data-done'); }, 3000);
+      });
+    }, { rootMargin: '0px 0px -25% 0px' });   /* a margin, not a ratio: an example taller than a phone's screen never reaches 60% */
+    document.querySelectorAll('.ex').forEach(function(ex){ ex.classList.add('wait'); io.observe(ex); });
+  })();
   // the version, read from GitHub at page load - a number typed into this file was stale the
   // day after every release; the fallbacks stay in the markup for when the API is unreachable
   (function(){

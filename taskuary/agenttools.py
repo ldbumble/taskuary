@@ -591,7 +591,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         give = lambda: note_found(tid, [n]) if new else None
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
-        if (c := on_him(store, tid, n)):
+        if n != 'end_turn' and (c := on_him(store, tid, n)):
             return answer(not_done=f"{n} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
                           next='what came of it is the answer of the call that raised it, or comes as your next turn')
         was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
@@ -1468,6 +1468,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'end_turn':
         from . import selfclose
         keep = {k: a[k] for k in ('name', 'about', 'did', 'on_you', 'nothing_left', 'answer_is_result', 'retry', 'corrections') if k in a}
+        # ...UNDER A CARD THAT WAITS ITS FACTS ARE KEPT AND NOTHING IS DRAWN (the owner's ruling, 2026-12-02: "a card that waits is never pushed
+        # down"): whether its job is met still decides who his press wakes (card.unmet); its words stay off the chat (chatlog.read: `held`)
+        if (c := on_him(store, tid, 'end_turn')):
+            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({**keep, 'held': True}))
+            return f"Kept; card {c['id']} ({c['what'] or 'a card'}) still waits for his press - nothing drawn."
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"

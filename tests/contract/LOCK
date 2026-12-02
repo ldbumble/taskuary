@@ -1,6 +1,6 @@
 # The owner's lock on the basic interactions: sha256 of each contract file and of CLAUDE.md's locked section.
 # contract tests are the owner's: change only with his written OK (tests/test_contract_lock.py).
-4c910aedf10c8e0e8d176f3b775cec51625bdf85f3cc616828a4bc7c3c3672b6  tests/contract/test_agent_job_contract.py
+cff6d05da9006d45ef5e7f815f35ed003e98dd84627c13419fb90f73047667c5  tests/contract/test_agent_job_contract.py
 914bdb7e70b7fa39c49bb27a4ac9aad0027e68f0cbaf4c55c2e95c5740c937fb  tests/contract/test_cards_stay_contract.py
 4677f8eb09592b9349d83f2ea996b6d942a74f2abb777f6ffdd825db80ba51d9  tests/contract/test_connector_writes_contract.py
 4c5ca128c9bc48f19388a4c3ca8a9343f280526f2b27fae74a20894440760e0f  tests/contract/test_his_edit_is_what_goes_contract.py

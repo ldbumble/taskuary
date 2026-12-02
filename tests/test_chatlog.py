@@ -217,10 +217,11 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
                     ('c-m1', {'k': 'said', 'text': 'Checking the clip while you look.'}), ('c-sub', {'k': 'tool', 'name': 'Task', 'text': 'check the clip'})):
         chatlog.step(s, tid, 'codex1', ref, st, state='completed'); grows()
     table = {'type': 'table', 'title': 'Clip', 'columns': ['Frame', 'Seconds'], 'rows': [{'Frame': 'intro', 'Seconds': 4}]}
-    for name, a in (('show', table), ('end_turn', {'summary': 'Made the clip.'})):
-        said = agenttools.call(s, tid, name, a, {})
-        assert said.startswith(agenttools.NOT_DONE) and 'waits for his press' in said, said
-        grows()
+    said = agenttools.call(s, tid, 'show', table, {}); grows()
+    assert said.startswith(agenttools.NOT_DONE) and 'waits for his press' in said, said
+    said = agenttools.call(s, tid, 'end_turn', {'did': 'Made the clip.', 'nothing_left': True}, {}); grows()
+    assert 'Kept; card' in said and 'nothing drawn' in said, 'its end is kept, never drawn under the card'
+    from taskuary import selfclose; selfclose.take_marks(tid)
     assert seen[-1] == f'r:{rid}' and len([x for x in seen if x.startswith('show:')]) == 1, f'nothing new above or under the card that waits: {seen}'
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner')
     time.sleep(1.1); chatlog.step(s, tid, 'codex1', 'c-m2', {'k': 'said', 'text': 'Sent to Erin.'}); grows()

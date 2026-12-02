@@ -1607,6 +1607,9 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         # ...and ITS QUESTION IS THE TURN'S MOVE: no Try again its summary asked for stands under it (the walk, 2026-11-21: a two-way question
         # with only "Try again" under it, which answered neither)
         if isinstance(on.get('summary'), dict) and on['summary'].get('retry'): on['summary'] = {k: v for k, v in on['summary'].items() if k != 'retry'}
+    # ...A SUMMARY KEPT UNDER A CARD THAT WAITED DRAWS NOTHING (agenttools end_turn, `held`): its facts stay on the turn's row, its words off the chat
+    for t in turns:
+        if isinstance(t.get('summary'), dict) and t['summary'].get('held'): t['summary'] = {k: v for k, v in t['summary'].items() if k not in ('about', 'did', 'on_you', 'name')}
     # ...AND A CARD THAT WAITS ON HIM IS THE MOVE, a failed one's own Try again too (walk 28: a turn's Try again stood under a failed post, and
     # re-ran the turn, never the post): no turn's Try again stands beside it
     if any(isinstance(t.get('summary'), dict) and t['summary'].get('retry') for t in turns) and card.waiting(store, tid, asks=False):

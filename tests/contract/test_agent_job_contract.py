@@ -455,9 +455,11 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
     assert seen[-1] == f'r:{ask.rid}', seen
     time.sleep(1.1)
     chatlog.step(w.s, w.tid, 'codex1', 'c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames portal.mp4'}, state='completed'); grows()
-    for name, args in (('show', {'files': [str(outputs.folder(w.tid) / w.picture('second.png'))]}), ('end_turn', {'did': 'Made the clip.'})):
-        said, err = w.agent(name, **args); grows()
-        assert said.startswith('Not done') and 'waits for his press' in said and ask.waits(), (name, said)
+    said, err = w.agent('show', files=[str(outputs.folder(w.tid) / w.picture('second.png'))]); grows()
+    assert said.startswith('Not done') and 'waits for his press' in said and ask.waits(), said
+    said, err = w.agent('end_turn', did='Made the clip.', nothing_left=False); grows()          # ...its end kept, whether its job is met with it
+    assert 'Kept; card' in said and 'nothing drawn' in said and ask.waits(), said
+    selfclose.take_marks(w.tid)
     said, err = w.agent('propose', kind='post', network='linkedin', text='The portal is live.'); grows()      # ...a card: kept behind the one that waits
     assert seen[-1] == f'r:{ask.rid}' and [x for x in seen if x.startswith('show:')] == seen[:1], f'nothing new above or under the card: {seen}'
     assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'

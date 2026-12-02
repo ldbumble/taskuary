@@ -1724,7 +1724,7 @@ def read_summary(store, tid: int, reply: str, drafted: str = '') -> tuple:
     if summ and summ['did'] and reply:
         from . import chatlog
         if chatlog.opened_only(store, tid): reply = selfclose.carried(reply, '')
-    if summ: reply = reply or summ['did']
+    if summ and not summ.get('held'): reply = reply or summ['did']      # ...one kept under a card that waits draws nothing (agenttools end_turn)
     if summ and summ.get('name'): _act(store, tid, 'naming the task', take_name, store, tid, summ['name'])
     return reply, summ
 def summary_ends(store, tid: int, summ, asks=()) -> None:

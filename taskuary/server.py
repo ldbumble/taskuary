@@ -8338,6 +8338,9 @@ def connectors(request: Request):
     # FellBack: the card's calls are answered by another model than the one asked for (brainroute.fell_line) - the bell's own line
     from .brainroute import fell_line
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
+    # NeedsModel: an AI card that runs only the model he names, with none named (connectorcatalog.needs_model) - its Test and its switch wait on it
+    from .connectorcatalog import needs_model
+    rows = [c | {'NeedsModel': needs_model(c)} if c['IsAI'] else c for c in rows]
     # Spend: what the card's own access code has spent against its cap, as its gateway keeps it (llm.spend_line) - kept, never waited for
     from .llm import spend_line
     rows = [c | {'Spend': spend_line(store, c)} if c['IsAI'] else c for c in rows]
@@ -8499,6 +8502,14 @@ def save_connector(body: ConnectorBody):
         from . import llm
         try: patch = {**patch, 'base_url': llm.gateway_url(patch['base_url'])}
         except ValueError as e: raise HTTPException(422, str(e))
+    # AN AI CARD IS SWITCHED ON WITH ITS MODEL (the owner, 2026-12-02: "there should be a box to choose model and it won't let you enable
+    # before that"): a card that runs only the model he names is not turned on while its box names none
+    if fields.get('Active') and not (current or {}).get('Active'):
+        from .connectorcatalog import needs_model
+        try: conf = json.loads((fields['ConfigJson'] if fields.get('ConfigJson') is not None else (current or {}).get('ConfigJson')) or '{}')
+        except ValueError: conf = {}
+        if needs_model({'Type': typ, 'ConfigJson': json.dumps({**(conf if isinstance(conf, dict) else {}), **(patch or {})})}):
+            raise HTTPException(422, f'{name} runs only the model you pick - pick one of the models it lists, then switch it on')
     cid = store.save_connector(fields, ACTOR)
     if patch: store.merge_config('connector', cid, patch, keep=guard.WRITE_ONLY_CONFIG.get(typ, ()))
     # the keys a patch changed, never their values: a field's save may be a client secret

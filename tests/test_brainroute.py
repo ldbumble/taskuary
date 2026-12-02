@@ -409,7 +409,7 @@ def test_a_blank_anthropic_card_runs_no_model_the_app_named_and_says_it_has_none
     with mock.patch.object(config, 'load', lambda: cfg):
         r = brainroute.choose(s, 'triage')
         assert (r.pick, r.tier) == (f'connector:{cid}', 'light') and r.model.split('@')[0] == ''
-        assert brainroute._card_model(s, f'connector:{cid}') == 'no model chosen on its card'
+        assert brainroute._card_model(s, f'connector:{cid}') == 'no model chosen - pick one it lists on its card under Connections'
         c = s.get_connector(cid); s.save_connector({'ConnectorId': cid, 'ConfigJson': json.dumps({**json.loads(c.get('ConfigJson') or '{}'), 'model': 'x-core'})}, 'owner')
         assert brainroute.choose(s, 'triage').model == 'x-core@low' and brainroute._words(s, f'connector:{cid}', cfg)['quick'] == 'x-core, low effort'
 

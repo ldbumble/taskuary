@@ -1769,8 +1769,21 @@ export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, 
   const end = tick ? { InputProps: { endAdornment: tick } } : {};
   // AN AI CARD'S MODEL IS PICKED FROM WHAT ITS KEY LISTS (the owner, 2026-12-02: "never name models .. ask user to set it based on what they
   // have available") - the one picker (ModelPick); a typed box only where no list could be read
-  if (pick && key === "model") return <ModelPick value={cfg.model || ""} connector={conn.ConnectorId} ready={!!conn.HasSecret}
-    label={conn.HasSecret ? label : `${label} - picked from its list once the key below is saved`} placeholder="pick one it lists" onSave={(v) => setCfg({ ...cfg, model: v })} width={460} />;
+  // ...and one its provider needs (NeedsModel) waits on it: Test and Enable stay grey, and a card already on without one says so here
+  if (pick && key === "model") {
+    const owed = !!conn.NeedsModel && !(cfg.model || "").trim();
+    // ...said above the box, where its list opening under it does not cover the line
+    return (
+      <Box>
+        {owed && conn.HasSecret && <Typography variant="body2" data-tq-needs-model="" sx={{ mb: 1,
+          color: conn.Active ? "var(--tq-warning, #7a5a1f)" : DIM }}>{conn.Active
+          ? "It is on with no model chosen, so nothing it is picked for runs - pick one it lists."
+          : "Pick the model it should run - Test and Enable wait on it."}</Typography>}
+        <ModelPick value={cfg.model || ""} connector={conn.ConnectorId} ready={!!conn.HasSecret} owed={owed && !!conn.HasSecret}
+          label={conn.HasSecret ? label : `${label} - picked from its list once the key below is saved`} placeholder="pick one it lists"
+          onSave={(v) => setCfg({ ...cfg, model: v })} width={460} />
+      </Box>);
+  }
   if (!(conn?.WriteOnlyKeys || []).includes(key))
     return <TextField label={label} placeholder={ph || ""} helperText={help} value={cfg[key] || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={onChange} {...end} {...rest} />;
   return <TextField type="password" data-tq-write-only={key} autoComplete="new-password" sx={{ bgcolor: "var(--tq-panel, #fff)" }} {...end} {...rest}
@@ -2862,7 +2875,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   const isAI = m.channel === "ai";
   const [tab, setTab] = useState("Setup");
   // ...a sign-in turned down opens on Credentials, where the token goes again (ConnectionCard lights it)
-  const [step, setStep] = useState(conn.HasSecret && connStateOf(conn) !== "signed_out" ? (conn.LastSyncAt ? 2 : 1) : 0);
+  const [step, setStep] = useState(conn.HasSecret && connStateOf(conn) !== "signed_out" && !(isAI && conn.NeedsModel) ? (conn.LastSyncAt ? 2 : 1) : 0);
   const [cfg, setCfg] = useState(parse(conn.ConfigJson));
   const [cfgSaved, setCfgSaved] = useState(cfg);     // what the boxes held when they were last saved: typed past it is unsaved
   const [secret, setSecret] = useState("");
@@ -2888,7 +2901,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       const d = data?.discovery;
       setTest(null); setFresh(!d?.error); setSaveSaid(d?.error ? { ok: false, detail: d.error } : null); reload();
       if (d && !d.error && d.said) setTest({ ok: true, detail: d.said });   // the server's own sentence for this kind of card, never one spelled here
-      if (keys.includes("Secret") && !d?.error) setStep(1);
+      if (keys.includes("Secret") && !d?.error && !(isAI && conn.NeedsModel && !(cfg.model || "").trim())) setStep(1);
     } });
   const [fresh, setFresh] = useState(false);     // saved since the last Test: its old failure is not said under the new save
   const runTest = async () => {
@@ -2945,7 +2958,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
 
   // ...and the steps after it are not ticked before it is: Inbound and More roles stood ticked over empty Credentials (the setup sweep,
   // 2026-10-28)
-  const creds = credsDone(conn, cfg, m);
+  const noModel = isAI && !!conn.NeedsModel && !(cfg.model || "").trim();      // ConfigField's model box says why
+  const creds = credsDone(conn, cfg, m) && !noModel;
   const steps = [
     // ticked once a Test has PASSED on them: "saved" ticked a key the service had just refused (the 2026-10-19 UI walk)
     { label: "Credentials", done: creds, body: (
@@ -2997,7 +3011,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     ) : (
       <Box sx={{ mt: 1 }}>
         <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>Live probe — token / model / channel read, for real.</Typography>
-        <Button variant="contained" disableElevation disabled={busy === "test"} onClick={runTest}
+        <Button variant="contained" disableElevation disabled={busy === "test" || noModel} onClick={runTest}
           startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
         <TestLine test={test} mt={1} cid={conn.ConnectorId} />
         {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ mt: 1, color: DIM }}>Saved - press Test to check it.</Typography>
@@ -3072,15 +3086,16 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       { label: "Finishing a task - what it does on GitHub", done: creds, body: <GithubCloseout conn={conn} mine={mine} reload={reload} /> }] : []),
     { label: "Enable", done: !!conn.Active, body: (
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 1, flexWrap: "wrap" }}>
-        <Switch data-tq-card-on="" checked={!!conn.Active} disabled={draft.flipping} onChange={(e) => setActive(e.target.checked)} />
+        <Switch data-tq-card-on="" checked={!!conn.Active} disabled={draft.flipping || (noModel && !conn.Active)} onChange={(e) => setActive(e.target.checked)} />
         {conn.Active && conn.Type === "whatsapp" && waSt ? <WaStatusLine st={waSt} cid={conn.ConnectorId} onTurnedAway={openPicker} /> : (
           <Typography variant="body2" sx={{ color: DIM }}>
-            {conn.Active
+            {noModel ? (conn.Active ? "On — but it runs nothing until its model is picked above." : "Off — pick its model above first.")
+              : conn.Active
               ? (isAI ? "On — sorts your mail." : "On — polling on schedule and via Sync now.")
               : "Off — flip on once Test passes."}
           </Typography>)}
         {/* another model answers this card's calls (brainroute.fell_line): the bell's own line, said where the card is */}
-        {isAI && conn.FellBack && <Typography data-tq-fell-back="" variant="body2" sx={{ color: "var(--tq-warn, #7a5a1f)", flexBasis: "100%" }}>{conn.FellBack}</Typography>}
+        {isAI && conn.FellBack && <Typography data-tq-fell-back="" variant="body2" sx={{ color: "var(--tq-warning, #7a5a1f)", flexBasis: "100%" }}>{conn.FellBack}</Typography>}
         {/* what its access code has spent against its cap (llm.spend_line) - said where the card is, before a turn can fail on it */}
         {isAI && conn.Spend && <Typography data-tq-spend="" variant="body2" sx={{ color: DIM, flexBasis: "100%" }}>{conn.Spend}</Typography>}
         {/* the last step of a setup should be the first sync - not a wait for the ten-minute clock */}

@@ -124,15 +124,23 @@ def signed_out(c: dict) -> bool:
 
 
 LINES = {'connected': 'Connected', 'not_signed_in': 'Not signed in', 'signed_out': 'Needs sign-in',
-         'failing': 'Not answering - open it to fix it', 'off': 'Not set up'}
+         'failing': 'Not answering - open it to fix it', 'off': 'Not set up', 'needs_model': 'Needs its model - pick one it lists'}
+def needs_model(c: dict) -> bool:
+    "An AI card whose provider runs only the model he names (llm.needs_model) and whose box names none."
+    from .llm import needs_model as named_only
+    if not named_only((c or {}).get('Type') or ''): return False
+    try: cfg = json.loads(c.get('ConfigJson') or '{}')
+    except (TypeError, ValueError): cfg = {}
+    return not str((cfg if isinstance(cfg, dict) else {}).get('model') or '').strip()
 def state(c: dict, srcs=()) -> dict:
-    """{state, line, fix}: 'connected' | 'not_signed_in' | 'signed_out' | 'failing' | 'off', its plain line, and the card's link. `srcs`
-    are the store's sources: a card a source of its own reads through is signed in by it."""
+    """{state, line, fix}: 'connected' | 'not_signed_in' | 'signed_out' | 'needs_model' | 'failing' | 'off', its plain line, and the
+    card's link. `srcs` are the store's sources: a card a source of its own reads through is signed in by it. An AI card on with no model
+    (saved before setup asked for one) is lit as needing it, never read as connected while every call on it fails."""
     k = ('off' if not c.get('Active') else 'signed_out' if signed_out(c) else 'not_signed_in' if not signed_in(c, srcs)
-         else 'failing' if c.get('LastError') else 'connected')
+         else 'needs_model' if needs_model(c) else 'failing' if c.get('LastError') else 'connected')
     return {'state': k, 'line': LINES[k], 'fix': '' if k == 'connected' else f"#connector={c.get('Type') or ''}"}
 def is_connected(c: dict, srcs=()) -> bool: return state(c, srcs)['state'] == 'connected'
-SIGNED_IN = ('connected', 'failing', 'signed_out')     # signed in once: a card failing for a moment is still his system, said as failing
+SIGNED_IN = ('connected', 'failing', 'signed_out', 'needs_model')     # signed in once: a card failing for a moment is still his system, said as failing
 def connected(store, failing=False) -> list:
     """The cards that are connected, each with its State: what Connections counts and the phone says. failing=True keeps a card that is
     signed in but failing or lapsed right now - triage and the agents are still told of it, with its line, never as if it were gone."""

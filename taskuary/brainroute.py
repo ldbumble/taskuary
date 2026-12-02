@@ -805,7 +805,7 @@ def _card_model(store, pick: str) -> str:
     c = store.get_connector(int(cid)) if cid.isdigit() else None
     t = (c or {}).get('Type') or ''
     return (_own(store, pick, 'model') or _own(store, pick, 'deployment') or (llm.OPENAI_COMPATIBLE.get(t) or ('', ''))[1]
-            or 'no model chosen on its card')
+            or 'no model chosen - pick one it lists on its card under Connections')
 
 
 def _base(store, p: str, cfg) -> str:

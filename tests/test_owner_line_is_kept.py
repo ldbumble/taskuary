@@ -329,8 +329,9 @@ class NewTasksAskKeepsItsFiles(unittest.TestCase):
         f = self.d / f'20991231-235959-abc123-{name}'; f.write_bytes(data); self.addCleanup(f.unlink, missing_ok=True)
         c = TestClient(server.app)
         tid = c.post('/api/tasks', json={'Title': words, 'Summary': words, 'Files': [str(f)], 'Kind': 'general'}).json()['taskId']
-        from taskuary import ownwork, conversation
-        ownwork.ensure(self.s, tid)
+        from taskuary import ownwork, conversation, chatlog
+        # ...its session opens (ownwork.ensure) and its first turn is heard: the chat opens on his ask (chatlog.opener)
+        ownwork.ensure(self.s, tid); chatlog.heard(self.s, tid, [('turn', 'first')], time.time())
         return tid, next(x for x in conversation.items(self.s, tid)['items'] if x['kind'] == 'line')
 
     def test_each_kind_of_file_is_a_pill_on_the_ask_not_a_path_in_its_words(self):
@@ -401,7 +402,8 @@ class SendToAgentCarriesItsFiles(AttachedFilesReachTheAgent):
         self.assertEqual(len(line['files']), 1)
         # ...held for a sender not yet trusted, the same line by the box
         general.wait_line(self.s, out['taskId'], f'And this one?{also}')
-        self.assertEqual([p['text'] for p in conversation.items(self.s, out['taskId'])['pending']], ['And this one?'])
+        # (the FYI itself waits by the box here too: its hand-over, which hears it, is the session mocked above)
+        self.assertEqual([p['text'] for p in conversation.items(self.s, out['taskId'])['pending'] if p['kind'] == 'line'], ['And this one?'])
 
 
 def outputs_folder(tid):
@@ -413,7 +415,7 @@ def outputs_folder(tid):
 # door that wrote it slightly differently lost them from his bubble. A line, a task's ask and a kept note hold them in a Files field beside the
 # words; a home written before keeps every file it had - the block at the end of a row's words is moved into the field once, at start-up
 def test_a_line_and_an_ask_written_before_the_field_keep_their_files_after_the_upgrade():
-    from taskuary import conversation, ownwork
+    from taskuary import ownwork
     from taskuary.store import files_of
     s = MemoryStore()
     tid = s.create_task({'Title': 'Who is this', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'o')
@@ -433,7 +435,6 @@ def test_a_line_and_an_ask_written_before_the_field_keep_their_files_after_the_u
     assert ownwork.ask(s, t) == {'text': 'who is this?', 'files': ['/w/TQ-0001/badge.png']}
     # ...and the prompt still names them, built from the field (general.prompt_line)
     assert general.prompt_line(rows[0]).endswith('ATTACHED IMAGES (read these files)\n/w/TQ-0001/a.png\n/w/TQ-0001/b.png')
-    assert [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'line']
 
 
 

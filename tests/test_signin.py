@@ -427,6 +427,27 @@ class Asking(unittest.TestCase):
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The balance is $12.')
             self.assertEqual(turns()[-1]['text'], 'The balance is $12.', 'the next answer is an answer')
 
+    def test_an_answer_filed_while_the_take_back_reads_the_record_is_still_taken_back(self):
+        """macOS CI, 2026-12-01: the saved sign-in's thread read the record a beat before the answer was filed, and marked the next answer to
+        come - after that answer had landed in the log, so nothing applied the mark and "I have no saved sign-in" stood as the agent's answer
+        over a sign-in that was going in. The read and the mark are one step with the filing (the store's lock)."""
+        import threading
+        from taskuary import conversation, general
+        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
+            read, files = self.s.list_comments, []
+            def racing(*a, **k):
+                got = read(*a, **k)
+                if not files:          # ...the answer is filed by another thread the moment the record has been read
+                    files.append(t := threading.Thread(target=self.s.add_comment, args=(self.tid, 'assistant', general.ASSISTANT_TYPE,
+                                                                                          'I have no saved sign-in for it.')))
+                    t.start(); t.join(.3)
+                return got
+            with mock.patch.object(self.s, 'list_comments', racing):
+                conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=time.time(), ahead=True)
+            files[0].join(5)
+            turn = [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn'][-1]
+            self.assertEqual((turn['text'], [st['text'] for st in turn['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
+
     def test_while_the_saved_sign_in_is_typed_the_task_is_at_work_not_done(self):
         """Seen in the browser round (2026-11-14): for the seconds a saved sign-in was typed the agent's turn had ended and nothing of its
         own was at work, so the header read "agent done" with Mark done lit. Something IS doing the next step: the task reads at work from

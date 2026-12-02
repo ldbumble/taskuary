@@ -32,6 +32,7 @@ from .wrapup import PAUSE_MARKER, REPORTS, pause_note, reply_target, wrap as end
 from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, responder, signatures, waitroom
 from . import live as live_bus
 from . import processing_all
+from . import shipped
 
 # whatever the owner's Install button added lives beside their data, not in the build - and it has
 # to be importable BEFORE any card reaches for it (deps.py)
@@ -10665,8 +10666,7 @@ def agents():
 
 def _template_text(name: str) -> str:
     "The shipped template of an operator document (templates/<name>.md), '' for one that ships none."
-    from pathlib import Path
-    f = Path(__file__).parent / 'templates' / f'{name}.md'
+    f = shipped.path(name)
     return f.read_text(encoding='utf-8') if re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name) and f.is_file() else ''
 
 def _heal_blank_doc(name: str) -> str:
@@ -10688,8 +10688,7 @@ def how_it_works():
     """The reference page in Settings → Docs: the Assistant, and the gates a message passes in order.
     Shipped with the app (templates/how-it-works.md) and read-only - it describes what the code does,
     so it is not an operator document to edit and never becomes a `doc` row."""
-    from pathlib import Path
-    f = Path(__file__).parent / 'templates' / 'how-it-works.md'
+    f = shipped.path('how-it-works')
     if not f.exists(): raise HTTPException(404, 'the reference page is missing from this build')
     return {'text': f.read_text(encoding='utf-8')}
 

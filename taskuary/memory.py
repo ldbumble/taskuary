@@ -31,6 +31,7 @@ LEARNED.md is the stores' readable face (`render`), written from them. Nothing h
 import json, re
 from datetime import datetime, timedelta
 from loguru import logger
+from . import shipped
 
 DOC, BACKUP = 'learned', 'learned-before-r10'       # LEARNED.md, the stores' face; and the document as it stood before them, kept whole
 FACT, SAID, INFERRED = 'fact', 'said', 'inferred'
@@ -225,10 +226,9 @@ DOC_READS = {'soul': 'read by triage · drafts · the Assistant · agents · the
 def told(store, doc: str, text: str, actor: str = 'owner') -> dict:
     """Who the owner IS (SOUL.md) and how the Assistant speaks to him (COUNSEL.md): one line appended under TOLD, outside every generated
     block, never a rewrite - his own documents, read by their own readers. The audit row keeps the document as it was before."""
-    from pathlib import Path
     if doc not in TOLD_DOCS: raise ValueError(f'the chat writes only {" or ".join(TOLD_DOCS)} - not {doc!r}')
     old = store.get_doc(doc)
-    if not (old or '').strip(): old = (Path(__file__).parent / 'templates' / f'{doc}.md').read_text(encoding='utf-8')
+    if not (old or '').strip(): old = shipped.text(doc)
     line = f'- {text}'
     if line in old.splitlines(): return {'ok': True, 'text': text, 'doc': doc, 'already': True, 'title': f'{doc.upper()}.md'}
     if TOLD in old:

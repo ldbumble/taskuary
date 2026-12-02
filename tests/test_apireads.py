@@ -81,6 +81,7 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'merchant_center': {'accounts': [{'name': 'accounts/123', 'accountId': '123', 'accountName': 'Northwind Goods', 'timeZone': {'id': 'America/New_York'}}]},
        'bing_webmaster': {'d': [{'__type': 'Site:#Microsoft.Bing.Webmaster.Api', 'IsVerified': True, 'Url': 'https://northwind.example/'}]},
        'fathom': {'items': [{'name': 'Northwind', 'created_at': '2026-11-02T10:00:00Z'}], 'limit': 10, 'next_cursor': None},
+       'textline': {'organization': {'name': 'Northwind'}, 'groups': [{'uuid': 'g1', 'name': 'Support'}], 'users': [{'name': 'Erin Blake'}]},
        'notion': {'object': 'user', 'id': 'u1', 'name': 'Northwind reader', 'type': 'bot', 'bot': {'workspace_name': 'Northwind'}}}
 # a vendor that swaps the card's credentials for a bearer first answers its sign-in like this (each vendor's documented shape)
 TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in': '14399', 'status': 'approved'},

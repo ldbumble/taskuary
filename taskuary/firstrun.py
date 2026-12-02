@@ -318,7 +318,7 @@ _ASKING: dict = {}
 _ASK_LOCK = threading.Lock()
 def _key(c: dict, conf: dict, model: str) -> tuple:
     from hashlib import sha256
-    road = {x: v for x, v in conf.items() if x not in ('light_model', 'strong_model', TIER_BOX.get(c.get('Type'), 'model'))}     # ...its tier boxes are not its road
+    road = {x: v for x, v in conf.items() if x not in ('light_model', TIER_BOX.get(c.get('Type'), 'model'))}     # ...its tier boxes are not its road
     return c.get('Type'), json.dumps(road, sort_keys=True, default=str), sha256(str(c.get('Secret') or '').encode()).hexdigest(), model
 def asked(c: dict, conf: dict, model: str) -> tuple:
     "(True, None) when `model` on card `c` answers itself; (False, its error) when it fails or another model answers for it; (None, the timeout) when slow."
@@ -356,7 +356,7 @@ def first_answer(c: dict, conf: dict, alias: str = '') -> str:
     from concurrent.futures import ThreadPoolExecutor, as_completed
     import contextvars
     own = str(conf.get(TIER_BOX.get(c['Type'], 'model')) or '')
-    ms = list(dict.fromkeys(m for m in (own, *(str(conf.get(k) or '').strip() for k in ('light_model', 'strong_model'))) if m)) or ['']
+    ms = list(dict.fromkeys(m for m in (own, *(str(conf.get(k) or '').strip() for k in ('light_model',))) if m)) or ['']
     # ...HIS PRESS ASKS AGAIN (walk 38: a retry within a minute handed back the kept "did not answer in time" in half a second, asking nothing):
     # a no kept for these models is dropped here, so the connect he pressed asks them
     with _ASK_LOCK:
@@ -400,7 +400,7 @@ def models_by_job(store, cfg: dict, cid: int, only_blank: bool = False) -> dict:
 # ...AND WHAT AN UPDATE GUESSED BEFORE THIS IS FORGOTTEN, ONCE: a quick or strong model Taskuary itself wrote on a card (read off its name by the
 # rule before this one) is cleared, so that work runs on the card's own model until he picks one; one he saved stays - and so does a model the
 # agents' or the Assistant's box holds that a migration saved for a card. GUESSED_V counts the rule
-GUESSED_DONE, GUESSED_V = 'agent_tier_moved', '3'
+GUESSED_DONE, GUESSED_V = 'agent_tier_moved', '4'
 def _ours(store, cid: int, box: str, now: str) -> bool:
     "Is `now` in the card's `box` what Taskuary itself wrote there last (a fill or move by the rule before) - not what the owner saved since?"
     for a in store.list_audit('connector', cid, 200):
@@ -428,8 +428,33 @@ def forget_guessed(store) -> list:
         if (now := str(store.get_setting(k) or '').strip()) and store.setting_writer(k) == 'migration' and str(store.get_setting(k + '_for') or '').startswith('connector:'):
             store.set_setting(k, '', 'migration'); store.set_setting(k + '_for', '', 'migration'); out.append((0, k, now))
     for cid, k, was in out: logger.info(f"a model an earlier update guessed is cleared: {k} {was}{f' on card {cid}' if cid else ''} - it runs on the card's own")
+    strong_to_hard(store)
     store.set_setting(GUESSED_DONE, GUESSED_V, 'migration')
     return out
+
+
+def strong_to_hard(store, cfg=None) -> dict:
+    """HARD WORK'S MODEL HAS ONE PLACE (the owner, 2026-12-02): the Hard row under AI routing. A strong model he saved on a brain before -
+    an AI card's or a CLI connection's - becomes that row where none is set (the agents' own brain's first, else the first found), and every
+    one is taken off its brain, logged with what it was. The row he set wins. {pick, model} moved there, else {}."""
+    from . import aidefaults, brainroute, config, llm
+    cfg = config.load() if cfg is None else cfg
+    had = [(f"connector:{r['ConnectorId']}", m) for r in store.list_connectors() if r['Type'] in llm.AI_TYPES
+           and (m := str(_boxes(store, r['ConnectorId'])[1].get('strong_model') or '').strip())]
+    had += [(f'cli:{k}', m) for k, c in (cfg.get('cli_connections') or {}).items() if (m := str((c or {}).get('strong_model') or '').strip())]
+    if not had: return {}
+    lv, moved = brainroute.by_level(store), {}
+    if 'hard' not in lv:
+        try: agents_on = brainroute.choose(store, 'general').pick
+        except Exception: agents_on = ''
+        p, m = next((h for h in had if h[0] == agents_on), had[0])
+        brainroute.save_by_level(store, {**lv, 'hard': (moved := {'pick': p, 'model': m})}, 'migration')
+    for p, m in had:
+        if p.startswith('cli:'): aidefaults._save_gear(store, cfg, p[4:], 'strong_model', '')
+        else: store.merge_connector_config(int(p[10:]), {'strong_model': None})
+        store.audit('setting', 0, 'strong_to_hard', 'migration', detail=f"{p} strong_model={m} -> {'the Hard row' if moved.get('pick') == p else 'cleared'}")
+        logger.info(f"{p}'s strong model {m} {'is the Hard row under AI routing now' if moved.get('pick') == p else 'is cleared: the Hard row names another'}")
+    return moved
 
 
 def choose_cli(store, cfg: dict, name: str) -> dict:
@@ -530,6 +555,16 @@ def _choose_key(store, c, typ: str, secret: str, config: dict = None) -> dict:
         except ValueError: conf = {}
         row['ConfigJson'] = json.dumps({**conf, **{k: v for k, v in config.items() if str(v).strip()}})
     store.save_connector(row, 'owner')
+    # ...A PROVIDER WHOSE MODEL MUST BE NAMED ASKS HIM FOR IT FIRST (the owner, 2026-12-02: "never name models .. ask user to set it based on
+    # what they have available"): from what this key lists, never a name the app chose - and Connect finishes only once one is picked
+    from . import llm
+    saved = json.loads((store.get_connector(c['ConnectorId']) or {}).get('ConfigJson') or '{}')
+    if llm.needs_model(typ) and not str(saved.get('model') or '').strip():
+        store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'owner')
+        try: ms = llm._list_models(typ, saved, secret or (store.get_connector(c['ConnectorId'], with_secret=True) or {}).get('Secret') or '')
+        except Exception as e: return {'ok': False, 'why': f"That key didn't work ({str(e)[:200]}). Copy all of it again and press Connect."}
+        if not ms: return {'ok': False, 'why': f"{c.get('Name') or typ} lists no models for this key - name the one it should run on its card."}
+        return {'ok': False, 'models': ms, 'why': f"Your key works. Pick the model {c.get('Name') or typ} should run, then press Connect."}
     out = test_connector(store, c['ConnectorId'])
     if not out.get('ok'):
         store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'owner')
@@ -557,7 +592,7 @@ def _choose_key(store, c, typ: str, secret: str, config: dict = None) -> dict:
 
 
 MODEL_SETTINGS = ('assistant_model', 'concierge_model')
-MODEL_KEYS = ('model', 'light_model', 'strong_model')            # what aidefaults.apply writes on an AI card
+MODEL_KEYS = ('model', 'light_model')            # what aidefaults.apply writes on an AI card
 
 
 def _models(store, cid: int, put: dict = None) -> dict:

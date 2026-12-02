@@ -14,8 +14,14 @@ KEY = 'sk-card-secret-0001'
 
 
 def _card(s, **cfg):
-    cfg = {'base_url': 'https://gateway.example/v1', 'model': 'hydrogen', 'light_model': 'flash', 'strong_model': 'neon', **cfg}
-    return s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'ConfigJson': json.dumps(cfg), 'Secret': KEY, 'Active': 1}, 't')
+    "His HIPAA AI card - and the Hard row under AI routing on it, `strong` (hard work's one place), unless blank."
+    strong = cfg.pop('strong', 'neon')
+    cfg = {'base_url': 'https://gateway.example/v1', 'model': 'hydrogen', 'light_model': 'flash', **cfg}
+    cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'ConfigJson': json.dumps(cfg), 'Secret': KEY, 'Active': 1}, 't')
+    if strong:
+        from taskuary import brainroute
+        brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': strong}})
+    return cid
 
 
 def _row(s, cid): return next(c for c in s.list_connectors() if c['ConnectorId'] == cid)
@@ -122,7 +128,7 @@ def test_gears_quick_is_the_cards_model_thinking_less_hard_is_its_strong_model_n
     assert harness.spell(s, f'cli:card-{cid}', 'flash') == ''                   # the router's light model is not agent work's
     assert harness.spell(s, f'cli:card-{cid}', 'hydrogen@low') == 'hydrogen@low'
     # ...a card with no strong model works hard on its one model at high effort; Codex takes it as model_reasoning_effort
-    assert harness.gears({}, 'hydrogen') == ('hydrogen@low', 'hydrogen', 'hydrogen@high')
+    assert harness.gears('hydrogen') == ('hydrogen@low', 'hydrogen', 'hydrogen@high')
     assert agents._model_args({'model': 'hydrogen@low'}, 'codex') == ['--model', 'hydrogen', '-c', 'model_reasoning_effort=low']
 
 

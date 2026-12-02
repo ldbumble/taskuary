@@ -198,17 +198,6 @@ def claude_models() -> list:
     return models + [m for m in _claude_granted() if m['id'] not in seen] if models else []
 
 
-# THREE GEARS BY TRIAGE'S CLASS (the owner, 2026-11-20): quick work on a CLI's small model thinking little, normal work on its middle one,
-# hard work on its largest thinking hard - model AND effort, where the owner set none on the CLI's card. Claude's by its own aliases; a CLI
-# with no such aliases has none - nothing is read off a model's name (the owner, 2026-12-02): its own model, or the one he picks for it
-GEARS = {'claude': {'light': 'haiku@low', 'standard': 'sonnet@medium', 'strong': 'opus@high'}}
-
-
-def gears(cli: str) -> dict:
-    "{light, standard, strong}: 'model@effort' each tier runs on this CLI when its card names none - {} for a CLI with no such defaults."
-    return GEARS.get(cli, {})
-
-
 def codex_home() -> Path: return Path(os.getenv('CODEX_HOME') or Path.home() / '.codex')
 
 

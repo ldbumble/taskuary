@@ -16,7 +16,8 @@ def _store():
     s = MemoryStore()
     cid = s.get_connector_by_type('anthropic')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
-                      'ConfigJson': json.dumps({'model': 'claude-sonnet-5', 'strong_model': 'claude-opus-5'})}, 'owner')
+                      'ConfigJson': json.dumps({'model': 'claude-sonnet-5'})}, 'owner')
+    brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': 'claude-opus-5'}})     # hard work's one place
     s.a = f'connector:{cid}'; s.set_setting('triage_ai', s.a, 'owner'); s.set_setting('assistant_ai', s.a, 'owner')
     return s
 
@@ -29,7 +30,7 @@ def test_the_panel_reads_and_writes_the_mode_the_rules_and_the_cap():
         assert 'Hard redrafts, general work and coding -> the strong model' in [r['sentence'] for r in p['rules']]
         # what each level runs on, per brain, in the words Settings shows: an API card has no quick model of its own
         assert {k: p['levels'][0][k] for k in ('brain', 'quick', 'normal', 'hard')} == \
-            {'brain': 'Anthropic API', 'quick': 'claude-sonnet-5, low effort', 'normal': 'claude-sonnet-5', 'hard': 'claude-opus-5'}
+            {'brain': 'Anthropic API', 'quick': 'claude-sonnet-5, low effort', 'normal': 'claude-sonnet-5', 'hard': 'claude-opus-5; agents: Anthropic API, claude-opus-5'}
         rules = [{**r, 'on': r['id'] != 'unsure'} for r in p['rules']]
         p = c.post('/api/ai/route_rules', json={'mode': 'fixed', 'rules': rules, 'cap': '5'}).json()
         assert (p['mode'], p['cap']) == ('fixed', 5) and not next(r for r in p['rules'] if r['id'] == 'unsure')['on']

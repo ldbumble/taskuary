@@ -37,7 +37,7 @@ def test_anthropic_counts_its_cache_into_what_went_in():
 
 
 @pytest.mark.parametrize('t, cfg', [('openai', {'model': 'gpt-5'}), ('azure_openai', {'endpoint': 'https://x.example', 'deployment': 'd1'}),
-                                    ('hipaa_ai', {'base_url': 'https://ai.northwind.example/v1'}), ('openrouter', {})])
+                                    ('hipaa_ai', {'base_url': 'https://ai.northwind.example/v1'}), ('openrouter', {'model': 'x-core'})])
 def test_chat_completions_usage_lands_on_the_route(t, cfg):
     s = MemoryStore(); rid = _route(s)
     body = {'model': 'gpt-5-2026', 'choices': [{'message': {'content': 'ok'}}],
@@ -340,7 +340,7 @@ def test_an_openai_card_routes_a_shared_head_to_one_cache_kept_a_day_and_a_model
     assert 'prompt_cache_key' not in small and 'prompt_cache_key' in no
     assert 'prompt_cache_key' not in again and 'prompt_cache_retention' not in after, 'asked again without, and never sent them again'
     with mock.patch('taskuary.llm.requests.post', return_value=_post(ok)) as p:
-        llm.make_llm('openrouter', {}, 'k')('guide ' * 1000, 'one')
+        llm.make_llm('openrouter', {'model': 'x-core'}, 'k')('guide ' * 1000, 'one')
     assert 'prompt_cache_key' not in p.call_args.kwargs['json'], 'only the card that takes them'
 
 
@@ -651,7 +651,7 @@ def test_the_gateways_own_cost_lands_on_the_route():
     # ...and OpenRouter in the usage itself
     r = _post({**body, 'usage': {**body['usage'], 'cost': 0.5}}); rid = _route(s)
     with mock.patch('taskuary.llm.requests.post', return_value=r):
-        assert aiusage.metered(s, rid, llm.make_llm('openrouter', {}, 'k'))('s', 'u') == 'ok'
+        assert aiusage.metered(s, rid, llm.make_llm('openrouter', {'model': 'x-core'}, 'k'))('s', 'u') == 'ok'
     assert _row(s, rid)['Cost'] == 0.5
 
 

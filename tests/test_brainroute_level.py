@@ -11,19 +11,21 @@ import pytest
 from taskuary import agents, brainroute, config, general
 from taskuary.store import MemoryStore
 
-CFG = {'cli_connections': {'claude': {'cmd': 'claude', 'model': 'sonnet', 'strong_model': 'opus'}, 'codex': {'cmd': 'codex'}}}
+CFG = {'cli_connections': {'claude': {'cmd': 'claude', 'model': 'sonnet'}, 'codex': {'cmd': 'codex'}}}
 
 
-def _card(s, typ, **conf):
+def _card(s, typ, strong_model='', **conf):
+    "An AI card; `strong_model` is the Hard row under AI routing on it - hard work's one place (the owner, 2026-12-02)."
     cid = s.get_connector_by_type(typ)['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1, 'ConfigJson': json.dumps(conf)}, 'owner')
+    if strong_model: brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': strong_model}})
     return f'connector:{cid}'
 
 
 @pytest.fixture
 def s():
     s = MemoryStore()
-    s.a = _card(s, 'anthropic', model='claude-sonnet-5', strong_model='claude-opus-5', sensitive_ok='1')
+    s.a = _card(s, 'anthropic', model='claude-sonnet-5', sensitive_ok='1')         # no Hard row: hard work is its own model thinking hard
     for k, v in (('triage_ai', s.a), ('assistant_ai', s.a), ('default_brain', 'claude'), ('triage_backup_ai', '')): s.set_setting(k, v, 'owner')
     with mock.patch.object(config, 'load', lambda: CFG), mock.patch.object(agents, 'runs_here', lambda prof: bool(prof)), \
          mock.patch.object(agents, 'connection_brains', agents.connection_brains.real): yield s
@@ -51,7 +53,7 @@ def test_set_and_available_routes_there_with_the_card_behind_it(s):
     _set(s, hard=('cli:claude', ''))
     r = brainroute.choose(s, 'general', task=_task(s))
     assert (r.pick, r.tier, r.gear, r.level, r.chain[0]) == ('cli:claude', 'strong', 'strong', 'hard', s.a)
-    assert r.why == 'General work judged hard: hard work -> Claude Code as set in AI routing (rule hard-work)'
+    assert r.why == 'General work judged hard: hard work -> Claude Code, sonnet, high effort as set in AI routing (rule hard-work)'
     assert brainroute.choose(s, 'general', task=_task(s, 'standard')).pick == s.a        # normal work keeps the card
     assert brainroute.choose(s, 'draft', task=_task(s)).pick == s.a                       # drafting keeps its own card
     # ...its model when the owner gave one, and a session the level opened carries it back each turn and stays the level's
@@ -144,7 +146,7 @@ def test_the_panel_saves_it_and_its_lines_say_it(s):
     assert p['by_level'] == {'hard': {'pick': 'cli:claude', 'model': ''}} and {'cli:claude', 'cli:codex', s.a} <= {b['pick'] for b in p['brains']}
     line = next(l for l in p['levels'] if l['pick'] == s.a)
     # the card also triages, so its own hard model stays said, and the agents' hard work names the AI set for it
-    assert line['hard'] == 'claude-opus-5; agents: Claude Code, opus' and line['normal'] == 'claude-sonnet-5'
+    assert line['hard'] == 'claude-sonnet-5, high effort; agents: Claude Code, sonnet, high effort' and line['normal'] == 'claude-sonnet-5'
     with pytest.raises(ValueError): brainroute.save_by_level(s, {'tricky': {'pick': 'cli:claude'}})
     with pytest.raises(ValueError): brainroute.save_by_level(s, {'hard': {'pick': 'claude'}})
     assert brainroute.set_panel(s, by_level_={})['by_level'] == {} and s.get_setting(brainroute.LEVEL_KEY) == ''
@@ -155,7 +157,7 @@ def test_settings_says_what_each_level_runs_on_right_now_and_why_in_the_router_s
     row is the router's own answer for work of that level this minute, with its reason where it is not the card's AI."""
     rows = lambda: {r['level']: r for r in brainroute.panel(s)['now']}
     assert {l: (r['pick'], r['model'], r['why']) for l, r in rows().items()} == \
-        {'quick': (s.a, 'claude-sonnet-5, low effort', ''), 'normal': (s.a, 'claude-sonnet-5', ''), 'hard': (s.a, 'claude-opus-5', '')}
+        {'quick': (s.a, 'claude-sonnet-5, low effort', ''), 'normal': (s.a, 'claude-sonnet-5', ''), 'hard': (s.a, 'claude-sonnet-5, high effort', '')}
     _set(s, hard=('cli:codex', 'gpt-5.5@high'))                               # an AI set for the level: said, with the router's reason
     hard = rows()['hard']
     assert (hard['pick'], hard['brain'], hard['model']) == ('cli:codex', 'OpenAI Codex CLI', 'gpt-5.5, high effort')

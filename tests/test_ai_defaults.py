@@ -44,7 +44,7 @@ class ResolveTests(unittest.TestCase):
         s.set_setting('triage_ai', 'cli:claude', 'o')
         r = aidefaults.resolve(s, cfg, 'triage_ai')
         self.assertEqual(r['model'], '')
-        self.assertEqual(r['default_hint'], 'haiku - the quick default'); self.assertEqual(r['note'], '')
+        self.assertEqual(r['default_hint'], 'the claude default'); self.assertEqual(r['note'], '')     # no model named for it (2026-12-02)
 
     def test_codex_effort_only_light_gear_round_trips(self):
         """codex on a ChatGPT plan has no smaller model - its cheap gear IS the effort."""
@@ -72,7 +72,7 @@ class ResolveTests(unittest.TestCase):
         s.set_setting('triage_ai', f"connector:{row['ConnectorId']}", 'o')
         r = aidefaults.resolve(s, {}, 'triage_ai')
         self.assertEqual(r['model'], '')
-        self.assertIn('muse-spark-1.2', r['note'])          # blank is not "unconfigured"
+        self.assertIn('required - pick one it lists', r['note'])          # blank names no model: he picks one (the owner, 2026-12-02)
         # ...and the picker's choices are the provider's own list for this key (/api/ai/models), never a typed-in one (2026-10-25)
         self.assertEqual(r['choices'], [])
 
@@ -260,7 +260,7 @@ class AssistantModelTests(unittest.TestCase):
         """It said "the coding model, the expensive gear" while every turn ran on haiku (2026-09-24)."""
         s = _store(); s.set_setting('concierge_ai', 'cli:claude', 'owner')
         r = aidefaults.resolve(s, _cfg(), 'concierge_ai')
-        self.assertEqual(r['default_hint'], 'sonnet - the Taskuary default'); self.assertEqual(r['note'], '')
+        self.assertEqual(r['default_hint'], 'the claude default'); self.assertEqual(r['note'], '')
         s.set_setting('concierge_model', 'sonnet', 'owner')
         self.assertEqual(aidefaults.resolve(s, _cfg(), 'concierge_ai')['model'], 'sonnet')
 

@@ -13,7 +13,8 @@ GAIL = 'gail@northwind.example'
 def _store():
     s = MemoryStore(); cid = s.get_connector_by_type('anthropic')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
-                      'ConfigJson': json.dumps({'model': 'claude-sonnet-5', 'strong_model': 'claude-opus-5'})}, 'owner')
+                      'ConfigJson': json.dumps({'model': 'claude-sonnet-5'})}, 'owner')
+    brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': 'claude-opus-5'}})     # hard work's one place
     s.set_setting('triage_ai', f'connector:{cid}', 'owner'); s.set_setting('ai_route_mode', 'auto', 'owner')
     brainroute.save_rules(s, [{'id': 'gail-drafts', 'when': {'job': ['draft'], 'person': [GAIL]}, 'use': {'tier': 'strong'}}])
     return s, s.create_task({'Title': 'Budget question', 'Status': 'open'}, 'owner')

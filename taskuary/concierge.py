@@ -213,9 +213,8 @@ def all_done(store) -> str:
     return ' '.join([ALL_DONE] + extra)
 
 
-# the quick gear per CLI when the agent profile names no light_model: the assistant's turns are two
-# sentences, and the coding model is the wrong tool for them (Connections > AI CLI agents sets it)
-ASSISTANT_DEFAULT = llm_mod.ASSISTANT_DEFAULT      # the Assistant's model when none is set: one tier over the light gear
+# the Assistant's gear per CLI when no model is picked for it: an effort on the CLI's own model, where its quick gear is one
+ASSISTANT_DEFAULT = llm_mod.ASSISTANT_DEFAULT
 LIVE_KEY = 'concierge'                  # clipool key prefix for the chat's live CLI process
 SID_KEY = 'concierge_cli_sid'          # the CLI's own conversation, resumed turn to turn (per dock task)
 CURRENT_KEY = 'assistant_current'      # what is on the table, per dock task - persisted, validated on restore (PW-162)
@@ -296,8 +295,8 @@ def brain(store, trace=None, cancel=None, resume=None, fast=False, keep: str = N
             cli = re.split(r'[\\/]', str(prof.get('cmd') or name))[-1].lower().rsplit('.', 1)[0]
             # ...a card's model as its harness names it (harness.spell); the CLI's own defaults and fast tier are not the card's
             model = (harness.spell(store, p, model_of(store)) if card else model_of(store)) or None
-            # the Assistant's OWN model - never the profile's light model, which is triage's: it rode haiku and broke its
-            # contract in the 2026-09-24 audit, where sonnet held (ASSISTANT_DEFAULT)
+            # the Assistant's OWN model - never the profile's light model, which is triage's: a quick model broke its contract in the
+            # 2026-09-24 audit, where the CLI's own held (ASSISTANT_DEFAULT)
             dflt = '' if model or card else ASSISTANT_DEFAULT.get(cli, '')
             if (model or '').startswith('effort:'): dflt, model = model, None       # codex: a gear is an effort, not a model
             if dflt and not dflt.startswith('effort:'): model = dflt

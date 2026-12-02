@@ -24,6 +24,7 @@ import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import api from "./api";
+import ModelPick from "./ModelPick.jsx";
 import { takeLists } from "./connectorLists.js";
 import { SIGN_LABEL, signState } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
@@ -665,17 +666,17 @@ const META = {
       "List the spaces yourself after the token is saved: POST {base}/api/connectors/{cid}/test{hdr} names them. Ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"google_chat\", \"Address\": \"spaces/AAAA…\", \"ConnectorId\": {cid}, \"Active\": true}.",
       "Turn the connector on, SETUP DONE."] },
   anthropic: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default claude-opus-5)", "model"]], secretLabel: "API key",
+    fields: [["model", "model"]], secretLabel: "API key",
     desc: "Claude via the Anthropic API - sorts what comes in once it is on.",
     howto: ["Create an API key at console.anthropic.com → API keys.",
-      "Paste it under Credentials (write-only). Optionally set a model - default is claude-opus-5.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip through the model.",
       "Enable it and every new inbound message is classified by the model, guided by SOUL.md - the first active AI connector wins."] },
   openai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default gpt-4o-mini)", "model"]], secretLabel: "API key",
+    fields: [["model", "model"]], secretLabel: "API key",
     desc: "OpenAI models to sort what comes in.",
     howto: ["Create an API key at platform.openai.com.",
-      "Paste it under Credentials; optionally set a model.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on to sort what comes in - the first AI card that is on does it."] },
   azure_openai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["Endpoint", "endpoint", "https://YOUR-RESOURCE.openai.azure.com"], ["Deployment name", "deployment"], ["API version (optional)", "api_version"]], secretLabel: "API key",
@@ -684,23 +685,23 @@ const META = {
       "Enter the endpoint (https://YOUR-RESOURCE.openai.azure.com), the deployment name, and optionally an api_version.",
       "Paste a key under Credentials. Test runs a real round trip through the deployment."] },
   openrouter: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default openrouter/auto)", "model"]], secretLabel: "API key",
-    desc: "One key, the whole catalog — open-weights Llama / Qwen / Mistral and every closed model, through OpenRouter's OpenAI-compatible API.",
+    fields: [["model", "model"]], secretLabel: "API key",
+    desc: "One key, the whole catalog — open-weights and closed models, through OpenRouter's OpenAI-compatible API.",
     howto: ["Create a key at openrouter.ai → Keys.",
-      "Paste it under Credentials; optionally set a model from openrouter.ai/models (e.g. meta-llama/llama-3.3-70b-instruct). Empty = openrouter/auto picks per request.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       `Test runs a real round trip. Turn it on for sorting, drafts, the digest and what Taskuary learns.md — or pick it explicitly under ${placeName("sorting")}.`] },
   meta: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default muse-spark-1.2)", "model"], ["base_url (default https://api.meta.ai/v1)", "base_url"]],
+    fields: [["model", "model"], ["base_url (default https://api.meta.ai/v1)", "base_url"]],
     secretLabel: "Meta Model API key",
     desc: "Meta's Muse Spark models through the Meta Model API, billed per token — for sorting what comes in; coding sessions use the muse CLI.",
     howto: ["Create a key at dev.meta.ai → API keys (a payment method is required; Meta publishes no free tier).",
-      "Paste it under Credentials. Leave model blank for muse-spark-1.2, or name muse-spark-1.3.",
-      "muse-spark-1.2-contributor costs about a twelfth as much — because you opt in to Meta using your prompts and completions to improve its products, and it is rate-limited to 100 requests/minute against 3,000. Do not point it at real work mail unless you mean to share it.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
+      "A model marked -contributor costs about a twelfth as much — because you opt in to Meta using your prompts and completions to improve its products, and it is rate-limited to 100 requests/minute against 3,000. Do not point it at real work mail unless you mean to share it.",
       `Test runs a real round trip. Turn it on for sorting, drafts and the digest — or pick it explicitly under ${placeName("sorting")}.`,
       `This is the TRIAGE road. For coding sessions on Muse Spark, install the muse CLI under ${placeName("ai_apps")} (Windows, macOS and Linux).`] },
   // NINE PROVIDERS, ONE SURFACE. Each of these speaks the OpenAI chat-completions schema exactly,
   // so llm.py holds them as a table (OPENAI_COMPATIBLE) rather than nine branches, and a card here
-  // is a base url, a default model and a key. base_url is offered on every one for the same reason
+  // is a base url and a key - its model is his pick from what it lists. base_url is offered on every one for the same reason
   // ollama's is: a gateway or proxy in front of any of them still speaks this surface.
   // HIPAA AI (llm.OPENAI_COMPATIBLE): an organisation's own AI behind its gateway - the access code IS the person's gateway key
   hipaa_ai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
@@ -711,108 +712,108 @@ const META = {
       "The address starts with https:// - with or without /v1 at the end, either works.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   groq: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default llama-3.3-70b-versatile)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open-weights models at the fastest tokens-per-second anywhere, on a free tier generous enough to sort a real mailbox.",
     howto: ["Create a key at console.groq.com → API Keys. Free, no card.",
-      "Paste it under Credentials. Leave model blank for llama-3.3-70b-versatile, or name one from console.groq.com/docs/models.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   cerebras: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default llama-3.3-70b)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Wafer-scale silicon running Llama faster than an ordinary GPU can — free tier, no card.",
     howto: ["Create a key at cloud.cerebras.ai → API Keys.",
-      "Paste it under Credentials. Leave model blank for llama-3.3-70b.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   gemini: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default gemini-3.8-flash)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Google's Gemini through its OpenAI-compatible endpoint — a free tier that needs only a Google account.",
     howto: ["Create a key at aistudio.google.com → Get API key. Free tier, no card.",
-      "Paste it under Credentials. Leave model blank for gemini-3.8-flash, or name another one from ai.google.dev/models.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   vertex_ai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["Project id", "project"], ["Location (default global)", "location"], ["Model (default gemini-3.8-flash)", "model"]], secretLabel: "API key",
+    fields: [["Project id", "project"], ["Location (default global)", "location"], ["Model", "model"]], secretLabel: "API key",
     desc: "Gemini and partner models through Google Cloud's Agent Platform (Vertex AI) - project + API key.",
     howto: ["Google Cloud console → Agent Platform (Vertex AI) → API keys: create a key. The project id is in the console's project picker.",
-      "Enter the project id; leave location blank for global, or name a region (us-central1). Model blank = gemini-3.8-flash; a partner model is named with its publisher (meta/llama-4-maverick).",
+      "Enter the project id; leave location blank for global, or name a region (us-central1). Pick its model from the ones it lists; a partner model is named with its publisher.",
       "Paste the key under Credentials. Test runs a real round trip."] },
   deepseek: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default deepseek-chat)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open reasoning models at roughly a tenth of the usual price — the cheapest capable AI here for sorting.",
     howto: ["Create a key at platform.deepseek.com → API keys (prepaid balance, no subscription).",
-      "Paste it under Credentials. deepseek-chat is the general model; deepseek-reasoner thinks before it answers and costs more.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   mistral: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default mistral-small-latest)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "European models under EU data rules — the one to reach for when the mail must not cross the Atlantic.",
     howto: ["Create a key at console.mistral.ai → API Keys (there is a free tier).",
-      "Paste it under Credentials. The -latest aliases track the current release, so a default does not go stale.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   together: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Two hundred open models behind one key, priced per million tokens with no subscription.",
     howto: ["Create a key at api.together.xyz → Settings → API Keys.",
-      "Paste it under Credentials. Name a model from together.ai/models — their ids are long and change, so the default is a starting point only.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   xai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default grok-2-latest)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "xAI's Grok on the OpenAI surface.",
     howto: ["Create a key at console.x.ai → API Keys (a payment method is required).",
-      "Paste it under Credentials. The -latest alias tracks the current Grok.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   cohere: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default command-r-plus)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Command models, strong at retrieval and summarising, through Cohere's OpenAI-compatible surface.",
     howto: ["Create a key at dashboard.cohere.com → API keys. Trial keys are free and rate-limited.",
-      "Paste it under Credentials.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip."] },
   // A search engine shaped like a model: Sonar answers with the live web behind it and cites what
   // it read, so it belongs among the brains even though the value is the retrieval, not the words.
   perplexity: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default sonar)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Sonar answers a question with the live web behind it and cites what it read — a search engine shaped like a model.",
     howto: ["Create a key at perplexity.ai → Settings → API (prepaid credit).",
-      "Paste it under Credentials. sonar is the everyday model; sonar-pro searches harder and costs more.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Useful as the brain for a research report rather than for sorting."] },
   fireworks_ai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default accounts/fireworks/models/glm-5p3-flash)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models on fast serverless inference - one key, any model in its library.",
     howto: ["Create a key at app.fireworks.ai → Settings → API Keys.",
-      "Paste it under Credentials. Leave model blank for accounts/fireworks/models/glm-5p3-flash, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   nvidia_nim: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default meta/llama-3.3-70b-instruct)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models served by NVIDIA's NIM microservices, with free credits to start.",
     howto: ["Create a key at build.nvidia.com → any model → Get API Key.",
-      "Paste it under Credentials. Leave model blank for meta/llama-3.3-70b-instruct, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   sambanova: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default Meta-Llama-3.3-70B-Instruct)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Llama and other open models on SambaNova's own chips - fast, with a free tier.",
     howto: ["Create a key at cloud.sambanova.ai → APIs.",
-      "Paste it under Credentials. Leave model blank for Meta-Llama-3.3-70B-Instruct, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   deepinfra: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default meta-llama/Llama-3.3-70B-Instruct-Turbo)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models at low per-token prices, pay as you go.",
     howto: ["Create a key at deepinfra.com → Dashboard → API Keys.",
-      "Paste it under Credentials. Leave model blank for meta-llama/Llama-3.3-70B-Instruct-Turbo, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   novita: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default meta-llama/llama-3.3-70b-instruct)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models on pay-as-you-go GPUs, one key for the whole library.",
     howto: ["Create a key at novita.ai → Settings → Key Management.",
-      "Paste it under Credentials. Leave model blank for meta-llama/llama-3.3-70b-instruct, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   hyperbolic: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default glm-5.3-flash)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models on low-cost GPU inference.",
     howto: ["Create a key at app.hyperbolic.ai → Settings → API Keys.",
-      "Paste it under Credentials. Leave model blank for glm-5.3-flash, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   bedrock: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (default openai.gpt-oss-120b-1:0)", "model"], ["base_url", "base_url"]], secretLabel: "API key",
+    fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Models in your own AWS account through Bedrock's chat completions - with a Bedrock API key.",
     howto: ["Create a key at AWS console → Amazon Bedrock → API keys (a Bedrock API key, not an access key pair).",
-      "Paste it under Credentials. Leave model blank for openai.gpt-oss-120b-1:0, or name another from the provider's model list.",
+      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
       "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   // A decision model, not a brain. It sits in this group because it is an AI card you paste a key
   // on, but it is offered in exactly ONE picker (Settings → Which AI does what → Where reports go): it
@@ -1763,9 +1764,13 @@ const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || [
 // and empty once saved, its label saying so - the Gmail card's OAuth secret and refresh token came back readable in plain boxes
 // (the UI audit, 2026-10-21) because only one card drew them masked
 // ...its quiet "Saved" tick (useBoxesSave) at the end of the box: `tick`
-export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, tick = null, ...rest }) {
+export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, tick = null, pick = false, ...rest }) {
   const onChange = (e) => setCfg({ ...cfg, [key]: e.target.value });
   const end = tick ? { InputProps: { endAdornment: tick } } : {};
+  // AN AI CARD'S MODEL IS PICKED FROM WHAT ITS KEY LISTS (the owner, 2026-12-02: "never name models .. ask user to set it based on what they
+  // have available") - the one picker (ModelPick); a typed box only where no list could be read
+  if (pick && key === "model") return <ModelPick value={cfg.model || ""} connector={conn.ConnectorId} ready={!!conn.HasSecret}
+    label={conn.HasSecret ? label : `${label} - picked from its list once the key below is saved`} placeholder="pick one it lists" onSave={(v) => setCfg({ ...cfg, model: v })} width={460} />;
   if (!(conn?.WriteOnlyKeys || []).includes(key))
     return <TextField label={label} placeholder={ph || ""} helperText={help} value={cfg[key] || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={onChange} {...end} {...rest} />;
   return <TextField type="password" data-tq-write-only={key} autoComplete="new-password" sx={{ bgcolor: "var(--tq-panel, #fff)" }} {...end} {...rest}
@@ -2861,6 +2866,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   const [cfg, setCfg] = useState(parse(conn.ConfigJson));
   const [cfgSaved, setCfgSaved] = useState(cfg);     // what the boxes held when they were last saved: typed past it is unsaved
   const [secret, setSecret] = useState("");
+  const [listed, setListed] = useState(null);     // the first run's simple card: the models its key lists, to pick one
   const [newSrc, setNewSrc] = useState("");
   const [roster, setRoster] = useState(new Set());   // WhatsApp jids WaChats lists - each with its own switch there
   const [waSt, setWaSt] = useState(null);            // the bridge's /wa/status, as the pairing box last read it (WaStatusLine)
@@ -2957,7 +2963,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         )}
         {(adminFields || ownFields.length > 0) && (
           <>
-            {need.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} />)}
+            {need.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />)}
             {/* WhatsApp has no secret at all - the bridge holds the pairing, not us */}
             {adminFields && m.secretLabel && (
               <TextField label={conn.HasSecret ? `${m.secretLabel} (saved — type to replace)` : m.secretLabel} type="password"
@@ -2965,13 +2971,13 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
                 onKeyDown={(e) => { if (e.key === "Enter") boxes.flush(); }}
                 InputProps={{ endAdornment: boxes.tick("Secret") }} helperText={SECRET_HELP} />
             )}
-            {maybe.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} />)}
+            {maybe.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />)}
             {late.length > 0 && <>
               <Button size="small" variant="text" data-tq-advanced="" onClick={() => setAdvanced((v) => !v)}
                 endIcon={advanced ? <ExpandLessIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
                 sx={{ alignSelf: "flex-start", fontSize: 12, color: DIM, px: 0.5 }}>Advanced</Button>
               <Collapse in={advanced} data-tq-advanced-fold=""><Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, pt: 0.5 }}>
-                {late.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} />)}</Box></Collapse>
+                {late.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />)}</Box></Collapse>
             </>}
             <TestLine test={saveSaid} mt={0} />
           </>
@@ -3099,15 +3105,15 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         {another}
       </Box>
     );
-    // an AI card asks only what it cannot run without - the model and base URL have defaults (Azure's endpoint has none, nor
-    // the organisation's gateway: its address came with the access code)
+    // an AI card asks only what it cannot run without - its key first; then, on a provider whose model must be named, a model from the
+    // ones that key lists (firstrun: `models`), the one preselected only where it is the only one. HIPAA AI's gateway names its own
     // ...a local model server is the one with no key and no default model (llm: keyless ollama, its model named): Connect stayed shut
     // on its "optional" key box, and its one required box was not on the form
     const keyless = KEYLESS_AI.includes(conn.Type);
     const keep = SIMPLE_FIELDS[conn.Type] || m.fields.map((f) => f[1])
       .filter((k) => !isAI || ((k !== "model" || keyless) && (k !== "base_url" || conn.Type === "hipaa_ai")));
     const ready = isAI ? (keyless ? !!(cfg.model || "").trim() : !!secret.trim()) && !needsGateway(conn, cfg)
-      : !!(cfg.address || "").trim() && !!secret.trim();
+      && (!listed || !!(cfg.model || "").trim()) : !!(cfg.address || "").trim() && !!secret.trim();
     const connect = async () => {
       setBusy("save"); setTest(null);
       try {
@@ -3115,7 +3121,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           ? await api.post("/api/setup/first-run/key", { type: conn.Type, key: secret, cid: conn.ConnectorId, config: cfg }, { timeout: 200000 })
           : await api.post("/api/setup/first-run/mail",
             { type: conn.Type, cid: conn.ConnectorId, address: cfg.address || "", password: secret, host: cfg.imap_host || "" }, { timeout: 90000 });
-        setTest({ ok: data.ok, detail: data.why });
+        // a key that works but waits on its model is not a failure: the list and its heading say what is next
+        setTest(data.models ? null : { ok: data.ok, detail: data.why });
+        if (data.models) { setListed(data.models); if (data.models.length === 1) setCfg((c) => ({ ...c, model: data.models[0] })); }
         // refused, the first run reads its state again so the Advisor's line says why at once - not at the next poll (2026-10-19)
         if (data.ok) { setSecret(""); onConnected?.(); } else reload?.();
       } catch (e) { setTest({ ok: false, detail: `${e?.response?.data?.detail || e?.message || "That didn't work."} Press Connect to try again.` }); }
@@ -3135,6 +3143,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         ))}
         {m.secretLabel && <TextField size="small" type="password" label={m.secretLabel} value={secret} sx={boxSx}
           onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
+        {listed && <TextField select required size="small" label="Model" value={cfg.model || ""} sx={boxSx} data-tq-pick-model=""
+          onChange={(e) => setCfg({ ...cfg, model: e.target.value })} helperText="The models your key lists - pick the one it should run.">
+          {listed.map((x) => <MenuItem key={x} value={x} sx={{ fontSize: 13 }}>{x}</MenuItem>)}</TextField>}
         {reads}
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
           <Button variant="contained" disableElevation disabled={busy === "save" || !ready} onClick={connect}>

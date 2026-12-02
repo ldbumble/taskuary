@@ -191,13 +191,13 @@ class StoreRace(unittest.TestCase):
         cfg = self.cfg(cid)
         self.assertEqual((cfg['poll_seconds'], cfg['signatures']), (45, {'alex@northwind.example': 'Alex'}))
 
-    def test_an_ai_cards_strong_model(self):
+    def test_an_ai_cards_sensitive_mark(self):
         cid = self.card('anthropic', {'model': 'claude-haiku-4-5'})
-        with mock.patch.object(aidefaults, '_strong_home', lambda store, cfg, r: ('connector', cid)), \
+        with mock.patch.object(aidefaults, '_home', lambda store, cfg, r: ('connector', cid)), \
              mock.patch.object(aidefaults, 'resolve', lambda store, cfg, k: {}):
-            aidefaults.apply(self.s, {}, 'triage_ai', strong='claude-opus-5')
+            aidefaults.apply(self.s, {}, 'triage_ai', sensitive=True)
         cfg = self.cfg(cid)
-        self.assertEqual((cfg['poll_seconds'], cfg['model'], cfg['strong_model']), (45, 'claude-haiku-4-5', 'claude-opus-5'))
+        self.assertEqual((cfg['poll_seconds'], cfg['model'], cfg['sensitive_ok']), (45, 'claude-haiku-4-5', '1'))
 
 
 class NoWholeConfigWriter(unittest.TestCase):

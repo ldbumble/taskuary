@@ -93,11 +93,12 @@ class ConnectorTests(unittest.TestCase):
             out = llm.make_llm('meta', cfg, 'secret-key')('sys', 'user')
         return seen, out
 
-    def test_it_reaches_meta_with_the_private_tier_by_default(self):
-        seen, out = self._capture({})
+    def test_it_reaches_meta_on_the_model_he_picked_and_names_none_of_its_own(self):
+        with self.assertRaisesRegex(RuntimeError, 'no model is chosen'): llm.make_llm('meta', {}, 'secret-key')
+        seen, out = self._capture({'model': 'x-core'})
         self.assertEqual(seen['url'], 'https://api.meta.ai/v1/chat/completions')
         self.assertEqual(seen['headers']['Authorization'], 'Bearer secret-key')
-        self.assertEqual(seen['body']['model'], 'muse-spark-1.2')
+        self.assertEqual(seen['body']['model'], 'x-core')
         self.assertEqual(out, 'ok')
 
     def test_the_model_and_the_base_url_are_the_owners(self):

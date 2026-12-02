@@ -97,7 +97,7 @@ class AiCardFirstRunTests(unittest.TestCase):
             return said(json.dumps(VERDICT))
         t0 = time.monotonic()
         with _Proxy(self.allow, answer, models=('card-default', 'x-core', 'x-deep')) as p:
-            out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, 'model': 'x-core', 'strong_model': 'x-deep'})
+            out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, 'model': 'x-core', 'light_model': 'x-deep'})
         took = time.monotonic() - t0
         self.assertTrue(out['ok'], out)
         self.assertEqual(sorted(asked), ['x-core', 'x-deep'], 'each model asked once a connect')

@@ -125,10 +125,10 @@ def test_an_explicit_pick_wins_with_exactly_its_own_model(real):
     with mock.patch.object(config, 'load', lambda: cfg):
         r = brainroute.choose(s, 'report', want_pick=f'connector:{cid}', want_model='claude-opus-5')
         assert (r.pick, r.model, r.rule) == (f'connector:{cid}', 'claude-opus-5', 'you chose it')
-        # a session's own pick keeps the model it came with - none is the brain's own normal gear (climodels.gears: the owner's ruling,
-        # 2026-11-20), never the saved assistant_model
+        # a session's own pick keeps the model it came with - none is the CLI's own model (no model is named for it: the owner,
+        # 2026-12-02), never the saved assistant_model
         r = brainroute.choose(s, 'general', want_pick='cli:claude')
-        assert (r.pick, r.model) == ('cli:claude', 'sonnet@medium')
+        assert (r.pick, r.model) == ('cli:claude', '')
         # ...and an empty pick is what blank means - the reading build_llm always made of it, now said on the route
         assert brainroute.choose(s, 'general', want_pick='').pick == llm.effective_pick(s, '')
 
@@ -402,17 +402,16 @@ def test_a_coding_pane_walks_backup_brains(monkeypatch):
     assert brainroute.choose(s, 'coding', want_pick='cli:claude').chain == ['cli:codex']
 
 
-def test_a_blank_anthropic_card_reads_mail_on_its_light_model_and_keeps_its_own_for_the_rest(real):
-    """A blank model box on an Anthropic card read every mail on Opus, thinking less (the readiness review, 2026-11-14). Its quick jobs
-    run on the provider's light model as a CLI's do; a model the owner typed is his, and agent work stays on the card's own."""
+def test_a_blank_anthropic_card_runs_no_model_the_app_named_and_says_it_has_none(real):
+    """No model is named for a provider (the owner, 2026-12-02: "never name models"): a blank box on an Anthropic card is no model, said so,
+    and its quick jobs are the model he picks thinking less."""
     s, cfg, cid = _home((), connector='anthropic', settings={'ai_route_mode': 'auto'})
     with mock.patch.object(config, 'load', lambda: cfg):
         r = brainroute.choose(s, 'triage')
-        assert (r.pick, r.tier, r.model) == (f'connector:{cid}', 'light', llm.PROVIDER_LIGHT['anthropic'])
-        assert brainroute.choose(s, 'general').model != llm.PROVIDER_LIGHT['anthropic']
-        assert brainroute._words(s, f'connector:{cid}', cfg)['quick'] == llm.PROVIDER_LIGHT['anthropic']
-        c = s.get_connector(cid); s.save_connector({'ConnectorId': cid, 'ConfigJson': json.dumps({**json.loads(c.get('ConfigJson') or '{}'), 'model': 'claude-sonnet-5'})}, 'owner')
-        assert llm.PROVIDER_LIGHT['anthropic'] not in brainroute.choose(s, 'triage').model, 'a model he typed is his'
+        assert (r.pick, r.tier) == (f'connector:{cid}', 'light') and r.model.split('@')[0] == ''
+        assert brainroute._card_model(s, f'connector:{cid}') == 'no model chosen on its card'
+        c = s.get_connector(cid); s.save_connector({'ConnectorId': cid, 'ConfigJson': json.dumps({**json.loads(c.get('ConfigJson') or '{}'), 'model': 'x-core'})}, 'owner')
+        assert brainroute.choose(s, 'triage').model == 'x-core@low' and brainroute._words(s, f'connector:{cid}', cfg)['quick'] == 'x-core, low effort'
 
 
 def test_an_ai_cards_quick_agent_work_is_its_own_model_thinking_less_and_its_light_model_only_the_one_shot_jobs(real):
@@ -422,8 +421,9 @@ def test_an_ai_cards_quick_agent_work_is_its_own_model_thinking_less_and_its_lig
     s, cfg, cid = _home((), connector='hipaa_ai', settings={'ai_route_mode': 'auto'})
     c = s.get_connector(cid)
     s.save_connector({'ConnectorId': cid, 'ConfigJson': json.dumps({**json.loads(c.get('ConfigJson') or '{}'), 'base_url': 'https://gw.example',
-                      'model': 'gem-hydrogen', 'light_model': 'gem-flash', 'strong_model': 'gem-neon'})}, 'owner')
+                      'model': 'gem-hydrogen', 'light_model': 'gem-flash'})}, 'owner')
     p = f'connector:{cid}'
+    brainroute.save_by_level(s, {'hard': {'pick': p, 'model': 'gem-neon'}})
     for k in ('assistant_ai', 'triage_ai'): s.set_setting(k, p, 'owner')
     with mock.patch.object(config, 'load', lambda: cfg):
         assert brainroute.choose(s, 'triage').model in ('', 'gem-flash')       # ...the card's light box, swapped in by its gear

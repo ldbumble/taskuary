@@ -226,16 +226,10 @@ class EffortFlagTests(unittest.TestCase):
 
 # ── THREE GEARS BY TRIAGE'S CLASS (the owner, 2026-11-20: quick = small model thinking little, normal = the middle one, hard = the largest
 # thinking hard) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-def test_claude_s_gears_are_haiku_low_sonnet_medium_opus_high():
-    assert climodels.gears('claude') == {'light': 'haiku@low', 'standard': 'sonnet@medium', 'strong': 'opus@high'}
-
-
-def test_no_cli_s_gears_are_read_off_its_model_names():
-    "The owner, 2026-12-02: nothing reads a model's tier off its name - a CLI with no aliases of its own runs its own model, or the one he picks."
-    ids = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna']
-    from unittest import mock
-    with mock.patch.object(climodels, 'codex_models', return_value=[{'id': i} for i in ids]):
-        assert climodels.gears('codex') == {}
-    assert climodels.gears('gemini') == {}
+def test_no_cli_has_a_model_named_for_a_level():
+    "The owner, 2026-12-02: \"never name models\" - a level's model is his pick under AI routing; a CLI's quick and hard work is its own model."
+    from taskuary import brainroute, llm
+    assert not hasattr(climodels, 'GEARS') and not hasattr(brainroute, 'gear_of')
+    assert all(str(v).startswith('effort:') for d in (llm.LIGHT_DEFAULT, llm.ASSISTANT_DEFAULT) for v in d.values())
 
 

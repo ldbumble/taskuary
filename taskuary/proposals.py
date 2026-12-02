@@ -1035,8 +1035,8 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=()) -> list:
     joined, its row) - each greys only the cards it bears on. -> the review ids (and LAND)."""
     from . import landing
     # ...which of them his own line alone greyed is kept (`line`); one a message on its own thread passed is answered by that message
-    mail = set(_older(store, tid, [(at, m) for at, m in mails or () if at]))
-    line = [r for r in (_older(store, tid, [(before, None)]) if before else []) if r not in mail]
+    mail = set(_older(store, tid, [(at, m, None) for at, m in mails or () if at]))
+    line = [r for r in (_older(store, tid, [(before, None, None)]) if before else []) if r not in mail]
     # ...written down first: each card's own event reads it as the card is settled (events.card)
     if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': line})
     # ...ALL AT ONCE (chatlog.filing): set aside one by one, the card queued behind the first came up to his screen between the two, and
@@ -1070,35 +1070,36 @@ def bears(store, r: dict, m: dict | None, at: float = 0.) -> bool:
 
 def _older(store, tid: int, inputs) -> list:
     """The pending cards an input stands after and bears on (`bears`) - set_aside_drafts' and written_past's ONE rule, read only. `inputs`:
-    (when it came, the message - None for his own line). Every kind: a reply, an email, a calendar answer, the agent's act or held step, and
+    (when it came, the message - None for his own line, his line's comment id - its place in the chat's sequence). Every kind: a reply, an email, a calendar answer, the agent's act or held step, and
     Taskuary's own close-out, skill or routine step alike (the owner, 2026-11-16: a close-out's Push stood lit above his newer line, and he
     scrolled up to press it). Only an email he wrote himself is his, never set aside, and a reply owed that nobody wrote is no card yet."""
     from .conversation import ep
-    inputs = [(at, m) for at, m in inputs or () if at]
+    inputs = [(at, m, c) for at, m, c in inputs or () if at]
     if not inputs: return []
     from .verdicts import pressing
     rows = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)) if not pressing(r['ReviewId'])]
     from . import bulkcard
     words = lambda r: bool(str(r.get('DraftText') or '').strip())
     # ...A REPLY'S WORDS BY WHEN THEY WERE WRITTEN (DraftAt), not when its card was raised: one owed is raised empty as its mail lands and the
-    # agent writes it later - a line between the two is one it saw (CI, 2026-11-15). Older only: a stamp is no finer than its second, and an
-    # input in the card's own second leaves it standing until its agent hears it
+    # agent writes it later - a line between the two is one it saw (CI, 2026-11-15). ORDERED BY THE CHAT'S OWN SEQUENCE where there is one
+    # (review.After, the newest comment when its words were written, against his line's comment): a stamp is no finer than its second, and a
+    # card raised in his line's own second - before it - stood ungreyed beside it (queue-rec B, 2026-12-02); a message's, by its time
     def card(r):
         # ...but a bulk card at work runs on to its end, and shows it (bulkcard: the owner, 2026-11-16)
         if r.get('Batch') and bulkcard.running(store, r['Batch']): return False
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
     return [r['ReviewId'] for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None
-            and any(t < at and bears(store, r, m, at) for at, m in inputs)]
+            and any((r['After'] < c if c and r.get('After') is not None else t < at) and bears(store, r, m, at) for at, m, c in inputs)]
 
 
 def inputs_since(store, tid: int, after: float = 0.) -> list:
-    """THE INPUTS NO AGENT HAS HEARD YET, newer than `after`, as (when, the message - None for his line): a line he typed (waiting, or kept for
+    """THE INPUTS NO AGENT HAS HEARD YET, newer than `after`, as (when, the message - None for his line, his line's comment id): a line he typed (waiting, or kept for
     a turn not begun), a message that joined the thread - never his own Send come back from his Sent folder, nor a stranger's words held
     behind trust (origin.hold), which moved nothing on (recorded on the real CLI, 2026-11-15)."""
     from . import conversation, general, origin
     led = {(r['Kind'], r['Ref']) for r in store._rows("SELECT Kind, Ref FROM heard WHERE TaskId=?", (int(tid),))}
-    out = [(t, None) for x in store.list_comments(int(tid), internal=True)
+    out = [(t, None, x.get('CommentId')) for x in store.list_comments(int(tid), internal=True)
            if x.get('ActorType') in (general.USER_TYPE, general.WAITING_TYPE) and not general.is_brief(x) and x.get('Actor') == 'owner'
            and (x.get('ActorType') == general.WAITING_TYPE or x.get('LineId') and ('line', str(x['LineId'])) not in led)
            and (t := conversation.ep(x['CreatedAt'])) > after]
@@ -1106,13 +1107,13 @@ def inputs_since(store, tid: int, after: float = 0.) -> list:
     if not mail: return out
     mine = general.went_from_here(store, int(tid))
     held = {str(m) for m in (origin.hold(store, int(tid)) or {}).get('mids') or ()}
-    return out + [(x['T'], x) for x in mail if not (mine(x) if x.get('Own') else str(x['MessageId']) in held)]
+    return out + [(x['T'], x, None) for x in mail if not (mine(x) if x.get('Own') else str(x['MessageId']) in held)]
 
 
 def moved_on(store, tid: int, after: float = 0.) -> float:
     """WHEN HIS OWN LINE LAST MOVED THE CHAT ON, unheard yet (inputs_since): what moves the landing question past, which no message bears on
     (bears). Epoch seconds; 0. with none newer than `after`."""
-    return max((at for at, m in inputs_since(store, tid, after) if m is None), default=0.)
+    return max((at for at, m, _ in inputs_since(store, tid, after) if m is None), default=0.)
 
 
 def written_past(store, tid: int) -> set:
@@ -1127,7 +1128,7 @@ def _written_past(store, tid: int) -> set:
     from .conversation import ep
     first = store._one("SELECT MIN(CreatedAt) AS a FROM review WHERE TaskId=? AND Status='pending'", (int(tid),))
     if not (first and first['a']): return set()
-    return set(_older(store, tid, inputs_since(store, tid, ep(first['a']))))      # ...an input in a card's own second moves nothing (_older)
+    return set(_older(store, tid, inputs_since(store, tid, ep(first['a']) - 1)))      # ...an input in a card's own second too: _older orders them
 
 
 def passed_why(store, r: dict) -> str:

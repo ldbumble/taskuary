@@ -95,7 +95,6 @@ def sent(r: dict) -> bool: return delivery(r) == 'sent'                         
 def note(r: dict) -> str: return str((r or {}).get('DecideNote') or '')              # ...what was said as it was settled (his note, Taskuary's why)
 
 
-def act_error(r: dict) -> str: return str((r or {}).get('ActError') or '')        # ...why his press of an act failed, as it was kept
 def settled_cols(r: dict) -> dict:
     "The row's own record of how it was settled - its error, its note - sent as it is beside its view, for a card that edits or retries it."
     return {k: (r or {}).get(k) for k in ('ActError', 'DecideNote')}
@@ -313,9 +312,10 @@ def did(store, c: dict, verb: str = None) -> str:
     owner, 2026-12-02: "Yes, one wording"), read off the card as it stands now. Said so it reads true to him and to its agent alike: no "you",
     no "I". `verb`: the press just made, for a card whose row has not moved yet."""
     st, what, r = c['state'], c['what'], c.get('row') or {}
-    letter = c['kind'] == SEND
+    from .general import AGENT_TOLD
+    letter, err = c['kind'] == SEND, c['error'].replace(AGENT_TOLD, '').rstrip('. ')        # ...whether its agent was told is the card's line, not what became of it
     if st == 'handed': return _handed(store, r)
-    if st == 'failed': return f"The press failed - {c['error'] or 'it did not go'}{cq.connection_now(store, r)}. Nothing of {what} was done."
+    if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}. Nothing of {what} was done."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
     if st == 'withdrawn':
         return f'Moved to the card below - {what} comes back once the work on the tab pressed is over.' if cq.moved(r) else f'Taken back - {what} will not go.'
@@ -325,7 +325,7 @@ def did(store, c: dict, verb: str = None) -> str:
         from .general import ACT_CUT
         if c['error'].startswith(ACT_CUT[:40]): return c['error']
         if r.get('DeliveryState') == 'unknown': return f"Maybe sent - {c['error']}; whether {what} went is not known yet. Check delivery before anything else."
-        return f"{'Not sent' if letter else 'Not done'} - {c['error']}. It waits for a press again."
+        return f"{'Not sent' if letter else 'Not done'} - {err}. It waits for a press again."
     if st == 'pending' and not verb: return f'Waiting for his press: {what}.'
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'edited': return f'Sent {what}, as edited.'

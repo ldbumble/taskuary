@@ -618,7 +618,7 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     """Walk 25, 2026-11-26, two roads: three posts in one call - he dismissed X, POSTED LinkedIn and never answered Reddit, which his next,
     unrelated line greyed. Its agent was told "Turned down by him: rv7 + rv8 + rv9" - the first row's fate for the whole card - and said "you
     turned down the X and Reddit posts"; it could not keep the one he never answered, and could have posted the posted one again."""
-    from taskuary import cardqueue, conversation, general
+    from taskuary import card, cardqueue, conversation, general
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     x, li, rd = one_call(s, tid, [{'action': 'run_tool', 'type': t, 'text': 'We shipped the ledger export.'} for t in ('x_post', 'linkedin_post', 'reddit_post')])
@@ -629,13 +629,14 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     # ...each tab by what it is, never its number (walk 31, C: "The X (`rv14`) ... post drafts were turned down")
     told = lambda: {i: next(l for l in cardqueue.screen(s, tid).splitlines()[1:] if f'its {n} tab' in l) for i, n in ((x, 'X'), (li, 'LinkedIn'), (rd, 'Reddit'))}
     got = told()
-    assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Waiting for his press now' in got[rd], got
+    v = lambda i: card.view(s, s.get_review(i))['words']
+    assert v(x) in got[x] and v(li) in got[li] and 'Waiting for his press now' in got[rd], got
     assert not any(f'rv{a} + rv{b}' in l for l in got.values() for a in (x, li, rd) for b in (x, li, rd)), 'each tab alone'
     line = general.new_line_id()
     conversation.hear(s, tid, [line], standing=True); cardqueue._SEEN.clear()
     assert s.get_review(rd)['Status'] == 'superseded'
     got = told()
-    assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Greyed for good' in got[rd] and 'Turned down' not in got[rd], got
+    assert v(x) in got[x] and v(li) in got[li] and 'Greyed for good' in got[rd] and v(x) not in got[rd], got
 
 
 def test_a_reply_owed_that_nobody_wrote_is_never_told_to_its_agent_as_a_card():

@@ -414,7 +414,10 @@ def auto_code_enabled(src) -> bool:
     return str(cfg.get('coding_auto_enabled', DEFAULT_SETTINGS['coding_auto_enabled'])) == '1'
 def _now(): return datetime.now().isoformat(sep=' ', timespec='seconds')
 # a review's words written now, when they differ from what it held (SET reads the row as it was): the same text saved again keeps its time
-_DRAFT_AT = 'DraftAt=CASE WHEN DraftText IS ? THEN DraftAt ELSE ? END'
+_DRAFT_AT = ('DraftAt=CASE WHEN DraftText IS ? THEN DraftAt ELSE ? END, '
+             'After=CASE WHEN DraftText IS ? THEN After ELSE (SELECT IFNULL(MAX(CommentId), 0) FROM comment) END')
+# ...`After`: THE NEWEST COMMENT WHEN A CARD WAS RAISED OR ITS WORDS WRITTEN - its place in the chat's own sequence (proposals._older): a
+# card and his line in one second were told apart by neither stamp, so a card raised just before his line stood ungreyed (queue-rec B)
 def _cfg_type(cj) -> str:
     try: return str((json.loads(cj or '{}') or {}).get('type') or '')
     except (TypeError, ValueError): return ''
@@ -1298,6 +1301,7 @@ class SQLiteStore:
             # thread has moved since - a verdict rechecks it wherever it lands (PW-055)
             if 'ContextRevision' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ContextRevision TEXT')
             if 'Stale' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Stale INTEGER DEFAULT 0')
+            if 'After' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN After INTEGER')
             # who wrote the draft: 'agent:<name>' when the agent that did the work wrote it itself
             # (wrapup.agent_reply), NULL when the responder did - the end of the run keeps the former
             if 'DraftBy' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN DraftBy TEXT')
@@ -5764,7 +5768,7 @@ class SQLiteStore:
         if title and not fields.get('TaskId'):
             fields['TaskId'] = self.create_task(
                 {'Title': str(title)[:140], 'Kind': kind or 'task', 'Status': 'open', 'Source': 'review'}, 'system')
-        rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now()})
+        with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
         from . import presswait
         presswait.raised(rid)                   # ...a card the agent's call raised holds that call (agenttools.held)
         self._poke_review({**fields, 'ReviewId': rid})
@@ -6066,7 +6070,7 @@ class SQLiteStore:
         fp = None if files in (None, ...) else json.dumps({'named': [str(f) for f in files]})
         self._exec("UPDATE review SET FilesPromised=CASE WHEN ? THEN ? WHEN DraftText IS ? THEN FilesPromised END, DraftText=?, RunId=?, DraftError=NULL, DraftNeeds=NULL, NotNeeded=NULL, Versions=NULL, "
                    f"DraftBy=?, {_DRAFT_AT} WHERE ReviewId=? AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'') NOT IN ('sending','unknown','sent')",
-                   (files is not ..., fp, draft, draft, run_id, by, draft, _now(), rid))
+                   (files is not ..., fp, draft, draft, run_id, by, draft, _now(), draft, rid))
         self._review_changed(rid)
         return True
     def add_review_instruction(self, rid, text: str):
@@ -6206,7 +6210,7 @@ class SQLiteStore:
         self._exec('UPDATE review SET DraftSid=? WHERE ReviewId=?', (sid, rid)); self._review_changed(rid)
     def save_review_draft(self, rid, draft):
         """Persist the owner's editor without erasing which agent run originally produced it."""
-        self._exec(f"UPDATE review SET DraftText=?, {_DRAFT_AT} WHERE ReviewId=? AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'') NOT IN ('sending','unknown','sent')", (draft, draft, _now(), rid))
+        self._exec(f"UPDATE review SET DraftText=?, {_DRAFT_AT} WHERE ReviewId=? AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'') NOT IN ('sending','unknown','sent')", (draft, draft, _now(), draft, rid))
         self._review_changed(rid)
 
     # policies / sources / settings / memory / docs

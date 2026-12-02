@@ -290,6 +290,7 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Paula, use IT-4410.'})
     assert card.waiting(s, tid, asks=False)[0]['presses'] == ('connect:Connect Microsoft Teams', 'copy'), 'no Teams card: its Connect'
     with mock.patch('taskuary.outbound.review_connect', return_value=None):       # ...the walk's shape: a Teams card that reads, never posts
+        cardqueue._SEEN.clear()                                                    # ...a patch writes nothing: the line read a beat ago is stale
         (c,) = card.waiting(s, tid, asks=False)
         assert c['presses'] == ('copy',)
         (ln,) = card.lines(s, tid)

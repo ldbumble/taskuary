@@ -132,6 +132,8 @@ def _resolve_cmd(name: str) -> list:
     """Windows can't CreateProcess a bare 'claude': npm installs it as claude.cmd, which only
     PATH-resolves via which(). Reaching THROUGH the shim beats running it under cmd /c - see
     _shim_target for why that difference decides whether a prompt arrives whole."""
+    from . import demo
+    if demo.enabled(): raise FileNotFoundError(demo.STARTS)          # ...the demo's machine is invented: nothing on it starts
     path = pathcache.which(name) or pathcache.which(name, path=_fresh_path())
     if not path and re.search(r'[\\/]', str(name)):
         # A saved ABSOLUTE path that has moved. codex installs itself into

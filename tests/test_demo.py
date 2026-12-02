@@ -806,6 +806,25 @@ class TheDemoWorldIsConnectedTests(unittest.TestCase):
         for kind in ('email', 'linkedin', 'teams', 'whatsapp', 'github'): self.assertIsNone(outbound.connect_fix(s, kind), kind)
 
 
+    def test_the_ai_connections_shows_connected_is_the_ai_which_ai_does_what_offers_and_none_of_it_starts(self):
+        """The whole-app walk, 2026-12-02: Connections read Claude Code connected (AI CLI agents) while Settings > Which AI does what said
+        "nothing connected yet" and "no AI connector holds a key yet" on every card - the page counted the demo's invented connection and
+        every picker read the config, which had none. One fact: the demo's machine holds that connection, and nothing on it starts."""
+        import json
+        from fastapi.testclient import TestClient
+        from taskuary import agents, aidefaults, config, connectorcatalog, server
+        s = MemoryStore(); demo.seed(s)
+        with on(), mock.patch.object(server, 'store', s), mock.patch.object(agents, 'connection_brains', agents.connection_brains.real), \
+             mock.patch.object(agents, 'default_pick', agents.default_pick.real):
+            cfg = config.load()
+            shown = TestClient(server.app).get('/api/cli/connections').json()['data']
+            self.assertEqual({r['name'] for r in shown if r['configured']}, set(demo.CLIS_ON))
+            st = aidefaults.state(s, cfg)
+            self.assertEqual({o['key'] for o in st['agent_options'] if o['kind'] == 'cli'}, set(demo.CLIS_ON), 'the pickers offer what Connections shows')
+            self.assertFalse([x for x in st['slots'] if 'no AI connector holds a key yet' in json.dumps(x)])
+            self.assertEqual(connectorcatalog.connected_count(s, cfg.get('cli_connections')), len(connectorcatalog.connected(s)) + len(demo.CLIS_ON))
+            with self.assertRaises(FileNotFoundError): agents._resolve_cmd('claude')        # ...an invented machine: nothing on it starts
+
     def test_the_system_its_reports_read_is_connected(self):
         """The walk, 2026-11-18: Connections > Databases read "Microsoft SQL Server - not set up · 3 reports" beside the demo's three
         reports, each "SQL Server · ran 3m ago" - a world whose reports run off a system it says is not there."""

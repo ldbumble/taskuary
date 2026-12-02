@@ -888,15 +888,16 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 if name in LOCAL:
                     logger.info(f'apiagent: task {tid} calls {name} {json.dumps(shape(a), ensure_ascii=False)[:1200]}')
                 if name in (DEFERRED.get((tid, sid)) or {}): load(tid, sid, tools, [name])       # called by the name it was given: loaded as it runs
-                key, again = (name, json.dumps(a, sort_keys=True, default=str)), False
+                key, again, raw = (name, json.dumps(a, sort_keys=True, default=str)), False, {}
                 if name in reads and key in seen: out, err, again = _again(msgs, *seen[key], name, tools, budget), False, True
                 else:
+                    # ...ITS OWN HANDS' OUTPUT IS WHAT THE CHAT SHOWS, as a CLI's own tool's is on ACP; the model reads it in the one shape (agenttools.reply)
                     out, err = agenttools.reply(name, lambda: find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store)
-                                     if name == LOAD else _await(lambda: run_tool(store, tid, sid, name, a), cancel), a)
+                                     if name == LOAD else raw.setdefault('out', _await(lambda: run_tool(store, tid, sid, name, a), cancel)), a)
                     if err and stopped(): raise RuntimeError('stopped')
                     if err: logger.info(f'apiagent: task {tid} {name} failed - {out[:300]}')
                     if name not in reads and name != LOAD: seen.clear()
-                if trace: trace('tool_result', name, {'tool_call_id': cid, 'result': out, 'is_error': err})
+                if trace: trace('tool_result', name, {'tool_call_id': cid, 'result': raw['out'] if name in LOCAL and not err and 'out' in raw else out, 'is_error': err})
                 msgs.append(ans := {'role': 'tool', 'tool_call_id': c.get('id') or name, 'content': _cut(out, CAP + 200)})   # ...a part's own line kept
                 pics += getattr(out, 'pictures', ())
                 if name in reads and not err and not again: seen[key] = (ans, ans['content'])

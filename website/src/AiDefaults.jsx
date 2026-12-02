@@ -80,8 +80,8 @@ const Slot = ({ slot, brains, agents, judgeOptions, onSave, onGo }) => {
       </Box>
 
       <Box sx={{ mt: 1.5, pt: 1.25, borderTop: `1px solid ${BORDER}`, display: "flex", gap: 1, alignItems: "baseline", flexWrap: "wrap" }}>
-        <Typography variant="caption" sx={{ color: FAINT, fontWeight: 600 }}>RUNS</Typography>
-        <Typography sx={{ ...mono, fontSize: 12.5, color: INK, fontWeight: 600 }} data-tq-slot-runs="">
+        <Typography variant="caption" sx={{ color: FAINT, fontWeight: 600 }}>Runs</Typography>
+        <Typography sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }} data-tq-slot-runs="">
           {slot.runs ? runsLine(slot) : [picked?.label || "—", isJudge ? "" : slot.ready && (slot.model || slot.default_hint)].filter(Boolean).join(" · ")}
         </Typography>
         {/* whose choice it was (the owner, 2026-11-11: "never change from what's in settings") - said only where it was not theirs */}

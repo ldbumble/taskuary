@@ -5166,6 +5166,16 @@
         "fathom.video",
         "fathom notetaker"
       ]
+    },
+    {
+      "type": "textline",
+      "title": "Textline",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your Textline conversations and customers as reports and an agent tool; a text sent from your Textline number waits for your press.",
+      "match": [
+        "textline"
+      ]
     }
   ]
 }

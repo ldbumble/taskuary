@@ -161,6 +161,9 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     - so what the agent did after it heard him is below his line by construction. The files a step made ride on its own row.
     `turns`: the row is the turn's that last updated it (a plan) - updated after his line, it is drawn anew below it, the old one left as it stood."""
     key = f's:{sid}:{ref}'
+    # ...A VIEW IS THE CALL TASKUARY TOOK (shown), never the trace's echo of it: one road drew nothing (the stand-in, Codex inside its exec) and
+    # one would draw it twice. Only an echo that failed stands, as the try it was
+    if step.get('k') == 'tool' and SHOW.fullmatch(str(step.get('name') or '')) and sid != SHOWN and step.get('status') != 'failed': return 0
     with store.lock:
         old = _row(store, tid, key)
         if turns and old and (r := store.cx.execute('SELECT * FROM chatlog WHERE TaskId=? AND substr(Key, 1, ?)=? ORDER BY Id DESC LIMIT 1',
@@ -192,6 +195,24 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
                                    (int(tid), key, 'step', t['Id'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
             _bump(store, tid); store.cx.commit(); n = cur.lastrowid
     return n            # ...a step is its road's news (run-tail), never a task-changed of its own
+
+
+SHOW, SHOWN = re.compile(r'(mcp__taskuary__)?show'), 'shown'
+def shown(store, tid: int, said: str) -> bool:
+    """WHAT `show` PUT IN HIS CHAT (agenttools; the whole-app walk, 2026-12-02: "on his screen now: a table of 3 rows" over no table): its checked
+    answer as the step of the turn at work, after what that turn said before it, and its view kept on the task (session_artifacts.view). False
+    where nothing was drawn - his Stop ended the turn - so the tool never says shown for what is not."""
+    from . import live, session_artifacts
+    from .viewspec import MARK
+    flush(store, tid); logged(store, tid)
+    ref = f'{time.time_ns()}'
+    n = step(store, tid, SHOWN, ref, {'k': 'tool', 'name': 'show', 'text': '', 'output': said, 'status': 'completed'}, state='completed')
+    if not get(store, tid, f's:{SHOWN}:{ref}'): return False
+    if MARK in said:
+        try: session_artifacts.view(store, tid, said.partition(MARK)[2])
+        except (OSError, ValueError) as e: logger.warning(f'the view shown on task {tid} was not kept - {e}')
+    if live._clients and (p := pushed(store, tid, n)): live.emit(live.RUN, task_id=int(tid), steps=[p])
+    return True
 
 
 def _drawn(r: dict) -> bool:

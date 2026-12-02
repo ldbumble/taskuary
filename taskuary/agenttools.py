@@ -1309,13 +1309,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             # ...A REFUSAL SAYS WHAT DID NOT HAPPEN (walk 27: refused twice with only the rule it broke, the agent told him it had shown the table)
             if not said: raise ValueError(f'Nothing was shown in his chat - {e}') from e
             view, said = '', [f'The view was not drawn - {e}.', *said]
-        said += [view] if view else []
-        # ...and the view kept on the task (session_artifacts.view): the trace that carries it is the CLI's log, which does not last
-        if viewspec.MARK in view:
-            from . import session_artifacts
-            try: session_artifacts.view(store, tid, view.partition(viewspec.MARK)[2])
-            except (OSError, ValueError) as e: logger.warning(f'the view shown on task {tid} was not kept - {e}')
-        return ' '.join(said)
+        said = ' '.join([*said, view] if view else said)
+        # ...and drawn from this call, whatever the agent's trace echoes of it (chatlog.shown): said shown only where it now stands
+        from . import chatlog
+        if any(m in said for m in _MARKED) and not chatlog.shown(store, tid, said):
+            raise ValueError('Nothing was shown in his chat - his Stop ended this turn.')
+        return said
     if name == 'draw_image':
         from . import images, outbound
         # ...nothing to draw with is his one Connect card in this chat (outbound.connect_fix, the card a post on a network not connected shows)

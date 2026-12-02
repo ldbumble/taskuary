@@ -929,7 +929,7 @@ class TheSceneATeamFindsATimeTests(unittest.TestCase):
         xs = got['items']
         self.assertEqual([x['kind'] for x in xs][:2], ['arrival', 'turn'])                      # the mail, and the turn it began - no line of his
         self.assertEqual([x['who'] for x in xs if x['kind'] == 'arrival'], [who for who, *_ in demo.SCENE])
-        shows = [st for x in xs if x['kind'] == 'turn' for st in x.get('steps') or [] if st.get('name') == 'mcp__taskuary__show']
+        shows = [st for x in xs if x['kind'] == 'turn' for st in x.get('steps') or [] if st.get('name') == 'show']
         specs = [json.loads(st['output'].split(viewspec.MARK)[1]) for st in shows]
         self.assertEqual(len(specs), len(demo.SCENE))
         for n, spec in enumerate(specs, 1):

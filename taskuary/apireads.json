@@ -399,6 +399,10 @@
       "fields": [["client id (from CentralReach's Implementations Team)", "client_id"], ["CR API key (the x-api-key CentralReach issued)", "cr_api_key"]],
       "write_only": ["cr_api_key"], "scope_hint": "an API user whose CentralReach permissions grant this read",
       "docs": "https://centralreach.com/resources/api/", "key": "client secret", "key_page": "your CentralReach representative - the Implementations Team issues the client id, secret and CR API key",
-      "desc": "Clients, staff, scheduling and billing records your CentralReach API user may read, as reports and an agent tool - GET /contacts/employee/<id>. Reads only: it is health information."}
+      "desc": "Clients, staff, scheduling and billing records your CentralReach API user may read, as reports and an agent tool - GET /contacts/employee/<id>. Reads only: it is health information."},
+    "euka": {"title": "Euka", "base": "https://api.euka.ai/api/v1", "auth": "bearer", "probe": "/me",
+      "post": ["/dashboard/[a-z0-9-]+", "/videos/search"],
+      "docs": "https://api.euka.ai/docs", "key": "OpenAPI key (starts euka_openapi_)", "key_page": "Euka: Settings, then Integrations, then OpenAPI keys",
+      "desc": "Your TikTok Shop brands, stores, creators, GMV Max campaigns and videos as reports and an agent tool - GET /brands, POST /dashboard/performance-overview."}
   }
 }

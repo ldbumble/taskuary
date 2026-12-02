@@ -647,7 +647,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
                 cursor: "pointer", fontFamily: "inherit", fontSize: 11.5, fontWeight: on.has(ch) ? 700 : 500, userSelect: "none",
                 bgcolor: on.has(ch) ? "var(--tq-inset, #eae4d8)" : "var(--tq-inset, #e9e3d8)", color: on.has(ch) ? "var(--tq-link, #55697a)" : DIM,
                 border: `1px solid ${on.has(ch) ? "var(--tq-border, #d8cfbe)" : BORDER}`, "&:hover": { borderColor: "var(--tq-border, #d8cfbe)" } }}>
-              <ChannelIcon channel={ch} sx={{ fontSize: 12 }} />{ch}
+              <ChannelIcon channel={ch} sx={{ fontSize: 12 }} />{m.optionLabels?.[ch] || ch}
             </Box>
           ))}
         </Box>
@@ -758,18 +758,16 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
         gap: { xs: 1, sm: 3 }, py: 2.5, borderBottom: `1px solid ${BORDER}`, ...(asked ? { outline: "2px solid var(--tq-success, #6f8a6e)", outlineOffset: 4, borderRadius: 1 } : {}) }}>
         <Box sx={{ flex: 1, minWidth: 0, cursor: m.help ? "pointer" : "default" }}
           onClick={() => m.help && setHelp({ title: m.label, body: m.help })}>
-          <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5, display: "flex", alignItems: "center", gap: 0.75 }}>
-            {m.label}
-            {m.help && <HelpOutlineIcon sx={{ fontSize: 15, color: "var(--tq-muted, #cfc9bf)" }} />}
+          {/* the line every description was missing: what shipped, and whether this is still it. Quiet on purpose - it is a fact you
+              check, not a thing to read - and ON THE NAME'S LINE, cut short where it runs out: a line of its own under the words grew the row
+              21px at the flip, moved the switch out from under a second press (the screen walk, 2026-12-02) */}
+          <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5, display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+            <Box component="span" sx={{ flexShrink: 0 }}>{m.label}</Box>
+            {m.help && <HelpOutlineIcon sx={{ fontSize: 15, color: "var(--tq-muted, #cfc9bf)", flexShrink: 0 }} />}
+            {defaultNote(s, m) && <Typography component="span" variant="caption" data-tq-knob-changed="" title={defaultNote(s, m)}
+              sx={{ color: FAINT, fontWeight: 400, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{defaultNote(s, m)}</Typography>}
           </Typography>
           <Typography variant="body2" sx={{ color: DIM, mt: 0.25 }}>{m.desc || s.Description}</Typography>
-          {/* the line every description was missing: what shipped, and whether this is
-              still it. Quiet on purpose - it is a fact you check, not a thing to read. */}
-          {defaultNote(s, m) && (
-            <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.3 }}>
-              {defaultNote(s, m)}
-            </Typography>
-          )}
         </Box>
         <Box sx={{ flexShrink: 0 }}>{control(s)}</Box>
       </Box>

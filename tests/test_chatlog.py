@@ -1594,7 +1594,7 @@ def test_every_turn_set_done_says_when_it_ended():
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     first = chatlog._live(s, tid)
-    chatlog.put(s, tid, 'arrival', 'm:1', {'at': time.time(), 'text': 'a mail came in while it worked'})       # ...the turn goes on under it
+    chatlog.put(s, tid, 'arrival', 'm:1', {'at': time.time() + 1, 'text': 'a mail came in while it worked'})       # ...the turn goes on under it
     conversation.hear(s, tid, turn=True)                                                                       # ...and the next turn begins
     rows = s._rows("SELECT Key, State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
     done = [r for r in rows if r['State'] == 'done']

@@ -82,6 +82,7 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'bing_webmaster': {'d': [{'__type': 'Site:#Microsoft.Bing.Webmaster.Api', 'IsVerified': True, 'Url': 'https://northwind.example/'}]},
        'fathom': {'items': [{'name': 'Northwind', 'created_at': '2026-11-02T10:00:00Z'}], 'limit': 10, 'next_cursor': None},
        'textline': {'organization': {'name': 'Northwind'}, 'groups': [{'uuid': 'g1', 'name': 'Support'}], 'users': [{'name': 'Erin Blake'}]},
+       'sweepwidget': {'data': [{'competition_id': '1', 'title': 'Northwind spring giveaway', 'start_time': '2026-11-01 00:00:00'}]},
        'square': {'locations': [{'id': 'L1', 'name': 'Northwind Cafe', 'status': 'ACTIVE', 'currency': 'USD'}]},
        'shopify': {'shop': {'id': 1, 'name': 'Northwind Goods', 'myshopify_domain': 'northwind.myshopify.com'}},
        'notion': {'object': 'user', 'id': 'u1', 'name': 'Northwind reader', 'type': 'bot', 'bot': {'workspace_name': 'Northwind'}}}

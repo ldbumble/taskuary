@@ -36,3 +36,15 @@ test("his line on an item's box is drawn at his press with the working turn unde
     { id: "t:lx1:0", kind: "turn", state: "starting" }], pending: [], working: true }, mine);
   assert.equal(served.items.filter((x) => x.kind === "line").length, 1);
 });
+
+test("a start the server refused says the refusal where the working line stood - never 'Waiting for the agent to start' over nothing", async () => {
+  // the whole-app walk (2026-12-02): FYI -> Send to agent -> his words; the start was refused (403) and the working line drawn at his press stood
+  // for minutes. A start that did not go is the refusal's own words; one that went, or one waiting on a repository picked on its card, is none
+  const { notStarted } = await import("../src/proposalCard.js");
+  const p = { id: "op1", kind: "task.create_from_message", target: 9, version: 1, params: { kind: "general" }, label: "Send to agent", key: "msg:9" };
+  const why = "This is the demo - agents do not start here.";
+  assert.match(notStarted(afterExecute(p, { status: "error", error: why })), /agents do not start here/);
+  assert.equal(notStarted(afterExecute(p, { status: "done", outcome: { taskId: 41, started: true } })), "");
+  assert.equal(notStarted(afterExecute(p, { status: "error", error: "no repository", outcome: { dispatch: "needs_repo", taskId: 41 } })), "");
+  assert.equal(notStarted(null), "");
+});

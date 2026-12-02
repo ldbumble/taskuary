@@ -75,6 +75,10 @@ export function afterExecute(p, res) {
   return { receipt: res?.receipt || `Not done - ${res?.error || "it failed"}. Nothing moved.`, settle: false, status: res?.status || "error" };
 }
 
+// A START THAT DID NOT GO, IN ITS REFUSAL'S OWN WORDS (the whole-app walk, 2026-12-02: a refused start left "Waiting for the agent to start" drawn
+// at his press for minutes): '' for one that went, or one waiting on a repository picked on its card (afterExecute `repo`)
+export const notStarted = (out) => (out && out.status !== "done" && !out.repo ? out.receipt || "It did not start." : "");
+
 // What the page does after a confirmed proposal: move the walk on, settle the item on the table first,
 // offer Next, or just reload the rail. The server has ALREADY settled for a settle proposal and for a
 // hand-off that started - those only advance.

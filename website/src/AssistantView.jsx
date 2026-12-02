@@ -75,7 +75,7 @@ import CloseNote from "./CloseNote.jsx";
 import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
-import { afterCancel, afterConfirm, afterExecute, holdsProposal, proposalSay } from "./proposalCard.js";
+import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
 import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, arrivedAt, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
@@ -2531,18 +2531,21 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       loadPileRef.current?.();
     });
   };
-  const runProposal = async (p) => {
+  // `own`: its caller says a start that did not go where it was pressed (startOnItem: the item's box, in the working line's place) - so it is
+  // returned, never said here as well
+  const runProposal = async (p, { own = false } = {}) => {
     setBusy(true);
     try {
       let res;
       try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; }
       catch (e) {
-        if (demoNo(e)) { setErr(errText(e)); return; }                  // the demo's own line, not a failed receipt
+        if (demoNo(e) && !own) { setErr(errText(e)); return null; }     // the demo's own line, not a failed receipt
         const b = e?.response?.data || {};
         res = e?.response?.status === 409 ? { status: b.status || "stale", error: b.detail || errText(e), receipt: b.receipt, chips: b.chips || [] }
           : { status: "error", error: b.detail || errText(e) };
       }
       const out = afterExecute(p, res);
+      if (own && notStarted(out)) return out;
       // SHOULD BE A TASK on an FYI: the line stays where it was, wearing where it went (movedFyi.js)
       const mv = out.status === "done" && p.kind === "task.create_from_message"
         ? movedEntry(p.key, out.tid || res?.outcome?.taskId, res?.outcome?.ref, pileRef.current?.items, currentRef.current) : null;
@@ -2665,7 +2668,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       line_id: o.line || null, also: o.also || [] });
     if (!data?.id) throw new Error(data?.say || "It did not start.");
     setAgentOn(null);
-    await runProposal({ ...data, key: data.key || item.key });
+    const why = notStarted(await runProposal({ ...data, key: data.key || item.key }, { own: true }));
+    if (why) throw new Error(why);              // ...its box takes the working line down and says it (ItemAsk)
   };
   // ...and the start every item's own box takes his line by (ItemSections.startsItems): the box is this road, never a second one
   startsItems(startOnItem);

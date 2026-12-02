@@ -297,50 +297,14 @@ def _everywhere(store, pick: str, cli: str = ''):
     if cli: store.set_setting('default_brain', cli, 'owner')
 
 
-# THREE TIERS ON EVERY AI CARD (the owner, 2026-11-09): a card set up with its model boxes blank ran everything on the gateway's
-# default alias and never stepped up. Set up or tested, each EMPTY box is filled from the models the card lists - read off the ids, never a
-# price list. Claude leads where it is listed (the owner's ask); otherwise the NEWEST GENERATION leads (the owner, 2026-11-15: an old
-# generation's "pro" - Gemini 2.5 Pro - is "way overpriced for its intelligence" next to Gemini 4): the generation is the version number in
-# the id, compared within a family. A quick model (flash, lite..) is the agent only where no full model of its generation or newer is listed;
-# at the same generation the plain model is the agent and the one named stronger (pro, opus, carbon..) the strong tier. The quick tier comes
-# from the family the agent tier leads with - one vendor for one card's work, never a stranger's flash because its number is higher.
-# The tier words, the one table of names here:
-_LIGHT = re.compile(r'(?:^|[-_./:])(?:lite|flash|haiku|nano|mini|small|luna)(?:$|[-_./:])', re.I)
-_STRONG = re.compile(r'(?:^|[-_./:])(?:opus|pro|ultra|large|carbon|neon|astra)(?:$|[-_./:])|gpt-?5', re.I)
-_LEAD = ('claude', 'hydrogen')     # at one generation and tier, these lead: Claude (the owner's ask), Gemini 4 Hydrogen (his price/speed pick)
+# AN AI CARD'S MODELS ARE HIS (the owner, 2026-12-02: "Just ask user to set it ... based on what they have available"): nothing reads a model's
+# tier off its name and nothing fills a box for him. Blank is the card's own default - for a gateway, its own alias, which the gateway maps;
+# each job's model is picked under Settings > Which AI does what, from the models the card lists
 TIER_BOX = {'azure_openai': 'deployment'}          # the card's normal model is the box its requests name
 
 
-def _tier(m: str) -> str: return 'light' if _LIGHT.search(m) else 'strong' if _STRONG.search(m) else 'normal'
-def _ver(m: str) -> tuple: return tuple(int(x) for x in re.findall(r'\d+', m))
-def _gen(m: str) -> tuple:
-    "The generation in an id: 'gemini-2.5-pro' (2, 5), 'claude-sonnet-5-5' (5, 5), 'gpt-5-2025-08-07' (5,) - a date is not a minor version."
-    v = re.search(r'(\d+)(?:[.-](\d{1,2})(?!\d))?', m.rsplit('/', 1)[-1])
-    return tuple(int(x) for x in v.groups() if x) if v else ()
-def _family(m: str) -> str:
-    from .llm import _FAMILY
-    f = _FAMILY.search(m); return f[0].lower() if f else re.split(r'[-_./:]', m.lower())[0]
-
-
-def tier_models(models, alias: str = '') -> dict:
-    """{model, light_model, strong_model} from a card's model ids - '' where no distinct model fits that tier."""
-    real = list(dict.fromkeys(str(m).strip() for m in models or [] if str(m).strip() and str(m).strip() != alias))
-    full = [m for m in real if _tier(m) != 'light']
-    # a quick model stands with the full ones only where every full model listed is an older one of its own family
-    sunk = lambda m: _tier(m) == 'light' and any(_family(f) != _family(m) or _gen(f) >= _gen(m) for f in full)
-    lead = lambda m: next((len(_LEAD) - i for i, w in enumerate(_LEAD) if w in m.lower()), 0)
-    rank = lambda m, up: ('claude' in m.lower(), not sunk(m), _gen(m), (_tier(m) == 'strong') == up, lead(m), _ver(m), -len(m))
-    model = max(real, key=lambda m: rank(m, False), default='')
-    # the strong tier is a step up: never an older generation of the agent's own family
-    strong = max((m for m in full if _family(m) != _family(model) or _gen(m) >= _gen(model)), key=lambda m: rank(m, True), default='')
-    by = {f: i for i, f in reversed(list(enumerate(_family(m) for m in sorted(full, key=lambda m: rank(m, False), reverse=True))))}
-    light = max((m for m in real if _tier(m) == 'light'), key=lambda m: (-by.get(_family(m), len(full)), 'flash' in m.lower(), _gen(m), _ver(m), -len(m)), default='')
-    return {'model': model, 'light_model': '' if light == model else light, 'strong_model': '' if strong == model else strong}
-
-
-# ...AND THE AGENT'S MODEL IS ONE THAT ANSWERS (the owner, 2026-11-15: agents on the newest generation where Claude does not answer, Flash for the quick
-# work): a gateway lists Claude whether or not its quota lets it answer - LiteLLM then answers with another model under Claude's name. The
-# model and strong tiers are each asked once (answers); one that fails, or that another model answers for, is passed over for the next
+# A MODEL IS ASKED WHETHER IT ANSWERS ITSELF: a gateway lists a model whether or not its quota lets it answer - LiteLLM then answers with
+# another model under its name.
 # ...ASKED ONCE A CONNECT (walk 35, D5: setup's tiers and its jobs each asked the same strong model, one after the other - a 42 s model asked
 # four times made connecting a gateway take minutes): an answer is kept for the card's same address, code and model a while - a yes ANSWER_KEEP
 # seconds, a no only MISS_KEEP, so a quota freed or a model switched on is asked again soon
@@ -387,56 +351,24 @@ def answers(c: dict, conf: dict, model: str) -> bool | None:
 
 
 def first_answer(c: dict, conf: dict, alias: str = '') -> str:
-    """THE CARD WORKS ONCE ONE OF ITS MODELS ANSWERS (walk 36): its own model and the model tier it lists are asked at once, and the first yes is
-    the card's answer. The strong tier its empty box will take is asked beside them, never waited on here: every answer is kept (asked) for
-    the tiers filled next. The model that answered; else its own model's error is raised."""
+    """THE CARD WORKS ONCE ONE OF ITS MODELS ANSWERS (walk 36): its own model and the models its boxes name are asked at once, and the first yes
+    is the card's answer. The model that answered; else its own model's error is raised."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     import contextvars
-    from . import llm
     own = str(conf.get(TIER_BOX.get(c['Type'], 'model')) or '')
-    try: tiers = tier_models(llm.list_models(c['Type'], conf, c.get('Secret') or ''), alias)
-    except Exception as e: logger.debug(f'{c["Type"]}: no model list beside its own model - {e}'); tiers = {}
-    ms = list(dict.fromkeys(m for m in (own, tiers.get('model')) if m)) or ['']
+    ms = list(dict.fromkeys(m for m in (own, *(str(conf.get(k) or '').strip() for k in ('light_model', 'strong_model'))) if m)) or ['']
     # ...HIS PRESS ASKS AGAIN (walk 38: a retry within a minute handed back the kept "did not answer in time" in half a second, asking nothing):
-    # a no kept for these models is dropped here, so the connect he pressed asks them; the tiers filled after it still reuse what it heard
+    # a no kept for these models is dropped here, so the connect he pressed asks them
     with _ASK_LOCK:
         for m in ms:
             if (hit := _ANSWERED.get(k := _key(c, conf, m))) and not hit[1]: _ANSWERED.pop(k, None)
-    behind = [m for m in (tiers.get('strong_model'),) if m and m not in ms and not str(conf.get('strong_model') or '').strip()]
-    cx, ex = contextvars.copy_context(), ThreadPoolExecutor(len(ms) + len(behind), thread_name_prefix='card-test')
+    cx, ex = contextvars.copy_context(), ThreadPoolExecutor(len(ms), thread_name_prefix='card-test')
     try:
-        for m in behind: ex.submit(lambda m: cx.copy().run(answers, c, conf, m), m)
         got = {ex.submit(lambda m: cx.copy().run(answers, c, conf, m), m): m for m in ms}
         for f in as_completed(got):
             if f.result(): return got[f] or own
     finally: ex.shutdown(wait=False)
     raise asked(c, conf, ms[0])[1] or RuntimeError(f"{own or 'its model'} did not answer")      # ...its own model's answer, as it was kept
-
-
-def card_tiers(store, cid: int, models=None, need=('model', 'strong_model')) -> tuple:
-    """(the card, its config, its tiers from what it lists - those in `need` each a model that answers, or is only slow); tiers None with no list."""
-    from . import llm
-    c = store.get_connector(cid, with_secret=True) or {}
-    try: conf = json.loads(c.get('ConfigJson') or '{}') or {}
-    except ValueError: conf = {}
-    if c.get('Type') not in llm.AI_TYPES: return c, conf, None
-    if models is None:
-        try: models = llm.list_models(c['Type'], conf, c.get('Secret') or '')
-        except Exception as e: logger.info(f'{c["Type"]}: no model list to fill its tiers from - {e}'); return c, conf, None
-    alias, models, said = (llm.OPENAI_COMPATIBLE.get(c['Type']) or ('', ''))[1], list(models or []), {}
-    from concurrent.futures import ThreadPoolExecutor
-    import contextvars
-    while True:
-        tiers = tier_models(models, alias)
-        # ...the tiers it needs asked AT ONCE, never one waiting on the other - and only those (walk 36: a card whose strong box was saved
-        # already waited out its strong model to fill the quick one)
-        if ask := [m for m in dict.fromkeys(tiers[k] for k in need) if m and m not in said]:
-            cx = contextvars.copy_context()
-            with ThreadPoolExecutor(len(ask), thread_name_prefix='tier-probe') as ex:
-                said.update(zip(ask, ex.map(lambda m: cx.copy().run(answers, c, conf, m), ask)))
-        dead = next((m for m in (tiers[k] for k in need) if m and said[m] is False), None)
-        if not dead: return c, conf, tiers
-        models.remove(dead)
 
 
 def _boxes(store, cid: int) -> tuple:
@@ -446,25 +378,11 @@ def _boxes(store, cid: int) -> tuple:
     except ValueError: return c.get('Type'), {}
 
 
-def fill_tiers(store, cid: int, models=None) -> dict:
-    """Fill the card's EMPTY model boxes from what it lists; returns what was written. A card with none empty asks its gateway nothing (walk 21:
-    switched off and on, its save waited 97 s on a list and a call per model, and the top bar read "Setup: pick your AI" until it answered)."""
-    typ, conf = _boxes(store, cid)
-    if all(str(conf.get(k) or '').strip() for k in (TIER_BOX.get(typ, 'model'), 'light_model', 'strong_model')): return {}
-    empty = tuple(k for k, box in (('model', TIER_BOX.get(typ, 'model')), ('strong_model', 'strong_model')) if not str(conf.get(box) or '').strip())
-    c, conf, tiers = card_tiers(store, cid, models, need=empty)
-    if not tiers: return {}
-    tiers[TIER_BOX.get(c['Type'], 'model')] = tiers.pop('model')
-    put = {k: v for k, v in tiers.items() if v and not str(conf.get(k) or '').strip()}
-    if put: store.merge_connector_config(cid, put); store.audit('connector', cid, 'fill_tiers', 'system', detail=put)
-    return put
-
-
 JOBS = ('triage_ai', 'concierge_ai', 'assistant_ai')      # the jobs an AI card is pointed at (models_by_job)
 def models_by_job(store, cfg: dict, cid: int, only_blank: bool = False) -> dict:
-    """Point triage and the Assistant at the card's light tier and the general agent at its model tier (card_tiers: Claude where it
-    answers, else the strongest that does - the owner, 2026-10-16 and 2026-11-15). `only_blank`: the Connections page - a job the owner
-    pointed somewhere, or one a brain already runs, keeps it; setup's pick sets them all."""
+    """Point triage, the Assistant and the general agent at the card; {fast, agent}: the models its quick jobs and its agents run, read off its
+    own boxes - '' its default. No model is picked for him: each job's is his, under Settings > Which AI does what. `only_blank`: the
+    Connections page - a job the owner pointed somewhere, or one a brain already runs, keeps it; setup's pick sets them all, models as he left them."""
     from . import agents, aidefaults, llm
     # A BLANK JOB IS NOT AN UNPOINTED ONE (2026-11-09: the card switched on in Connections took the general agent off the owner's own
     # Claude Code, which the blank slot already ran on, and wrote it as the owner's pick - "who decided this"). From Connections it takes only
@@ -472,29 +390,19 @@ def models_by_job(store, cfg: dict, cid: int, only_blank: bool = False) -> dict:
     other = only_blank and (agents.ready_brains(store) or any(o['ConnectorId'] != cid and o['Type'] in llm.AI_TYPES and o['Active']
                                                                and (o['HasSecret'] or o['Type'] == 'ollama') for o in store.list_connectors()))
     free = lambda slot: not only_blank or (not str(store.get_setting(slot) or '').strip() and not other)
-    # ...and with no job to point, nothing is asked of the gateway: the card's own boxes say its models (fill_tiers, walk 21)
-    if not any(map(free, JOBS)):
-        typ, conf = _boxes(store, cid)
-        agent = str(conf.get(TIER_BOX.get(typ, 'model')) or '').strip()
-        return {'fast': str(conf.get('light_model') or '').strip() or agent, 'agent': agent}
-    c, conf, tiers = card_tiers(store, cid, need=('model',))          # ...the jobs take its model and quick tiers: its strong one is not waited on
-    agent = (tiers or {}).get('model') or ''
-    fast = (tiers or {}).get('light_model') or agent
-    pick = f'connector:{cid}'
-    # triage's model is the card's own box: a card with a light tier (fill_tiers) sorts on that gear, its model box stays the normal one
-    light = str(conf.get('light_model') or '').strip()
-    for slot, model in zip(JOBS, (fast, fast, agent)):
-        if model and free(slot): aidefaults.apply(store, cfg, slot, pick, None if slot == 'triage_ai' and light else model,
-                                                  actor='migration' if only_blank else 'owner')
-    return {'fast': fast, 'agent': agent}
+    for slot in JOBS:
+        if free(slot): aidefaults.apply(store, cfg, slot, f'connector:{cid}', actor='migration' if only_blank else 'owner')
+    typ, conf = _boxes(store, cid)
+    agent = str(conf.get(TIER_BOX.get(typ, 'model')) or '').strip()
+    return {'fast': str(conf.get('light_model') or '').strip() or agent, 'agent': agent}
 
 
-# ...AND AN INSTALL FROM BEFORE IT, ONCE A RULE CHANGES (the owner, 2026-11-15): a card still on a default Taskuary chose - the gateway's
-# alias, a blank box, a quick model saved for the agents, a tier Taskuary itself wrote (the Gemini 2.5 Pro the rule before this one picked) -
-# moves to the tiers above; a model the owner chose by hand is never changed. AGENT_TIER_V counts the rule: a new one moves them again
-AGENT_TIER_DONE, AGENT_TIER_V = 'agent_tier_moved', '2'
+# ...AND WHAT AN UPDATE GUESSED BEFORE THIS IS FORGOTTEN, ONCE: a quick or strong model Taskuary itself wrote on a card (read off its name by the
+# rule before this one) is cleared, so that work runs on the card's own model until he picks one; one he saved stays - and so does a model the
+# agents' or the Assistant's box holds that a migration saved for a card. GUESSED_V counts the rule
+GUESSED_DONE, GUESSED_V = 'agent_tier_moved', '3'
 def _ours(store, cid: int, box: str, now: str) -> bool:
-    "Is `now` in the card's `box` what Taskuary itself wrote there last (fill_tiers, this move) - not what the owner saved since?"
+    "Is `now` in the card's `box` what Taskuary itself wrote there last (a fill or move by the rule before) - not what the owner saved since?"
     for a in store.list_audit('connector', cid, 200):
         try: d = json.loads(a.get('Detail') or '{}')
         except ValueError: continue
@@ -504,33 +412,24 @@ def _ours(store, cid: int, box: str, now: str) -> bool:
     return False
 
 
-def move_agent_tier(store, cfg: dict) -> list:
-    "Once per rule, each active AI card's untouched tiers to the tiers it lists now; [(card, from, to)]. Not marked done where a card could not be read."
+def forget_guessed(store) -> list:
+    "Once: each AI card's quick and strong model Taskuary guessed, and a job's model a migration saved for a card, cleared; [(card, box, was)]."
     from . import llm
-    if store.get_setting(AGENT_TIER_DONE) == AGENT_TIER_V: return []
-    moved, unread = [], False
+    if store.get_setting(GUESSED_DONE) == GUESSED_V: return []
+    out = []
     for row in store.list_connectors():
-        if row['Type'] not in llm.AI_TYPES or not row['Active'] or not row.get('HasSecret'): continue
-        cid, box = row['ConnectorId'], TIER_BOX.get(row['Type'], 'model')
-        c, conf, tiers = card_tiers(store, cid)
-        if tiers is None: unread = True; continue
-        alias, new = (llm.OPENAI_COMPATIBLE.get(row['Type']) or ('', ''))[1], tiers['model']
-        if not new or _tier(new) == 'light': continue
-        # a blank box runs the gateway's alias: untouched where that alias names no model family or a quick one - a provider's own
-        # default model is a choice its card says
-        blank = alias and (not llm._FAMILY.search(alias) or _tier(alias) == 'light')
-        for k, to in ((box, new), ('light_model', tiers['light_model']), ('strong_model', tiers['strong_model'])):
-            now = str(conf.get(k) or '').strip()
-            if now == to or not (blank if k == box and now in ('', alias) else _ours(store, cid, k, now)): continue
-            store.merge_connector_config(cid, {k: to or None}); store.audit('connector', cid, 'agent_tier', 'migration', detail={k: to, 'was': now})
-            moved.append((cid, now, to))
-        # ...and the agents' own model, where Taskuary saved one for this card (never the owner's own pick)
-        pick, m = f'connector:{cid}', str(store.get_setting('assistant_model') or '').strip()
-        if store.get_setting('assistant_ai') == pick and m and m != new and store.setting_writer('assistant_model') != 'owner':
-            from . import aidefaults
-            aidefaults.apply(store, cfg, 'assistant_ai', None, new, actor='migration'); moved.append((cid, m, new))
-    if not unread: store.set_setting(AGENT_TIER_DONE, AGENT_TIER_V, 'migration')
-    return moved
+        if row['Type'] not in llm.AI_TYPES: continue
+        cid, conf = row['ConnectorId'], _boxes(store, row['ConnectorId'])[1]
+        for k in ('light_model', 'strong_model'):
+            if (now := str(conf.get(k) or '').strip()) and _ours(store, cid, k, now):
+                store.merge_connector_config(cid, {k: None}); store.audit('connector', cid, 'guess_cleared', 'migration', detail={k: '', 'was': now})
+                out.append((cid, k, now))
+    for k in ('assistant_model', 'concierge_model'):
+        if (now := str(store.get_setting(k) or '').strip()) and store.setting_writer(k) == 'migration' and str(store.get_setting(k + '_for') or '').startswith('connector:'):
+            store.set_setting(k, '', 'migration'); store.set_setting(k + '_for', '', 'migration'); out.append((0, k, now))
+    for cid, k, was in out: logger.info(f"a model an earlier update guessed is cleared: {k} {was}{f' on card {cid}' if cid else ''} - it runs on the card's own")
+    store.set_setting(GUESSED_DONE, GUESSED_V, 'migration')
+    return out
 
 
 def choose_cli(store, cfg: dict, name: str) -> dict:
@@ -639,35 +538,26 @@ def _choose_key(store, c, typ: str, secret: str, config: dict = None) -> dict:
         said = str(out.get('detail') or 'the provider said no')[:200]
         if not secret: return {'ok': False, 'why': f"{c.get('Name') or typ} didn't answer ({said}). Check it is running and the model is named, then press Connect."}
         return {'ok': False, 'why': f"That key didn't work ({said}). Copy all of it again and press Connect."}
-    tiers = fill_tiers(store, c['ConnectorId'])
     was = _brains(store)
     _everywhere(store, f"connector:{c['ConnectorId']}")
-    # THE TEST EMAIL IS SORTED ON THE MODEL THAT WILL SORT THE MAIL: the gateway's quickest model took triage only after the test, on
-    # the card's own model, had passed - so the mail went to a model nobody had tried (2026-11-03). One that cannot sort it gives the
-    # jobs back to the card's own model, tried the same way.
-    m, kept = {'fast': ''}, _models(store, c['ConnectorId'])
+    # THE TEST EMAIL IS SORTED ON THE MODEL THAT WILL SORT THE MAIL: the jobs are pointed at the card before it (2026-11-03); one that cannot
+    # sort it gives the jobs back
+    kept = _models(store, c['ConnectorId'])
     if typ == 'hipaa_ai':
         from . import config as config_mod
-        m = models_by_job(store, config_mod.load(), c['ConnectorId'])
+        models_by_job(store, config_mod.load(), c['ConnectorId'])
     why = _prove(store)
-    # ...the light tier just filled is a model nobody had tried too: one that cannot sort the mail is taken off again
-    if why and (m['fast'] or tiers.get('light_model')):
-        _models(store, c['ConnectorId'], kept); m, why = {'fast': ''}, _prove(store)
-        if tiers.get('light_model'): store.merge_connector_config(c['ConnectorId'], {'light_model': None}); why = _prove(store)
     if why:
         _restore(store, was); _models(store, c['ConnectorId'], kept)
-        return {'ok': False, 'why': f"The key works, but {why.split(' - ')[0]}. Pick another AI, or another model on its card.", 'detail': why}
-    if typ == 'hipaa_ai':
-        if m['fast']:
-            # the jobs said, not the model names behind them - Settings has those for whoever wants them
-            return {'ok': True, 'why': "Your access code works - a quick model sorts what comes in and answers you in the chat"
-                                       + (', a stronger one does the agent work.' if m['agent'] else '.')}
+        return {'ok': False, 'why': f"The key works, but {why.split(' - ')[0]}. Pick another AI, or another model for it under Settings.", 'detail': why}
+    # the jobs said, not the model names behind them - Settings has those for whoever wants them
+    if typ == 'hipaa_ai': return {'ok': True, 'why': "Your access code works - it sorts what comes in, answers you in the chat and works your tasks."}
     name = c.get('Name') or typ.capitalize()
     return {'ok': True, 'why': f"Your {name} key works - it will sort what comes in." if secret else f"{name} works - it will sort what comes in."}
 
 
 MODEL_SETTINGS = ('assistant_model', 'concierge_model')
-MODEL_KEYS = ('model', 'strong_model')            # what aidefaults.apply writes on an AI card
+MODEL_KEYS = ('model', 'light_model', 'strong_model')            # what aidefaults.apply writes on an AI card
 
 
 def _models(store, cid: int, put: dict = None) -> dict:

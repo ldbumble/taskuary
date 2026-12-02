@@ -182,11 +182,6 @@ def _own(store, pick: str, field: str, cfg=None) -> str:
     except ValueError: return ''
 
 
-def quick_of(store, pick: str) -> str:
-    "An AI card's own QUICK model - the light_model the owner named on it - or '' when it has none (or is no card)."
-    return _own(store, pick, 'light_model') if str(pick or '').startswith('connector:') else ''
-
-
 def strong_of(store, pick: str, cfg=None) -> str:
     """This brain's STRONG gear - the owner's strong_model on its CLI connection or its AI card - or '' when it has none.
     Blank is no strong tier, and nothing is inferred from a model's name (setup never assumes an AI) - but a CLI with gears of its own
@@ -226,7 +221,7 @@ def lift(store, pick: str, tier: str, model: str = '', cfg=None, agent: bool = F
     tier that takes an effort: a CLI with an effort flag, or an AI card whose provider takes one. '' otherwise. A quick gear a CLI already
     ships (llm.LIGHT_DEFAULT: claude's haiku, codex's low effort) is its own answer, and an effort already at or past the step is no step.
     `agent`: the tier is an AGENT's (LEVEL_JOBS) - on an AI card its quick work is its own model thinking less, never the card's light model,
-    which serves the one-shot jobs alone (the owner, 2026-11-20: a gateway's Flash took every quick agent task, and did it badly)."""
+    which serves the one-shot jobs alone (the owner, 2026-11-20: a gateway's quick model took every quick agent task, and did it badly)."""
     p = str(pick or '')
     card_agent = agent and tier == 'light' and p.startswith('connector:') and bool(_own(store, p, 'model', cfg))
     if tier not in LIFT or not p.startswith(('cli:', 'connector:')) or gear_of(store, p, tier, cfg): return ''
@@ -277,6 +272,8 @@ def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     "(pick, model, gear, chain) - today's answer for this job, asked of the resolver that has always given it."
     from . import agents, llm
     if job in NORMAL: gear = 'main'
+    # ...and THE ASSISTANT RUNS ITS OWN MODEL, else its AI's own - never the quick model Settings sets for sorting mail (one place per job)
+    if job == 'assistant': gear = 'main'
     # NO DRAFTING BRAIN (the owner, 2026-11-11: "drafting which the agent does now no more drafting ai"): the task's agent writes every
     # reply; the one-shot 'draft' left - a reply or message the owner presses for - is a one-message job like the rest of these
     if job in ONE_SHOT:
@@ -289,10 +286,10 @@ def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     # an explicit pick is taken with exactly the model it came with - '' is the brain's own model - and an empty pick is what
     # blank means (llm.effective_pick), the reading _build_llm makes of it anyway: the log names the brain that runs, not ''
     if want_pick is not None:
-        return want_pick or llm.effective_pick(store, ''), want_model or '', gear or ('light' if job == 'assistant' else 'main'), _backups(store)
+        return want_pick or llm.effective_pick(store, ''), want_model or '', gear or 'main', _backups(store)
     if job == 'assistant':
         from . import concierge
-        return concierge.pick(store), want_model or concierge.model_of(store), gear or 'light', _backups(store)
+        return concierge.pick(store), want_model or concierge.model_of(store), 'main', _backups(store)
     from . import general
     base, pick = general._selected(store), general.default_pick(store, task, level=False)      # the level's AI is this router's own step, below
     model = want_model or (base[2] if pick == base[0] else general._selected(store, pick=pick)[2] if pick else '')
@@ -899,8 +896,12 @@ def runs(store, job: str, cfg=None, difficulty: str = None) -> dict:
     r = choose(store, job, difficulty=difficulty)
     m = spell(r.model) if r.model and not r.model.startswith('@') else ''
     # no model named for the call: an AI card runs its own - at the router's effort where it asked for one ('@low') - and a CLI its gear's
-    if not m and r.pick and r.pick != 'demo':
-        card = r.pick.startswith('connector:') and (r.model or (r.gear == 'light' and not _own(store, r.pick, 'light_model')))
+    # ...and a card's quick jobs, the model picked for sorting mail - while the card still lists it (llm._build_llm swaps it in the same way)
+    from .llm import listed
+    quick = _own(store, r.pick, 'light_model') if r.gear == 'light' and str(r.pick).startswith('connector:') and not r.model else ''
+    if not m and quick and listed(store, int(r.pick[10:]), quick): m = spell(quick)
+    elif not m and r.pick and r.pick != 'demo':
+        card = r.pick.startswith('connector:') and (r.model or r.gear == 'light')
         m = (f"{_card_model(store, r.pick)}{spell(r.model)[len('its own model'):]}" if card
              else _words(store, r.pick, cfg)[GEAR_LEVEL.get(r.gear, 'normal')])
     return {'pick': r.pick, 'brain': _said(store, r.pick), 'model': m, 'why': r.why, 'route': r}

@@ -108,14 +108,14 @@ def triage_answer(body):
 
 
 class SetupRoad(unittest.TestCase):
-    "(a) The card's Connect: the code is tried, the gateway's list fills each job's model, and the test email is sorted on them."
+    "(a) The card's Connect: the code is tried, the jobs are pointed at the card, and the test email is sorted on its own model - none picked for him."
     def test_connect_tries_the_code_lists_the_models_and_sorts_the_test_mail(self):
         from taskuary import firstrun
         s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
         with Gateway(triage_answer) as g, mock.patch('taskuary.config.load', return_value={}):
             out = firstrun.choose_key(s, 'hipaa_ai', CODE, cid=cid, config={'base_url': 'ai.northwind.example'})
         self.assertTrue(out['ok'], out)
-        self.assertEqual({c['model'] for c in g.calls} - {'hipaa-ai'}, {FLASH}, 'the test email went to the model that will sort the mail')
+        self.assertEqual({c['model'] for c in g.calls}, {'hipaa-ai'}, "the test email went to the card's own model, which will sort the mail")
         self.assertEqual(s.get_setting('triage_ai'), f'connector:{cid}')
 
     def test_the_model_list_offers_the_gateways_models(self):

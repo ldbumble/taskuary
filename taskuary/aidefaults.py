@@ -27,7 +27,9 @@ from .kinds import ASSISTANT
 # One row per default. `gear` says WHICH of a CLI profile's two models this slot sets, and is
 # the reason a coding brain and a triage brain can be the same agent without fighting over one field.
 SLOTS = [
-    {'key': 'triage_ai', 'label': 'Sorting new mail', 'pick': 'brain', 'gear': 'light',
+    # ...on an AI card its model is the card's quick box (`card_box`), which every one-shot job on that AI runs: this page is its ONE editor -
+    # the card itself shows no model box, and nothing fills it for him (the owner, 2026-12-02: "make sure they don't clash")
+    {'key': 'triage_ai', 'label': 'Sorting new mail', 'pick': 'brain', 'gear': 'light', 'card_box': 'light_model',
      'desc': 'Reads each new message and decides: a task to do, a question to answer, or something to file. '
              'It also writes what Taskuary remembers, and rewrites a reply when you press Redraft.',
      'why': 'One message in, one short answer out - a quick, cheap model does this well.'},
@@ -336,13 +338,14 @@ def _resolve(store, cfg, slot_key: str) -> dict:
     # A slot with its own model setting OWNS its model - save wrote it there (see `save` below),
     # so reading the connector's back showed the wrong box and an override you set looked lost.
     own = model_on(store, s['model_setting'], value or f"connector:{c['ConnectorId']}", settings) if s.get('model_setting') else ''
-    out.update(model=own or str(conf.get('model') or ''), choices=_conn_models(c['Type']),
+    mine = s.get('model_setting') or s.get('card_box')          # ...a box this page owns: blank in it is the card's own model, said as the hint
+    out.update(model=own or str(conf.get(s.get('card_box') or 'model') or ''), choices=_conn_models(c['Type']),
                default_hint=str(conf.get('model') or '') or _conn_default(c['Type']),
-               owner=('this page' if s.get('model_setting') else f"the {c['Name']} card"),
-               owner_link='' if s.get('model_setting') else f"connector:{c['ConnectorId']}",
+               owner=('this page' if mine else f"the {c['Name']} card"),
+               owner_link='' if mine else f"connector:{c['ConnectorId']}",
                connector=c['ConnectorId'])
     if not value: out['note'] = f"auto — currently {c['Name']}"
-    if not out['model']: out['note'] = (out['note'] + '; ' if out['note'] else '') + f"blank = {_conn_default(c['Type'])}"
+    if not out['model']: out['note'] = (out['note'] + '; ' if out['note'] else '') + f"blank = {out['default_hint']}"
     return out
 
 
@@ -403,8 +406,8 @@ _CONN_HINT = {'ollama': '(required - name the model you pulled)', 'azure_openai'
 
 
 def _conn_default(t: str) -> str:
-    from .llm import PROVIDER_DEFAULT
-    return PROVIDER_DEFAULT.get(t) or _CONN_HINT.get(t, '')
+    from .llm import OPENAI_COMPATIBLE, PROVIDER_DEFAULT
+    return PROVIDER_DEFAULT.get(t) or _CONN_HINT.get(t, '') or (OPENAI_COMPATIBLE.get(t) or ('', ''))[1]
 def _conn_models(t: str) -> list: return []
 
 
@@ -492,6 +495,6 @@ def apply(store, cfg, slot_key: str, value=None, model=None, effort=None, actor:
         else:
             cid = cur.get('connector')
             if not cid: raise ValueError('no AI connector to set a model on')
-            store.merge_connector_config(cid, {'model': model or None})
+            store.merge_connector_config(cid, {s.get('card_box') or 'model': model or None})
     store.audit('setting', 0, 'save', actor, detail=f'{slot_key} model={model or "(default)"}{"@" + effort if effort else ""}')
     return resolve(store, cfg, slot_key)

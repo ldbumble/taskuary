@@ -61,9 +61,9 @@ class ResolveTests(unittest.TestCase):
                           'ConfigJson': json.dumps({'model': 'claude-sonnet-5'})}, 'o')
         r = aidefaults.resolve(s, {}, 'triage_ai')
         self.assertEqual(r['value'], '')                    # still auto
-        self.assertEqual(r['model'], 'claude-sonnet-5')
+        # ...its model is this page's (the card's quick box, blank): blank runs the card's own model, said as the hint
+        self.assertEqual((r['model'], r['default_hint'], r['owner']), ('', 'claude-sonnet-5', 'this page'))
         self.assertIn('Anthropic', r['note'])               # ...and it says which card that is
-        self.assertIn('card', r['owner'])
 
     def test_a_blank_connector_model_reports_the_provider_default(self):
         s = _store()
@@ -202,14 +202,15 @@ class ApplyTests(unittest.TestCase):
         aidefaults.apply(s, cfg, 'triage_ai', model='', effort='low')
         self.assertEqual(cfg['cli_connections']['codex']['light_model'], 'effort:low')
 
-    def test_setting_a_connector_brains_model_writes_the_connector_card(self):
+    def test_sorting_mails_model_on_a_connector_brain_is_the_cards_quick_box_and_never_its_own_model(self):
+        "The one place it is set (the owner, 2026-12-02): the card's own model stays the agents' and its other jobs'."
         s = _store()
         row = s.get_connector_by_type('anthropic')
-        s.save_connector({'ConnectorId': row['ConnectorId'], 'Secret': 'k', 'Active': 1, 'ConfigJson': '{}'}, 'o')
+        s.save_connector({'ConnectorId': row['ConnectorId'], 'Secret': 'k', 'Active': 1, 'ConfigJson': json.dumps({'model': 'm-main'})}, 'o')
         s.set_setting('triage_ai', f"connector:{row['ConnectorId']}", 'o')
-        aidefaults.apply(s, {}, 'triage_ai', model='claude-haiku-4-5')
+        aidefaults.apply(s, {}, 'triage_ai', model='m-quick')
         conf = json.loads(s.get_connector(row['ConnectorId'])['ConfigJson'])
-        self.assertEqual(conf['model'], 'claude-haiku-4-5')
+        self.assertEqual((conf['model'], conf['light_model']), ('m-main', 'm-quick'))
 
     def test_clearing_a_model_removes_it_rather_than_saving_an_empty_string(self):
         """'' means back to the provider default, and a saved '' is not that."""

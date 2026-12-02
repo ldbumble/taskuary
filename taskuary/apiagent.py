@@ -398,7 +398,7 @@ BRAINS = {}                    # (tid, sid) -> the brain this turn runs on: web_
 def search(store, tid: int, q: str, brain, system, fetch) -> str:
     """The model's OWN web search (llm `search`, each provider's own); a connected search card where the card has none or refuses it; and
     with neither, a search engine's plain results page read as web_fetch reads any page - never a failure handed back and no browser
-    opened (the owner, 2026-11-20: a HIPAA AI Hydrogen's every search came back "could not search the web"). ONE ROAD for this loop's
+    opened (the owner, 2026-11-20: a HIPAA AI card's every search came back "could not search the web"). ONE ROAD for this loop's
     web_search and the tool server's (agenttools: an API card's agent on its harness CLI): `system(card)` runs a search card, `fetch(url)` a page."""
     if callable(getattr(brain, 'search', None)):
         try: return _cut(brain.search(q))

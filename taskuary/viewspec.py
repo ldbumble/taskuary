@@ -287,7 +287,7 @@ def _on(v, at, names):
     raise ValueError(f'{at}.press.action must be answer (his pick, to you) or setState (a value on the page) - not {a!r}')
 
 
-# ── AN ELEMENT WITH NO TYPE, OR ONE NOT IN THE CATALOG, IS WHAT ITS CONTENTS DRAW (the owner's live app, 2026-11-29: Hydrogen's meeting
+# ── AN ELEMENT WITH NO TYPE, OR ONE NOT IN THE CATALOG, IS WHAT ITS CONTENTS DRAW (the owner's live app, 2026-11-29: the card model's meeting
 # brief sent its warning as {text, tone} with no type, was refused with a chart to copy, and drew four tiles in place of the brief): the
 # first type, in the catalog's order, that takes every field it carries and passes. A control or a button is never read into: what it
 # moves or does is said by its type. A word the model put as the type that one of its fields takes (a `bar` chart, a `warning` note) is that field

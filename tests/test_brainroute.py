@@ -95,7 +95,7 @@ def test_fixed_mode_is_todays_answer_for_every_job(real, home):
             r = brainroute.choose(s, job)
             assert (r.pick, r.model) == _today(s, job), (home, job)
             assert r.tier == 'fixed' and r.rule == 'fixed'
-            assert r.gear == ('main' if job in ('general', 'coding', 'quick_work', 'advisor') else 'light')
+            assert r.gear == ('main' if job in ('general', 'coding', 'quick_work', 'advisor', 'assistant') else 'light')
             # the reason names what runs, or says nothing does - never a vendor the home does not have
             assert r.why and (agents.NO_AI in r.why) == (not r.pick)
 
@@ -416,7 +416,7 @@ def test_a_blank_anthropic_card_reads_mail_on_its_light_model_and_keeps_its_own_
 
 
 def test_an_ai_cards_quick_agent_work_is_its_own_model_thinking_less_and_its_light_model_only_the_one_shot_jobs(real):
-    """A gateway card set up with a light model (firstrun.tier_models: a Flash) ran every agent task triage judged quick on it, and the agent
+    """A gateway card with a light model (picked for sorting mail) ran every agent task triage judged quick on it, and the agent
     did the work badly (the owner, 2026-11-20). Its light box is for the one-shot jobs; an agent's quick gear is the card's own model at low
     effort, normal its model, hard its strong one."""
     s, cfg, cid = _home((), connector='hipaa_ai', settings={'ai_route_mode': 'auto'})

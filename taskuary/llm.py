@@ -353,7 +353,7 @@ ROOM = 8000
 # ...and an answer CUT SHORT by its thinking is no answer either: the HIPAA AI gateway's Gemini spent 360 of the Assistant's 380 tokens
 # reasoning and handed back 16 words with finish_reason 'length' - "Tell me what you'd like the routine to do-what", a CALL cut at
 # `{"params` - and the chat showed the stub (the owner, 2026-11-09). A route seen thinking is asked with ROOM from then on.
-# ...and a card whose own search came back empty or refused is not asked again: a HIPAA AI Hydrogen spent ~35 s on each search that
+# ...and a card whose own search came back empty or refused is not asked again: a HIPAA AI card's model spent ~35 s on each search that
 # returned nothing before the results page was read (the owner, 2026-11-20: "it should be a quick tool call")
 _NO_SEARCH = set()
 _THINKS = set()            # (type, endpoint, model) whose answers were seen cut by reasoning tokens
@@ -896,10 +896,13 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
                 full = store.get_connector(c['ConnectorId'], with_secret=True)
                 config = {**json.loads(full.get('ConfigJson') or '{}'), '_cid': full['ConnectorId']}   # a rotated sign-in token is saved back to its card
                 # an API key's strong and light gears are the card's own strong_model / light_model, swapped in for the call (blank:
-                # no such tier) - into the box its requests name, Azure's deployment (firstrun.TIER_BOX)
+                # no such tier) - into the box its requests name, Azure's deployment (firstrun.TIER_BOX). One the card no longer lists is
+                # not asked for: that work runs on the card's own model, never a failed call (Settings says it is not available)
                 box, tier = ('deployment' if full['Type'] == 'azure_openai' else 'model'), {'strong': 'strong_model', 'light': 'light_model'}.get(gear)
-                if tier and not chosen_model and str(config.get(tier) or '').strip(): config = {**config, box: str(config[tier]).strip()}
-                # ...and the light gear THINKS LITTLE where its box names no effort: a gateway's Flash, thinking as it would, took up to 169 s
+                if tier and not chosen_model and (want_m := str(config.get(tier) or '').strip()) and listed(store, full['ConnectorId'], want_m):
+                    config = {**config, box: want_m}
+                elif tier and not chosen_model and want_m: config = {k: v for k, v in config.items() if k != tier}
+                # ...and the light gear THINKS LITTLE where its box names no effort: a gateway's quick model, thinking as it would, took up to 169 s
                 # to sort one mail (the owner, 2026-11-20: "it can't be 169 seconds, that's broken")
                 if gear == 'light' and not chosen_model and str(config.get('light_model') or '').strip() and full['Type'] in EFFORT_TAKERS                         and not split_effort(config[box])[1]: config = {**config, box: f"{config[box]}@low"}
                 if chosen_model: config = {**config, 'model': chosen_model}
@@ -1322,6 +1325,12 @@ def connector_models(store, cid: int) -> dict | None:
     return {**hit[1], 'models': [*own, *(m for m in ms if m not in own)]}
 
 
+def listed(store, cid: int, model: str) -> bool:
+    "Does card `cid` still list `model` (its effort aside)? True where no list could be read: a provider with no list is taken at its word."
+    ms = (connector_models(store, cid) or {}).get('models') or []
+    return not ms or split_effort(model)[0] in ms
+
+
 def _list_models(t, cfg: dict, key: str) -> list:
     """The model ids this key can actually call, from the provider's own list endpoint - so the picker never offers a name the
     account does not have. Azure names what you DEPLOYED (that is what a request carries), so it is its deployments, or the resource's base models when the
@@ -1709,7 +1718,7 @@ def make_llm(t, cfg: dict, key: str):
             raise refused(t, last, urls[-1], model)
         # ...and an empty 'stop' is asked once more as it was: Gemini behind the HIPAA AI gateway now and then thinks and writes nothing
         # ...and a model that spends even ROOM thinking is asked once more told to think less, before anyone is asked to change its card: a
-        # HIPAA AI Flash ran out of room on a one-shot job and the owner was told to pick another model (2026-11-20)
+        # HIPAA AI quick model ran out of room on a one-shot job and the owner was told to pick another model (2026-11-20)
         spent, thin = 0, ''
         while True:
             try: return ask()
@@ -1763,7 +1772,7 @@ def make_llm(t, cfg: dict, key: str):
         if g := _google_url(t, cfg, model): return _google_search(g, headers, question)
         if ek in _NO_SEARCH: raise RuntimeError('this card answered no search before')
         body = {'messages': [{'role': 'user', 'content': f'{SEARCH_ASK} {question}'}],
-                # ...with room and told to think little: Hydrogen given 2,000 tokens thought 3,000 and came back empty after 35 s; at low it
+                # ...with room and told to think little: a gateway model given 2,000 tokens thought 3,000 and came back empty after 35 s; at low it
                 # answers with sources in ~5 s (the HIPAA AI gateway, 2026-11-20)
                 'max_tokens': max(max_tokens, ROOM), 'web_search_options': {'search_context_size': 'low'}, **({'model': model} if model else {}),
                 **({'reasoning_effort': 'low'} if t in EFFORT_TAKERS and ek not in _NO_EFFORT else {})}
@@ -1990,7 +1999,7 @@ def test_ai(store, cid: int) -> str:
     if c['Type'] == 'hipaa_ai' and (why := gateway_problem(json.loads(c.get('ConfigJson') or '{}'), c.get('Secret') or '')):
         raise RuntimeError(why)
     # ...and it works once ONE of its models answers (walk 36: a strong model slower than its read timeout failed the whole connect while the
-    # quick one had answered in a second) - each asked once, at once, kept for the tiers it fills next (firstrun.first_answer)
+    # quick one had answered in a second) - each asked once, at once (firstrun.first_answer)
     from . import firstrun
     firstrun.first_answer(c, json.loads(c.get('ConfigJson') or '{}'), (OPENAI_COMPATIBLE.get(c['Type']) or ('', ''))[1])
     return 'The AI answered - it is ready to use.'

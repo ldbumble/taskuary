@@ -178,13 +178,10 @@ def models(s, line, replies):
         out = concierge.say(s, line)
     return asked, out['say']
 
-def test_the_look_up_pass_asks_the_quick_model_and_the_answer_the_usual_one():
+def test_the_assistant_never_asks_the_quick_model_picked_for_sorting_mail():
+    "One place per job (the owner, 2026-12-02): the quick box is sorting mail's, and the Assistant's every pass is its own model."
     asked, said = models(tiered(), ASK, [READ, 'Monday: Budget review at 10:00, then the dentist at 2:00.'])
-    assert asked == ['quick-model', 'usual-model'] and said.startswith('Monday: Budget review')
-
-def test_what_the_quick_model_says_that_is_no_look_up_is_never_his_answer():
-    asked, said = models(tiered(), 'thanks, that is all', ['A quick word.', 'You are welcome.'])
-    assert asked == ['quick-model', 'usual-model'] and said == 'You are welcome.'
+    assert asked == ['usual-model', 'usual-model'] and said.startswith('Monday: Budget review')
 
 def test_a_card_with_no_quick_model_asks_its_one_model_once_per_pass():
     asked, said = models(tiered(light=''), ASK, [READ, 'Monday is two meetings.'])

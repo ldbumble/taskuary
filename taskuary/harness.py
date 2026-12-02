@@ -266,7 +266,7 @@ def card_id(name: str) -> int | None:
 
 def gears(cfg: dict, model: str) -> tuple:
     """(quick, normal, hard) for a card's agent (brainroute's three gears): its model thinking less, its model, its strong model - else its
-    model thinking hard. Never its light model: Flash is for triage and one-shot jobs, not agent work (the owner's ruling)."""
+    model thinking hard. Never its light model: that is for sorting mail and one-shot jobs, not agent work (the owner's ruling)."""
     from .climodels import split_pick
     m, e = split_pick(model)
     strong = str(cfg.get('strong_model') or '').strip()

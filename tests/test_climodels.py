@@ -230,17 +230,12 @@ def test_claude_s_gears_are_haiku_low_sonnet_medium_opus_high():
     assert climodels.gears('claude') == {'light': 'haiku@low', 'standard': 'sonnet@medium', 'strong': 'opus@high'}
 
 
-def test_codex_s_gears_are_read_off_its_own_model_list_newest_of_each_size():
-    ids = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-luna']
+def test_no_cli_s_gears_are_read_off_its_model_names():
+    "The owner, 2026-12-02: nothing reads a model's tier off its name - a CLI with no aliases of its own runs its own model, or the one he picks."
+    ids = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna']
     from unittest import mock
     with mock.patch.object(climodels, 'codex_models', return_value=[{'id': i} for i in ids]):
-        assert climodels.gears('codex') == {'light': 'gpt-6-luna@low', 'standard': 'gpt-6.2-sol@medium', 'strong': 'gpt-6.2-astra@high'}
-    with mock.patch.object(climodels, 'codex_models', return_value=[]):
-        assert climodels.gears('codex') == {}                     # ...no list read: its own model, as before
+        assert climodels.gears('codex') == {}
     assert climodels.gears('gemini') == {}
 
 
-def test_the_gateway_card_s_tiers_are_flash_hydrogen_neon():
-    from taskuary import firstrun
-    assert firstrun.tier_models(['gemini-4-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-2.5-pro']) == \
-        {'model': 'gemini-4-hydrogen', 'light_model': 'gemini-4-flash', 'strong_model': 'gemini-4-neon'}

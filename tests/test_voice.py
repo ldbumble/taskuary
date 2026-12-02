@@ -476,18 +476,19 @@ class HipaaGatewayHears(unittest.TestCase):
         s = MemoryStore(); s.save_connector({'ConnectorId': s.get_connector_by_type('hipaa_ai')['ConnectorId'], 'Active': 1}, 'o')
         self.assertIsNone(voice.pick(s))
 
-    def test_the_clip_rides_one_chat_message_to_a_gemini_the_gateway_lists(self):
+    def test_the_clip_rides_one_chat_message_to_the_gateways_own_model(self):
+        "No model is picked off its name (the owner, 2026-12-02): a gateway that says nothing of audio hears on its own model, its alias."
         s = _gateway_store(); clip = b'\x1aE\xdf\xa3webm-bytes'
         models = R(200, {'data': [{'id': 'claude-x'}, {'id': 'gemini-pro'}, {'id': 'gemini-flash'}, {'id': 'hipaa-ai'}]})
         with mock.patch.object(voice.requests, 'get', return_value=models) as g, \
              mock.patch.object(voice.requests, 'post', return_value=self.chat(' Send the invoice by Friday. ')) as p:
             out = voice.transcribe(s, clip, 'audio/webm;codecs=opus', 'clip.webm', mic=True, level=.2, seconds=3)
-        self.assertEqual(out, {'text': 'Send the invoice by Friday.', 'provider': 'hipaa_ai', 'model': 'gemini-flash'})
-        self.assertEqual(g.call_args[0][0], 'https://gw.example/v1/models')
+        self.assertEqual(out, {'text': 'Send the invoice by Friday.', 'provider': 'hipaa_ai', 'model': 'hipaa-ai'})
+        self.assertEqual(g.call_args[0][0], 'https://gw.example/v1/model/info')
         self.assertEqual(p.call_args[0][0], 'https://gw.example/v1/chat/completions', 'the audio goes to the card\'s own gateway only')
         self.assertEqual(p.call_args[1]['headers'], {'Authorization': 'Bearer code1'})
         body = p.call_args[1]['json']; parts = body['messages'][0]['content']
-        self.assertEqual((body['model'], body['temperature'], parts[0]['type']), ('gemini-flash', 0, 'text'))
+        self.assertEqual((body['model'], body['temperature'], parts[0]['type']), ('hipaa-ai', 0, 'text'))
         self.assertIn(voice.NO_SPEECH, parts[0]['text'])
         self.assertEqual(parts[1], {'type': 'input_audio', 'input_audio': {'data': base64.b64encode(clip).decode(), 'format': 'webm'}})
 
@@ -507,7 +508,7 @@ class HipaaGatewayHears(unittest.TestCase):
         "2026-11-25: a dictation took 149.5 s on the first 'flash' listed, thinking up to 1,535 tokens; the card's own model at low answers in 2-4 s"
         hear = ('gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'hipaa-ai')
         for own, want in (('gemini-4-hydrogen@low', 'gemini-4-hydrogen'), ('gemini-4-neon', 'gemini-4-neon'),
-                          ('claude-sonnet-5-5', 'gemini-4-hydrogen'), ('', 'gemini-4-hydrogen')):
+                          ('claude-sonnet-5-5', 'gemini-3.8-flash'), ('', 'hipaa-ai')):     # ...one that does not hear: the first the gateway says hears
             voice._GW_MODEL.clear()
             s = _gateway_store({'base_url': 'https://gw.example', 'model': own})
             with mock.patch.object(voice.requests, 'get', return_value=self.info(*hear)) as g, \

@@ -247,7 +247,7 @@ class OnePress(unittest.TestCase):
         self.assertTrue(rulebook.answered(s, {'tid': tid}, s.get_message(mid)), 'an answer with no words is his answer')
         for lane in ('asked', 'yours'):                           # ...and its rail row says so, whichever word its arrival gave it
             row = funnel.one_state(s, {'items': [{'key': f'msg:{mid}', 'kind': 'asked', 'lane': lane, 'tid': tid, 'mid': mid}]}, observed=())['items'][0]
-            self.assertEqual((row['status']['key'], row['lane'], row.get('answered'), row.get('urgent_request')), ('answered', 'yours', True, None), row)
+            self.assertEqual((row['State']['key'], row['lane'], row.get('answered'), row.get('urgent_request')), ('answered', 'yours', True, None), row)
         s.add_message({'TaskId': tid, 'Channel': 'email', 'SourceName': ME, 'FromEmail': ERIN, 'FromName': 'Erin Blake', 'Status': 'routed',
                        'Subject': 'Re: Budget sync', 'BodyText': 'Can you bring the numbers?',
                        'SentAt': (datetime.now() + timedelta(minutes=5)).strftime('%Y-%m-%d %H:%M:%S')})

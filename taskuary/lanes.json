@@ -192,6 +192,7 @@
     },
     {
       "key": "retrying",
+      "on_you": false,
       "word": "trying again",
       "role": "working",
       "mark": "⏳",
@@ -236,6 +237,7 @@
   "states": [
     {
       "key": "closed",
+      "on_you": false,
       "word": "done",
       "role": "done",
       "mark": "✅",
@@ -264,6 +266,7 @@
     },
     {
       "key": "withdrawn",
+      "on_you": false,
       "word": "withdrawn",
       "role": "muted",
       "mark": "🚫",
@@ -271,6 +274,7 @@
     },
     {
       "key": "answered",
+      "on_you": false,
       "word": "you answered",
       "role": "done",
       "mark": "↩️",
@@ -285,6 +289,7 @@
     },
     {
       "key": "dropped",
+      "on_you": false,
       "word": "dropped",
       "role": "muted",
       "mark": "🗑️",

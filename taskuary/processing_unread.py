@@ -939,5 +939,5 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
             'rules': [], 'canonical': True, 'coverage': coverage, 'arrived': arrived(store, now, query),
             'counts': {'all': counts['total'], 'unread': sum(c['unread'] for c in cards),
                        'actionable': sum(c['actionable'] for c in cards)},
-            'lanes': [{'lane': lane, 'word': funnel.LANE_WORDS[lane][0], 'role': funnel.LANE_WORDS[lane][1],
+            'lanes': [{'lane': lane, 'word': lanes.word(lane), 'role': lanes.LANE[lane]['role'],
                        'n': sum(c['lane'] == lane for c in cards)} for lane in funnel.LANES]}

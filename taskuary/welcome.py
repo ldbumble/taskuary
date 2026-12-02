@@ -55,12 +55,14 @@ def mail_home(store) -> str:
     return ''
 
 def working(store) -> list:
-    """The tasks a worker has RIGHT NOW - a live session or a headless run - which closing the window stops (terminal.shutdown_sessions)."""
-    from . import terminal
-    live = {getattr(t, 'task_id', None) for t in list(terminal.SESSIONS.values()) if getattr(t, 'alive', False)}
-    try: live |= {r.get('TaskId') for r in store.running_runs()}
-    except Exception as e: logger.debug(f'welcome: no runs read - {e}')
-    return [t for t in store.list_tasks(status='in_progress') if t['TaskId'] in live and DOCK_TAG not in str(t.get('Tags') or '')]
+    """The tasks being worked RIGHT NOW - a turn at work (taskstate.working) or a headless run - which closing the window stops
+    (terminal.shutdown_sessions). A session parked at rest, or held on his card, is no work in flight: "still being worked on" said of it
+    was untrue."""
+    from . import taskstate
+    try: runs = {r.get('TaskId') for r in store.running_runs()}
+    except Exception as e: logger.debug(f'welcome: no runs read - {e}'); runs = set()
+    return [t for t in store.list_tasks(status='in_progress')
+            if DOCK_TAG not in str(t.get('Tags') or '') and (t['TaskId'] in runs or taskstate.working(store, t['TaskId']))]
 
 def _refs(tasks: list) -> str:
     from .store import task_ref

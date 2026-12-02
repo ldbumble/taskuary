@@ -1545,8 +1545,9 @@ def section_of(line: dict) -> str:
 
 def in_flight(store) -> list:
     """What is being worked, straight off the tasks - never the model's recollection of it.
-    [{ref, tid, title, state}] newest activity first, the ones an agent has at the top."""
-    from . import terminal as term
+    [{ref, tid, title, state}] newest activity first, the ones an agent has at the top. `state`: the task's status in the words every surface
+    says it (taskstate.status - the phone said "nobody is on it" and "a reply is drafted" where the rail said "agent done" and "ready to send")."""
+    from . import taskstate, terminal as term
     live = {}
     try: live = {t['taskId']: task_kinds.shown(t) for t in term.live_sessions(tail=0) if t.get('taskId')}
     except Exception: pass
@@ -1555,17 +1556,9 @@ def in_flight(store) -> list:
         if t.get('Status') not in ('open', 'in_progress', 'waiting'): continue
         tid = t['TaskId']
         agent = live.get(tid) or (task_kinds.SHOWN if t.get('RunStatus') == 'running' else None)
-        last = _dt(store.task_last_activity(tid) or t.get('UpdatedAt') or t.get('CreatedAt'))
-        quiet_h = int((datetime.now() - last).total_seconds() // 3600) if last else None
-        # ...a CHAT task's waiting move is the agent's, whatever it is (funnel.lane_word, the owner 2026-11-05): "agent ready for you"
-        from . import general, lanes
-        state = (f'{agent} has it' if agent
-                 else (lanes.word('chat_ready') if general.handles(t) else 'a reply is drafted and waiting on you') if t.get('ReviewStatus') == 'pending'
-                 else f'quiet for {quiet_h}h' if quiet_h and quiet_h >= 24
-                 else 'nobody is on it')
+        st = taskstate.status(store, t)
         out.append({'tid': tid, 'ref': task_ref(tid), 'title': _short(t.get('Title'), 90),
-                    'kind': t.get('Kind') or '', 'agent': agent or '', 'state': state,
-                    'hot': bool(agent) or t.get('ReviewStatus') == 'pending'})
+                    'kind': t.get('Kind') or '', 'agent': agent or '', 'state': st['word'], 'hot': st['working'] or st['on_you']})
     out.sort(key=lambda r: (not r['hot'],))
     return out[:8]
 
@@ -1578,13 +1571,13 @@ def day_stats(store) -> list:
     cats = [category_of(r, team) for r in rows]
     tasks = [t for t in store.list_tasks(active_only=True) if t.get('Status') in ('open', 'in_progress', 'waiting')]
     # "arrived today" is the rail's own count (processing_unread.arrived), so a report run that found nothing is not one here either
-    from . import processing_unread
+    from . import funnel, lanes, processing_unread
     now = datetime.now()
     came = [a for a in processing_unread.arrived(store, now, processing_unread.query_for(store)) if str(a)[:10] == now.strftime('%Y-%m-%d')]
     return [{'n': len(came), 'label': 'arrived today'},
             {'n': sum(1 for c in cats if c in ('info', 'automated', 'promo', 'feed', 'report')), 'label': 'wanted nothing'},
             {'n': len(tasks), 'label': 'open'},
-            {'n': sum(1 for t in tasks if t.get('ReviewStatus') == 'pending'), 'label': 'waiting on you', 'hot': True}]
+            {'n': lanes.census(funnel.pile(store, quiet=True).get('items') or [])['on_you'], 'label': lanes.word('yours'), 'hot': True}]     # ...the rail's own count
 
 
 def _idea_message(store, i: dict, a: dict, report_title=None) -> tuple:

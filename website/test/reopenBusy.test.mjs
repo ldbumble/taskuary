@@ -18,7 +18,7 @@ test("the reopened detail is open, its reminder cleared, an owner's close read a
 
 test("a list row still saying closed does not put a reopened page back to closed", () => {
   const open = reopenedDetail({ task: { Status: "done" }, state: "closed" });
-  assert.equal(pageState({ State: "closed" }, open), "yours");
-  assert.equal(pageState({ State: "agentdone" }, open), "agentdone");
-  assert.equal(pageState({ State: "closed" }, { task: { Status: "done" }, state: "agentdone" }), "closed", "a closed task's row still wins");
+  assert.equal(pageState({ State: { key: "closed" } }, open), "yours");
+  assert.equal(pageState({ State: { key: "agentdone" } }, open), "agentdone");
+  assert.equal(pageState({ State: { key: "closed" } }, { task: { Status: "done" }, state: "agentdone" }), "closed", "a closed task's row still wins");
 });

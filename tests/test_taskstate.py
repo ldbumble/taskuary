@@ -227,8 +227,8 @@ class StandingTests(unittest.TestCase):
         s, t = self.s, self.s.get_task(tid)
         row = funnel.one_state(s, {'items': [{'tid': tid, 'key': f'task:{tid}', 'kind': 'task', 'lane': 'yours'}]})['items'][0]
         line = lambda txt: next((l for l in txt.splitlines() if f'TQ-{tid:04d}' in l), '')
-        return {'key': taskstate.state(s, t), 'header': taskstate.status(s, t)['word'], 'rail': (row['lane'], (row.get('status') or {}).get('word')),
-                'phone': remote_assistant.status_word(s, {'tid': tid}), 'brief': evening.owed(s, t, '2000-01-01'),
+        return {'key': taskstate.state(s, t), 'header': taskstate.status(s, t)['word'], 'rail': (row['lane'], (row.get('State') or {}).get('word')),
+                'phone': remote_assistant.run_state(s, {'tid': tid})['word'], 'brief': evening.owed(s, t, '2000-01-01'),
                 'advisor': line(assistant._open(s)), 'assistant': concierge.task_now(s, tid),
                 'triage': next((l for l in context.open_items(s) if f'(tid {tid})' in l), ''), 'may_close': card.may_close(s, tid)}
 

@@ -1363,13 +1363,14 @@ def _serve(store, tid: int, level: str = None) -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
     drawn (an input is in one place)."""
-    from . import general, origin, workflows
+    from . import general, origin, taskstate, workflows
     tid = int(tid)
     hold_ = origin.hold(store, tid)
     # ...and A TURN HELD AT HIS CARD IS STILL AT WORK IN THE LOG (below: drawn as waiting): read as over, it was filed done, and after his press
     # the turn went on with the chat at rest under it (walk 38: "agent working" on the header, nothing at work in the chat, for its last steps)
+    # ...its turn at work whether or not a card waits on him (taskstate.at_work); the task's status says his move (taskstate.working)
     busy = bool(getattr(general._live_of(tid), 'busy', False))
-    at_work = (general.working(store, tid) or busy and bool(general.needs_him(store, tid))) if not hold_ else busy
+    at_work = (taskstate.at_work(store, tid) or busy and taskstate.owes_him(store, tid)) if not hold_ else busy
     # ...A TURN WHOSE ANSWER IS FILED IS OVER (recorded 2026-11-12: its session read busy a beat after the answer was filed, and the dots stood
     # under that answer): with nothing heard since and no line of his waiting, nothing works - a hand-over on its way writes its turn as it goes
     # ...IN ONE VIEW OF THE HAND-OVER (Windows CI, 2026-11-21): the turn and what waits are read under the lock take_kept holds while it hears his

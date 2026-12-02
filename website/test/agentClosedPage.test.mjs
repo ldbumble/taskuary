@@ -23,7 +23,7 @@ test("an agent-closed task with no reply owed opens on Agent work, from the deta
 });
 
 test("the list's row still wins where there is one", () => {
-  assert.equal(pageState({ State: "closed" }, agentClosed), "closed");
+  assert.equal(pageState({ State: { key: "closed" } }, agentClosed), "closed");
   assert.equal(pageState(null, { state: "queued" }), "queued");
   assert.equal(pageState(null, null), null);
 });
@@ -32,5 +32,5 @@ test("a task the owner closed with a reply still opens on Close out", () => {
   const detail = { task: { Status: "done" }, state: "closed", sender: true,
     reviews: [{ ReviewId: 1, Kind: "draft_reply", Status: "sent", DraftText: "Done - thanks, Erin." }] };
   assert.equal(opens({ detail }).stage, "reply");
-  assert.equal(opens({ listRow: { State: "closed" }, detail }).stage, "reply");
+  assert.equal(opens({ listRow: { State: { key: "closed" } }, detail }).stage, "reply");
 });

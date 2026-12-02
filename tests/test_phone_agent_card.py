@@ -4,7 +4,7 @@ import json, unittest
 from taskuary import card
 from unittest import mock
 
-from taskuary import remote_assistant as ra
+from taskuary import lanes, remote_assistant as ra, taskstate
 from taskuary.store import MemoryStore
 
 
@@ -57,11 +57,14 @@ class RunEndedTests(unittest.TestCase):
         self.assertNotIn('waiting on you', ra.story_block(self.s, self.item))
 
     def test_a_finished_run_says_finished(self):
+        # ...in the desk's own word for it (taskstate.status): the phone said "finished" where the header said "agent done"
         self.event('finished', 'The ledger balances.')
-        self.assertTrue(self.agent_line().endswith('· finished'), self.agent_line())
+        word = taskstate.status(self.s, self.s.get_task(self.tid))['word']
+        self.assertTrue(self.agent_line().endswith(f'· {word}'), self.agent_line())
 
     def test_a_run_that_is_parked_still_says_it_waits_on_you(self):
-        self.assertTrue(self.agent_line().endswith('· is waiting on you'), self.agent_line())
+        self.item['State'] = {'key': 'blocked', 'word': lanes.word('blocked')}         # ...as the rail's row wears it (funnel.one_state)
+        self.assertTrue(self.agent_line().endswith(f"· {lanes.word('blocked')}"), self.agent_line())
 
     def test_a_failed_run_with_no_row_left_comes_back_to_the_chat(self):
         import json
@@ -91,7 +94,7 @@ class HeldTaskTests(unittest.TestCase):
             text = ra.turn_text({'say': 'x', 'item': item, 'chips': chips}, store=s)
         self.assertNotIn('No agent yet', text)
         self.assertIn('agent working', text.splitlines()[0])
-        self.assertIn('· working', text)
+        self.assertIn(f"· {lanes.word('working')}", text)
         self.assertNotIn('Send to agent', text)
         self.assertIn('Mark done', text)
 

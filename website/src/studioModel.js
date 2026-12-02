@@ -6,7 +6,7 @@ export const studioTaskIsLive = (task) => !!(task && (task.Session || task.RunSt
 // sitting at its prompt is waiting, not working. Same reading as ui.isWaiting (the server's verdict, else 45s of quiet) and the
 // Board's blocked state; written here because node tests this file without the JSX
 const asks = (s) => !!s && (s.waiting ?? (s.idle >= 45));
-export const studioTaskWaits = (task, liveRow = null) => !!task && (task.Status === "waiting" || task.ReviewStatus === "pending" || task.State === "blocked"
+export const studioTaskWaits = (task, liveRow = null) => !!task && (task.Status === "waiting" || task.ReviewStatus === "pending" || task.State?.key === "blocked"
   || (liveRow?.kind === "session" && asks(liveRow)) || (!!task.Session?.alive && asks(task.Session)));
 
 // the desk's name tag: Taskuary, or the tool a coding session runs - never the profile it runs under (kinds.js shownAgent)

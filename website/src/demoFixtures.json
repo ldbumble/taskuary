@@ -6126,7 +6126,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 35,
@@ -6184,7 +6184,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "agentdone"
+    "State": {"key": "agentdone", "word": "agent finished", "hint": "the agent finished and its result is ready to read", "mark": "✅", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 34,
@@ -6242,7 +6242,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "agentdone"
+    "State": {"key": "agentdone", "word": "agent finished", "hint": "the agent finished and its result is ready to read", "mark": "✅", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 33,
@@ -6300,7 +6300,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "agentdone"
+    "State": {"key": "agentdone", "word": "agent finished", "hint": "the agent finished and its result is ready to read", "mark": "✅", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 32,
@@ -6360,7 +6360,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 31,
@@ -6418,7 +6418,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 30,
@@ -6476,7 +6476,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 14,
@@ -6534,7 +6534,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 13,
@@ -6594,7 +6594,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 12,
@@ -6671,7 +6671,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "working"
+    "State": {"key": "working", "word": "agent working", "hint": "an agent is working on it — its icon spins until it finishes, asks, fails or is stopped", "mark": "⚙️", "spins": true, "working": true, "on_you": false, "column": "working", "said": ""}
    },
    {
     "TaskId": 11,
@@ -6729,7 +6729,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 10,
@@ -6787,7 +6787,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 9,
@@ -6845,7 +6845,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "theirs"
+    "State": {"key": "theirs", "word": "waiting for their input", "hint": "the last word is yours — a reply went out and nothing has come back. The ball is in their court, not yours", "mark": "📤", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 7,
@@ -6903,7 +6903,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 6,
@@ -6961,7 +6961,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 5,
@@ -7019,7 +7019,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 4,
@@ -7077,7 +7077,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 3,
@@ -7135,7 +7135,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 2,
@@ -7193,7 +7193,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 1,
@@ -7251,7 +7251,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    }
   ]
  },
@@ -7313,7 +7313,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 35,
@@ -7371,7 +7371,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "agentdone"
+    "State": {"key": "agentdone", "word": "agent finished", "hint": "the agent finished and its result is ready to read", "mark": "✅", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 34,
@@ -7429,7 +7429,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "agentdone"
+    "State": {"key": "agentdone", "word": "agent finished", "hint": "the agent finished and its result is ready to read", "mark": "✅", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 33,
@@ -7487,7 +7487,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "agentdone"
+    "State": {"key": "agentdone", "word": "agent finished", "hint": "the agent finished and its result is ready to read", "mark": "✅", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 32,
@@ -7547,7 +7547,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 31,
@@ -7605,7 +7605,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 30,
@@ -7663,7 +7663,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 29,
@@ -7721,7 +7721,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 28,
@@ -7779,7 +7779,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 27,
@@ -7837,7 +7837,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 26,
@@ -7895,7 +7895,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 25,
@@ -7953,7 +7953,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 24,
@@ -8011,7 +8011,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 23,
@@ -8069,7 +8069,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 22,
@@ -8127,7 +8127,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 21,
@@ -8185,7 +8185,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 20,
@@ -8243,7 +8243,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 19,
@@ -8301,7 +8301,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 18,
@@ -8359,7 +8359,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 17,
@@ -8417,7 +8417,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 16,
@@ -8475,7 +8475,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": true,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 15,
@@ -8533,7 +8533,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 14,
@@ -8591,7 +8591,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 13,
@@ -8651,7 +8651,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 12,
@@ -8728,7 +8728,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "working"
+    "State": {"key": "working", "word": "agent working", "hint": "an agent is working on it — its icon spins until it finishes, asks, fails or is stopped", "mark": "⚙️", "spins": true, "working": true, "on_you": false, "column": "working", "said": ""}
    },
    {
     "TaskId": 11,
@@ -8786,7 +8786,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 10,
@@ -8844,7 +8844,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 9,
@@ -8902,7 +8902,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "theirs"
+    "State": {"key": "theirs", "word": "waiting for their input", "hint": "the last word is yours — a reply went out and nothing has come back. The ball is in their court, not yours", "mark": "📤", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 8,
@@ -8960,7 +8960,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "closed"
+    "State": {"key": "closed", "word": "done", "hint": "the task is closed - by you, or by the agent that finished it", "mark": "✅", "spins": false, "working": false, "on_you": false, "column": null, "said": ""}
    },
    {
     "TaskId": 7,
@@ -9018,7 +9018,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 6,
@@ -9076,7 +9076,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 5,
@@ -9134,7 +9134,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 4,
@@ -9192,7 +9192,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 3,
@@ -9250,7 +9250,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "approve"
+    "State": {"key": "approve", "word": "ready to send", "hint": "a reply, an action or a task's finish on GitHub or a tracker (approve its change, close it where it lives) waits for your yes", "mark": "🏁", "spins": false, "working": false, "on_you": true, "column": "agentdone", "said": ""}
    },
    {
     "TaskId": 2,
@@ -9308,7 +9308,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    },
    {
     "TaskId": 1,
@@ -9366,7 +9366,7 @@
     "Queued": null,
     "Waiting": 0,
     "HadAgent": false,
-    "State": "yours"
+    "State": {"key": "yours", "word": "on you", "hint": "real work with nobody on it yet", "mark": "📋", "spins": false, "working": false, "on_you": true, "column": null, "said": ""}
    }
   ]
  },

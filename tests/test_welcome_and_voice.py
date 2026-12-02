@@ -110,13 +110,12 @@ class GoodbyeTests(unittest.TestCase):
 
     # Closing stopped every running agent three seconds after a goodbye that said "Nothing is lost" (B3, 2026-10-11)
     def working_store(self):
-        from taskuary import terminal
         s = store(); tid = s.create_task({'Title': 'Fix the ledger export', 'Summary': 'x'}, 'owner')
         s.update_task(tid, {'Status': 'in_progress'}, 'agent:coding')
         idle = s.create_task({'Title': 'Not being worked', 'Summary': 'x'}, 'owner')
         s.update_task(idle, {'Status': 'in_progress'}, 'owner')                     # in progress, but no worker has it
-        live = mock.Mock(task_id=tid, alive=True)
-        return s, tid, mock.patch.dict(terminal.SESSIONS, {'s1': live}, clear=True)
+        # ...its session's turn at work, as taskstate reads it (general.working, the one reader)
+        return s, tid, mock.patch('taskuary.general.working', side_effect=lambda store, t: t == tid)
 
     def test_the_goodbye_names_the_work_the_close_stops(self):
         s, tid, sessions = self.working_store()

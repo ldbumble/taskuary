@@ -59,7 +59,7 @@ test("an agent the Board lists as waiting on you is waiting here too, not workin
   const quiet = { Status: "in_progress", Kind: "general", RunStatus: "running", RunAgent: "atlas", RunStartedAt: "2026-09-10 12:00:00" };
   assert.equal(studioTaskState(quiet, { kind: "session", waiting: true }, [], now).label, "waiting on you");
   assert.equal(studioTaskState(quiet, { kind: "session", idle: 60 }, [], now).label, "waiting on you");
-  assert.equal(studioTaskState({ ...quiet, State: "blocked" }, null, [], now).tone, "waiting");
+  assert.equal(studioTaskState({ ...quiet, State: { key: "blocked" } }, null, [], now).tone, "waiting");
   assert.equal(studioTaskState({ ...quiet, Session: { alive: true, waiting: true } }, null, [], now).pose, "hand");
   assert.equal(studioTaskState(quiet, { kind: "session", waiting: false }, [], now).label, "working · 21m");
 });

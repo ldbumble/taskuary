@@ -366,8 +366,8 @@ def met(store, tid, since: str = ''):
     return summ['nothing_left']
 def unmet(store, tid) -> bool:
     "Did task `tid`'s agent's last turn end saying its goal is not met, with no turn of it at work now?"
-    from . import general
-    return met(store, tid) is False and not general.working(store, int(tid))
+    from . import taskstate
+    return met(store, tid) is False and not taskstate.working(store, int(tid))
 
 
 def _standing(store, tid) -> tuple:

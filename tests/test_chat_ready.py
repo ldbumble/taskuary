@@ -12,9 +12,9 @@ def test_the_phone_and_the_assistant_say_agent_ready_for_you_for_a_chat_task_and
     ready = lanes.word('chat_ready')
     for lane in funnel.CHAT_READY_LANES:
         assert funnel.lane_word({'lane': lane, 'chat': True}) == ready
-        assert funnel.lane_word({'lane': lane}) == funnel.LANE_WORDS[lane][0]
+        assert funnel.lane_word({'lane': lane}) == lanes.word(lane)
         assert funnel_presentation.state_of({'lane': lane, 'chat': True, 'kind': 'action'}) == ready
-    assert funnel.lane_word({'lane': 'working', 'chat': True}) == funnel.LANE_WORDS['working'][0], 'only the waiting move changes words'
+    assert funnel.lane_word({'lane': 'working', 'chat': True}) == lanes.word('working'), 'only the waiting move changes words'
     assert remote_assistant.status_line({'lane': 'approve', 'chat': True, 'why': 'a draft to Erin Blake'}).startswith(ready)
 
 
@@ -78,7 +78,7 @@ def test_after_his_press_settles_the_one_card_the_rail_row_reads_agent_done_neve
                                                  'amount': 200, 'account': 'Software subscriptions'})})
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The Payworth bill is set up for your press.')
     c, owner = TestClient(server.app), {'X-Taskuary-Token': 'pytest-owner-token'}
-    row = lambda: next((i['lane'], (i.get('status') or {}).get('word')) for i in c.get('/api/funnel/pile', params={'force': 1}, headers=owner).json()['items']
+    row = lambda: next((i['lane'], (i.get('State') or {}).get('word')) for i in c.get('/api/funnel/pile', params={'force': 1}, headers=owner).json()['items']
                        if i.get('tid') == tid)
     with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'), \
          mock.patch.dict(reports.REGISTRY, {'quickbooks_bill': lambda cfg: {'rows': [{'url': 'https://quickbooks.example/bill/1'}], 'columns': ['url']}}):

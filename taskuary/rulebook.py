@@ -208,7 +208,10 @@ def state(store, item: dict, verbs: list) -> tuple:
     from . import card
     if tid and (r := card.pending(store, tid, 'acts')):
         h = card.of_review(store, r); return 'action_held', {'what': h['what'], EV: [h['id']]}
-    if lane == 'working' or (tid and _at_work(store, 'task', tid)): return 'working', {}
+    # ...AT WORK BY THE TASK'S ONE READING (taskstate.working): its continue writes no event until the prompt lands, so "the agent stopped and is
+    # waiting on you" stood over an agent already continued (2026-10-13); a row with no task has its lane
+    from . import taskstate
+    if (taskstate.working(store, tid) if tid else lane == 'working'): return 'working', {}
     if kind == 'agent' and (it.get('asking') or lane == 'blocked'): return 'agent_asking', {}
     # ...and a run that ENDED on a question to the owner - a restart cut it off at "go ahead?" - is still asking, not stopped: the finish
     # check read it as stopped work and lit Reply to the sender over the agent's ask (the owner, 2026-11-03)
@@ -838,16 +841,6 @@ def offered(store, item: dict, known: dict = None) -> list:
         lead.append(buttons.chip('continue') | {'label': buttons.label('try_again'), 'hint': buttons.hint('try_again')})
     elif f and not f.get('unknown'): lead.append(buttons.chip('new_task', 'fix') | {'task': fix_task(store, item, f)})
     return lead + verbs
-
-
-
-def _at_work(store, target_kind: str, target_id) -> bool:
-    """An agent at work on the task is nothing for the owner to do. Its continue writes no event the revision sees until the
-    prompt lands, so "the agent stopped and is waiting on you" stood over an agent already continued (the owner, 2026-10-13)."""
-    if target_kind != 'task': return False
-    from . import workerstate
-    try: return workerstate.status(store, int(target_id)).get('state') == 'working'
-    except Exception: return False
 
 
 

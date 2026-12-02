@@ -45,8 +45,10 @@ class AgentStatesAgreeTests(unittest.TestCase):
         for kind in ('coding', 'general'):
             for st, want in AGREE.items():
                 tid = self.w[f'{kind}-{st}']
-                got[f'{kind}-{st}'] = (self.tasks[tid]['State'], self.pile.get(tid, {}).get('lane'))
-        self.assertEqual(got, {f'{k}-{st}': want for k in ('coding', 'general') for st, want in AGREE.items()})
+                got[f'{kind}-{st}'] = (self.tasks[tid]['State']['key'], self.pile.get(tid, {}).get('lane'))
+        # ...a chat agent done for now is the chat's own done, on the list as on its header (taskstate.status: one key everywhere)
+        want = {f'{k}-{st}': w for k in ('coding', 'general') for st, w in AGREE.items()}; want['general-finished'] = ('chat_done', 'yours')
+        self.assertEqual(got, want)
 
     def test_every_agent_is_on_the_board_in_its_column(self):
         """The Board draws agent work only (HadAgent): a general agent that finished or failed leaves only its worker events, and
@@ -56,7 +58,8 @@ class AgentStatesAgreeTests(unittest.TestCase):
             for st in AGREE:
                 t = self.tasks[self.w[f'{kind}-{st}']]
                 self.assertTrue(t['HadAgent'], f'{kind}-{st}')
-                self.assertIsNotNone(taskstate.column(t['State']), f'{kind}-{st}')
+                self.assertIsNotNone(t['State']['column'], f'{kind}-{st}')
+                self.assertEqual(t['State']['column'], taskstate.column(t['State']['key']))
 
     def test_an_asking_agent_carries_its_question_everywhere(self):
         for kind in ('coding', 'general'):

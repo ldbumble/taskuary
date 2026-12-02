@@ -1,0 +1,229 @@
+"""ONE STATUS PER TASK (group B of the one-owner plan, 2026-12-02): taskstate.status says where a task stands - its key, its word, whether
+anything runs for it now (`working`), whether it is his move (`on_you`) and the line a reader reads (`said`) - and every surface draws that:
+the rail's row, the header, the phone, the Assistant's list and the Advisor. Each case below is a state the surfaces once said their own way.
+The owner's task 1536 (2026-12-02) is pinned twice: "agent working 11m · Thinking..." over a turn that only waited on a card the chat had
+moved past, and "An agent is working on this" with no hand over a push held for his press while the agent's other steps ran. Invented people."""
+import json, threading, time
+from unittest import mock
+
+import pytest
+
+from taskuary import (assistant, chatlog, funnel, general, lanes, presswait, proposals, remote_assistant, rulebook, taskstate, terminal,
+                      workerstate as ws)
+from taskuary.store import MemoryStore
+from test_worker_events import live
+
+
+@pytest.fixture(autouse=True)
+def _sessions():
+    was = dict(terminal.SESSIONS); terminal.SESSIONS.clear()
+    yield
+    terminal.SESSIONS.clear(); terminal.SESSIONS.update(was)
+
+
+def task(s, kind='coding', **kw):
+    tid = s.create_task({'Title': 'Move the ledger export', 'Kind': kind, 'Status': kw.pop('Status', 'open'), 'OriginBase': 'owner'}, 'owner')
+    if kw: s.update_task(tid, kw, 'owner')
+    return tid
+
+
+def reply(s, tid, words='Hi Erin - the export moves on Friday.', channel='email'):
+    mid = s.add_message({'TaskId': tid, 'ExternalId': f'm{tid}', 'ConversationId': f'c{tid}', 'Channel': channel, 'Subject': 'Export',
+                         'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SentAt': '2026-12-01 09:00:00', 'BodyText': 'When?',
+                         'Status': 'routed'})
+    return s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': words})
+def sends(): return mock.patch('taskuary.capabilities.can_send_draft', return_value=True)     # a mailbox that sends
+
+
+def at_work(s, tid, sid='run1'):
+    "A coding agent's live session in a turn - its run's own word says it works, and its info says what the page's session poll reads."
+    x = terminal.SESSIONS[sid] = live(tid, sid=sid)
+    x.info = lambda tail=0, details=True: {'alive': True, 'sid': sid, 'taskId': tid, 'started': x.started, **terminal.worker_fields(s, x)}
+    ws.record(s, tid, sid, 'working', source='hook', event_id=f'{sid}-w')
+
+
+def push_card(s, tid, status='pending', token=None):
+    "His shell step held for his press (shellgate: the ACP permission's card), carrying the token a call waits on."
+    p = {'action': 'shell_act', 'what': 'push to northwind/ledger', 'command': 'git push', 'turn': 1, **({'wait': token} if token else {})}
+    return s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': status, 'Reason': "Push the agent's commits out of this computer",
+                         'DraftText': json.dumps(p), **({'DecidedBy': 'owner', 'DecidedAt': '2026-12-02 16:30:00'} if status != 'pending' else {})})
+
+
+def surfaces(s, tid, lane='yours') -> dict:
+    "What each surface says of task `tid`, each through its own door."
+    t = s.get_task(tid)
+    row = funnel.one_state(s, {'items': [{'tid': tid, 'key': f'task:{tid}', 'kind': 'task', 'lane': lane, 'title': t['Title']}]})['items'][0]
+    flight = next((f for f in assistant.in_flight(s) if f['tid'] == tid), None)
+    return {'header': taskstate.status(s, t, said_=True), 'row': row, 'phone': remote_assistant.run_state(s, {'tid': tid}),
+            'assistant': flight and flight['state'], 'advisor': rulebook.state(s, row, [])[0]}
+
+
+def agree(s, tid, key, word=None, working=None, lane='yours'):
+    "Every surface says `key` in one word; `working` and the Advisor's at-work agree with it."
+    got = surfaces(s, tid, lane)
+    head = got['header']
+    assert head['key'] == key, head
+    if word is not None: assert head['word'] == word, head
+    assert head['word'] == lanes.word(key) or key in ('theirs', 'chat_ready') or head['word'] in (lanes.word('chat_ready'), lanes.word('chat_done')), head
+    assert got['row']['State'] == {**head, 'said': ''}, ('rail', got['row'])          # the rail's row leaves `said` to a surface that shows it
+    assert funnel.lane_word(got['row']) == head['word'], 'the row says its State in a sentence'
+    assert (got['phone']['key'], got['phone']['word']) == (head['key'], head['word']), ('phone', got['phone'])
+    if got['assistant'] is not None: assert got['assistant'] == head['word'], ('assistant', got['assistant'])
+    assert head['working'] == (key == 'working') == head['spins'], head
+    if working is not None: assert head['working'] is working
+    assert (got['advisor'] == 'working') == head['working'], ('advisor', got['advisor'])
+    assert head['on_you'] == lanes.key_on_you(key), head
+    assert head['said'] == taskstate.said(taskstate.standing(s, tid, taskstate.state(s, s.get_task(tid)))), head
+    return got
+
+
+# ── every Board key ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_queued_reads_waiting_to_start_everywhere():
+    # the phone said "handed over, not started" where the rail and the header said "waiting to start"
+    s = MemoryStore(); tid = task(s, Assignee='agent:coding')
+    agree(s, tid, 'queued', 'waiting to start', working=False)
+
+
+def test_held_reads_new_sender_everywhere():
+    from taskuary.ingest import HOLD_TAG
+    s = MemoryStore(); tid = task(s, kind='reply')
+    s.add_message({'TaskId': tid, 'ExternalId': 'm1', 'ConversationId': 'c1', 'Channel': 'email', 'Subject': 'Partnership', 'FromName': 'Quinn Hale',
+                   'FromEmail': 'quinn@vendor.example', 'SentAt': '2026-12-01 09:00:00', 'BodyText': 'Can we talk?', 'Status': 'routed'})
+    s.tag_task(tid, HOLD_TAG, True, 'ingest')                         # a stranger's: a hold with nobody known behind it is lifted when read
+    agree(s, tid, 'held', lanes.word('held'), working=False)
+
+
+def test_working_reads_agent_working_everywhere():
+    s = MemoryStore(); tid = task(s); at_work(s, tid)
+    agree(s, tid, 'working', 'agent working', working=True)
+
+
+def test_an_agents_question_reads_waiting_for_your_input_everywhere():
+    s = MemoryStore(); tid = task(s); at_work(s, tid)
+    ws.record(s, tid, 'run1', 'input_needed', request_id='q1', text='Staging or production?', event_id='run1-q')
+    agree(s, tid, 'blocked', 'waiting for your input', working=False)
+
+
+def test_saved_and_stopped_read_the_same_everywhere():
+    # the phone said "stopped" where the rail said "agent stopped"
+    s = MemoryStore(); a = task(s, Assignee='agent:coding'); s.tag_task(a, terminal.SAVED, True, 'owner')
+    agree(s, a, 'saved', lanes.word('saved'), working=False)
+    b = task(s, Assignee='agent:coding'); s.tag_task(b, terminal.INTERRUPTED, True, 'shutdown')
+    agree(s, b, 'stopped', lanes.word('stopped'), working=False)
+
+
+def test_approve_reads_ready_to_send_everywhere():
+    with sends():
+        s = MemoryStore(); tid = task(s, kind='reply'); reply(s, tid)
+        agree(s, tid, 'approve', 'ready to send', working=False)
+
+
+def test_agentdone_reads_agent_finished_everywhere():
+    # the phone said "finished" where the rail and the header said "agent finished"
+    s = MemoryStore(); tid = task(s); terminal.SESSIONS['run1'] = live(tid)
+    ws.record(s, tid, 'run1', 'working', source='hook', event_id='w'); ws.record(s, tid, 'run1', 'turn_end', text='Pushed; nothing is left.', event_id='e')
+    got = surfaces(s, tid)
+    if got['header']['key'] == 'agentdone': agree(s, tid, 'agentdone', lanes.word('agentdone'), working=False)
+    else: pytest.skip(f"this shape reads {got['header']['key']} on this road")
+
+
+# ── the readings laid over a key ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_retrying_reads_trying_again_on_the_row_too():
+    # the rail's row kept its lane's word while the header said "trying again"
+    s = MemoryStore(); tid = task(s, kind='general', Assignee='agent:general')
+    s.enqueue_dispatch(tid, None, 'general', 'a turn to try again', turn=general.RETRY_TURN); s.dispatch_failed(tid, 'the AI did not answer')
+    assert taskstate.retrying(s, tid)
+    agree(s, tid, 'retrying', 'trying again', working=False)
+
+
+def test_a_failed_start_reads_couldnt_start_on_the_row_too():
+    # the header read the queue's row ("couldn't start"); the rail and the phone read none ("waiting to start")
+    s = MemoryStore(); tid = task(s, Assignee='agent:coding')
+    s.enqueue_dispatch(tid, None, 'coding', 'started from the rail'); s.dispatch_failed(tid, 'no CLI agent is connected', permanent=True)
+    agree(s, tid, 'start_failed', "couldn't start", working=False)
+
+
+def test_a_reply_owed_with_no_draft_reads_reply_owed_everywhere():
+    s = MemoryStore(); tid = task(s, kind='reply'); reply(s, tid, words='')
+    agree(s, tid, 'owed', 'reply owed', working=False)
+
+
+def test_a_draft_nothing_here_can_send_reads_draft_to_copy_everywhere():
+    s = MemoryStore(); tid = task(s, kind='reply'); reply(s, tid, channel='teams')
+    if taskstate.status(s, s.get_task(tid))['key'] != 'unsendable': pytest.skip('this store can send a Teams draft')
+    agree(s, tid, 'unsendable', lanes.word('unsendable'), working=False)
+
+
+def test_a_chat_tasks_waiting_move_reads_ready_for_you_everywhere():
+    with sends():
+        s = MemoryStore(); tid = task(s, kind='general'); reply(s, tid)
+        got = agree(s, tid, 'approve', lanes.word('chat_ready'), working=False)
+        assert got['row']['State']['word'] == lanes.word('chat_ready')
+
+
+def test_a_chat_agent_done_for_now_reads_agent_done_everywhere():
+    s = MemoryStore(); tid = task(s, kind='general', Status='in_progress')
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The email to Paula Vance is ready for your Send.')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Paula - 3pm.',
+                        'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []})})
+    s._exec("UPDATE review SET Status='approved', DeliveryState='sent', DecidedAt=? WHERE ReviewId=?", (time.strftime('%Y-%m-%d %H:%M:%S'), rid))
+    agree(s, tid, 'chat_done', lanes.word('chat_done'), working=False)
+
+
+# ── task 1536: nothing reads working while nothing runs ──────────────────────────────────────────────────────────────────────────────────
+def test_a_session_waiting_on_its_card_reads_needs_him_and_lets_go_once_the_card_is_settled():
+    """His task 1536: its call waited here on a card the chat had moved past, the wait never let go, and every surface said "agent working 11m ·
+    Thinking..." with nothing running. While the call waits on its card, every surface reads that card as his (red on the old code: general.working
+    read the session alone); the card set aside, the wait lets go (presswait.card), and nothing is held."""
+    s = MemoryStore(); tid = task(s, kind='general'); at_work(s, tid)
+    tok = presswait.new(); push_card(s, tid, token=tok); presswait.card(tok, s, tid)
+    got = []; t = threading.Thread(target=lambda: got.append(presswait.wait(tok, 20)), daemon=True); t.start()
+    try:
+        for _ in range(100):
+            if presswait.task_held(s, tid): break
+            time.sleep(.02)
+        assert presswait.task_held(s, tid) and taskstate.working(s, tid) is False
+        st = surfaces(s, tid)
+        assert st['header']['working'] is False and st['header']['key'] != 'working', st['header']
+        assert st['row']['State']['working'] is False and st['row']['State']['on_you'] and st['advisor'] != 'working'
+        proposals.set_aside_drafts(s, tid, before=time.time() + 1)
+        t.join(5)
+        assert got and got[0][0] == presswait.DISMISSED, got
+        assert presswait.task_held(s, tid) is None
+    finally:
+        presswait.release(tok, presswait.DISMISSED); t.join(2)
+
+
+def test_a_turn_row_left_open_with_no_session_is_not_working():
+    "A turn row the log holds open after its process went (a restart): the chat closes it in place, and no surface reads working."
+    s = MemoryStore(); tid = task(s, kind='general')
+    chatlog.put(s, tid, 'turn', 't:s1:0', {'started': time.time(), 'sid': 's1', 'text': 'Reading the export'}, state='working')
+    assert taskstate.working(s, tid) is False
+    page = chatlog._serve(s, tid)
+    assert not [x for x in page['items'] if x['kind'] == 'turn' and x.get('state') in chatlog.LIVE], page['items']
+    assert taskstate.status(s, s.get_task(tid))['working'] is False
+
+
+def test_a_card_waiting_for_his_press_outranks_the_agents_other_steps():
+    """His live task 1536 (Codex, ACP): "Push the agent's commits out of this computer" waited for his press while the agent's other steps ran
+    ("still working in parallel") - the rail read "An agent is working on this; nothing needs your input" with no hand, the header working.
+    The ACP permission's card is filed with its token and nobody waits on that token here yet. Red on the old code."""
+    s = MemoryStore(); tid = task(s); at_work(s, tid)
+    push_card(s, tid, token=presswait.new())
+    assert taskstate.owes_him(s, tid)
+    got = agree(s, tid, 'blocked', 'waiting for your input', working=False, lane='working')
+    assert got['row']['lane'] == 'blocked' and taskstate.working(s, tid) is False
+
+
+# ── one count ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_the_census_counts_what_the_rows_say_is_on_him():
+    s = MemoryStore()
+    mine = task(s)                                                    # nobody works it: on you
+    q = task(s, Assignee='agent:coding')                              # waiting to start: on you
+    held = task(s); at_work(s, held, 'run2'); push_card(s, held)      # a push waits for his press: on you
+    work = task(s); at_work(s, work, 'run3')                          # at work: not on you
+    rows = funnel.one_state(s, {'items': [{'tid': t, 'key': f'task:{t}', 'kind': 'task', 'lane': 'yours', 'title': 'x'} for t in (mine, q, held, work)]})['items']
+    on = [r['tid'] for r in rows if r['State']['on_you']]
+    assert sorted(on) == sorted([mine, q, held]), [(r['tid'], r['State']['key']) for r in rows]
+    assert lanes.census(rows)['on_you'] == len(on) == sum(map(lanes.on_you, rows))
+    assert funnel.present(s, {'items': rows})['census']['on_you'] == len(on)

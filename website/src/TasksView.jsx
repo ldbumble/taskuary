@@ -414,7 +414,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                 {/* the third line, and ONLY when it has something to say - a queued task with no list
                     stays two lines, so the rail does not pay for this everywhere */}
                 {/* A START THAT FAILED says so on the row, with the error (T10) - it said "starts by itself when it can" */}
-                {task.State === "queued" && task.Queued?.state === "failed" && (
+                {task.State?.key === "start_failed" && task.Queued && (
                   <Typography noWrap title={task.Queued.lastError || ""} sx={{ fontSize: 10.5, mt: 0.45, color: "var(--tq-danger, #8a3646)", fontWeight: 600 }}>
                     couldn't start{task.Queued.lastError ? `: ${task.Queued.lastError}` : ""}{task.Queued.permanent ? " - a setup problem, Start won't fix it" : ""}
                   </Typography>

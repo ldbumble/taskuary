@@ -526,7 +526,6 @@ def present(store, payload: dict) -> dict:
 # phone and the lane's word on the desk. Each card now carries `shows` - {who, state, move} - and both surfaces read it.
 # Every word is a pure function of the card, so its stamp (item_revision) stays one too: no clock in it. When a row
 # comes back (back_in) is the exception - it counts down, so it is worked out where it is drawn.
-_LANE_WORDS = {k: l['word'] for k, l in lanes.LANE.items()}
 _AGENT_LANES = {'blocked', 'stopped', 'saved', 'queued', 'working', 'broken', 'unjudged'}
 # A SERVICE'S MAIL names the service, not the display name it borrowed: GitHub sends a failed run from notifications@github.com
 # under the name of whoever pushed - the owner - so the FYI band read the owner's own first name (2026-10-13)
@@ -569,9 +568,9 @@ def state_of(i: dict) -> str:
     # ...and so does a finished run's row (processing_unread), its line "the assistant finished" - the pill said "on you" over it (2026-11-08)
     if i.get('kind') == 'agentdone' or (i.get('finished') and i.get('lane') == 'yours' and not i.get('chat_done')): return lanes.word('agentdone')
 
-    # ...and a chat task's waiting move says "agent ready for you" (funnel.lane_word), as its rail row does
-    word = (lanes.word('chat_done') if i.get('chat_done') else lanes.word('chat_ready') if i.get('chat') and i.get('lane') in ('blocked', 'approve')
-            else _LANE_WORDS.get(str(i.get('lane') or ''))) or _LANE_WORDS['fyi']
+    # ...and its task's own word (State), a chat task's waiting move "agent ready for you" - the row's one word (funnel.lane_word)
+    from .funnel import lane_word
+    word = lane_word(i) or lanes.word('fyi')
     return 'wants a yes' if i.get('lane') == 'approve' and i.get('kind') == 'action' and not i.get('closeout') and not i.get('chat') else word
 
 

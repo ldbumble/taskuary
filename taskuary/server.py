@@ -1351,8 +1351,8 @@ def tasks(status: str = None, active: bool = False, q: str = None):
                       'Session': sessions.get(t['TaskId']),
                       'Queued': _queued_info(qs.get(t['TaskId'])), 'Waiting': wc.get(t['TaskId'], 0),
                       'HadAgent': t['TaskId'] in agented,
-                      # what the task IS right now - the one state the list's chip and the Board's column both draw (T1-T9)
-                      'State': taskstate.state(store, t, sessions.get(t['TaskId']), qs.get(t['TaskId']))}
+                      # what the task IS right now - the one status the list's chip, the Board's column, the rail and the header draw (T1-T9)
+                      'State': taskstate.status(store, t, sessions.get(t['TaskId']), qs.get(t['TaskId']))}
                      for t in store.list_tasks(status, active_only=active, q=q, also=rail)]}
 
 
@@ -2585,8 +2585,9 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
             # ...and what the task IS, the list's own State (taskstate): the table opens a task with no list row, and without it an
             # agent's own close read "stopped and saved" and opened on Close out (the owner, 2026-10-21)
             'state': (st := _task_state(task_id, d, session)),
-            # ...and ITS STATUS IN WORDS, said once (taskstate.status): the header's pill draws it as the phone and the bell say it
-            'status': _task_status(task_id, d, session, st),
+            # ...and ITS STATUS, said once (taskstate.status): the header's pill draws it as the rail, the phone and the bell say it - and
+            # whether anything runs for it now (State.working), the one fact the header's "agent working" reads
+            'State': _task_status(task_id, d, session, st),
             # ...and what a watch on it waits for, in its one line (watch.line - the chip's hover and the rail's row say the same)
             'watch': watch.line(store, d['task']),
             # ...and its "back when ..." alone, for a page that already leads with the why (taskLayout.aboutOf)

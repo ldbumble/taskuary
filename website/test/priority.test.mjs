@@ -32,7 +32,7 @@ test("the urgent dot goes once the row is answered or done, and stands while it 
   const sent = { lane: "yours", kind: "wrapup", chat_done: true, priority: "urgent" };
   assert.equal(railStatus(sent).role, "done");
   assert.equal(urgentMark(sent, isUrgent(sent), railStatus(sent)), false, "his reply went: no dot");
-  const answered = { lane: "yours", kind: "asked", priority: "urgent", answered: true, status: { key: "answered", word: "you answered" } };
+  const answered = { lane: "yours", kind: "asked", priority: "urgent", answered: true, State: { key: "answered", word: "you answered" } };
   assert.equal(railStatus(answered).word, "you answered", "the server's word, never the lane's 'on you'");
   assert.equal(urgentMark(answered, isUrgent(answered), railStatus(answered)), false);
   const closed = { lane: "yours", kind: "agentdone", priority: "urgent", closed: true };

@@ -21,10 +21,11 @@ const UNSENDABLE = "unsendable";
 // AN AGENT LANE IS A CLAIM ABOUT A LIVE SESSION, and a newer read of the task can take it back (the owner, 2026-10-23: "this shows agent
 // working but it's not working"). An agent finished, its pty closed, its reply waited in Close out - and the rail row and the header pill
 // said "agent working" for seven minutes, from a rail built while it worked, beside a Result that said it had finished. `page`: the
-// task's own read when it was asked after the rail's (taskDetail.pageRead) - no live session, and a state past the agent's work - and
-// then that state is the row's: ready to send, agent finished, stopped. The rail's own words stand for every other lane.
+// task's own read when it was asked after the rail's (taskDetail.pageRead) - nothing running for it (State.working, the server's one answer)
+// and another state - and then that state is the row's: waiting for your input over a held card, ready to send, agent finished, stopped
+// (task 1536, 2026-12-02: the row read "An agent is working on this" over a push waiting for his press). The rail's own words stand otherwise.
 const AGENT_LANES = new Set(["working", "blocked"]);
-export const agentGone = (item, page) => !!page && AGENT_LANES.has(item?.lane) && !page.live && !!page.state && !AGENT_LANES.has(page.state)
+export const agentGone = (item, page) => !!page && AGENT_LANES.has(item?.lane) && !page.working && !!page.state && page.state !== item.lane
   && !!taskStateMeta(page.state);
 // A REPLY OWED WITH NO DRAFT YET is no flag and no "ready to send" (the owner, 2026-10-27): the rail, the header and the phone said
 // "ready to send" over a reply nothing had written - it reads "reply owed" until the draft lands (funnel: `draft: false`)
@@ -47,11 +48,12 @@ export const chatReady = (st, chat) => (!chat || !st ? st : CHAT_READY.has(st.ke
 export const chatOf = (rail, general = false) => (rail ? !!(rail.chat || rail.chat_done) : !!general);
 export const railStatus = (item, cantSend = false, page = null) => chatReady(railStatus_(item, cantSend, page), !!item?.chat || !!item?.chat_done);
 const railStatus_ = (item, cantSend = false, page = null) => {
-  if (agentGone(item, page)) return taskStatus({ state: page.state, cantSend });
+  if (agentGone(item, page)) return taskStatus({ state: page.state, server: page.status, cantSend });
   if (!item?.lane) return null;
-  // ...A TASK HE ANSWERED, NO AGENT ON IT, READS "you answered" (funnel.one_state marks the row `answered`; walk 25, 2026-11-26: "on you" over an
-  // invite he had accepted): the server's status as it said it - the row keeps its place under Tasks, and its lane's word is not its state
-  if (item.answered && item.status?.key) return fromServer(item.status);
+  // ...A ROW THAT WEARS ITS TASK'S STATE (funnel.one_state: `State`, taskstate.status) DRAWS IT AS THE HEADER AND THE PHONE SAY IT - a reply
+  // owed, a draft to copy, a chat's words, "you answered", trying again all read there (walk 25; the roads audit #9); only a send the server
+  // refused says so over it
+  if (item.State?.key && !item.not_sent) return fromServer(item.State);
   if (owedNoDraft(item)) return said(OWED, { ...rowMeta(item), ...KIND_META[OWED] }, false);
   const copy = cantSend && !item.not_sent && item.lane === "approve" && item.kind === "review";
   // ...a FINISHED run's row (processing_unread: lane yours, `finished`) is the agent's finish, as its line says: the pill read "on you"
@@ -59,10 +61,7 @@ const railStatus_ = (item, cantSend = false, page = null) => {
   const done = item.finished && item.lane === "yours" && !KIND_META[item.kind];
   const key = copy ? UNSENDABLE : item.not_sent ? "not_sent" : item.hold ? "held" : done ? "agentdone" : KIND_META[item.kind] ? item.kind : item.lane;
   const spins = item.lane === "working" && !item.settling;
-  // ...and the server's words for the very state it read (funnel.one_state: taskstate.status) - whose input it waits for, by name
-  // ...and its sentence where the server says more than the lane's (taskstate.status: what a watch waits for, watch.line)
-  const own = item.status?.key === key && item.status.word ? { word: item.status.word, ...(item.status.hint ? { hint: item.status.hint } : {}) } : {};
-  return said(key, copy ? { ...rowMeta(item), ...KIND_META[UNSENDABLE] } : done ? { ...rowMeta(item), ...KIND_META.agentdone } : { ...rowMeta(item), ...own }, spins);
+  return said(key, copy ? { ...rowMeta(item), ...KIND_META[UNSENDABLE] } : done ? { ...rowMeta(item), ...KIND_META.agentdone } : rowMeta(item), spins);
 
 };
 // ...and the line under the row on the table: the rail's `why` ("An agent is working on this ...") goes with the lane it explains
@@ -95,7 +94,7 @@ export const fromServer = (s) => (s?.key ? said(s.key, { ...(taskStateMeta(s.key
 // `queued`: the task's dispatch-queue row - a start that FAILED says "couldn't start", never "waiting to start" (the owner, 2026-11-06)
 export const taskStatus = ({ chat = false, queued = null, ...o } = {}) => {
   // ...a turn Taskuary tries again by itself is its own, never his (the judge's look, 2026-11-20: "agent waiting on you" over it) - taskstate.status
-  if (queued?.retryTurn && queued.state === "retrying" && !o.live?.working) return said("retrying", KIND_META.retrying, false);
+  if (queued?.retryTurn && queued.state === "retrying" && !(o.live?.alive && !o.live.waiting)) return said("retrying", KIND_META.retrying, false);
   const st = chatReady(taskStatus_({ ...o, chat }), chat);
   return st?.key === "queued" && queued?.state === "failed" ? said("start_failed", KIND_META.start_failed, false) : st;
 };

@@ -592,7 +592,9 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
    until the agent hears it, then in the chat where it heard it. */
 const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop = null, onNow = null }) => {
   const rows = items.filter((x) => x.kind !== "arrival"), shown = waitingShown(rows, 2), more = rows.length - shown.length;
+  const [going, setGoing] = useState(""), [why, setWhy] = useState("");
   return !rows.length ? null : <div className="tq-conv-pending" data-tq-pending="" role="status" aria-label="Waiting for the agent">
+  {!!why && <div className="tq-conv-pending-more" data-tq-send-now-why="">{why}</div>}
   {/* ...and where this agent's road takes no words mid-turn, it says so once, over his lines (the list's `later`, conversation.LATER) */}
   {!!later && <div className="tq-conv-pending-more" data-tq-pending-later="">{later}</div>}
   {more > 0 && <div className="tq-conv-pending-more" data-tq-pending-more="" data-tq-pending-ids={rows.filter((x) => !shown.includes(x)).map((x) => x.id).join(" ")}>+{more} more</div>}
@@ -601,7 +603,10 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
         alone, and a picture sent alone was an empty row with a trash can */}
     {(x.files || []).map((f) => <AttachChip key={f} name={fileName(f)} title={`Sent with ${fileName(f)}`} data-tq-line-file="" />)}
     <span className="tq-conv-pending-words">{x.text || x.words || ""}</span>
-    {x.kind === "line" && now && onNow && <button type="button" className="tq-conv-pending-act" data-tq-send-now="" onClick={() => onNow(x)}>Send now</button>}
+    {/* ...spinning from the press until the line has left this strip, or says why it did not (the owner, 2026-12-01: "it should spin until it goes") */}
+    {x.kind === "line" && now && onNow && <button type="button" className="tq-conv-pending-act" data-tq-send-now="" disabled={going === x.id} aria-busy={going === x.id}
+      onClick={async () => { setGoing(x.id); setWhy(""); try { setWhy(await onNow(x) || ""); } finally { setGoing(""); } }}>
+      {going === x.id && <CircularProgress size={11} sx={{ color: "inherit", mr: 0.5 }} />}Send now</button>}
     {x.kind === "line" && onDrop && <button type="button" className="tq-conv-pending-act" aria-label="Take it back" title="Take it back - it never reaches the agent"
       data-tq-drop-line="" onClick={() => onDrop(x)}><DeleteOutlineIcon sx={{ fontSize: 15 }} /></button>}</div>)}
   {/* ...a send that failed says so in its own plain line, never inside his words (the owner's live task, 2026-11-12) */}
@@ -656,7 +661,14 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const again = useMemo(() => ({ go: againGo, ...againAt }), [againGo, againAt]);
   // ...and what waits, taken back or sent in now - the server's word, read again at once (the list moves it, never the page)
   const dropLine = useCallback((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); api.post(`/api/tasks/${task.TaskId}/waiting/${encodeURIComponent(l.id)}/drop`).catch(() => {}).finally(() => reloadList?.()); }, [task.TaskId, reloadList]);
-  const sendNow = useCallback(() => { api.post(`/api/tasks/${task.TaskId}/waiting/now`).catch(() => {}).finally(() => reloadList?.()); }, [task.TaskId, reloadList]);
+  // ...resolves once the list is read again (the line gone from the strip) - with why, where it did not go now
+  const sendNow = useCallback(async () => {
+    let why = "";
+    try { const { data } = await api.post(`/api/tasks/${task.TaskId}/waiting/now`); if (data && data.ok === false) why = data.why ? `Not sent yet - ${data.why}.` : ""; }
+    catch (e) { why = e?.response?.data?.detail || "It did not go - try again."; }
+    await reloadList?.();
+    return why;
+  }, [task.TaskId, reloadList]);
   const chipsWaiting = waitingChips(merged.pending, came?.label || "");
   // ...at its end, and held there while he has not moved away from it: what is new draws under what he was reading, never over it.
   // BEFORE THE FIRST PAINT (a layout effect): the lines of a long chat measure themselves as they are drawn and each grows a "Show all" - after

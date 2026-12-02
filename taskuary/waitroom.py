@@ -217,14 +217,15 @@ _DELIVERING, _DLOCK = {}, threading.Lock()
 HELD = {'full', 'closed', 'no_provider', 'held_stranger', 'held_ask', 'held_teammate'}      # nothing will take the notes now (_deliver)
 
 
-def deliver(store, tid: int, new: int = None) -> dict:
+def deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
     """Hand this task's waiting notes over IF the agent has stopped. {'delivered': n, 'state': ...}
     - 'held' states are the ones where nothing moved: working, asking, closed, full, owner_typing.
-    `new`: the note written this moment (add) - handed to an agent at rest, it did not wait."""
+    `new`: the note written this moment (add) - handed to an agent at rest, it did not wait. `pressed`: his Send now - his press says he is
+    done typing, so no half-typed draft holds it."""
     # ONE NOTE, ONE HANDOVER (2026-11-09): the owner's POST steered a line in, and before it marked the line handed over (a slow store:
     # 4 s) the turn ended and the clock's deliver read it as still waiting - the chat drew it twice. A task's deliveries take turns.
     with _DLOCK: lk = _DELIVERING.setdefault(tid, threading.RLock())
-    with lk: out = _deliver(store, tid, new)
+    with lk: out = _deliver(store, tid, new, pressed)
     # ...held where nothing will take them now: kept by the box, and never "working" over nothing (general.OPENING)
     if out.get('state') in HELD and not out.get('delivered'):
         from . import general
@@ -266,7 +267,7 @@ def _shown(notes: list) -> list:
             for x in notes if _by(x) not in ('router', TEAMMATE)]
 
 
-def _deliver(store, tid: int, new: int = None) -> dict:
+def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
     from . import terminal as term, peers
     from .ingest import has_room
     lines, waiting = _lines(store, tid), store.waiting_notes(tid)
@@ -303,7 +304,7 @@ def _deliver(store, tid: int, new: int = None) -> dict:
         return {'delivered': 0, 'state': 'held_stranger', 'why': why, 'left': len(pending)}
     # NEVER INTO THE OWNER'S HALF-TYPED WORDS (2026-11-02): the owner typed in the box while the agent worked, it stopped, and the note
     # went in mid-sentence - one garbled prompt, their words split around it. It keeps its place; the next tick looks again.
-    if (st in ('asking', 'parked') or steer) and term.owner_drafting(t):
+    if (st in ('asking', 'parked') or steer) and not pressed and term.owner_drafting(t):
         return {'delivered': 0, 'state': 'owner_typing', 'left': len(pending)}
     # A TEAMMATE NEVER ANSWERS WHAT THE AGENT ASKED THE OWNER (agentchannels.py): their line waits for its next plain stop, and the owner's
     # own answer - the card, the box, their reply on the channel - is what lets the question go

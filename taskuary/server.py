@@ -2969,7 +2969,9 @@ def waiting_now(task_id: int):
     when the turn ends, as it would have - said so, never a press that did nothing."""
     from . import conversation, waitroom
     if not conversation.items(store, task_id).get('now'): return {'ok': False, 'why': 'this agent takes it when its turn ends'}
-    return {'ok': True, **waitroom.deliver(store, task_id)}
+    out = waitroom.deliver(store, task_id, pressed=True)
+    # ...ok only where it went: a press that moved nothing said ok, and he pressed it again and again until a later one did (2026-12-01)
+    return {'ok': bool(out.get('delivered')), **out, **({} if out.get('delivered') else {'why': out.get('why') or 'the agent could not take it this moment - it goes in when its step ends'})}
 
 class ViaBrowserBody(BaseModel):
     final_text: str | None = None

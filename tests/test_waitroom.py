@@ -628,3 +628,16 @@ class ApiTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_send_now_is_his_press_and_says_true_whether_it_went(monkeypatch):
+    "Send now said ok over a press that moved nothing (2026-12-01: pressed again and again until one went); his press skips the typing guess."
+    from fastapi.testclient import TestClient
+    from taskuary import server, conversation, waitroom
+    seen = []
+    monkeypatch.setattr(conversation, 'items', lambda store, tid: {'now': True})
+    monkeypatch.setattr(waitroom, 'deliver', lambda store, tid, pressed=False: seen.append(pressed) or {'delivered': 0, 'state': 'owner_typing'})
+    out = TestClient(server.app).post('/api/tasks/1/waiting/now').json()
+    assert seen == [True] and out['ok'] is False and out['why']
+    monkeypatch.setattr(waitroom, 'deliver', lambda store, tid, pressed=False: {'delivered': 1, 'state': 'working'})
+    assert TestClient(server.app).post('/api/tasks/1/waiting/now').json()['ok'] is True

@@ -29,6 +29,23 @@ def test_a_cut_turn_is_filed_with_its_words_its_steps_and_one_line():
     assert general.keep_cut_turns(s) == [], 'taken off disk once filed'
 
 
+def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
+    """Walk 38: a restart cut a turn whose browser click waited his press; his press after the restart woke the agent and it answered - and
+    "type to carry on" stood over that answer. A card that waits is the way on, and once a turn after it begins the line asks nothing."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Register Northwind on the portal', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'DraftText': '{}', 'Reason': 'click Submit'})
+    turn(s, tid); general.keep_cut_turns(s)
+    said = lambda: [c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE]
+    assert said()[-1].endswith(general.CUT_ON), said()
+    other = s.create_task({'Title': 'Expense tools', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    turn(s, other); general.keep_cut_turns(s)
+    cut = [c['Body'] for c in s.list_comments(other) if c['ActorType'] == general.ASSISTANT_TYPE]
+    assert cut[-1].endswith(general.CUT) and cut[-1].startswith("I've collected the pricing")
+    general.carried_on(s, other)                                     # ...a turn after it begins (send_prompt)
+    now = [c['Body'] for c in s.list_comments(other) if c['ActorType'] == general.ASSISTANT_TYPE]
+    assert now[-1] == cut[-1][:-len(general.CUT)] + general.CUT_ON and general.CARRY_ON not in now[-1], now
+
+
 def test_a_turn_that_ended_here_leaves_nothing_and_a_closed_task_gets_no_cut_line():
     s = MemoryStore()
     tid = s.create_task({'Title': 'Vendor list', 'Kind': 'general', 'Status': 'open'}, 'owner')

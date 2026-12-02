@@ -122,8 +122,16 @@ def wait_line(store, tid: int, text: str, files=None, line_id=None) -> int:
 CUT = f'_Cut short when Taskuary restarted - {CARRY_ON}._'
 CUT_ON = '_Cut short when Taskuary restarted._'
 def cut_line(store, tid: int) -> str:
-    "The sentence a cut turn ends on: where his lines wait by the box they carry on by themselves (run_kept, waitroom.deliver), so nothing is asked of him."
-    return CUT_ON if waiting_lines(store, tid) else CUT
+    """The sentence a cut turn ends on: where his lines wait by the box they carry on by themselves (run_kept, waitroom.deliver), and where a
+    card of it waits his press is the way on - so nothing is asked of him."""
+    return CUT_ON if waiting_lines(store, tid) or store.waiting_on_owner(int(tid)) else CUT
+def carried_on(store, tid: int) -> None:
+    """A CUT TURN THE SESSION CARRIED ON FROM TELLS HIM TO TYPE NO MORE (walk 38: "type to carry on" stood over the answer the agent gave after
+    his press on the held card woke it): its line is CUT_ON once a turn after it begins."""
+    c = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == ASSISTANT_TYPE), None)
+    body = str((c or {}).get('Body') or '').rstrip()
+    end = next((e for e in (CUT, CUT.strip('_')) if body.endswith(e)), None)
+    if end: store.set_comment_body(c['CommentId'], body[:-len(end)] + (CUT_ON if end == CUT else CUT_ON.strip('_')))
 def say_cut(store, tid: int) -> int:
     """A CODING turn the restart cut (terminal.release_task): what it had got to is its session's own record, so the sentence is one quiet
     line of the chat under it - a chat's turn carries it in its own words (keep_cut_turns)."""
@@ -2675,7 +2683,13 @@ class GeneralSession:
     def waiting(self): return self.alive and not self.busy and (self.spoke or self.task_id not in OPENING) and not HANDED.get(self.task_id)
     # ...a turn he STOPPED that has not let go yet (its CLI takes seconds to end): busy, but no longer at work for him (take_line)
     def letting_go(self): return self.busy and self._cancel is not None and self._cancel.is_set()
-    def keep(self) -> str: return f"{'dock' if is_dock(self.store.get_task(self.task_id)) else 'general'}:{self.task_id}"     # its live CLI (clipool)
+    def ran(self) -> str:
+        "The model this agent ran on, by its run's own record (aiusage.ran_model) - its pick's model before any run."
+        from . import aiusage
+        try: on = (self.pick, self.road())
+        except Exception: on = (self.pick,)
+        return aiusage.ran_model(self.store, self.task_id, on) or self.model
+    def keep(self) -> str: return f"{'dock'if is_dock(self.store.get_task(self.task_id)) else 'general'}:{self.task_id}"     # its live CLI (clipool)
     def road(self) -> str:
         "The pick this agent's turn RUNS on: an API card's agent - the dock's too - is its harness CLI (harness.road, `cli:card-<id>`)."
         from . import harness
@@ -2890,6 +2904,8 @@ class GeneralSession:
         t0 = time.time(); self._turn_trace(t0)
         self.words_at = _letters(self.store, self.task_id)      # ...what each card said as the turn began: the ones it writes are its own (_file)
         self.busy, self.last = True, t0
+        try: carried_on(self.store, self.task_id)
+        except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
         # ...ONE hand-over, written once (take_kept -> conversation.hear): his lines, what came in and was pressed since the last turn, and the
         # turn's own start - so they stand together in the order they came
         try: took, err = [{**r, **line_said(r)} for r in take_kept(self.store, self.task_id, turn=True, sid=self.sid, own=(as_owner and not brief) or pressed)], None
@@ -3567,7 +3583,7 @@ class GeneralSession:
         try: sessionrecord.keep_turn(self.task_id, rid, self.trace)
         except Exception as e: logger.debug(f'general turn steps not kept for task {self.task_id}: {e}')
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',
-                         {'provider': self.provider, 'model': self.model, 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
+                         {'provider': self.provider, 'model': self.ran(), 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
         self._emit(f'\x1b[1;32massistant>\x1b[0m {reply}\r\n\r\n')
         # AFTER the turn is filed, and off this thread: closing runs wrapup.wrap, which closes
         # this very session - doing it inline would kill the pty from inside its own answer.
@@ -3742,10 +3758,10 @@ class GeneralSession:
                 'busy': self.busy, 'turn_started': self.last if self.busy else None,
                 'started': self.started, 'idle': self.idle(), 'phase': self.phase(),
                 'waiting': waiting, 'request': req, 'state': sub, 'line': ws.says(sub, ws.SHOWN, (req or {}).get('text')) if sub else None,
-                'cmd': f'{self.provider or "AI connector"} {self.model}'.strip(),
+                'cmd': f'{self.provider or "AI connector"} {self.ran()}'.strip(),
                 'provider': self.provider, 'pick': self.pick,
                 'connector_id': int(self.pick.split(':', 1)[1]) if self.pick.startswith('connector:') else None,
-                'model': self.model,
+                'model': self.ran(),
                 'resume_notice': self.resume_notice,
                 **({'tail': self.tail(tail)} if tail else {})}
         if not details: return base

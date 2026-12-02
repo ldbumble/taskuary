@@ -594,8 +594,18 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         was = _waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
         from . import presswait
         holds, tok = holder(store, tid, n), presswait.RAISED.set(raised := [])
+        go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
         try:
-            if (out := within(lambda: _card_call(store, tid, n, a, doors, skip), secs := DEADLINE.get(n, DEADLINE_ANY))) is None: return late(n, a, secs)
+            try: out = go()
+            except Exception as e:
+                # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
+                # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
+                # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
+                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, 'alive', False))) is not None): raise
+                if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
+                    raise ValueError(f'{failed(n, e)} {said}') from e
+                raised.clear(); out = go()
+            if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
         except ValueError as e:
             _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
             if n in TOOLS and usage(n) in str(e): give()

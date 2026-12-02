@@ -157,6 +157,46 @@ class SigningASlip(Base):
         self.assertEqual(woke.call_count, 1)
         self.assertIn('slip.pdf', self.s.get_review(rv['ReviewId'])['NextStep'])          # ...its `then`: sign the form
 
+    def test_its_agent_at_work_waits_at_the_card_and_his_save_signs_it_in_that_same_call(self):
+        """Walk 39: with no saved signature sign_form raised his Add your signature card and answered at once as refused - the agent at work
+        went on writing under the card that waited (a locked rule: nothing of the agent's after a waiting card). The call waits at the card
+        like every card a call raises; his save settles it, the call signs then, and that is its answer - nobody woken besides."""
+        import threading, time
+        from types import SimpleNamespace
+        from taskuary import agenttools, general, presswait
+        got = {}
+        with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)), \
+             mock.patch.object(general, 'to_agent', return_value='woke') as woke:
+            th = threading.Thread(target=lambda: got.update(r=self.tool(attachment=self.att, sign={'field': 'parent_signature'})), daemon=True); th.start()
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(self.s, self.tid) and th.is_alive(): time.sleep(.02)
+            self.assertTrue(th.is_alive(), f"the call answered under a waiting card: {got.get('r')}")
+            [rv] = handsign.waiting(self.s, self.tid)
+            self.assertEqual(c.put('/api/hand-signature', json={'data': base64.b64encode(a_png()).decode()}).status_code, 200)
+            th.join(15)
+        self.assertFalse(th.is_alive())
+        text, err = got['r']
+        self.assertFalse(err, text); self.assertIn('slip-signed.pdf', text)
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+        self.assertEqual(woke.call_count, 0)
+
+    def test_his_dismiss_of_the_card_is_the_calls_refusal(self):
+        import threading, time
+        from types import SimpleNamespace
+        from taskuary import agenttools, presswait, verdicts
+        got = {}
+        with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
+            th = threading.Thread(target=lambda: got.update(r=self.tool(attachment=self.att, sign={'field': 'parent_signature'})), daemon=True); th.start()
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(self.s, self.tid) and th.is_alive(): time.sleep(.02)
+            self.assertTrue(th.is_alive(), f"the call answered under a waiting card: {got.get('r')}")
+            [rv] = handsign.waiting(self.s, self.tid)
+            self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
+            th.join(15)
+        text, err = got['r']
+        self.assertTrue(err, text); self.assertIn('Never draw', text)
+        self.assertEqual(list(self.home.rglob('*-signed.pdf')), [])
+
     def test_its_answer_says_what_it_filled_and_what_it_left_empty(self):
         """Walk 36: signed with a signature only, the slip's name box and lunch tick stayed empty, and the agent told the sender the slip had
         no box for the child's name. The answer says each field it left empty, by the form's own name, and how to fill it."""

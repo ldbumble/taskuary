@@ -143,6 +143,11 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
                             'ChoicesJson': json.dumps(list(choices)) if choices else None, 'Source': source, 'EventId': event_id})
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
+    if kind == 'answered' or kind in TERMINAL:   # ...a step on a page closed: its card is settled with it, here, where it closed (pagestep.sync)
+        try:
+            from . import pagestep
+            pagestep.sync(store, tid)
+        except Exception as e: logger.debug(f'task {tid}: the card of its step was not settled - {e}')
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton
@@ -153,6 +158,10 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
             from . import batch
             batch.turn_ended(store, tid)
         except Exception as e: logger.debug(f'task {tid}: the turn end was not passed on - {e}')
+        try:                                     # ...and what it left of a press handed to it fails on its card, the tabs moved stand again
+            from . import cardqueue
+            cardqueue.turn_over(store, tid, ended=kind in TERMINAL)
+        except Exception as e: logger.debug(f'task {tid}: the end of its turn was not settled on its cards - {e}')
     if kind == 'turn_end' or kind in REQUESTS:    # ...and its answer, or what it waits on, to the chats bound to it (agentchannels.py)
         try:
             from . import agentchannels

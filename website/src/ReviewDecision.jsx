@@ -11,7 +11,7 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, stateOf, textKey, triesAgain, valuesOf, viaBrowserSaid, wordsOf } from "./actionCard.js";
+import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, stateOf, textKey, triesAgain, valuesOf, viaBrowserSaid, wordsOf, HANDING } from "./actionCard.js";
 import { asLive, MovedPast } from "./PassedCard.jsx";
 import { FileDialog } from "./PublishedPages.jsx";
 import { withSignature, withoutSignature } from "./signature.js";
@@ -801,7 +801,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...and its connection's Connect first, where the connection refused it (walk 28: a token expired - Try again alone met the same no)
   const reconnect = row?.connect ? [{ id: "connect", label: row.connect.label, tone: "p", run: connectRun(row.connect.href, setSetupAt), attrs: { "data-tq-act-connect": "", ...OPENS_UNDER } }] : [];
   const pressRow = triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
-    spin: busy === "approve", disabled: !!busy, run: again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
+    spin: busy === "approve" || busy === "browser", disabled: !!busy, run: post && row?.connect ? viaBrowser : again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
     : gone || !st.live ? [] : row?.connect ? [
     ...(post ? [{ id: "browser", label: busy === "browser" ? "Handing it over…" : "Post via the browser", tone: "p", spin: busy === "browser", disabled: !ok || !text.trim(), run: viaBrowser,
       attrs: { "data-tq-act-browser": "" } }] : []),
@@ -813,8 +813,11 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const stepRow = step && gone && !past && st.said.startsWith("Handed") ? [
     { id: "approve", label: step.press === "done" ? "I'm done" : btn("approve", "action"), tone: "p", spin: busy === "step:approve", disabled: !!busy, run: () => decideStep("approve"), attrs: { "data-tq-act-step": step.review } },
     { ...dismiss, run: () => decideStep("reject") }] : null;
-  const after = stepRow ? null : gone ? { mark: "approved", label: `✓ ${done ? (done.browser ? "Handed to the agent" : w.done) : st.said.startsWith("Handed") ? "Handed to the agent" : st.said}`,
-    line: done?.browser || st.said.startsWith("Handed") ? viaBrowserSaid(row?.network).replace(/^Handed to the agent - /, "") : "",
+  // ...handed only once the agent has it (stateOf): his press answered, the row not yet saying so, it is still being handed over
+  const handed = !!st.said?.startsWith("Handed"), handing = st.handing || (done?.browser && !handed);
+  const after = stepRow ? null : gone && handing ? { working: true, label: HANDING }
+    : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : handed ? "Handed to the agent" : st.said}`,
+    line: handed ? viaBrowserSaid(row?.network).replace(/^Handed to the agent - /, "") : "",
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
     : !st.live && !st.failed ? { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>

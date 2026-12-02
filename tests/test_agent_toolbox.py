@@ -1616,7 +1616,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual((p['action'], p['title']), ('save_routine', 'Weekly vendor check')); self.assertIn('invoices are late', json.dumps(p))
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}])
         self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[-1]['DraftText'])['action'], 'settings')
-        said, err = tool(self.tid, 'end_turn', did='Set up.', check_back={'when': 'tomorrow 9am', 'what': 'see if the vendors answered'})
+        said, err = tool(self.tid, 'end_turn', did='Set up.', nothing_left=False, check_back={'when': 'tomorrow 9am', 'what': 'see if the vendors answered'})
         self.assertFalse(err, said); self.assertNotIn('could not', said.lower())
 
     def test_a_routine_is_changed_or_made_by_one_call_naming_it(self):

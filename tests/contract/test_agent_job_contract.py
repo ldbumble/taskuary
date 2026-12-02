@@ -332,11 +332,55 @@ def test_his_no_on_a_letter_that_would_move_the_task_moves_nothing(w):
     assert not send.called and workstreams.of_task(w.s, w.tid) == 'northwind'
 
 
-# ── 3. WAKE: only where a step of the agent's own follows ─────────────────────────────────────────────────────────────────────────────
+# ── 3. WAKE: only where a step of the agent's own follows, or its job is unmet ────────────────────────────────────────────────────────
+
+def _ended(w, met):
+    "Its turn's end as filed: where the task stands, `met` its nothing_left - the job met once the cards it raised are pressed as shown."
+    w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Set up for your press.')
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Set up for your press.', 'on_you': [], 'nothing_left': met}))
+
+
+def test_a_side_quest_pressed_with_its_job_unmet_wakes_the_agent_once_to_go_back_to_the_job(w):
+    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is .. If we went on side quest, it should go back and
+    wake up until complete." Today's posts were the job; he asked a side quest first, its card was raised and the turn ended with the posts
+    not done. His press - no `then`, no call waiting - wakes the agent once, told what came of it."""
+    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
+    _ended(w, False)
+    w.press(rid)
+    assert len(w.woken) == 1 and f'rv{rid}' in w.told(), 'the job is unmet: his press wakes the agent once, with what came of it'
+
+
+def test_a_reply_whose_send_is_the_whole_job_wakes_nobody(w):
+    """The owner, 2026-12-02: "if job is to respond to email and it creates draft then you hit send nothing should happen after." Its turn
+    ended met - met once its card is pressed as shown - so his Send is the job's end."""
+    from taskuary import outbound
+    w.s.save_connector({'Type': 'imap', 'Name': 'Northwind mail', 'Active': 1, 'ConfigJson': json.dumps({'address': 'alex@northwind.example'})}, 'owner')
+    said, err = w.agent('propose', kind='email', to=['erin@northwind.example'], subject='Portal', text='Hi Erin - live Monday. Alex')
+    rid = json.loads(said)['review_id']
+    _ended(w, True)
+    with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['erin@northwind.example']}), \
+         mock.patch.object(outbound, 'send_block', return_value=''), w.wakes():
+        assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve'}).json()['ok']
+    assert w.woken == [], 'the Send was the job: nothing after it'
+
+
+def test_his_no_wakes_nobody_even_with_the_job_unmet(w):
+    "His no is told as his at the agent's next turn (locked rule 3) - an unmet job does not make his Dismiss a wake."
+    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
+    _ended(w, False)
+    assert w.press(rid, 'reject')['ok'] and w.woken == []
+
+
+def test_a_then_with_the_job_unmet_wakes_the_agent_once_not_twice(w):
+    rid, _ = w.post('linkedin', 'The portal is live.', then='reply to Gail that it is posted')
+    _ended(w, False)
+    w.press(rid); time.sleep(.3)
+    assert len(w.woken) == 1, 'its `then` and its unmet job are one wake'
+
 
 def test_a_press_wakes_the_agent_only_if_the_card_has_a_then(w):
-    """The owner, said some forty times: a press whose end is the act itself wakes nobody; the agent goes on only where it named its own
-    step after the press when it raised the card."""
+    """The owner, said some forty times: a press whose end is the act itself wakes nobody; with no unmet job said (_ended), the agent goes on
+    only where it named its own step after the press when it raised the card."""
     quiet, _ = w.post('linkedin', 'The portal is live.')
     w.press(quiet)
     assert w.woken == [], 'a press with no `then` wakes nobody'
@@ -538,6 +582,32 @@ def test_no_sign_in_is_put_to_him_beside_a_card_that_waits(w):
 
 
 # ── 6. THE TURN'S END: needs him / done / working - and the chat shows only that ──────────────────────────────────────────────────────
+
+def test_a_turn_that_ends_over_a_post_it_was_handed_and_did_not_put_up_fails_it_on_its_card_with_try_again_lit(w):
+    """The owner, 2026-12-02: "Never leave user hanging..". His live task: the agent ended its turn over a post he had handed it for the
+    browser, not put up, its "attach the video, then press Post" a quiet line - the header read done and nothing was lit. A turn that ends
+    over a handed card not done fails that card where it stands, with why and Try again, and the task waits on him."""
+    rid, _ = w.post('x', 'Invoices in one place - live Monday.')
+    with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Opened X.', 'on_you': ['attach the video, then press Post'], 'nothing_left': False}))
+    ws.record(w.s, w.tid, 'run1', 'turn_end', text='Opened X.', source='api')
+    r = w.s.get_review(rid)
+    assert r['Status'] == 'superseded' and r['ActError'] and proposals.retryable(w.s, r), r
+    assert w.waits_on() == 'you', 'never "done" over a card it was handed and did not finish'
+    n = len(w.woken)
+    with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
+    assert len(w.woken) == n + 1 and cardqueue.handed(w.s.get_review(rid)), 'his Try again hands it to the agent again'
+
+
+def test_a_post_handed_to_a_run_that_never_started_fails_on_its_card_never_reads_handing_for_good(w):
+    "...and where the run his press started failed before it heard a word (no AI connected), the card fails at once with Try again lit."
+    rid, _ = w.post('x', 'Invoices in one place - live Monday.')
+    with mock.patch.object(general, 'to_agent', lambda *a, **k: 'started'):
+        assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
+    assert cardqueue.handed(w.s.get_review(rid)) and not json.loads(w.s.get_review(rid)['FinalText'])['result'].get('told'), 'handing it over: not yet handed'
+    ws.record(w.s, w.tid, 'run1', 'failed', text='No AI is connected', source='api')
+    assert proposals.retryable(w.s, w.s.get_review(rid)) and w.waits_on() == 'you'
+
 
 def test_a_turn_ends_needing_him_done_or_working_and_never_two_at_once(w):
     "Who moves next is one reading: him while a card or a question waits, the agent while it works, nobody once what he asked is done."

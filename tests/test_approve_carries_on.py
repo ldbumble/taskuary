@@ -665,7 +665,9 @@ class OneCardAtATime(unittest.TestCase):
         self.answered(tid, 'The push and the note to Erin are set up.', '2000-01-01 00:00:00')
         push, note = self.card(tid, '', 'open_pr'), self.email(tid, 'erin@northwind.example', 'Erin - the ledger fix is live.')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [[push['ReviewId']], [note]])
-        self.assertEqual({r['ReviewId'] for r in self.s.waiting_reviews() if r['TaskId'] == tid}, {push['ReviewId'], note})
+        # ...one card waits on his screen; the email is kept behind the push (every card queues - the owner, 2026-12-02: "never 2 cards waiting")
+        self.assertEqual({r['ReviewId'] for r in self.s.waiting_reviews() if r['TaskId'] == tid}, {push['ReviewId']})
+        self.assertEqual(cardqueue.queued(self.s, tid), {note})
         with mock.patch('taskuary.ci.open_for_task', side_effect=RuntimeError('GitHub refused the push: the branch is protected')):
             out = self.press(push)
         self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid)
@@ -939,27 +941,32 @@ def test_the_screen_fact_says_what_waits_what_is_greyed_and_what_happened():
     said = cardqueue.screen(s, tid)
     # ...each card of one by what it is, never its number (walk 11: the agent told him it drafted the reply "(rv2)")
     assert 'post on X' in said.split('Waiting for his press now:')[1].split('\n')[0] and 'The portal launches Monday.' in said, said
-    # ...and the other card that waits is said as it stands: on his screen too, with its own press (nothing is held out of sight)
-    assert 'post on Reddit' in said.split('Waiting for his press now:')[2].split('\n')[0], said
+    # ...and the other card is said as it stands: kept behind it, not on his screen yet (every card queues - the owner, 2026-12-02)
+    assert 'post on Reddit' in said.split('Queued, NOT on his screen yet')[1].split('\n')[0] and said.count('Waiting for his press now') == 1, said
     assert 'the email to gail@northwind.example' in said.split('Sent')[1].split('\n')[0] and not re.search(r'\brv\d', said), said
     s._exec("UPDATE review SET CreatedAt='2000-01-01 00:00:01' WHERE ReviewId IN (?,?)", (x, reddit))
     general.wait_line(s, tid, 'Give me a button for each', line_id='l-each')                 # ...his line greys both, the moment it is sent
     said = cardqueue.screen(s, tid)
     assert 'Waiting for his press now' not in said and 'Nothing waits for his press' in said, said
-    assert said.count('Greyed') == 2 and 'Not sent - you wrote "Give me a button for each" after it' in said, said
+    assert said.count('Greyed') == 1 and 'Not sent - you wrote "Give me a button for each" after it' in said, said
+    assert 'Set aside before it was ever on his screen' in said, 'the one kept behind it was never his to see - and its agent is told so'
     assert 'run_tool' not in said and 'superseded' not in said and 'pending' not in said, 'his words, never the rows'
 
 
-def test_a_card_set_aside_while_it_waited_its_turn_is_greyed_in_the_chat_never_gone():
-    # the Hydrogen walk, 2026-11-19: "the Reddit post is up next" - card 6 of 6, set aside by his line before its turn came, had no row and vanished
+def test_a_card_set_aside_while_it_waited_its_turn_is_never_drawn_and_its_agent_is_told_so():
+    # the Hydrogen walk, 2026-11-19: "the Reddit post is up next" - card 6 of 6, set aside by his line before its turn came, had no row and the
+    # agent spoke of it. Kept behind another it was never on his screen, so it is never drawn (the owner, 2026-12-02: "everything should
+    # queue") - and its agent is told it was set aside before he saw it
     from taskuary import chatlog
     s = MemoryStore(); f = Factory(s); tid = f.task('Announce the ledger portal')
     post = lambda kind, words: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'post on {kind}',
                                               'DraftText': json.dumps({'action': 'run_tool', 'type': f'{kind.lower()}_post', 'text': words})})
     x, reddit = post('X', 'The portal launches Monday.'), post('Reddit', 'Northwind ledger portal: invoices in one place.')
+    chatlog.advance(s, tid)
     for r in (x, reddit): s.decide_review(r, 'superseded', None, 'taskuary', proposals.SET_ASIDE)     # his line moved past both
     cards = [c['review'] for i in chatlog.read(s, tid)['items'] for c in ([i] if i['kind'] == 'card' else i.get('cards') or [])]
-    assert reddit in cards, 'greyed where it stood, never gone'
+    assert x in cards and reddit not in cards, cards
+    assert 'Set aside before it was ever on his screen' in cardqueue.screen(s, tid)
 
 
 class ASendIsSaidByItsCard(unittest.TestCase):
@@ -971,7 +978,7 @@ class ASendIsSaidByItsCard(unittest.TestCase):
 
     def test_a_send_with_no_then_starts_no_turn_whatever_its_turn_said_and_one_with_then_wakes_it(self):
         """d6e6a670a trimmed end_turn's after_press text and every Send woke the agent to say it went: whether a press wakes is now the card's
-        own `then`, never a word in the turn's summary - a summary that still says after_press wakes nobody."""
+        own `then` or its job left unmet (card.unmet), never an after_press word in the turn's summary - a summary that still says one wakes nobody."""
         rid, step = sent_card(self.s, self.tid), sent_card(self.s, self.tid, 'tell Ray the date is fixed')
         self.s.add_comment(self.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'drafted it', 'after_press': 'send'}))
         with mock.patch.object(general, 'to_agent', return_value='told') as told:
@@ -981,6 +988,17 @@ class ASendIsSaidByItsCard(unittest.TestCase):
             told.assert_not_called()
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=step), 'told')    # ...a step of its own follows
         self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][1] + json.dumps(agenttools.TOOLS['end_turn'][2]) + selfclose.SUMMARY_LINE)
+
+    def test_a_summary_silent_on_its_job_is_unknown_and_its_send_wakes_nobody(self):
+        """Locked rule 3 wakes the agent at his press where its last turn said its job is unmet (card.unmet). A turn that said nothing of it said
+        neither: its summary keeps no nothing_left, and his Send wakes nobody. end_turn itself cannot leave it out."""
+        _text, summ = selfclose.summary_marker('Drafted.' + selfclose.SUMMARY_OPEN + json.dumps({'did': 'Drafted the reply'}) + selfclose.SUMMARY_CLOSE)
+        self.assertNotIn('nothing_left', summ)
+        self.s.add_comment(self.tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summ))
+        with mock.patch.object(general, 'to_agent', return_value='told') as told, mock.patch.object(general, 'at_work', return_value=False):
+            self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=sent_card(self.s, self.tid)), '')
+        told.assert_not_called()
+        self.assertIn('nothing_left', agenttools.TOOLS['end_turn'][2]['required'])
 
     def test_a_send_never_answers_a_question_its_agent_asked(self):
         """Walk 20: a reply card to a vendor and ONE question on what headcount to share, in the same turn - his words sent to someone else are

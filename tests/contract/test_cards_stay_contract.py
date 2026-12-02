@@ -175,15 +175,19 @@ def cards(request, w):
 
 # ── THE SHAPES: decided by how the agent called ──────────────────────────────────────────────────────────────────────────────────────────
 
-def test_separate_calls_are_separate_cards_each_where_it_was_raised_never_tabs_and_none_hidden(w):
-    """Two unrelated things - a call each - are two cards, each drawn where it was raised, with its own press. Never tabs of one, and never one
-    held out of sight behind the other (the owner, 2026-12-01: "just cards should show where the agent needs the user" - "dont' hide things
-    from the user"): a live agent cannot raise the second while the first holds its call, and cards raised with no call held both stand."""
+def test_separate_calls_are_separate_cards_one_after_another_never_tabs_and_never_two_waiting(w):
+    """Two unrelated things - a call each - are two cards, each with its own press, never tabs of one. Never two waiting on his screen (the
+    owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards waiting" - "Only one action
+    card waits on screen. The second is kept (never lost) and appears at the bottom the moment the first is pressed or dismissed"; "everything
+    should queue"): the first is drawn, the second kept behind it, and his press on the first brings the second at the foot of his chat."""
     a, b = separate(w); w.says('Two posts are set up.')
     assert w.read()['queue'] == {'sets': {}}
-    assert drawn(w.read()) == [('card', a, 'pending'), ('card', b, 'pending')], 'both on his screen, in the order raised'
+    assert drawn(w.read()) == [('card', a, 'pending')], 'one card waits on his screen; the second is kept behind it'
+    assert w.waiting() == [a, b], 'kept, never lost'
     assert w.press(a)['ok']
-    assert drawn(w.read()) == [('card', a, 'approved'), ('card', b, 'pending')], 'the first stays, pressed; the second where it stood'
+    got = w.read()
+    assert drawn(got) == [('card', a, 'approved'), ('card', b, 'pending')], 'the first stays, pressed; the second now waits'
+    assert rows(got)[-1] == ('card', b, 'pending'), 'at the foot of his chat'
 
 
 def test_one_call_of_different_acts_is_one_card_with_a_tab_each(w):
@@ -327,12 +331,16 @@ def test_a_no_never_wakes_the_agent_and_is_told_as_his_own_with_its_next_turn(w,
 
 
 def test_a_yes_with_no_next_step_wakes_nobody_and_one_with_a_next_step_wakes_it_once_nothing_waits(w):
-    "Locked rule 3, through cards that wait together: no `then`, no wake; a `then` wakes it once - when no card of the task still waits."
+    """Locked rule 3, through cards one after another: no `then`, no wake; a `then` wakes it once - when no card of the task still waits, the
+    one queued behind it among them (the owner's written OK, 2026-12-02: "Only one action card waits on screen. The second is kept (never lost)
+    and appears at the bottom the moment the first is pressed or dismissed")."""
     quiet = w.post(); w.says('The post is set up.')
     assert w.press(quiet)['ok'] and w.woken == []
     step, last = w.post(text='A second post.', then='reply to Gail that it is posted'), w.post(text='A third post.')
     w.says('Two more.')
+    assert last in cardqueue.queued(w.s, w.tid), 'the third is kept behind the second, not on his screen'
     assert w.press(step)['ok'] and w.woken == [], 'a card still waits behind it: nothing of the agent comes after a waiting card'
+    assert cardqueue.queued(w.s, w.tid) == set() and w.waiting() == [last], 'his press brings the one kept behind it'
     assert w.press(last, 'reject')['ok'] and len(w.woken) == 1, 'nothing waits now: the step its card named is owed, once'
     assert w.net.posted == ['The ledger portal is live.', 'A second post.']
 
@@ -345,19 +353,66 @@ def test_a_press_that_fails_wakes_the_agent_once(w):
 
 def test_a_card_with_tabs_is_one_card_for_waking_heard_once_when_every_tab_is_settled(w):
     """The owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the regular rule that
-    it's one action card that you do not move on until all 3 are either posted or errored or dismissed." A failed tab wakes nobody while another
-    waits, nor does a posted one; once the last is settled the agent is woken once, told every tab's fate - and a set that all went wakes nobody."""
+    it's one action card that you do not move on until all 3 are either posted or errored or dismissed." A tab posted on the card or dismissed
+    wakes nobody while another waits; once the last is settled the agent is woken once where one failed - and a set that all went wakes nobody."""
     ids = a_set(w); w.says('Three posts are set up.')
+    assert w.press(ids[1], 'reject')['ok'] and w.press(ids[2], 'reject')['ok'] and w.woken == [], 'his no on a tab wakes nobody'
     w.net.fail = True
-    assert not w.press(ids[0])['ok'] and w.woken == [], 'a failed tab of three woke the agent'
+    assert not w.press(ids[0])['ok'] and len(w.woken) == 1, 'every tab settled: woken once, for the one that failed'
     w.net.fail = False
-    assert w.press(ids[1], 'reject')['ok'] and w.woken == []
-    assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled: woken once, for the one that failed'
     told = w.told()
     assert 'failed' in told and told.count('he turned it down') == 2, told
     more = w.one_call([{'network': n, 'text': f'The ledger portal has a new export ({n}).'} for n in NETS]); w.says('Three more.'); w.woken.clear()
     assert w.press(more[0])['ok'] and w.press(more[1], 'reject')['ok'] and w.press(more[2], 'reject')['ok']
     assert w.woken == [], 'a set settled with nothing failed and nothing to follow wakes nobody'
+
+
+def test_a_card_with_tabs_and_its_job_unmet_wakes_the_agent_once_when_every_tab_is_settled(w):
+    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is". A post of a set, its turn ended with the job unmet:
+    no tab's press wakes it while another waits; the last settled - a Dismiss - wakes it once, for the job."""
+    ids = a_set(w); w.says('Three posts are set up.')
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Three posts are set up.', 'on_you': [], 'nothing_left': False}))
+    assert w.press(ids[0])['ok'] and w.woken == [], 'a tab posted while two wait'
+    assert w.press(ids[1], 'reject')['ok'] and w.woken == []
+    assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled, the job unmet: woken once'
+
+
+def test_a_tab_that_cannot_finish_on_its_card_moves_on_to_its_agent_at_once_and_the_tabs_left_come_back_as_a_new_card(w):
+    """The owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule always wins" (his live task: X's tab of three
+    pressed for the browser read "Handed to the agent" and nothing happened - its wake waited on the other tabs). The middle tab goes through
+    the browser: his press wakes the agent once, now, with exactly that tab's words; the tabs still waiting leave the card, and once the agent's
+    work is over Taskuary raises them again as ONE new card at the foot, his edit kept. The old card never lights again."""
+    ids = a_set(w); w.says('Three posts are set up.')
+    before = rows(w.read())
+    mine = 'Bluesky: invoices in one place, from Monday.'
+    assert c.post(f'/api/reviews/{ids[2]}/held', headers=OWNER, json={'edit': {'text': mine}}).json()['ok']
+    with w.wakes(): out = c.post(f'/api/reviews/{ids[1]}/via-browser', headers=OWNER, json={'final_text': 'X: the ledger portal is live.'}).json()
+    assert out['ok'] and len(w.woken) == 1 and 'X: the ledger portal is live.' in w.woken[0], ('woken at once, with that tab\'s words', w.woken)
+    assert w.waiting() == [], 'the card is settled: nothing of it waits on him while the agent works'
+    assert json.loads(w.s.get_review(ids[1])['FinalText'])['result'].get('told'), 'it reads handed only once the agent has it'
+    got = w.read()
+    assert [r[:2] for r in rows(got)] == [r[:2] for r in before] and drawn(got)[0][2] != 'pending', 'the old card stays where it stood, settled'
+    cardqueue.done(w.s, w.tid, 'posted at https://social.example/alex/posts/1'); w.says('Posted on X.')      # ...the agent's work below it, over
+    new = w.waiting(); got = w.read()
+    assert len(new) == 2 and [r[:2] for r in rows(got)][:len(before)] == [r[:2] for r in before], 'nothing above moves'
+    assert rows(got)[-1] == ('card', new[0], 'pending'), 'the tabs left: one new card, at the foot'
+    assert [t['name'] for ts in got['queue']['sets'].values() for t in ts if t['rid'] in new] == ['LinkedIn', 'Bluesky']
+    assert json.loads(w.s.get_review(new[1])['OwnerEdit'])['text'] == mine, 'his edit is kept'
+    assert ('card', ids[0], 'pending') not in drawn(got) and len(w.woken) == 1, 'the old card never relights; nobody woken again'
+    w.says('Anything else?'); assert w.waiting() == new, 'raised once'
+
+
+def test_a_press_handed_to_no_agent_never_reads_handed_it_says_why_on_its_card_and_the_tabs_left_stand_again(w):
+    """The owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave user hanging..". After his press exactly one is
+    true: it works on the card, it is done, or the agent has it. Where no agent could take it, its card says so with the way past it, and the
+    tabs moved off it come back at once as a new card."""
+    ids = a_set(w); w.says('Three posts are set up.')
+    with mock.patch.object(general, 'to_agent', lambda *a, **k: ''):
+        out = c.post(f'/api/reviews/{ids[1]}/via-browser', headers=OWNER, json={'final_text': 'X: the ledger portal is live.'}).json()
+    r = w.s.get_review(ids[1])
+    assert out['ok'] and r['Status'] == 'superseded' and 'no agent could take it' in r['ActError'], r
+    new = w.waiting()
+    assert len(new) == 2 and rows(w.read())[-1] == ('card', new[0], 'pending'), 'the tabs left stand again, at once'
 
 
 def test_nothing_of_taskuarys_own_wakes_the_agent_while_a_card_waits(w):
@@ -396,3 +451,40 @@ def test_a_card_the_chat_moved_past_is_never_lit_or_posted_again_and_what_still_
     got = rows(w.read())
     assert old not in cards and got[-1] == ('card', old, 'pending'), f'the same words are a new card, at the foot: {got}'
     assert all(r[2] != 'pending' for r in got if r[0] == 'card' and r[1] in cards), 'the old ones stay greyed above'
+
+
+# ── A STEP HANDED TO HIM ON A PAGE IS A CARD LIKE ANY OTHER: HIS LINE MOVES PAST IT (rules 4 and 10) ────────────────────────────────────────
+
+def test_his_line_over_a_step_handed_to_him_on_a_page_sets_it_aside_and_is_the_held_calls_answer_once():
+    """Task 1514's shape, 2026-12-02: the agent's hand_over call was held at its page step; he typed a line instead. The step was the one kind
+    his line never set aside, so the card stood, the call never let go, and his line - taken as that call's answer - reached nobody. His line
+    moves the chat past it as past every card: set aside where it stood (never his no), the step's request closed, the held call answered
+    with his words once, nothing left on him, the turn at work."""
+    import time
+    from types import SimpleNamespace
+    from taskuary import agenttools, browserview, pagestep, presswait
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Renew the domain')
+    sess = SimpleNamespace(sid='run1', alive=True, busy=True, task_id=tid, store=s, send_prompt=lambda *a, **k: None)
+    with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': sess}, clear=True), \
+            mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://registrar.example/renew'}):
+        req = browserview.your_turn(s, tid, 'run1', 'sign in to see your domain', watch=None)
+        pagestep.sync(s, tid)
+        step = pagestep.card_of(s, tid, req)['ReviewId']
+        got = {}
+        th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(s, tid, [step])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not presswait.holding(step): time.sleep(.02)
+        assert general.needs_him(s, tid), 'the step is on him while it waits'
+        started = []
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: started.append(a)), mock.patch.object(general, '_start_line', lambda *a, **k: started.append(a)):
+            out = general.take_line(s, tid, 'Skip the sign-in - just tell me when it expires.', wait=False)
+        th.join(10)
+        assert not th.is_alive(), 'the held call is let go'
+        rv = s.get_review(step)
+        assert (rv['Status'], rv['DecideNote']) == ('superseded', proposals.SET_ASIDE), 'set aside where it stood - never his no'
+        assert req not in [r['RequestId'] for r in ws.open_requests(ws.events(s, tid))], 'its request is closed'
+        assert out.get('answered') and started == [], "his line is the call's answer: no turn or steer of its own"
+        assert got['said'].count('Skip the sign-in - just tell me when it expires.') == 1, got['said']
+        assert general.needs_him(s, tid) is None and general.working(s, tid), 'nothing left on him; the turn is at work'

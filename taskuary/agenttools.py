@@ -137,12 +137,12 @@ TOOLS = {
     # one question only the owner can answer, and the company's skills - each said by its own description, never in every prompt
     'end_turn': ('own', "Once, as your turn ends: where the task stands, for its page. name: the task in 3-6 words. about: 2-3 "
                         "sentences: who asked, for whom. did: result first, then what you did. "
-                        "on_you: owner-only steps no card or question carries, each with why. nothing_left: goal met and "
-                        "checked. answer_is_result: your words are the result. retry: worth another try. corrections: [{kind: "
+                        "on_you: owner-only steps no card or question carries, each with why. nothing_left: goal met once your "
+                        "cards are pressed. answer_is_result: your words are the result. retry: worth another try. corrections: [{kind: "
                         "redraft|ask, card: its id|null, said: his words}].",
                  _S({'name': _STR, 'about': _STR, 'did': _STR, 'on_you': {'type': 'array', 'items': _STR}, 'nothing_left': {'type': 'boolean'},
                      'answer_is_result': {'type': 'boolean'}, 'retry': {'type': 'boolean'}, 'corrections': {'type': 'array', 'items': {'type': 'object'}}},
-                 ('did',)), ('GET', '/api/tasks/1')),
+                 ('did', 'nothing_left')), ('GET', '/api/tasks/1')),
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend` is your suggested answer. It "
@@ -624,8 +624,8 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
 # clear then move on"; "just cards should show where the agent needs the user"): a card raised by the agent's own live session - an email, a
 # post, an act, his step on a page, a question, a click the browser's gate held, a write through run_system - holds that call until every
 # card it raised is settled (presswait.hold), and the call answers with what came of them. Which calls hold is no list: whatever call raised
-# a card holds. So nothing of the agent's is written after a card that waits, and a second card is never raised under the first: no rule has
-# to arrange it. A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
+# a card holds. So nothing of the agent's is written after a card that waits; a card raised while another waits, by any road, is kept behind
+# it until it is settled (cardqueue.state: every card queues). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
 HELD_FOR = 7 * 24 * 3600         # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 class Turn:
@@ -648,7 +648,7 @@ def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
     says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
     and his press wakes the agent once."""
-    from . import cardqueue, events, pagestep, presswait, verdicts
+    from . import cardqueue, events, presswait, verdicts
     # ...THE LANDING QUESTION TOO (the design review, 2026-12-01: the push card answered at once): a card with no review row, held on its own
     # record - settled once it landed or the chat moved past it (cardqueue's units no longer hold it), or Taskuary said what came of his press
     # (landing._hand_back: refused, stopped on conflicts)
@@ -659,8 +659,9 @@ def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
     if not rids and not (land := land and lands()): return None
     marks, began = ','.join('?' * len(rids)), events.top(store, tid)
     said_ = lambda: [e for e in events.pending(store, tid) if e['kind'] in ('note', 'said') and e['id'] > began]
-    # ...his step on a page is settled with its card as he presses I'm done (pagestep.sync), never only at the chat's next read
-    settled = lambda: pagestep.sync(store, tid) or all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
+    # ...his step on a page is settled with its card where its request closes (workerstate.record -> pagestep.sync), never in this loop: synced
+    # here every beat under the store's lock, it held the lock for seconds (task 1514, 2026-12-02)
+    settled = lambda: all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
                           for r in (store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
@@ -849,7 +850,13 @@ def card_pictures(store, tid, rids) -> tuple:
 def pictured(store, tid, out, was: dict) -> str:
     "A card call's answer (answered), with the pictures of each card it raised or changed riding on it, and its text saying which."
     now = _waiting(store, tid)
-    pics, not_sent = card_pictures(store, tid, [r for r, v in now.items() if was.get(r) != v])
+    pics, not_sent = card_pictures(store, tid, raised := [r for r, v in now.items() if was.get(r) != v])
+    # ...AND A CARD QUEUED BEHIND THE ONE ON HIS SCREEN IS SAID SO (cardqueue.state: every card queues) - never "shown"
+    from .cardqueue import behind_says
+    if (q := behind_says(store, tid, raised)):
+        try: got = json.loads(out) if isinstance(out, str) else out
+        except ValueError: got = None
+        out = _j({**got, 'queued': q, **({k: f'{got[k]} {q}'} if (k := next((k for k in ('says', 'shown') if got.get(k)), '')) else {'shown': q})}) if isinstance(got, dict) else f'{out} {q}'
     if not (pics or not_sent): return answered(out)
     said = ' '.join([*([f"{', '.join(n for *_, n in pics)}, as the card shows {'it' if len(pics) == 1 else 'them'}, "
                         f"{'comes' if len(pics) == 1 else 'come'} with this answer as {'an image' if len(pics) == 1 else 'images'}."] if pics else []),
@@ -1587,9 +1594,12 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         who = lambda x: {slots.split(y)[1].casefold() for y in (x if isinstance(x, list) else str(x).split(',')) if str(y).strip()}
         if old and who(to) and who(to) != who(old['to']): old = None
         slot = slots.of_review(store.get_review(old['rid'])) if old else str(a.get('slot') or '').strip()
-        out = read_back(doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
-                                       a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
-                                       **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
+        # ...its line is added, then written: drawn once it is written whole (chatlog.filing) - drawn between, it stood a beat as a blank to-do
+        from . import chatlog
+        with chatlog.filing(store, tid):
+            out = read_back(doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
+                                           a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
+                                           **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
         out = whyd(store, out, a)
         return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
     if k == 'post' and not post_type(a.get('network')):

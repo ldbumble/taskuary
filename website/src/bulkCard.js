@@ -36,7 +36,7 @@ export const countOf = (rows) => {
   const act = actionFor(proposalFrom(r)?.type), rest = (act?.press || "").split(" ").slice(1);
   return plural(n, rest.length === 1 ? rest[0] : act?.kind === "post" ? "post" : "step");
 };
-const SET_ASIDE = "set aside when you moved on";
+const SET_ASIDE = "set aside when you moved on", MOVED = "moved to the card below";
 // where each row stands: done, failed (its error), left out, set aside as the chat moved on, or waiting
 export const rowState = (r, run) => {
   const said = run?.rows?.[String(r.ReviewId)];
@@ -45,6 +45,8 @@ export const rowState = (r, run) => {
   // ...a send that did not go still waits on the card (bulkcard.summary): once the run is over, ticked for the next press, its error beside it
   if (said) return r.Status === "pending" && !running(run) ? { waiting: true, failed: said } : { failed: said };
   if (r.Status === "superseded" && r.DecideNote === SET_ASIDE) return { aside: true };
+  // ...a tab moved to a new card as the one pressed could not finish on this one (cardqueue.MOVED, its note's start)
+  if (r.Status === "superseded" && (r.DecideNote || "").startsWith(MOVED)) return { moved: true };
   if (r.Status === "superseded" && r.ActError) return { failed: r.ActError };
   return r.Status === "pending" ? { waiting: true } : { left: true };
 };
@@ -61,7 +63,7 @@ const handed = (r) => { try { const g = JSON.parse(r.FinalText || "{}")?.result;
 export const tabsOf = (rows, run, step = null) => {
   if (!(rows || []).length || !rows.every((r) => r.Tab)) return null;
   const st = rows.map((r) => ((step && step.card === r.ReviewId) || handed(r) ? { waiting: true } : rowState(r, run))), front = st.findIndex((s) => s.waiting);
-  return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].waiting || st[i].done ? {} : { no: true }),
+  return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].moved ? { moved: true } : st[i].waiting || st[i].done ? {} : { no: true }),
     ...(st[i].failed && !st[i].waiting ? { failed: true } : {}) }));
 };
 export const running = (run) => ["running", "cancelling"].includes(run?.state);

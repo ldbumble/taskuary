@@ -14,10 +14,10 @@ def world(kind='general'):
     return s, s.create_task({'Title': 'Vendor review for Erin', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
 
 
-# EVERY CARD STANDS WHERE IT WAS RAISED (the owner, 2026-12-01: "everything else should be one way always. show where it raised like everything
-# else"): his own email - a card outside the line of cards - was hidden while the agent's card waited, and stood again once that was pressed
+# HIS OWN EMAIL QUEUES LIKE EVERY CARD (the owner, 2026-12-02: "everything should queue"): kept behind the agent's card on his screen, never
+# drawn beside it, and at the foot once that one is settled
 @pytest.mark.timeout(60)
-def test_his_own_email_is_drawn_where_it_was_raised_while_another_card_waits():
+def test_his_own_email_waits_behind_the_card_on_his_screen_and_comes_at_the_foot():
     from taskuary import conversation, general, proposals
     s, tid = world()
     general.wait_line(s, tid, 'Send Paula the numbers and archive the old sheet', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
@@ -26,9 +26,11 @@ def test_his_own_email_is_drawn_where_it_was_raised_while_another_card_waits():
     mine = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Paula - the numbers are attached.',
                          'Reason': 'your email - send it when you are ready', 'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []})})
     chatlog.advance(s, tid)
-    got = conversation.items(s, tid)['items']
-    drawn = {c.get('review') for x in got for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
-    assert mine in drawn and len(drawn) == 2, got
+    drawn = lambda: [c.get('review') for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+    [act] = drawn()
+    assert act != mine, 'one card on his screen: his email waits behind it'
+    s.decide_review(act, 'rejected', None, 'owner'); chatlog.advance(s, tid)
+    assert drawn() == [act, mine], 'his email at the foot once the first is settled'
 
 
 def test_an_item_is_appended_once_and_keeps_its_place_through_every_update():
@@ -369,8 +371,9 @@ def _rv(s, tid, mid=None, act=None, text='Hi Gail, you are invited. Alex'):
 
 
 def test_a_held_browser_step_and_the_reply_beside_it_each_stand_where_they_were_raised():
-    """TQ-1435'S SHAPE (the owner's live task, 2026-11-19): a held browser step and the reply to Gail. Each is its own card, drawn where it was
-    raised with its own press - nothing waits out of sight (the owner, 2026-12-01) - and a press settles its own card where it stood."""
+    """TQ-1435'S SHAPE (the owner's live task, 2026-11-19): a held browser step and the reply to Gail. Each is its own card with its own
+    press, one after another (the owner, 2026-12-02: "never 2 cards waiting"): the step where it was raised, the reply kept behind it and
+    drawn at the foot once the step is settled - and a press settles its own card where it stood."""
     from taskuary import conversation, general
     s, tid = world()
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'g1', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example',
@@ -380,13 +383,14 @@ def test_a_held_browser_step_and_the_reply_beside_it_each_stand_where_they_were_
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The invite waits on your press, then the reply to Gail.')
     items = chatlog.read(s, tid)['items']
     cards = [c for x in items for c in x.get('cards') or []]
-    assert [(c['review'], c['status']) for c in cards] == [(act, 'pending'), (reply, 'pending')]
+    assert [(c['review'], c['status']) for c in cards] == [(act, 'pending')]
     s.decide_review(act, 'approved', None, 'owner')
     general.PRESSED.pop(tid, None)
     from taskuary import cardqueue
     cardqueue._SEEN.clear()
     items = chatlog.read(s, tid)['items']
     assert [(c['review'], c['status']) for x in items for c in x.get('cards') or []][0] == (act, 'approved'), 'pressed where it stood'
+    assert (items[-1].get('review'), items[-1].get('status')) == (reply, 'pending'), 'the reply comes at the foot'
 
 
 def test_a_card_pressed_after_later_turns_turns_sent_where_it_stood():
@@ -430,10 +434,15 @@ def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next
     assert cards()[x]['status'] == 'approved' and not cards()[x].get('step'), 'handed: the agent has it, nothing of his to press yet'
     hold = lambda: proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e20'], 'command': 'agent-browser click @e20',
                                             'site': 'x.example', 'what': 'Publish your post on X', 'why': 'it speaks for you'}, 'agent')['reviewId']
+    assert cards()[li]['status'] == 'pending', 'X handed: LinkedIn, kept behind it, is drawn'
     held = hold(); cardqueue._SEEN.clear()
     got = cards()
+    # ...one thing asked at a time (locked 5; the owner, 2026-12-02: "never 2 cards waiting"): the step waits behind LinkedIn, on his screen first
+    assert not got[x].get('step') and held not in got and held in cardqueue.queued(s, tid), got[x]
+    s.decide_review(li, 'rejected', None, 'owner'); cardqueue._SEEN.clear()
+    got = cards()
     assert got[x]['status'] == 'pending' and got[x]['step'] == {'review': held, 'what': 'Publish your post on X', 'card': x}, got[x]
-    assert held not in got and got[li]['status'] == 'pending', 'the step is on its card, never beside it; LinkedIn stands where it was raised'
+    assert held not in got, 'the step is on its card, never beside it'
     said = cardqueue.screen(s, tid)
     assert 'Waiting for his press now, drawn on the card he pressed' in said and 'Publish your post on X' in said and 'NOT done yet - do it' not in said, said
     # ...his next line sets the step aside as it does every waiting card: the card is handed again, and no greyed card of the step is drawn
@@ -549,7 +558,8 @@ def test_no_reply_card_stands_until_its_agent_writes_one():
     """The owner, 2026-11-27: "Agents don't just draw boxes unless it needs approval to send email? why would it draw anything before that."
     A colleague's mail leaves a reply owed. Nothing is drawn for it as it arrives or when the turn ends without a draft - a box an older build
     drew goes too - and that a reply is owed reads on the task's state. The card its agent raises is what stands, alone in its line; and the
-    reply is a card once its agent has written it, in the turn that wrote it. Invented people."""
+    reply is a card once its agent has written it, in the turn that wrote it - one card on his screen at a time (the owner, 2026-12-02).
+    Invented people."""
     from taskuary import cardqueue, conversation, general, taskstate, wrapup
     from taskuary.store import set_owner
     s, tid = world()
@@ -569,9 +579,9 @@ def test_no_reply_card_stands_until_its_agent_writes_one():
     conversation.hear(s, tid, [general.new_line_id()], standing=True, turn=True)
     act, then = (_rv(s, tid, act=w) for w in ('move this task to Northwind', 'tell Gail it moved'))
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The move card is ready.')
-    assert cards() == {act: 'pending', then: 'pending'}, 'the cards its agent raised are what stand'
+    assert cards() == {act: 'pending'} and cardqueue.queued(s, tid) == {then}, 'the cards its agent raised are what stand, one after another'
     assert not cardqueue.row_over(s, tid)
-    for r in (act, then): s.decide_review(r, 'approved', None, 'owner'); cardqueue._SEEN.clear()
+    for r in (act, then): s.decide_review(r, 'approved', None, 'owner'); cardqueue._SEEN.clear(); cards()
     assert cardqueue.row_over(s, tid) and owed not in cards(), 'a reply owed keeps no agent from its next step'
     general.wait_line(s, tid, 'Twenty, yes.', line_id='l-bags'); conversation.hear(s, tid, ['l-bags'], turn=True)
     assert wrapup.agent_reply(s, tid, 'Hi Gail, twenty bags as usual. Alex', to='gail@northwind.example')['review_id'] == owed
@@ -620,11 +630,13 @@ def test_a_step_handed_over_after_his_line_is_a_card_of_its_own_under_the_newest
     assert got[-1] == ('card', step, 'pending') and [c for c in got if c[1] == rd] == [('card', rd, 'approved')], got
     assert not chatlog.get(s, tid, f'r:{rd}').get('step'), 'the card he pressed carries no step two turns up'
     assert any(step in u['rids'] for u in cardqueue.state(s, tid)['units']), 'it waits on him'
-    # ...and a line of his under a step already drawn moves nothing; pressed, it shows its result where it stands
-    conversation.hear(s, tid, [general.new_line_id()], standing=True); cardqueue._SEEN.clear()
-    assert [c for c in _drawn(s, tid) if c[0] == 'card'] == [c for c in got if c[0] == 'card']
-    s.decide_review(step, 'approved', None, 'owner', note=pagestep.DONE_ON_PAGE); cardqueue._SEEN.clear()
-    assert [c for c in _drawn(s, tid) if c[0] == 'card'] == [('card', rd, 'approved'), ('card', step, 'approved')]
+    # ...and a line of his under the step moves the chat past it as past every card (task 1514, 2026-12-02: exempt, the step stood under his
+    # line and the call held on it swallowed the line): greyed where it stood, its request closed - never his no
+    import time
+    time.sleep(1.1)                                                                      # (a stamp is a whole second)
+    general.wait_line(s, tid, 'Skip Reddit for now.', line_id='l-skip'); conversation.hear(s, tid, ['l-skip'], standing=True); cardqueue._SEEN.clear()
+    assert [c for c in _drawn(s, tid) if c[0] == 'card'] == [('card', rd, 'approved'), ('card', step, 'passed')]
+    assert 'signin:reddit.example' not in [r['RequestId'] for r in ws.open_requests(ws.events(s, tid))]
 
 
 def test_a_tab_he_said_no_to_is_marked_so_never_as_one_that_went():
@@ -1329,7 +1341,7 @@ def test_an_email_card_raised_blank_and_written_in_the_same_turn_carries_its_wor
     conversation.hear(s, tid, turn=True)
     rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'Origin': 'agent', 'DraftText': ''})
     chatlog.advance(s, tid)
-    assert chatlog.get(s, tid, f'r:{rid}') and not chatlog.get(s, tid, f'r:{rid}').get('was'), 'raised blank: its row stands, empty'
+    assert not chatlog.get(s, tid, f'r:{rid}'), 'raised blank: no card yet - a box with no words is none'
     assert s.update_review_draft(rid, 'Hi Gail, the October close is attached.', 'run-1')
     chatlog.advance(s, tid)
     row = chatlog.get(s, tid, f'r:{rid}')

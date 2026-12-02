@@ -359,6 +359,8 @@ def _land(store, tid: int) -> dict | None:
     r = landing.record(store, int(tid)); p = r.get('proposal') or {}
     if not (at := p.get('first') or p.get('at')) or not (t := _turn_at(store, tid, at)): return None
     st = 'pending' if landing.asked(store, int(tid)) else 'passed' if p.get('passed') else 'approved'
+    from .cardqueue import LAND, queued
+    if st == 'pending' and LAND in queued(store, tid): return None          # ...queued behind the card on his screen (cardqueue.state)
     return {'turn': t['Id'], 'card': {'id': 'land', 'kind': 'card', 'what': 'land', 'review': 'land', 'status': st, 'at': p.get('raised') or ep(at) + 1}}
 
 
@@ -1123,8 +1125,7 @@ def came_in(store, tid: int) -> None:
 def advance(store, tid: int) -> None:
     """The cards on task `tid` (cardqueue.state) into the log: each card that waits is put as a pending card where it was raised (_turn_of)
     - its call is held at it (presswait), so nothing of its agent's is written under it while it waits; a card that stood is updated in place
-    as it is pressed, withdrawn or moved past, never moved. A card outside the line (his own email, a workflow's step) stands as an `offer`,
-    drawn where it was raised as every card is."""
+    as it is pressed, withdrawn or moved past, never moved. Every card is of the one line (cardqueue.in_line): one waits on his screen."""
     from . import cardqueue
     from .conversation import _card as one, unwritten
     from .processing_unread import OWNER_ACTORS
@@ -1135,6 +1136,7 @@ def advance(store, tid: int) -> None:
     from . import pagestep
     pagestep.sync(store, tid)
     q = cardqueue.state(store, tid)
+    if q['queued']: cardqueue.keep_queued(store, q)
     with store.lock:
         rows = {r['Key']: dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
     by = {r['ReviewId']: r for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))}
@@ -1143,7 +1145,9 @@ def advance(store, tid: int) -> None:
     def _card(rv):
         if not (b := rv.get('Batch')) or (n := sum(1 for y in by.values() if y.get('Batch') == b)) < 2: return one(rv)
         return {**{k: v for k, v in one(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
-    first = {u['rids'][0]: u for u in q['units'] if u['rids'] != [cardqueue.LAND]}         # ...a card's row is its first review's
+    # ...ONLY THE CARD HIS SCREEN SHOWS (cardqueue.state: every card queues - the owner, 2026-12-02): one queued behind the head is put once it
+    # is the head, at the chat's foot
+    first = {u['rids'][0]: u for u in q['units'] if u['rids'] != [cardqueue.LAND] and not set(u['rids']) & q['queued']}         # ...a card's row is its first review's
     # ...AND THE HELD STEP OF A CARD'S BROWSER ROAD IS THAT CARD'S NEXT PRESS, DRAWN ON IT (walk 22, 2026-11-25: Post via the browser on the X card,
     # the agent's final Post held, and nothing to press anywhere): the card waits again, carrying the step (`step`), until the step is pressed,
     # taken back or moved past. BUT NEVER ON A CARD A LINE OF HIS STANDS UNDER (walk 26, 2026-11-27: Post via the browser, then his line, then the
@@ -1158,6 +1162,9 @@ def advance(store, tid: int) -> None:
         else: steps[rid] = {'review': sp['ReviewId'], 'what': cardqueue.step_says(sp), 'card': cardqueue._p(sp).get('card'),
                             **({'press': 'done'} if cardqueue._p(sp).get('action') == pagestep.ACT else {}), **({'fill': True} if cardqueue._p(sp).get('fill') else {})}
     lit = set(first) | own
+    # ...one that came to the head after waiting behind another is put at the foot, even where a row of it was kept undrawn ('held') in its turn
+    for rid in [r for r in first if (rows.get(f'r:{r}') or {}).get('State') == 'held' and cardqueue.waited(store, tid, r)]:
+        with store.lock: store.cx.execute('DELETE FROM chatlog WHERE Id=?', (rows.pop(f'r:{rid}')['Id'],)); store.cx.commit()
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
     for k, r in list(rows.items()):
         rv = by.get(json.loads(r['Body']).get('review'))
@@ -1188,38 +1195,45 @@ def advance(store, tid: int) -> None:
         # ...ONE WORD FOR A CARD ITS AGENT TOOK THE PLACE OF (decided 2026-11-20, the moved-past ruling): greyed - 'passed' - whether his line set it
         # aside first or the agent's rewrite did; which came first is a race, and no race decides what he sees
         if st == 'superseded' and rv.get('DecidedBy') not in OWNER_ACTORS: st = 'passed'
-        # ...a row that is not a card's own (a row of a card of many, a step drawn on the card he pressed) is drawn on that card; one outside the
-        # line (his own email) is offered beside it by what it IS, not by the state its row last had
-        if st == 'pending' and rv['ReviewId'] not in lit: st = 'passed' if rv['ReviewId'] in q['past'] else 'held' if cardqueue.in_line(rv) else 'offer'
+        # ...a card whose tabs moved on to a new card (cardqueue.move_on) reads as the tab his press settled it with, never greyed
+        if rv.get('Batch') and cardqueue.moved(rv):
+            st = next((_card(y)['status'] for y in by.values() if y.get('Batch') == rv['Batch'] and not cardqueue.moved(y)), st)
+        # ...a row that is not a card's own (a row of a card of many, a step drawn on the card he pressed) is drawn on that card; one queued behind
+        # the card on his screen is kept undrawn ('held')
+        if st == 'pending' and rv['ReviewId'] not in lit: st = 'passed' if rv['ReviewId'] in q['past'] else 'held'
         if rv['ReviewId'] in steps: st = 'pending'
+        # ...and one kept undrawn that was settled while it waited - set aside, taken back - was never on his screen: never drawn (rule 10)
+        if r['State'] == 'held' and st not in ('pending', 'held') and rv.get('DecidedBy') not in OWNER_ACTORS:
+            with store.lock: store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],)); _bump(store, tid); store.cx.commit()
+            rows.pop(k); continue
         # ...and its words as its review now says them: the text a card kept while it waited is not the dismissed card's (a tracker comment
         # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
         if st != r['State']: update(store, tid, k, state=st, status=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
     for rid, u in first.items():
         if f"r:{rid}" not in rows and (rv := by.get(rid)):
             put(store, tid, 'card', f"r:{rid}", {**_card(rv), 'rids': u['rids'], 'step': steps.get(rid), **({'status': 'pending'} if rid in steps else {})},
-                parent=_turn_of(store, tid, rv), state='pending', src=f"review:{rid}")
+                parent=None if cardqueue.waited(store, tid, rid) else _turn_of(store, tid, rv), state='pending', src=f"review:{rid}")
     for rid in own:
         if f"r:{rid}" not in rows: put(store, tid, 'card', f"r:{rid}", {**_card(by[rid]), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
     # ...its step on the card it is the next press of only: pressed, that card is done; taken back or moved past, the card is as it was
     for k, r in rows.items():
         if k.count(':') == 1 and (want := steps.get(json.loads(r['Body'] or '{}').get('review'))) != json.loads(r['Body'] or '{}').get('step'): update(store, tid, k, step=want)
-    for rid, rv in by.items():
-        if f'r:{rid}' in rows or rv['Status'] != 'pending' or cardqueue.in_line(rv): continue
-        if unwritten(rv) or cardqueue.obsolete_read(store, tid, rv): continue
-        put(store, tid, 'card', f'r:{rid}', {**_card(rv), 'offer': True}, parent=_turn_of(store, tid, rv), state='offer', src=f'review:{rid}')
     # ...AND ONE HE PRESSED BEFORE ITS ROW WAS WRITTEN STILL STANDS (nothing he did vanishes): raised and pressed - or pressed and failed -
     # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it
     for rid, rv in by.items():
         if f'r:{rid}' in rows or rv['Status'] == 'pending' or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
         if cardqueue.obsolete_read(store, tid, rv): continue      # ...a held read the gate lets through now was never his to answer, answered or not
         if cardqueue._p(rv).get('card') in by: continue           # ...a card's own step stood on that card, never as one of its own
+        # ...ONE QUEUED THAT NEVER CAME TO HIS SCREEN IS NEVER DRAWN - set aside, taken back or replaced while it waited, it was never his to see,
+        # and nothing is drawn above his newest line (the owner, 2026-12-02: "everything should queue"); its agent is told (cardqueue.screen)
+        wt = cardqueue.waited(store, tid, rid)
+        if wt and rv.get('DecidedBy') not in OWNER_ACTORS: continue
         c = _card(rv)
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent: greyed where it stood
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] != 'failed':
             if c['status'] not in ('passed', 'superseded'): continue
             c = {**c, 'status': 'passed'}
-        put(store, tid, 'card', f'r:{rid}', c, parent=_turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
+        put(store, tid, 'card', f'r:{rid}', c, parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
 
 
 # ONE CALL'S CARD IS DRAWN ONCE IT IS FILED WHOLE (agenttools._many): its rows are filed one by one and share a Batch only at the end - drawn
@@ -1439,7 +1453,8 @@ def missing(store, tid: int, got: dict, upto: int = None) -> list:
             out.append(f"i: answer comment-{c['CommentId']} filed by {c.get('Actor')!r} is in no turn")
         if c.get('ActorType') == general.USER_TYPE and c.get('Actor') != general.BRIEF_ACTOR and (k := c.get('LineId')) and k not in ids:
             out.append(f"i: his line {k} is drawn nowhere")
-    for rid in [u['rids'][0] for u in cardqueue.state(store, int(tid))['units'] if u['rids'] != [cardqueue.LAND]]:      # ...a card's row is its first review's
+    q = cardqueue.state(store, int(tid))
+    for rid in [u['rids'][0] for u in q['units'] if u['rids'] != [cardqueue.LAND] and not set(u['rids']) & q['queued']]:      # ...a card's row is its first review's
         rv = store.get_review(rid) or {}
         if rv.get('Status') == 'pending' and rid not in cards:
             out.append(f"i: the card that waits on him, review {rid} ({rv.get('Kind')} from {rv.get('Origin') or rv.get('DraftBy') or 'its road'}), is drawn nowhere")

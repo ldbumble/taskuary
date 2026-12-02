@@ -656,6 +656,10 @@ def _install_fresh_routes(app, store):
                                   **{k: (json.dumps(v) if k in ("DraftText", "Deliver") and not isinstance(v, str) else v) for k, v in r.items()}})
                 for r in body.get("rows") or []]
         if body.get("text"): store.add_comment(tid, "assistant", general.ASSISTANT_TYPE, body["text"])
+        # ...`end`: and its turn ends there, as a worker records it (browser/queue-rec.mjs C: the tabs moved off a card come back after it)
+        if body.get("end"):
+            from taskuary import workerstate
+            workerstate.record(store, tid, "run1", "turn_end", text=body.get("text") or "", source="api")
         return {"ok": True, "reviewIds": rids}
 
     @app.post("/api/fixture/no-readonly")

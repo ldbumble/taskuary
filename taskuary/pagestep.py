@@ -64,7 +64,9 @@ def sync(store, tid: int) -> None:
     # ...THE LOOK AND THE RAISE ARE ONE STEP (CI, 2026-11-27: the line written on one thread and the hand-over on another each found no card for
     # the sign-in and each raised one - two cards for one step, the second behind the first with no press of its own)
     with store.lock: open_, cards = _raise(store, tid)
-    if not (gone := [c for c in cards if json.loads(c['DraftText']).get('request') not in open_]): return
+    from .verdicts import pressing
+    # ...one his own press is closing is the press's to mark, once it has run (verdicts.pressing)
+    if not (gone := [c for c in cards if json.loads(c['DraftText']).get('request') not in open_ and not pressing(c['ReviewId'])]): return
     from . import browsergate, browserview, signin
     how = {e['RequestId']: str(e.get('Text') or '') for e in ws.events(store, int(tid)) if e['Kind'] == 'answered'}
     for c in gone:

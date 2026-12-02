@@ -210,6 +210,8 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     try: p = json.loads(rv.get('DraftText') or '{}')
     except ValueError: p = {}
     if not is_post(p): return {'ok': False, 'why': 'Only a post goes through the browser.'}
+    # ...his Try again on one that failed (retryable - its agent ended its turn without putting it up, cardqueue.unfinished) hands it over again
+    if retryable(store, rv) and store.review_try_again(int(rid)): rv = store.get_review(int(rid)) or {}
     # ...and only one whose network is not connected (the owner, 2026-11-25: "if you can't connect then use the browser site"): a connected
     # card's one road is its connection - the press its card shows
     from .outbound import review_connect
@@ -225,16 +227,24 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
-    from . import cardqueue, events, general, outputs
+    from . import cardqueue, general, outputs
     tid, pic = int(rv['TaskId']), f" with the picture {outputs.folder(int(rv['TaskId'])) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=words)
-    # ...A TAB OF A SET IS ONE CARD FOR WAKING (locked rule 3; walk 36: X's tab pressed for the browser woke the agent with Reddit's tab still
-    # waiting - it told him Reddit waited, and Reddit's press then failed unheard): his words are the task's event now, and the set's one wake,
-    # once its last tab is settled, hands them over (verdicts._row_ended)
-    if cardqueue.tabs_wait(store, rv): events.note(store, tid, said); return {'ok': True, 'status': 'approved', 'told': ''}
+    # ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (cardqueue.move_on; the owner, 2026-12-02: "if it can't be solved on card it should move on
+    # always"): the tabs still waiting leave its card, to come back as a new one once this work is over, and its agent is woken now
+    cardqueue.move_on(store, rv)
     owed = [r for r in cardqueue.unheard_failures(store, tid) if r['ReviewId'] != int(rid)]
-    mark = lambda how: [store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how}) for x in (int(rid), *(r['ReviewId'] for r in owed))]
-    return {'ok': True, 'status': 'approved', 'told': general.to_agent(store, tid, said, actor, start=True, heard=mark)}
+    # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
+    # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
+    def mark(how):
+        for x in (int(rid), *(r['ReviewId'] for r in owed)): store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how})
+        store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+    told = general.to_agent(store, tid, said, actor, start=True, heard=mark)
+    if not told:                                          # ...no agent took it: nothing runs - said on its card, the tabs moved stand again
+        store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
+        cardqueue.bring_back(store, tid)
+    return {'ok': True, 'status': 'approved', 'told': told}
+NO_AGENT = 'handed to no agent'
 
 
 # THE PICTURE HE SAW IS THE PICTURE THAT GOES (red team round 6: a card kept its picture by name alone, so a file written over under that
@@ -977,6 +987,7 @@ def skill_answered(store, tid: int, actor: str) -> None:
 # (the owner, 2026-11-23). Each kind had its own road or none: a held step went past only on a pty's prompt hook, a page hand-over on the
 # owner's words, and a proposal, a post or an agent's routine stayed pressable for ever under turns that had moved on.
 SET_ASIDE = 'set aside when you moved on'
+STEP_PASSED = 'set aside: he wrote past it'       # how a step on a page his line moved past is answered (set_aside_drafts) - never his no
 LAND = 'land'                  # move_on's mark for the landing question (landing.pass_over) among the review ids
 
 
@@ -1026,6 +1037,12 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=()) -> list:
     # ...written down first: each card's own event reads it as the card is settled (events.card)
     if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': line})
     out = [r for r in [*mail, *line] if store.decide_review(r, 'superseded', None, 'taskuary', note=SET_ASIDE)]
+    # ...A STEP HANDED TO HIM ON A PAGE TOO (task 1514's shape, 2026-12-02: exempt, it stood under his line, the call held on it never let go,
+    # and his line was nobody's): its request is closed as the card is set aside - in Taskuary's words, never as his no
+    for rid in out:
+        if _action(rv := store.get_review(rid) or {}) == 'page_step':
+            from . import browsergate
+            browsergate._close(store, tid, str(json.loads(rv.get('DraftText') or '{}').get('request') or ''), STEP_PASSED, by='taskuary')
     if before and landing.pass_over(store, int(tid), before): out.append(LAND)
     return out
 
@@ -1064,7 +1081,6 @@ def _older(store, tid: int, inputs) -> list:
         # ...but a bulk card at work runs on to its end, and shows it (bulkcard: the owner, 2026-11-16)
         if r.get('Batch') and bulkcard.running(store, r['Batch']): return False
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
-        if _action(r) == 'page_step': return False              # ...a step on a page is closed by his press or the page alone (workerstate.page_step)
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
     return [r['ReviewId'] for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None
             and any(t < at and bears(store, r, m, at) for at, m in inputs)]

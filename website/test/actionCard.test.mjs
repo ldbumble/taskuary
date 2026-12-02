@@ -61,6 +61,10 @@ test("waiting is live only on the newest turn; done keeps its words and link; an
   assert.deepEqual(stateOf(done, false), { done: true, said: "Posted", url: "https://www.linkedin.com/feed/update/x" });
   assert.equal(stateOf(row("approved", { ...POST, publish: "draft" })).said, "Saved as a draft");
   assert.equal(stateOf(row("rejected"), true).said, "Not posted · dismissed");
+  // ...handed for the site: "Handed" only once the agent has it (the owner, 2026-12-02: "Never leave user hanging..")
+  const via = (result) => row("approved", { ...POST, result: { browser: true, ...result } });
+  assert.equal(stateOf(via({})).handing, true);
+  assert.match(stateOf(via({ told: "2026-12-02 09:00:00" })).said, /^Handed to the agent/);
 });
 
 // WHAT A TURN HANDS OVER, IN THE TURN: named in its words, each thing once, whatever its kind - less the post's own picture; one it only made

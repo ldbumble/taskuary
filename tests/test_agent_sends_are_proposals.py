@@ -465,29 +465,35 @@ def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
 def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_front_of_the_next_post():
     """His live app, 2026-11-23: three post cards (X, Reddit, LinkedIn); Post via the browser on X, the agent signed in and wrote the post, and the
     gate held its final Post for his press - queued behind Reddit and LinkedIn, so Reddit stood in front, the browser said nothing waited on him,
-    and the agent ended on "I'll bring you the link". The held step is the pressed card's own next press: it stands with it, in front."""
-    from taskuary import cardqueue, general, proposals, taskstate
+    and the agent ended on "I'll bring you the link". The held step is the pressed card's own next press - a row of that card, never a card of
+    its own - and one thing is asked at a time (the owner, 2026-12-02: "never 2 cards waiting"): Reddit, on his screen once X was handed, stays
+    in front; the step comes on X's card the moment Reddit is settled, and the agent is told so, never that nothing waits."""
+    from taskuary import cardqueue, chatlog, general, proposals, taskstate
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Post the stroller piece', 'Kind': 'general', 'Status': 'open'}, 'owner')
     post = lambda kind: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'the agent proposes to post on {kind}',
                                       'DraftText': json.dumps({'action': 'run_tool', 'type': kind, 'text': 'Strollers then and now.'})})
     x, rd, li = post('x_post'), post('reddit_post'), post('linkedin_post')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, x, '')
+    chatlog.advance(s, tid)                                                              # ...Reddit on his screen once X was handed
     held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
-    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x, held], [rd], [li]], 'the held step is a row of the X card'
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [x, held], [li]], 'the held step is a row of the X card, behind Reddit'
+    assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
+    s.decide_review(rd, 'rejected', None, 'owner')
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
     assert taskstate.needs_owner(None, taskstate.browser_acts(s, tid), 's1'), 'the browser shows the press that waits on him'
     # ...his press on Publish ran on the site: the X card is done
     s.decide_review(held, 'approved', None, 'owner')
     assert cardqueue.done(s, tid, 'Posted on x.example') == [x]
-    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [li]]
+    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li]]
 
 
-def test_a_tab_pressed_for_the_browser_wakes_nobody_while_another_tab_waits_and_the_set_is_heard_once():
-    """Walk 36 (both roads), the live order: one call's set - LinkedIn (connected), X (not: Post via the browser), Reddit (connected, its post
-    refused). LinkedIn went; X's press for the browser woke the agent at once with Reddit still waiting (locked rule 3: a card with tabs is one
-    card - no wake until every tab is settled); Reddit's press 4.8 s later failed, unheard, and the agent told him Reddit still waited. Now X's
-    words wait as the task's event; Reddit's press still runs, and its failure is the set's one wake - X's post and Reddit's failure both in it."""
-    from taskuary import cardqueue, events, general, proposals, verdicts
+def test_a_tab_pressed_for_the_browser_wakes_its_agent_at_once_and_the_tab_left_comes_back_as_a_new_card():
+    """Walk 36's live order - LinkedIn (connected) went, X pressed for the browser, Reddit (connected, its post refused) still waiting - and the
+    owner's live task, 2026-12-02: X read "Handed to the agent" and nothing happened, its wake held for Reddit. "If it can't be solved on card it
+    should move on always": X's press wakes the agent now, with X's words; Reddit leaves the card, and comes back as a new card once the agent's
+    turn is over - his press on it then runs, and its failure is heard on its own."""
+    from taskuary import cardqueue, general, proposals, verdicts, workerstate
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Post the weekend baker job', 'Kind': 'general', 'Status': 'open'}, 'owner')
     for net in ('linkedin', 'reddit'):
@@ -503,33 +509,15 @@ def test_a_tab_pressed_for_the_browser_wakes_nobody_while_another_tab_waits_and_
     def refused(cfg): raise RuntimeError('Reddit refused the post: r/smallbusiness does not allow hiring posts.')
     with mock.patch.object(general, 'to_agent', wake), mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '[{"url": "https://www.linkedin.example/1"}]'),
                                                                                 'reddit_post': refused}):
-        assert verdicts.decide(s, s.get_review(li), 'approve')['ok'] and woken == []
+        assert verdicts.decide(s, s.get_review(li), 'approve')['ok'] and woken == [], 'a tab done on the card wakes nobody'
         out = proposals.via_browser(s, x, '')
-        assert out['ok'] and out['told'] == '' and woken == [], 'a tab pressed for the browser woke the agent while Reddit still waited'
-        got = verdicts.decide(s, s.get_review(rd), 'approve')
-        assert not got['ok'] and got.get('act_failed'), got           # ...the later tab's press still ran
-        assert len(woken) == 1, f'every tab settled: woken once - {woken}'
-    told = events.take(s, tid)[0]
-    assert 'We are hiring a weekend baker.' in told and 'browser' in told, told        # ...X's post to put up
-    assert 'refused' in told or 'failed' in told, told                                  # ...and Reddit's failure, in the same wake
-    assert cardqueue.unheard_failures(s, tid) == [], 'each tab told once'
-
-
-def test_the_last_tab_pressed_for_the_browser_is_the_sets_one_wake():
-    "...and where the browser's tab is the last to settle, its press is the one wake - a tab dismissed before it woke nobody."
-    from taskuary import general, proposals, verdicts
-    from taskuary.store import MemoryStore
-    s = MemoryStore(); tid = s.create_task({'Title': 'Post the week', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    def tab(t):
-        r = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'the agent proposes to post on {t}',
-                          'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'A good week at Northwind.'})})
-        s._exec("UPDATE review SET Batch='set-2' WHERE ReviewId=?", (r,)); return r
-    x, bs, md = tab('x_post'), tab('bluesky_post'), tab('mastodon_post')
-    woken = []
-    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: (woken.append(said), heard and heard('woke'), 'woke')[-1]):
-        assert proposals.via_browser(s, x, '')['told'] == '' and woken == []
-        assert verdicts.decide(s, s.get_review(bs), 'reject')['ok'] and woken == []
-        assert proposals.via_browser(s, md, '')['told'] == 'woke' and len(woken) == 1 and 'Mastodon' in woken[0]
+        assert out['told'] == 'woke' and len(woken) == 1 and 'We are hiring a weekend baker.' in woken[0], woken
+        assert cardqueue.moved(s.get_review(rd)), 'Reddit left the card, kept'
+        cardqueue.done(s, tid, 'posted on x.example'); workerstate.record(s, tid, 'run1', 'turn_end', text='Posted on X.', source='api')
+        [back] = [r['ReviewId'] for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))]
+        assert json.loads(s.get_review(back)['DraftText'])['type'] == 'reddit_post', 'Reddit stands again, a new card'
+        got = verdicts.decide(s, s.get_review(back), 'approve')
+        assert not got['ok'] and got.get('act_failed') and len(woken) == 2, 'its failure is heard, once'
 
 
 def test_a_handed_post_that_cannot_go_is_taken_back_with_why_and_the_line_moves_on():

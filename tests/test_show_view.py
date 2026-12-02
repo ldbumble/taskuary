@@ -214,11 +214,11 @@ class TheTool(unittest.TestCase):
         bad = {'elements': {'root': 'quotes', 'rows': [['Trainly', '$4,200']]}}
         text, err = tool(self.tid, 'show', **bad)
         self.assertTrue(err); self.assertIn('Nothing was shown in his chat', text)
-        text, err = tool(self.tid, 'end_turn', did='Displayed a comparison table of the three quotes.')
+        text, err = tool(self.tid, 'end_turn', did='Displayed a comparison table of the three quotes.', nothing_left=True)
         self.assertFalse(err, text); self.assertIn("By Taskuary's record, refused in this turn and not done since: show (", text)
         text, err = tool(self.tid, 'show', **one('table', {'columns': ['vendor', 'quote'], 'rows': [['Trainly', '$4,200']]}))
         self.assertFalse(err, text)
-        text, err = tool(self.tid, 'end_turn', did='Showed the comparison table.')
+        text, err = tool(self.tid, 'end_turn', did='Showed the comparison table.', nothing_left=True)
         self.assertFalse(err, text); self.assertNotIn('refused', text)
 
     def test_it_reads_nothing_of_the_owners_so_a_strangers_task_may_show_one(self):

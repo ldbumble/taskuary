@@ -432,7 +432,7 @@ class CheckBackTests(unittest.TestCase):
         hdr = {'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, tid)}
         def end(when):
             r = c.post(f'/api/mcp?task={tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'end_turn',
-                        'arguments': {'did': 'Asked Erin Blake for the signed order form', 'check_back': {'when': when, 'what': 'Erin sent the order form'}}}})
+                        'arguments': {'did': 'Asked Erin Blake for the signed order form', 'nothing_left': False, 'check_back': {'when': when, 'what': 'Erin sent the order form'}}}})
             selfclose.take_marks(tid); return r.json()['result']['content'][0]['text']
         with mock.patch.object(server, 'store', s), mock.patch('taskuary.remind.datetime') as dt:
             dt.now.return_value, dt.side_effect = datetime(2026, 11, 24, 3, 0), datetime
@@ -452,7 +452,7 @@ class CheckBackTests(unittest.TestCase):
         s = MemoryStore(); tid = owner_task(s, 'Get a corrected Trainly quote'); agenttools.heard(tid)     # ...as its turn began
         cb ={'when': 'Thursday 26 November', 'what': 'Dana Holt sent the corrected quote'}
         ended = {'type': 'tool_call', 'name': 'mcp__taskuary__end_turn', 'detail': {'tool_call_id': 't9', 'args': {
-            'did': 'Drafted the emails to Dana Holt and Alex Doyle', 'check_back': cb}}}
+            'did': 'Drafted the emails to Dana Holt and Alex Doyle', 'nothing_left': False, 'check_back': cb}}}
         def file(trace):
             with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
             try:
@@ -468,7 +468,7 @@ class CheckBackTests(unittest.TestCase):
         said = [c['Body'] for c in s.list_comments(tid) if c.get('Actor') == 'taskuary']
         self.assertTrue(any('The check-back is set for' in b for b in said), said)
         s.update_task(tid, {'CheckBackAt': None, 'CheckBackWhat': None}, 'owner')
-        agenttools.call(s, tid, 'end_turn', {'did': 'x', 'check_back': {'when': 'garbled', 'what': 'y'}}, {'check_back': lambda *a: {}})
+        agenttools.call(s, tid, 'end_turn', {'did': 'x', 'nothing_left': False, 'check_back': {'when': 'garbled', 'what': 'y'}}, {'check_back': lambda *a: {}})
         selfclose.take_marks(tid); file(True)
         self.assertFalse(s.get_task(tid).get('CheckBackAt'), 'a call a door answered is the agent\'s to make again, never made twice')
 

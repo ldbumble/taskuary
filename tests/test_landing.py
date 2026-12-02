@@ -57,11 +57,11 @@ class LandingTests(unittest.TestCase):
         s = landing.state(self.s, self.tid)
         self.assertTrue(s['owed']); self.assertFalse(s['ask'])
         with self.assertRaises(ValueError): landing.land(self.s, self.tid, 'rebase')          # ...nothing stands for his press
-        said = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Fixed the rounding.'}, {})
+        said = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Fixed the rounding.', 'nothing_left': False}, {})
         self.assertIn('fix-rounding is 1 commit ahead of master', said); self.assertIn('nothing lands without his press', said)
         landing.propose(self.s, self.tid, 'rebase')
         self.assertTrue(landing.state(self.s, self.tid)['ask'])
-        self.assertNotIn('nothing lands', agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Asked how it lands.'}, {}), 'its card asks it now')
+        self.assertNotIn('nothing lands', agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Asked how it lands.', 'nothing_left': False}, {}), 'its card asks it now')
 
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()

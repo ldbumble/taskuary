@@ -1583,7 +1583,9 @@ def test_an_act_he_dismissed_stays_its_own_card_with_its_words():
     s = MemoryStore(); tid = Factory(s).task('Comment on the ledger ticket')
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the comment Erin asked for',
                         'DraftText': json.dumps({'action': 'run_tool', 'type': 'jira_comment', 'item': 'NW-12', 'body': 'Fixed in the ledger totals.'})})
+    from taskuary import chatlog; chatlog.settled(); conversation.items(s, tid); chatlog.settled()   # ...drawn while it waited first (macOS CI)
     s._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (rid,))
+    chatlog.settled()
     from taskuary import chatlog; chatlog.settled()                     # ...the log's writer has put the card it was told of (macOS read it mid-write)
     cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert [(c['review'], c['status'], 'was' in c) for c in cards] == [(rid, 'rejected', False)], cards

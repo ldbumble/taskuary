@@ -121,7 +121,7 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
         msg = f"chatlog: {old['Key']} on task {tid} keeps its {', '.join(bad)} - the record of what he saw"
         if _strict(): raise Frozen(msg)
         logger.warning(msg); patch = {k: v for k, v in patch.items() if k not in bad}
-    new = {**body, **(patch or {})}
+    new = {k: v for k, v in {**body, **(patch or {})}.items() if not (k in (patch or {}) and v is None)}     # ...a None in the patch takes that field off
     st = old['State'] if state is None else state
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
@@ -1137,7 +1137,9 @@ def advance(store, tid: int) -> None:
         # line (his own email) is offered beside it by what it IS, not by the state its row last had
         if st == 'pending' and rv['ReviewId'] not in lit: st = 'passed' if rv['ReviewId'] in q['past'] else 'held' if cardqueue.in_line(rv) else 'offer'
         if rv['ReviewId'] in steps: st = 'pending'
-        if st != r['State']: update(store, tid, k, state=st, status=st, **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
+        # ...and its words as its review now says them: the text a card kept while it waited is not the dismissed card's (a tracker comment
+        # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
+        if st != r['State']: update(store, tid, k, state=st, status=st, was=_card(rv).get('was'), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
     for rid, u in first.items():
         if f"r:{rid}" not in rows and (rv := by.get(rid)):
             put(store, tid, 'card', f"r:{rid}", {**_card(rv), 'rids': u['rids'], 'step': steps.get(rid), **({'status': 'pending'} if rid in steps else {})},

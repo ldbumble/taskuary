@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_RATIO,
+  DEFAULT_RATIO, linkOpener,
   clampRatio,
   fitFrame,
   keyMessage, isPaste, pasteMessages,
@@ -241,4 +241,20 @@ test("a page step's card says the page is beside it only while it is, and offers
   assert.equal(said({ gone: false, on: false }), "The page is not open on your screen - [Open the page], then do the step there and press I'm done.", "folded or not drawn");
   assert.equal(said({ gone: true }, true), "The page is not open on your screen - [Open the page] and sign in there");
   assert.equal(said(null), "The page is open beside this card - do the step there, then press I'm done.", "no chat around it: as it always read");
+});
+
+// His live app, 2026-12-02: one link pressed again while its page loaded was four opens of it - four tabs loading one page, in turn
+test("a link pressed again while it is opening joins that opening; pressed after it, it opens again", async () => {
+  const asked = [], ends = [];
+  const open = linkOpener((tid, url) => { asked.push([tid, url]); return new Promise((r) => ends.push(r)); });
+  const presses = [open(7, "https://vendor.example/a"), open(7, "https://vendor.example/a"), open(7, "https://vendor.example/a")];
+  const other = open(7, "https://vendor.example/b");
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual(asked, [[7, "https://vendor.example/a"], [7, "https://vendor.example/b"]]);
+  ends[0]({ data: { sid: "s1" } }); ends[1]({ data: { sid: "s1" } });
+  assert.deepEqual((await Promise.all(presses)).map((r) => r.data.sid), ["s1", "s1", "s1"]);
+  await other;
+  open(7, "https://vendor.example/a"); await Promise.resolve(); await Promise.resolve();
+  assert.equal(asked.length, 3);
+  ends[2]({ data: {} });
 });

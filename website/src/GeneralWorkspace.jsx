@@ -11,7 +11,7 @@ import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
-import { REST_LOOK_MS, changes, coalesced, restLook } from "./visible.js";
+import { REST_LOOK_MS, changes, looking } from "./visible.js";
 import { aheadChat, heldChat, heldConversation } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
@@ -376,12 +376,9 @@ export function useConversation(tid, on) {
   }, [tid]);
   useEffect(() => {
     if (!on) return undefined;
-    let last = Date.now();
-    const look = () => { last = Date.now(); return load(); };
-    const [wake, stop] = coalesced(look, 600);
+    const [wake, stop] = looking(load, 600, going ? 600 : 5000, going ? 3000 : REST_LOOK_MS, liveUp);
     const off = onLive("run-tail", (ev) => { if (!touches(ev, tid)) return; if (ev.steps?.length) patch(ev.steps); wake(); });
-    const t = setInterval(() => { if (restLook({ socket: liveUp(), last, now: Date.now(), every: going ? 3000 : REST_LOOK_MS })) look(); }, going ? 600 : 5000);
-    return () => { clearInterval(t); off(); stop(); };
+    return () => { off(); stop(); };
   }, [on, going, load, tid, patch]);
   useEffect(() => (on ? onLive("task-changed", (ev) => { if (touches(ev, tid)) load(); }) : undefined), [on, tid, load]);
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
@@ -988,9 +985,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // that was thinking in silence
   useEffect(() => {
     if (!busy) return undefined;
-    let live = true, last = Date.now();
+    let live = true;
     const read = async () => {
-      last = Date.now();
       try {
         // ...the name of what this chat holds rides along: unchanged, the answer is that name alone (server._revisioned), and nothing is drawn again
         const { data: fresh } = await api.get(`/api/tasks/${task.TaskId}/assistant`, { params: heldRev.current ? { rev: heldRev.current } : {} });
@@ -1002,11 +998,10 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         onSession?.(fresh.session || null);
       } catch { /* it will still be there next tick */ }
     };
-    const [wake, stop] = coalesced(read, 1000);
+    // ...a start that has drawn nothing yet is looked at every second with no socket: its first word gives the room at once
+    const [wake, stop] = looking(read, 1000, drawn ? 2500 : 1000, 5000, liveUp);
     const off = onLive("run-tail", (ev) => { if (touches(ev, task.TaskId)) wake(); });
-    const timer = setInterval(() => { if (restLook({ socket: liveUp(), last, now: Date.now(), every: 5000 })) read(); },
-      drawn ? 2500 : 1000);      // a start that has drawn nothing yet is read every second with no socket: its first word gives the room at once
-    return () => { live = false; clearInterval(timer); off(); stop(); };
+    return () => { live = false; off(); stop(); };
   }, [busy, drawn, task.TaskId, onSession]);
   // ...and what a read brings is handed to the standing thread (a revision bump), as the poll does: taken into `data` alone, the owner's
   // Continue note waited for the next poll to show (the owner, 0.3.9.51: "I did Continue, filled it out and nothing happened")

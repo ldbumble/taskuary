@@ -1,3 +1,4 @@
+import { shared } from "./singleFlight.js";
 // The browser pane's arithmetic, kept out of React so it can be tested: how a frame fits its
 // box, how a pointer on the canvas maps back to a page coordinate, and how the split between
 // terminal and browser is remembered. The design (2026-08-30): terminal narrower, browser the
@@ -250,6 +251,10 @@ export const PAGE_SHOW = "tq-page-show";          // the card's Open the page: t
 const LINKED = new Set();
 export const linkOpened = (sid) => { LINKED.add(String(sid)); window.dispatchEvent(new Event(PAGE_SHOW)); };
 export const isLinked = (sid) => !!sid && LINKED.has(String(sid));
+// ...ONE OPENING OF A LINK AT A TIME (his live app, 2026-12-02: one link pressed again while its page loaded - four opens of it, each a new tab
+// loading the same page, one after another on the one browser, the last answered 6.7 s after the press): a press while the same link of the
+// same task is still opening joins that opening; the next press after it is an opening of its own. `post(tid, url)` opens it.
+export const linkOpener = (post) => { const going = new Map(); return (tid, url) => shared(going, `${tid}|${url}`, () => post(tid, url)); };
 export const unlink = (sid) => LINKED.delete(String(sid));
 
 // ONE THING IN FRONT OF HIM AT A TIME (the owner's rule): his turn on the page, else the held step that waits for his Approve - never both

@@ -32,7 +32,7 @@ TABLE = {
     'write_local':       Rule(RUN, '', ''),                     # a write anywhere but a secret's place or Taskuary's data (#1)
     'branch':            Rule(RUN, '', ''),                     # a branch, a worktree, a push of a feature branch ("i don't care about")
     'commit':            Rule(RUN, '', ''),
-    'delete_local_task': Rule(RUN, '', ''),                     # a delete inside the task's own folders or the temp folder
+    'delete_local_task': Rule(RUN, '', ''),                     # a delete inside the task's own folders, or of what it made in the temp folder
     'network_listed':    Rule(RUN, '', ''),                     # a site he trusts, a read of the web
     'own_store':         Rule(RUN, '', ''),                     # Taskuary's own records, written by its own tools (rule 9)
     'private_fill':      Rule(RUN, '', ''),                     # his own phone or address typed into a form (#4) - only paying waits

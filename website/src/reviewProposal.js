@@ -63,11 +63,11 @@ export const PAGES = new Set(["save_skill"]);
 const WHERE_KEYS = ["path", "to", "folder", "table", "url", "bucket", "key", "container", "blob", "channel", "list", "database", "item"];
 const PLUMBING = new Set(["action", "type", "flow_run", "connector_id", "why", "network", "image_sha256"]);
 const whereKey = (p) => (p?.network ? "" : WHERE_KEYS.find((x) => p?.[x]) || "");
+// ...THE PLACE ALONE (walk 38: "Where postgresql" under a card whose lead names the connection by its own name): never its executor's type
 export const toolWhere = (p) => {
   if (p?.network) return String(p.network);            // ...a post says its network as he knows it (proposals.queue), never "x post"
   const k = whereKey(p);
-  const sys = String(p?.type || "").replace(/_/g, " ");
-  return k ? `${String(p[k])} · ${sys}` : sys || "a connected system";
+  return k ? String(p[k]) : "";
 };
 // ...EVERY FIELD THE PRESS RUNS IS ON THE CARD (red team F1): a `script` beside harmless `text` was never drawn and ran at the press. The box
 // holds the words alone - the words are what an edit sends - and every other field it runs stands beside them as a read-only row (toolFacts).
@@ -108,7 +108,7 @@ export const reviewText = (review) => {
   // a script to keep as a routine (proposals 'save_routine'): what feeds it, the script whole, and what the AI step is asked about its output
   if (proposal?.action === "save_routine" && !proposal.script) return [String(proposal.prompt || ""), proposal.based_on ? `Built from: ${proposal.based_on}` : ""].filter(Boolean).join("\n\n");
   if (proposal?.action === "save_routine") return [
-    proposal.reads ? `It reads: ${toolWhere(proposal.reads)}` : "", String(proposal.script || ""),
+    proposal.reads ? `It reads: ${toolWhere(proposal.reads) || String(proposal.reads.type || "").replace(/_/g, " ")}` : "", String(proposal.script || ""),
     proposal.prompt ? `Then an AI step reads what it printed: ${proposal.prompt}` : ""].filter(Boolean).join("\n\n");
   // the WHAT is the context line already (proposals.queue's Reason); the box is the exact command Approve runs, once - with no AI the card
   // said "agent-browser click @e12" three times over (2026-10-25)
@@ -552,8 +552,9 @@ export const READ_ALLOWED = "Allowed - this task may read that folder";
 const lastName = (p) => String(p || "").replace(/["']/g, "").replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 export const folderSaid = (p) => {
   const into = /^\s*cd\s+(?:\/d\s+)?("[^"]+"|'[^']+'|\S+)\s*(?:&&|;)/i.exec(String(p?.command || ""))?.[1];
-  const name = lastName(into || p?.where || p?.cwd || "");
-  return !name || name.toLowerCase() === "scratch" ? "the agent's own folder" : name;
+  // ...a folder under Taskuary's scratch is the agent's own, its task's work folder too (walk 38: "In TQ-0001")
+  const at = into || p?.where || p?.cwd || "", name = lastName(at);
+  return !name || /[\\/]scratch([\\/]|$)/i.test(`/${at.replace(/["']/g, "")}`) ? "the agent's own folder" : name;
 };
 export const heldCard = (reviews) => {
   const rs = [...(reviews || [])].sort((a, b) => a.ReviewId - b.ReviewId), ps = rs.map((r) => proposalFrom(r) || {});

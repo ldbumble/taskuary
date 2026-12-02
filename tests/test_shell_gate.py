@@ -436,6 +436,37 @@ class Deleting(unittest.TestCase):
             self.assertEqual(self.held(cmd), [], cmd)
         self.assertTrue(self.held('rm -rf .'), 'the whole folder it works in is not its to tidy')
 
+    def test_his_file_in_the_temp_folder_is_his_and_what_the_agent_made_there_is_its_own(self):
+        """Walk 38: his folder sat under the temp folder; the agent's PowerShell line moved his files and deleted one of them, and the delete
+        ran with no card - the whole temp folder was the agent's to tidy. There, only what it made since its task began is its own."""
+        import tempfile
+        his = tempfile.mkdtemp(prefix='tq-his-'); self.addCleanup(__import__('shutil').rmtree, his, True)
+        open(self.os.path.join(his, 'old-draft (copy).txt'), 'w').close()
+        self.s._exec("UPDATE task SET CreatedAt=? WHERE TaskId=?", ('2999-01-01 00:00:00', self.tid))     # ...his file was there before the task
+        line = f"$inbox = '{his}'\nRemove-Item -LiteralPath (Join-Path $inbox 'old-draft (copy).txt')"
+        out = sg.check(self.s, self.tid, 'g1', line, 'PowerShell', self.cwd)
+        self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertIn('delete old-draft (copy).txt', out['hookSpecificOutput']['permissionDecisionReason'])
+        self.s._exec("UPDATE task SET CreatedAt=? WHERE TaskId=?", ('2000-01-01 00:00:00', self.tid))     # ...made since it began: its own
+        self.assertEqual(sg.check(self.s, self.tid, 'g2', line.replace('old-draft', 'other'), 'PowerShell', self.cwd), {})
+        self.assertEqual(sg.check(self.s, self.tid, 'g3', f'rm -rf "{his}"', 'Bash', self.cwd), {})
+
+    def test_a_quoted_name_with_brackets_is_named_on_the_card(self):
+        # walk 38: `cd "<his inbox>" && mkdir ... && mv ... && rm "old-draft (copy).txt"` read the bracket in the file's own name as a command,
+        # and the card said "Delete files on this computer" over a wall of shell instead of the file it deletes
+        inbox = self.os.path.join(self.home, 'inbox')
+        [a] = self.held(f'cd "{inbox}" && mkdir -p invoices && mv invoice-*.txt invoices/ && rm "old-draft (copy).txt" && ls -R .')
+        self.assertEqual((a['what'], a['where']), ('delete old-draft (copy).txt in inbox', inbox))
+        for cmd in ('Remove-Item (Get-ChildItem C:/x)', 'Remove-Item @(Get-ChildItem C:/x)', 'rm $(ls C:/x)'):
+            self.assertNotIn('key', self.held(cmd)[0], f'{cmd}: an expression is read as one, never as a name')
+
+    def test_a_step_in_a_checkout_named_by_git_C_is_held_in_that_checkout(self):
+        # walk 38: a force-push run as `git -C "<his checkout>" push --force` from the task's work folder read "In TQ-0001" on its card
+        repo = self.os.path.join(self.home, 'repos', 'ledger')
+        sg.check(self.s, self.tid, 'g1', f'git -C "{repo}" push --force origin fix-rounding:main', 'Bash', self.cwd)
+        [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
+        self.assertEqual((json.loads(rv['DraftText'])['where'], json.loads(rv['DraftText'])['cwd']), (repo, self.cwd))
+
     def test_a_joined_path_is_read_and_his_yes_to_a_delete_stands_for_it_in_the_next_line(self):
         """Walk 35, D6: `Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')`, `$base` set on the line, held as "delete files on
         this computer"; he approved it, and the agent's next line - the same moves and the same delete, one check dropped - was a second card.

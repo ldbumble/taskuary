@@ -387,10 +387,12 @@ test("a call held at its card reads as waiting for his press, never failed or ru
   const { withCards, eventsOf } = await import("../src/chatStream.js");
   const { stepsOf, HELD_SAY } = await import("../src/agentSteps.js");
   const card = { id: "r:7", review: 7, status: "pending", after: "s:call" };
-  for (const call of [{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "in_progress" }, { id: "s:call", k: "tool", name: "Bash", args: { command: "git push --force origin fix:main" } }])
+  // ...and a call that raised the card itself did what it says - a question asked, never "held for your press" (walk 38)
+  for (const [call, want] of [[{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "in_progress" }, ["done", "Asked you a question"]],
+    [{ id: "s:call", k: "tool", name: "Bash", args: { command: "git push --force origin fix:main" } }, ["held", HELD_SAY]]])
     for (const live of [true, false]) {
       const [st] = stepsOf(eventsOf(withCards([call], [card]), live)).filter((s) => s.tool);
-      assert.deepEqual([st.status, st.summary], ["held", HELD_SAY], `${call.name} live=${live}`);
+      assert.deepEqual([st.status, st.summary], want, `${call.name} live=${live}`);
     }
   const done = stepsOf(eventsOf(withCards([{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "completed", output: "his answer: 9-11" }], [{ ...card, status: "approved" }]), false));
   assert.equal(done.find((s) => s.tool).status, "done");

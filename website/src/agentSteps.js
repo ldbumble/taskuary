@@ -602,7 +602,8 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       if (step.erred) continue;
       if (e.detail?.never) step.never = true;
       // ...one held at its card waits for his press - never failed, never done before he pressed (chatStream.eventsOf)
-      if (e.detail?.held) { step.status = "held"; step.summary = HELD_SAY; continue; }
+      // ...but a call that raised that card itself did what it says (walk 38: "held for your press" over a question): only a step Taskuary held is held
+      if (e.detail?.held) { if (CARD_CALLS.has(key(String(step.tool || "").split("__").pop()))) step.status = "done"; else [step.status, step.summary] = ["held", HELD_SAY]; continue; }
       // a step Taskuary HELD for the owner's yes (shellgate, browsergate) did not fail: it waits - red "failed" over a held delete read
       // as something gone wrong (the desktop stress test, 2026-11-03); a call the server marked as put to the owner says how it stands (`state`)
       step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : "error");

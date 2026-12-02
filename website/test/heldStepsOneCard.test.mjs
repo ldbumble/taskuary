@@ -50,6 +50,14 @@ test("pressed, the card stays in the turn with the press it took and what came o
   assert.deepEqual([halfway.asks.map((g) => g.reviews.length), halfway.past], [[2], []]);
 });
 
+// WALK 38: a force-push run with `git -C <his checkout>` from the task's work folder read "In TQ-0001" - its In is the checkout it runs in
+// (shellgate's `where`), and a folder under Taskuary's scratch is the agent's own, never its task's number
+test("a held step's folder is where it runs, and the agent's work folder is said as its own", () => {
+  const card = (p) => heldCard([{ ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "shell_act", turn: 1, ...p }) }]);
+  const cwd = "C:\\Users\\alex\\AppData\\Local\\Temp\\tq\\scratch\\work\\TQ-0001";
+  assert.equal(card({ command: "git push --force origin main", cwd }).folder, "the agent's own folder");
+  assert.equal(card({ command: 'git -C "C:\\Users\\alex\\repos\\ledger" push --force origin main', cwd, where: "C:\\Users\\alex\\repos\\ledger" }).folder, "ledger");
+});
 // THE WALK, 2026-11-22: a held step whose press failed drew "It failed: Read tq3 in Temp failed: Traceback (most recent call last):" - the card
 // says the one line of what went wrong; its agent hears the whole (general.failed)
 test("a held step that failed says the line of what went wrong, never a traceback", () => {

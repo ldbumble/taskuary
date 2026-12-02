@@ -79,7 +79,7 @@ test("a workflow's write waiting for the yes reads as what it writes and where, 
       text: "Start-day checklist\nJordan Pike - Finance", why: "workflow Monday onboarding run step Checklist", flow_run: { run_id: 4 } }) };
   const p = proposalPresentation(review);
   assert.equal(p.title, "A routine step waits for your yes");
-  assert.equal(p.destination, "Onboarding/new-starter-checklist.txt · smb write");
+  assert.equal(p.destination, "Onboarding/new-starter-checklist.txt");
   assert.equal(p.readOnly, true);
   assert.equal(reviewText(review), "Start-day checklist\nJordan Pike - Finance");
   const other = { Kind: "action", DraftText: JSON.stringify({ action: "run_tool", type: "treg_call", endpoint: "e1", args: { q: "x" } }) };
@@ -94,7 +94,7 @@ test("a step's card shows every field its press runs - a script beside harmless 
   assert.equal(reviewText(review), "Check the disk space");     // ...the box holds the words alone: an edit sends them, never a field's line
   assert.equal(rows.Script, "Remove-Item C:\\ -Recurse");       // ...the script it runs stands beside them, read off
   assert.equal(rows.Url, "https://box.example");                 // ...a second place too: the Where line names only the first
-  assert.equal(shown.destination, "C:\\logs · winrm");
+  assert.equal(shown.destination, "C:\\logs");
 });
 
 test("the editable review body is the skill markdown, not its action envelope", () => {
@@ -189,7 +189,7 @@ test("an agent's tracker act names the item it lands on", () => {
   const review = { Kind: "action", Reason: "the agent proposes to move NW-12 in Linear to In Review",
     DraftText: JSON.stringify({ action: "run_tool", type: "linear_move", connector_id: 56, item: "NW-12", status: "In Review" }) };
   const p = proposalPresentation(review);
-  assert.equal(p.destination, "NW-12 · linear move");
+  assert.equal(p.destination, "NW-12");
   assert.equal(reviewText(review), "status: In Review");
 });
 
@@ -266,7 +266,7 @@ test("a save-as-routine card shows the script whole and read-only, with when it 
   const p = { action: "save_routine", title: "Late fees", script, runs: "daily 07:00", prompt: "Say which invoices carry a fee.",
     reads: { type: "local_file", path: "C:/exports/ar-*.csv" } };
   const rv = { Kind: "action", DraftText: JSON.stringify(p), Reason: 'the agent proposes to save a script as the routine "Late fees", to run daily 07:00' };
-  assert.equal(reviewText(rv), `It reads: C:/exports/ar-*.csv · local file\n\n${script}\n\nThen an AI step reads what it printed: Say which invoices carry a fee.`);
+  assert.equal(reviewText(rv), `It reads: C:/exports/ar-*.csv\n\n${script}\n\nThen an AI step reads what it printed: Say which invoices carry a fee.`);
   assert.equal(reviewText({ Kind: "action", DraftText: JSON.stringify({ action: "save_routine", title: "Late fees", script }) }), script);
   const card = proposalPresentation(rv);
   assert.deepEqual([card.title, card.destinationLabel, card.destination, card.readOnly], ["Save this as a routine", "It runs", "daily 07:00 · Late fees", true]);
@@ -307,6 +307,8 @@ test("a post card says where it goes by its network's name", async () => {
   const { toolWhere } = await import("../src/reviewProposal.js");
   assert.equal(toolWhere({ action: "run_tool", type: "x_post", network: "X", text: "The portal launches Monday." }), "X");
   assert.equal(toolWhere({ action: "run_tool", type: "linkedin_post", network: "LinkedIn" }), "LinkedIn");
+  // ...and a step with no place of its own names none - never its executor's type (walk 38: "Where postgresql" under a DELETE's card)
+  assert.equal(toolWhere({ action: "run_tool", type: "postgresql", query: "DELETE FROM invoices WHERE id IN (9001, 9002);" }), "");
 });
 
 test("a write that names a thing with its id says it once, by name, the id beside it", () => {

@@ -1500,6 +1500,7 @@ def test_an_email_he_said_dont_send_to_stays_in_the_list_where_it_stood():
     rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Erin, the open house moved to Thursday.',
                         'Deliver': '{"channel": "email", "to": ["erin@northwind.example"], "slot": "s1"}'})
     s._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (rid,))
+    from taskuary import chatlog; chatlog.settled()                     # ...the log's writer has put the card it was told of (macOS read it mid-write)
     cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert [(c['review'], c['status'], c['was']['text']) for c in cards] == [(rid, 'rejected', 'Hi Erin, the open house moved to Thursday.')], cards
 
@@ -1583,6 +1584,7 @@ def test_an_act_he_dismissed_stays_its_own_card_with_its_words():
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the comment Erin asked for',
                         'DraftText': json.dumps({'action': 'run_tool', 'type': 'jira_comment', 'item': 'NW-12', 'body': 'Fixed in the ledger totals.'})})
     s._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (rid,))
+    from taskuary import chatlog; chatlog.settled()                     # ...the log's writer has put the card it was told of (macOS read it mid-write)
     cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert [(c['review'], c['status'], 'was' in c) for c in cards] == [(rid, 'rejected', False)], cards
     # ...a step with no card of its own keeps its words under "not sent", as before

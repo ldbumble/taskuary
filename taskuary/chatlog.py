@@ -411,7 +411,10 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         # ...a turn heard once more (a press and his line taken in the same beat - CI, 2026-11-22) is the turn already in the log: it began when
         # it was first heard, and that stays its start
         elif k == 'turn' and not ahead and not _row(store, tid, f't:{r}'):
-            put(store, tid, 'turn', f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='starting', src='heard', at=at)
+            # ...and a turn whose hand-over is heard after his Stop was pressed on it is stopped from its first row (Windows CI: it stood
+            # "working" under "You stopped the agent" for the beat its CLI took to let go) - unless his lines or the stop owe it
+            gone = (h := _halted(store, tid)) == 'stopped_turn' and not _owed(store, tid, h)
+            put(store, tid, 'turn', f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='stopped' if gone else 'starting', src='heard', at=at)
     # ...HIS LINES HEARD AT A PRESS, THEIR TURN ON ITS WAY (general.stop_turn - the recorded stop, 2026-11-12: what waited is heard under the
     # stop, the turn that answers it at work from that moment): that turn stands under them from this read, never a beat of nothing under his line
     # ...AND EVERY LINE OF HIS HEARD HAS ITS TURN UNDER IT AT ONCE (the owner's rule: after his line, the turn at work is under it; audit parity b:

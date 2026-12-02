@@ -88,7 +88,12 @@ def tool_cards(store, tid=None) -> list:
     task may use - its profile's and the untagged ones (workstreams.may_use)."""
     from .store import roles_of
     from .workstreams import may_use
-    return [(c, k) for c in store.list_connectors() if c['Active'] and 'tool' in roles_of(c) and (k := _kinds(c)) and may_use(store, tid, c['ConnectorId'])]
+    from .connectorcatalog import SIGNED_IN, state
+    # ...SIGNED IN, as the page and triage say it (connectorcatalog.connected): every card is a tool by default now, and one switched on and
+    # never signed in was listed to the agent as one it could post to
+    srcs = store.list_sources() if hasattr(store, 'list_sources') else ()
+    return [(c, k) for c in store.list_connectors() if c['Active'] and 'tool' in roles_of(c) and (k := _kinds(c))
+            and state(c, srcs)['state'] in SIGNED_IN and may_use(store, tid, c['ConnectorId'])]
 
 def data_cards(store) -> list:
     "The tool cards that hold the owner's own data - every one but the Hub's, which is notes, not figures (general.NUMBER_LINE)."

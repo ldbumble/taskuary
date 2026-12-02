@@ -22,6 +22,7 @@
   "cards": [
     {
       "type": "outlook",
+      "reads": {"tool": "read_mailbox", "hosts": ["outlook.office.com", "outlook.office365.com", "outlook.live.com"], "via": ["login.microsoftonline.com", "login.live.com"]},
       "title": "Outlook mail",
       "group": "Messaging",
       "planned": false,
@@ -435,6 +436,7 @@
     },
     {
       "type": "gmail",
+      "reads": {"tool": "read_mailbox", "hosts": ["mail.google.com"], "via": ["accounts.google.com"]},
       "title": "Gmail / Google Workspace",
       "group": "Messaging",
       "planned": false,

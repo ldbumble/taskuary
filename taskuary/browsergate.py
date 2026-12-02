@@ -381,14 +381,39 @@ def refused_press(store, tid, sid, what: str, brain=None, wait: float = None) ->
 # the real runs of 2026-11-25: asked for posts with X not set up, Codex and Claude each opened x.com and handed him "Sign in to X" with no
 # card raised at all). A page of such a service is his step only once his press on its card handed the act to the agent (cardqueue.handed)
 def card_first(store, tid, url) -> str:
-    "'' unless `url` is on the site of a service with a card, not connected, and no press of his on task `tid` handed its act over - then that fact."
+    """'' unless `url` is on the site of a service with a card, not connected, and no press of his on task `tid` handed its act over - or
+    of a service Taskuary reads itself (read_card) - then that fact."""
     from . import cardqueue, outbound
+    if (fact := read_card(store, tid, url)): return fact
     if not (c := _carded(url)) or not outbound.connect_fix(store, c['type']): return ''
     tools = {a.get('tool') for a in c['actions']}
     if any(cardqueue.handed(r) and cardqueue._p(r).get('type') in tools
            for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited')", (int(tid),))): return ''
     return (f"{c.get('title') or c['type']} is not connected: what goes there is raised as its card first, and the owner's press on that card "
             "(Post via the browser) hands it to you for the site - its sign-in is his step then, not before")
+# ...NOR A SIGN-IN TO A SERVICE TASKUARY ALREADY READS (the owner, 2026-12-02, to "a sign-in hand-off on a service that's connected with a read
+# tool is refused with the fact": "Yes"; his live task: asked for six months of his Outlook mail, an agent handed him the Microsoft sign-in of
+# the mailbox Taskuary was connected to). A card's `reads` names its read tool and its own sites; a sign-in site other services share (`via`)
+# counts only on its way to one of them - the address it returns to, in its own. Connected is what that read itself reaches for the task
+def _on(url, sites) -> bool:
+    u = str(url or '').strip()
+    host = _site(u if '://' in u else 'http://' + u)
+    return bool(host) and any(host == d or host.endswith('.' + d) for d in sites)
+def shared_signin(url) -> bool:
+    "Is `url` on a sign-in site a read card shares with other services (its `via`), with no address of its own to say which it signs in to?"
+    from . import connectorcatalog as cat
+    return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
+def read_card(store, tid, url) -> str:
+    "'' unless `url` is a site of a service whose card Taskuary reads itself, connected for task `tid` - then that fact, its read tool named."
+    from urllib.parse import unquote
+    from . import connectorcatalog as cat, mailboxread
+    whole = unquote(unquote(str(url or ''))).lower()
+    for c in cat.cards():
+        r = c.get('reads') or {}
+        if not r or not (_on(url, r['hosts']) or _on(url, r.get('via') or ()) and any(f'//{d}' in whole or f'.{d}' in whole for d in r['hosts'])): continue
+        if (got := [b for b, x in mailboxread.boxes(store, tid) if x['Type'] == c['type']]):
+            return f"{c.get('title') or c['type']} is connected ({', '.join(got)}) and Taskuary reads it itself with {r['tool']} - no sign-in of his is needed to read it"
+    return ''
 
 
 def devtools(cmd: str) -> str:

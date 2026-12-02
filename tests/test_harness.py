@@ -230,6 +230,9 @@ def test_the_assistants_chat_on_a_card_speaks_through_the_cards_codex_never_its_
     with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
         assert concierge.brain(s, keep='concierge:3')
     assert cli.call_args.args[1] == f'card-{cid}' and cli.call_args.kwargs['keep'] == 'concierge:3' and not api.called
+    from taskuary import brainroute                                               # ...nor its quick look-up pass on the card's endpoint
+    brainroute.save_by_level(s, {'quick': {'pick': f'connector:{cid}', 'model': 'x-swift'}})
+    with mock.patch.object(llm, 'make_llm') as api: assert concierge.look_brain(s) is None and not api.called
     # ...and the dock's own session (the chat on a phone) the same, by build_llm's agent road
     with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
         llm._build_llm(s, f'connector:{cid}', keep='dock:3', task_id=3, gear='light')

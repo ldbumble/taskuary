@@ -157,15 +157,16 @@ def test_his_stop_ends_a_turn_whose_card_is_still_out():
     assert time.monotonic() - t0 < 5
 
 
-# ── the pass that only chooses a look-up asks the card's quick model; the answer keeps the model chosen for the Assistant ──────────────────
-def tiered(light='quick-model'):
-    "His HIPAA AI card with a quick model on it, and a model of its own chosen for the Assistant."
-    from taskuary import aidefaults
+# ── the pass that only chooses a look-up asks the quick model set under AI routing; the answer keeps the model chosen for the Assistant ──────
+def tiered(quick='quick-model', light='', on=None):
+    "His HIPAA AI card, a model of its own chosen for the Assistant, and quick work set to `quick` on `on` (the Assistant's AI) under AI routing."
+    from taskuary import aidefaults, brainroute
     s = calendars(); c = s.get_connector_by_type('hipaa_ai')
     s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': 'code',
                       'ConfigJson': json.dumps({'base_url': 'https://gateway.example/v1', 'model': 'card-model', **({'light_model': light} if light else {})})}, 't')
     p = f"connector:{c['ConnectorId']}"
     s.set_setting(concierge.AI_KEY, p, 't'); aidefaults.keep_model(s, concierge.MODEL_KEY, 'usual-model', 't', pick=p)
+    if quick: brainroute.save_by_level(s, {'quick': {'pick': on or p, 'model': quick}})
     return s
 
 def models(s, line, replies):
@@ -178,11 +179,19 @@ def models(s, line, replies):
         out = concierge.say(s, line)
     return asked, out['say']
 
-def test_the_assistant_never_asks_the_quick_model_picked_for_sorting_mail():
-    "One place per job (the owner, 2026-12-02): the quick box is sorting mail's, and the Assistant's every pass is its own model."
+def test_the_look_up_pass_asks_the_quick_model_and_the_answer_the_usual_one():
     asked, said = models(tiered(), ASK, [READ, 'Monday: Budget review at 10:00, then the dentist at 2:00.'])
-    assert asked == ['usual-model', 'usual-model'] and said.startswith('Monday: Budget review')
+    assert asked == ['quick-model', 'usual-model'] and said.startswith('Monday: Budget review')
 
-def test_a_card_with_no_quick_model_asks_its_one_model_once_per_pass():
-    asked, said = models(tiered(light=''), ASK, [READ, 'Monday is two meetings.'])
+def test_what_the_quick_model_says_that_is_no_look_up_is_never_his_answer():
+    asked, said = models(tiered(), 'thanks, that is all', ['A quick word.', 'You are welcome.'])
+    assert asked == ['quick-model', 'usual-model'] and said == 'You are welcome.'
+
+def test_the_quick_model_picked_for_sorting_mail_is_never_the_assistants():
+    "One place per job (the owner, 2026-12-02): the card's quick box is sorting mail's; with no quick work set, every pass is the Assistant's model."
+    asked, said = models(tiered(quick='', light='sort-model'), ASK, [READ, 'Monday is two meetings.'])
     assert asked == ['usual-model', 'usual-model'] and said == 'Monday is two meetings.'
+
+def test_quick_work_on_another_ai_never_takes_the_assistants_look_up():
+    asked, _ = models(tiered(on='cli:claude'), ASK, [READ, 'Monday is two meetings.'])
+    assert asked == ['usual-model', 'usual-model']

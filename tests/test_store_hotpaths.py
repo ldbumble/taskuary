@@ -98,7 +98,7 @@ class ThreadIndexTests(unittest.TestCase):
         s, _ = _file_store()
         tid = s.create_task({'Title': 'x'}, 't')
         s.add_message({'ExternalId': 'p1', 'TaskId': tid, 'Channel': 'email', 'Status': 'triaging'})
-        self.assertIn('idx_message_status', _plan(s, "SELECT * FROM message WHERE Status='triaging'"))
+        self.assertIn('idx_message_state', _plan(s, "SELECT * FROM message WHERE Status='triaging'"))
         self.assertIn('idx_message_task', _plan(s, 'SELECT * FROM message WHERE TaskId=?', (tid,)))
         self.assertEqual(len(s.pending_triage()), 1)
         self.assertEqual(len(s.list_messages(tid)), 1)
@@ -123,6 +123,60 @@ class TimelineIndexTests(unittest.TestCase):
         s.add_message({'ExternalId': 's2', 'Channel': 'email', 'ConversationId': 'c1', 'FromEmail': 'me@corp.example', 'Status': 'context'})
         self.assertTrue(s.known_sender('pat@corp.example'))         # the owner's words on their thread
         self.assertFalse(s.known_sender('nobody@corp.example'))
+        s.close()
+
+
+def _traced(setup, work):
+    """Every statement `work(store)` runs on a file store `setup(store)` filled, on every connection it opens (the rail reads on pooled
+    readers of its own) - never the store's own upkeep on opening, nor the setup's."""
+    import sqlite3
+    from unittest import mock
+    seen, on, connect = [], [], sqlite3.connect
+    def traced(*a, **k):
+        cx = connect(*a, **k); cx.set_trace_callback(lambda q: on and seen.append(q)); return cx
+    with mock.patch('sqlite3.connect', traced):
+        s, _ = _file_store()
+        setup(s); on.append(1); work(s)
+    return s, seen
+
+def _message_scans(s, seen):
+    """The statements among `seen` that read the message table row by row - a mail row carries its whole body, so a scan of it reads the
+    mailbox (his live app, 2026-12-02: 300 MB a scan) - as (statement, plan)."""
+    import re
+    out = []
+    for q in dict.fromkeys(seen):
+        if not q.lstrip().upper().startswith('SELECT'): continue
+        names = {m[1] or 'message' for m in re.finditer(r'\b(?:FROM|JOIN)\s+message\b(?:\s+(?:AS\s+)?(?!WHERE|JOIN|LEFT|ON|ORDER|GROUP|LIMIT)(\w+))?', q, re.I)}
+        plan = [r['detail'] for r in s._rows('EXPLAIN QUERY PLAN ' + q)]
+        if any(d.startswith(f'SCAN {n}') and 'COVERING INDEX' not in d for d in plan for n in names): out.append((q, plan))
+    return out
+
+
+class MailboxScanTests(unittest.TestCase):
+    """A read that runs on every poll never reads the mailbox whole: the rail's rebuild after any write, and a task's read with a quoted
+    sender in its chain. Asserted over every statement they ran, so a new one that scans is caught too."""
+
+    def test_the_rails_rebuild_reads_no_message_row_by_row(self):
+        def setup(s):
+            f = Factory(s)
+            for n in range(3):
+                tid = s.create_task({'Title': f'task {n}', 'Kind': 'task', 'Status': 'open'}, 'test')
+                f.message(task=tid, subject=f'subject {n}', body=f'body {n}')
+            f.message(status='skipped', subject='a notice')
+            s.reconcile_processing_membership()
+        s, seen = _traced(setup, lambda s: s.processing_inventory_snapshot(fixed_now='2026-09-14 12:00:00', display_only=True, live_state=[]))
+        self.assertTrue(any('processing_member' in q for q in seen), 'the rail was not built')
+        self.assertEqual(_message_scans(s, seen), [])
+        s.close()
+
+    def test_a_quoted_sender_is_looked_up_by_name_through_an_index(self):
+        from taskuary import senders
+        def work(s):
+            self.assertEqual(senders._by_name(s, 'Blake, Erin'), 'erin@vendor.example')
+            self.assertEqual(senders._by_name(s, 'Gail Moreno'), '')
+        s, seen = _traced(lambda s: Factory(s).message(from_name='Erin Blake', from_email='erin@vendor.example', subject='hello'), work)
+        self.assertTrue(any('FromName' in q for q in seen), 'the name was not looked up')
+        self.assertEqual(_message_scans(s, seen), [])
         s.close()
 
 

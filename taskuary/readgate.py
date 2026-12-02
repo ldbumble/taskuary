@@ -192,7 +192,9 @@ def opened(store, tid, p: dict) -> bool:
     cwd = p.get('cwd') or ''
     if p.get('command') and pp.held(shellgate.acts(p['command'], cwd, shellgate.began(store, tid))) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
     ok, nev = own(store, tid, cwd) + _open(), [_n(x) for x in floor.kept_secret()]
-    return all(not any(_in(_n(f), r) for r in nev) and any(_in(_n(f), r) for r in ok) for f in p['reads'])
+    # ...each read resolved once, not once a root: resolving asks the disk, and a task's roots are dozens (every mail's files) - a held card's
+    # check was a thousand of them on every read of its task (his live app, 2026-12-02)
+    return all(not any(_in(f, r) for r in nev) and any(_in(f, r) for r in ok) for f in map(_n, p['reads']))
 
 
 def granted(store, tid) -> list:

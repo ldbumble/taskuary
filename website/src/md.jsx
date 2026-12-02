@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 import { findAndReplace } from "mdast-util-find-and-replace";
 import { Box } from "@mui/material";
 import api from "./api.js";
-import { linkOpened } from "./browserSplit.js";
+import { linkOpened, linkOpener } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
 import { linkRefs, looksMd, refParts } from "./mdText.js";
@@ -35,7 +35,8 @@ const Outside = React.createContext(false);
 // own address there, and a link to a page of ours still opens only that page, here (placeOnly, T8)
 const TaskBrowser = React.createContext(null);
 export const isWebLink = (h) => /^https?:\/\//i.test(String(h || "").trim());
-const opener = (tid) => (url) => api.post(`/api/tasks/${tid}/browser/open`, { url }, { timeout: 0 })
+const openLink = linkOpener((tid, url) => api.post(`/api/tasks/${tid}/browser/open`, { url }, { timeout: 0 }));
+const opener = (tid) => (url) => openLink(tid, url)
   .then((r) => linkOpened(r.data?.sid), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
 export function TaskLinks({ tid, children }) {
   const open = React.useMemo(() => (tid ? opener(tid) : null), [tid]);

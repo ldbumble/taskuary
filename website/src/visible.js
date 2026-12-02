@@ -90,6 +90,16 @@ export function coalesced(fn, ms) {
 export const REST_LOOK_MS = 30000;
 export const restLook = ({ socket = false, last = 0, now = Date.now(), every = REST_LOOK_MS } = {}) => !socket || now - last >= every;
 
+// ...AND THE TICK IS A WAKE LIKE ANY OTHER (his live app, 2026-12-02: a turn's state read every second while each read took 10-17 s - five of
+// one task's reads at once, each slowing the others, the slowest 124 s): pokes and the look at rest go through one coalesced read, so a tick
+// during a read is one read after it, never a second beside it. `socket()`: is the live socket up. Returns [wake, stop].
+export function looking(fn, ms, tick, every, socket) {
+  let last = Date.now();
+  const [wake, stop] = coalesced(() => { last = Date.now(); return fn(); }, ms);
+  const t = setInterval(() => { if (restLook({ socket: socket(), last, now: Date.now(), every })) wake(); }, tick);
+  return [wake, () => { clearInterval(t); stop(); }];
+}
+
 // A VALUE'S CHANGE, ONCE (speed round, 2026-11-18): `moved(now)` is true when `now` is not what the previous call saw - the first call only
 // remembers `first`, so an effect that runs on its first draw is not a change. The chat's "working" flag tells the page through it.
 export const changes = (first) => { let was = first; return (now) => { const moved = was !== now; was = now; return moved; }; };

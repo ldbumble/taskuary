@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.37 - 2026-12-02
+
+- Only a dismissed card's words are read again from its review: resyncing every state took a greyed row of a bulk card off the chat
+
 ## 0.4.6.36 - 2026-12-01
 
 - The task's head names the model its run answered on, from the run's own record

@@ -87,7 +87,7 @@ test("a LID is a direct chat, and a LID whose number is known is one row under t
 test("a contact saved under its LID carries its saved name to the number row", () => {
   const lids = createLidMap();
   const roster = createChatRoster({ canon: (j) => lids.pnOf(j) || j, alt: lids.alt });
-  roster.upsertContact({ id: "8000@lid", jid: "15550100200@s.whatsapp.net", lid: "8000@lid", name: "Ray Colton" });
+  roster.upsertContact({ id: "8000@lid", phoneNumber: "15550100200@s.whatsapp.net", lid: "8000@lid", name: "Ray Colton" });
   lids.learn("8000@lid", "15550100200@s.whatsapp.net");
   assert.deepEqual(roster.list().map(({ jid, name }) => [jid, name]), [["15550100200@s.whatsapp.net", "Ray Colton"]]);
 });

@@ -8,9 +8,11 @@ test("a contact sync that cannot find its key is counted, and a good sync clears
   const h = createHealth(() => t), said = [];
   const logger = h.tap({ info: (...a) => said.push(a), warn: () => {}, error: (...a) => said.push(a) });
   logger.info(`resyncing ${CONTACT_SYNC} from v0`);
-  logger.info({ name: CONTACT_SYNC, error: 'Error: failed to find key "AAA=" to decode mutation\n    at x' }, "failed to sync state from version");
-  logger.info({ name: CONTACT_SYNC, error: "Error: failed to find key" }, "failed to sync state from version");
-  logger.info({ name: "regular_low", error: "boom" }, "failed to sync state from version");
+  // as Baileys 7.0 says them: a missing key named in the line, any other failure with its stack beside it
+  logger.info({ name: CONTACT_SYNC, attempt: 1, error: 'Error: failed to find key "AAA=" to decode mutation\n    at x' },
+    `${CONTACT_SYNC} blocked on missing key from v3, retrying with snapshot`);
+  logger.info({ name: CONTACT_SYNC, attempt: 2, error: "Error: failed to find key" }, `failed to sync ${CONTACT_SYNC} from v3, forcing snapshot retry`);
+  logger.info({ name: "regular_low", error: "boom" }, "failed to sync regular_low from v1, forcing snapshot retry");
   assert.equal(said.length, 4, "the logger still logs everything");
   let st = h.status();
   assert.equal(st.contactSync.failures, 2, "only the address book's collection counts");
@@ -67,6 +69,6 @@ test("a message never taken is logged, asked for again once, and counted until a
 test("a log call that the observer cannot read still reaches the logger", () => {
   const h = createHealth(), got = [];
   const logger = h.tap({ info: (...a) => got.push(a) });
-  logger.info(Object.create(null, { name: { get() { throw new Error("odd"); } } }), "failed to sync state from version");
+  logger.info(Object.create(null, { name: { get() { throw new Error("odd"); } } }), `failed to sync ${CONTACT_SYNC} from v1, giving up`);
   assert.equal(got.length, 1);
 });

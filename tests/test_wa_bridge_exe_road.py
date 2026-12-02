@@ -128,10 +128,11 @@ class NpmTests(Base):
         self.assertIn('npm is missing beside Node', out['detail'])
 
     def test_the_bridge_installs_without_git(self):
-        """Baileys asks for libsignal as git+https, which npm can only fetch with Git - an ordinary computer has none (#278)."""
+        """Baileys 6.7 asked for libsignal as git+https, which npm can only fetch with Git - an ordinary computer has none (#278). 7.0 takes it
+        from npm; nothing the bridge names may be fetched through git."""
         pkg = json.loads((wabridge.DIR / 'package.json').read_text(encoding='utf-8'))
-        sig = pkg['overrides']['libsignal']
-        self.assertTrue(sig.startswith('https://') and 'git' not in sig.split('://', 1)[0], sig)
+        for name, v in {**pkg['dependencies'], **pkg.get('overrides', {})}.items():
+            self.assertFalse(str(v).startswith(('git', 'github:')) or 'git+' in str(v), f'{name}: {v}')
 
 
 class DownTests(Base):

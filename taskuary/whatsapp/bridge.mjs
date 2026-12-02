@@ -188,12 +188,9 @@ const text = (m) => {
 };
 const context = (m) => Object.values(content(m)).find((v) => v?.contextInfo)?.contextInfo;
 // WhatsApp names one person twice: by phone in a direct chat and, in a group, often by LID. Whichever form the key's
-// sender is not, Baileys may carry beside it - sent on as `senderAlt`, so Taskuary knows the group member it answered
-// for weeks is the person it talks with directly, not a stranger (2026-10-20).
-const senderAlt = (k) => {
-  const s = k.participant || k.remoteJid || "";
-  return [k.participantPn, k.participantLid, k.senderPn, k.senderLid].find((x) => x && x !== s) || "";
-};
+// sender is not, Baileys carries beside it (7.0: participantAlt in a group, remoteJidAlt in a direct chat) - sent on as
+// `senderAlt`, so Taskuary knows the group member it answered for weeks is the person it talks with directly (2026-10-20).
+const senderAlt = (k) => (k.participant ? k.participantAlt : k.remoteJidAlt) || "";
 
 const reconnectStatus = () => ({
   attempt: reconnectAttempt, paused: reconnectPaused, at: reconnectAt, reason: lastDisconnect
@@ -219,13 +216,15 @@ function scheduleReconnect(reason) {
 
 // the owner's own addresses, both forms: always heard at the gate (policy.mjs setSelf), and one person in the map
 const learnSelf = (...jids) => { chatGate.setSelf(jids.filter(Boolean)); lids.learn(...jids.filter(Boolean).slice(0, 2)); };
-const learnContact = (c = {}) => { lids.learn(c.id, c.lid); lids.learn(c.id, c.jid); lids.learn(c.lid, c.jid); };
+const learnContact = (c = {}) => { lids.learn(c.id, c.lid); lids.learn(c.id, c.phoneNumber); lids.learn(c.lid, c.phoneNumber); };
 // A NUMBER THE OWNER PICKED, ASKED FOR ITS LID. WhatsApp writes most 1:1 chats to a LID now; a person saved as a source by phone
-// was never let in. onWhatsApp(number) answers with both forms in Baileys 6.7 - asked on connect and whenever the list changes.
+// was never let in. Baileys 7.0 keeps the map itself and asks WhatsApp for a number it does not know (lidMapping.getLIDsForPNs; its
+// onWhatsApp answers no LID any more) - asked on connect and whenever the list changes.
 const lookupLids = (s) => {
   const pns = chatGate.snapshot().jids.map(user).filter((j) => j.endsWith("@s.whatsapp.net") && !lids.alt(j)).slice(0, 50);
-  if (!pns.length || s !== sock || !connected || typeof s.onWhatsApp !== "function") return;
-  s.onWhatsApp(...pns).then((rows) => { for (const r of rows || []) lids.learn(r.jid, r.lid); })
+  const ask = s?.signalRepository?.lidMapping;
+  if (!pns.length || s !== sock || !connected || typeof ask?.getLIDsForPNs !== "function") return;
+  ask.getLIDsForPNs(pns).then((rows) => { for (const r of rows || []) lids.learn(r.pn, r.lid); })
     .catch((e) => console.log("could not look up WhatsApp LIDs:", e?.message || e));
 };
 
@@ -260,7 +259,6 @@ async function connect() {
     ...(waLogger ? { logger: waLogger } : {}),
     ...(version ? { version } : {}),
     auth: state,
-    printQRInTerminal: false,
     markOnlineOnConnect: false,
     // Taskuary needs new messages, never a copy of the account. Specify both controls so a
     // Baileys upgrade cannot silently change its defaults and download chat history.
@@ -270,7 +268,7 @@ async function connect() {
     // with WA Web" - and the props query timed out (408) on every connection on every machine, a minute after it opened. Nothing here reads any
     // of the three; the bridge needs messages, names and the pairing.
     fireInitQueries: false,
-    // Ignored JIDs are acknowledged before decryption. Taskuary supplies the active source list.
+    // An ignored JID is answered (7.0: a nack) before decryption and before any queue. Taskuary supplies the active source list.
     shouldIgnoreJid: chatGate.shouldIgnore
   });
   sock = thisSock;
@@ -321,8 +319,8 @@ async function connect() {
       // update whose one ask timed out had no group at all until the next drop: every group the owner switched on was a bare id.
       const fetchGroups = (tries = 0) => thisSock.groupFetchAllParticipating().then((groups) => {
         if (thisSock !== sock) return;
-        // every participant carries its phone and its LID side by side: the widest map 6.7 hands over without asking
-        for (const g of Object.values(groups || {})) for (const p of g?.participants || []) { lids.learn(p.id, p.lid); lids.learn(p.jid, p.lid); }
+        // every participant carries its other form beside its id (7.0: a LID's phoneNumber, a number's lid): the widest map handed over unasked
+        for (const g of Object.values(groups || {})) for (const p of g?.participants || []) { lids.learn(p.id, p.lid); lids.learn(p.id, p.phoneNumber); }
         chatRoster.replaceGroups(Object.values(groups || {}));
       }).catch((e) => {
         const wait = GROUPS_RETRY_MS * 2 ** tries, again = tries < 5 && thisSock === sock && connected;
@@ -365,7 +363,7 @@ async function connect() {
       chatRoster.observeStanza(a, (j) => mine.has(user(j)));
     } catch { /* a name never breaks the bridge */ }
   });
-  thisSock.ev.on("chats.phoneNumberShare", ({ lid, jid } = {}) => { if (thisSock === sock) lids.learn(lid, jid); });
+  thisSock.ev.on("lid-mapping.update", ({ lid, pn } = {}) => { if (thisSock === sock) lids.learn(lid, pn); });     // 7.0: every pair it learns
   thisSock.ev.on("chats.upsert", (chats) => {
     if (thisSock === sock) for (const chat of chats || []) chatRoster.upsertChat(chat);
   });
@@ -403,8 +401,8 @@ async function connect() {
     for (const m of ms) {
       const k = m.key || {};
       // the author's other form, when the stanza carried it; a 1:1 chat's own LID only from the other side's message
-      lids.learn(k.participant, k.participantPn); lids.learn(k.participant, k.participantLid);
-      if (!k.fromMe) { lids.learn(k.remoteJid, k.senderPn); lids.learn(k.remoteJid, k.senderLid); }
+      lids.learn(k.participant, k.participantAlt);
+      if (!k.fromMe) lids.learn(k.remoteJid, k.remoteJidAlt);
       // the gate opens for the owner's own address (key shares); what that lets through about an unpicked chat stops here
       if (!chatGate.admits(k.remoteJid)) { chatGate.shouldIgnore(k.remoteJid); continue; }
       chatRoster.observeMessage(m);

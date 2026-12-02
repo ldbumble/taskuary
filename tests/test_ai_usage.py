@@ -81,6 +81,22 @@ def test_cli_answers_claude_result_and_codex_turns():
     assert m == {'model': 'claude-opus-4-1', 'in': 500, 'cached': 390, 'out': 12}
 
 
+def test_the_model_a_turn_ran_on_is_the_one_that_read_its_work_never_the_side_model_that_wrote_more():
+    """The whole-app walk, 2026-12-02: the task's head read "Claude Code · claude-haiku-5-5" while Sonnet did the work - Claude Code asks
+    Haiku on the side (a web page read, a search summed up), and on a research turn Haiku wrote more than the agent did, so the model with
+    the most output was the side one. The agent's own model reads the whole conversation at every step: the turn's model is the one that
+    read the most - on the CLI's closing result and on the ACP road alike."""
+    side, main = 'claude-haiku-5-5', 'claude-sonnet-5-5'
+    m = {}; tok = aiusage._METER.set(m)
+    try: aiusage.claude_result({'type': 'result', 'usage': {'input_tokens': 2512, 'output_tokens': 1300}, 'modelUsage': {
+        side: {'inputTokens': 2500, 'outputTokens': 900, 'cacheReadInputTokens': 0, 'cacheCreationInputTokens': 0},
+        main: {'inputTokens': 12, 'outputTokens': 400, 'cacheReadInputTokens': 48000, 'cacheCreationInputTokens': 3000}}})
+    finally: aiusage._METER.reset(tok)
+    assert m['model'] == main
+    assert aiusage.acp({'_meta': {'quota': {'model_usage': [{'model': side, 'token_count': {'inputTokens': 2500, 'outputTokens': 900}},
+                                                            {'model': main, 'token_count': {'inputTokens': 12, 'cachedReadTokens': 48000, 'outputTokens': 400}}]}}})['model'] == main
+
+
 def test_a_brain_that_counts_nothing_leaves_tokens_blank_but_keeps_its_time():
     s = MemoryStore(); rid = _route(s)
     aiusage.metered(s, rid, lambda *a, **k: 'ok')('s', 'u')

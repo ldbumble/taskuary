@@ -2,6 +2,24 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.36 - 2026-12-01
+
+- The task's head names the model its run answered on, from the run's own record
+- A delete of his file in the temp folder waits for his press: only what the agent made there since its task began is its own
+- A delete of a quoted name with brackets in it is named on its card, not read as a command it cannot see
+- A card's head says what its act does in words: the SQL once in its body, no executor type as its Where, the checkout a git -C runs in as its In
+- A question the agent asked reads as asked on its step, never held for his press: only a step Taskuary held is held
+- A routine's next run starts while its last run's agent is held at a card: a run waiting on his yes is not running
+- A turn heard after his Stop was pressed on it is stopped from its first row, and the dismissed-card test reads once the log's writer has put the card
+- A meeting's grid counts him: his free time off his calendar is its first row
+- A workbook preview works out a summary sheet over its data sheet: SUMIF, IF and other sheets' cells
+- Eval run: a gateway that only stalled skips that task and the next one runs
+- Eval score: an invite the calendar took is sent, as the records show
+- A table's money reads in cents and a measure's one decimal is never padded
+- A turn held at his card stays at work in the chat log: after his press it works on in place
+- A cut turn tells him to type only while nothing else carries it on; the task's head names the model its run answered on
+- The workbook's sheet-reference pattern has its own name: it replaced the spreadsheet file kinds' _SHEET for every later reader
+
 ## 0.4.6.35 - 2026-12-01
 
 - Eval scorer reads what the page drew: a turn's words with no card must stand on a screenshot taken after it

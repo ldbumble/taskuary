@@ -685,6 +685,33 @@ def _install_fresh_routes(app, store):
             return {"ok": True}
         return {"ok": False, "why": f"no op {op!r}"}
 
+    @app.post("/api/fixture/page-step")
+    def fixture_page_step(body: dict = Body(...)):
+        """A chat task's agent at work with its browser open, a step handed to him on its page and its hand_over call held there (browser/
+        pane-fold-rec.mjs): `start` the task (no AI runs - the session is the chat's own, standing); `aside` his line moves the chat past the
+        step, as typed in the box (general.take_line): set aside where it stood, its request closed, the held call answered once."""
+        import threading
+        from unittest import mock
+        from taskuary import agenttools, browserview, chatlog, pagestep, terminal
+        if body.get("start"):
+            tid = store.create_task({"Title": body["start"], "Kind": "general", "Status": "open"}, "owner")
+            store.add_comment(tid, "owner", general.USER_TYPE, body.get("line") or body["start"])
+            chatlog.put(store, tid, "turn", "t:1", {"started": time.time()}, state="working")
+            s = general.GeneralSession(store, tid); s.alive, s.busy = True, True
+            terminal.SESSIONS[s.sid] = s
+            fixture_browser_page({"taskId": tid, "url": body.get("url") or "https://portal.vendor.example/login"})
+            req = browserview.your_turn(store, tid, s.sid, body.get("what") or "sign in to the vendor portal", watch=None)
+            pagestep.sync(store, tid)
+            rid = pagestep.card_id(store, tid, req)
+            threading.Thread(target=lambda: agenttools.wait_for(store, tid, [rid]), daemon=True).start()
+            return {"taskId": tid, "sid": s.sid, "reviewId": rid}
+        tid = int(body["taskId"])
+        if body.get("aside"):
+            with mock.patch.object(general, "_start_behind", lambda *a, **k: None), mock.patch.object(general, "_start_line", lambda *a, **k: None):
+                out = general.take_line(store, tid, body["aside"], wait=False)
+            return {"ok": True, "out": {k: v for k, v in (out or {}).items() if isinstance(v, (str, int, bool))}}
+        return {"ok": False}
+
     @app.post("/api/fixture/no-readonly")
     def fixture_no_readonly(body: dict = Body(...)):
         """The stand-in CLI as one with no read-only mode Taskuary can hold it to (clis.READONLY): with a version too old for its reviewer

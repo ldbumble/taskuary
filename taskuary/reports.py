@@ -2780,6 +2780,12 @@ def expire_previous_runs(store, src: dict, cfg: dict, mid: int) -> list:
             else: retired.append(r['MessageId'])
     if retired: logger.info(f"reports: {cfg.get('title') or src['Address']} superseded {len(retired)} earlier run(s)")
     return retired
+def superseded(store, mids) -> set:
+    """The runs among `mids` a newer run of their report retired (expire_previous_runs, settled by the report itself): off the rail, and
+    what search finds is the run that stands (the whole-app walk, 2026-12-02: a dashboard's old numbers in search, its new ones on the rail)."""
+    keys = [f'report:{m}' for m in mids]
+    if not keys: return set()
+    return {int(r['Key'][7:]) for r in store._rows(f"SELECT Key FROM funnel_state WHERE By='report' AND Status='done' AND Key IN ({','.join('?' * len(keys))})", keys)}
 
 
 def _deliver(store, src: dict, cfg: dict, title: str, subject: str, body: str, mid=None) -> str | None:

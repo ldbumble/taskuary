@@ -651,7 +651,9 @@ def turn(store, tid: int, at_work: bool) -> dict | None:
     from .conversation import ep
     t0, recs = ep(run.get('at')), [r for r in run.get('steps') or [] if r.get('kind') != 'agent']
     steps = [{'k': 'error' if r.get('status') == 'failed' else 'note', 'text': step_line(r)} for r in recs]
-    return {'kind': 'turn', 'id': f'run:{int(tid)}', 'at': run.get('at') or '', 'state': 'working' if at_work else 'done', 'steps': steps,
+    # ...each run its own turn (a write held for his press, then the next run on the same task): one key per task wrote the second run's start
+    # and words over the first's - a finished turn, the record of what he saw
+    return {'kind': 'turn', 'id': f"run:{int(tid)}:{run['runId']}", 'at': run.get('at') or '', 'state': 'working' if at_work else 'done', 'steps': steps,
             'text': '' if at_work else str(run.get('summary') or ''), 'cards': [], 'started': t0 or None,
             'ended': None if at_work else t0 + (run.get('ms') or 0) / 1000}
 

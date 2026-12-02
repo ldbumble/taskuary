@@ -216,8 +216,8 @@ class TheReplyHasToSurviveTheTrip(unittest.TestCase):
         self.assertTrue(proposals.passed(s.get_review(rid)))
         card = next(c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('review') == rid)
         self.assertEqual((card['status'], card['was']['text']), ('passed', 'We picked the Harbor Hall.'))
-        self.assertEqual(card['why'], 'Not sent - you answered Erin Blake yourself')
-        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), card['why'])
+        # ...its buttons greyed and no line saying why on it (the owner, 2026-11-18); the reason is what a press on it and its agent are told
+        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), 'Not sent - you answered Erin Blake yourself')
 
     def test_an_earlier_owner_line_does_not_retire_a_later_ask(self):
         from taskuary.channels import ingest_own_message
@@ -263,7 +263,8 @@ class TheDraftHisAnswerRetiredStaysWhereItStood(unittest.TestCase):
                     if c['review'] == rid)
         self.assertEqual(card['status'], 'passed', card)
         self.assertEqual(card.get('was', {}).get('text'), 'Hi Erin, attached.')
-        self.assertEqual(card.get('why'), 'Not sent - you answered Erin Blake yourself')
+        from taskuary import proposals      # ...the reason a press on it and its agent are told (the card itself draws none: the owner, 2026-11-18)
+        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), 'Not sent - you answered Erin Blake yourself')
 
     def test_the_task_says_it_in_one_line_never_his_words_again_nor_a_draft_removed(self):
         """The note said "You replied from your mailbox on TQ-0001: "Here they are.". I removed the unused draft" - his words a second time
@@ -295,7 +296,8 @@ class TheDraftHisAnswerRetiredStaysWhereItStood(unittest.TestCase):
         s._exec("UPDATE message SET CreatedAt='2026-11-17 10:00:10' WHERE ExternalId='graph:out-2'")
         card = next(c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])
                     if c['review'] == rid)
-        self.assertEqual(card.get('why'), 'Not sent - you answered Erin Blake yourself')
+        from taskuary import proposals      # ...the reason a press on it and its agent are told (the card itself draws none: the owner, 2026-11-18)
+        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), 'Not sent - you answered Erin Blake yourself')
 
 
     def test_a_late_press_on_a_taskless_draft_he_answered_says_so(self):

@@ -199,7 +199,10 @@ class AFileGoesWithTheJob(unittest.TestCase):
         self.assertTrue(kept.is_file(), 'the file is in the task folder')
         from taskuary.store import files_of
         self.assertEqual(files_of(s.get_task(tid)), [str(kept)], 'the task keeps it, beside his words, where its agent can read it')
-        ownwork.ensure(s, tid)
+        # ...its session opens (ownwork.ensure) and its first turn is heard: the chat opens on his words, the file a pill on them (chatlog.opener)
+        import time
+        from taskuary import chatlog
+        ownwork.ensure(s, tid); chatlog.heard(s, tid, [('turn', 'first')], time.time())
         line = next(x for x in conversation.items(s, tid)['items'] if x['kind'] == 'line')
         self.assertEqual((line['text'], line['files']), ('summarise this for Erin', [str(kept)]))
         self.assertEqual(s.get_task(tid)['Title'][:9], 'Summarise', 'a title made of his words, never of a path')

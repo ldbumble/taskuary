@@ -168,7 +168,9 @@ def test_its_chat_is_built_with_the_writer_s_lock_free(big):
         return item(r)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(chatlog, '_item', built); got = chatlog.serve(s, tid)
-    assert free == [True] and len(got['items']) >= LINES / 2
+    # ...and every line of the group is in it: the newest as they came, the older ones under the one "thread joined" line (chatlog.came_in)
+    mids = {m for x in got['items'] if x['kind'] == 'arrival' for m in [x.get('mid'), *(x.get('thread') or {}).get('mids', [])] if m}
+    assert free == [True] and len(mids) >= LINES / 2
 
 
 def test_its_chat_reads_what_came_in_off_the_writer(big):

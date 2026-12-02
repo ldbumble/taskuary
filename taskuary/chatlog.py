@@ -281,7 +281,9 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             ks = kids.get(r['Id'], [])
             x['steps'] = [_item(k) for k in ks if k['Kind'] == 'step']
             # ...a turn with its failed line says the failure once: there, never again as an error step under it
-            if x.get('fail'): x['steps'] = [s for s in x['steps'] if s.get('k') != 'error']
+            # ...nor as the CLI's own words of it (its quota notice, said and then failed on)
+            if (f := str(x.get('fail') or '').strip().rstrip('.')):
+                x['steps'] = [s for s in x['steps'] if s.get('k') != 'error' and not (s.get('k') == 'said' and str(s.get('text') or '').strip().rstrip('.') == f)]
             # ...AND WHAT THE ANSWER SAYS IS SAID ONCE (walk 5: "I can't look those up from here" twice, word for word) - BY THE ANSWER (the owner,
             # 2026-11-23: words stay where they were said): the words that streamed are its rows, as they stood while it worked; of the filed
             # answer only what they did not say is drawn under them (`tail`) - the answer itself kept whole, as he copies it - each message's
@@ -307,7 +309,10 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
                 x['cards'].append({**land['card'], 'after': next((s['id'] for s in reversed(x['steps']) if (when.get(s['id']) or 0) <= land['card']['at']), None)})
-            if r['State'] not in LIVE: x['ran'] = run_of(x, ks)
+            if r['State'] not in LIVE:
+                x['ran'] = run_of(x, ks)
+                # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
+                if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
             if r['State'] not in LIVE and not (x.get('text') or x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
         out.append(x)
@@ -527,10 +532,11 @@ def void(_): return None
 @_safe
 def ran(store, tid: int) -> None:
     """A ROUTINE'S RUN OF STEPS IS ITS TASK'S TURN (flow.turn), written as it goes: each step under it in order, at work while the run has the
-    task (workflows.at_work), its last word once it is over. One key for the run (`run:<task>`), so a task read mid-run goes on in place."""
+    task (workflows.at_work), its last word once it is over. One key for the run (`run:<task>:<run>`), so a task read mid-run goes on in place."""
     from . import flow, workflows
     tid = int(tid)
     if not (ft := flow.turn(store, tid, workflows.at_work(tid))): return
+    opener(store, tid)              # ...under what started it, its first run's chat opens on the routine as every task's opens on its item
     key = ft['id']
     put(store, tid, 'turn', key, {k: ft[k] for k in ('at', 'started', 'ended', 'text')} if ft['state'] == 'done' else {'at': ft['at'], 'started': ft['started']},
         state=ft['state'], src=f'run:{tid}')
@@ -800,8 +806,21 @@ def _put(store, tid: int, sid: str, f: dict, ref: str) -> None:
         was, e['j'], e['keys'] = e.get('keys') or (), j, set(x)
         # ...a plan is the turn's that last updated it (the newest plan in the newest turn): one updated after his line never redraws above it
         n = step(store, tid, sid, ref, {**{k: None for k in was if k not in x}, **x}, state=x.get('status'), turns=x.get('k') == 'plan')
+        if x.get('k') == 'error': _ends_failed(store, tid, n, str(x.get('text') or ''))
         from . import live
         if live._clients and (p := pushed(store, tid, n)): live.emit(live.RUN, task_id=int(tid), steps=[p])     # ...the open chat patches this row
+
+
+def _ends_failed(store, tid: int, n: int, why: str) -> None:
+    """AN ERROR ENDS THE TURN IT CAME IN, FAILED, ITS WORDS THE TURN'S FAILED LINE (an ACP coding turn that hit its plan's limit files no answer:
+    it read "done", the notice twice - the CLI's words and the error step - with nothing to say it failed). An answer filed after it says it in
+    its own words (answered); one already filed is not written over."""
+    from .failures import cli_quota
+    with store.lock:
+        t = store.cx.execute('SELECT t.* FROM chatlog s JOIN chatlog t ON t.Id=s.Parent WHERE s.Id=?', (int(n),)).fetchone()
+        if not t or (b := json.loads(t['Body'] or '{}')).get('answer') or b.get('fail') or t['State'] == 'stopped': return
+        _update(store, tid, dict(t), 'failed', {'fail': cli_quota(why) or why.strip()}); store.cx.commit()
+    _poke(store, tid)
 
 
 _LOGS = ('claude-log', 'codex-log')
@@ -1271,8 +1290,8 @@ def _serve(store, tid: int, level: str = None) -> dict:
     handed = at_work and bool(general.HANDED.get(tid)) and w is None
     if at_work and t and t['State'] not in LIVE and w is None: at_work, ending = False, not general.HANDED.get(tid)     # (a line of his not yet heard keeps it)
     else: ending = False
-    if at_work and (h := _halted(store, tid)): at_work = any(not get(store, tid, w.get('line') or f"c:{w['id']}") for w in general.waiting_lines(store, tid)) or h == 'stopped_turn' and bool(getattr(general._live_of(tid), 'owes_stop', lambda: False)())
-    at_work = at_work or workflows.at_work(tid)            # ...a routine running its steps is at work with no agent at all (flow.turn)
+    if at_work and (h := _halted(store, tid)): at_work = _owed(store, tid, h)
+    at_work = at_work or workflows.at_work(tid)           # ...a routine running its steps is at work with no agent at all (flow.turn)
     # ..."working" is one fact (general.working): a turn the log holds at work while nothing works has either not begun yet - nothing of it is
     # drawn until it has - or was left by a process that is gone (a restart): it is over, in place
     # ...and nothing at work holds back its last words: a coding turn files no answer (answered flushes), so the words its road said within a
@@ -1288,6 +1307,8 @@ def _serve(store, tid: int, level: str = None) -> dict:
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)
     if at_work and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE and w is None and not workflows.at_work(tid):
         at_work, ending = False, not general.HANDED.get(tid)
+    # ...and his stop that landed between the check above and the read is his stop in this read too (CI, 2026-12-01: "working" under it)
+    if at_work and tail and tail['kind'] == 'press' and (h := _halted(store, tid)): at_work = _owed(store, tid, h) or workflows.at_work(tid)
     if handed and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE: at_work, ending, tail['state'] = True, False, 'working'
     out = got['items'] if at_work else [x for x in got['items'] if not (x['kind'] == 'turn' and x.get('state') in LIVE)]
     # ...A TASK A STRANGER'S WORDS HOLD DRAWS NO CARD TO PRESS until he trusts them (the judge's browser round, 2026-11-19: the reply drafted on a
@@ -1354,6 +1375,13 @@ def _halted(store, tid: int) -> str:
                 a = store.cx.execute('SELECT Action FROM audit WHERE Id=?', (int(r['Key'][2:]),)).fetchone()
                 if a and a['Action'] in ENDS: return a['Action']
     return ''
+
+
+def _owed(store, tid: int, h: str) -> bool:
+    "Under his stop or close (`h`, _halted) only the turn his waiting lines begin, or the one a stopped turn owes him, is at work."
+    from . import general
+    return any(not get(store, tid, w.get('line') or f"c:{w['id']}") for w in general.waiting_lines(store, tid)) or \
+        h == 'stopped_turn' and bool(getattr(general._live_of(tid), 'owes_stop', lambda: False)())
 
 
 def _now(tid: int, turn: dict) -> dict:

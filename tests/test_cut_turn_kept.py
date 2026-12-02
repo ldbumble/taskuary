@@ -79,7 +79,8 @@ def _died_part_way(case):
         except Exception: pass
     turns = lambda: [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn']
     now = turns()
-    assert len(now) == 1 and now[0]['state'] == 'failed' and [x['k'] for x in now[0]['steps']] == ['tool'], now
+    # ...its words where it said them, after its read, and not again under it (chatlog.read: the words that streamed are its rows, `tail` the rest)
+    assert len(now) == 1 and now[0]['state'] == 'failed' and [x['k'] for x in now[0]['steps']] == ['tool', 'said'] and not now[0].get('tail'), now
     assert now[0]['text'] == "Gail's note asks for the renewal terms." and 'middle of its turn' in now[0]['fail'], now
     # ...and once he writes again, it still says so, where it happened - and the next turn's clock is its own
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Carry on, please')

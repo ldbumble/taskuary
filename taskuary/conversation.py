@@ -360,20 +360,23 @@ def take_back(store, tid: int, said: str = None, why: str = '', since: float = 0
     it ended in the same line - a saved sign-in takes seconds to type, and all that time the answer that only handed it over stood in the
     chat as the agent's answer ("I have no saved sign-in for it ...", recorded 2026-11-14)."""
     from .general import ASSISTANT_TYPE
-    rows = store.list_comments(int(tid), internal=True)
-    c = next((c for c in reversed(rows) if c.get('ActorType') == ASSISTANT_TYPE), None)
-    nxt = f">{max((r['CommentId'] for r in rows), default=0)}"
-    if said is None:
-        filed = bool(c) and ep(c['CreatedAt']) >= since - 1
-        if not filed and not ahead: return
-        ref = str(c['CommentId']) if filed else nxt
-    else: ref = str(c['CommentId']) if c and str(c.get('Body') or '')[:4000] == said[:4000] else nxt
-    store._exec('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (int(tid), 'back', ref, time.time(), 0, 0, why))
-    if ahead and why: store._exec("UPDATE heard SET Sid=? WHERE TaskId=? AND Kind='back' AND (Ref=? OR (Ref LIKE '>%' AND At>=?))", (why, int(tid), ref, since - 1))
-    if ref[:1] != '>':                              # ...an answer already filed: its turn in the log says it in its own step, in place
-        from . import chatlog
-        chatlog.took_back(store, tid, int(ref), (store._one("SELECT Sid FROM heard WHERE TaskId=? AND Kind='back' AND Ref=?", (int(tid), ref)) or {}).get('Sid')
-                          or TOOK_BACK)
+    # ...THE READ AND THE MARK ARE ONE STEP WITH THE FILING (macOS CI, 2026-12-01): an answer filed between them landed in the log before its
+    # mark, and nothing applied it after - the answer stood (add_comment files and writes the log under this same lock)
+    with store.lock:
+        rows = store.list_comments(int(tid), internal=True)
+        c = next((c for c in reversed(rows) if c.get('ActorType') == ASSISTANT_TYPE), None)
+        nxt = f">{max((r['CommentId'] for r in rows), default=0)}"
+        if said is None:
+            filed = bool(c) and ep(c['CreatedAt']) >= since - 1
+            if not filed and not ahead: return
+            ref = str(c['CommentId']) if filed else nxt
+        else: ref = str(c['CommentId']) if c and str(c.get('Body') or '')[:4000] == said[:4000] else nxt
+        store._exec('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (int(tid), 'back', ref, time.time(), 0, 0, why))
+        if ahead and why: store._exec("UPDATE heard SET Sid=? WHERE TaskId=? AND Kind='back' AND (Ref=? OR (Ref LIKE '>%' AND At>=?))", (why, int(tid), ref, since - 1))
+        if ref[:1] != '>':                              # ...an answer already filed: its turn in the log says it in its own step, in place
+            from . import chatlog
+            chatlog.took_back(store, tid, int(ref), (store._one("SELECT Sid FROM heard WHERE TaskId=? AND Kind='back' AND Ref=?", (int(tid), ref)) or {}).get('Sid')
+                              or TOOK_BACK)
     store._poke('task-changed', task_id=int(tid))
 
 

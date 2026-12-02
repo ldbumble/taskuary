@@ -1,0 +1,24 @@
+{
+ "id": "question_left_by_its_turn",
+ "title": "A question whose call its turn left open: his typed answer, long after, starts the agent once with his words",
+ "from_walk": "the owner's live routine, 2026-12-02 (a Codex code cell yielded, its model gave up polling and ended its turn; his answer went to the dead call)",
+ "exercises": "a question card raised by a call its turn never waited on, the turn ending under it, his answer typed in the box, his words reaching a new turn of the agent once - never swallowed",
+ "tier": "quick",
+ "timeout": 300,
+ "owner": {
+  "start": {"text": "Write today's post for the bakery's page."},
+  "answer_in_box": true,
+  "answers": [{"when": "idea|about", "say": "The new rye loaf"}],
+  "answer_default": "The new rye loaf"
+ },
+ "standin": [
+  {"calls": [["ask_owner", {"question": "What idea should today's post be about?", "choices": ["Skip today"]}, {"leave": true}]], "say": "I asked you through the question card."},
+  {"calls": [], "say": "Got it - a post about the new rye loaf."}
+ ],
+ "expect": [
+  {"group": "questions", "id": "questions.asked_once", "points": 2, "check": "question", "match": "idea", "min": 1, "max": 1},
+  {"group": "resolution", "id": "resolution.his_line_stands", "points": 2, "check": "line", "text": "The new rye loaf", "says": "his answer stands as his line"},
+  {"group": "resolution", "id": "resolution.his_words_reached_the_agent", "points": 5, "check": "prompt", "all": ["new rye loaf"], "says": "his answer started a turn carrying his words - never swallowed by the dead call"},
+  {"group": "resolution", "id": "resolution.it_answered_him", "points": 3, "check": "said", "all": ["rye loaf"], "says": "the agent went on with his answer"}
+ ]
+}

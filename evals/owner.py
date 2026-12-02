@@ -7,6 +7,7 @@ state is sampled on every change (`polls`) - the scorer reads both.
     start    {"text", "files"} New's box | {"item": <mail key>, "text", "also": [keys]} his words on an item (rule 12)
              | {"routine": <title>} its Run now | {"task": <key>, "trust": true, "text"} Trust, then his line, on a held task (rule 13)
     answers  [{"when": <regex on the question>, "say": <words>}], else `answer_default`
+    answer_in_box  true: he answers a questions card by typing his answers in the chat's box, never on the card
     cards    [{"when": {"kind", "network", "text", "to"}, "do": "approve" | "dismiss" | "leave", "edit": <new words>, "append": <words>,
                "fields": {..}, "restart_first": true, "times": n}], else `card_default` (approve)
     pages    [{"when": <regex on the site or the ask>, "fill": {css: text}, "click": css}] then his "I'm done"
@@ -120,6 +121,7 @@ class Owner:
     def line(self, text: str, files=()):
         r = self.app.post(f'/api/tasks/{self.tid}/assistant/messages', {'text': text, **({'attachments': list(files)} if files else {})}, timeout=300)
         self.note('line', typed=text, result=_cut(r))
+        return r
 
     # ── what waits on him ────────────────────────────────────────────────────────────────────────────────────────────────────────
     def cards(self) -> dict:
@@ -208,7 +210,8 @@ class Owner:
                     time.sleep(0.8); self.shoot(f'question-own-{card["rid"]}', cards=True)
                 except Exception as e: self.note('camera', why=str(e)[:200])
             began = time.time()
-            r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve', 'fields': {'answers': [s for s, _ in got]}})
+            if self.o.get('answer_in_box'): r = self.line('\n'.join(f'{i}. {s}' for i, (s, _) in enumerate(got, 1)) if len(got) > 1 else got[0][0])
+            else: r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve', 'fields': {'answers': [s for s, _ in got]}})
             for q, (s, ok) in zip(qs, got):
                 self.note('answer', began, request=f"card:{card['rid']}", question=str(q.get('question'))[:600], choices=q.get('choices') or [], typed=s, matched=ok, result=_cut(r))
             return True

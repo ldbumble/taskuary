@@ -628,12 +628,21 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
 # to arrange it. A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
 HELD_FOR = 7 * 24 * 3600         # seconds a CLI's MCP client lets one call of ours run - his press may come days later
+class Turn:
+    """The turn of session `s` a call is made in. `alive` while s lives AND that turn is still at work (general.turn_of): a turn that ended with
+    the call still open - a code cell its model gave up on, a turn cut short - holds it no longer, and its card stands as one no call waits on."""
+    def __init__(self, s, mark): self.s, self.mark = s, mark
+    @property
+    def alive(self) -> bool:
+        from . import general
+        return bool(getattr(self.s, 'alive', False)) and (self.mark == general.UNTOLD or general.turn_of(self.s) == self.mark)
 def holder(store, tid, name: str):
-    "The live session of task `tid` at work in its turn, whose call of `name` holds if it raises a card - None for a read, or no session at work."
+    "The turn of task `tid`'s live session at work (Turn), whose call of `name` holds if it raises a card - None for a read, or no turn at work."
     if TOOLS.get(name, ('',))[0] == 'read' or not str(tid or '').isdigit(): return None
     from . import general
     # ...a session at work in its turn: one that reads as waiting on him is at rest - nothing of it is inside a call to hold
-    return s if (s := general._live_of(int(tid))) is not None and not general.waits(store, s) else None
+    if (s := general._live_of(int(tid))) is None or general.waits(store, s) or (mark := general.turn_of(s)) is None: return None
+    return Turn(s, mark)
 def wait_for(store, tid, rids, gone=None) -> str | None:
     """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
@@ -654,7 +663,43 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     settled = lambda: pagestep.sync(store, tid) or all(r['Status'] not in ('pending', 'held') and r['DeliveryState'] != 'sending' and r['ReviewId'] not in verdicts._RUNNING
                           for r in (store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
-    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return None
+    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
+    try: return _came_of(store, tid, rids, land, said_, gone)
+    except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
+# HIS ANSWER IS NEVER DROPPED, WHATEVER GOES WRONG WITH THE CALL THAT WAITED FOR IT (the owner, 2026-12-02: "doesn't matter what error we get it
+# can't drop users ever"): his press or line, taken as a held call's answer (verdicts: nobody woken; general.take_line: his line taken), reaches
+# the agent through that call - or, where the call can no longer carry it (its turn ended, its session or CLI died, the app is stopping, the
+# answer could not be put together or written back), it is handed to the agent by the one road every input takes (general.to_agent): its card's
+# event and what was said stay untold, and the agent is told them as its next turn - started if none is live.
+UNHEARD = 'What came of your press has not reached the agent yet - type to it and it hears that too.'
+def handed_on(store, tid, rids=(), said: str = '') -> None:
+    """Hand task `tid`'s agent what came of cards `rids` that no call carried to it (their events, untold; `said`: an answer given that never
+    reached it) - nothing where none of them was settled. -> None: there is no answer for the call."""
+    from . import events, general
+    from .workerstate import STOP
+    rids = [r for r in rids if isinstance(r, int)]
+    if not said:
+        settled = [r for r in rids if (store.get_review(r) or {}).get('Status') not in ('pending', 'held')]
+        pend = events.pending(store, tid)
+        if not (any(e['kind'] == 'card' and e.get('rid') in settled for e in pend) or not rids and any(e['kind'] in ('note', 'said') for e in pend)): return None
+    if said: events.note(store, int(tid), said)
+    # ...THE APP GOING DOWN STARTS NOTHING: what came of it is kept for the waiting room, whose first look at the next start (waitroom.watch) hands
+    # it to the agent - started if none is live - once, as it does every note a restart left
+    if STOP.is_set():
+        told, upto = events.take(store, int(tid), skip=events.IN_BRIEF)
+        if told: store.add_waiting(int(tid), told, 'router'); events.commit(store, int(tid), upto)
+        logger.info(f'task {tid}: what came of cards {rids} waits for the next start - the app was stopping'); return None
+    try: how = general.to_agent(store, int(tid), '', 'owner', frm='taskuary', start=True)
+    except Exception as e: how = ''; logger.warning(f'task {tid}: what came of its card was not handed to its agent - {e}')
+    if not how: store.add_comment(int(tid), 'taskuary', 'agent', UNHEARD)        # ...said where it happened, his next line carries it
+    logger.info(f'task {tid}: what came of cards {rids} went to its agent by a turn of its own ({how or "kept"}) - the call that waited could not carry it')
+    return None
+def _came_of(store, tid, rids, land, said_, gone):
+    "What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now."
+    from . import events, presswait
+    from .workerstate import STOP
+    over = lambda: STOP.is_set() or bool(gone and gone())          # ...its turn or session over, or the app going down
+    if over(): return handed_on(store, tid, rids)
     # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
     # Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed), and his line that
     # moved the chat past it (general.take_line), are said with them
@@ -664,8 +709,15 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
         time.sleep(presswait.SETTLE_EVERY)
     rows = sorted(told() + said_(), key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip() or 'He has settled it.'
+    if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     events.commit(store, tid, ids=[e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows])     # ...told here, once
     return said
+def unheard(store, tid, out: list) -> None:
+    "The answers of held calls (`came_of_it`) in the replies `out` that never reached their caller (the request dropped first): handed on."
+    for m in out or ():
+        try: got = json.loads(((m.get('result') or {}).get('content') or [{}])[0].get('text') or '{}')
+        except (ValueError, AttributeError, IndexError, TypeError): continue
+        if isinstance(got, dict) and got.get('came_of_it'): handed_on(store, tid, said=f"Your call was answered after it had gone: {got['came_of_it']}")
 def held(store, tid, out, raised: list, s):
     """`out` once every card the call raised (`raised`, as the store filed them - and the standing card a call made again was answered with)
     is settled - with what came of each (wait_for) - else `out`."""

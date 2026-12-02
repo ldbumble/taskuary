@@ -6894,6 +6894,8 @@ async def mcp_rpc(request: Request, task: int = 0):
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
     holds = any(agenttools.holder(store, task, agenttools.aliased(n, {})[0]) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
     out = await (asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else run_in_threadpool(go))
+    # ...A HELD CALL WHOSE CALLER HAS GONE (its request dropped while it waited): what came of his press reaches the agent another way
+    if holds and out and await request.is_disconnected(): await run_in_threadpool(agenttools.unheard, store, task, out)
     if not out: return Response(status_code=202)
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     if told and 'text/event-stream' in request.headers.get('accept', ''):

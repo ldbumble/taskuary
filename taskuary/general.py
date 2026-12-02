@@ -2677,6 +2677,7 @@ class GeneralSession:
         from .terminal import Term
         return Term.files(self)
     def phase(self): return 'working' if self.busy else 'parked'
+    def turn_mark(self): return self.last if self.alive and self.busy else None      # its turn's start (send_prompt's t0) while one is at work (turn_of)
     # ...and a session OPENED for a turn that has not taken yet is not waiting either (OPENING): the header read "answered / waiting on
     # you" eight seconds into a start, while the run was only about to begin (email walk 2026-10-29)
     # ...and never while an input is handed to it (hand: a mail's hand-over, a saved sign-in typed) - the task is at work by general.working,
@@ -3836,6 +3837,17 @@ def reopen(store, tid: int, actor='owner', why: str = 'reopened_by_typing', deta
 def _live_of(tid: int):
     from . import terminal
     return next((s for s in list(terminal.SESSIONS.values()) if s.task_id == tid and s.alive), None)
+
+
+# A CALL IS HELD ONLY INSIDE THE TURN THAT MADE IT (the owner's live routine, 2026-12-02: its Codex asked from a code cell that yielded, polled
+# it 13 minutes, gave up and ended its turn - the cell and our held call left open; 88 minutes on his typed answer went to that dead call and
+# nothing ran). Every kind of session says which turn is at work in it: a mark that is another once that turn ends or the next begins
+UNTOLD = 'untold'                # ...a session whose kind keeps no turn of its own: its call is held while it lives
+def turn_of(s):
+    "The turn at work in session `s` (its turn_mark): None when none is, UNTOLD where its kind keeps no mark."
+    f = getattr(s, 'turn_mark', None)
+    try: return f() if callable(f) else UNTOLD
+    except Exception as e: logger.debug(f'its turn was not read - {e}'); return UNTOLD
 
 
 def _at_work(s) -> bool:

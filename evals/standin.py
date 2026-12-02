@@ -51,9 +51,14 @@ class Standin(threading.Thread):
             end = time.time() + 30
             while not (tid := self.tid()) and time.time() < end: time.sleep(0.1)
             got = []
-            for name, args in turn.get('calls') or []:
+            for name, args, *how in turn.get('calls') or []:
                 if self.stop.is_set(): break
                 time.sleep(1.05)                         # ...a second between one move and the next: the app stamps to the second (audit_scenarios.pace)
+                # ...{"leave": true}: the call is made and never waited on - its turn ends with the call still open, as a Codex code cell whose
+                # model gave up polling it leaves its call (the owner's live routine, 2026-12-02)
+                if (how or [{}])[0].get('leave'):
+                    a = self._refs(fill(args, self.ctx)); threading.Thread(target=self.tool, args=(tid, name, a), daemon=True).start()
+                    time.sleep(0.5); got.append([name, "left open"]); continue
                 said = self.tool(tid, name, self._refs(fill(args, self.ctx)))
                 if name == 'browser' and 'ref=' in said: self.page = said          # ...the page as last read: an act's short answer names no controls
                 got.append([name, said[:800]])

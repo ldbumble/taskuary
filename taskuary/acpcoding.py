@@ -162,6 +162,7 @@ class ACPCoding:
     def idle(self) -> float: return round(time.time() - self.last, 1)
     def phase(self) -> str: return 'working' if self.alive and self.busy else 'parked'
     def waiting(self) -> bool: return self.alive and not self.busy
+    def turn_mark(self): return self.turns if self.alive and self.in_turn else None     # the prompt at work: its count (general.turn_of)
     def status_tail(self, n=8) -> list: return []              # no chooser can be drawn: a question comes as a typed request
     def tail(self, n=3) -> list:
         from .terminal import plain

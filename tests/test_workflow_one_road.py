@@ -160,7 +160,7 @@ class OneRoadTests(Harness):
         tid = self.s.dock_tasks(f'workflow:{sid}')[0]['TaskId']
         rid = self.s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'x'})})
         at = FakeTerm('held', tid, None); at.busy = True; terminal.SESSIONS['held'] = at
-        with mock.patch.dict(presswait._HELD, {rid: 1}):
+        with mock.patch.dict(presswait._HELD, {rid: [None]}):
             self.assertIsNone(workflows.running(self.s, sid))
             got = self.run_now(sid)
         self.assertEqual((got['task_id'], got['busy']), (tid, False))

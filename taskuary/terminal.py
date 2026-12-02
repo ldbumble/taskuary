@@ -666,6 +666,12 @@ class Term:
 
     def phase(self) -> str: return stable_phase_of(self)
     def waiting(self) -> bool: return self.phase() == 'parked'
+    def turn_mark(self):
+        "The turn at work by its own hooks (general.turn_of): its prompt's start until its Stop or end - UNTOLD for a CLI whose hooks said nothing."
+        from . import general, workerstate as ws
+        e = ws.newest(self.store, self.task_id, kinds=('working', 'turn_end', *ws.TERMINAL)) if getattr(self, 'store', None) and self.task_id else None
+        if not e or str(e.get('Sid')) != str(self.sid): return general.UNTOLD
+        return getattr(self, 'turn_at', 0) or general.UNTOLD if self.alive and e['Kind'] == 'working' else None
 
     def info(self, tail=0, details=True):
         # module functions, not methods: the tests' fakes (and any other stand-in) need only tail() and idle()

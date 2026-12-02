@@ -82,7 +82,7 @@ class InterruptTests(unittest.TestCase):
         s = MemoryStore(); tid, first, rid = thread(s)
         arrives(s, tid, status='filed', body='FYI - the vendor newsletter.')
         data, send = self.approve(s, rid, 'Here it is.')
-        self.assertTrue(data['ok']); send.assert_called_once(); self.assertNotIn('interrupt', data)
+        self.assertTrue(data['ok'], data); send.assert_called_once(); self.assertNotIn('interrupt', data)     # ...the answer named when it fails (Windows CI, once)
 
     def test_a_change_while_approval_is_open_is_caught_by_the_pinned_revision_not_a_flag(self):
         s = MemoryStore(); tid, first, rid = thread(s)

@@ -3549,7 +3549,7 @@
       "title": "Square",
       "group": "Everything else",
       "planned": false,
-      "desc": "Square disputes WAITING ON YOUR EVIDENCE land on your work rail through triage.",
+      "desc": "Square disputes WAITING ON YOUR EVIDENCE land on your work rail through triage. Agents and reports read payments, orders, customers and invoices with the same token; a customer or invoice made waits for your press.",
       "match": [
         "square"
       ]
@@ -5180,6 +5180,21 @@
       "match": [
         "textline"
       ]
+    },
+    {
+      "type": "square_mcp",
+      "system": "square",
+      "title": "Square",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Square's own MCP server in your agent CLI (Square calls it a beta) - agents look up payments, orders, customers and catalog and create invoices. You sign in once with Sign in.",
+      "match": [
+        "square mcp"
+      ],
+      "mcp": {
+        "url": "https://mcp.squareup.com/mcp",
+        "docs": "https://developer.squareup.com/docs/mcp"
+      }
     }
   ]
 }

@@ -588,7 +588,7 @@ const META = {
     howto: ["Square Developer Console → your app → Credentials → Production access token (or a personal access token).",
       "Paste it under Credentials (write-only).",
       "Every sync brings in disputes in evidence-required, with the amount, reason and due date.",
-      "Nothing is changed in Square; Taskuary only reads."] },
+      "A square_read report or agent reads payments, orders, customers and invoices (GET /v2/payments, POST /v2/orders/search). An agent's square_write - a customer or an invoice - waits on its task as a card until you press it."] },
   paypal: { group: "Everything else", channel: "paypal", srcLabel: "Account", srcPh: "added by Test",
     fields: [["app client id (developer.paypal.com → Apps & Credentials)", "client_id"], ["sandbox (yes for a sandbox app)", "sandbox"]],
     secretLabel: "app secret",

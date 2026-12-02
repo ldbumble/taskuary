@@ -57,7 +57,7 @@ globalThis.__R = { useState: (v) => { const i = at++; if (!(i in slots)) slots[i
   Children: { toArray: (c) => [].concat(c || []) }, createContext: (v) => ({ v, Provider: "Provider" }), useContext: (c) => c.v };
 globalThis.__R.jsxs = globalThis.__R.jsx; globalThis.__R.createElement = (type, props, ...children) => ({ type, props: { ...props, children } });
 const MUI = "export const Box = 'Box', Button = 'Button', Checkbox = 'Checkbox', CircularProgress = 'Spin', Typography = 'Typography', Dialog = 'Dialog', IconButton = 'IconButton';";
-const BASE = { "react": "export const { useState, useRef, useEffect, useLayoutEffect, useMemo, useContext, Children, createElement } = globalThis.__R; export default globalThis.__R;",
+const BASE = { "react": "export const { useState, useRef, useEffect, useLayoutEffect, useMemo, useContext, Children, createElement } = globalThis.__R; export default globalThis.__R;", "react-dom": "export const flushSync = (f) => f();",
   "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;", "@mui/material": MUI,
   "./fileSave.js": "export const attUrl = (f) => f.url, useSave = () => ['', () => {}, ''];", "./theme.jsx": "export const INK = '', ACCENT = '', ALERT_INK = '', BORDER = '', DIM = '', FAINT = '', label = {};",
   "./ExportMenu.jsx": "export default 'ExportMenu';" };

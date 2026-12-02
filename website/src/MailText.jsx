@@ -29,10 +29,13 @@ function ChainMail({ c, links }) {
   return (
     <Box data-tq-chain-mail="" sx={{ borderTop: `1px solid ${BORDER}`, py: 0.6, minWidth: 0 }}>
       <Box component="button" type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-        sx={{ ...fold, mt: 0, width: "100%", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: 1, color: DIM }}>
+        sx={{ ...fold, mt: 0, width: "100%", display: "grid", gridTemplateColumns: "minmax(0, max-content) minmax(0, 1fr) auto", columnGap: 1, color: DIM }}>
         <Box component="span" sx={{ color: INK, fontWeight: 600, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {c.from || c.email || "Earlier message"}</Box>
-        <Box component="span" sx={{ color: FAINT, fontSize: 11.5, whiteSpace: "nowrap" }}>{c.sent} {open ? "▾" : "▸"}</Box>
+        {/* ...in a narrow column the day gives way, never the sender */}
+        <Box component="span" sx={{ color: FAINT, fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: "right" }}>
+          {c.sent}</Box>
+        <Box component="span" sx={{ color: FAINT, fontSize: 11.5 }}>{open ? "▾" : "▸"}</Box>
         {!open && <Box component="span" sx={{ gridColumn: "1 / -1", fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {noteLine(c.text).replace(/\s+/g, " ") || c.subject}</Box>}
       </Box>
@@ -45,15 +48,15 @@ function ChainMail({ c, links }) {
   );
 }
 
-// the earlier mails in message `mid`, newest first - nothing drawn for a message with none
-export function MailChain({ mid, links }) {
-  const [chain, setChain] = useState(null);
+// the earlier mails in message `mid`, newest first - nothing drawn for a message with none; `chain` where the caller holds the message already
+export function MailChain({ mid, chain: had = null, links }) {
+  const [got, setChain] = useState(null), chain = had || got;
   useEffect(() => {
     let live = true;
-    if (typeof mid !== "number") return undefined;
+    if (had || typeof mid !== "number") return undefined;
     api.get(`/api/messages/${mid}`).then(({ data }) => live && setChain(data?.Chain || [])).catch(() => live && setChain([]));
     return () => { live = false; };
-  }, [mid]);
+  }, [mid, had]);
   if (!chain?.length) return null;
   return (
     <Box data-tq-chain={chain.length} sx={{ mt: 0.8, minWidth: 0 }}>
@@ -62,3 +65,15 @@ export function MailChain({ mid, links }) {
     </Box>
   );
 }
+
+// THE WHOLE EMAIL, wherever it opens (the owner, 2026-12-02: a reply on an older chain opened from its row as one long text - the quoted
+// "From: / Sent: / To: / Subject:" blocks plain among the words): the note over the mails it was written on, each its own row under its
+// sender. `doc` is /api/messages/<id>, its Chain the server's split (triage.chain); `note`, what they wrote this time. A mail with nothing
+// split off has no chain to draw, and its words as they came stand (`wholeOf` null)
+export const wholeOf = (doc) => (doc?.Chain?.length ? doc.Chain : null);
+export const WholeMail = ({ doc, note }) => (
+  <Box data-tq-whole-mail="" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", minWidth: 0 }}>
+    <NoteText text={note} links={doc.Links} />
+    <Box sx={{ whiteSpace: "normal" }}><MailChain chain={wholeOf(doc)} links={doc.Links} /></Box>
+  </Box>
+);

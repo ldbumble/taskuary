@@ -42,6 +42,7 @@ import { RepoPicker } from "./RepoPicker.jsx";
 import { AgentAsk } from "./RunForm.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { remotePicture } from "./mailLinks.js";
+import { WholeMail, wholeOf } from "./MailText.jsx";
 import { useCliSetup, SetupButton, CliPane, canSetup } from "./cliSetup.jsx";
 import OwnerForm from "./OwnerForm.jsx";
 import { FirstSync } from "./SetupWizard.jsx";
@@ -469,7 +470,9 @@ export function FullText({ mid, revision }) {
   // what they WROTE (ReadText: no chain, signature, legal footer or banner); the whole email on request
   const raw = cleanText(doc.BodyText || "");
   const read = doc.ReadText != null ? cleanText(doc.ReadText) : raw;
-  const body = whole ? raw : read;
+  // ...the whole email is the note over its earlier mails, each its own (MailText.WholeMail) - never the chain as one plain text
+  const chained = whole && !!wholeOf(doc);
+  const body = whole && !chained ? raw : read;
   const cut = body.indexOf("\n--- raw data ---");
   const text = noImages(cut >= 0 ? body.slice(0, cut) : body);
   const morning = isMorning(doc);
@@ -479,7 +482,7 @@ export function FullText({ mid, revision }) {
   const bare = !none && !morning && !text.trim() ? { remote: remotePicture(raw) } : null;
   return (
     <div className={rows ? "tq-card-full fit" : "tq-card-full"}>
-      {morning ? <DigestText text={text} sourceId={digestOf(doc)} /> : rows ? <RowsTable rows={rows} /> : looksMd(text) ? <Md text={text} /> : text.trim() ? <LinkedText text={text} links={doc.Links} /> : bare ? null : "(empty)"}
+      {chained ? <WholeMail doc={doc} note={text} /> : morning ? <DigestText text={text} sourceId={digestOf(doc)} /> : rows ? <RowsTable rows={rows} /> : looksMd(text) ? <Md text={text} /> : text.trim() ? <LinkedText text={text} links={doc.Links} /> : bare ? null : "(empty)"}
       {/* ...and the pictures pasted into it, drawn - the screenshot is often the whole ask */}
       {!none && !morning && <Attachments messageId={mid} canFetch={String(doc.Channel || "") === "email" && mentionsPicture(doc.BodyText)} dense bare={bare} />}
       {read !== raw && <button type="button" className="tq-card-more" onClick={() => setWhole((v) => !v)}>{whole ? "Just what they wrote" : "Show the whole email"}</button>}

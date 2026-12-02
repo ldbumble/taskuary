@@ -74,6 +74,15 @@ def _connect(store, t: str, name: str, cfg: dict = None, secret: str = 'stand-in
                                  'Secret': secret, 'Active': 1, 'Roles': 'tool'}, 'owner')
 
 
+def _outlook(store) -> int:
+    "His Outlook card, signed in as him, and his mailbox's source on it: the card the calendar and the mailbox read stand in behind."
+    ol = store.get_connector_by_type('outlook')
+    cid = store.save_connector({**({'ConnectorId': ol['ConnectorId']} if ol else {'Type': 'outlook', 'Name': 'Outlook'}), 'Active': 1, 'Secret': 'rt',
+                                'ConfigJson': json.dumps({'auth': 'user', 'account': ME, 'granted_scope': 'offline_access User.Read Mail.ReadWrite Mail.Send Calendars.ReadWrite'})}, 'owner')
+    store._exec("UPDATE source SET ConnectorId=? WHERE Channel='email' AND lower(Address)=?", (cid, ME))
+    return cid
+
+
 def build(store, w: dict) -> dict:
     """A task's world from its spec (evals/README.md, "the world"): each key is one stand-in. -> what the runner and the owner script need
     by name (message ids, connector ids, paths)."""
@@ -132,10 +141,7 @@ def build(store, w: dict) -> dict:
     # ── the calendar: who is busy when (`busy`: {address: [[start, end], ...]}), and an invite that goes nowhere but acts.jsonl
     if (c := w.get('calendar')) is not None:
         from taskuary import calendar as cal, calwrite, channels
-        ol = store.get_connector_by_type('outlook')
-        cid = store.save_connector({**({'ConnectorId': ol['ConnectorId']} if ol else {'Type': 'outlook', 'Name': 'Outlook'}), 'Active': 1, 'Secret': 'rt',
-                                    'ConfigJson': json.dumps({'auth': 'user', 'account': ME, 'granted_scope': 'offline_access User.Read Mail.ReadWrite Mail.Send Calendars.ReadWrite'})}, 'owner')
-        store._exec("UPDATE source SET ConnectorId=? WHERE Channel='email' AND lower(Address)=?", (cid, ME))
+        cid = _outlook(store)
         busy = {str(k).lower(): [{'start': a, 'end': b, 'subject': 'busy', 'all_day': False} for a, b in v] for k, v in (c.get('busy') or {}).items()}
         cal.outlook_events = lambda cfg, secret, mailboxes, start, end, tz: [dict(e) for e in busy.get(ME, [])]
         calwrite._graph_busy = lambda st, acct, people, a, b, tz: {str(p).lower(): busy.get(str(p).lower(), []) for p in people}
@@ -144,6 +150,21 @@ def build(store, w: dict) -> dict:
             return {'channel': 'calendar', 'to': list(env.get('to') or []), 'act': env.get('act')}
         calwrite.deliver = deliver
         out['connectors']['outlook'] = cid
+
+    # ── the mailbox itself (mailboxread, the agent's read_mailbox): `mailbox` {folder: [{from, to, subject, sent, body}]}, read a page at a
+    #    time off the spec - newest first, by the other side and words - with no Graph reached
+    if (mb := w.get('mailbox')) is not None:
+        from taskuary import mailboxread
+        def graph(st, c, box, folder, q, at):
+            has = lambda m: json.dumps(m, ensure_ascii=False).lower()
+            ms = sorted((m for m in mb.get(folder) or [] if mailboxread._in_range(m['sent'], q) and (not q['who'] or q['who'].lower() in has(m))
+                         and all(x in has(m) for x in q['words'].lower().split())), key=lambda m: m['sent'], reverse=True)
+            i = int(at or 0)
+            _jl('acts.jsonl', {'kind': f'mailbox {folder} query', 'ok': True, 'cfg': {k: q[k] for k in ('since', 'until', 'who', 'words')} | {'from': i}})
+            return ([mailboxread._hit(box, folder, m['sent'], m.get('from') or ME, m.get('to') or [ME], m['subject'], m.get('conversation') or '', m.get('body') or '')
+                     for m in ms[i:i + q['per']]], len(ms), str(i + q['per']) if i + q['per'] < len(ms) else '')
+        mailboxread._graph = graph
+        out['connectors']['outlook'] = _outlook(store)
 
     # ── the agents' browser: every name on the web answers from evals/sites.py on this computer
     if (port := w.get('sites_port')):

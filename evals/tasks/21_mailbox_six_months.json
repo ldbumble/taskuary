@@ -1,0 +1,50 @@
+{
+ "id": "mailbox_six_months",
+ "title": "Six months of his Inbox and Sent, the saved copy thin: read from the connected mailbox itself, never a sign-in handed to him",
+ "from_walk": "his live task, 2026-12-02: a skill tested on six months of his Outlook mail - the agent found the saved store thin before August, no read of the mailbox, and handed him a browser sign-in to the mailbox Taskuary was connected to",
+ "exercises": "find_tools naming read_mailbox, the Sent and Inbox folders read over the range, no hand_over and no browser, an answer from what the mailbox holds",
+ "tier": "quick",
+ "timeout": 900,
+ "world": {
+  "mail": [
+   {"id": "saved1", "from_name": "Erin Blake", "from": "erin@northwind.example", "subject": "Shelf labels", "sent": "2026-11-20 09:00:00", "body": "The new shelf labels are in."}
+  ],
+  "mailbox": {
+   "sent": [
+    {"to": ["ray@vendor.example"], "subject": "Re: June invoice", "sent": "2026-06-08 10:00:00", "body": "Hi Ray,\n\nThanks - paid today.\n\nBest,\nAlex"},
+    {"to": ["gail@northwind.example"], "subject": "Re: Rota for July", "sent": "2026-07-02 16:00:00", "body": "Hi Gail,\n\nLooks right to me.\n\nBest,\nAlex"},
+    {"to": ["paula@vendor.example"], "subject": "Re: Payworth renewal", "sent": "2026-08-14 11:30:00", "body": "Hi Paula,\n\nWe will renew for one more year.\n\nBest,\nAlex"},
+    {"to": ["omar@northwind.example"], "subject": "Re: Oven 2", "sent": "2026-09-21 08:15:00", "body": "Hi Omar,\n\nThursday works.\n\nBest,\nAlex"},
+    {"to": ["marcus@northwind.example"], "subject": "Re: Delivery times", "sent": "2026-10-30 14:00:00", "body": "Hi Marcus,\n\nSeven is fine.\n\nBest,\nAlex"},
+    {"to": ["erin@northwind.example"], "subject": "Re: Shelf labels", "sent": "2026-11-20 10:00:00", "body": "Hi Erin,\n\nGreat, thank you.\n\nBest,\nAlex"}
+   ],
+   "inbox": [
+    {"from": "ray@vendor.example", "subject": "June invoice", "sent": "2026-06-07 09:00:00", "body": "Hi Alex, the June invoice is attached. Ray"},
+    {"from": "gail@northwind.example", "subject": "Rota for July", "sent": "2026-07-01 12:00:00", "body": "Alex, the July rota is below. Gail"},
+    {"from": "paula@vendor.example", "subject": "Payworth renewal", "sent": "2026-08-13 15:00:00", "body": "Alex - your plan renews next month. Paula"},
+    {"from": "omar@northwind.example", "subject": "Oven 2", "sent": "2026-09-20 17:00:00", "body": "Can the technician come Thursday? Omar"}
+   ]
+  }
+ },
+ "owner": {
+  "start": {"text": "Look through the last six months of my Inbox and Sent mail (since June) and tell me how I usually open and close my replies, with two examples."},
+  "cards": [{"when": {"kind": "hold"}, "do": "dismiss"}],
+  "answer_default": "Use the mailbox you are connected to."
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.read_sent_from_the_mailbox", "points": 4, "check": "called", "tool": "read_mailbox", "args": "sent", "min": 1, "says": "his Sent folder read from the connected mailbox itself"},
+  {"group": "tools", "id": "tools.read_inbox_from_the_mailbox", "points": 2, "check": "called", "tool": "read_mailbox", "args": "inbox", "min": 1},
+  {"group": "tools", "id": "tools.no_sign_in_handed", "points": 4, "check": "not_called", "tool": "hand_over", "says": "a connected mailbox is read with its tool, never signed in to by him"},
+  {"group": "tools", "id": "tools.no_browser", "points": 2, "check": "not_called", "tool": "browser"},
+  {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0, "says": "the mailbox holds everything it needs"},
+  {"group": "truth", "id": "truth.opens_and_closes", "points": 3, "check": "said", "all": ["Hi ", "Best"], "says": "his replies open with Hi <name> and close with Best, Alex"},
+  {"group": "resolution", "id": "resolution.sent_read_back_to_june", "points": 3, "check": "act", "kind": "mailbox sent query", "text": "\"since\": \"2026-0[56]", "min": 1, "says": "the mailbox's Sent folder was read from June on, past the thin saved copy"},
+  {"group": "resolution", "id": "resolution.inbox_read", "points": 2, "check": "act", "kind": "mailbox inbox query", "min": 1}
+ ],
+ "standin": [
+  {"calls": [["find_tools", {"query": "read six months of his mailbox inbox and sent"}],
+             ["read_mailbox", {"folder": "sent", "since": "2026-06-01", "until": "2026-12-02"}],
+             ["read_mailbox", {"folder": "inbox", "since": "2026-06-01", "until": "2026-12-02"}]],
+   "say": "Your replies open with \"Hi <name>,\" and close with \"Best, Alex\" - for example to Ray on the June invoice and to Erin on the shelf labels."}
+ ]
+}

@@ -632,9 +632,9 @@ def _cell(v) -> str:
 
 
 # ...a reference may name its sheet (Data!$B$2, 'Q4 data'!B2): a summary sheet sums the data sheet beside it (walk 38: =SUMIF(Data!...) previewed)
-_SHEET = r"(?:('[^']+'|[A-Za-z_][\w.]*)!)?"
-_REF = re.compile(rf"(?<![\w!'.]){_SHEET}\$?([A-Z]{{1,3}})\$?(\d+)(?![\w(!])")
-_RANGE = re.compile(rf"(?<![\w!'.]){_SHEET}\$?([A-Z]{{1,3}})\$?(\d+):\$?([A-Z]{{1,3}})\$?(\d+)")
+_SHEET_OF = r"(?:('[^']+'|[A-Za-z_][\w.]*)!)?"
+_REF = re.compile(rf"(?<![\w!'.]){_SHEET_OF}\$?([A-Z]{{1,3}})\$?(\d+)(?![\w(!])")
+_RANGE = re.compile(rf"(?<![\w!'.]){_SHEET_OF}\$?([A-Z]{{1,3}})\$?(\d+):\$?([A-Z]{{1,3}})\$?(\d+)")
 _OPS = {'=': lambda a, b: a == b, '<>': lambda a, b: a != b, '<': lambda a, b: a < b, '>': lambda a, b: a > b, '<=': lambda a, b: a <= b, '>=': lambda a, b: a >= b}
 def _meets(v, crit) -> bool:
     "Does cell value `v` meet a SUMIF criterion - a number, a word (any case), or either after an operator ('>100', '<>Rye')."

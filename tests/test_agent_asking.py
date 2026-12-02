@@ -24,7 +24,7 @@ class RegularAgentQuestionTests(unittest.TestCase):
         ws.record(s, t, 'g1', 'input_needed', request_id='r1', text='Which letterhead?', choices=['Old', 'New'], source='api')
         fake = types.SimpleNamespace(store=s, task_id=t, sid='g1', label='assistant', agent='assistant', mode='chat', alive=True,
                                      busy=False, started='', provider='p', model='m', pick='p', resume_notice=None, cli_sid=None,
-                                     waiting=lambda: True, idle=lambda: 5, phase=lambda: 'parked', tail=lambda n=3: ['Which letterhead?'])
+                                     waiting=lambda: True, idle=lambda: 5, phase=lambda: 'parked', tail=lambda n=3: ['Which letterhead?'], ran=lambda: 'm')
         info = general.GeneralSession.info(fake, details=False)
         self.assertEqual((info['request'] or {}).get('choices'), ['Old', 'New'])
         self.assertEqual(info['state'], 'asking')

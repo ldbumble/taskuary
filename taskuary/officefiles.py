@@ -385,3 +385,37 @@ def _edit_xlsx(p: Path, old: str, new: str, to: Path) -> str:
     wb.save(to)
     with zipfile.ZipFile(p) as z: pics = any(n.startswith(('xl/media/', 'xl/drawings/')) for n in z.namelist())
     return said + (' - its pictures and charts are not kept by this edit' if pics else '')
+
+
+# ── a file saved as another kind (the Download menu, ExportMenu.jsx) ──────────────────────────────────────────────────────────────────
+# What the page offers is what is written here, by the writers above: a document's words as Markdown, Word or PDF, a table's rows as a
+# workbook. Nothing it cannot write well - a workbook's CSV needs openpyxl and keeps one sheet of several, so a workbook stays itself.
+EXPORTS = {'md': 'text/markdown; charset=utf-8', 'pdf': 'application/pdf',
+           'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+           'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
+_INLINE = [(re.compile(r'\*\*(.+?)\*\*|__(.+?)__'), lambda m: m[1] or m[2]), (re.compile(r'`([^`]+)`'), lambda m: m[1]),
+           (re.compile(r'!?\[([^\]]*)\]\(([^)\s]+)\)'), lambda m: m[1] if m[1] in ('', m[2]) else f'{m[1]} ({m[2]})')]
+def _plain(line: str) -> str:
+    "A line's inline markdown as the words it marks - a whole bold line stays, for `docx` and `pdf` to bold."
+    if re.fullmatch(r'\s*\*\*[^*]+\*\*\s*', line): return line
+    for rx, f in _INLINE: line = rx.sub(f, line)
+    return line
+
+
+def export(name: str, data: bytes, to: str) -> tuple:
+    "(bytes, file name) of the file `name` written as the kind `to`, a key of EXPORTS. ValueError, in words, where it cannot be."
+    src, stem = Path(name).suffix.lower(), Path(name).stem or 'export'
+    if to not in EXPORTS: raise ValueError(f"a file is saved as {', '.join(EXPORTS)} here - not '{to}'")
+    if src in ('.csv', '.tsv'):
+        if to != 'xlsx': raise ValueError('a table is saved as itself or as an Excel workbook')
+        rd = csv.reader(io.StringIO(data.decode('utf-8-sig', errors='replace')), delimiter='\t' if src == '.tsv' else ',')
+        out = io.BytesIO()
+        if not artifacts.grid_xlsx([[value(c) for c in r] for r in rd if any(r)], out, stem[:31]): raise ValueError('this table has no rows to write')
+        return out.getvalue(), f'{stem}.xlsx'
+    if to == 'xlsx': raise ValueError('only a table is saved as an Excel workbook')
+    if src in ('.docx', '.pptx'): text = kn.extract(name, data)
+    elif src in (*MADE, '.xlsm', '.html', '.htm', '.svg') or b'\x00' in data[:4096]: raise ValueError(f'a {src or "binary"} file is saved as itself only')
+    else: text = data.decode('utf-8-sig', errors='replace')
+    if to == 'md': return text.encode('utf-8'), f'{stem}.md'
+    text = '\n'.join(map(_plain, text.splitlines()))
+    return (pdf(text) if to == 'pdf' else docx(text)), f'{stem}.{to}'

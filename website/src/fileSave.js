@@ -4,10 +4,22 @@ import api from "./api";
 
 // An <img src> carries no headers: the server reads a file by the cookie it handed this page (token_gate's FILE_COOKIE) - never a token in
 // the address, where history, a referer and a log keep it (the red team, 2026-11-24, T8c)
-export const attUrl = (a, download) => {
-  if (String(a.url || "").startsWith("data:")) return a.url;   // the static demo carries its own bytes
-  const q = download ? "download=true" : "";
-  return `${a.url}${q ? `${String(a.url).includes("?") ? "&" : "?"}${q}` : ""}`;   // a link that came with its own query keeps it
+export const withQuery = (u, q) => `${u}${q ? `${String(u).includes("?") ? "&" : "?"}${q}` : ""}`;   // a link that came with its own query keeps it
+export const attUrl = (a, download) => String(a.url || "").startsWith("data:") ? a.url : withQuery(a.url, download ? "download=true" : "");   // the static demo carries its own bytes
+
+// SAVED AS ANOTHER KIND (ExportMenu): the kinds the server writes well from a file (officefiles.export, `?to=`) - a document's words as
+// Markdown, Word or PDF, a table as an Excel workbook - after the file's own kind, always first. A workbook, a picture, a PDF or a page is
+// only itself, and the static demo, with no server to write one, offers only what it carries.
+const KINDS = { md: "Markdown", markdown: "Markdown", txt: "Text", docx: "Word", pdf: "PDF", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV",
+  pptx: "PowerPoint", png: "PNG", jpg: "JPEG", jpeg: "JPEG", gif: "GIF", webp: "WebP", svg: "SVG", html: "Web page", htm: "Web page", zip: "Zip",
+  json: "JSON", mp4: "Video", mov: "Video", mp3: "Audio", wav: "Audio", m4a: "Audio", ogg: "Audio" };
+export const extOf = (f) => (/\.([a-z0-9]{1,5})$/i.exec(f?.name || f?.path || "")?.[1]
+  || (/markdown/.test(f?.content_type || "") ? "md" : /^text\/plain/.test(f?.content_type || "") ? "txt" : "")).toLowerCase();
+const kindRow = (ext, to = "") => ({ to, ext, word: KINDS[ext] || ext.toUpperCase() || "File" });
+export const exportsOf = (f) => {
+  const e = extOf(f), fixed = !f?.url || String(f.url).startsWith("data:") || f.missing;
+  const to = fixed ? [] : ["md", "markdown", "txt", "docx"].includes(e) ? ["md", "docx", "pdf"] : ["csv", "tsv"].includes(e) ? ["xlsx"] : [];
+  return [kindRow(e), ...to.filter((x) => x !== (e === "markdown" ? "md" : e)).map((x) => kindRow(x, x))];
 };
 
 // what a refused file read said, from a JSON body or a Blob one (a preview asks for bytes, so its error comes back as a Blob too)
@@ -50,8 +62,8 @@ export const saveFile = async (a, w = typeof window === "undefined" ? null : win
 };
 
 // [error, save, saved]: a Download's press, the line it leaves when the file is not there, and where the desktop put it (both cleared
-// by the next press)
+// by the next press). `a`: a file, or a function whose promise saves what is no file of ours (a copy on Drive, a skill's zip)
 export const useSave = () => {
   const [err, setErr] = useState(""), [saved, setSaved] = useState("");
-  return [err, (a) => { setErr(""); setSaved(""); saveFile(a).then(setSaved, (e) => setErr(e.message)); }, saved];
+  return [err, (a) => { setErr(""); setSaved(""); (typeof a === "function" ? a() : saveFile(a)).then((x) => setSaved(x || ""), (e) => setErr(e.message)); }, saved];
 };

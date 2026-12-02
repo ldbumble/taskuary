@@ -4354,7 +4354,7 @@ def task_document(tid: int, did: str, offset: int = 0, limit: int = 0, fresh: bo
 # GET and HEAD: the page asks HEAD before it saves (Attachments.saveFile), so a file that is gone is a line on the page, never the
 # window navigated to a JSON 404 - the desktop window has no Back to come home with
 @app.api_route('/api/attachments/{aid}', methods=['GET', 'HEAD'])
-def attachment(aid: int, download: bool = False, preview: bool = False, sheet: str = ''):
+def attachment(aid: int, download: bool = False, preview: bool = False, sheet: str = '', to: str = ''):
     """The bytes, or a preview - on the road a file an agent made is served (_serve_file). Path is confined to the attachments dir;
     SVG/HTML never render as a document on this origin."""
     a = store.get_attachment(aid)
@@ -4364,7 +4364,7 @@ def attachment(aid: int, download: bool = False, preview: bool = False, sheet: s
         raise HTTPException(404, f'{_att_filename(a.get("Name"))} {GONE} from Taskuary\'s attachments folder - open the original message for it')
     if not path:
         raise HTTPException(404, 'this one was never saved - open the original message for it')
-    return _serve_file(path, a.get('Name'), _att_type(a), download, preview, sheet, f'attachment {aid}')
+    return _serve_file(path, a.get('Name'), _att_type(a), download, preview, sheet, f'attachment {aid}', to)
 
 
 def _signed_for_owner(request: Request, path: Path, name: str, download: bool):
@@ -4379,27 +4379,27 @@ def _signed_for_owner(request: Request, path: Path, name: str, download: bool):
     return _sealed(r, 'application/pdf')
 
 @app.api_route('/api/task-artifacts/{aid}', methods=['GET', 'HEAD'])
-def task_artifact(aid: int, request: Request, download: bool = False):
+def task_artifact(aid: int, request: Request, download: bool = False, to: str = ''):
     """Open or download a session artifact without exposing arbitrary local files."""
     from . import session_artifacts
     artifact = store.get_task_artifact(aid)
     if not artifact: raise HTTPException(404, 'artifact not found')
     path = session_artifacts.confined(artifact.get('Path'))
     if not path: raise HTTPException(404, f'{_att_filename(artifact.get("Name"))} {GONE} - it is no longer in Taskuary\'s artifacts folder')
-    if (got := _signed_for_owner(request, path, _att_filename(artifact.get('Name')), download)): return got
+    if not to and (got := _signed_for_owner(request, path, _att_filename(artifact.get('Name')), download)): return got
     # a picture the chat SHOWED (session_artifacts.shown) is drawn by <img> as itself, and a PDF by the browser's viewer (application/pdf
     # inline, as the outputs route serves one); anything that could run - SVG, a page - comes back as text like a Claude page below, for
     # the sandboxed frame or the reader to draw (_NOSCRIPT)
     name = _att_filename(artifact.get('Name'))
     kind = served_type(artifact.get('ContentType'), name if Path(name).suffix else path.name)
-    if artifact.get('Kind') == 'shown' and (kind.startswith('image/') or kind == 'application/pdf') and kind not in _NOSCRIPT:
+    if not to and artifact.get('Kind') == 'shown' and (kind.startswith('image/') or kind == 'application/pdf') and kind not in _NOSCRIPT:
         response = Response(path.read_bytes(), media_type=kind)
         response.headers['Content-Disposition'] = _disposition('attachment' if download else 'inline', name)
         return _sealed(response, kind)
     # SAVED, a page the agent published or showed is the file itself - its own type and its own extension: a published page is
     # titled ("Budget coverage"), and the download was a text file with no extension that opened in nothing. An attachment is
     # never drawn on this origin, so its script cannot run as Taskuary.
-    if download and artifact.get('Kind') in ('claude_artifact', 'shown'):
+    if download and not to and artifact.get('Kind') in ('claude_artifact', 'shown'):
         if not Path(name).suffix and path.suffix: name = f'{name}{path.suffix}'
         return _sealed(FileResponse(path, media_type=kind, filename=name, content_disposition_type='attachment'), kind)
     text = path.read_text(encoding='utf-8', errors='replace')
@@ -4410,6 +4410,7 @@ def task_artifact(aid: int, request: Request, download: bool = False):
         # Old artifacts copied the raw PTY stream after the useful result. Keep that durable source
         # file intact, but do not make the in-app reader render terminal repaints and tool chatter.
         text, media = text.split('\n## Full session transcript', 1)[0].rstrip() + '\n', 'text/markdown; charset=utf-8'
+    if to: return _exported(name if Path(name).suffix else f'{name}{".md" if "markdown" in media else path.suffix}', text.encode('utf-8'), to)
     response = Response(text, media_type=media)
     response.headers['Content-Disposition'] = _disposition('attachment' if download else 'inline', name)
     return _sealed(response, media)
@@ -4438,7 +4439,7 @@ def open_task_outputs(tid: int, request: Request):
 
 
 @app.api_route('/api/task-outputs/{tid}/{rel:path}', methods=['GET', 'HEAD'])
-def task_output(tid: int, rel: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0):
+def task_output(tid: int, rel: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0, to: str = ''):
     """One file from THIS task's outputs folder - a name inside it, never a path out of it (outputs.resolve). `preview` gives a
     workbook's sheet as rows (outputs.sheet) or a document's paragraphs and tables (outputs.document); otherwise the bytes: a
     picture drawn as itself, text and anything that could run as plain text, the rest as a download under its own name (_NOSCRIPT,
@@ -4448,16 +4449,26 @@ def task_output(tid: int, rel: str, request: Request, download: bool = False, pr
     path = outputs.resolve(tid, rel, outputs.turn_folder(tid, turn) if turn > 0 else None)
     if not path: raise HTTPException(404, f'{Path(str(rel).replace(chr(92), "/")).name or "That file"} {GONE} - it is no longer in '
                                           f'{task_ref(tid)}\'s folder ({outputs.folder(tid)})')
-    if (got := _signed_for_owner(request, path, path.name, download)): return got
-    return _serve_file(path, path.name, outputs.content_type(path.name), download, preview, sheet, f'task {tid} output')
+    if not to and (got := _signed_for_owner(request, path, path.name, download)): return got
+    return _serve_file(path, path.name, outputs.content_type(path.name), download, preview, sheet, f'task {tid} output', to)
 
 
-def _serve_file(path: Path, name: str, ct: str, download: bool, preview: bool, sheet: str, what: str):
+def _exported(name: str, data: bytes, to: str):
+    "A file saved as another kind (`to`, a row of the Download menu): written by officefiles.export, or a 422 saying why it cannot be."
+    from . import officefiles
+    try: got, fname = officefiles.export(name, data, to)
+    except Exception as e: raise HTTPException(422, f'{_att_filename(name)} cannot be saved as .{_att_filename(to)} - {e}')
+    r = Response(got, media_type=officefiles.EXPORTS[to]); r.headers['Content-Disposition'] = _disposition('attachment', fname)
+    return _sealed(r, officefiles.EXPORTS[to])
+
+
+def _serve_file(path: Path, name: str, ct: str, download: bool, preview: bool, sheet: str, what: str, to: str = ''):
     """A confined file as every file route serves it - a mail's attachment and an agent's file alike (the owner, 2026-11-16: "the same
     code both in the agent and on the email"). `preview`: a workbook's sheet as rows or a document's paragraphs and tables, read once per
-    content (outputs.previewed); otherwise the bytes: a picture drawn as itself, text and anything that could run as plain text, the rest as
-    a download under its own name (_NOSCRIPT)."""
+    content (outputs.previewed); `to`: saved as another kind (_exported); otherwise the bytes: a picture drawn as itself, text and anything
+    that could run as plain text, the rest as a download under its own name (_NOSCRIPT)."""
     from . import outputs
+    if to: return _exported(name or path.name, path.read_bytes(), to)
     if preview:
         how = outputs.PREVIEW.get(Path(name or path.name).suffix.lower())
         if how not in ('sheet', 'document'): raise HTTPException(422, 'only a workbook or a document has a preview here - open the file itself')
@@ -5495,7 +5506,7 @@ async def review_attach(rid: int, request: Request, name: str = ''):
     _owners(rid); return out
 
 @app.get('/api/reviews/{rid}/attachment')
-def review_attachment_read(rid: int, name: str, request: Request, download: bool = False, preview: bool = False, sheet: str = ''):
+def review_attachment_read(rid: int, name: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', to: str = ''):
     """A file on a pending reply, read back for its preview (the owner, 2026-11-05: "can't click the file"): only one named in that reply's
     envelope, from the path it was stored at - never a path from the request. Served as every file route serves it (_serve_file): it handed
     the page a workbook's bytes where it asked for its preview, and a 15,018-row sheet read "This sheet is empty." (2026-11-17)"""
@@ -5506,8 +5517,8 @@ def review_attachment_read(rid: int, name: str, request: Request, download: bool
     env = verdicts._envelope(rv)
     f = next((x for x in (env.get('attachments') or []) if x.get('name') == name), None)
     if not f or not f.get('path') or not os.path.isfile(f['path']): raise HTTPException(404, 'that file is not on this reply')
-    if (got := _signed_for_owner(request, Path(f['path']), name, download)): return got
-    return _serve_file(Path(f['path']), name, outputs.content_type(name), download, preview, sheet, f'reply {rid} file')
+    if not to and (got := _signed_for_owner(request, Path(f['path']), name, download)): return got
+    return _serve_file(Path(f['path']), name, outputs.content_type(name), download, preview, sheet, f'reply {rid} file', to)
 
 @app.delete('/api/reviews/{rid}/attachment')
 def review_detach(rid: int, name: str):

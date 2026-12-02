@@ -113,6 +113,25 @@ def test_a_pane_session_lands_once_on_the_route_it_opened_on():
     assert other != rid and _row(s, other)['Pick'] == 'cli:codex' and _row(s, other)['TokensIn'] is None
 
 
+def test_the_task_names_the_model_its_run_answered_on_not_the_cards_configured_one():
+    # walk 38: a card configured on one model, its quick gear routed to another - the head read "HIPAA AI · claude-sonnet-5-5" while every call
+    # went to gemini-4-hydrogen. The live session, the ended one and the turn's record read the run's own row
+    from taskuary import general, server
+    s = MemoryStore(); tid = s.create_task({'Title': 'Overdue invoices', 'Status': 'open', 'Kind': 'general'}, 'owner')
+    _route(s, 'triage', tid)                                                     # a one-shot call is not the agent's run
+    rid = brainroute.log(s, brainroute.Route('general', 'light', 'connector:1', 'hydrogen', 'main', [], 'r', 'quick'), tid)
+    s.add_brain_usage(rid, 900, {'in': 10, 'out': 2, 'model': 'gemini-4-hydrogen'})
+    assert aiusage.ran_model(s, tid) == aiusage.ran_model(s, tid, ('connector:1',)) == 'gemini-4-hydrogen'
+    assert aiusage.ran_model(s, tid, ('cli:claude',)) == ''                      # moved to another AI since: not its model
+    sess = general.GeneralSession.__new__(general.GeneralSession)
+    sess.store, sess.task_id, sess.pick, sess.model = s, tid, 'connector:1', 'claude-sonnet-5-5'
+    with mock.patch('taskuary.harness.road', lambda st, p: p): assert sess.ran() == 'gemini-4-hydrogen'
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.harness.road', lambda st, p: p), \
+         mock.patch.object(s, 'saved_session', return_value={'Pick': 'connector:1', 'Model': 'claude-sonnet-5-5', 'UpdatedAt': '9'}), \
+         mock.patch.object(s, 'get_connector', return_value={'Name': 'HIPAA AI'}):
+        assert server._ran_on(tid)['model'] == 'gemini-4-hydrogen'
+
+
 # ── the endpoint, the dataset and the dashboard ────────────────────────────────────────────────────────────────────────────
 def _usage_store():
     s = MemoryStore(); tid = s.create_task({'Title': 'Vendor spend', 'Status': 'open', 'Kind': 'general'}, 'owner')

@@ -2675,7 +2675,13 @@ class GeneralSession:
     def waiting(self): return self.alive and not self.busy and (self.spoke or self.task_id not in OPENING) and not HANDED.get(self.task_id)
     # ...a turn he STOPPED that has not let go yet (its CLI takes seconds to end): busy, but no longer at work for him (take_line)
     def letting_go(self): return self.busy and self._cancel is not None and self._cancel.is_set()
-    def keep(self) -> str: return f"{'dock' if is_dock(self.store.get_task(self.task_id)) else 'general'}:{self.task_id}"     # its live CLI (clipool)
+    def ran(self) -> str:
+        "The model this agent ran on, by its run's own record (aiusage.ran_model) - its pick's model before any run."
+        from . import aiusage
+        try: on = (self.pick, self.road())
+        except Exception: on = (self.pick,)
+        return aiusage.ran_model(self.store, self.task_id, on) or self.model
+    def keep(self) -> str: return f"{'dock'if is_dock(self.store.get_task(self.task_id)) else 'general'}:{self.task_id}"     # its live CLI (clipool)
     def road(self) -> str:
         "The pick this agent's turn RUNS on: an API card's agent - the dock's too - is its harness CLI (harness.road, `cli:card-<id>`)."
         from . import harness
@@ -3567,7 +3573,7 @@ class GeneralSession:
         try: sessionrecord.keep_turn(self.task_id, rid, self.trace)
         except Exception as e: logger.debug(f'general turn steps not kept for task {self.task_id}: {e}')
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',
-                         {'provider': self.provider, 'model': self.model, 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
+                         {'provider': self.provider, 'model': self.ran(), 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
         self._emit(f'\x1b[1;32massistant>\x1b[0m {reply}\r\n\r\n')
         # AFTER the turn is filed, and off this thread: closing runs wrapup.wrap, which closes
         # this very session - doing it inline would kill the pty from inside its own answer.
@@ -3742,10 +3748,10 @@ class GeneralSession:
                 'busy': self.busy, 'turn_started': self.last if self.busy else None,
                 'started': self.started, 'idle': self.idle(), 'phase': self.phase(),
                 'waiting': waiting, 'request': req, 'state': sub, 'line': ws.says(sub, ws.SHOWN, (req or {}).get('text')) if sub else None,
-                'cmd': f'{self.provider or "AI connector"} {self.model}'.strip(),
+                'cmd': f'{self.provider or "AI connector"} {self.ran()}'.strip(),
                 'provider': self.provider, 'pick': self.pick,
                 'connector_id': int(self.pick.split(':', 1)[1]) if self.pick.startswith('connector:') else None,
-                'model': self.model,
+                'model': self.ran(),
                 'resume_notice': self.resume_notice,
                 **({'tail': self.tail(tail)} if tail else {})}
         if not details: return base

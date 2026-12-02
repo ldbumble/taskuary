@@ -138,12 +138,18 @@ def openai(j: dict, headers=None) -> None:
          _n(u, 'completion_tokens' if chat else 'output_tokens'), cost)
 
 
+READ = ('inputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'cachedReadTokens', 'cachedWriteTokens')
+def main_model(used: dict) -> str:
+    """THE MODEL THE AGENT'S TURN RAN ON, of {model: its count}: the one that read the most - the agent's own model reads the whole
+    conversation at every step, a side model (Claude Code's Haiku on a web page) only its page, and may write more than the agent did (the
+    whole-app walk, 2026-12-02: the head named Haiku over Sonnet's work). Then what it wrote. '' for none."""
+    return max(used, key=lambda k: (sum(_n(used[k], x) for x in READ), _n(used[k], 'outputTokens')), default='')
+
+
 def claude_result(j: dict) -> None:
-    """A Claude CLI's closing `result` event: the turn's usage, and the model that did the most of it (modelUsage also names the
-    small model Claude Code asks on the side)."""
+    "A Claude CLI's closing `result` event: the turn's usage, and its model (main_model - modelUsage names Claude Code's side model too)."
     if not isinstance(j, dict): return
-    mu = j.get('modelUsage') if isinstance(j.get('modelUsage'), dict) else {}
-    model = max(mu, key=lambda k: _n(mu[k], 'outputTokens'), default='')
+    model = main_model(j.get('modelUsage') if isinstance(j.get('modelUsage'), dict) else {})
     if isinstance(j.get('usage'), dict): anthropic({'usage': j['usage'], 'model': model})
     elif model: note(model)
 
@@ -164,7 +170,7 @@ def acp(r) -> dict:
     if not isinstance(r, dict): return {}
     mu = ((r.get('_meta') or {}).get('quota') or {}).get('model_usage') if isinstance(r.get('_meta'), dict) else None
     ms = [x for x in mu if isinstance(x, dict) and x.get('model')] if isinstance(mu, list) else []
-    out = {'model': max(ms, key=lambda x: _n(x.get('token_count') or {}, 'outputTokens'))['model']} if ms else {}
+    out = {'model': main_model({x['model']: x.get('token_count') or {} for x in ms})} if ms else {}
     u = r.get('usage')
     if not isinstance(u, dict) or not any(_n(u, k) for k in ('inputTokens', 'cachedReadTokens', 'cachedWriteTokens', 'outputTokens')): return out
     hit = _n(u, 'cachedReadTokens')

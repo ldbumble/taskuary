@@ -1731,18 +1731,14 @@ def scene_opened(store, tid: int) -> bool:
 
 def _play_scene(store, tid: int):
     """Each reply as the real roads take one: the mail filed on the thread and heard with the turn it wakes (conversation.hear), the agent's
-    `show` call and the server's own checked answer as its trace (chatlog.feed), its words filed as its answer - and at the end the invite, a card."""
-    from . import calwrite, chatlog, conversation, general, live, session_artifacts, viewspec
+    `show` call and the server's own checked answer as the call Taskuary took (chatlog.shown), its words filed as its answer - and at the end the invite, a card."""
+    from . import calwrite, chatlog, conversation, general, live, viewspec
     from .testing import Factory
     f, pace, days = Factory(store), float(os.environ.get(SCENE_PACE) or SCENE_BEAT), _scene_days()
     f.actor = 'triage'
     told = lambda: live.emit(live.RUN, task_id=int(tid))
     rest = lambda secs: time.sleep(secs * pace / SCENE_BEAT)            # ...every pause keeps its share of the pace: at 0 it plays at once (the tests)
-    def show(n):
-        spec = scene_view(n); out = viewspec.shown(spec)
-        chatlog.feed(store, tid, SCENE_SID, 'trace', {'type': 'tool_call', 'name': 'mcp__taskuary__show', 'detail': {'tool_call_id': f'times-{n}', 'args': spec}})
-        chatlog.feed(store, tid, SCENE_SID, 'trace', {'type': 'tool_result', 'name': f'times-{n}', 'detail': {'tool_call_id': f'times-{n}', 'result': out}})
-        session_artifacts.view(store, tid, out.partition(viewspec.MARK)[2]); told()
+    def show(n): chatlog.shown(store, tid, viewspec.shown(scene_view(n))); told()
     words = lambda i: SCENE[i][3].format(*(d.strftime('%A') for d in days))
     def answer(i):
         if words(i): rest(.7); store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words(i))

@@ -147,6 +147,10 @@ def _load() -> dict:
     # instructions on whichever brain the owner picks (clis.KNOWN carries each CLI's headless flags for when they do).
     cfg.setdefault('agents', {'coding': {'kind': 'coding'}})
     cfg.setdefault('github', {})
+    # ...THE DEMO'S MACHINE IS INVENTED, its AI connection too (demo.CLIS_ON): every reader - Connections, Which AI does what - reads it
+    # here, never the page alone (the whole-app walk, 2026-12-02: Claude Code connected on one, "nothing connected yet" on the other)
+    from . import demo
+    if demo.enabled(): cfg['cli_connections'] = demo.cli_connections()
     cfg['server'].update(_env_server())
     return cfg
 

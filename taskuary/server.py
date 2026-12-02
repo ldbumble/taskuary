@@ -8380,7 +8380,7 @@ def connectors(request: Request):
         rows = [guard.without_config_secrets(c) for c in rows]
     rows = [guard.masked_config(c) for c in rows]
     from .connectorcatalog import connected_count
-    return {'data': rows, 'connected': connected_count(store, demo.cli_connections() if demo.enabled() else cfg.get('cli_connections'))}
+    return {'data': rows, 'connected': connected_count(store, cfg.get('cli_connections'))}
 
 @app.get('/api/scopes')
 def scope_catalog():

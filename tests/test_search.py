@@ -29,6 +29,19 @@ class SearchTests(unittest.TestCase):
 
     def hits(self, q): return search.everything(self.s, q)['hits']
 
+    def test_a_run_its_next_run_superseded_is_never_what_search_shows(self):
+        """The whole-app walk, 2026-12-02: search showed a dashboard's earlier run - "Came in 39" - while the rail showed this morning's,
+        "Came in 47". A run the next one superseded (reports.expire_previous_runs) is not news: search finds the run that stands."""
+        from taskuary import reports
+        sid = self.s.save_source({'Channel': 'report', 'Address': 'Northwind at a glance', 'Active': 1}, 't')
+        run = lambda n, day: self.s.add_message({'Channel': 'report', 'Subject': f'Northwind at a glance - Came in {n}', 'BodyText': f'Came in {n} this week.',
+                                                 'ConversationId': f'report:{sid}', 'SentAt': f'2026-10-{day} 07:00:00', 'Status': 'filed',
+                                                 'Direction': 'in', 'ExternalId': f'run:{day}'})
+        old = run(39, 12); new = run(47, 13)
+        self.assertEqual(reports.expire_previous_runs(self.s, self.s.get_source(sid), {}, new), [old])
+        self.assertEqual([x['mid'] for x in self.hits('glance') if x.get('mid')], [new])
+        self.assertEqual([x['mid'] for x in self.hits('came in 39') if x.get('mid')], [], 'its old numbers find nothing')
+
     def test_a_mail_no_task_holds_is_found_by_the_start_of_a_word(self):
         h = [x for x in self.hits('certif still') if x['type'] == 'email']
         self.assertEqual([x['mid'] for x in h], [self.fw])

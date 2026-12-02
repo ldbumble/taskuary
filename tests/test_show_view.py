@@ -301,21 +301,30 @@ class TheTool(unittest.TestCase):
                 {'k': 'tool', 'name': 'mcp__taskuary__show', 'text': '', 'output': text}, {'k': 'said', 'text': 'Three are due.'}]}), encoding='utf-8')
             self.assertEqual([x['name'] for x in drawn(sessionrecord.record(self.s, self.tid)['sessions'])], ['mcp__taskuary__show'])
 
-    def test_a_turn_whose_show_step_kept_only_its_title_draws_the_view_the_task_kept(self):
-        """Recorded on the real CLI, 2026-11-15: Codex calls `show` from inside its own `exec` tool, and its turn's step held the call's title
-        and no answer - the chat said "Your bar chart is ready" over no chart, and the step opened to `show {"title": ...}` as JSON. The
-        conversation's turn draws the view the task kept, on its `show` step, as the server's answer."""
-        from taskuary import conversation, sessionrecord
-        text, err = tool(self.tid, 'show', **SPEC)
-        self.assertFalse(err, text)
-        (art,) = [a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'view']
-        at = conversation.ep(art['CreatedAt'])
-        turn = {'kind': 'turn', 'state': 'done', 'started': at - 5, 'ended': at + 3, 'text': 'Your chart is ready.', 'cards': [],
-                'steps': [{'k': 'tool', 'name': 'mcp__taskuary__show', 'text': 'Northwind renewals', 'args': {'title': 'Northwind renewals'}}]}
-        later = {**turn, 'started': at + 60, 'ended': at + 90, 'steps': [{'k': 'tool', 'name': 'mcp__taskuary__show', 'args': {'title': 'x'}}]}
-        sessionrecord.views_onto([turn, later], self.s.list_task_artifacts(self.tid))
-        self.assertEqual(json.loads(turn['steps'][0]['output'].split(viewspec.MARK)[1])['title'], 'Northwind renewals')
-        self.assertNotIn('output', later['steps'][0], 'a view goes only on the turn it was drawn in')
+    def test_a_view_is_drawn_from_the_call_taskuary_took_whatever_the_agents_own_trace_echoes(self):
+        """The whole-app walk, 2026-12-02: on an overdue-invoices task `show` answered "on his screen now: a table of 3 rows" and no table stood in
+        the chat - the chat drew a view only from the agent's trace echoing the call, and a road that called the tool without echoing it (the
+        stand-in CLI, Codex inside its own exec) drew nothing. The call Taskuary took is the view: drawn once, after the words before it, and an
+        echo of it in the trace is no second one. A turn his Stop ended draws nothing, and the answer says so."""
+        from taskuary import chatlog, conversation
+        conversation.hear(self.s, self.tid, turn=True)
+        feed = lambda e: chatlog.feed(self.s, self.tid, 'sid1', 'trace', e)
+        feed({'type': 'prompt', 'name': 'prompt_sent_to_agent', 'detail': 'go'})
+        feed({'type': 'progress', 'name': 'text', 'detail': 'Three invoices are past due.'})
+        table = one('table', {'columns': ['vendor', 'amount'], 'rows': [['Payworth', 9310], ['Trainly', 5100], ['Spendly', 870]]})
+        text, err = tool(self.tid, 'show', **table)
+        self.assertFalse(err, text); self.assertIn('a table of 3 rows', text)
+        views = lambda: [(i, s) for x in chatlog.read(self.s, self.tid, 'everything')['items'] for i, s in enumerate(x.get('steps') or []) if viewspec.MARK in str(s.get('output') or '')]
+        (at, step), = views()
+        self.assertEqual(json.loads(step['output'].split(viewspec.MARK)[1])['elements']['a']['props']['rows'][2][0], 'Spendly')
+        self.assertEqual(chatlog.read(self.s, self.tid, 'everything')['items'][-1]['steps'][at - 1]['k'], 'said')
+        feed({'type': 'tool_call', 'name': 'mcp__taskuary__show', 'detail': {'tool_call_id': 'c1', 'args': table}})
+        feed({'type': 'tool_result', 'name': 'c1', 'detail': {'tool_call_id': 'c1', 'result': text}})
+        self.assertEqual(len(views()), 1, 'the echo of a call Taskuary drew is no second view')
+        self.s.audit('task', self.tid, 'stopped_turn', 'owner')
+        text, err = tool(self.tid, 'show', **table)
+        self.assertTrue(err, text); self.assertIn('Nothing was shown in his chat', text)
+        self.assertEqual(len(views()), 1)
 
     def test_a_file_outside_the_agents_folders_is_never_read(self):
         from pathlib import Path

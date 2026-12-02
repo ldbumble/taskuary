@@ -190,7 +190,10 @@ def _message_ids(store, words) -> list:
     if ids is None:
         ids = [r['MessageId'] for r in store._rows(f"SELECT MessageId FROM message WHERE {like(HEAD)} "
                                                    'ORDER BY SentAt DESC LIMIT ?', (*pat, N_MSGS * 6))]
-    return list(dict.fromkeys([*titled, *ids]))
+    from .reports import superseded
+    ids = list(dict.fromkeys([*titled, *ids]))
+    gone = superseded(store, ids)
+    return [i for i in ids if i not in gone]
 
 
 def _messages(store, words, first=()) -> tuple:

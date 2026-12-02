@@ -107,6 +107,8 @@ SHOW_ROADS = {
 def test_a_view_the_agent_showed_rides_on_its_step_to_the_page_live_and_after_a_reload(road):
     # walk 11, 2026-11-23: show answered "Shown in the owner's chat" on Codex and HIPAA AI, yet the chat's step came with no answer - 0 of 5
     # drawn, not after a reload either: the chat's row read codex-acp's rawOutput {result} as nothing, and only the old build put kept views back
+    # ...and the whole-app walk, 2026-12-02: a road that never echoed the call drew none. The call Taskuary took is the view (chatlog.shown),
+    # taken between the road's start of the call and its answer; each road's echo of it is no second one
     from taskuary import chatlog, conversation, general
     from taskuary.store import MemoryStore
     from taskuary.viewspec import MARK
@@ -117,7 +119,7 @@ def test_a_view_the_agent_showed_rides_on_its_step_to_the_page_live_and_after_a_
         st = [x for t in read(s, tid)['items'] if t['kind'] == 'turn' for x in t.get('steps') or [] if 'show' in str(x.get('name'))]
         assert len(st) == 1 and MARK in str(st[0].get('output') or ''), st
         return json.loads(st[0]['output'].split(MARK, 1)[1])
-    for u in ups: chatlog.feed(s, tid, 'sid1', road_, u)
+    chatlog.feed(s, tid, 'sid1', road_, ups[0]); chatlog.shown(s, tid, SHOWN); chatlog.feed(s, tid, 'sid1', road_, ups[1])
     assert spec(lambda s, tid: chatlog.read(s, tid, 'summary')) == SPEC, 'live, as the turn works'
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The table is above.')
     assert spec(conversation.items) == SPEC, 'its answer filed'

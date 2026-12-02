@@ -447,8 +447,10 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         elif k == 'turn' and not ahead and not _row(store, tid, f't:{r}'):
             # ...and a turn whose hand-over is heard after his Stop was pressed on it is stopped from its first row (Windows CI: it stood
             # "working" under "You stopped the agent" for the beat its CLI took to let go) - unless his lines or the stop owe it
-            gone = (h := _halted(store, tid)) == 'stopped_turn' and not _owed(store, tid, h)
-            put(store, tid, 'turn', f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='stopped' if gone else 'starting', src='heard', at=at)
+            # ...read and written in one hold of the lock (Windows CI, 2026-12-02: his Stop filed between the read and the write left it "working")
+            with store.lock:
+                gone = (h := _halted(store, tid)) == 'stopped_turn' and not _owed(store, tid, h)
+                put(store, tid, 'turn', f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='stopped' if gone else 'starting', src='heard', at=at)
     # ...HIS LINES HEARD AT A PRESS, THEIR TURN ON ITS WAY (general.stop_turn - the recorded stop, 2026-11-12: what waited is heard under the
     # stop, the turn that answers it at work from that moment): that turn stands under them from this read, never a beat of nothing under his line
     # ...AND EVERY LINE OF HIS HEARD HAS ITS TURN UNDER IT AT ONCE (the owner's rule: after his line, the turn at work is under it; audit parity b:
@@ -675,15 +677,15 @@ def pressed(store, tid: int, aid: int, action: str) -> None:
     if action not in general.PRESSES: return
     m = next((m for m in general.press_lines(store, tid) if m['id'] == f'press-{aid}'), None)
     if not m: return
-    with store.lock:
-        live = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
-                                "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     # ...and so does Remind me with a day: it puts the agent to rest (remind.rest stops its turn), so no turn would ever hear it - kept for one,
     # the line stood by the box while the turn ran and was gone the moment it stopped
     stops = action == 'stopped_turn' or action == 'remind' and bool(_detail(store, aid).get('to'))
-    if live and (stops or action in ENDS): turnend.close_row(store, tid, live['Key'], 'stopped' if stops else 'done')
-    put(store, tid, 'press' if m.get('press') else 'note', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
-        **({'perm': m['perm']} if m.get('perm') else {}), **({'stop': True} if action == 'stopped_turn' else {})}, src=f'audit:{aid}')
+    with store.lock:            # ...the turn it ends and the press under it in one hold: no turn begins between them (heard reads _halted under it)
+        live = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
+                                "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+        if live and (stops or action in ENDS): turnend.close_row(store, tid, live['Key'], 'stopped' if stops else 'done')
+        put(store, tid, 'press' if m.get('press') else 'note', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
+            **({'perm': m['perm']} if m.get('perm') else {}), **({'stop': True} if action == 'stopped_turn' else {})}, src=f'audit:{aid}')
 def _detail(store, aid: int) -> dict:
     try: return json.loads((store._one('SELECT Detail FROM audit WHERE Id=?', (int(aid),)) or {}).get('Detail') or '{}') or {}
     except (TypeError, ValueError): return {}

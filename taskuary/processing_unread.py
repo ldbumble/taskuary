@@ -809,10 +809,13 @@ def arrived(store, now, query) -> list:
 # row. A card is kept by what it was made from: its item's view_revision (its messages, tasks, reviews, states, receipts and settings), its
 # compact row, its read state and the stamped leads. A task's card reads its task's state beyond its item, so it is made again when a write
 # touches that task (store.rail_touched_tasks - the rule funnel._kept_states keeps task states by); a write to a setting or a connector,
-# what every card reads, drops them all; and each is kept for PILE_EVERY at most, the age a cached pile may have. Never kept: a row with a
-# live agent, a goal, an idea's, a report's - what they read moves without a write to them.
-_CARDS = weakref.WeakKeyDictionary()     # store -> {'mark': dirty-row top, 'by': {item_id: (key, made at, card, tid)}}
-_ALWAYS_MADE = ('report', 'assistant', 'calendar')
+# what every card reads, drops them all; and each is kept for PILE_EVERY at most, the age a cached pile may have.
+# ...an Advisor's line, a report's run, a row of several tasks read beyond their item (a thread's later mail, a source, a sent reply), so
+# they are kept only across writes that move nothing but one task's own card - a comment, a transcript, a run (processing_rail.CARD_ONLY):
+# an agent at work writes one every few seconds, and each made all ~125 of them again on his home (perf, 2026-12-02). Never kept: a row
+# with a live agent, a goal, the Assistant's or the calendar's - what they read moves without a write to them.
+_CARDS = weakref.WeakKeyDictionary()     # store -> {'mark': dirty-row top, 'by': {item_id: (key, made at, card, tid, tids if kept on calm only)}}
+_ALWAYS_MADE = ('assistant', 'calendar')
 
 
 def _kept_cards(store) -> dict | None:
@@ -825,10 +828,12 @@ def _kept_cards(store) -> dict | None:
         try: rows = store.rail_written(was['mark'], top)
         except Exception: rows = None
         if rows is None or any(k in ('setting', 'connector') for k, _ in rows): was['by'] = {}
-        elif any(v[3] for v in was['by'].values()):
+        elif any(v[3] or v[4] is not None for v in was['by'].values()):
             try: touched = store.rail_touched_tasks(was['mark'], top)
             except Exception: touched = None
-            for k in [k for k, v in was['by'].items() if v[3] and (touched is None or v[3] in touched)]: was['by'].pop(k, None)
+            calm = touched is not None and any(v[4] is not None for v in was['by'].values()) and store.rail_cards_only(was['mark'], top)
+            gone = lambda v: (v[4] is not None and (not calm or bool(v[4] & touched))) or (v[3] and (touched is None or v[3] in touched))
+            for k in [k for k, v in was['by'].items() if gone(v)]: was['by'].pop(k, None)
         was['mark'] = top
     old = time.time() - funnel.PILE_EVERY
     for k in [k for k, v in was['by'].items() if v[1] < old]: was['by'].pop(k, None)
@@ -836,22 +841,30 @@ def _kept_cards(store) -> dict | None:
 
 
 def _keepable(item, live_state) -> tuple:
-    "(kept?, its task): a row whose card is made from its item and its one task's stored facts alone."
+    """(kept?, its task, every task it reads when it is kept only across writes to one task's own card - else None): a row whose card is made
+    from its item and its one task's stored facts alone is kept until a write touches that task."""
     from .store import is_goal
     v = item['view']
     tasks = v.get('tasks') or ()
     tids = {t['TaskId'] for t in tasks}
-    if v.get('ideas') or any(m.get('Channel') in _ALWAYS_MADE for m in v.get('messages') or ()): return False, None
-    if len(tids) > 1 or any(is_goal(t) for t in tasks) or any(w.get('taskId') in tids for w in live_state or ()): return False, None
-    if not tids and any(v.get(k) for k in ('reviews', 'runs', 'transcripts')): return False, None
-    return True, next(iter(tids), None)
+    if any(m.get('Channel') in _ALWAYS_MADE for m in v.get('messages') or ()) or any(is_goal(t) for t in tasks): return False, None, None
+    reads = tids | {r.get('TaskId') for k in ('reviews', 'runs', 'transcripts') for r in v.get(k) or ()}
+    for i in v.get('ideas') or ():
+        try: a = json.loads(i.get('ActionJson') or '{}')
+        except (ValueError, TypeError): a = {}
+        reads |= {a.get('tid'), a.get('task')}
+    reads = frozenset(int(t) for t in reads if str(t or '').isdigit())
+    if any(w.get('taskId') in reads for w in live_state or ()): return False, None, None
+    if (v.get('ideas') or any(m.get('Channel') == 'report' for m in v.get('messages') or ()) or len(tids) > 1
+            or not tids and any(v.get(k) for k in ('reviews', 'runs', 'transcripts'))): return True, None, reads
+    return True, next(iter(tids), None), None
 
 
 def _card(store, kept, item, compact, live_state, now, states, noise, leads):
     "card_for, or the card made from exactly these inputs before (_CARDS) - a copy, since the rail folds threads into its cards."
     from .funnel_presentation import detach
     from .processing_reads import state, drawn
-    keep, tid = (False, None) if kept is None else _keepable(item, live_state)
+    keep, tid, reads = (False, None, None) if kept is None else _keepable(item, live_state)
     if not keep: return card_for(store, item, compact, live_state, now, states, noise, leads)
     key = (item['view_revision'], hash(leads), json.dumps([compact, state(item, now), noise], sort_keys=True, default=str))
     got = kept.get(item['item_id'])
@@ -859,7 +872,7 @@ def _card(store, kept, item, compact, live_state, now, states, noise, leads):
         drawn(store, item['item_id'], item['view_revision'], item['view'].get('processing_read', {}).get('units', ()))
         return detach(got[2])
     card = card_for(store, item, compact, live_state, now, states, noise, leads)
-    kept[item['item_id']] = (key, time.time(), detach(card), tid)
+    kept[item['item_id']] = (key, time.time(), detach(card), tid, reads)
     return card
 
 

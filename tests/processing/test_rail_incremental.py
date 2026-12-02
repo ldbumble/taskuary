@@ -1,7 +1,7 @@
 """The rail re-projects only the roots a write touched (processing_rail), and what it shows never differs
 from a cold build. Every dirty table, written through the store AND through a second connection (another
 process), must move the right card and leave every other projection the same object."""
-import sqlite3
+import json, sqlite3
 from datetime import datetime, timedelta
 
 import pytest
@@ -381,3 +381,74 @@ def test_a_trust_press_re_presents_every_task_it_lifts_in_the_next_rail_read(db,
     got = funnel.pile(db)
     assert sorted(set(asked)) == tids, 'every task the press lifted is presented again'
     _same_as_cold(db, got)
+
+
+# A WRITE RE-CARDS ONLY THE ROWS IT TOUCHED (perf, 2026-12-02): an agent at work writes a comment, a transcript or a run every few seconds, and each
+# one counted the census and walked the window again and made every Advisor line's and report's card again. Those writes move their task's card
+# alone (processing_rail.CARD_ONLY); every other write still drops what it can have moved.
+def _world(db):
+    """Alex's rail: Erin's and Gail's tasks with mail, a pending reply, a report run, an Advisor line about Gail's task and a stranger's fyi."""
+    db.set_setting('owner_email', 'alex@northwind.example', 'test')
+    tids = [db.create_task({'Title': t, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'fixture')
+            for t in ('Payworth renewal with Erin', 'Trainly seats with Gail', 'Spendly export')]
+    mids = [db.add_message({'ExternalId': f'w:{n}', 'ConversationId': f'w-thread:{n}', 'TaskId': tid, 'Channel': 'email', 'Status': 'routed',
+                            'SourceName': 'alex@northwind.example', 'FromName': who.split('@')[0].title(), 'FromEmail': who, 'Subject': f'Thread {n}',
+                            'BodyText': 'Can you look at this?', 'SentAt': (NOW - timedelta(minutes=n)).strftime('%Y-%m-%d %H:%M:%S')})
+            for n, (tid, who) in enumerate(zip(tids, ('erin@northwind.example', 'gail@northwind.example', 'ray@northwind.example')))]
+    db.add_review({'TaskId': tids[0], 'MessageId': mids[0], 'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Hi Erin - done. Alex'})
+    db.add_message({'ExternalId': 'w:report', 'ConversationId': 'w-report', 'Channel': 'report', 'Status': 'feed', 'SourceName': 'Nightly job check',
+                    'FromName': 'Nightly job check', 'Subject': 'Nightly job check', 'BodyText': '3 rows', 'SentAt': NOW.strftime('%Y-%m-%d %H:%M:%S')})
+    stamp = NOW.strftime('%Y-%m-%d %H:%M:%S')
+    db.upsert_idea({'key': 'lookout:seats', 'kind': 'money', 'text': 'Trainly seats renew at a higher price', 'sig': 'lookout:seats',
+                    'action': {'type': 'lookout', 'family': 'money', 'window': 'seats', 'whole': True, 'tid': tids[1]}}, stamp)
+    db.upsert_idea({'key': 'lookout:spend', 'kind': 'money', 'text': 'Spendly charges twice for one seat', 'sig': 'lookout:spend',
+                    'action': {'type': 'lookout', 'family': 'money', 'window': 'spend', 'whole': True}}, stamp)
+    mail(db, 9)
+    db.reconcile_processing_membership()
+    return tids
+
+
+def _cards(db):
+    from taskuary import processing_unread
+    db.reconcile_processing_membership()
+    return json.loads(json.dumps(processing_unread.build(db, now=NOW, live_state=[], include_read=True)['items'], sort_keys=True, default=str))
+
+
+def _cold_cards(db):
+    from taskuary import processing_unread
+    processing_unread._CARDS.clear(); funnel.invalidate(); db._processing_display_cache = {}
+    return _cards(db)
+
+
+def test_the_rail_built_write_by_write_is_the_rail_built_whole(db):
+    tids = _world(db)
+    first = _cards(db)
+    assert {c['kind'] for c in first} >= {'idea', 'report', 'review'}, 'the world is missing a kind of row, so this proves less'
+    idea = db._one("SELECT IdeaId FROM idea WHERE Key='lookout:spend'")['IdeaId']
+    for write in (lambda: db.add_comment(tids[0], 'coding', 'agent', 'Drafted the reply.'),
+                  lambda: db.add_transcript(tids[1], 'sid-1', 'looked at the seats', agent='general'),
+                  lambda: db.start_run(tids[2], 'general', 'export it', 'owner'),
+                  lambda: db.add_comment(tids[1], 'general', 'agent', 'Asked Gail for the count.'),
+                  lambda: db.update_task(tids[1], {'Status': 'waiting'}, 'fixture'),
+                  lambda: db.set_idea_status(idea, 'snoozed', 'owner', '2026-09-20 09:00:00'),
+                  lambda: db.add_comment(tids[2], 'general', 'agent', 'Export running.'),
+                  lambda: mail(db, 10, tid=tids[2]),
+                  lambda: db.set_idea_status(idea, 'open', 'owner'),
+                  lambda: db.add_transcript(tids[0], 'sid-2', 'sent nothing yet', agent='general')):
+        write()
+        assert _cards(db) == _cold_cards(db)
+
+
+def test_a_comment_on_one_task_re_cards_one_row_and_counts_no_census(db, monkeypatch):
+    from taskuary import processing_unread
+    from taskuary.store import SQLiteStore
+    tids = _world(db)
+    _cards(db)
+    made, census, card_for, coverage = [], [], processing_unread.card_for, SQLiteStore._rail_coverage
+    monkeypatch.setattr(processing_unread, 'card_for', lambda *a, **k: made.append(a[1]['item_id']) or card_for(*a, **k))
+    monkeypatch.setattr(SQLiteStore, '_rail_coverage', lambda *a, **k: census.append(1) or coverage(*a, **k))
+    db.add_comment(tids[0], 'coding', 'agent', 'Drafted the reply.')
+    got = _cards(db)
+    assert len(made) == 1, f'a comment on one task made {len(made)} cards again'
+    assert not census, 'a comment counted the census again'
+    assert got == _cold_cards(db)

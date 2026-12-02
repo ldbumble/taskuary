@@ -716,9 +716,10 @@ CREATE TABLE IF NOT EXISTS processing_reconcile_state (
   MembershipGeneration INTEGER NOT NULL DEFAULT 0,
   CensusGeneration INTEGER NOT NULL DEFAULT -1);
 INSERT OR IGNORE INTO processing_reconcile_state (Singleton) VALUES (1);
--- Which rows changed, for the rail (processing_rail): re-project those roots, reuse the rest.
+-- Which rows changed, for the rail (processing_rail): re-project those roots, reuse the rest. `Tbl`: the table the write was to - a
+-- comment's or a transcript's moves its task's card alone, never the census (processing_rail.CENSUS_TABLES, CARD_ONLY)
 CREATE TABLE IF NOT EXISTS processing_dirty_row (
-  Id INTEGER PRIMARY KEY, Kind TEXT NOT NULL, LocalId TEXT NOT NULL);
+  Id INTEGER PRIMARY KEY, Kind TEXT NOT NULL, LocalId TEXT NOT NULL, Tbl TEXT);
 CREATE TABLE IF NOT EXISTS report_run (RunId INTEGER PRIMARY KEY, SourceId INTEGER, At TEXT, Type TEXT, Title TEXT, Ms INTEGER, Subject TEXT,
   MessageId INTEGER, Failed INTEGER DEFAULT 0, Error TEXT, Said INTEGER, LinesJson TEXT, ReviewedJson TEXT, Inputs TEXT, Summary TEXT,
   StepsJson TEXT, TaskId INTEGER, RepairsJson TEXT);
@@ -1632,6 +1633,9 @@ class SQLiteStore:
                   UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+1 WHERE Singleton=1;
                 END''')
             from . import processing_rail, processing_membership
+            # ...a row from before `Tbl` names no table, and is read as one the census reads (processing_rail.census_moved)
+            if 'Tbl' not in {r[1] for r in self.cx.execute('PRAGMA table_info(processing_dirty_row)')}:
+                self.cx.execute('ALTER TABLE processing_dirty_row ADD COLUMN Tbl TEXT')
             processing_rail.install(self.cx, PROCESSING_DIRTY_SETTINGS)
             # what the census reads, apart from what readers need to see (processing_membership.CENSUS_INPUTS);
             # -1 never equals a generation, so a database new to these columns runs its next census in full
@@ -4291,6 +4295,14 @@ class SQLiteStore:
                 return {(str(k), str(i)) for k, i in cx.execute(sql[1], (low, high))}
         except sqlite3.OperationalError: return None
 
+    def rail_cards_only(self, low, high) -> bool:
+        "Was every write in (low, high] one that moves only its own task's card (processing_rail.CARD_ONLY)? False when that cannot be told."
+        from . import processing_rail
+        try:
+            cx, lock = (self._rail_cx, self._rail_lock) if self._rail_cx is not None else (self.cx, self.lock)
+            with lock: return processing_rail.cards_only(cx, low, high)
+        except sqlite3.OperationalError: return False
+
     def rail_touched_tasks(self, low, high):
         """The tasks a write in (low, high] can have moved, by the rail's own reading of its dirty rows (processing_rail.touched): its own
         rows and every item it sits in - None when that cannot be told (rows trimmed, a setting or a connector every card reads)."""
@@ -4346,7 +4358,7 @@ class SQLiteStore:
             elif rows:
                 roots, structural = processing_rail.touched(cur, rows, lambda i: processing_rail.follow(rail['redirect'], i))
                 if roots is None: rail = self._rail_build(cur, as_of, history_days, projection_live)
-                else: self._rail_update(cur, rail, roots, structural, any(k in processing_rail.ENTITY_KINDS for k, _ in rows),
+                else: self._rail_update(cur, rail, roots, structural, processing_rail.census_moved(cur, rail['mark']),
                                         as_of, history_days, projection_live)
             rail['mark'] = top
             self._processing_display_cache[key] = rail
@@ -4393,10 +4405,11 @@ class SQLiteStore:
         from .processing_projection import Prefetch
         return Prefetch(cur, {r: rail['lineage'][r] for r in roots})
 
-    def _rail_publish(self, cur, rail):
-        """The view readers take, swapped in whole: order, projections, hashes, coverage."""
+    def _rail_publish(self, cur, rail, census=True):
+        """The view readers take, swapped in whole: order, projections, hashes, coverage. `census`: whether a write since can have moved
+        what the census counts - a comment's, a transcript's or a run's cannot (processing_rail.census_moved), and is counted from the last."""
         rail['order'] = sorted(rail['selected'])
-        rail['coverage'] = self._rail_coverage(cur, rail)
+        rail['coverage'] = self._rail_coverage(cur, rail) if census or not rail.get('coverage') else self._rail_baselines(cur, rail['coverage'])
         rail['view'] = (rail['order'], rail['proj'], rail['hash'], rail['coverage'])
 
     def _rail_project(self, cur, rail, root, projection_live, pre=None):
@@ -4408,7 +4421,8 @@ class SQLiteStore:
 
     def _rail_update(self, cur, rail, roots, structural, reselect, as_of, history_days, projection_live):
         """Re-project the touched roots; on a structural change (an item or member moved) re-derive roots and
-        lineage and re-project whatever lineage changed; on an entity change re-derive the window."""
+        lineage and re-project whatever lineage changed; on a write to what the census reads (`reselect`, processing_rail.census_moved)
+        re-derive the window and count the census again."""
         rail['proj'], rail['hash'] = dict(rail['proj']), dict(rail['hash'])     # copy-on-write: readers hold the old view
         if structural:
             old = rail['lineage']
@@ -4421,7 +4435,7 @@ class SQLiteStore:
         for root in todo: self._rail_project(cur, rail, root, projection_live, pre)
         for root in list(rail['proj']):
             if root not in rail['selected']: rail['proj'].pop(root); rail['hash'].pop(root)
-        self._rail_publish(cur, rail)
+        self._rail_publish(cur, rail, census=structural or reselect)
 
     def _rail_selected(self, cur, rail, as_of, history_days):
         """The roots in the history window. The HTTP history window must constrain the expensive projection,
@@ -4472,6 +4486,12 @@ class SQLiteStore:
                 WHERE pm.RetiredAt IS NULL AND t.Status NOT IN ('done','dropped') AND COALESCE(t.SourceRef,'')!='assistant:dock' '''):
             if (root := follow(row['ItemId'])) in roots: selected.add(root)
         return selected
+
+    @staticmethod
+    def _rail_baselines(cur, coverage):
+        "The census as last counted, with the migrations finished since - a migration's completion leaves no dirty row."
+        return {**coverage, 'completed_baselines': [r[0] for r in cur.execute(
+            "SELECT Version FROM processing_migration WHERE Completion='complete' ORDER BY Version").fetchall()]}
 
     def _rail_coverage(self, cur, rail):
         member_count = cur.execute('''SELECT COUNT(*) FROM processing_member pm

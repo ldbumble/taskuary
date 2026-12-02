@@ -435,6 +435,47 @@ def forget_guessed(store) -> list:
     return out
 
 
+# ...AND CLAUDE COMES OFF HIPAA AI, ONCE (the owner, 2026-12-02: "hipaa ai should have a default and not claude"): the ranking before 0.4.6.39 put
+# a claude-* model on a HIPAA AI card's boxes, its jobs' models and the Hard row; Claude is on no HIPAA AI plan, so each goes back to blank -
+# its defaults (llm.HIPAA_AI_LEVELS). Setup saved that ranking's pick through aidefaults.apply as his, so a job's model cannot be told from
+# one he chose there; only a box he saved on the card itself (its own config_keys audit) or a Hard row he set stays.
+HIPAA_CLAUDE_DONE = 'hipaa_claude_cleared'
+def _his(store, cid: int, box: str) -> bool:
+    "Did he save `box` on the card himself last - not a fill, a move or a job's pick setup wrote there?"
+    for a in store.list_audit('connector', cid, 200):
+        try: d = json.loads(a.get('Detail') or '{}')
+        except ValueError: continue
+        if not isinstance(d, dict): continue
+        if a.get('Action') in ('fill_tiers', 'agent_tier', 'guess_cleared') and box in d: return False
+        if box in (d.get('config_keys') or ()): return True
+    return False
+
+
+def hipaa_off_claude(store) -> list:
+    "Once: every claude-* model the app set for a HIPAA AI card cleared, so it runs the card's defaults; [(where, was)]."
+    if store.get_setting(HIPAA_CLAUDE_DONE): return []
+    from . import brainroute
+    claude = lambda m: str(m or '').strip().lower().split('/')[-1].startswith('claude')
+    cards, out = {r['ConnectorId'] for r in store.list_connectors() if r['Type'] == 'hipaa_ai'}, []
+    for cid in cards:
+        conf = _boxes(store, cid)[1]
+        for k in ('model', 'light_model'):
+            if claude(was := conf.get(k)) and not _his(store, cid, k):
+                store.merge_connector_config(cid, {k: None}); store.audit('connector', cid, 'hipaa_claude_cleared', 'migration', detail={k: '', 'was': was})
+                out.append((f'connector:{cid}.{k}', was))
+    on = lambda p: str(p or '').startswith('connector:') and str(p)[10:].isdigit() and int(str(p)[10:]) in cards
+    for k in ('assistant_model', 'concierge_model'):
+        if claude(was := store.get_setting(k)) and on(store.get_setting(k + '_for')):
+            store.set_setting(k, '', 'migration'); store.set_setting(k + '_for', '', 'migration'); out.append((k, was))
+    lv = brainroute.by_level(store)
+    if store.setting_writer(brainroute.LEVEL_KEY) != 'owner' and (hit := {l: v for l, v in lv.items() if on(v['pick']) and claude(v['model'])}):
+        brainroute.save_by_level(store, {**lv, **{l: {**v, 'model': ''} for l, v in hit.items()}}, 'migration')
+        out += [(f'{l} row', v['model']) for l, v in hit.items()]
+    for where, was in out: logger.info(f"HIPAA AI runs its defaults: {was} cleared from {where}")
+    store.set_setting(HIPAA_CLAUDE_DONE, '1', 'migration')
+    return out
+
+
 def strong_to_hard(store, cfg=None) -> dict:
     """HARD WORK'S MODEL HAS ONE PLACE (the owner, 2026-12-02): the Hard row under AI routing. A strong model he saved on a brain before -
     an AI card's or a CLI connection's - becomes that row where none is set (the agents' own brain's first, else the first found), and every

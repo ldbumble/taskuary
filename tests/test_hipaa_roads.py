@@ -22,7 +22,7 @@ def _agent_tiers_answer():
 
 BASE, CODE = 'https://ai.northwind.example/v1', 'hai-code-1234567890'
 FLASH, SONNET, OPUS, PRO = 'gemini-3.8-flash', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gemini-2.5-pro'
-MODELS = ['hipaa-ai', FLASH, SONNET, OPUS, PRO]
+MODELS = ['hipaa-ai', 'hipaa-ai-hard', FLASH, SONNET, OPUS, PRO]
 BUDGET = {'minimal': 512, 'low': 1024, 'medium': 2048, 'high': 4096}       # LiteLLM's reasoning_effort -> Claude thinking budget
 
 
@@ -55,7 +55,7 @@ class Gateway:
         m = b.get('model')
         if m not in self.models:
             return err(400, f'{{"error": "/chat/completions: Invalid model name passed in model={m}. Call `/v1/models` to view available models for your key."}}')
-        real = self.served.get(m) or (FLASH if m == 'hipaa-ai' else m)
+        real = self.served.get(m) or {'hipaa-ai': FLASH, 'hipaa-ai-hard': PRO}.get(m, m)
         claude = real.startswith('claude')
         for x in b['messages']:
             c = x.get('content')
@@ -218,6 +218,47 @@ class GeneralAgentRoad(unittest.TestCase):
         self.assertIn(g.said()['model'], (SONNET, OPUS))
 
 
+class DefaultsRoad(unittest.TestCase):
+    """HIPAA AI's defaults (the owner, 2026-12-02: "hipaa ai should have a default and not claude"): a blank card runs the gateway's quick alias
+    for quick and normal work and its hard alias for hard work, on every job road; what he picks wins."""
+    def agent(self, s, cid, difficulty):
+        from taskuary import general
+        fx = Factory(s); tid = fx.task(title='Compare payroll vendors', kind='general'); s.judge_task(tid, {'difficulty': difficulty}, 'owner')
+        with Gateway(lambda b: SUMMARY) as g, mock.patch('taskuary.browserview.installed', return_value=False), \
+             mock.patch('taskuary.apiagent.can', return_value=False):
+            general.GeneralSession(s, tid).send_prompt('Compare Payworth and Trainly')
+        return g.said()['model']
+
+    def test_a_blank_card_runs_quick_and_normal_on_hipaa_ai_and_hard_on_hipaa_ai_hard(self):
+        for d, want in (('quick', 'hipaa-ai'), ('standard', 'hipaa-ai'), ('hard', 'hipaa-ai-hard')):
+            s = MemoryStore(); cid = card(s, ''); jobs_on(s, cid, mode='auto')
+            self.assertEqual(self.agent(s, cid, d), want, d)
+        for job in ('triage', 'rank', 'summary', 'memory'):
+            s = MemoryStore(); jobs_on(s, card(s, ''), mode='auto')
+            with Gateway() as g: llm.build_llm(s, job=job)('s', 'u', max_tokens=300)
+            self.assertEqual(g.said()['model'], 'hipaa-ai', job)
+        s = MemoryStore(); cid = card(s, ''); jobs_on(s, cid, mode='auto')
+        self.assertEqual(brainroute.choose(s, 'general', difficulty='hard').model, 'hipaa-ai-hard')
+
+    def test_the_hard_row_set_to_the_card_with_no_model_runs_its_hard_alias(self):
+        s = MemoryStore(); cid = card(s, ''); jobs_on(s, cid, mode='auto')
+        brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': ''}})
+        self.assertEqual(self.agent(s, cid, 'hard'), 'hipaa-ai-hard')
+
+    def test_his_picks_win(self):
+        s = MemoryStore(); cid = card(s, FLASH); jobs_on(s, cid, mode='auto')
+        self.assertEqual(self.agent(s, cid, 'standard'), FLASH, 'his model box')
+        brainroute.save_by_level(s, {'hard': {'pick': f'connector:{cid}', 'model': PRO}})
+        self.assertEqual(self.agent(s, cid, 'hard'), PRO, 'his Hard row')
+
+    def test_settings_say_the_defaults_in_words(self):
+        s = MemoryStore(); cid = card(s, ''); jobs_on(s, cid, mode='auto')
+        w = brainroute._words(s, f'connector:{cid}', {})
+        self.assertEqual((w['normal'], w['hard']), ('HIPAA AI quick', 'HIPAA AI hard'))
+        self.assertTrue(w['quick'].startswith('HIPAA AI quick'))
+        self.assertNotIn('hipaa-ai', json.dumps([{k: v for k, v in r.items() if k != 'why'} for r in brainroute.now(s, {})]))
+
+
 class QuickWorkRoad(unittest.TestCase):
     "(e) A task triage judged quick: its one agent's own turn (GeneralSession.send_prompt), on the card's model."
     def test_a_quick_tasks_turn_answers_on_the_card(self):
@@ -249,7 +290,8 @@ class EffortRoad(unittest.TestCase):
     def test_tiers(self):
         s = MemoryStore(); pick = f'connector:{card(s, FLASH)}'
         self.assertEqual(brainroute.lift(s, pick, 'light', cfg={}), f'{FLASH}@low')
-        self.assertEqual(brainroute.lift(s, pick, 'strong', cfg={}), f'{FLASH}@high')
+        self.assertEqual(brainroute.lift(s, pick, 'strong', cfg={}), '', "hard work has HIPAA AI's own hard model: nothing to lift")
+        self.assertEqual(brainroute.strong_of(s, pick, cfg={}), 'hipaa-ai-hard')
         t = MemoryStore(); tp = f'connector:{card(t, FLASH)}'
         brainroute.save_by_level(t, {'hard': {'pick': tp, 'model': OPUS}})          # hard work's one place: the Hard row
         self.assertEqual(brainroute.strong_of(t, tp, cfg={}), OPUS)

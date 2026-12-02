@@ -191,3 +191,33 @@ def test_a_gateway_that_answers_with_another_model_connects_a_card_with_no_model
     # ...a model HE named that another answers for is still said as a fallback
     ok, err = firstrun._ask(c, {'base_url': 'https://gateway.example'}, 'claude-sonnet-5-5')
     assert ok is False and 'fell back' in str(err)
+
+
+def _hipaa(s) -> int:
+    cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Secret': CODE, 'Active': 1, 'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1'})}, 'owner')
+    return cid
+
+
+def test_upgrade_takes_the_rankings_claude_off_a_hipaa_card_once_and_keeps_his_own():
+    "HIPAA AI has defaults, not Claude (the owner, 2026-12-02): what the 0.4.6.38 ranking set goes back to blank once; what he set stays."
+    s = MemoryStore(); cid = _hipaa(s); p = f'connector:{cid}'
+    s.merge_connector_config(cid, {'model': 'claude-sonnet-5-5', 'light_model': 'claude-haiku-5'})
+    s.audit('connector', cid, 'fill_tiers', 'system', detail={'model': 'claude-sonnet-5-5', 'light_model': 'claude-haiku-5'})
+    s.set_setting('assistant_model', 'claude-opus-5-5', 'owner'); s.set_setting('assistant_model_for', p, 'owner')
+    brainroute.save_by_level(s, {'hard': {'pick': p, 'model': 'claude-opus-5-5'}}, 'migration')
+    out = firstrun.hipaa_off_claude(s)
+    conf = json.loads(s.get_connector(cid)['ConfigJson'])
+    assert not conf.get('model') and not conf.get('light_model'), conf
+    assert not s.get_setting('assistant_model') and brainroute.by_level(s)['hard'] == {'pick': p, 'model': ''}
+    assert brainroute.strong_of(s, p) == llm.HIPAA_AI_LEVELS['hard'] and len(out) == 4, out
+    assert llm.named(conf, 'hipaa_ai') == llm.HIPAA_AI_LEVELS['normal']
+    s.merge_connector_config(cid, {'model': 'claude-sonnet-5-5'})
+    assert firstrun.hipaa_off_claude(s) == [], 'once'
+    # ...one he saved on the card himself, or a Hard row he set, stays
+    t = MemoryStore(); tid = _hipaa(t); tp = f'connector:{tid}'
+    t.merge_connector_config(tid, {'model': 'claude-sonnet-5-5'}); t.audit('connector', tid, 'save', 'owner', detail={'config_keys': ['model']})
+    brainroute.save_by_level(t, {'hard': {'pick': tp, 'model': 'claude-opus-5-5'}}, 'owner')
+    assert firstrun.hipaa_off_claude(t) == []
+    assert json.loads(t.get_connector(tid)['ConfigJson'])['model'] == 'claude-sonnet-5-5'
+    assert brainroute.by_level(t)['hard']['model'] == 'claude-opus-5-5'

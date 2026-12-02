@@ -2,6 +2,38 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.39 - 2026-12-02
+
+- A task's read and the rail's rebuild no longer read the mailbox row by row
+- One read at a time per look, one opening per link; app and demo rebuilt
+- Pick each job's model in one place; never read a model's tier off its name
+- Bring back the Assistant's quick look-up pass, on the quick model set under AI routing
+- One place for hard work's model, and no model named as a default
+- An AI card waits on its model on every road, and one left without it says so
+- A comment, transcript or run re-cards its own task's row and skips the census
+- One mailbox read for every agent: any folder, any dates, page by page
+- A sign-in to a service Taskuary reads itself is never handed to the owner
+- Eval: six months of Inbox and Sent over a thin saved copy
+- A press wakes the agent where its job is unmet, not only where its card names a step
+- A turn's end says whether its job is met, or the press that follows wakes nobody
+- Keep the core tools inside their size, and a replayed end_turn carries its nothing_left
+- Every card queues: one waits on his screen, the next comes at the foot
+- The chat only grows at its foot, and a card holds an agent whose calls do not block
+- Closing the browser pane only hides it; no Open in my browser on a hand-over
+- Every connected card reaches its agent: tool by default, one read per job
+- Every road puts away the tabs its last turn left as the next begins
+- Agent access: only his off stays off; one read road for documents; reports walled down the tree
+- A card that waits is never pushed down
+- A page step set aside says nothing of where its page is; the pane fold, recorded
+- A turn that ends under a card that waits keeps its end and draws nothing
+- What cannot finish on its card moves on at once; a queued card the chat passed is never drawn
+- One gate for every browser act; done only on proof; no per-network limits
+- A post handed to its agent is done when its agent says so, never by Taskuary's guess
+- The tabs that come back are drawn once, whole, where they stay
+- The core's roster says each tool in fewer words, so the merged core fits its budget again
+- An agent is told only the cards that are signed in, as the page and triage say
+- The mailbox read reads as what it did in the agent's steps, like every one of Taskuary's own tools
+
 ## 0.4.6.38 - 2026-12-02
 
 - What it's about takes three quarters of the task's top row, What came in a quarter

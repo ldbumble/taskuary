@@ -16,7 +16,7 @@ the button that does it, lit, or the page that holds it. On a phone it asks yes 
 | **pipe** | the walk and sets of items, and filing mail | pipe.clear(select, scope?), pipe.defer(select, until), pipe.close(select), pipe.remove(select, learn?), pipe.block(select, how?), pipe.mine(select), review.each, button.light(button, ref?, note?), item.settle(verb), message.file, message.archive, preference.exclude_sender(scope), preference.sender_rule, message.retriage |
 | **reports** | reports and workflows | report.create(config), report.run, report.rerun, report.pause, report.resume, report.route(line, how, to?), report.edit(config), report.delete, advisor.ideas |
 | **app** | settings, connections, scripts, memory, rules, bell, Hub, Board, Search | setting.set(setting, value), connection.create(type), connection.test, connection.pause, connection.resume, app.repair(name, how), issue.draft(kind, trying, happened), script.start(name), memory.remember(note, subject, about?, signature?, doc?), memory.wrong(key, how?), people.relate(who), rule.change(about, how?), deleted.restore(what), hub.publish(title, body, topic?, kind?, why_earned?), hub.comment(post, text), hub.vote(post, up?), page.open(page, query?), problems.dismiss |
-| **look** | look-ups - they run at once and change nothing | app.find, task.read, timeline.search, tasks.list, asks.list, message.read, sender.read, docs.search, agents.now, approvals.list, pipe.list, pipe.read, calendar.read, activity.list, errors.list, memory.about, memory.list, outputs.find, deleted.list, rules.list, missed.check, report.read, reports.list, settings.list, setting.read, connections.list, connection.read, app.health, agents.list, repos.list, tools.list, tools.describe, knowledge.search |
+| **look** | look-ups - they run at once and change nothing | app.find, task.read, timeline.search, tasks.list, asks.list, message.read, mailbox.read, sender.read, docs.search, agents.now, approvals.list, pipe.list, pipe.read, calendar.read, activity.list, errors.list, memory.about, memory.list, outputs.find, deleted.list, rules.list, missed.check, report.read, reports.list, settings.list, setting.read, connections.list, connection.read, app.health, agents.list, repos.list, tools.list, tools.describe, knowledge.search |
 
 A task you name goes in `ref` ("TQ-0123"); otherwise the tool acts on what is on the table.
 
@@ -910,6 +910,18 @@ One message in full - who, when, its task and the whole text.
 
 <p class="runs">Runs at once and changes nothing.</p>
 
+### `mailbox.read`
+
+The connected mailboxes themselves, not the saved history. A page at a time, newest first, with each folder's count and whether more remain.
+
+- `folder` - inbox | sent | all | a folder's name (none: inbox and sent)
+- `since` - /`until`: YYYY-MM-DD
+- `who` - the other side
+- `words`
+- `page` - the token the last answer gave
+
+<p class="runs">Runs at once and changes nothing.</p>
+
 ### `sender.read`
 
 One person at a glance - how often they write, their recent messages, their open tasks, when you last wrote back and what the owner told you to remember about them.
@@ -956,10 +968,10 @@ Every row on the work rail WITH WHAT IT SAYS - sender, subject, lane, age and th
 
 ### `calendar.read`
 
-The owner's meetings. Reads the calendar live, so it takes a moment.
+The owner's meetings, past or ahead; until is two weeks on by default. Reads the calendar live, so it takes a moment.
 
-- `from` - today (the default) | tomorrow | YYYY-MM-DD
-- `days` - how many (7 by default)
+- `since`
+- `until` - today (since's default) | tomorrow | yesterday | YYYY-MM-DD
 
 <p class="runs">Runs at once and changes nothing.</p>
 

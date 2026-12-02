@@ -722,3 +722,45 @@ test("a login WhatsApp refuses for its version is retried as the current version
     assert.deepEqual(versions, [[2, 3000, 1001], [2, 3000, 1002]], "the refused login asked for the current version again");
   } finally { await run.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });
+
+// THE GROUP THAT WENT QUIET (2026-12-02). Baileys holds every event from the moment it logs in until WhatsApp says it has handed over
+// what waited (`ib offline`: socket.js ev.buffer() ... ev.flush()); a live message flushes on its own, one that waited does not. Logged in
+// as the newer web version, WhatsApp sent its offline preview and the waiting messages - and never the word that it was done, nor
+// anything live after it: the group's messages were decrypted, receipted to the sender, held in that buffer, and gone with the socket
+// when the link dropped fifty minutes later. Here the waiting message comes as Baileys hands it over ("append"), into a buffer no
+// end marker ever flushes.
+const UNFINISHED = `
+import { EventEmitter } from "node:events";
+export const DisconnectReason = { loggedOut: 401 };
+export const useMultiFileAuthState = async () => ({ state: { creds: {}, keys: { set: async () => {} } }, saveCreds: async () => {} });
+export const downloadMediaMessage = async () => Buffer.alloc(0);
+export const decryptPollVote = () => { throw new Error("no polls here"); };
+export default function makeWASocket() {
+  const ev = new EventEmitter(), held = [], emit = ev.emit.bind(ev);
+  let buffering = true;                                   // as Baileys: on from login, for an account already paired
+  ev.emit = (e, d) => (buffering && e === "messages.upsert" ? (held.push(d), true) : emit(e, d));
+  Object.assign(ev, { isBuffering: () => buffering, buffer: () => { buffering = true; },
+    flush: () => { if (!buffering) return false; buffering = false; for (const d of held.splice(0)) emit("messages.upsert", d); return true; } });
+  const g = "120363000000000088@g.us";
+  setTimeout(() => {
+    emit("connection.update", { connection: "open" });
+    ev.emit("messages.upsert", { type: "append", messages: [{ key: { remoteJid: g, participant: "15550100321@s.whatsapp.net", fromMe: false, id: "W1" },
+      message: { conversation: "minutes from Tuesday attached" }, pushName: "Gail Moreno", messageTimestamp: 1750000000 }] });
+  }, 20);
+  return { ev, user: { id: "15550100100:1@s.whatsapp.net", name: "Alex Doyle" }, groupFetchAllParticipating: async () => ({}), resyncAppState: async () => {} };
+}`;
+
+test("a message WhatsApp handed over is taken even when it never says it finished handing over what waited", { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bridge-test-"));
+  const g = "120363000000000088@g.us", port = await freePort();
+  const run = launch(dir, UNFINISHED, { WA_BRIDGE_PORT: String(port), WA_BRIDGE_FILTER: JSON.stringify({ allDirect: false, jids: [g] }), WA_RELEASE_MS: "300" });
+  try {
+    let r = null;
+    for (let i = 0; i < 50 && run.exited === null && !(r?.messages || []).length; i++) {
+      await new Promise((ok) => setTimeout(ok, 200));
+      r = await get(port, "/messages?after=0", "test-token");
+    }
+    assert.deepEqual((r?.messages || []).map((m) => [m.id, m.jid, m.text, m.name]), [["W1", g, "minutes from Tuesday attached", "Gail Moreno"]],
+      `the waiting group message stayed in Baileys' buffer:\n${run.out}`);
+  } finally { await run.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+});

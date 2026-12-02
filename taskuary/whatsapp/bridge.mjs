@@ -35,6 +35,7 @@ const TOKEN = process.env.WA_BRIDGE_TOKEN || "";
 const PHONE = (process.argv.includes("--phone") && process.argv[process.argv.indexOf("--phone") + 1]) || "";
 const MAX_KEPT = 500;
 const GROUPS_RETRY_MS = Number(process.env.WA_GROUPS_RETRY_MS || 15000);   // the first wait before asking for the groups again; doubles
+const RELEASE_MS = Number(process.env.WA_RELEASE_MS || 5000);              // how often Baileys' held events are looked at (connect: release)
 // the fingerprint of this code, as Taskuary computes it off disk (wabridge.code): a bridge older than the files
 // is replaced at startup instead of adopted - the running copy is detached and outlives an update
 const CODE = crypto.createHash("sha1").update(Buffer.concat(fs.readdirSync(path.dirname(fileURLToPath(import.meta.url)))
@@ -332,6 +333,22 @@ async function connect() {
       fetchGroups();
       syncContactNames("connect");
       lookupLids(thisSock);
+      // WHAT WHATSAPP HANDED OVER IS TAKEN, WHETHER OR NOT IT SAID IT WAS DONE (2026-12-02: a group the owner let in went quiet for two
+      // days). Baileys holds every event from login until WhatsApp says it has handed over what waited (`ib offline`); a live message
+      // releases them, a waiting one does not. Logged in as the newer web version, WhatsApp sent the waiting messages and never that word,
+      // nor anything live after: they were decrypted, receipted to their senders, held - and gone with the socket at its next drop. Events
+      // held across two looks are released here; Baileys' own releases come within one node, so this only ever takes what was stuck.
+      let stuck = false, said = false;
+      const release = setInterval(() => {
+        if (thisSock !== sock || !connected) return clearInterval(release);
+        const held = !!thisSock.ev.isBuffering?.();
+        if (held && stuck) {
+          if (!said) { said = true; console.log("WhatsApp has not said it finished handing over waiting messages - taking what it sent"); }
+          thisSock.ev.flush?.();
+        }
+        stuck = held && !stuck;
+      }, RELEASE_MS);
+      release.unref?.();
     }
     if (u.connection === "close") {
       connected = false;

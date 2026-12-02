@@ -560,6 +560,26 @@ class ApiTests(unittest.TestCase):
         server.store.update_task(tid, {'WatchedAt': '2026-11-30 09:05:00'}, 'test')
         self.assertTrue(c.get(f'/api/tasks/{tid}').json()['watchBack'].startswith('back when the thread moves'))
 
+    def test_a_reply_on_an_outlook_chain_opens_as_its_note_over_each_earlier_mail(self):
+        # the owner, 2026-12-02: a reply with a signature on a two-mail Outlook chain read as one long email; each From:/Sent:/To:/Subject:
+        # block is a mail of its own, with its own header, and the note is the reply's words alone
+        mid = server.store.add_message({'ExternalId': 'graph:CHAIN2', 'Channel': 'email', 'Subject': 'RE: Q4 planning review',
+                                        'FromEmail': 'erin@northwind.example', 'SentAt': '2026-12-02 07:32', 'Status': 'filed',
+                                        'BodyText': 'Thursday works for me. I will send the agenda tonight.\n\nErin Blake\nOperations Lead | Northwind\n'
+                                                    '555-010-4400\n\nFrom: Gail Moreno <gail@northwind.example>\nSent: Thursday, November 19, 2026 3:30 PM\n'
+                                                    'To: Erin Blake <erin@northwind.example>\nSubject: RE: Q4 planning review\n\nCould we move the review '
+                                                    'to Thursday afternoon instead?\n\nGail\n\nFrom: Erin Blake <erin@northwind.example>\nSent: Wednesday, '
+                                                    'November 18, 2026 9:12 AM\nTo: Gail Moreno <gail@northwind.example>\nSubject: Q4 planning review\n\n'
+                                                    'Here is the draft schedule for the quarter. Comments welcome.'})
+        got = c.get(f'/api/messages/{mid}').json()
+        self.assertEqual([(x['from'], x['email'], x['sent'], x['subject']) for x in got['Chain']],
+                         [('Gail Moreno', 'gail@northwind.example', 'Thursday, November 19, 2026 3:30 PM', 'RE: Q4 planning review'),
+                          ('Erin Blake', 'erin@northwind.example', 'Wednesday, November 18, 2026 9:12 AM', 'Q4 planning review')])
+        self.assertTrue(got['Chain'][0]['text'].startswith('Could we move the review'))
+        self.assertEqual(got['Chain'][1]['text'], 'Here is the draft schedule for the quarter. Comments welcome.')
+        self.assertTrue(got['ReadText'].startswith('Thursday works for me.'))
+        self.assertNotIn('Sent:', got['ReadText'])
+
     def test_a_chat_photo_is_not_mail_so_it_is_never_a_signature_logo(self):
         """A WhatsApp photo is saved inline and small - the shape of a signature's logo in mail - and stood as a chip in the open
         message. Each row says whether it rode in on mail, so the panel keeps the logo rule to mail alone."""

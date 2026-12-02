@@ -13,6 +13,7 @@ import { hisText } from "./heldEdits.js";
 import { askReply } from "./replyDraft.js";
 import { mono } from "./theme.jsx";
 import { cleanText } from "./ui.jsx";
+import { WholeMail, wholeOf } from "./MailText.jsx";
 import { Md, looksMd } from "./md.jsx";
 import { RepoPicker } from "./RepoPicker.jsx";
 import { AgentAsk } from "./RunForm.jsx";
@@ -79,9 +80,14 @@ function MessageText({ mid }) {
   if (!doc) return <Typography sx={{ fontSize: 11.5, color: G.faint, mt: 0.6 }}>opening it…</Typography>;
   if (doc.error) return <Typography sx={{ fontSize: 11.5, color: G.red, mt: 0.6 }}>{doc.error}</Typography>;
   const raw = cleanText(doc.BodyText || ""), read = doc.ReadText != null ? cleanText(doc.ReadText) : raw;
-  const body = whole ? raw : read, cut = body.indexOf("\n--- raw data ---");
+  // ...the whole email is the note over its earlier mails, each its own (MailText.WholeMail) - never the chain as one plain text
+  const chained = whole && !!wholeOf(doc), body = whole && !chained ? raw : read, cut = body.indexOf("\n--- raw data ---");
   return <>
-    <Reading text={(cut >= 0 ? body.slice(0, cut) : body).trim() || "(empty)"} />
+    {chained ? <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.7, px: 1, py: 0.8, borderRadius: "8px", bgcolor: "rgba(0,0,0,.22)", fontSize: 12.5,
+      lineHeight: 1.55, color: G.ink, maxHeight: 380, overflowY: "auto", "& a": { color: G.mint },
+      // ...in the office's own ink, whatever the app's theme
+      "--tq-text": G.ink, "--tq-secondary": G.dim, "--tq-muted": G.faint, "--tq-border": G.line }}><WholeMail doc={doc} note={read} /></Box>
+      : <Reading text={(cut >= 0 ? body.slice(0, cut) : body).trim() || "(empty)"} />}
     {read !== raw && <Box component="button" type="button" onClick={(e) => { e.stopPropagation(); setWhole((v) => !v); }}
       sx={{ border: 0, bgcolor: "transparent", color: G.faint, fontSize: 11, cursor: "pointer", p: 0, mt: 0.3 }}>
       {whole ? "Just what they wrote" : "Show the whole email"}</Box>}

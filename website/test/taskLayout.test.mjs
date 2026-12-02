@@ -103,6 +103,38 @@ test("a mail's note is read without the signature block and the notice under it"
     assert.deepEqual(noteOf(t), { note: t, tail: "" });
 });
 
+// THE WHOLE EMAIL (the owner, 2026-12-02): a reply on a two-mail Outlook chain opened from its row as one long text, the quoted From:/Sent:/
+// To:/Subject: blocks plain among the words. Drawn by the real component every surface opens it with: the note, then each earlier mail its own
+// row under its sender - never the quoted header lines as text
+test("the whole email of a reply on an Outlook chain reads as the note over its earlier mails, each its own", async () => {
+  const { build } = await import("esbuild"), resolveDir = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const out = await build({ stdin: { resolveDir, loader: "jsx", contents: `
+    import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser"; import { WholeMail, wholeOf } from "./src/MailText.jsx";
+    export { wholeOf }; export const html = (doc, note) => renderToStaticMarkup(<WholeMail doc={doc} note={note} />);` },
+    bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", define: { "process.env.NODE_ENV": '"production"' },
+    plugins: [{ name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } } }; export default { ...a, create: () => a };" })); } }],
+    loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
+  const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
+  const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-whole-"), "whole.mjs"); writeFileSync(f, out.outputFiles[0].text);
+  const { html, wholeOf } = await import(pathToFileURL(f).href);
+  // /api/messages/<id> for the reply, its Chain as the server splits it (tests/test_api.py pins that split)
+  const doc = { MessageId: 7, Channel: "email", Links: [], ReadText: "Thursday works for me. I will send the agenda tonight.\n\nErin Blake\nOperations Lead\n555-010-4400",
+    Chain: [{ from: "Gail Moreno", email: "gail@northwind.example", sent: "Thursday, November 19, 2026 3:30 PM", to: "Erin Blake <erin@northwind.example>",
+              subject: "RE: Q4 planning review", text: "Could we move the review to Thursday afternoon instead?" },
+            { from: "Erin Blake", email: "erin@northwind.example", sent: "Wednesday, November 18, 2026 9:12 AM", to: "Gail Moreno <gail@northwind.example>",
+              subject: "Q4 planning review", text: "Here is the draft schedule for the quarter. Comments welcome." }] };
+  const got = html(doc, doc.ReadText);
+  const rows = got.split("data-tq-chain-mail").slice(1);
+  assert.equal(rows.length, 2, got);
+  assert.match(rows[0], /Gail Moreno[\s\S]*November 19, 2026 3:30 PM[\s\S]*Could we move the review/);
+  assert.match(rows[1], /Erin Blake[\s\S]*November 18, 2026 9:12 AM[\s\S]*Here is the draft schedule/);
+  assert.match(got, /^[\s\S]*Thursday works for me[\s\S]*data-tq-chain-mail/, "the note leads, the earlier mails under it");
+  assert.doesNotMatch(got, /(From|Sent|Subject):/, "no quoted header line drawn as text");
+  // ...and a mail with nothing split off has no chain: its words as they came stand
+  assert.equal(wholeOf({ Chain: [] }), null);
+});
+
 test("a task waiting on a person says who and when it was due", () => {
   const now = new Date(2026, 9, 25, 9, 0);
   const task = { Status: "waiting", Assignee: "person:erin.blake@northwind.example", DueAt: "2026-10-23" };

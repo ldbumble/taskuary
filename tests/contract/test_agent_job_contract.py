@@ -455,13 +455,13 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
     assert seen[-1] == f'r:{ask.rid}', seen
     time.sleep(1.1)
     chatlog.step(w.s, w.tid, 'codex1', 'c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames portal.mp4'}, state='completed'); grows()
-    for name, args in (('show', {'files': [str(outputs.folder(w.tid) / w.picture('second.png'))]}), ('end_turn', {'did': 'Made the clip.'}),
-                       ('propose', {'kind': 'post', 'network': 'linkedin', 'text': 'The portal is live.'})):
-        with mock.patch.object(general, 'turn_of', lambda s: 't:1'): said, err = w.agent(name, **args)      # ...a call of its turn at work
-        grows()
+    for name, args in (('show', {'files': [str(outputs.folder(w.tid) / w.picture('second.png'))]}), ('end_turn', {'did': 'Made the clip.'})):
+        said, err = w.agent(name, **args); grows()
         assert said.startswith('Not done') and 'waits for his press' in said and ask.waits(), (name, said)
+    said, err = w.agent('propose', kind='post', network='linkedin', text='The portal is live.'); grows()      # ...a card: kept behind the one that waits
     assert seen[-1] == f'r:{ask.rid}' and [x for x in seen if x.startswith('show:')] == seen[:1], f'nothing new above or under the card: {seen}'
-    assert [r['ReviewId'] for r in w.cards()] == [ask.rid] and w.agent('my_task')[1] is False, 'a read goes on'
+    assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'
+    assert w.agent('my_task')[1] is False, 'a read goes on'
     assert w.answer(ask.rid, 'Yes')['ok']
     said, _ = ask.answer()
     assert 'Yes' in said and w.woken == [], 'his answer is the held call\'s, once'
@@ -643,9 +643,9 @@ def test_working_files_are_not_drawn_in_the_chat_and_a_cards_picture_is_drawn_on
     (f / 'drafts.md').write_text('# Drafts\n\nX: ...\nLinkedIn: ...\n', encoding='utf-8')
     (f / 'make_chart.py').write_text('print(1)\n', encoding='utf-8')
     w.picture('scratch-chart.png'); w.picture('portal.png'); w.picture('for-him.png')
-    rid, _ = w.post('linkedin', 'The portal is live.', picture='portal.png')
     said, err = w.agent('show', files=[str(f / 'for-him.png')])
     assert not err, said
+    rid, _ = w.post('linkedin', 'The portal is live.', picture='portal.png')
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'The LinkedIn post is set up for your press.')     # ...and its turn ends
     chat = w.chat()
     assert [m for m in chat['messages'] if m['role'] == 'assistant'], 'the turn that made them is in the chat'

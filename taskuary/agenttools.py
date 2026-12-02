@@ -633,13 +633,14 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
 def on_him(store, tid, name: str):
     """THE CARD THAT HOLDS TASK `tid`'S AGENT, for a call of `name` - None where none does (the owner's live app, 2026-12-02, Codex: its model
     asked from a code cell that answered "running" a second later, and went on to show a video and end its turn under the question). The
-    card in front of the line, waiting for his press, holds every call that draws or does something - a read goes on, and so does work of its
-    own (its commands, its subagents) that never comes through here. The same fact on every road: on one whose calls block it is never met.
-    Only a call of its turn at work: a task whose agent rests (a restart, a card left standing) raises its next card behind the first."""
-    if (TOOLS.get(name, ('',))[0] == 'read' and name != 'show') or not str(tid or '').isdigit(): return None
-    from . import card, general
-    if (s := general._live_of(int(tid))) is None or general.turn_of(s) in (None, general.UNTOLD): return None
+    card in front of the line, waiting for his press, holds every call that would draw in the chat - a file shown, the turn's end - its turn at
+    work or not (the owner's ruling, 2026-12-02: "a card that waits is never pushed down"). A card it raises meanwhile is kept behind the one
+    that waits and drawn at the foot once that is settled (cardqueue.state), so it pushes nothing; its reads and its work (its commands, its
+    subagents, its browser) go on, folded above. On a road whose calls block it is never met."""
+    if name not in DRAWS or not str(tid or '').isdigit(): return None
+    from . import card
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
+DRAWS = ('show', 'end_turn')       # ...the agent's own calls that draw in the chat where it stands - the rest is a card (queued) or work
 HELD_FOR = 7 * 24 * 3600        # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 class Turn:
     """The turn of session `s` a call is made in. `alive` while s lives AND that turn is still at work (general.turn_of): a turn that ended with

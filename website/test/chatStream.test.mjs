@@ -427,3 +427,11 @@ test("a call held at its card reads as waiting for his press, never failed or ru
   const done = stepsOf(eventsOf(withCards([{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "completed", output: "his answer: 9-11" }], [{ ...card, status: "approved" }]), false));
   assert.equal(done.find((s) => s.tool).status, "done");
 });
+
+test("a card that stays where it was raised is never pushed down: the work under it waits, then comes under it", async () => {
+  const { withCards } = await import("../src/chatStream.js");
+  const steps = [{ id: "s:show", k: "tool", name: "show" }, { id: "s:sh1", k: "tool", name: "Bash" }, { id: "s:sh2", k: "tool", name: "Bash" }];
+  const card = { id: "r:1", review: 1, raised: "s:show", after: "s:show", stays: true };
+  assert.deepEqual(withCards(steps, [{ ...card, status: "pending" }]).map((s) => s.id), ["s:show", "card:r:1"], "while it waits: nothing new over it or under it");
+  assert.deepEqual(withCards(steps, [{ ...card, status: "approved" }]).map((s) => s.id), ["s:show", "card:r:1", "s:sh1", "s:sh2"], "settled: the work comes under it");
+});

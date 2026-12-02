@@ -328,6 +328,13 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
                            'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))
                                           or (when.get(s['id']) or 0) < _until(c)), None)}
                           for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
+            # ...AND A CARD ON SCREEN IS NEVER PUSHED DOWN (the owner's ruling, 2026-12-02): the work that went on under it joins the work above
+            # it only where that work is already drawn there - right above the card, a fold that only counts one more. Where the thing above it
+            # is something he sees (a file shown, words), that work would be a new row over the card: the card stays where it was raised
+            # (`stays`), that work is not drawn while it waits, and once it is settled stands under it, at the chat's foot
+            by = {s['id']: s for s in x['steps']}
+            for c in x['cards']:
+                if c['after'] != c['raised'] and not _work(by.get(c['raised'])): c.update(after=c['raised'], stays=True)
             # ...THE LANDING CARD TOO (the design review, 2026-12-01: drawn at its turn's foot, under what its agent wrote after his press): it has no
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
@@ -903,6 +910,7 @@ LEVELS = ('summary', 'steps', 'everything')
 SETTING = {'coding': 'chat_detail_coding', 'other': 'chat_detail_other'}
 SHIPPED = {'coding': 'everything', 'other': 'summary'}
 IN_SIGHT = ('said', 'show', 'view')       # ...what the agent put in front of him: never folded away (SHOWN is show's own sid)
+def _work(s) -> bool: return bool(s) and s.get('k') not in IN_SIGHT and s.get('name') != 'show'      # ...a step drawn folded, in the work
 
 
 def level_of(store, task: dict, own: str = None) -> str:

@@ -149,7 +149,9 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
     assert [x['what'] for x in t['fold']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
-    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', 's:sid1:call-1')], 'a step done while it waits stands above it'
+    # ...and the card on screen is never pushed down (the owner's ruling, 2026-12-02): nothing stood above it, so it stays first and the work
+    # done while it waits is counted, never drawn over it
+    assert [(c['id'], c['after'], c.get('stays')) for c in t['cards']] == [('r:7', None, True)], 'it stays where it was raised'
 
 
 def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing_moves_at_his_press():
@@ -166,13 +168,6 @@ def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The tests pass.'})
     assert place() == [(rid, 's:sid1:call-2')], 'his press moved nothing, and what came after it is under the card'
-
-
-def at_work():
-    "The task's agent in a turn at work (general._live_of, its turn_mark) - the only calls a card that waits holds."
-    from types import SimpleNamespace
-    from taskuary import general
-    return mock.patch.object(general, '_live_of', lambda tid: SimpleNamespace(turn_mark=lambda: 'turn-1', alive=True))
 
 
 def _screen(s, tid) -> list:
@@ -223,7 +218,7 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
         chatlog.step(s, tid, 'codex1', ref, st, state='completed'); grows()
     table = {'type': 'table', 'title': 'Clip', 'columns': ['Frame', 'Seconds'], 'rows': [{'Frame': 'intro', 'Seconds': 4}]}
     for name, a in (('show', table), ('end_turn', {'summary': 'Made the clip.'})):
-        with at_work(): said = agenttools.call(s, tid, name, a, {})
+        said = agenttools.call(s, tid, name, a, {})
         assert said.startswith(agenttools.NOT_DONE) and 'waits for his press' in said, said
         grows()
     assert seen[-1] == f'r:{rid}' and len([x for x in seen if x.startswith('show:')]) == 1, f'nothing new above or under the card that waits: {seen}'
@@ -247,8 +242,8 @@ def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it
     for i in range(3): chatlog.step(s, tid, 'cl1', f'sub-{i}', {'k': 'tool', 'name': 'Read', 'file': f'vendor-{i}.csv', 'parent': 'task-1'}, state='completed')
     chatlog.step(s, tid, 'cl1', 'task-1', {'k': 'tool', 'name': 'Task', 'text': 'read the vendor sheets'}, state='completed')
     assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'], (was, _screen(s, tid))
-    with at_work(): assert agenttools.on_him(s, tid, 'my_task') is None and agenttools.on_him(s, tid, 'propose')['rids'] == [rid], 'a read goes on; a second card waits'
-    assert agenttools.on_him(s, tid, 'propose') is None, 'an agent at rest is held by nothing: its next card stands behind the first'
+    assert agenttools.on_him(s, tid, 'my_task') is None and agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read goes on; a show waits'
+    assert agenttools.on_him(s, tid, 'propose') is None, 'a second card is kept behind the first (cardqueue), never drawn under it'
 
 
 def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():

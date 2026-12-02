@@ -37,9 +37,13 @@ export const withCards = (steps, cards) => {
   // step not drawn stands at the foot, in the order raised - never jumped to the top (the owner's live app, 2026-12-01: every card at its turn's top)
   // ...AND ONE THAT WAITS IS THE TURN'S LAST THING (chatlog.read places it after every step while it waits): a step pushed while it waits - work
   // that goes on under it, its subagents, its own commands (the owner, 2026-12-02) - joins the work above it, never a row under it
-  const waits = (c) => c.status === "pending" && c.after !== null;
+  // ...UNLESS IT STAYS WHERE IT WAS RAISED (`stays`, chatlog.read: what went on under it would be a new row over it): there it stands, and
+  // the work after it is not drawn until it is settled - then it comes under it, at the foot. Never pushed down (the owner, 2026-12-02)
+  const waits = (c) => c.status === "pending" && c.after !== null && !c.stays;
   const after = (id) => (cards || []).filter((c) => (id === undefined ? waits(c) || c.after === undefined || (c.after !== null && !at.has(c.after)) : !waits(c) && c.after === id)).map(mark);
-  return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
+  const held = (cards || []).find((c) => c.stays && c.status === "pending"), cut = held ? (steps || []).findIndex((s) => s.id === held.after) + 1 : 0;
+  const shown = held && cut > 0 ? steps.slice(0, cut) : steps || [];
+  return [...after(null), ...shown.flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
 // ...the words said while a card waited, from the step it was raised after (`raised`) to where it stands: work that went on under it, in its fold
 // above it - never a thing of its own drawn over the card already on screen

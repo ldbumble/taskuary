@@ -31,7 +31,8 @@ try {
       .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
     const seq = xs.map((x) => x.hasAttribute("data-tq-turn-cards") ? "card" : `file:${x.getAttribute("data-tq-turn-file").split(/[\\/]/).pop()}`);
     const top = document.querySelector("[data-tq-task-page] [data-tq-item]")?.getBoundingClientRect().top || 0;
-    window.__look.push([Math.round(performance.now() - t0), [...new Set(seq)].join(" > "), Math.round((xs[0]?.getBoundingClientRect().top || 0) - top)]);
+    const c = xs.find((x) => x.hasAttribute("data-tq-turn-cards"));
+    window.__look.push([Math.round(performance.now() - t0), [...new Set(seq)].join(" > "), c ? Math.round(c.getBoundingClientRect().top - top) : null]);
     if (window.__look.length < 6000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   const rec = await record(page, path.join(OUT, "video"), { secs: 60, mb: 80 });
   const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
@@ -45,6 +46,8 @@ try {
   const seqs = look.map((x) => x[1]), moved = [];
   for (let i = 1; i < seqs.length; i++) if (seqs[i] !== seqs[i - 1] && !seqs[i].startsWith(seqs[i - 1])) moved.push(`${look[i][0]} ms: ${seqs[i - 1]}  ->  ${seqs[i]}`);
   said.push(`${look.length} frames; what the chat drew, in order: ${[...new Set(seqs)].join("  |  ")}`);
+  const jumps = look.filter((x, i) => i && x[2] !== null && look[i - 1][2] !== null && x[2] !== look[i - 1][2]).map((x) => `${x[0]} ms: card top ${x[2]}`);
+  said.push(`frames where the card's top moved: ${jumps.length}${jumps.length ? ` (${jumps.slice(0, 8).join("; ")})` : ""}`);
   said.push(`frames where something already drawn moved or went: ${moved.length}${moved.length ? `\n  ${moved.slice(0, 8).join("\n  ")}` : ""}`);
   await writeFile(path.join(OUT, "frames.json"), JSON.stringify(look));
   await rec.stop({ sheet: 12 });

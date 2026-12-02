@@ -27,8 +27,10 @@ def answered(s):
     tid = s.create_task({'Title': 'Seats and budget for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'triage')
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'x:seats', 'ConversationId': 'c:seats', 'Channel': 'email', 'Subject': 'Seats',
                          'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SentAt': STAMP, 'BodyText': 'How many seats?', 'Status': 'routed'})
+    # ...his Send is after the agent's last words, on any clock: written in the other order, a slow runner put the words a second later
+    # than the send and the reply no longer answered the agent's turn (macOS CI, 0.4.6.37)
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Here is the reply - Forty seats.')
     s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'approved', 'DraftText': 'Forty seats.', 'FinalText': 'Forty seats.'})
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Sent. Nothing is left on my side.')
     s.reconcile_processing_membership(fixed_now=STAMP); s.activate_processing_reads(fixed_now=STAMP, live_state=[])
     return tid
 

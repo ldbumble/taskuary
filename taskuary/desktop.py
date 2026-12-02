@@ -269,6 +269,13 @@ def busy(store) -> list:
         logger.warning(f'closing: could not count running work - {e}'); return []
 
 
+# THE WINDOW'S TEXT CAN BE SELECTED AND COPIED, as in a browser tab (the owner, 2026-12-02: "we can't copy text in the agent from prompts
+# input"). pywebview's text_select defaults to False, and then its customize.js puts `body {user-select: none}` on every page - his own
+# lines in a chat, an agent's words, a report: nothing could be selected but a box's text. MAXIMIZED, on whatever screen it is: a fixed
+# 1280x840 was taller than a laptop's work area, so every launch opened hanging off the screen's edge (TQ-1251); Restore still gives it.
+WINDOW = dict(width=1280, height=840, min_size=(900, 600), maximized=True, text_select=True)
+
+
 def allow_text_menus() -> str:
     """A misspelt word in a box can be fixed with a right-click, as in any browser (TQ-1251: "taskuary is catching the typos, but not
     allowing me to edit them by clicking on it"). pywebview turns the web view's own menu off outside debug - WebView2's
@@ -743,9 +750,7 @@ def main():
     if running: splash(); return show_running(running)
     allow_downloads(webview)
     held, booted = {}, threading.Event()
-    # MAXIMIZED, on whatever screen it is: a fixed 1280x840 was taller than a laptop's work area, so every launch - an update's
-    # relaunch included - opened hanging off the screen's edge (TQ-1251). Restore still gives the 1280x840 window.
-    window = webview.create_window('Taskuary', html=SPLASH, width=1280, height=840, min_size=(900, 600), maximized=True)
+    window = webview.create_window('Taskuary', html=SPLASH, **WINDOW)
     # the window is up: the exe's splash hands over to it (and its own spinner and seconds take the wait from here)
     try: window.events.shown += lambda: splash()
     except Exception: pass

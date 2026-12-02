@@ -158,6 +158,23 @@ def test_a_right_click_on_a_typo_reaches_the_web_views_own_menu_again():
     with mock.patch.object(desktop.sys, 'platform', 'linux'): assert desktop.allow_text_menus() == ''
 
 
+def test_his_own_lines_in_a_chat_can_be_selected_and_copied_in_the_window():
+    """"we can't copy text in the agent from prompts input" (2026-12-02): the window was made with pywebview's default text_select=False,
+    whose page script puts `body {user-select: none}` on the app - his lines in a chat could not be selected at all. The window main() opens
+    is made with selection on, as a browser tab has it."""
+    import pytest
+    from unittest import mock
+    webview = pytest.importorskip('webview')
+    made = {}
+    def create_window(title, **kw): made.update(kw); raise SystemExit      # stop main() at the window: nothing boots, nothing opens
+    with mock.patch.object(webview, 'create_window', create_window), mock.patch.object(desktop, 'splash'), \
+         mock.patch.object(desktop, 'already_serving', return_value=None), mock.patch.object(desktop, 'held_elsewhere', return_value=None), \
+         mock.patch.object(desktop, 'allow_downloads'), mock.patch('taskuary.logs.setup'), mock.patch('threading.Thread'), \
+         mock.patch.object(desktop.sys, 'argv', ['taskuary']), pytest.raises(SystemExit):
+        desktop.main()
+    assert made.get('text_select') is True
+
+
 def test_the_windows_own_page_hears_the_microphone_without_webview2s_pop_up():
     """"press the mic ... no words show up" (2026-11-09): pywebview left the ask to WebView2's pop-up, back at every private launch. The
     app's own page on this computer gets the microphone; another page, or another permission, still gets the pop-up."""

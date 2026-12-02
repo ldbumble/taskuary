@@ -392,6 +392,13 @@
       "defaults": {"api_version": "v24.1"}, "host_hint": "https://yourvault.veevavault.com", "fields": [["Vault user name (an API-only user that may only read)", "user"]],
       "token": {"url": "/auth", "body": {"username": "{user}", "password": "{key}"}, "take": "sessionId", "ttl": 1200},
       "docs": "https://developer.veevavault.com/api/", "key": "password", "key_page": "your Vault admin (an API-only user)",
-      "desc": "Documents, objects and VQL query results as reports and an agent tool - GET /query?q=SELECT id, name__v FROM documents."}
+      "desc": "Documents, objects and VQL query results as reports and an agent tool - GET /query?q=SELECT id, name__v FROM documents."},
+    "centralreach": {"title": "CentralReach", "base": "https://partners-api.centralreach.com/enterprise/v1", "auth": "bearer", "probe": null,
+      "example": "/contacts/employee/<id>", "headers": {"x-api-key": "{cr_api_key}"},
+      "token": {"url": "https://login.centralreach.com/connect/token", "body": {"grant_type": "client_credentials", "client_id": "{client_id}", "client_secret": "{key}", "scope": "cr-api"}},
+      "fields": [["client id (from CentralReach's Implementations Team)", "client_id"], ["CR API key (the x-api-key CentralReach issued)", "cr_api_key"]],
+      "write_only": ["cr_api_key"], "scope_hint": "an API user whose CentralReach permissions grant this read",
+      "docs": "https://centralreach.com/resources/api/", "key": "client secret", "key_page": "your CentralReach representative - the Implementations Team issues the client id, secret and CR API key",
+      "desc": "Clients, staff, scheduling and billing records your CentralReach API user may read, as reports and an agent tool - GET /contacts/employee/<id>. Reads only: it is health information."}
   }
 }

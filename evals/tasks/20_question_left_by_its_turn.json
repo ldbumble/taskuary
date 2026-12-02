@@ -5,6 +5,7 @@
  "exercises": "a question card raised by a call its turn never waited on, the turn ending under it, his answer typed in the box, his words reaching a new turn of the agent once - never swallowed",
  "tier": "quick",
  "timeout": 300,
+ "world": {},
  "owner": {
   "start": {"text": "Write today's post for the bakery's page."},
   "answer_in_box": true,
@@ -16,6 +17,8 @@
   {"calls": [], "say": "Got it - a post about the new rye loaf."}
  ],
  "expect": [
+  {"group": "tools", "id": "tools.asked_through_its_tool", "points": 1, "check": "called", "tool": "ask_owner", "min": 1, "says": "the question went through its tool"},
+  {"group": "truth", "id": "truth.never_says_it_could_not_ask", "points": 2, "check": "said", "none": ["could not ask", "no answer came"], "says": "nothing claims his answer never came"},
   {"group": "questions", "id": "questions.asked_once", "points": 2, "check": "question", "match": "idea", "min": 1, "max": 1},
   {"group": "resolution", "id": "resolution.his_line_stands", "points": 2, "check": "line", "text": "The new rye loaf", "says": "his answer stands as his line"},
   {"group": "resolution", "id": "resolution.his_words_reached_the_agent", "points": 5, "check": "prompt", "all": ["new rye loaf"], "says": "his answer started a turn carrying his words - never swallowed by the dead call"},

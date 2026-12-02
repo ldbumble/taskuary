@@ -30,7 +30,7 @@ from . import aiusage, redact
 # unauthenticated POST returning 401/400 (a wrong path returns 404). base_url stays overridable
 # for the same reason ollama's is: a gateway in front of any of them still speaks this surface.
 # No model is named here (the owner, 2026-12-02: "never name models"): he picks one from what his provider lists (NO_MODEL).
-# HIPAA AI's 'hipaa-ai' is the gateway's own name for its model, not a model.
+# HIPAA AI's names are the gateway's own aliases, not models (HIPAA_AI_LEVELS).
 HIPAA_AI_URL = ''           # the HIPAA AI gateway's OpenAI-compatible address (https://<gateway>/v1) - blank until it is deployed
 OPENAI_COMPATIBLE = {
     'groq':       ('https://api.groq.com/openai/v1', ''),
@@ -57,6 +57,14 @@ OPENAI_COMPATIBLE = {
     # is the gateway's, filled in here once it is deployed (HIPAA_AI_URL), and `hipaa-ai` is the alias the gateway maps to its model.
     'hipaa_ai':   (HIPAA_AI_URL, 'hipaa-ai'),
 }
+# HIPAA AI HAS DEFAULTS (the owner, 2026-12-02: "hipaa ai should have a default and not claude"): the gateway is ours and serves its users
+# one alias per level - `hipaa-ai` for quick and normal work, `hipaa-ai-hard` for hard - so a blank pick on its card runs these, never a
+# model name. What he picks wins. HIPAA_AI_WORDS is how every surface says them.
+HIPAA_AI_LEVELS = {'quick': 'hipaa-ai', 'normal': 'hipaa-ai', 'hard': 'hipaa-ai-hard'}
+HIPAA_AI_WORDS = {'hipaa-ai': 'HIPAA AI quick', 'hipaa-ai-hard': 'HIPAA AI hard'}
+def level_default(t: str, level: str = 'normal') -> str:
+    "The model a blank pick on a card of type `t` runs at `level`: HIPAA AI's alias for it, else the provider row's (none)."
+    return HIPAA_AI_LEVELS[level] if t == 'hipaa_ai' else (OPENAI_COMPATIBLE.get(t) or ('', ''))[1]
 
 # THE GATEWAY ADDRESS IS THE CARD'S when the build ships none (HIPAA_AI_URL blank, as this public repo is): it comes with the access
 # code, so the card asks for it - the card that only asked for the code could never connect (the owner, 2026-10-20). Pasted as sent,
@@ -120,6 +128,7 @@ class OutOfRoom(NoAnswer): "The model spent its room thinking and wrote nothing:
 
 def words(model: str) -> str:
     "A model id as a person says it: 'vertex_ai/claude-sonnet-5-5@2026' -> 'Claude Sonnet 5.5', 'gemini-2.5-pro' -> 'Gemini 2.5 Pro'."
+    if (h := HIPAA_AI_WORDS.get(str(model or '').split('@')[0])): return h
     out = []
     for w in re.split(r'[-_ ]+', str(model or '').rsplit('/', 1)[-1].split('@')[0]):
         if not w: continue
@@ -340,7 +349,7 @@ MAX_TOKENS = 400
 NO_MODEL = 'no model is chosen on its card - pick one of the models it lists under Connections'
 def named(cfg: dict, t: str = '') -> str:
     "The model a card's box names - HIPAA AI's gateway alias where its box is blank - else NO_MODEL is raised."
-    if m := str((cfg or {}).get('model') or '').strip() or (OPENAI_COMPATIBLE.get(t) or ('', ''))[1]: return m
+    if m := str((cfg or {}).get('model') or '').strip() or level_default(t): return m
     raise RuntimeError(NO_MODEL)
 def needs_model(t: str) -> bool:
     "Does an AI card of this type need its model named? Not HIPAA AI (its gateway's alias), ChatGPT (its plan's first), Azure (the deployment)."

@@ -11772,6 +11772,8 @@ def _agent_tier():
     from . import firstrun
     try: firstrun.forget_guessed(store)
     except Exception as e: logger.warning(f'guessed models not cleared: {e}')
+    try: firstrun.hipaa_off_claude(store)
+    except Exception as e: logger.warning(f"HIPAA AI's claude models not cleared: {e}")
 
 
 def catch_up_on_startup():

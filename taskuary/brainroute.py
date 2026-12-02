@@ -184,9 +184,18 @@ def _own(store, pick: str, field: str, cfg=None) -> str:
 
 def strong_of(store, pick: str, cfg=None) -> str:
     """This brain's STRONG model: the one the Hard row under AI routing names on it (by_level, the one place for hard work's model - the
-    owner, 2026-12-02), or '' when that row is another AI's or none. Nothing is inferred from a model's name."""
+    owner, 2026-12-02), else its card's default for hard work (HIPAA AI's), else ''. Nothing is inferred from a model's name."""
     h = by_level(store).get('hard') or {}
-    return h.get('model', '') if pick and h.get('pick') == pick else ''
+    if pick and h.get('pick') == pick and h.get('model'): return h['model']
+    return _default(store, pick, 'hard')
+
+
+def _default(store, pick: str, level: str) -> str:
+    "The model a blank pick on an AI card runs at `level` (llm.level_default: HIPAA AI's aliases), '' on any other brain."
+    from . import llm
+    cid = str(pick or '')[10:] if str(pick or '').startswith('connector:') else ''
+    c = store.get_connector(int(cid)) if cid.isdigit() else None
+    return llm.level_default(c['Type'], level) if c and c.get('Type') == 'hipaa_ai' else ''
 
 
 # ONE MODEL, STILL THREE STEPS (the owner, 2026-11-06: "if it's api or something that only has one model use effort instead if they
@@ -231,7 +240,9 @@ def lift(store, pick: str, tier: str, model: str = '', cfg=None, agent: bool = F
 
 def spell(model: str) -> str:
     "'opus@high' -> 'opus, high effort'; '@high' -> 'its own model, high effort' - a pick as the reason line and Settings say it."
+    from .llm import HIPAA_AI_WORDS
     m, _, e = str(model or '').partition('@')
+    m = HIPAA_AI_WORDS.get(m, m)
     return f"{m or 'its own model'}, {e} effort" if e else m
 
 
@@ -488,7 +499,7 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
             # ...an AI that is off has no say in the tier: the one standing in runs the level on its own (below)
             elif tier == 'strong' and not m and not off(store, pick, want_pick is None) and not strong_of(store, pick) and not lift(store, pick, 'strong'):
                 tier, said = 'standard', '; it has no strong model, so standard'
-            g, model = GEAR_OF[tier], m or (lift(store, pick, tier, agent=job in LEVEL_JOBS) if tier in LIFT else '')
+            g, model = GEAR_OF[tier], m or (strong_of(store, pick) if tier == 'strong' else '') or (lift(store, pick, tier, agent=job in LEVEL_JOBS) if tier in LIFT else '')
             why = f"{JOB_WORDS[job]}{hard}: {lvl} work -> {_said(store, pick)}{f', {spell(model)}' if model else ''} as set in AI routing (rule {rule}){said}{held}"
         elif r and not want_model:
             tier, rule, said = r['use']['tier'], r['id'], ''
@@ -804,7 +815,7 @@ def _card_model(store, pick: str) -> str:
     cid = pick[10:] if pick.startswith('connector:') else ''
     c = store.get_connector(int(cid)) if cid.isdigit() else None
     t = (c or {}).get('Type') or ''
-    return (_own(store, pick, 'model') or _own(store, pick, 'deployment') or (llm.OPENAI_COMPATIBLE.get(t) or ('', ''))[1]
+    return (spell(_own(store, pick, 'model')) or _own(store, pick, 'deployment') or spell(llm.level_default(t))
             or 'no model chosen - pick one it lists on its card under Connections')
 
 

@@ -193,7 +193,7 @@ class OneRoadTests(unittest.TestCase):
         self.assertNotIn('light_model', json.loads(s.get_connector(cid)['ConfigJson']), 'blank is the card model')
         self.assertEqual(aidefaults.resolve(s, {}, 'triage_ai')['default_hint'], 'qm-core-4')
         s2, c2 = self._card({})
-        self.assertEqual(aidefaults.resolve(s2, {}, 'triage_ai')['default_hint'], 'hipaa-ai', "blank on a bare card is the gateway's own alias")
+        self.assertEqual(aidefaults.resolve(s2, {}, 'triage_ai')['default_hint'], 'HIPAA AI quick', "blank on a bare card is its quick default, in words")
 
     def test_the_assistant_never_rides_sorting_mails_quick_model(self):
         from taskuary import brainroute
@@ -435,7 +435,7 @@ def test_hipaa_ai_takes_effort_and_drops_it_quietly_when_its_gateway_refuses():
     assert sent[0]['reasoning_effort'] == 'high' and 'reasoning_effort' not in sent[1] and sent[0]['model'] == 'hipaa-ai'
     s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1, 'ConfigJson': json.dumps({'model': 'hipaa-ai'})}, 'owner')
-    assert brainroute.lift(s, f'connector:{cid}', 'strong', cfg={}) == 'hipaa-ai@high'
+    assert brainroute.lift(s, f'connector:{cid}', 'light', cfg={}) == 'hipaa-ai@low' and brainroute.strong_of(s, f'connector:{cid}') == 'hipaa-ai-hard'
 
 
 def _jpeg(channels: int, adobe: bool) -> bytes:

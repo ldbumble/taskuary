@@ -401,8 +401,8 @@ NEEDS_MODEL = '(required - pick one it lists)'
 
 
 def _conn_default(t: str) -> str:
-    from .llm import OPENAI_COMPATIBLE
-    return _CONN_HINT.get(t, '') or (OPENAI_COMPATIBLE.get(t) or ('', ''))[1] or NEEDS_MODEL
+    from .llm import level_default, words
+    return _CONN_HINT.get(t, '') or words(level_default(t)) or NEEDS_MODEL
 def _conn_models(t: str) -> list: return []
 
 

@@ -39,25 +39,27 @@ Keep roughly within the lengths noted; they're what the layout holds without ref
 
 ---
 
-## The copy as it stands (2026-11-05 - "Your AI work partner" voice)
+## The copy as it stands (2026-12-02 - "Agents do the work. You approve." voice)
 
-What it is: **Taskuary is your AI work partner.** Short, plain, one idea per line. Two lines from the mockup this voice came from were left out on purpose: **"HIPAA
-Certified"** (there is no official HIPAA certification and Taskuary has had no compliance audit - a public claim we
-cannot back) and **"Free in beta, limited time"** (the site says MIT licensed, free, no subscription; "limited time"
-contradicts it). Put either back only with that settled.
+What it is: **AI agents that do your work; you approve what leaves** - the line the README and the agent design open
+with. Refreshed against the product as it is today: an agent works each item as it arrives, every email, post and
+merge waits as a card for one press, and the page names only what the repo confirms. Still left out on purpose:
+**"HIPAA Certified"** (there is no official HIPAA certification and Taskuary has had no compliance audit; "HIPAA AI"
+below is the name of an AI connection, not a claim) and **"Free in beta, limited time"** (it is MIT licensed and free).
 
 | # | Slot | Now |
 |---|---|---|
-| 1a | Headline | `Your work,` / accent line `in the right order.` |
-| 1b | Under it | `Most AI tools help you finish a task. Taskuary helps you manage the entire responsibility.` (bold) then `Taskuary understands your role and responsibilities, pulls in work from mail, chats and business systems, spots what needs attention and what is slipping, and works alongside you to get it done - with you approving anything that leaves.` |
+| 1a | Headline | `Agents do the work.` / accent `You approve.` |
+| 1b | Under it | `Mail, chats, tickets and reports arrive in one list, and an agent works each one.` (bold) then `It reads the thread, looks things up, drafts the reply, builds the sheet, fills in the form. Where the next step is yours, it hands you one card to edit and press: Send, Post, Merge. Nothing is sent in your name until you press it.` |
 | 1c | Button / line under | `Download today` / `Windows · or pip install taskuary on macOS and Linux · try it in your browser` |
-| 1d | Four promises | `Runs on your computer` - Your data stays with you. · `Private by design` - Only what a task needs goes to the AI model you choose, with secrets removed first. · `Free and open source` - No subscription. · `Minutes to set up` - Download and start working. |
-| 2 | Three steps | `01 · IT ARRIVES` Everything in one place - Email, Teams, Slack, WhatsApp, tickets and reports - one list, in the order it came in. · `02 · IT GETS SORTED` Only what's yours - It reads the whole thread, drafts the answers, and turns real work into tasks. · `03 · IT GETS DONE` You say yes - Agents do the work while you're elsewhere. Nothing goes out until you approve. |
-| 3 | What it does | `Everything people ask of you, in one list.` / Sorted, started, and waiting on your yes. |
-| 3a-f | Six cards | Nothing goes out without you · Watch the work happen · Reports in plain English · Tell it once · Uses the AI you have · Your data stays home (`Runs on your computer and keeps your data in one file there. Only what a task needs goes to the AI model you choose, with secrets removed first.` + a Privacy link) - one line each |
+| 1d | Four promises | `Runs on your computer` - Your data stays with you. · `Private by design` - Only what a task needs goes to your AI. Saved passwords are never shown to it. · `Free and open source` - No subscription. · `Minutes to set up` - Pick your AI and an inbox. |
+| 2 | Three steps | `01 · IT ARRIVES` Everything in one place - Email, Teams, Slack, WhatsApp, tickets and reports - one list, sorted by what each needs from you. · `02 · IT GETS WORKED` An agent on each task - As it arrives, an agent reads the thread, looks things up and does the work. · `03 · IT GETS DONE` You press the last button - Every email, post and merge waits as a card. Edit it, press it, or say no. |
+| 3 | What it does | `Everything people ask of you, in one list.` / Sorted as it arrives, worked by an agent, waiting on your press. |
+| 3a-f | Six cards | Nothing goes out without you (`Every email, message and post is a card you can edit, send or turn down. What you typed is what goes.`) · Watch the work happen (`Each task is one chat: what the agent did, what it found, and the one step that needs you.`) · Reports in plain English (`"Every Monday, unpaid invoices over 30 days, to me and Erin." Read from your systems and sent on schedule.`) · Tell it once (`"Not our task." "Ray owns the ledger now." Every agent knows from then on, and your edits teach it how you write.`) · Uses the AI you have (`Claude Code, Codex or Gemini on your own plan, an API key, a local model, or your organisation's HIPAA AI.`) · Your data stays home (`Runs on your computer and keeps your data in one folder there. Only what a task needs goes to the AI you choose; with a local model, nothing leaves.` + a Privacy link) |
 | 4 | Download | `Download today.` / One app, three ways to install. Everything stays in one folder on your computer. New to it? Start here. |
-| 5 | Open source | `Built in the open.` / MIT licensed, and running its author's own inbox every day. |
-| 6 | Bottom strip | links incl. Privacy (docs/PRIVACY.md) · `it arrives → it gets sorted → it gets done` |
-| - | Tab title / previews | `Taskuary — your AI work partner. Your work, in the right order.` · search and social preview: `Your AI work partner. Mail, chats and tickets become one list in the right order; your agents do the work, and nothing goes out until you approve. Free, open source, runs on your computer.` |
+| 5 | Open source | `Built in the open.` / MIT licensed, and doing its author's own work every day. · Where it is: `One program on your computer, your data in one folder` · `15,000+ tests, run on Windows every push and on macOS every release` |
+| 6 | Bottom strip | links incl. Privacy (docs/PRIVACY.md) · `it arrives → it gets worked → you approve` |
+| - | Tab title / previews | `Taskuary — AI agents that do your work. You approve what leaves.` · search and social preview: `AI agents that work your mail, chats and tickets. Each one does the work and hands you one card to press: Send, Post, Merge. Free, open source, runs on your computer with the AI you already have.` |
 
-The README (both languages), the package description, the CLI help and the docs' header tag carry the same lines.
+The package description (`pyproject.toml`) and the CLI help still carry the earlier "AI work partner ... in the right
+order" line; bring them in step when this copy is approved.

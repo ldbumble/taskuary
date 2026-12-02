@@ -84,7 +84,8 @@ TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in
           'zuora': {'access_token': 'zu-tok', 'token_type': 'bearer', 'expires_in': 3599, 'scope': 'entity.1 platform.write', 'jti': 'j1'},
           'toast': {'token': {'tokenType': 'Bearer', 'accessToken': 'toast-tok', 'expiresIn': 86400}, 'status': 'SUCCESS'},
           'veeva': {'responseStatus': 'SUCCESS', 'sessionId': 'veeva-sess', 'userId': 1, 'vaultId': 2},
-          'tableau': {'credentials': {'token': 'tab-tok', 'site': {'id': 'site-1', 'contentUrl': 'f1'}, 'user': {'id': 'u1'}}}}
+          'tableau': {'credentials': {'token': 'tab-tok', 'site': {'id': 'site-1', 'contentUrl': 'f1'}, 'user': {'id': 'u1'}}},
+          'centralreach': {'access_token': 'cr-jwt', 'token_type': 'Bearer', 'expires_in': 3600}}
 KEYS = {'ghost': '6489a1b2:0a1b2c3d4e5f'}         # a key with a shape of its own; every other card's key is key-1
 
 

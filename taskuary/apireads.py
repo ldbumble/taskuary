@@ -315,11 +315,25 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     # IBKR's gateway runs on this computer with a certificate it made itself: trusted only there, never for an address off the machine
     if s.get('local_tls') and urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1'): kw['verify'] = False
     r = requests.post(url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post else requests.get(url, **kw)
-    if r.status_code >= 300:
-        why = (f" - the key was refused{'; ' + s['scope_hint'] if s.get('scope_hint') else ''}" if r.status_code in (401, 403) else '')
-        raise RuntimeError(f"{s['title']} answered {r.status_code}{why}: {r.text[:200]}")
+    if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too
     try: return r.json()
     except ValueError: return feed(r.text) if '<rss' in r.text[:500] or '<feed' in r.text[:500] else r.text
+
+
+def refused(s: dict, r) -> bool:
+    "The vendor turned the key away: a 401 or 403, or the row's own word for it where the vendor answers otherwise (Bing's 400 InvalidApiKey)."
+    return r.status_code in (401, 403) or bool(s.get('refused_when') and s['refused_when'] in (r.text or '')[:500])
+
+
+def answered(s: dict, a: str, r, need: str = '') -> RuntimeError:
+    "A vendor's no, in one shape for reads and writes: its code and words - and where it refused the key, what it needs and where to fix it."
+    why = ''
+    if refused(s, r):
+        need = need or s.get('scope_hint') or ''
+        fix = (f"sign in again on {SIGN_INS[a]}" if a in SIGN_INS and a != 'oauth' and not s.get('key') else f"sign in again on the {s['title']} card"
+               if a == 'oauth' else f"put a working {s.get('key') or 'key'} on the {s['title']} card" + (f" ({s['key_page']})" if s.get('key_page') else ''))
+        why = f" - the key was refused{'; it needs ' + need if need else ''} - {fix}"
+    return RuntimeError(f"{s['title']} answered {r.status_code}{why}: {(r.text or '')[:200]}")
 
 
 def feed(xml: str) -> list:

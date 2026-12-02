@@ -5088,6 +5088,19 @@
       "match": [
         "diffbot"
       ]
+    },
+    {
+      "type": "centralreach",
+      "title": "CentralReach",
+      "group": "Corporate systems",
+      "planned": false,
+      "desc": "Clients, staff, scheduling and billing records your CentralReach API user may read, as reports and an agent tool, through the credentials CentralReach issues your organization. Reads only - it is health information.",
+      "match": [
+        "centralreach",
+        "central reach",
+        "cr mobile",
+        "aba practice management"
+      ]
     }
   ]
 }

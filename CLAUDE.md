@@ -198,8 +198,13 @@ product: fix the code, never the test.
    task, and from where - never a move card first (the owner, 2026-11-27: "yes do all 10").
 2. **Press.** Approve or Send executes exactly what was shown, once. A second press does nothing.
    A card changed after it was shown does not run. A press after the agent stopped still executes.
-   A failed execution stays on its card, with the way past it, and its agent is woken once with what
-   failed and why - for a tab of a card with tabs, once every tab is settled (rule 3). His no is told to the agent as his own. His one press on a letter that says it
+   His press does the act on the card where it can, the card saying what runs - working while it runs, then
+   its result, "handed to the agent" only once the agent has it - and nothing else opens. What cannot finish
+   on the card (a sign-in, a site step, a press that failed) moves on at once: its agent is woken then with
+   what is left and why, its work below the card - never a press that leaves nothing happening (the owner,
+   2026-12-02: "if it can't be solved on card it should move on always. General rule always wins"; "If
+   handing to agent then it should hand to agent. Never leave user hanging.."). A failed execution stays on
+   its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** A card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
@@ -219,11 +224,14 @@ product: fix the code, never the test.
    its next turn. Nothing wakes it while a card waits (the owner, 2026-12-02: "never write under card
    when card waiting thorugh is still locked.."): a wake starts only when every card of that task that
    still waits is settled, and an unmet job with a `then` is one wake, never two. A card with tabs is
-   one action card: no press on one of its tabs wakes the agent, posted or failed; once every tab is
-   posted, failed or dismissed it is woken once, where one failed, a `then` follows or its job is
-   unmet (the owner, 2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the
-   regular rule that it's one action card that you do not move on until all 3 are either posted or
-   errored or dismissed. action cards all have the same rule..").
+   one action card: no press of a tab done on the card - posted or dismissed - wakes the agent; once every
+   tab is settled it is woken once, where a `then` follows or its job is unmet (the owner, 2026-11-29: "it
+   should not wake agent when you hit post on one card, because it's the same as the regular rule that
+   it's one action card that you do not move on until all 3 are either posted or errored or dismissed.
+   action cards all have the same rule.."). A tab that cannot finish on the card (rule 2) settles it: the
+   agent is woken once, at once, with that tab; the tabs still waiting leave the card, and once the
+   agent's work is over Taskuary raises them again as one new card at the foot, his edits kept (the
+   owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule always wins").
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
    while you have question. It should be question card no?"): one question or six is one question card, and it holds
    the agent at that call like every card (the owner, 2026-12-01: "just cards should show where the agent needs the
@@ -273,13 +281,14 @@ product: fix the code, never the test.
    disappear."). Nothing drawn in the chat ever disappears, hides or moves by itself. A card is drawn
    once, where the agent raised it - in the order of its turn, as it needs him (the owner, 2026-12-01:
    "just cards should show where the agent needs the user") - or, kept behind one that waited (rule 8),
-   at the foot of his chat once that one is settled; one the chat moved past while it was kept is greyed
-   where it would have stood and never comes up, and one its agent took back while it was kept was never
-   his to see (the owner, 2026-12-02: "Only one action card waits on screen."); an action card holds the agent at that
+   at the foot of his chat once that one is settled; one the chat moved past, or its agent took back, while
+   it was kept was never on his screen and is never drawn - nothing comes above his newest line - and its
+   agent is told it was set aside unshown (the owner, 2026-12-02: "Only one action card waits on screen."; "everything should queue"); an action card holds the agent at that
    call until he presses or dismisses it, then it goes on under it. Nothing of the agent's is drawn
    after a card that waits; only his own line may come after it. A pressed card shows its
-   result where it stands. On a card with tabs, once his press settles the tab shown - posted, failed
-   or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
+   result where it stands. On a card with tabs, once his press settles the tab shown on the card - posted
+   or dismissed - the card moves on to the next tab that waits; a tab that moved on to the agent (rule 3)
+   leaves the old card showing that tab's mark and the others "moved to the card below", never lit again; every tab stays in the row with its
    mark, a click away showing what came of it, and the last one settled stays shown (the owner,
    2026-11-29: "yes of course. How else would a bulk card work if it does not move to next tab??";
    his live app: he posted one tab of three and the others were gone, nothing below). A card the chat has

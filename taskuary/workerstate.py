@@ -158,6 +158,10 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
             from . import batch
             batch.turn_ended(store, tid)
         except Exception as e: logger.debug(f'task {tid}: the turn end was not passed on - {e}')
+        try:                                     # ...and what it left of a press handed to it fails on its card, the tabs moved stand again
+            from . import cardqueue
+            cardqueue.turn_over(store, tid, ended=kind in TERMINAL)
+        except Exception as e: logger.debug(f'task {tid}: the end of its turn was not settled on its cards - {e}')
     if kind == 'turn_end' or kind in REQUESTS:    # ...and its answer, or what it waits on, to the chats bound to it (agentchannels.py)
         try:
             from . import agentchannels

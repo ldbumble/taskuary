@@ -317,15 +317,17 @@ def w(tmp_path):
     world.close()
 
 
-def test_a_card_his_line_moved_past_while_queued_is_greyed_where_it_would_have_stood_and_never_comes_up_later(w):
+def test_a_card_his_line_moved_past_while_queued_is_never_drawn_and_its_agent_is_told_it_was_set_aside_unshown(w):
+    """It was never on his screen, and nothing comes above his newest line: his line is the last thing drawn, and the agent hears it was set
+    aside before he ever saw it."""
     from taskuary import cardqueue
     a, b = separate(w); w.says('Two posts are set up.'); w.read()
     w.types('Hold both - what is on my calendar?', 'l-cal'); got = w.read()
-    assert ('card', b, 'pending') not in drawn(got) and cardqueue.queued(w.s, w.tid) == set()
+    assert b not in [r[1] for r in drawn(got)] and cardqueue.queued(w.s, w.tid) == set()
+    assert rows(got)[-1][:2] == ('line', 'l-cal') or rows(got).index(('line', 'l-cal')) > max(i for i, r in enumerate(rows(got)) if r[0] == 'card'), rows(got)
+    assert 'Set aside before it was ever on his screen' in cardqueue.screen(w.s, w.tid)
     w.says('Nothing today.'); got = w.read()
-    assert [r for r in drawn(got) if r[1] == b] in ([], [('card', b, 'passed')]), drawn(got)
-    if (b_at := next((i for i, r in enumerate(rows(got)) if r[:2] == ('card', b)), None)) is not None:
-        assert b_at < rows(got).index(('line', 'l-cal')), 'greyed above his line, where it would have stood'
+    assert b not in [r[1] for r in drawn(got)], drawn(got)
     assert w.waiting() == [] and all(r[2] != 'pending' for r in drawn(w.read())), 'nothing comes up after the chat moved on'
 
 

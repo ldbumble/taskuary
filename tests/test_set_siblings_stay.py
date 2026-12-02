@@ -4,7 +4,8 @@ One invariant over every card that has siblings - a set under tabs, separate cal
 after the press every sibling that waits is still in the page's read with its tab, still drawn (the set's one card, or the next card in view),
 and the task reads as waiting on him while any does. And a set is ONE action card for waking (the owner's written OK, 2026-11-29: "it should
 not wake agent when you hit post on one card ... you do not move on until all 3 are either posted or errored or dismissed"): no press on one
-tab wakes its agent, posted or failed; once every tab is settled it is woken once, where one failed or a step of its own follows.
+tab done on the card wakes its agent; once every tab is settled it is woken once, where one failed or a step of its own follows - and one that cannot
+finish on the card (failed, handed for the site) moves on at once (MOVES_ON).
 
 Through the real tools and routes (the contract world: a stand-in LinkedIn, X and Reddit never connected). Invented people only."""
 import json
@@ -82,6 +83,22 @@ def stands(w, ids, settled):
     assert not cardqueue.row_over(w.s, w.tid) and set(waits) <= {r['ReviewId'] for r in w.s.waiting_reviews()}, 'the task does not read as waiting on him'
 
 
+# ...WHAT CANNOT FINISH ON ITS CARD MOVES ON (the owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule always
+# wins"): a press that failed, or one handed to the agent for the site, wakes it at once, and the tabs left come back as a new card after
+MOVES_ON = ('a post that fails', 'edit X, post via the browser')
+
+
+def moved_on(w, ids, first):
+    "The tabs left are not lost: moved off the card, then raised again as ONE new card at the foot once the agent's work is over."
+    rest = [i for i in ids if i != first]
+    assert all(cardqueue.moved(w.s.get_review(i)) for i in rest) and len(w.woken) == 1, w.woken
+    w.says('Done what I could.')
+    new = w.waiting(); got = w.read()
+    assert len(new) == 2 and drawn(got)[-1] == ('card', new[0], 'pending'), drawn(got)
+    names = dict(zip(ids, ('LinkedIn', 'X', 'Reddit')))
+    assert [t['name'] for ts in got['queue']['sets'].values() for t in ts if t['rid'] in new] == [names[i] for i in rest]
+
+
 @pytest.mark.parametrize('shape', list(SHAPES))
 def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape):
     ids = a_set(w); w.says('Three posts are set up below.')
@@ -91,6 +108,7 @@ def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape)
     first = ids[1] if 'X' in shape else ids[0]
     from taskuary.conversation import _card
     assert _card(w.s.get_review(first))['status'] == became
+    if shape in MOVES_ON: return moved_on(w, ids, first)
     stands(w, ids, {first})
     # ...on the browser road too: a card with tabs is one action card, heard once its last tab settles (locked rule 3; walk 36, F4)
     assert w.woken == [], f'a press on one tab of three woke its agent: {w.woken}'
@@ -100,10 +118,9 @@ def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape)
 @pytest.mark.parametrize('shape', ['a post that fails', 'post'])
 def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_and_only_where_one_failed(w, shape):
     ids = a_set(w); w.says('Three posts are set up below.')
-    SHAPES[shape][0](w, ids)
-    press(w, ids[1], 'reject')
+    press(w, ids[1], 'reject'); press(w, ids[2], 'reject')
     assert w.woken == [], 'nothing wakes while a tab still waits'
-    press(w, ids[2], 'reject')
+    SHAPES[shape][0](w, ids)
     assert len(w.woken) == (1 if 'fails' in shape else 0), w.woken
     cardqueue._SEEN.clear()
     assert cardqueue.row_over(w.s, w.tid) and [r[:2] for r in drawn(w.read())] == [('card', ids[0])]

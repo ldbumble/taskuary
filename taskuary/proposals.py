@@ -210,6 +210,8 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     try: p = json.loads(rv.get('DraftText') or '{}')
     except ValueError: p = {}
     if not is_post(p): return {'ok': False, 'why': 'Only a post goes through the browser.'}
+    # ...his Try again on one that failed (retryable - its agent ended its turn without putting it up, cardqueue.unfinished) hands it over again
+    if retryable(store, rv) and store.review_try_again(int(rid)): rv = store.get_review(int(rid)) or {}
     # ...and only one whose network is not connected (the owner, 2026-11-25: "if you can't connect then use the browser site"): a connected
     # card's one road is its connection - the press its card shows
     from .outbound import review_connect
@@ -225,16 +227,24 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
-    from . import cardqueue, events, general, outputs
+    from . import cardqueue, general, outputs
     tid, pic = int(rv['TaskId']), f" with the picture {outputs.folder(int(rv['TaskId'])) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=words)
-    # ...A TAB OF A SET IS ONE CARD FOR WAKING (locked rule 3; walk 36: X's tab pressed for the browser woke the agent with Reddit's tab still
-    # waiting - it told him Reddit waited, and Reddit's press then failed unheard): his words are the task's event now, and the set's one wake,
-    # once its last tab is settled, hands them over (verdicts._row_ended)
-    if cardqueue.tabs_wait(store, rv): events.note(store, tid, said); return {'ok': True, 'status': 'approved', 'told': ''}
+    # ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (cardqueue.move_on; the owner, 2026-12-02: "if it can't be solved on card it should move on
+    # always"): the tabs still waiting leave its card, to come back as a new one once this work is over, and its agent is woken now
+    cardqueue.move_on(store, rv)
     owed = [r for r in cardqueue.unheard_failures(store, tid) if r['ReviewId'] != int(rid)]
-    mark = lambda how: [store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how}) for x in (int(rid), *(r['ReviewId'] for r in owed))]
-    return {'ok': True, 'status': 'approved', 'told': general.to_agent(store, tid, said, actor, start=True, heard=mark)}
+    # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
+    # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
+    def mark(how):
+        for x in (int(rid), *(r['ReviewId'] for r in owed)): store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how})
+        store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+    told = general.to_agent(store, tid, said, actor, start=True, heard=mark)
+    if not told:                                          # ...no agent took it: nothing runs - said on its card, the tabs moved stand again
+        store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
+        cardqueue.bring_back(store, tid)
+    return {'ok': True, 'status': 'approved', 'told': told}
+NO_AGENT = 'handed to no agent'
 
 
 # THE PICTURE HE SAW IS THE PICTURE THAT GOES (red team round 6: a card kept its picture by name alone, so a file written over under that

@@ -14,10 +14,10 @@ def world(kind='general'):
     return s, s.create_task({'Title': 'Vendor review for Erin', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
 
 
-# EVERY CARD STANDS WHERE IT WAS RAISED (the owner, 2026-12-01: "everything else should be one way always. show where it raised like everything
-# else"): his own email - a card outside the line of cards - was hidden while the agent's card waited, and stood again once that was pressed
+# HIS OWN EMAIL QUEUES LIKE EVERY CARD (the owner, 2026-12-02: "everything should queue"): kept behind the agent's card on his screen, never
+# drawn beside it, and at the foot once that one is settled
 @pytest.mark.timeout(60)
-def test_his_own_email_is_drawn_where_it_was_raised_while_another_card_waits():
+def test_his_own_email_waits_behind_the_card_on_his_screen_and_comes_at_the_foot():
     from taskuary import conversation, general, proposals
     s, tid = world()
     general.wait_line(s, tid, 'Send Paula the numbers and archive the old sheet', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
@@ -26,9 +26,11 @@ def test_his_own_email_is_drawn_where_it_was_raised_while_another_card_waits():
     mine = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Paula - the numbers are attached.',
                          'Reason': 'your email - send it when you are ready', 'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []})})
     chatlog.advance(s, tid)
-    got = conversation.items(s, tid)['items']
-    drawn = {c.get('review') for x in got for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
-    assert mine in drawn and len(drawn) == 2, got
+    drawn = lambda: [c.get('review') for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+    [act] = drawn()
+    assert act != mine, 'one card on his screen: his email waits behind it'
+    s.decide_review(act, 'rejected', None, 'owner'); chatlog.advance(s, tid)
+    assert drawn() == [act, mine], 'his email at the foot once the first is settled'
 
 
 def test_an_item_is_appended_once_and_keeps_its_place_through_every_update():
@@ -1339,7 +1341,7 @@ def test_an_email_card_raised_blank_and_written_in_the_same_turn_carries_its_wor
     conversation.hear(s, tid, turn=True)
     rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'Origin': 'agent', 'DraftText': ''})
     chatlog.advance(s, tid)
-    assert chatlog.get(s, tid, f'r:{rid}') and not chatlog.get(s, tid, f'r:{rid}').get('was'), 'raised blank: its row stands, empty'
+    assert not chatlog.get(s, tid, f'r:{rid}'), 'raised blank: no card yet - a box with no words is none'
     assert s.update_review_draft(rid, 'Hi Gail, the October close is attached.', 'run-1')
     chatlog.advance(s, tid)
     row = chatlog.get(s, tid, f'r:{rid}')

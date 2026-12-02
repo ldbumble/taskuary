@@ -103,16 +103,14 @@ def obsolete_read(store, tid, review) -> bool:
 
 
 def in_line(r: dict) -> bool:
-    """A card of the line: one the owner presses - the agent's, triage's, or Taskuary's own close-out and skill alike (his live app,
-    2026-11-23: the skill stood outside the line, so the email in front of it thought nothing waited behind and offered Send and close;
-    the task closed, then came back for the skill). Never a workflow's own step, an email he wrote himself, nor one nobody has written
-    (a reply owed, a to-do's email)."""
+    """A card of the line: one the owner presses - the agent's, triage's, Taskuary's own close-out and skill, a routine's step and an email he
+    wrote himself alike (his live app, 2026-11-23: the skill stood outside the line, so the email in front of it thought nothing waited behind
+    and offered Send and close; the owner, 2026-12-02: "everything should queue"). Never one nobody has written (a reply owed, a to-do's email):
+    that is no card yet."""
     from .conversation import unwritten
     from .proposals import passed
     if passed(r) or unwritten(r): return False
-    if r['Kind'] == 'slot': return bool(str(r.get('DraftText') or '').strip()) and not str(r.get('Reason') or '').startswith('your email')
-    if r['Kind'] == 'action': return not (_p(r).get('block') or str(r.get('Reason') or '').startswith('the workflow'))
-    return True
+    return r['Kind'] != 'slot' or bool(str(r.get('DraftText') or '').strip())
 
 
 def _closeout(r) -> bool:
@@ -214,6 +212,10 @@ def _drawn_waiting(store, tid: int) -> list:
                  if r['Key'][2:].isdigit()]
     except Exception: return []                       # ...a store with no chat log (MemoryStore): nothing is drawn yet
 def queued(store, tid: int) -> set: return state(store, tid)['queued']
+def _was_drawn(store, tid: int, rid: int) -> bool:
+    "Was card `rid` of task `tid` ever drawn in his chat (chatlog.advance)?"
+    try: return bool(store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Key=?", (int(tid), f'r:{int(rid)}')))
+    except Exception: return False
 
 
 # ...WHETHER A CARD WAITED BEHIND ANOTHER IS KEPT AS IT HAPPENS (chatlog.advance writes it the first time it finds the card queued): told after
@@ -225,15 +227,10 @@ def keep_queued(store, q: dict) -> None:
     for rid in [r for r in q['queued'] if isinstance(r, int)]:
         if not store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=?", (rid, QUEUED)):
             store.audit('review', rid, QUEUED, 'taskuary', 'system', {'behind': (h or {}).get('rids', [None])[0]})
-def waited(store, tid: int, rid: int) -> dict | None:
-    """Did card `rid` of task `tid` wait behind another (keep_queued)? -> the chat row of the card it waited behind ({'Parent': None} where that
-    has none), else None. Come to the head, it is put at the chat's foot; moved past while it waited, greyed where that one stands."""
-    a = store._one("SELECT Detail FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? ORDER BY Id LIMIT 1", (int(rid), QUEUED))
-    if not a: return None
-    try: behind = (json.loads(a.get('Detail') or '{}') or {}).get('behind')
-    except (TypeError, ValueError): behind = None
-    row = store._one("SELECT * FROM chatlog WHERE TaskId=? AND Key=?", (int(tid), f'r:{behind}')) if behind else None
-    return row or {'Parent': None}
+def waited(store, tid: int, rid: int) -> bool:
+    """Did card `rid` of task `tid` wait behind another (keep_queued)? Come to the head, it is put at the chat's foot; settled while it waited
+    (set aside, taken back, replaced), it is never drawn - it was never on his screen."""
+    return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? LIMIT 1", (int(rid), QUEUED)))
 
 
 def behind_says(store, tid: int, rids) -> str:
@@ -265,7 +262,62 @@ def sets(store, tid: int) -> dict:
     for r in store._rows('SELECT * FROM review WHERE TaskId=? AND Batch IS NOT NULL ORDER BY ReviewId', (int(tid),)): by.setdefault(r['Batch'], []).append(r)
     went = ('approved', 'edited', 'sent')
     return {k: [{'key': str(r['ReviewId']), 'rid': r['ReviewId'], 'name': tab(store, r), 'done': r['Status'] != 'pending' and not handed(r),
-                 **({'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if is_set(rs)}
+                 **({'moved': True} if moved(r) else {'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if is_set(rs)}
+
+
+# WHAT CANNOT FINISH ON ITS CARD MOVES ON AT ONCE (the owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule
+# always wins"; his live task: he pressed X's tab of three for the browser, read "Handed to the agent", and nothing happened - its wake was held
+# for the tabs still waiting). A tab whose press the card cannot finish - handed to its agent for the site, or failed - settles its card: the
+# tabs still waiting are moved off it (kept, his edits on them too), its agent is woken now with what is left, and once that work is over
+# Taskuary raises the moved tabs again as a new card at the foot (bring_back). A tab done on the card just moves the card on (rule 10)
+MOVED, MOVES, BACK = 'moved to the card below - Taskuary raises it again once the work on the tab pressed is over', 'tabs_moved', 'tabs_back'
+def moved(r: dict) -> bool: return bool(r) and r.get('Status') == 'superseded' and r.get('DecideNote') == MOVED
+def move_on(store, rv: dict) -> list:
+    "Tab `rv` cannot finish on its card: its set's tabs that still wait are moved off it, to come back as a new card. -> their ids."
+    rs = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],)) if rv and rv.get('Batch') else []
+    if not is_set(rs): return []
+    left = [r['ReviewId'] for r in rs if r['ReviewId'] != rv['ReviewId'] and r['Status'] == 'pending'
+            and store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', MOVED)]
+    if left: store.audit('review', int(rv['ReviewId']), MOVES, 'taskuary', 'system', {'task': int(rv['TaskId']), 'rids': left})
+    return left
+def turn_over(store, tid: int, ended: bool = False) -> None:
+    """Task `tid`'s agent's turn is over: what it was handed and left unfinished fails on its card (unfinished), and the tabs moved off a card
+    stand again (bring_back). `ended`: its run is over (failed, stopped) - nothing of it will hear a press not yet told either."""
+    unfinished(store, tid, ended); bring_back(store, tid)
+# NEVER HANDED AND LEFT HANGING (the owner, 2026-12-02: "Never leave user hanging.."; his live task: the agent ended its turn over a post it was
+# handed and had not put up, its "attach the video, then press Post" a quiet line - the header read "agent done" and nothing was lit)
+UNFINISHED = 'the agent stopped without finishing it - Try again, or put it up yourself in the browser pane'
+def unfinished(store, tid: int, ended: bool = False) -> list:
+    """Each card on task `tid` his press handed to its agent - told of it (or its run `ended`: a start that failed told it nothing), and no
+    step of it waiting on him - that its turn ended with not done: failed on its card, with why and Try again lit (proposals.retryable), so
+    the task waits on him. -> their ids."""
+    from .proposals import FAILED_NOTE
+    steps = {_p(r).get('card') for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))}
+    out = []
+    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),)):
+        if not handed(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
+        if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
+            store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
+    return out
+def bring_back(store, tid: int) -> list:
+    """The work after a move (move_on) is over - its agent's turn ended, or no agent could take it: the tabs moved off task `tid`'s cards stand
+    again, raised by Taskuary as ONE new card at the chat's foot, each with his edits (rule 11), the first that waits open. -> the new ids."""
+    from .store import REVIEW_COLS
+    new = []
+    for a in store._rows("SELECT * FROM audit WHERE EntityType='review' AND Action=? ORDER BY Id", (MOVES,)):
+        d = json.loads(a['Detail'] or '{}')
+        if int(d.get('task') or 0) != int(tid) or store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=?", (a['EntityId'], BACK)): continue
+        store.audit('review', int(a['EntityId']), BACK, 'taskuary', 'system', {'task': int(tid)})
+        rs = [r for x in d.get('rids') or () if moved(r := store.get_review(int(x)) or {})]
+        ids = [store.add_review({**{k: r.get(k) for k in REVIEW_COLS if k not in ('FinalText', 'Status')}, 'Status': 'pending'}) for r in rs]
+        for r, i in zip(rs, ids):
+            if r.get('OwnerEdit'): store._exec('UPDATE review SET OwnerEdit=? WHERE ReviewId=?', (r['OwnerEdit'], i))
+        if len(ids) > 1:
+            from .bulkcard import new_key
+            store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(ids))})", (new_key(), *ids))
+        for i in ids: store._review_changed(i)
+        new += ids
+    return new
 
 
 # A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
@@ -469,7 +521,10 @@ def screen(store, tid: int, skip=()) -> str:
     def greyed(r, n):
         # ...ONCE THE CHAT HAS MOVED PAST IT, IT IS OVER (the owner, 2026-11-30: "You can never even relight an action card once we are past it by
         # next turn"): greyed for good; where the work still applies, it is a new card of the agent's
-        head = 'Greyed by an input your turn has not heard yet' if r.get('Status') == 'pending' else 'Greyed for good - the chat moved past it'
+        # ...one queued that never came to his screen is set aside unshown - he never saw it (the owner, 2026-12-02: "everything should queue")
+        unseen = r.get('ReviewId') and waited(store, tid, r['ReviewId']) and not _was_drawn(store, tid, r['ReviewId'])
+        head = ('Set aside before it was ever on his screen - the chat moved past it while it waited behind another' if unseen else
+                'Greyed by an input your turn has not heard yet' if r.get('Status') == 'pending' else 'Greyed for good - the chat moved past it')
         settled.append((r.get('DecidedAt') or r.get('CreatedAt') or '', head + (f' ({w})' if (w := passed_why(store, r)) else '') + f': {n}'))
     for u in (x for c in _units(store, tid, set()) for x in _each(c)):
         seen.update(u['rids'])

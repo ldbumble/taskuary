@@ -78,11 +78,15 @@ export const pressOf = (verb, act, p, text, values) => {
 // ...and the card reads what he pressed - his words, his picks - wherever the press ended: gone, or failed
 export const asLeft = (act, p, text, values) => ({ ...p, ...values, [textKey(act)]: text });
 // where the card stands: waiting on the press, gone with its words and link, or not gone (`live` false: a caller that only reads it)
+export const HANDING = "Handing it over to the agent…";
 export const viaBrowserSaid = (network) => `Handed to the agent - it puts this up on ${network || "the site"} in the browser, with these words`;
 export const stateOf = (row, live = true) => {
   const s = row?.Status, act = actionFor(row?.post?.type), w = wordsOf(act, row?.post || {});
   // ...a post handed to its agent for the site says so, never "Posted" before anything went up (the owner, 2026-11-22)
-  if ((s === "approved" || s === "edited") && row?.post?.result?.browser && !row?.post?.result?.done) return { done: true, said: viaBrowserSaid(row?.network), url: "" };
+  // ...and says Handed only once the agent has it (its result's `told`, proposals.via_browser): till then it is being handed over, never left
+  // reading as handed while nothing runs (the owner, 2026-12-02: "Never leave user hanging..")
+  const r = row?.post?.result;
+  if ((s === "approved" || s === "edited") && r?.browser && !r?.done) return r.told ? { done: true, said: viaBrowserSaid(row?.network), url: "" } : { done: true, handing: true, said: HANDING, url: "" };
   if (s === "approved" || s === "edited") return { done: true, said: w.done, url: row?.post?.result?.url || "" };
   if (s === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)

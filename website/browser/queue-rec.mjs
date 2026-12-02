@@ -1,8 +1,10 @@
 // EVERY CARD QUEUES, WATCHED ON THE REAL PAGE (not a test: nothing here runs in CI). node browser/queue-rec.mjs <out folder>
 // The owner, 2026-12-02: "Only one action card waits on screen. The second is kept (never lost) and appears at the bottom the moment the
 // first is pressed or dismissed." A: two posts, a call each - one drawn; Dismiss the first, the second comes at the foot. B: the same two,
-// and his line moves the chat past them - the one he saw greys where it stood, the one kept greys where it would have stood, and neither
-// comes up after. Every painted frame sampled (cards drawn, waiting, where each stands); the whole recorded (recorder.mjs).
+// and his line moves the chat past them - the one he saw greys where it stood, the one kept is never drawn: his line is the last thing.
+// C (the owner, 2026-12-02: "if it can't be solved on card it should move on always"): three posts on one card, Bluesky not connected -
+// Post via the browser on its tab settles the card, the agent works below it, and the tabs left come back as a new card under that.
+// Every painted frame sampled (cards drawn, waiting, where each stands, cards under his last line); the whole recorded (recorder.mjs).
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { startHarness } from "./harness.mjs";
@@ -30,13 +32,16 @@ try {
     const items = [...document.querySelectorAll("[data-tq-task-page] [data-tq-item]")], top0 = items[0]?.getBoundingClientRect().top || 0;
     const cs = [...document.querySelectorAll("[data-tq-task-page] [data-tq-review-card]")];
     const waits = cs.filter((c) => c.querySelector('[data-tq-act-state="waiting"]') || c.matches('[data-tq-act-state="waiting"]'));
-    window.__look.push([Math.round(performance.now() - t0), cs.length, waits.length, cs.map((c) => Math.round(c.getBoundingClientRect().top - top0)).join(","), items.length]);
+    const mine = [...document.querySelectorAll("[data-tq-task-page] .tq-aui-user")].pop()?.getBoundingClientRect().top ?? Infinity;
+    window.__look.push([Math.round(performance.now() - t0), cs.length, waits.length, cs.map((c) => Math.round(c.getBoundingClientRect().top - top0)).join(","), items.length,
+      cs.filter((c) => c.getBoundingClientRect().top > mine).length]);
     if (window.__look.length < 6000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   const sum = async (what) => {
     const look = await page.evaluate(() => window.__look || []);
     const two = look.filter((x) => x[2] > 1).length, shapes = [...new Set(look.map((x) => `${x[1]} drawn/${x[2]} waiting @${x[3]}`))];
     const rows = look.map((x) => x[4]), fewer = rows.some((x, i) => i && x < rows[i - 1]);
-    said.push(`${what}: ${look.length} frames; frames with two cards waiting: ${two}; chat rows ${Math.min(...rows)}..${Math.max(...rows)}${fewer ? " - A ROW WENT AWAY" : ""}; shapes in order: ${shapes.join(" -> ")}`);
+    const under = look.filter((x) => x[5] > 0).length;
+    said.push(`${what}: ${look.length} frames; frames with two cards waiting: ${two}; frames with a card under his last line: ${under}; chat rows ${Math.min(...rows)}..${Math.max(...rows)}${fewer ? " - A ROW WENT AWAY" : ""}; shapes in order: ${shapes.join(" -> ")}`);
     await writeFile(path.join(OUT, `${what.replace(/\W+/g, "-")}.json`), JSON.stringify(look));
   };
   const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
@@ -68,6 +73,26 @@ try {
   else said.push("B: no box found");
   await sleep(5000); await shot("b1-moved-past-greyed");
   await sum("B his line moves past both"); await rec2.stop({ sheet: 12 });
+
+  // ── C. one card, three tabs; Bluesky is not connected: his press on its tab moves on to the agent, the tabs left come back below ──
+  const three = [row("x_post", "We shipped the ledger export - totals now round to cents."), row("bluesky_post", "The ledger export now rounds totals to cents."),
+    { ...row("reddit_post", "Totals in the ledger export now round to cents."), DraftText: { ...row("reddit_post", "").DraftText, text: "Totals in the ledger export now round to cents.",
+      title: "Ledger export: totals round to cents", subreddit: "accounting" } }].map((r) => ({ ...r, Batch: "c1" }));
+  const cc = await api("/api/fixture/review-rows", { title: "Announce the export fix on three networks", connect: ["x", "reddit"], ask: "Post the export fix on X, Bluesky and Reddit.",
+    answer: "Three posts are set up below, one for each network.", rows: three });
+  await api(`/api/tasks/${cc.taskId}/trust`, {});
+  await open(cc.taskId); await shot("c0-three-tabs");
+  const rec3 = await record(page, path.join(OUT, "video-c"), { secs: 50, mb: 70 });
+  await watch(); await sleep(800);
+  said.push(`C Bluesky tab: ${await page.evaluate(() => { const t = [...document.querySelectorAll("[data-tq-line-tab]")].find((x) => /Bluesky/.test(x.innerText)); t?.click(); return t ? "shown" : "no tab"; })}`);
+  await sleep(1200);
+  said.push(`C press: ${await page.evaluate(() => { const b = document.querySelector('[data-tq-line-pane]:not([inert]) [data-tq-act-browser]'); if (!b) return "no Post via the browser"; b.click(); return b.innerText.trim(); })}`);
+  await sleep(4000); await shot("c1-handed-below");
+  said.push(`C card says: ${await page.evaluate(() => [...document.querySelectorAll("[data-tq-after]")].map((x) => x.innerText.trim()).join(" | "))}`);
+  await api("/api/fixture/agent-says", { taskId: cc.taskId, text: "Posted on Bluesky: https://social.example/alex/posts/2", end: true });
+  await sleep(5000); await shot("c2-tabs-left-below");
+  said.push(`C tabs: ${await page.evaluate(() => [...document.querySelectorAll("[data-tq-card-line]")].map((l) => [...l.querySelectorAll("[data-tq-line-tab]")].map((t) => `${t.innerText}:${t.getAttribute("data-tq-tab-state")}`).join(",")).join(" || "))}`);
+  await sum("C a tab that cannot finish on its card"); await rec3.stop({ sheet: 12 });
   said.push(`page errors: ${errors.length ? errors.join(" || ") : "none"}`);
 } catch (e) { said.push(`STOPPED: ${e.message}`); } finally {
   await writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n").catch(() => {});

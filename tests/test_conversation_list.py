@@ -742,13 +742,14 @@ class TheList(unittest.TestCase):
         got = self.list()
         # ...the turn that wrote it, found by its card - a slow runner may file a turn after it before this read (CI, 2026-11-22)
         turn = next(x for x in got['items'] if x['kind'] == 'turn' and its in [c['review'] for c in x.get('cards') or []])
-        self.assertEqual((got['letters'], [c['review'] for c in turn['cards']]), (turn['id'], [its, his]))   # waiting: its card, at the end of its turn (letters are card rows)
+        self.assertEqual((got['letters'], [c['review'] for c in turn['cards']]), (turn['id'], [its]))   # waiting: its card; his own queues behind it (2026-12-02)
         next_second()
         self.brain.delay = HOLD; self.say('Actually, the Quay.', 'l-two', wait=False); self.at_work()
         self.assertTrue(proposals.passed(s.get_review(its))); self.assertEqual(s.get_review(his)['Status'], 'pending')
         now = self.list(); old = next(x for x in now['items'] if x['id'] == turn['id'])
-        self.assertEqual([(c['what'], c['status'], c['was']['text']) for c in old['cards']], [('slot', 'passed', 'Paula - we are going with the Mill. Alex'),
-                                                                                         ('slot', 'pending', 'Ray - call me about the Mill.')])      # ...his own stands where it stood
+        self.assertEqual([(c['what'], c['status'], c['was']['text']) for c in old['cards']], [('slot', 'passed', 'Paula - we are going with the Mill. Alex')])
+        drawn = [c for x in now['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+        self.assertEqual([(c['review'], c['status']) for c in drawn if c['review'] == his], [(his, 'pending')])   # ...his own comes up, never set aside
         self.assertIn('the email to paula@northwind.example', self.brain.calls[-1])       # ...and its agent is told
         self.assertEqual(conversation.flow_breaks(now, got), [])
         # ...AND IT STAYS GREYED WHERE IT STOOD WHEN THE TURN ENDS, FOR GOOD (the owner, 2026-11-26: "Nothing comes back automatically";

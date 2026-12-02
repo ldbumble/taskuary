@@ -448,8 +448,8 @@ def chat_cards(s, tid):
 
 def test_a_line_typed_over_the_cards_greys_each_where_it_stood():
     """He typed under a bulk card with a note to Gail beside it. The bulk card read "pending" in the chat while every other surface read it set
-    aside. One card waits on his screen, the note kept behind it (the owner, 2026-12-02: "never 2 cards waiting"), and his line greys each -
-    the one he saw where it stood, the one kept where it would have stood - from the moment it is sent, and the same once its agent heard it."""
+    aside. One card waits on his screen, the note kept behind it (the owner, 2026-12-02: "never 2 cards waiting"), and his line greys the one
+    he saw where it stood - from the moment it is sent, and the same once its agent heard it; the one kept was never his to see."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         bulk = call(tid, 'propose_email', items=emails(10))
@@ -458,9 +458,9 @@ def test_a_line_typed_over_the_cards_greys_each_where_it_stood():
     assert chat_cards(s, tid) == {first: ('batch', 'pending')}, 'one waits on his screen; the note is kept behind it'
     time.sleep(1.1)                                                                      # (a stamp is a whole second)
     general.wait_line(s, tid, 'wait - leave out the corner lots', line_id='l-corner')
-    assert chat_cards(s, tid) == {first: ('batch', 'passed'), note: ('slot', 'passed')}, 'greyed where they stood'
+    assert chat_cards(s, tid) == {first: ('batch', 'passed')}, 'greyed where it stood; the note never drawn'
     proposals.set_aside_drafts(s, tid, time.time())                                      # ...as its agent hears the line
-    assert chat_cards(s, tid) == {first: ('batch', 'passed'), note: ('slot', 'passed')}, 'the same once heard: nothing appears, nothing goes'
+    assert chat_cards(s, tid) == {first: ('batch', 'passed')}, 'the same once heard: nothing appears, nothing goes'
 
 
 def test_a_standing_bulk_card_names_the_sentence_his_next_line_greys_it_with():
@@ -474,7 +474,7 @@ def test_a_standing_bulk_card_names_the_sentence_his_next_line_greys_it_with():
     assert [(k['what'], k['status'], k.get('aside')) for k in cards] == [('batch', 'pending', proposals.WROTE_PAST)]
 
 
-def test_a_bulk_card_raised_after_another_and_written_past_is_greyed_where_it_stood():
+def test_a_bulk_card_kept_behind_another_and_written_past_is_never_drawn():
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='First', text='Gail - the letters go out next.')['review_id']
@@ -482,9 +482,9 @@ def test_a_bulk_card_raised_after_another_and_written_past_is_greyed_where_it_st
     assert chat_cards(s, tid) == {note: ('slot', 'pending')}, 'one waits on his screen; the bulk card is kept behind it'
     time.sleep(1.1)
     general.wait_line(s, tid, 'hold everything', line_id='l-hold-all')
-    assert chat_cards(s, tid) == {note: ('slot', 'passed'), first: ('batch', 'passed')}
+    assert chat_cards(s, tid) == {note: ('slot', 'passed')}, 'the bulk card, never on his screen, is never drawn'
     proposals.set_aside_drafts(s, tid, time.time())
-    assert chat_cards(s, tid) == {note: ('slot', 'passed'), first: ('batch', 'passed')}
+    assert chat_cards(s, tid) == {note: ('slot', 'passed')}, 'the bulk card, never on his screen, is never drawn'
 
 
 def test_a_bulk_card_that_waited_its_turn_then_stood_and_went_stays_where_it_stood():

@@ -5,15 +5,15 @@
 // idea - one card showing all the items"): the count as its label (filesLabel), the bulk card's rows (Artifact Items) - each its name, kind and
 // size, its Download - and ONE preview under them, of the row picked (the first until he picks another)
 import React, { useState } from "react";
-import { Box, Button } from "@mui/material";
+import { Box } from "@mui/material";
 import { attUrl, useSave } from "./fileSave.js";
 import { CopyFile, FileDialog, isText, Preview } from "./PublishedPages.jsx";
 import { fileGroups, fileKind, filesLabel, mediaFit, sizeWords } from "./taskOutputs.js";
 import Artifact, { Items } from "./Artifact.jsx";
+import ExportMenu from "./ExportMenu.jsx";
 import { INK } from "./theme.jsx";
 
 const isPic = (f) => /^image\//.test(f?.content_type || "") && !/svg/.test(f?.content_type || "");
-const Download = ({ f, save, ...rest }) => <Button size="small" href={attUrl(f, true)} data-tq-download="" onClick={(e) => { e.preventDefault(); save(f); }} {...rest}>Download</Button>;
 
 // ...what the file is, drawn: the picture itself or its preview - the one body a single file and a group's picked row both show. A group's
 // row with no preview of its own (a deck, a workbook on an install with no openpyxl) shows what its "open" did before files were grouped -
@@ -32,7 +32,7 @@ function Group({ files }) {
   const [viewing, setViewing] = useState(null), [pick, setPick] = useState(null), [err, save, saved] = useSave();
   const one = files.length === 1, f = files.find((x) => x.path === pick) || files[0];
   const items = one ? [] : files.map((x) => ({ id: x.path, target: x.title || x.name, line: [fileKind(x), sizeWords(x.size)].filter(Boolean).join(" · "),
-    picked: x === f, onPick: () => setPick(x.path), tail: <Download f={x} save={save} sx={{ minWidth: 0 }} /> }));
+    picked: x === f, onPick: () => setPick(x.path), tail: <ExportMenu icon file={x} save={save} data-tq-download="" /> }));
   return (
     <div className="tq-published" data-tq-turn-files="">
       {one
@@ -41,7 +41,7 @@ function Group({ files }) {
               <button type="button" className="tq-published-name" onClick={() => setViewing(f)} title="Open it here">
                 <b>{f.title || f.name}</b><span>{isPic(f) ? "picture" : f.preview || "file"} · open</span></button>
               {isText(f) && <CopyFile f={f} />}
-              <Download f={f} save={save} />
+              <ExportMenu file={f} save={save} data-tq-download="" />
             </div>
             <Body f={f} onView={setViewing} />
           </Artifact>
@@ -49,7 +49,7 @@ function Group({ files }) {
             <Box className="tq-published-list" sx={{ px: 1.25, pt: 1, pb: 0.75 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
                 <Box data-tq-artifact-label="" sx={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: INK }}>{filesLabel(files)}</Box>
-                <Button size="small" data-tq-download-all="" onClick={() => files.forEach(save)}>Download all</Button>
+                <ExportMenu files={files} save={save} data-tq-download-all="" />
               </Box>
               <Items items={items} />
             </Box>

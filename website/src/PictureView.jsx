@@ -3,13 +3,14 @@
 // The wheel, a pinch, + and - zoom it about the pointer; a drag moves it once zoomed; a press on it zooms in there, or back; the arrows step through the
 // card's others (`files`); Esc, the cross or a press past it closes it. FileDialog opens a picture here, so every road to one is this one
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Button, Dialog, IconButton, Typography } from "@mui/material";
+import { Box, Dialog, IconButton, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
 import RemoveIcon from "@mui/icons-material/Remove";
 import { attUrl, useSave } from "./fileSave.js";
+import ExportMenu from "./ExportMenu.jsx";
 import { useOverlay } from "./overlays.js";
 import { FIT, MAX, STEP, keyOf, pan, pictureList, stepAt, zoomAt } from "./pictureZoom.js";
 
@@ -69,7 +70,7 @@ export function PictureDialog({ file, files = null, onClose }) {
         <IconButton size="small" aria-label="Zoom out" data-tq-zoom-out="" disabled={!big} onClick={() => zoom(1 / STEP)}><RemoveIcon fontSize="small" /></IconButton>
         <Typography data-tq-zoom-at="" sx={{ fontSize: 12, color: "var(--tq-muted, #858078)", width: 40, textAlign: "center", flexShrink: 0 }}>{`${Math.round(v.s * 100)}%`}</Typography>
         <IconButton size="small" aria-label="Zoom in" data-tq-zoom-in="" disabled={v.s >= MAX} onClick={() => zoom(STEP)}><AddIcon fontSize="small" /></IconButton>
-        {!f.missing && <Button size="small" onClick={() => save(f)} data-tq-download="" sx={{ flexShrink: 0 }}>Download</Button>}
+        {!f.missing && <ExportMenu file={f} save={save} data-tq-download="" />}
         <IconButton size="small" aria-label="Close" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
       </Box>
       {/* ...a press on the window past the picture closes it, as one past the dialog does - a drag that ends there does not */}

@@ -59,7 +59,8 @@ globalThis.__R.jsxs = globalThis.__R.jsx; globalThis.__R.createElement = (type, 
 const MUI = "export const Box = 'Box', Button = 'Button', Checkbox = 'Checkbox', CircularProgress = 'Spin', Typography = 'Typography', Dialog = 'Dialog', IconButton = 'IconButton';";
 const BASE = { "react": "export const { useState, useRef, useEffect, useLayoutEffect, useMemo, useContext, Children, createElement } = globalThis.__R; export default globalThis.__R;",
   "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;", "@mui/material": MUI,
-  "./fileSave.js": "export const attUrl = (f) => f.url, useSave = () => ['', () => {}, ''];", "./theme.jsx": "export const INK = '', ACCENT = '', ALERT_INK = '', BORDER = '', DIM = '', FAINT = '', label = {};" };
+  "./fileSave.js": "export const attUrl = (f) => f.url, useSave = () => ['', () => {}, ''];", "./theme.jsx": "export const INK = '', ACCENT = '', ALERT_INK = '', BORDER = '', DIM = '', FAINT = '', label = {};",
+  "./ExportMenu.jsx": "export default 'ExportMenu';" };
 const ICONS = Object.fromEntries(["Add", "ChevronLeft", "ChevronRight", "Close", "Remove", "OpenInNew"].map((n) => [`@mui/icons-material/${n}`, `export default '${n}';`]));
 const expand = (n) => Array.isArray(n) ? n.map(expand) : n && typeof n === "object" && typeof n.type === "function" ? expand(n.type(n.props))
   : n && typeof n === "object" ? { ...n, props: { ...n.props, children: expand(n.props.children) } } : n;

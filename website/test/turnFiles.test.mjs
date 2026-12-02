@@ -51,6 +51,25 @@ test("nine files one turn made are one artifact: its label, nine rows, one previ
   assert.match(html, />workbook · 20 KB</);
 });
 
+// ONE DOWNLOAD FOR EVERY FILE (the owner, 2026-12-01: "I love the ui on the export button ... We should do something like this on our
+// export/download buttons"): its own kind first, then only the kinds the server writes well from it (officefiles.export) - none in the demo
+test("the Download menu offers a file's own kind, then only what the server can write from it", async () => {
+  const { exportsOf } = await bundle(`export { exportsOf } from "./src/fileSave.js";`);
+  const kinds = (f) => exportsOf({ url: `/api/task-outputs/7/${f.name}`, ...f }).map((r) => `${r.word}${r.to ? `>${r.to}` : ""}`);
+  assert.deepEqual(kinds({ name: "notes.md" }), ["Markdown", "Word>docx", "PDF>pdf"]);
+  assert.deepEqual(kinds({ name: "plain.txt" }), ["Text", "Markdown>md", "Word>docx", "PDF>pdf"]);
+  assert.deepEqual(kinds({ name: "review.docx" }), ["Word", "Markdown>md", "PDF>pdf"]);
+  assert.deepEqual(kinds({ name: "Result", content_type: "text/markdown" }), ["Markdown", "Word>docx", "PDF>pdf"], "a session's written result");
+  assert.deepEqual(kinds({ name: "rates.csv" }), ["CSV", "Excel>xlsx"]);
+  for (const [n, w] of [["Site 1.xlsx", "Excel"], ["chart.png", "PNG"], ["summary.pdf", "PDF"], ["page.html", "Web page"], ["notes.zip", "Zip"]])
+    assert.deepEqual(kinds({ name: n }), [w], `${n} is only itself`);
+  assert.deepEqual(kinds({ name: "notes.md", url: "data:text/markdown;base64,IyBh" }), ["Markdown"], "the static demo has no server to write one");
+  assert.deepEqual(kinds({ name: "notes.md", missing: true }), ["Markdown"]);
+  const html = (await P).draw([{ ...wb(1), path: "notes.md", name: "notes.md", preview: "text", url: "/api/task-outputs/7/notes.md" }]);
+  assert.match(html, /aria-haspopup="menu"[^>]*data-tq-download=""/, "a file with other kinds opens the menu");
+  assert.doesNotMatch((await P).draw([wb(1)]), /aria-haspopup/, "one that is only itself saves at the press, no menu of one");
+});
+
 test("two show calls in one turn are two artifacts; one call's files are one", async () => {
   const f = (name, call) => ({ ...wb(1), id: `output:${name}`, path: name, name, handed: true, call });
   const html = (await P).draw([f("chart.png", 0), f("numbers.xlsx", 1), f("notes.xlsx", 1)]);
@@ -76,7 +95,8 @@ test("picking a row shows that file in the one preview", async () => {
   const stub = { "react": "export const { useState } = globalThis.__R; export default globalThis.__R;", "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;",
     "@mui/material": "export const Box = 'Box', Button = 'Button';", "./fileSave.js": "export const attUrl = (f) => f.url, useSave = () => ['', () => {}, ''];",
     "./PublishedPages.jsx": "export const CopyFile = 'CopyFile', FileDialog = 'FileDialog', Preview = 'Preview', isText = () => false;",
-    "./Artifact.jsx": "export default 'Artifact'; export const Items = 'Items';", "./theme.jsx": "export const INK = '';" };
+    "./Artifact.jsx": "export default 'Artifact'; export const Items = 'Items';", "./theme.jsx": "export const INK = '';",
+    "./ExportMenu.jsx": "export default 'ExportMenu';" };
   const { default: TurnFiles } = await bundle(`export { default } from "./src/TurnFiles.jsx";`, [{ name: "stubs", setup(b) {
     b.onResolve({ filter: /.*/ }, (a) => (a.path in stub ? { path: a.path, namespace: "stub" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stub[a.path], loader: "js" })); } }]);

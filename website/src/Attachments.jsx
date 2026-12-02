@@ -4,10 +4,10 @@
 import React, { useEffect, useState } from "react";
 import { Box, CircularProgress, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
-import DownloadIcon from "@mui/icons-material/Download";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import api from "./api";
 import { attUrl, useSave } from "./fileSave.js";
+import ExportMenu from "./ExportMenu.jsx";
 import { bareLine } from "./mailLinks.js";
 import { FileDialog, FileView } from "./PublishedPages.jsx";
 import { AttachChip, AttachRow } from "./promptImages.jsx";
@@ -124,10 +124,7 @@ export const Attachments = ({ messageId, canFetch, dense, original, skip = null,
                 <GraphicEqIcon sx={{ fontSize: 13, color: "var(--tq-success, #6f8a6e)" }} />
                 <Typography variant="caption" sx={{ color: INK, flex: 1, minWidth: 0 }} noWrap title={a.name}>{clipName(a)}</Typography>
                 <Typography variant="caption" sx={{ color: FAINT, fontSize: 9.5 }}>{kb(a.size)}</Typography>
-                <Box component="a" href={attUrl(a, true)} title="save the audio"
-                  sx={{ display: "inline-flex", color: FAINT, "&:hover": { color: INK } }}>
-                  <DownloadIcon sx={{ fontSize: 14 }} />
-                </Box>
+                <ExportMenu icon file={a} save={save} sx={{ p: 0.25 }} />
               </Box>
               {/* preload="none": a day of chat rows must not pull every clip off disk on render */}
               <Box component="audio" controls preload="none" src={attUrl(a)}
@@ -156,11 +153,12 @@ export const Attachments = ({ messageId, canFetch, dense, original, skip = null,
               sx={{ opacity: hrefOf(a, original) ? 1 : 0.6, cursor: hrefOf(a, original) ? "pointer" : "default" }} />
           ))}
         </AttachRow>
-        {saveErr && <Typography variant="caption" data-tq-file-error="" sx={{ display: "block", mt: 0.5, color: DIM }}>{saveErr}</Typography>}
-        {saved && <Typography variant="caption" data-tq-file-saved="" sx={{ display: "block", mt: 0.5, color: DIM }}>{saved}</Typography>}
         {open && files.some((a) => a.id === open.id) && <FileView key={open.id} file={open} onClose={() => setOpen(null)} />}
         </Box>
       )}
+      {/* ...what a chip's or a clip's save came to, under them both */}
+      {saveErr && <Typography variant="caption" data-tq-file-error="" sx={{ display: "block", mt: 0.5, color: DIM }}>{saveErr}</Typography>}
+      {saved && <Typography variant="caption" data-tq-file-saved="" sx={{ display: "block", mt: 0.5, color: DIM }}>{saved}</Typography>}
       {/* full size, on top of everything - a screenshot of a spreadsheet is unreadable inline - in the one file dialog (FileDialog), the mail's other pictures a step away */}
       <FileDialog file={big} files={imgs} onClose={() => setBig(null)} />
     </Box>

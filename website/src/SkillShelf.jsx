@@ -6,12 +6,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Switch, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import api from "./api.js";
 import DocsView from "./DocsView.jsx";
 import NewSkillDialog from "./NewSkillDialog.jsx";
-import { BORDER, DIM, FAINT, INK, PANEL, mono } from "./theme.jsx";
+import ExportMenu from "./ExportMenu.jsx";
+import { useSave } from "./fileSave.js";
+import { ALERT_INK, BORDER, DIM, FAINT, INK, PANEL, mono } from "./theme.jsx";
 import { plural } from "./timeWords.js";
 import { takeSkillAsk } from "./skillOpen.js";
 import { SkillProfile } from "./Workstream.jsx";
@@ -51,7 +52,7 @@ export async function exportSkill(slug) {
 }
 
 export function SkillRow({ b, onOpen, onToggle, reload }) {
-  const on = b.enabled !== false;
+  const on = b.enabled !== false, [err, save] = useSave();
   return (
     <Box data-tq-skill={b.slug} onClick={onOpen}
       sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.25, px: 0.5, cursor: "pointer", borderBottom: `1px solid ${BORDER}`,
@@ -66,8 +67,8 @@ export function SkillRow({ b, onOpen, onToggle, reload }) {
         {!!b.used_by?.length && <Typography variant="caption" data-tq-skill-used-by="" sx={{ color: FAINT, display: "block" }} noWrap>used by {b.used_by.join(", ")}</Typography>}
       </Box>
       <SkillProfile skill={b} reload={reload} />
-      <Button size="small" variant="text" data-tq-skill-export={b.slug} startIcon={<FileDownloadOutlinedIcon sx={{ fontSize: 15 }} />}
-        onClick={(e) => { e.stopPropagation(); exportSkill(b.slug).catch(() => {}); }} sx={{ flexShrink: 0, color: DIM, minWidth: 0 }}>Export</Button>
+      <span onClick={(e) => e.stopPropagation()}>
+        <ExportMenu label="Export" save={() => save(() => exportSkill(b.slug))} data-tq-skill-export={b.slug} title={err || undefined} sx={{ color: err ? ALERT_INK : DIM }} /></span>
       <Typography variant="caption" sx={{ color: on ? DIM : FAINT, flexShrink: 0 }}>{on ? "triage matches it" : "off - kept, not matched"}</Typography>
       <Switch size="small" checked={on} inputProps={{ "aria-label": `${b.title}: ${on ? "on" : "off"}` }}
         onClick={(e) => e.stopPropagation()} onChange={() => onToggle(!on)} />

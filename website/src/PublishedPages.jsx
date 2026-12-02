@@ -18,6 +18,7 @@ import { csvRows, fitSvg, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shu
 import { deliverables, linesFit, MEDIA_H, mediaFit } from "./taskOutputs.js";
 import "./publishedPages.css";
 import Artifact from "./Artifact.jsx";
+import ExportMenu from "./ExportMenu.jsx";
 import { PictureDialog } from "./PictureView.jsx";
 
 // sandboxed WITHOUT allow-same-origin: the page's scripts run (charts, tabs) but in an opaque origin -
@@ -223,7 +224,7 @@ function FileBox({ file, onClose }) {
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth data-tq-file-dialog={file.path || file.name}>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, py: 1, fontSize: 15 }}>
         <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</b>
-        {!file.missing && <Button size="small" onClick={() => save(file)} data-tq-download="">Download</Button>}
+        {!file.missing && <ExportMenu file={file} save={save} data-tq-download="" />}
         <IconButton size="small" aria-label="Close" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
       </DialogTitle>
       <DialogContent dividers sx={{ p: 0, minHeight: 240 }}>
@@ -243,7 +244,7 @@ export function FileView({ file: f, onClose }) {
         <div className="tq-published-row">
           <span className="tq-published-name tq-published-file"><b>{f.name}</b><span>{label(f)}{f.size ? ` · ${sizeOf(f.size)}` : ""}</span></span>
           {isText(f) && <CopyFile f={f} />}
-          <Button size="small" href={attUrl(f, true)} title="Save a copy" data-tq-download="" onClick={(e) => { e.preventDefault(); save(f); }}>Download</Button>
+          <ExportMenu file={f} save={save} data-tq-download="" />
           {onClose && <Button size="small" onClick={onClose} title="Put it away">Hide</Button>}
         </div>
         {err && <div className="tq-published-note" data-tq-file-error="">{err}</div>}
@@ -270,8 +271,7 @@ function OutputFile({ file: p, open, onToggle, verb = "" }) {
         {can && <Button size="small" variant={open ? "contained" : "outlined"} disableElevation onClick={onToggle}
           title={open ? "Hide the preview" : "Show it here"} data-tq-open={verb ? "" : undefined}>{open ? (verb ? "Hide" : "Hide preview") : verb || "Preview"}</Button>}
         {!p.missing && isText(p) && <CopyFile f={p} />}
-        {!p.missing && <Button size="small" href={attUrl(p, true)} title="Save a copy" data-tq-download=""
-          onClick={(e) => { e.preventDefault(); save(p); }}>Download</Button>}
+        {!p.missing && <ExportMenu file={p} save={save} data-tq-download="" />}
       </div>
       {p.note && !p.missing && <div className="tq-published-note">{p.note}</div>}
       {err && <div className="tq-published-note" data-tq-file-error="">{err}</div>}
@@ -338,10 +338,7 @@ function PageRow({ p, open, onToggle, verb }) {
         {p.url && verb && <Button size="small" variant={open ? "contained" : "outlined"} disableElevation data-tq-open=""
           onClick={onToggle} title={open ? "Hide it" : "Show it here"}>{open ? "Hide" : verb}</Button>}
         {p.url && isText(p) && <CopyFile f={p} />}
-        {p.url && (
-          <Button size="small" href={attUrl(p, true)} title="Save a copy" data-tq-download=""
-            onClick={(e) => { e.preventDefault(); save(p); }}>Download</Button>
-        )}
+        {p.url && <ExportMenu file={p} save={save} data-tq-download="" />}
         {p.external_url && (
           <Button size="small" variant="outlined" href={p.external_url} target="_blank" rel="noopener noreferrer"
             endIcon={<OpenInNewIcon sx={{ fontSize: 13 }} />}>Open on claude.ai</Button>

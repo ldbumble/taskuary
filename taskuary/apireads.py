@@ -85,7 +85,9 @@ def _fill(tpl: str, cfg: dict, host=False) -> str:
 def base_of(t: str, cfg: dict, key: str = '') -> str:
     s = table()[t]
     if s.get('base'): return _fill(s['base'], Fields(t, cfg, key), host=True).rstrip('/')
-    host = str(cfg.get('host') or s.get('default_host') or '').strip().rstrip('/')
+    # ...a card that keeps its address under a name of its own, often as a bare name (Shopify's shop: northwind -> northwind.myshopify.com)
+    host = str(cfg.get(s.get('host_field') or 'host') or s.get('default_host') or '').strip().rstrip('/')
+    if host and s.get('host_fmt') and '.' not in host: host = s['host_fmt'].format(host)
     if not host: raise RuntimeError(f"{s['title']} needs its address on the card ({s.get('host_hint') or 'https://...'})")
     if not host.startswith(('https://', 'http://')): host = f'https://{host}'
     return host + _names(s.get('suffix') or '', Fields(t, cfg, key))

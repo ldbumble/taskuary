@@ -31,7 +31,7 @@ class OneCardTwoRoles(unittest.TestCase):
                                 # ...and the ones that sign in by OAuth or push (tests/test_oauth_sources.py)
                                 'webex', 'zoom_chat', 'threads', 'hubspot', 'salesforce', 'docusign', 'basecamp_todos', 'mailgun', 'line', 'sendgrid',
                                 # ...and the ones whose source's own token reads and writes for agents too (2026-12-02)
-                                'square'})
+                                'square', 'shopify'})
         for t in both:
             self.assertEqual(store_mod.DEFAULT_ROLES[t], 'trigger,report,tool', t)
             self.assertEqual(reports.card_of(f'{t}_read'), t)

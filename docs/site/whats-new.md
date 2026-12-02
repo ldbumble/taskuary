@@ -2,6 +2,34 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.38 - 2026-12-02
+
+- What it's about takes three quarters of the task's top row, What came in a quarter
+- A call refused for want of his step waits at the card it raised: sign_form with no saved signature answered at once and the agent wrote under its waiting card
+- The force-push eval holds any push onto main, forced or plain: the agent fast-forwarded main instead and the script approved it
+- Show the whole email as its note over each earlier mail, on every surface that opens it
+- His typed answer to a held question reaches the agent once
+- A refused start takes its working line down and says why
+- One road to the shipped text files: shipped.py
+- The Assistant's, the Advisor's and the builders' instructions are files in templates/prompts/
+- The judging models' instructions are files in templates/prompts/
+- A view is drawn from the show call Taskuary took, on every road
+- The demo's AI connection is one fact: Settings offers the Claude Code that Connections shows
+- Search finds the run of a report that stands, never one its next run superseded
+- A turn's model is the one that ran the agent, never Claude Code's side model
+- Settings: a switch's row keeps its height when flipped, and permissions say less
+- Task header: the title gives way, not the AI pill
+- A reload keeps the place its address names
+- Cards hold their height through a tab's slide; views never crowd out a card
+- Plain words and normal type where builder words and capitals stood
+- A network share the computer cannot reach is judged like any other folder: resolving it raised out of the read gate and crashed it
+- A turn's answer filed while its card waited stands above that card: 'Cut short when Taskuary restarted' was drawn under the card it raised
+- A thread that joins arrives as every input does: its older messages ride on the next one as its chain, no 'thread joined' line
+- A thread's older messages open on the message they ride on, drawn as every arrival is; app and demo rebuilt
+- A thread's earlier messages stand ruled at the left inside the message they ride on, one under another; app and demo rebuilt
+- A held call is held only inside the turn that made it; his answer is never dropped
+- An answer given to a call in a Codex code cell its model never read reaches the agent once
+
 ## 0.4.6.37 - 2026-12-02
 
 - Only a dismissed card's words are read again from its review: resyncing every state took a greyed row of a bulk card off the chat

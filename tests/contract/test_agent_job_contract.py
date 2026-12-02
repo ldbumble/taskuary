@@ -544,8 +544,9 @@ def test_where_a_network_is_not_connected_its_card_comes_first_and_its_sign_in_a
 def test_his_one_press_on_a_post_card_is_his_yes_for_the_sites_post_of_exactly_his_words(w):
     """The owner, 2026-11-27 ("yes do all 10"): a post on a network not connected cost three presses for one post - the card, its sign-in, and
     a "Publish your post" card for the same words. His press on the card is his yes for that site's own Post: with exactly his words in the
-    site's box, the agent's click on Post goes, no second card is raised, and the card is done once it ran. Nothing posts before his press,
-    and words he did not press wait for him."""
+    site's box, the agent's click on Post goes and no second card is raised. Nothing posts before his press, and words he did not press wait
+    for him. Once it ran the card reads posted while its agent checks it went (the owner, 2026-12-02: "the agent should check that in backend
+    and if something errored it it should continue. otherwise just end yes"): its turn ending with its goal met settles it done."""
     from taskuary import cardqueue
     rid, _ = w.post('x', 'Invoices in one place - live Monday.')
     snap = '- textbox "Post text" [ref=e2]\n- button "Post" [ref=e5]'
@@ -563,7 +564,12 @@ def test_his_one_press_on_a_post_card_is_his_yes_for_the_sites_post_of_exactly_h
     for r in held(): w.s.decide_review(r['ReviewId'], 'closed_unsent', None, 'owner')
     assert click('Invoices in one place - live Monday.') == {} and held() == [], 'his words, his one press: no second card'
     with mock.patch.object(browsergate, 'outcome', lambda *a, **k: ''): browsergate.after(w.s, w.tid, 'run1', 'agent-browser click @e5', 0)
-    assert cardqueue.in_flight(w.s, w.tid) is None and card.of_review(w.s, w.s.get_review(rid))['state'] != 'handed', 'the card is done once its Post ran'
+    assert card.lines(w.s, w.tid)[0]['line'] == 'the X post is posted - the agent is checking it went', 'posted, and its agent checks it went'
+    time.sleep(1.1)                                                     # ...its turn ends after the Post, by the store's clock (seconds)
+    w.s.audit('review', rid, general.TOLD, 'taskuary')
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Posted it and saw it up', 'nothing_left': True}))
+    cardqueue.turn_over(w.s, w.tid)
+    assert cardqueue.in_flight(w.s, w.tid) is None and card.of_review(w.s, w.s.get_review(rid))['state'] == 'done', 'its agent ended with it met: done'
 
 
 def test_no_sign_in_is_put_to_him_beside_a_card_that_waits(w):

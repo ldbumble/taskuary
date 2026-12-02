@@ -229,7 +229,7 @@ def systems_named(store, q: str, tid=None) -> list:
 def act_cards(store, tid=None) -> str:
     from . import scopes
     from .connectorcatalog import action_for, as_now, connected, given
-    from .proposals import MEDIA, VIDEO
+    from .proposals import MEDIA
     from .reports import REGISTRY, card_of
     from .workstreams import may_use
     try: cards = [c for c in connected(store, failing=True) if may_use(store, tid, c['ConnectorId'])]
@@ -239,7 +239,7 @@ def act_cards(store, tid=None) -> str:
         mine = [f"`{given(f)}`" for f in act['fields'] if f.get('agent')]
         theirs = [f"`{f['key']}` ({' or '.join(str(c['value']) for c in f['choices'])})" for f in act['fields'] if f.get('setting')]
         return (f"; it takes {', '.join(mine)}" if mine else '') + (f"; {' and '.join(theirs)} come from the owner's defaults on the card" if theirs else '')
-    rows = [f"- {c.get('Name') or c['Type']} (connector_id {c['ConnectorId']}): {t} - {scopes.REACHES[t]}" + (', with a picture or a video' if t in VIDEO else ', with a picture' if t in MEDIA else '')
+    rows = [f"- {c.get('Name') or c['Type']} (connector_id {c['ConnectorId']}): {t} - {scopes.REACHES[t]}" + (', with a picture or a video' if t in MEDIA else '')
             + takes(t) + as_now(c) for c in cards for t in sorted(REGISTRY) if t in scopes.REACHES and t not in ('mcp', 'graphql') and card_of(t) == c['Type']]
     return ('WHAT GOES OUT ON HIS CONNECTED CARDS - each a run_tool proposal by its type and connector_id, waiting for his press:\n' + '\n'.join(rows)) if rows else ''
 

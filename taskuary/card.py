@@ -247,8 +247,10 @@ def lines(store, tid, asks: bool = True) -> list:
         elif c['kind'] == APPROVE and c['state'] == 'handed':
             d = json.loads(r.get('FinalText') or '{}') if str(r.get('FinalText') or '').startswith('{') else {}
             what = f"the {proposals.POSTS[d['type']]} post" if proposals.is_post(d) else ' '.join(str(r.get('Reason') or 'the act').split())[:120]
-            out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is with the agent, not done yet',
-                        'line': f"{what} is handed to the agent - not done yet; its final press waits for your yes"})
+            if (d.get('result') or {}).get('acted'):        # ...its act ran under his press: its agent checks it went (browsergate.after)
+                out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is posted - the agent is checking it went', 'line': f'{what} is posted - the agent is checking it went'})
+            else: out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is with the agent, not done yet',
+                              'line': f"{what} is handed to the agent - not done yet; its final press waits for your yes"})
         elif c['kind'] == APPROVE:
             d = _p(r)
             if c['sort'] == 'held':
@@ -355,12 +357,17 @@ def carries_on(c, store=None, tid=None) -> bool:
 # to respond to email and it creates draft then you hit send nothing should happen after. If we went on side quest, it should go back and wake
 # up until complete"): his routine's posts were owed, he asked a side quest first, its card was pressed with no `then`, and nobody woke. The
 # turn's own stored end says whether the job is met (end_turn's nothing_left: met once the cards it raised are pressed as shown) - read, never judged
+def met(store, tid, since: str = ''):
+    "What task `tid`'s agent's last turn said of its goal (end_turn's nothing_left), since `since`: True met, False not, None unsaid."
+    from . import general
+    if not tid: return None
+    last, summ = general._last_said(store, int(tid))
+    if not isinstance(summ, dict) or not isinstance(summ.get('nothing_left'), bool) or str((last or {}).get('CreatedAt') or '') < since: return None
+    return summ['nothing_left']
 def unmet(store, tid) -> bool:
     "Did task `tid`'s agent's last turn end saying its goal is not met, with no turn of it at work now?"
     from . import general
-    if not tid: return False
-    summ = general._last_said(store, int(tid))[1]
-    return isinstance(summ, dict) and summ.get('nothing_left') is False and not general.working(store, int(tid))
+    return met(store, tid) is False and not general.working(store, int(tid))
 
 
 def _standing(store, tid) -> tuple:

@@ -116,6 +116,7 @@ def _act(store, tid, sid, args: list) -> str:
     if (held := gate.judge(store, tid, sid, shlex.join([bg.EXE, *args]))): return held
     cmd = shlex.join([bg.EXE, *args])
     rc, said = bg._run(sid, args, WAIT, 'api')
+    if rc != 0 and args[0] == 'upload' and len(args) > 2: rc, said = bg.picked(sid, args[1], args[2:])     # ...a control that opens the file picker
     # ...what it did, in his words, and what the site did - the one road a CLI's command takes after it ran (browsergate.after)
     if rc != 0: raise ValueError('\n'.join(x for x in (said.strip()[-400:] or f'agent-browser {args[0]} failed', bg.did(sid, cmd, rc=rc)) if x))
     out = '\n'.join(x for x in (said.strip() or 'Done.', bg.after(store, tid, sid, cmd)) if x)
@@ -150,7 +151,7 @@ def _not_done(why: str) -> tuple:
     # driver's own words beside its DID line, never dropped for it
     because = ' '.join(x.strip().lstrip('✗').strip() for x in why.splitlines() if x.strip() and not x.startswith((DID, '✓')))
     return (' - '.join(x for x in (did_of(why), because) if x) or why) if not held else why, ('go on with the rest; his press runs it, and you are told what came of it' if held
-                                                       else 'what it names, then call browser again')
+                                                       else 'read the page (act read) to see what it holds now, then act on a control it shows')
 
 
 def browse(store, tid: int, a: dict, sid: str = None) -> str:

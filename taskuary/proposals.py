@@ -171,7 +171,6 @@ MARKS = ('closeout', 'flow_run')
 # where the network takes one - and what the owner left in the box is what goes. MEDIA: the ones that carry a picture from here.
 POSTS = {'linkedin_post': 'LinkedIn', 'bluesky_post': 'Bluesky', 'mastodon_post': 'Mastodon', 'reddit_post': 'Reddit', 'x_post': 'X'}
 MEDIA = {'linkedin_post', 'x_post'}
-VIDEO = {'linkedin_post'}                    # ...and the ones that carry a video from here (linkedin.upload_video)
 
 
 def is_post(p: dict) -> bool: return (p or {}).get('action') == 'run_tool' and (p or {}).get('type') in POSTS
@@ -266,15 +265,14 @@ def picture_why(tid, p: dict) -> str:
     # save and add by hand, never refused - the card says so (ActionCard)
     f = outputs.named(int(tid), p['image']) if tid else None
     if not f: return f"{p['image']} is no picture this task may read - name the one you made by its full path"
-    # ...AND ITS VIDEO, WHERE ITS NETWORK TAKES ONE FROM HERE (VIDEO; the owner, 2026-11-26: a screen recording was refused as "not a PNG, JPG or
-    # GIF picture" and its agent went to the site with it): read now against what the network states it takes, answered with that fact
-    net = POSTS.get(p.get('type')) or 'post'
-    if linkedin.is_video(f):
-        return linkedin.video_why(f) if p.get('type') in VIDEO else (f'{f.name} is a video, and the {net} card carries a PNG, JPG or GIF picture, '
-                                                                     'not a video')
-    if f.suffix.lower() not in linkedin.IMAGE_TYPES:
-        return f"{f.name} is not a PNG, JPG or GIF picture{' or an MP4 video' if p.get('type') in VIDEO else ''}"
-    return ''
+    # ...OR ITS VIDEO, ON ANY NETWORK (the owner, 2026-12-02: "cards and tools have no per-network limits" - a Reddit card pinned a PNG while the
+    # MP4 it was for lived only in its reason): the card carries the file that goes up - within what its network states it takes (video_why)
+    if linkedin.is_video(f): return video_why(p, f)
+    return '' if f.suffix.lower() in linkedin.IMAGE_TYPES else f'{f.name} is not a picture (PNG, JPG, GIF) or a video'
+def video_why(p: dict, f) -> str:
+    "What a post's network states it takes of a video, where it states it (LinkedIn's) - '': a card over it is never shown (locked rule 1)."
+    from . import linkedin
+    return linkedin.video_why(f) if p.get('type') == 'linkedin_post' else ''
 
 
 def _edited(p: dict, final_text, fields: dict = None) -> dict:
@@ -838,9 +836,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         if p.get('type') in POSTS: p = {**p, 'network': POSTS[p['type']]}       # ...its card says where in his words ("LinkedIn"), never "linkedin post"
         if p.get('image') and task_id and (f := outputs.take(store, int(task_id), p['image'])): p = {**p, 'image': outputs.rel(int(task_id), f)}
         # ...and a video in another format is made the MP4 its network takes (linkedin.as_mp4): the card carries that one
-        if p.get('type') in VIDEO and p.get('image') and task_id and (f := outputs.named(int(task_id), p['image'])) and linkedin.is_video(f) and not linkedin.is_mp4(f):
+        if p.get('image') and task_id and (f := outputs.named(int(task_id), p['image'])) and linkedin.is_video(f) and not linkedin.is_mp4(f):
             try: p = {**p, 'image': outputs.rel(int(task_id), linkedin.as_mp4(f))}
-            except RuntimeError as e: ok, why = False, f"{linkedin.video_why(f)}, and it could not be made one ({e})"
+            except RuntimeError as e: ok, why = False, f"{video_why(p, f) or f.name + ' is no MP4'}, and it could not be made one ({e})"
         if ok and (why := picture_why(task_id, p)): ok = False
         elif ok and p.get('image') and (seen := picture_print(task_id, p)): p = {**p, PINNED: seen}
     # ...and what the agent left unnamed on a card's choices comes from the connection's own defaults (Connections), so the card shows them

@@ -65,6 +65,8 @@ test("waiting is live only on the newest turn; done keeps its words and link; an
   const via = (result) => row("approved", { ...POST, result: { browser: true, ...result } });
   assert.equal(stateOf(via({})).handing, true);
   assert.match(stateOf(via({ told: "2026-12-02 09:00:00" })).said, /^Handed to the agent/);
+  // ...and once its Post ran under his press, posted while its agent checks it went (the owner, 2026-12-02: "otherwise just end yes")
+  assert.equal(stateOf(via({ told: "2026-12-02 09:00:00", acted: "2026-12-02 09:01:00" })).said, "Posted - the agent is checking it went");
 });
 
 // WHAT A TURN HANDS OVER, IN THE TURN: named in its words, each thing once, whatever its kind - less the post's own picture; one it only made

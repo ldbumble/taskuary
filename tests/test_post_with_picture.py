@@ -274,7 +274,7 @@ class OnePress(unittest.TestCase):
         self.assertEqual(linkedin.video_why(f / 'screen tour.mp4'), '')
 
     def test_a_video_its_network_cannot_take_is_answered_with_that_fact_and_no_card_is_shown(self):
-        "A WebM that is no video, one too long, and a video on a network whose card carries none: each answered with what the network takes and what the file is, nothing raised."
+        "A WebM that is no video, and one longer than LinkedIn states it takes: each answered with that and what the file is, nothing raised."
         f = outputs.folder(self.tid)
         (f / 'tour.webm').write_bytes(b'\x1aE\xdf\xa3' + b'\0' * 90000); (f / 'long.mp4').write_bytes(mp4(secs=45 * 60)); (f / 'tour.mp4').write_bytes(mp4())
         was = len(verdicts.unsent(server.store, self.tid))
@@ -283,7 +283,7 @@ class OnePress(unittest.TestCase):
         self.assertIn('LinkedIn takes MP4 (H.264) video; tour.webm is WEBM, and it could not be made one', r.json()['detail'])
         r = self.propose(text='A tour.', image='long.mp4')
         self.assertEqual(r.status_code, 422, r.text); self.assertIn('3 seconds to 30 minutes', r.text)
-        self.assertIn('not a video', proposals.picture_why(self.tid, {'type': 'x_post', 'image': 'tour.mp4'}))
+        self.assertEqual(proposals.picture_why(self.tid, {'type': 'x_post', 'image': 'tour.mp4'}), '', 'a video on any network: no network carries none')
         self.assertEqual(len(verdicts.unsent(server.store, self.tid)), was, 'no card was shown')
 
     def test_a_picture_outside_the_task_folder_is_refused(self):

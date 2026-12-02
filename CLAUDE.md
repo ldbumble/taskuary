@@ -191,7 +191,7 @@ product: fix the code, never the test.
    from the connection's state: connected, its press goes through the connection; not connected,
    the post goes up through the browser at his press, with Connect beside it - that one press is his
    yes for the site's own Post of exactly those words, and no second card asks it again (the owner,
-   2026-11-27: "yes do all 10"). A bad card (over the
+   2026-11-27: "yes do all 10"). The card carries the file its post needs, on any network. A bad card (over the
    network's limit as the network counts it, a picture that is not there) is never shown: the agent
    is answered with the exact fix. A field the card does not draw is ignored. A letter from a mailbox
    of his other profile is that letter's own card, carrying that From and saying its press moves the
@@ -203,7 +203,10 @@ product: fix the code, never the test.
    on the card (a sign-in, a site step, a press that failed) moves on at once: its agent is woken then with
    what is left and why, its work below the card - never a press that leaves nothing happening (the owner,
    2026-12-02: "if it can't be solved on card it should move on always. General rule always wins"; "If
-   handing to agent then it should hand to agent. Never leave user hanging.."). A failed execution stays on
+   handing to agent then it should hand to agent. Never leave user hanging.."). A post handed to the agent
+   for the site reads posted once its Post ran, while its agent checks it went; its turn ending with its goal
+   met settles it done, never a guess of Taskuary's (the owner, 2026-12-02: "the agent should check that in
+   backend and if something errored it it should continue. otherwise just end yes"). A failed execution stays on
    its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** A card the agent raised holds it at that call until he settles it - pressed, dismissed or

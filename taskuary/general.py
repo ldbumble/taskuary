@@ -2189,7 +2189,9 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # ...and a STRANGER's task has no hub read to carry the record of what came in (context.for_prompt is closed to it): whom each message
     # went to, the addresses behind its words, how each reached the task - facts about these very messages, so they ride in their file
     if stranger and (came := _ctx_came(store, tid)): sources.append(came)
-    turns, said = [], chat_rows(store, tid, run=True)
+    # ...a brief replayed as today's road says it (ingest.brief_now), never an older build's stored words
+    from .ingest import brief_now
+    turns, said = [], [{**c, 'Body': brief_now(store, tid, c.get('Body'))} if is_brief(c) else c for c in chat_rows(store, tid, run=True)]
     from . import continuity       # ...a brief's news of mail SOURCE MATERIAL holds says it there once (continuity.unquoted)
     line = lambda c: continuity.unquoted(prompt_line(c)) if sources and is_brief(c) else prompt_line(c)
     for c in said[-TURNS:]:

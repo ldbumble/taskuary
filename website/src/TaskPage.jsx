@@ -2477,9 +2477,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                     letterSpacing: ".015em", fontWeight: 600, fontSize: 11.5 }}>{detail.ref}</Typography>
                   {/* NO CHIPS BESIDE THE TITLE (the redesign, owner-approved 2026-10-21): what triage made of it is the last line of From,
                       and the state is the one pill at the right - the title has the row */}
+                  {/* ...what the row has LEFT (basis 0): sized by its words, a long title shared the squeeze with the AI pill beside it and
+                      cut it to "Cla…" (the screen walk, 2026-12-02) - the title is what gives way */}
                   <Typography title={(askText || "").length > t.Title.length ? askText : t.Title} sx={{ color: INK, flex: 1, fontWeight: 600,
                     fontSize: liveSession ? 12.5 : 14,
-                    minWidth: 0, flexBasis: "auto",
+                    minWidth: 0, flexBasis: 0,
                     letterSpacing: "-.005em" }} noWrap>
                     {t.Title}
                   </Typography>

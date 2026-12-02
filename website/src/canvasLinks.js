@@ -165,3 +165,7 @@ export function placeOf(hash) {
   const r = canvasRequestFromHash(hash);
   return !r ? "" : r.kind === "task" ? `#task=${r.tid}` : r.kind === "msg" ? `#msg=${r.mid}` : r.kind === "new" ? "#new-task" : hashFor(r.area, r.state);
 }
+// THE DAY'S OPENER CLEARS THE TABLE (welcome.arrive) - but not the place the page opened at: the page's first arrive at an address that
+// names one asks the server to keep it (`keep`). A reload on #task=1 after a night away drew "Good morning" with Back greyed and the task
+// he was on gone (the screen walk, 2026-12-02); kept on the server, so a walk the page opened before the greeting landed is not put down
+export const keepsPlace = ({ opening, hash }) => !!(opening && placeOf(hash));

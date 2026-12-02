@@ -9,8 +9,8 @@ export const KINDS = KIND_OPTIONS.map((k) => k.key);
 const KIND = Object.fromEntries(KIND_OPTIONS.map((k) => [k.key, k]));
 export const AGENT_KINDS = KINDS.filter((k) => KIND[k].agent);
 export const kindLabel = (kind) => KIND[kind]?.label || kind;
-// the picker's name without "agent · " - the row's chip beside the agent's own name
-export const shortKind = (kind) => String(kindLabel(kind || "task")).replace(/^agent · /, "");
+// the row's one word for the kind, beside the agent's own name: an agent kind by its key, the rest by the picker's name
+export const shortKind = (kind) => (KIND[kind]?.agent ? kind : kindLabel(kind || "task"));
 // what triage's panel calls the destination ("Coding agent", "My task list")
 export const verdictLabel = (kind) => KIND[kind]?.verdict || String(kind || "");
 // "Start the coding agent": who works it, said by what it IS (the owner, 2026-10-16)

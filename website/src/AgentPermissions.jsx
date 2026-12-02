@@ -31,7 +31,7 @@ export default function AgentPermissions({ onLoaded }) {
     <Box sx={{ mb: 2 }} data-tq-agent-permissions>
       <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>
         What agents may do in each connected system. Every connection starts at full authority; narrow the ones you want. Read only: they look, and any change becomes a proposal you approve on
-        the task. Read and write: they make the change themselves. A connection agents cannot use at all is off for them.
+        the task. A connection agents cannot use at all is off for them.
       </Typography>
       {live.map((c) => (
         <Box key={c.ConnectorId} data-tq-access-row={c.ConnectorId} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.1, borderBottom: `1px solid ${BORDER}`, flexWrap: "wrap" }}>

@@ -4,7 +4,7 @@
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LINE_MOVED, lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
+import { LINE_MOVED, lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, slideHeight, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { PressedButton } from "./PassedCard.jsx";
@@ -103,14 +103,19 @@ export const LineSettled = React.createContext(null);
 export function CardLine({ tabs: rows, children }) {
   const panes = React.Children.toArray(children), [settled, setSettled] = useState({});
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
-  const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]);
+  const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]), last = useRef({ at: null, h: null });
   const at = lineAt(tabs, shown);
+  // ...AND THROUGH A SLIDE THE FRAME HOLDS THE TALLER OF THE TWO (slideHeight), taking the next one's height once it stands: following the next
+  // tab's height as it slid in, the frame shrank under the pane going out - its press row cut off mid-slide (the screen walk, 2026-12-02)
   useLayout(() => {
     const el = refs.current[at];
     if (!el) return undefined;
-    const fit = () => setH(el.offsetHeight); fit();
+    const sliding = last.current.at != null && last.current.at !== at, prev = last.current.h;
+    let held = sliding ? setTimeout(() => { held = null; fit(); }, SLIDE) : null;
+    const fit = () => { const n = el.offsetHeight; last.current = { at, h: n }; setH(held ? slideHeight(prev, n) : n); };
+    fit();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-    ro?.observe(el); return () => ro?.disconnect();
+    ro?.observe(el); return () => { ro?.disconnect(); clearTimeout(held); };
   }, [at, panes.length]);
   const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
   // ...and once his press settles the tab shown, on to the next that waits (cardLine.moveOn) - his own look at another tab meanwhile wins
@@ -298,10 +303,10 @@ function Field({ f, onView }) {
   // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player at the same width
   if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <Box component="video" controls preload="metadata"
     data-tq-act-video={f.value} src={attUrl(f.file)} aria-label={f.alt || f.file?.name || "The post's video"}
-    sx={{ display: "block", width: "100%", height: "auto", maxHeight: "min(60vh, 560px)", mt: 0.75, borderRadius: "8px", background: "var(--tq-media-bg, #000)" }} />;
+    sx={{ display: "block", width: "100%", height: "auto", maxHeight: "var(--v-body)", mt: 0.75, borderRadius: "8px", background: "var(--tq-media-bg, #000)" }} />;
   if (f.type === "picture") return <>
     <Box component="img" data-tq-act-image={f.value} src={attUrl(f.file)} alt={f.alt || f.file?.name || ""} onClick={onView ? () => onView(f.file) : undefined}
-      sx={{ display: "block", width: "100%", height: "auto", aspectRatio: "auto 1.91 / 1", maxHeight: "min(60vh, 560px)", objectFit: "cover", mt: 0.75, borderRadius: "8px",
+      sx={{ display: "block", width: "100%", height: "auto", aspectRatio: "auto 1.91 / 1", maxHeight: "var(--v-body)", objectFit: "contain", mt: 0.75, borderRadius: "8px",
         cursor: onView ? "zoom-in" : "default" }} />
     {f.note && <Typography data-tq-act-image-manual="" sx={{ pt: 0.5, fontSize: 11.5, color: FAINT }}>{f.note}</Typography>}</>;
   if (f.type === "fold") return <Typography {...pressable(f.onToggle)} data-tq-show-command="" aria-expanded={!!f.open} sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5,

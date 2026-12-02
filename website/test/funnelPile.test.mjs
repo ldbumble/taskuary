@@ -288,3 +288,15 @@ test("a card opened onto the table follows the rail's row of it", async () => {
   assert.equal(tableItemOf(walked, null, { items: [row] }), walked);                    // ...a walked item is the table's own
   assert.equal(tableItemOf(null, "processing:z", { items: [row] }), null);
 });
+
+// the screen walk, 2026-12-02: a reload on #task=1 with that task the server's Current, but its card nowhere since the opener, drew the
+// greeting alone - the page took the task for drawn and opened nothing
+test("the item on the table is drawn only where its card stands live since the opener", () => {
+  assert.equal(typeof pile.tableDrawn, "function");
+  const task = { id: 1, card: { key: "task:1", aliases: ["processing:p1"] } }, brief = { id: 2, card: { kind: "brief", key: "brief" } };
+  assert.equal(pile.tableDrawn([task], "processing:p1"), true);
+  assert.equal(pile.tableDrawn([task, brief], "processing:p1"), false, "a card before the opener is not drawn");
+  assert.equal(pile.tableDrawn([brief], "task:1"), false);
+  assert.equal(pile.tableDrawn([{ ...task, done: true }], "task:1"), false, "a card put down is not the table");
+  assert.equal(pile.tableDrawn([task], null), false);
+});

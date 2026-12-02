@@ -72,7 +72,7 @@
       "group": "Assistant",
       "label": "Embedding model",
       "type": "text",
-      "desc": "The model that turns passages into vectors (default nomic-embed-text).",
+      "desc": "The model that reads your documents for their meaning, so a search finds a passage by what it says.",
       "help": "Changing it re-embeds the library on the next Reindex; passages embedded with the old model are ignored meanwhile, so results fall back to keywords until then."
     },
     "kb_semantic_min": {
@@ -208,7 +208,7 @@
       "group": "Advisor",
       "label": "Lines per post, at most",
       "type": "number",
-      "desc": "The Advisor checks in every 30 minutes and on startup (the 'Advisor' report under Reports — edit its prompt for what it watches for, change the cadence, delete it to turn it off) and posts only when it has something to say. How it SPEAKS is COUNSEL.md in Settings → Docs: edit that to change its voice, how bold it is, what it takes a position on. This caps how much one post says. 5 by default.",
+      "desc": "The Advisor checks in every 30 minutes and on startup (the 'Advisor' report under Reports — edit its prompt for what it watches for, change the cadence, delete it to turn it off) and posts only when it has something to say. How it speaks - its voice, how bold it is, what it takes a position on - is written in COUNSEL.md under Settings → Docs. This caps how much one post says. 5 by default.",
       "help": "One AI call per post, and none when there is nothing new. Every line has a key and a state, so it never says the same thing twice. Talk back under a suggestion to correct it or ask a follow-up; the answer and your correction stay with the idea and inform later checks. 'Follow up' drafts the chase in your voice onto the task — nothing is sent by itself; 'Make it a task' starts the agent. Voice: COUNSEL.md (Settings → Docs); what to watch for: the report's prompt. Without an AI connector the facts still post, in the hub's own words. 'Run now' on the Advisor's row under Reports posts regardless of the schedule."
     },
     "assistant_followup_hours": {
@@ -243,8 +243,9 @@
         "cold",
         "idea"
       ],
-      "desc": "followup = your unanswered asks · promise = what you said you would do and have not · prep = meetings in the next two days, with what came before them · cold = tasks gone quiet · idea = the model's own thoughts from the day's mail, guided by the report's prompt.",
-      "help": "Switch a kind off and it never appears in a post again; lines already posted keep their actions and conversation. 'idea' is the only one that needs an AI connector — the others are read straight off the hub's own tables and your calendar. With 'idea' off no model is called at all: the facts post in the hub's own words."
+      "optionLabels": {"followup": "unanswered asks", "promise": "your promises", "prep": "meeting prep", "cold": "gone quiet", "idea": "ideas"},
+      "desc": "Unanswered asks: what you asked and got no answer to. Your promises: what you said you would do and have not. Meeting prep: meetings in the next two days, with what came before them. Gone quiet: tasks nobody has touched. Ideas: the AI's own thoughts from the day's mail, guided by the report's prompt.",
+      "help": "Switch a kind off and it never appears in a post again; lines already posted keep their actions and conversation. Ideas is the only one that needs an AI connection — the others are read straight from Taskuary's own records and your calendar. With Ideas off no AI is called at all: the facts post in plain words."
     },
     "default_brain": {
       "group": "Which AI does what",

@@ -231,9 +231,11 @@ const About = () => {
   const people = Array.isArray(a.people) ? a.people : [];
   return (
     <Box sx={{ display: "grid", gap: 1.25, mb: 2, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "minmax(0,1fr) minmax(0,1fr)" } }}>
-      <AboutCard title="The company" where="from JOB.md" has={!!a.company}
-        empty="Nothing written yet. JOB.md under About you says what the company does and what your job is.">
-        <Md text={a.company} />
+      {/* ...under the card's own name, not the document's: its title line ("JOB.md - what Dana's job is") read as the app's bookkeeping
+          (the screen walk, 2026-12-02) - a heading of the markdown, read as structure */}
+      <AboutCard title="The company" where="from About you" has={!!a.company}
+        empty="Nothing written yet. Write what the company does and what your job is under About you.">
+        <Md text={String(a.company || "").replace(/^\s*#\s[^\n]*\n+/, "")} />
       </AboutCard>
       <AboutCard title="People" where="from your memory" has={!!people.length}
         empty="Nothing learned yet. Who matters and who owns what is learned from your mail into your memory.">

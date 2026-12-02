@@ -33,9 +33,26 @@ def live(token) -> bool:
     with _LOCK: return bool(token) and bool((_W.get(str(token)) or {}).get('live'))
 
 
+# ...THE CARD IT WAITS ON, READ AS IT STANDS (his live task, 2026-12-02: his line set the held card aside, nothing released the token, and the
+# Codex turn sat blocked for good under "agent working"): a card the chat moved past answers its call no, with why - as hold() reads its cards
+_CARD: dict = {}                 # token -> (store, task id) of the card that carries it (shellgate.check)
+def card(token, store, tid) -> None:
+    if token:
+        with _LOCK: _CARD[str(token)] = (store, int(tid))
+def _passed(token) -> str:
+    "Why the card carrying `token` was set aside - '' while it stands, or when no card is known for it."
+    if not (c := _CARD.get(str(token))): return ''
+    from . import proposals
+    store, tid = c
+    try: r = store._one("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE ? ORDER BY ReviewId DESC LIMIT 1", (tid, f'%{token}%'))
+    except Exception: return ''
+    return (proposals.passed_why(store, r) or 'the chat moved past its card') if proposals.passed(r) else ''
+
+
 def wait(token: str, timeout: float = None, gone=None) -> tuple:
     """(answer, said): APPROVED or DISMISSED with his words, or (None, '') when the wait ended with no press (timeout, shutdown) - the card
-    then stays, and his press runs the step later (perform). `gone()` true ends it the same way: the call's session or turn is over.
+    then stays, and his press runs the step later (perform). `gone()` true ends it the same way: the call's session or turn is over. Its
+    card set aside (the chat moved past it) is DISMISSED with why - never his no, and never a wait nothing will end.
     TWO WAITERS ON ONE TOKEN (the hook and the ACP gate holding one call) both hear his press: the token stays live while either waits."""
     from .workerstate import STOP
     timeout = capped(timeout)
@@ -47,6 +64,7 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
         step, left = 1.0, timeout
         while not w['ev'].wait(step if left is None else min(step, max(left, 0))):
             if STOP.is_set() or (gone and gone()): return None, ''
+            if (why := _passed(token)): return DISMISSED, why
             if left is not None:
                 left -= step
                 if left <= 0: return None, ''
@@ -56,7 +74,7 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
             if (n := w['n'] - 1) > 0: w['n'] = n
             else:
                 w['n'], w['live'] = 0, False
-                if _W.get(str(token)) is w: _W.pop(str(token), None)
+                if _W.get(str(token)) is w: _W.pop(str(token), None); _CARD.pop(str(token), None)
 
 
 _ANSWERED: set = set()           # tokens his press answered this run: their card is settled, never a later call's to wait on

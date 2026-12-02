@@ -305,6 +305,22 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     assert 'heard: and keep it short' in [x for k, x in t.history if k == 'said'][-1]
 
 
+def test_taskuarys_note_steered_into_a_running_turn_opens_no_turn_of_its_own(world, monkeypatch):
+    """His live task, 2026-12-02: his own reply came in while the agent worked, Taskuary's note of it was steered into the running turn - and
+    its hand-over was written as a turn beginning: the running turn was set done and a new one stood "starting" that nothing ran. What a steer
+    hands over goes into the turn at work; it begins none."""
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_HANG', '1'); monkeypatch.setenv('FAKE_ACP_STEER', '1')
+    t = open_(s, tid, repo, seed='look at the totals')
+    assert until(lambda: t.in_turn) and t.steerable()
+    fresh = lambda: [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL", (tid,)) if '+' not in r['Key']]
+    was = fresh()
+    out = waitroom.add(s, tid, 'The owner answered Erin himself: "the totals are fine as they are".', 'router')
+    assert out['state'] == 'steered', out
+    assert fresh() == was, 'no turn of its own'
+    assert idle(t)
+
+
 def test_a_steer_the_adapter_echoes_back_is_one_line_not_two(world, monkeypatch):
     """The owner typed one line mid-turn and the chat drew it twice in one bubble: claude-agent-acp echoed the steer back as a
     user_message_chunk, beside the line Taskuary draws itself - and the chat joins a run of the owner's chunks into one."""

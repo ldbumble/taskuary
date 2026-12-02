@@ -172,6 +172,33 @@ def test_claudes_own_ask_over_acp_is_answered_by_its_acp_permit_alone_never_a_se
     assert [d['answer'] for k, _n, d in ev if k == 'permission'][0] == gate.HELD
 
 
+def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_ends():
+    """His live task, 2026-12-02: a Codex shell line held for his press waited at the call (presswait.wait), he typed a new line instead, and
+    the card was set aside - but only his Approve or Dismiss let a waiting call go, so the turn sat blocked for good under "agent working" with
+    nothing running. The call waits on its card as it stands: set aside, it is answered no once, with why, and the turn goes on to its end."""
+    import time
+    from taskuary import general, presswait, proposals
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Ship the ledger fix', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    def his_line():
+        end = time.time() + 20
+        while time.time() < end and not s._rows("SELECT 1 FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)): time.sleep(.05)
+        time.sleep(.3)
+        s.add_comment(tid, 'owner', general.USER_TYPE, 'leave main alone for now')
+        moved.extend(proposals.set_aside_drafts(s, tid, before=time.time() + 1))
+    moved = []; th = threading.Thread(target=his_line, daemon=True); th.start()
+    t0 = time.time()
+    with mock.patch.object(shellgate, 'trusted', return_value=''):
+        out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main'}, store=s, task_id=tid)
+    th.join(5)
+    assert moved, 'his line set the card aside'
+    assert [d['answer'] for k, _n, d in ev if k == 'permission'] == [gate.HELD, presswait.DISMISSED], ev
+    assert time.time() - t0 < 15, 'answered once the card was set aside, never left to wait out its hold'
+    res = [d for k, _n, d in ev if k == 'tool_result']
+    assert len(res) == 1 and res[0]['is_error'] and 'was not run' in res[0]['result'], res
+    assert out[0] and presswait.task_held(s, tid) is None, 'the turn ended, nothing held'
+
+
 def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and_a_new_prompt():
     """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why - work in flight lost and a
     slow gateway paid twice. codex-acp offers "No, continue without running it" (decline) beside its cancel: his no is that reject, and his words

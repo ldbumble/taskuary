@@ -1585,3 +1585,18 @@ def test_a_turns_own_closing_words_stay_its_answer(road, turn):
     assert _filed(road, turn(), OPENING, summary=False)['text'] == OPENING, 'nothing else was said: its words are never thrown away'
     said_only = [e for e in turn() if e.get('sessionUpdate') == 'agent_message_chunk' or e.get('name') == 'text']
     assert _filed(road, said_only, OPENING)['text'] == OPENING, 'a turn that did no work said its answer'
+
+
+def test_every_turn_set_done_says_when_it_ended():
+    """His live task, 2026-12-02: a turn ended by the next one, or split by what came in while it worked, stood done with no `ended` - every
+    writer that ends a turn row stamps when."""
+    from taskuary import conversation
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    first = chatlog._live(s, tid)
+    chatlog.put(s, tid, 'arrival', 'm:1', {'at': time.time(), 'text': 'a mail came in while it worked'})       # ...the turn goes on under it
+    conversation.hear(s, tid, turn=True)                                                                       # ...and the next turn begins
+    rows = s._rows("SELECT Key, State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
+    done = [r for r in rows if r['State'] == 'done']
+    assert first['Key'] in [r['Key'] for r in done] and len(done) >= 2, rows
+    assert all(json.loads(r['Body']).get('ended') for r in done), rows

@@ -31,12 +31,27 @@ def test_a_cut_turn_is_filed_with_its_words_its_steps_and_one_line():
 
 def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
     """Walk 38: a restart cut a turn whose browser click waited his press; his press after the restart woke the agent and it answered - and
-    "type to carry on" stood over that answer. A card that waits is the way on, and once a turn after it begins the line asks nothing."""
+    "type to carry on" stood over that answer. A card that waits is the way on, and once a turn after it begins the line asks nothing.
+    AND THE LINE STANDS ABOVE THAT CARD (the owner, 2026-12-02: "Cut short when Taskuary restarted" was drawn under the card that still waited
+    - it belongs to the turn that raised the card: turn, cut short, card), and stays there once he presses it."""
+    import time
+    from taskuary import chatlog, conversation
     s = MemoryStore(); tid = s.create_task({'Title': 'Register Northwind on the portal', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'DraftText': '{}', 'Reason': 'click Submit'})
-    turn(s, tid); general.keep_cut_turns(s)
+    general.wait_line(s, tid, 'Register us on the vendor portal', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'browser', 'what': 'Filled the sign-up form'}, state='completed')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'held before it ran: click Submit',
+                        'DraftText': json.dumps({'action': 'browser_act', 'sid': 'fx', 'site': 'portal.vendor.example', 'what': 'click Submit', 'command': 'click Submit'})})
+    chatlog.advance(s, tid)
+    time.sleep(1.1); turn(s, tid); general.keep_cut_turns(s)            # ...the restart, a second after the card was raised
     said = lambda: [c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE]
     assert said()[-1].endswith(general.CUT_ON), said()
+    def drawn():
+        t = next(x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn')
+        return t, [s_['text'] if s_['k'] == 'said' else s_['what'] for s_ in t['steps']], [(c['review'], c['after']) for c in t['cards']]
+    t, steps, cards = drawn()
+    assert steps[-1].endswith(general.CUT_ON) and not t.get('tail') and cards == [(rid, t['steps'][-1]['id'])], (steps, cards, t.get('tail'))
+    time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    assert drawn()[2] == cards, 'his press moves nothing'
     other = s.create_task({'Title': 'Expense tools', 'Kind': 'general', 'Status': 'open'}, 'owner')
     turn(s, other); general.keep_cut_turns(s)
     cut = [c['Body'] for c in s.list_comments(other) if c['ActorType'] == general.ASSISTANT_TYPE]

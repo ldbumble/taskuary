@@ -6,7 +6,6 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
 import hashlib, json, logging, os, re, sqlite3, threading, time
-from .timewords import plural
 
 logger = logging.getLogger(__name__)
 
@@ -330,6 +329,13 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
                 x['cards'].append({**land['card'], 'after': next((s['id'] for s in reversed(x['steps']) if (when.get(s['id']) or 0) <= land['card']['at']), None)})
+            # ...AND WHAT ITS ANSWER SAID WHILE A CARD OF IT STILL WAITED STANDS ABOVE THAT CARD (the owner, 2026-12-02: "Cut short when Taskuary
+            # restarted" stood under a card that waited - it belongs to the turn that raised the card: turn, cut short, card): the answer's unsaid
+            # words are its last row and the card comes after them - for good, so nothing moves at his press
+            if r['State'] not in LIVE and (tail := x.get('tail')) and (e := x.get('ended')) and \
+               (w := [c for c in x['cards'] if c.get('kind') == 'card' and _until(c) > float(e)]):
+                x['steps'].append({'k': 'said', 'id': f"{x['id']}:answer", 'text': tail}); x['tail'] = ''
+                for c in w: c['after'] = f"{x['id']}:answer"
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
@@ -403,13 +409,15 @@ def heard(store, tid: int, new: list, at: float) -> None:
     with store.lock: _heard(store, tid, new, at)
 def _heard(store, tid: int, new: list, at: float) -> None:
     from . import general
-    from .conversation import _mail, stamp
+    from .conversation import _mail
     tid = int(tid)
     mails = {str(x['MessageId']): x for x in _mail(store, tid)} if any(k == 'mail' for k, _ in new) else {}
-    # ...a message a joined thread's one line already stands for (came_in: "<name>'s thread joined") is in the chat there, never again on its own
+    # ...each heard as every input is (_chain): one an arrival already carries is in the chat there, never again on its own
     if mails:
-        for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='arrival' AND Key LIKE 'j:%'", (tid,)):
-            for m in (json.loads(r['Body'] or '{}').get('thread') or {}).get('mids') or []: mails.pop(str(m), None)
+        for k in _carried(store._rows(f"SELECT Body FROM chatlog WHERE TaskId=? AND Kind='arrival' AND {CARRIES}", (tid,))): mails.pop(k[2:], None)
+        foot = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
+        mails = {str(x['MessageId']): b for x, b in _chain(store, [mails[r] for k, r in new if k == 'mail' and r in mails
+                                                                    and (mails[r].get('Channel') or '') != OWN], foot)}
     presses = {m['id'].split('-')[1]: m for m in general.press_lines(store, tid)} if any(k == 'press' for k, _ in new) else {}
     # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
@@ -424,8 +432,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
             # ...heard at his press, a beat before its row is filed (general.take_line): its place is taken now, its words come with the row (filed)
             c = store._one('SELECT * FROM comment WHERE TaskId=? AND LineId=? ORDER BY CommentId DESC LIMIT 1', (tid, r))
             put(store, tid, 'line', r, {'at': c['CreatedAt'], **general.his_line(c)} if c else {'text': ''}, src=f"comment:{c['CommentId']}" if c else 'heard', at=at)
-        elif k == 'mail' and (x := mails.get(r)) and (x.get('Channel') or '') != OWN:
-            put(store, tid, 'arrival', f'm:{r}', {**general.mail_row(store, x), 'joined': stamp(x['T'])}, src=f'message:{r}', at=at)
+        elif k == 'mail' and (b := mails.get(r)): put(store, tid, 'arrival', f'm:{r}', b, src=f'message:{r}', at=at)
         elif k == 'press' and (m := presses.get(r)):
             put(store, tid, 'press' if m.get('press') else 'note', f'p:{r}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
                 **({'perm': m['perm']} if m.get('perm') else {})}, src=f'audit:{r}', at=at)
@@ -1043,21 +1050,61 @@ def _waits_from(store, tid: int):
     return min(_when(w['at']) for w in ws) if ws else None
 
 
+# A THREAD THAT JOINS ARRIVES AS EVERY INPUT DOES (the owner, 2026-12-02: "it should be a pending message input on the right side on the bottom
+# like every other input. Why is this different?"): each message one arrival where it is found or heard - and one older than the chat's foot (by
+# more than a mail held up on its way takes, EARLIER) is never a row of its own, above it or below: it rides on the next message as its chain
+# (`earlier`), as a mail's quoted chain rides on it - the newest of them carrying the rest where nothing newer came
+CARRIES = "Body LIKE '%\"earlier\"%'"
+def _carried(rows) -> set:
+    "The keys of the messages the arrival rows `rows` carry as their chain - each in the chat there, never again on its own."
+    return {f"m:{e.get('mid')}" for r in rows if r.get('Body') for e in json.loads(r['Body'] or '{}').get('earlier') or []}
+
+
+def _chain(store, ms: list, foot: float) -> list:
+    "The messages `ms` that came in together, as their arrivals: [(message, body)] - the older ones on the next one's `earlier`."
+    from . import general
+    from .conversation import stamp
+    old = {x['MessageId'] for x in ms if foot and _when(x.get('SentAt') or x.get('CreatedAt')) < foot - EARLIER}
+    on = next((x for x in ms if x['MessageId'] not in old), None) or next((x for x in reversed(ms) if x['MessageId'] in old), None)
+    out = []
+    for x in ms:
+        if x['MessageId'] in old and x is not on: continue
+        b = {**general.mail_row(store, x), 'joined': stamp(x['T'])}
+        if x is on and (e := [general.mail_row(store, y) for y in ms if y['MessageId'] in old and y is not on]): b['earlier'] = e
+        out.append((x, b))
+    return out
+
+
+def _unjoin(store, tid: int, rows: list) -> None:
+    """A "<name>'s thread joined" line a log still holds (the road the owner's 2026-12-02 ruling deleted) becomes the arrival it stood for, in its
+    place: its newest message, the rest its chain - one whose messages have all left the task goes."""
+    from .conversation import _mail
+    ms = {x['MessageId']: x for x in _mail(store, tid)}
+    for r in rows:
+        got = [ms[m] for m in (json.loads(r['Body'] or '{}').get('thread') or {}).get('mids') or [] if m in ms]
+        if not got: forget(store, tid, r['Key']); continue
+        (x, b), = _chain(store, got, float('inf'))
+        with store.lock:
+            store.cx.execute('UPDATE chatlog SET Key=?, Body=?, Src=?, Rev=Rev+1 WHERE TaskId=? AND Key=?',
+                             (f"m:{x['MessageId']}", json.dumps(b, default=str), f"message:{x['MessageId']}", int(tid), r['Key']))
+            _bump(store, tid); store.cx.commit()
+        _poke(store, tid)
+
+
 @_safe
 def came_in(store, tid: int) -> None:
     """WHAT CAME IN WHILE NOTHING WORKED is appended at the foot as it is found (a turn at work hears it at its end - `heard` - and until then
-    it waits by the box). A THREAD THAT JOINED WITH ITS HISTORY (the owner, 2026-11-19): what is older than the chat's foot is never drawn above
-    it - one line at the foot, "<name>'s thread joined (N messages, M earlier)", opens the earlier ones; the newest stand as they came."""
-    from . import general
-    from .conversation import _mail, stamp
+    it waits by the box), each message as every input is (_chain)."""
+    from .conversation import _mail
     tid = int(tid)
-    if _live(store, tid): return
-    # ...read on one reader snapshot, never the writer's lock, and only a joined thread's body (the load run, 2026-11-24: a 2,000-line chat's
-    # every arrival read and parsed under the lock on each poll - 66 s of it in 15 min)
+    # ...read on one reader snapshot, never the writer's lock, and only a chain's body (the load run, 2026-11-24: a 2,000-line chat's every
+    # arrival read and parsed under the lock on each poll - 66 s of it in 15 min)
     with store.pinned_read():
-        rows = store._rows("SELECT Key, CASE WHEN Key LIKE 'j:%' THEN Body END AS Body FROM chatlog WHERE TaskId=? AND Kind='arrival'", (tid,))
+        rows = store._rows(f"SELECT Key, CASE WHEN Key LIKE 'j:%' OR {CARRIES} THEN Body END AS Body FROM chatlog WHERE TaskId=? AND Kind='arrival'", (tid,))
         foot = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
-    have = {r['Key'] for r in rows} | {f'm:{m}' for r in rows if r['Key'][:2] == 'j:' for m in (json.loads(r['Body'] or '{}').get('thread') or {}).get('mids') or []}
+    if (js := [r for r in rows if r['Key'][:2] == 'j:']): _unjoin(store, tid, js); return came_in(store, tid)
+    if _live(store, tid): return
+    have = {r['Key'] for r in rows} | _carried(rows)
     # ...AND WHAT A STRANGER WROTE TOO, the moment it is held (the Codex walk's judge, 2026-11-19: a failing CI build hidden 13 minutes behind
     # Trust, then drawn out of order): in its place, in time order - the hold's line and its Trust stand beside it; no agent hears it until then
     new = [x for x in _mail(store, tid) if (x.get('Channel') or '') != OWN and f"m:{x['MessageId']}" not in have]
@@ -1068,20 +1115,7 @@ def came_in(store, tid: int) -> None:
     # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
     # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)
     opener(store, tid, above=True)
-    # ...older by its OWN time (sent, else filed) - joined now, a thread from last week reads as now by when it joined
-    # ...by more than a mail held up on its way takes (EARLIER): one a sender's clock or a slow server put a minute back stands as it came
-    older = [x for x in new if foot and _when(x.get('SentAt') or x.get('CreatedAt')) < foot - EARLIER]
-    if older:
-        rest = [x for x in new if x not in older]
-        who = older[-1].get('FromName') or older[-1].get('FromEmail') or 'A'
-        n = len(older) + len(rest)
-        put(store, tid, 'arrival', f"j:{older[-1]['MessageId']}",
-            {'thread': {'name': who, 'n': n, 'earlier': len(older), 'mids': [x['MessageId'] for x in older]},
-             'head': f"{who}'s thread joined ({plural(n, 'message')}, {len(older)} earlier)", 'who': who, 'own': False,
-             'at': stamp(older[-1]['T']), 'words': '', 'files': 0}, src='thread')
-        new = rest
-    for x in new:
-        put(store, tid, 'arrival', f"m:{x['MessageId']}", {**general.mail_row(store, x), 'joined': stamp(x['T'])}, src=f"message:{x['MessageId']}")
+    for x, b in _chain(store, new, foot): put(store, tid, 'arrival', f"m:{x['MessageId']}", b, src=f"message:{x['MessageId']}")
 
 
 # ── THE CARDS (stage 5, D): advance is the only writer of card rows ───────────────────────────────────────────────────────────────────
@@ -1516,7 +1550,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         pend.append({'id': k, 'kind': 'line', 'at': c['CreatedAt'], **general.his_line(c), '_k': came(c)})
     # ...AND A MESSAGE THE HAND-OVER HAS HEARD BUT NOT YET WRITTEN INTO THE CHAT, as his line taken (above): still by the box - heard between this
     # read's chat and this, it was in neither (Windows CI: "m:N left the waiting room and is nowhere", the flood and the delayed mail)
-    drawn |= {f'm:{m}' for x in out if x.get('kind') == 'arrival' for m in (x.get('thread') or {}).get('mids') or []}
+    drawn |= {f"m:{e.get('mid')}" for x in out if x.get('kind') == 'arrival' for e in x.get('earlier') or []}
     for x in _mail(store, tid):
         k = f"m:{x['MessageId']}"
         if (x.get('Channel') or '') == OWN or k in drawn: continue

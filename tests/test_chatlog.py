@@ -313,30 +313,52 @@ def test_the_same_turn_reads_the_same_on_every_road_at_every_level(kind, level):
     assert (n, lvl) == ((2, 'summary') if level == 'summary' else (None, level))
 
 
-def test_a_thread_joining_with_its_history_is_one_line_at_the_foot():
-    """A THREAD THAT JOINED WITH OLD HISTORY (the owner's answer, 2026-11-19): Ray's thread of five - three from last week - joins a task mid-
-    conversation. Nothing is drawn above his newest line: one line at the foot says whose thread joined and how many are earlier (it opens
-    them), and the two that came after the chat's foot stand as they came."""
+@pytest.mark.parametrize('sent', [[-7, -6, -5, 1, 2], [-5]], ids=['five-three-earlier', 'one-earlier'])
+def test_a_thread_joining_under_a_card_that_waits_arrives_as_every_input_its_history_its_chain(sent):
+    """A THREAD THAT JOINS ARRIVES LIKE EVERY OTHER INPUT (the owner, 2026-12-02, reversing 2026-11-19's one line: "it should be a pending message
+    input on the right side on the bottom like every other input. Why is this different?"): a card waits on him, and Ray's thread joins - five
+    with three from last week, or one from last week alone ("1 message, 1 earlier" stood under the card). Each message that came is an arrival
+    at the foot, as a mail is; the old ones are never rows of their own - they ride on the next message as its chain, the newest of them carrying
+    the rest where nothing newer came. Found once, and heard once when his press wakes the agent."""
     import time as t_
     from taskuary import conversation, general
     from taskuary.store import set_owner
     s, tid = world()
     set_owner(s, 'Alex Doyle', 'alex@northwind.example')       # Ray is a colleague: a stranger's thread waits behind Trust, never joins the chat
     general.wait_line(s, tid, 'Check what Ray sent about the ledger', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Nothing from Ray yet.')
+    act = _rv(s, tid, act='Open the ledger export on the vendor portal')
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The export waits on your press.')
+    assert [c['status'] for x in chatlog.read(s, tid)['items'] for c in x.get('cards') or []] == ['pending']
     foot = max(r['At'] for r in s._rows('SELECT At FROM chatlog WHERE TaskId=?', (tid,)))
     stamp = lambda ts: t_.strftime('%Y-%m-%d %H:%M:%S', t_.localtime(ts))
-    for i, when in enumerate([foot - 7 * 86400, foot - 6 * 86400, foot - 5 * 86400, foot + 60, foot + 120]):
-        s.add_message({'TaskId': tid, 'ExternalId': f'ray-{i}', 'Channel': 'email', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
-                       'ToEmail': 'alex@northwind.example', 'Subject': 'Ledger totals', 'ConversationId': 'conv-ray', 'SentAt': stamp(when),
-                       'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'})
-    s._exec("UPDATE message SET CreatedAt=SentAt WHERE TaskId=?", (tid,))
-    items = chatlog.read(s, tid)['items']
-    kinds = [(x['kind'], x['id'][:2]) for x in items]
-    assert kinds[:2] == [('line', 'l-'), ('turn', 't:')], kinds
-    assert kinds[2:] == [('arrival', 'j:'), ('arrival', 'm:'), ('arrival', 'm:')], kinds
-    assert items[2]['head'] == "Ray Colton's thread joined (5 messages, 3 earlier)" and len(items[2]['thread']['mids']) == 3
-    assert len(chatlog.read(s, tid)['items']) == 5, 'found once, written once'
+    mids = [s.add_message({'TaskId': tid, 'ExternalId': f'ray-{i}', 'Channel': 'email', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
+                           'ToEmail': 'alex@northwind.example', 'Subject': 'Ledger totals', 'ConversationId': 'conv-ray',
+                           'SentAt': stamp(foot + d * (86400 if d < 0 else 60)), 'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'})
+            for i, d in enumerate(sent)]
+    old, new = [m for m, d in zip(mids, sent) if d < 0], [m for m, d in zip(mids, sent) if d > 0]
+    items = conversation.items(s, tid)['items']
+    came = [x for x in items if x['kind'] == 'arrival']
+    assert [x['kind'] for x in items] == ['line', 'turn', *['arrival'] * len(came)] and {x['id'][:2] for x in came} == {'m:'}, items
+    assert [c['review'] for c in items[1]['cards']] == [act], 'the card stands where it was raised, the arrivals under it'
+    assert [x['mid'] for x in came] == (new or old[-1:]) and all(x['who'] == 'Ray Colton' and not x.get('head') for x in came)
+    assert [e['mid'] for e in came[0].get('earlier') or []] == (old if new else old[:-1]), 'the old ones ride on the next as its chain'
+    assert len(conversation.items(s, tid)['items']) == len(items), 'found once, written once'
+    s.decide_review(act, 'approved', None, 'owner'); conversation.hear(s, tid, turn=True)
+    got = [m for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival' for m in [x['mid'], *[e['mid'] for e in x.get('earlier') or []]]]
+    assert sorted(got) == sorted(mids), 'heard once: none drawn again on its own'
+
+
+def test_a_thread_joined_line_a_log_still_holds_becomes_the_arrival_it_stood_for_in_its_place():
+    "The road the owner's 2026-12-02 ruling deleted left \"<name>'s thread joined\" rows in kept logs: each is its newest message, the rest its chain."
+    s, tid = world()
+    mids = [s.add_message({'TaskId': tid, 'ExternalId': f'ray-{i}', 'Channel': 'email', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
+                           'ToEmail': 'alex@northwind.example', 'Subject': 'Ledger totals', 'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'}) for i in range(2)]
+    chatlog.put(s, tid, 'line', 'l-1', {'text': 'Check what Ray sent', 'at': 100.0})
+    at = chatlog.put(s, tid, 'arrival', f'j:{mids[1]}', {'thread': {'name': 'Ray Colton', 'n': 2, 'earlier': 2, 'mids': mids},
+                                                          'head': "Ray Colton's thread joined (2 messages, 2 earlier)", 'who': 'Ray Colton', 'words': ''})
+    came = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival']
+    assert [(x['id'], x.get('head'), [e['mid'] for e in x['earlier']]) for x in came] == [(f'm:{mids[1]}', None, mids[:1])], came
+    assert s._rows('SELECT Id FROM chatlog WHERE Key=?', (f'm:{mids[1]}',))[0]['Id'] == at, 'in its place'
 
 
 def _rv(s, tid, mid=None, act=None, text='Hi Gail, you are invited. Alex'):

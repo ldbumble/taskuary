@@ -143,6 +143,10 @@
 /* ...the next of a burst from the same sender sits close under the first, its time alone over it (GeneralWorkspace Arrived) */
 .tq-aui-chat .tq-aui-arrived-more { margin-top: -8px; }
 .tq-aui-arrived-files > div { margin-top: 2px; }
+/* ...a thread's older messages opened on its newest (GeneralWorkspace Earlier): its chain, ruled at the left as the line it answers is - no bubble in a bubble */
+.tq-aui-arrived-earlier { display: flex; flex-direction: column; align-items: stretch; }
+.tq-aui-arrived-earlier .tq-aui-arrived, .tq-aui-chat .tq-aui-arrived-earlier .tq-aui-arrived { max-width: none; width: auto; margin: 6px 0 0; padding: 0 0 0 8px; border: 0;
+  border-left: 2px solid var(--tq-border, #d8d3c8); border-radius: 0; background: none; align-self: stretch; }
 .tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #8b877e); }
 /* ...and the summary keeps its breath under the agent's own words when they are shown over it (AgentSummary's first head has no top margin) */
 .tq-aui-chat .tq-aui-agent-body > div:not(.tq-aui-summary) + .tq-aui-summary[data-tq-summary=open] { margin-top: 12px; }

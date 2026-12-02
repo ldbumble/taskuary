@@ -5743,19 +5743,17 @@ def task_record(tid: int):
 
 @app.post('/api/hooks/claude/ask')
 async def cli_hook_ask(payload: dict):
-    """Claude's AskUserQuestion, BEFORE it draws its form (hooks.ask): recorded, and on the owner's own task let go at once
-    so the form is asked in the terminal. A stranger's session is held here - a worker thread, up to hooks.ASK_WAIT -
-    while the owner answers in the Assistant or on the phone, then the answers are this hook's reply. {} lets Claude
-    draw its own form; so does anything that goes wrong - a hook must never trouble the agent.
-
-    On the permits' own threads (_PERMIT_POOL), never anyio's shared forty: queued behind other sync routes the question
-    was recorded nowhere while Claude sat on "running PreToolUse hook" until curl's 570 s ran out."""
+    """Claude's AskUserQuestion, BEFORE it draws its form (hooks.ask): his one questions card, and the call waits at it on the permits' threads
+    for his answer - this hook's reply. Not a pane of ours: {}, Claude's own form."""
     from . import hooks
+    payload = payload if isinstance(payload, dict) else {}
+    t = hooks._pane(payload, 'claude')
+    no = lambda why: {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
     def go():
-        try: return hooks.ask(payload if isinstance(payload, dict) else {})
+        try: return hooks.ask(payload)
         except Exception as e:
-            logger.debug(f'ask hook ignored: {e}'); return {}
-    return await asyncio.get_running_loop().run_in_executor(_PERMIT_POOL, go)
+            logger.warning(f'ask hook failed: {e}'); return no(f'Your questions were not put to the owner ({type(e).__name__}) - ask them again.') if t else {}
+    return await _parked(int(getattr(t, 'task_id', 0) or 0), go, lambda: no(f'{PARK_MAX} asks of this task already wait for the owner - ask again once one is answered.'))
 
 
 @app.post('/api/hooks/claude/reason')

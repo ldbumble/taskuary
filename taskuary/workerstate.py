@@ -422,8 +422,7 @@ def ended(store, tid, live_too: bool = False, evs=None) -> str | None:
 
 # QUESTIONS ASKED TOGETHER (the owner, 2026-09-28: a coding agent's three questions showed as one, and the answer was
 # typed into the wrong question). One ask's questions share a stem - q:<group>:<n> - so every surface reads the group
-# and answers it whole. The group is keyed on the questions themselves (hooks._group), so the three hooks that see the
-# same AskUserQuestion (PreToolUse, PermissionRequest, PostToolUse) name the same requests and record() keeps one of each.
+# and answers it whole. The group is keyed on the questions themselves.
 _QID = re.compile(r'^q:([0-9a-f]{10}):(\d+)$')
 
 
@@ -458,7 +457,7 @@ def question_group(store, t) -> list:
     return [_public_request(e) for e in group_requests(evs, g) if e['RequestId'] in ids]
 
 
-# HELD: an ask a PreToolUse hook is holding open while the owner answers outside the terminal (hooks.ask). The hook
+# HELD: an ask a PreToolUse hook is holding open while the owner answers outside the terminal (reasonnet ask_user). The hook
 # waits on the event; answers land in `answers` as they come, and the event is set when every question has one - or
 # when the owner lets the terminal have it (release), when the hook returns nothing and Claude draws its own form.
 HELD = {}
@@ -560,8 +559,7 @@ def _stranger_held(store, tid, rids=()) -> dict:
 
 def answer_group(store, tid: int, answers: dict, actor: str = 'owner') -> dict:
     """ALL the answers to one ask, together (request_id -> words). Held by a hook: handed to it. A general agent: one
-    message naming each question. A pane standing on Claude's form: its keys, as measured (terminal.answer_form).
-    Anything else: each answer on its own road."""
+    message naming each question. Anything else: each answer on its own road."""
     answers = {str(k): ' '.join(str(v or '').split()) for k, v in (answers or {}).items() if str(v or '').strip()}
     if not answers: raise ValueError('say something')
     if (held := _stranger_held(store, tid, list(answers))): return held
@@ -587,8 +585,6 @@ def answer_group(store, tid: int, answers: dict, actor: str = 'owner') -> dict:
         elif getattr(sess, 'cli', '') == 'codex':
             # codex asked in words: its answers are its next turn, through its own queue (typed only if that refuses)
             if not term.queue_codex(sess, said): term.type_into(sess, said, **_as(actor))
-        elif all(r.get('choices') for r in reqs) and all(r.get('source') == 'hook' for r in reqs):
-            term.answer_form(sess, [(r.get('choices') or [], answers[r['request_id']]) for r in reqs])
         else:
             return {'delivered': all(answer(store, tid, r['request_id'], answers[r['request_id']], actor).get('delivered') for r in reqs),
                     'state': 'delivered', 'sid': sess.sid}

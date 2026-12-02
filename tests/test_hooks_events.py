@@ -61,7 +61,7 @@ class StopFailureTests(Base):
     def test_a_stall_outranks_an_older_question(self):
         """A question cannot be answered through a wall; what is actually blocking leads."""
         self.session()
-        self.fire('PermissionRequest', tool_name='AskUserQuestion', tool_input={'questions': [{'question': 'Which branch?', 'options': []}]})
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id=ws.question_id('abcdef0123', 1), text='Which branch?', source='hook')
         self.assertEqual(self.state()['state'], 'input_needed')
         self.fire('StopFailure', error_type='max_output_tokens', error_message='Output too long.')
         self.assertEqual(self.state()['state'], 'stalled')
@@ -105,8 +105,7 @@ class QuestionAndPermissionTests(Base):
         from taskuary import taskstate
         self.session()
         self.fire('UserPromptSubmit', prompt='Set up the ledger export')
-        q = {'questions': [{'question': 'Which ledger, 2024 or 2025?', 'options': [{'label': '2024'}, {'label': '2025'}]}]}
-        self.fire('PermissionRequest', tool_name='AskUserQuestion', tool_input=q, tool_use_id='tu9')
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id=ws.question_id('abcdef0123', 1), text='Which ledger, 2024 or 2025?', choices=['2024', '2025'], source='hook')
         self.fire('Notification', notification_type='idle_prompt', message='Claude is waiting for your input')
         self.fire('Notification', notification_type='agent_needs_input', message='Claude is waiting for your input')
         st = self.state()
@@ -150,19 +149,11 @@ class QuestionAndPermissionTests(Base):
         self.assertEqual(self.state()['state'], 'approval_needed')
 
     def test_asking_the_owner_is_a_question_not_a_permission(self):
-        """Claude asks leave to run AskUserQuestion, so the PermissionRequest CARRIES the question: the record
-        says asked, with the choices - never "needs your approval: AskUserQuestion {json}" (2026-09-20)."""
+        """Claude asks leave to run AskUserQuestion: never "needs your approval: AskUserQuestion {json}" (2026-09-20) - and never a second ask
+        beside the questions card its ask hook raised (the owner, 2026-12-01: "there should never be 2 cards of the same thing")."""
         self.session()
         q = {'questions': [{'question': 'alpha or beta?', 'header': 'Name', 'options': [{'label': 'alpha'}, {'label': 'beta'}]}]}
         self.fire('PermissionRequest', tool_name='AskUserQuestion', tool_input=q, tool_use_id='tu2')
-        st = self.state()
-        self.assertEqual(st['state'], 'input_needed')
-        self.assertEqual((st['requests'][0]['text'], st['requests'][0]['choices']), ('alpha or beta?', ['alpha', 'beta']))
-        self.assertEqual(ws.request_line('coding', st['requests'][0]), 'coding asked you: alpha or beta?')
-        # the generic notification that follows a few seconds later is the same stop, not a second one
-        self.fire('Notification', notification_type='permission_prompt', message='Claude needs your permission')
-        self.assertEqual(len(self.state()['requests']), 1)
-        # ...and the owner picking in the pane completes the tool: asked and answered, nothing left open
         self.fire('PostToolUse', tool_name='AskUserQuestion', tool_input=q, tool_response={'answers': {'alpha or beta?': 'alpha'}})
         self.assertEqual(self.state()['requests'], [])
 

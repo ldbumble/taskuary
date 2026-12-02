@@ -128,14 +128,14 @@ class StopWithWorkRunning(Files, Base):
         self.fire('Notification', notification_type='idle_prompt', message='Claude is waiting for your input')
         st = self.state()
         self.assertEqual((st['state'], st['requests']), ('working', []))
-        self.fire('PermissionRequest', tool_name='AskUserQuestion', tool_input={'questions': [{'question': 'Merge it now or wait for review?'}]})
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id=ws.question_id('abcdef0123', 1), text='Merge it now or wait for review?', source='hook')
         self.assertEqual(self.state()['state'], 'input_needed')
 
     def test_a_job_waking_the_agent_is_not_the_owner_answering(self):
         """A job ending wakes Claude with a UserPromptSubmit nobody typed. It is working again - but a question
         it asked is still the owner's to answer."""
         t = self.session()
-        self.fire('PermissionRequest', tool_name='AskUserQuestion', tool_input={'questions': [{'question': 'Which ledger, 2024 or 2025?'}]})
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id=ws.question_id('abcdef0123', 1), text='Which ledger, 2024 or 2025?', source='hook')
         self.fire('UserPromptSubmit', prompt='<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>')
         self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], ['Which ledger, 2024 or 2025?'])
         self.fire('UserPromptSubmit', prompt='2025')                                   # the owner, typing

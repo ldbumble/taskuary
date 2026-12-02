@@ -266,7 +266,7 @@ def what(store, u: dict, addr: bool = False) -> str:
     agent is told it, each person with the address it went to ('the reply to gail@northwind.example (Gail Moreno)') - the screen names
     people, but an agent sends to addresses, and a name alone left it guessing which of two Gails the reply went to."""
     from . import landing
-    if u['rids'] == [LAND]: return f"the {landing.HOW.get(u.get('how'), 'push').lower()}"
+    if u['rids'] == [LAND]: return f"the {landing.HOW.get(u.get('how'), 'landing').lower()}"
     rows = _waits(u) or u['rows']; r = rows[0]
     if r.get('Batch') and len(u['rows']) > 1:
         rows = [x for x in rows if x.get('Batch')]           # ...its own items: a step held on one of them is that item's press, not one more
@@ -456,7 +456,7 @@ def screen(store, tid: int, skip=()) -> str:
         if r['ReviewId'] not in seen | set(skip): greyed(r, name({'rids': [r['ReviewId']], 'rows': [r]}, r))
     q = landing.record(store, int(tid)).get('proposal') or {}
     if (gone := str(q.get('passed') or '')) and gone >= grey_since:
-        settled.append((gone, f"Greyed, will not go (the chat moved on past it): the {landing.HOW.get(q.get('how'), 'push').lower()} question you raised"))
+        settled.append((gone, f"Greyed, will not go (the chat moved on past it): the {landing.HOW.get(q.get('how'), 'landing').lower()} question you raised"))
     # ...AND A STEP HANDED TO HIM ON A PAGE IS WAITING ON HIM TOO (walk 9, 2026-11-23: "Nothing waits for his press" while the robot check it had
     # handed him was still owed - the agent lost it): read off the one record of what he was asked (workerstate's open requests), as the page is
     waiting += [f"Handed to him on the page, NOT done yet: {_flat(q.get('text'))}" for q in on_page(store, tid)]

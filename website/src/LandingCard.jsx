@@ -52,7 +52,7 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
     setBusy("");
   };
   const rest = (s.answers || []).map((a) => a.how).filter((h) => h !== w.first && h !== w.second);
-  const tip = s.push ? `up to ${String(s.push.tip || "").slice(0, 7)}${s.push.deploy ? ` · deploys to ${s.push.deploy}` : ""}` : s.own && (s.ask || s.passed) ? `${plural(s.ahead, "commit")} ahead` : "";
+  const tip = s.own && (s.ask || s.passed) ? `${plural(s.ahead, "commit")} ahead` : "";
   // REVIEW: only on the agent's own branch while it waits to land - the base is every agent's, and what landed is history
   const files = diff ? parseUnified(diff) : [], { src, gen } = landingFiles(s.files);
   const reviewing = !!s.ask && !!s.own;
@@ -66,7 +66,7 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
     setBusy("");
   };
   const label = (h) => (s.answers || []).find((a) => a.how === h)?.label || h;
-  // ...its size while it has one: pushed from the shared base none of its own is left to count, and "+0 −0" said nothing
+  // ...its size while it has one: "+0 −0" says nothing
   const sub = [tip, (s.changed || !s.landed) && `+${s.plus || 0} −${s.minus || 0}`, s.ask && s.proposal?.why].filter(Boolean).join(" · ");
   const link = { ...FOCUS_RING, display: "inline-block", fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } };
   const press = (h, tone0, tone = tone0) => (
@@ -77,7 +77,7 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
       onClick={() => answer(h)}>{h === "discard" && sure ? `Yes, discard ${plural(s.ahead, "commit")}` : label(h)}</Button>);
   const url = s.landed?.url || (said.match(/https?:\/\/\S+/) || [""])[0];
   // ONE TITLE, ONE LINE UNDER IT, THE FILES FOLDED, ONE FILLED BUTTON (the owner, 2026-11-09: "compact the land" - it listed every changed file
-  // over Push and Push & deploy): the press it waits on and how big it is, the commit and where it goes once, the files and the diff a press
+  // over its buttons): the press it waits on and how big it is, the commit and where it goes once, the files and the diff a press
   // away; once pressed it STAYS in its turn as the press it took and what came of it, as the held steps' card does (HeldSteps)
   // ...in the chat it stands in the one raised frame every card of a turn does (Artifact); in a Close out it is a part of that panel
   const Frame = inChat ? Artifact : Box;

@@ -15,7 +15,7 @@ test("the landing card says the branch's stat and the agent's pick", () => {
 });
 
 test("the four answers are the server's and discard asks once more before it goes", () => {
-  assert.deepEqual(Object.keys(HOW), ["rebase", "merge", "pr", "discard", "push", "deploy"]);
+  assert.deepEqual(Object.keys(HOW), ["rebase", "merge", "pr", "discard"], "a push is the agent's own git push, never a button here");
   const body = fs.readFileSync(path.join(process.cwd(), "src", "LandingCard.jsx"), "utf8");
   assert.match(body, /how === "discard" && !sure/);
   assert.match(body, /\/api\/tasks\/\$\{taskId\}\/landing/);
@@ -32,50 +32,30 @@ test("the card's list folds the generated files and says how many more, apart fr
 });
 
 
-// the owner, 2026-11-09 (~20th time): "i thought actions should be cards/buttons??? why is this text??" - an agent's commits straight on
-// master, unpushed, under a card with no button; the owner typed "yes"
-test("unpushed commits on the shared base are Push and Push & deploy buttons, and a press posts its how to the landing road", () => {
-  const s = { own: false, shared: true, base: "master", commits: 1, changed: 5, plus: 116, minus: 9, ask: true,
-    push: { tip: "3a1b9a81c0ffee", ahead: 1, to: "master", deploy: "deploy" },
-    answers: [{ how: "push", label: "Push" }, { how: "deploy", label: "Push & deploy" }] };
-  const w = landingWords(s);
-  assert.equal(w.question, "Push 1 commit to origin/master, up to 3a1b9a8, and deploy it to deploy?");
-  assert.equal(w.primary, "deploy", "the furthest the work can go, when the agent picked nothing");
-  assert.equal(landingWords({ ...s, proposal: { how: "push" } }).primary, "push");
-  assert.equal(landingWords({ ...s, push: { ...s.push, deploy: "" }, answers: s.answers.slice(0, 1) }).question, "Push 1 commit to origin/master, up to 3a1b9a8?");
+// A PUSH IS ONE ROAD (the owner, 2026-12-01: "everything else should be one way always"): work on the shared base is no Push button - its
+// own `git push` is held, where the rulebook says, on a card showing that command
+test("work on the shared base asks nothing here, and a press posts its how to the landing road", () => {
+  const s = { own: false, shared: true, base: "master", branch: "master", commits: 1, changed: 5, plus: 116, minus: 9, answers: [] };
+  assert.equal(landingWords(s).title, "Worked on master - 5 files");
+  assert.deepEqual([landingWords(s).first, landingWords(s).second], ["", ""]);
   assert.equal(landingWords({ own: true, ask: true, answers: [] }).question, "How should it land?");
   const body = fs.readFileSync(path.join(process.cwd(), "src", "LandingCard.jsx"), "utf8");
   assert.match(body, /data-tq-land=\{h\}[\s\S]*onClick=\{\(\) => answer\(h\)\}/);
-  assert.match(body, /\{s\.ask \|\| s\.passed \? <Box[\s\S]*\{w\.first && press\(w\.first, "p"\)\}\{w\.second && press\(w\.second, "s"\)\}/);
-  assert.match(body, /api\.post\(`\/api\/tasks\/\$\{taskId\}\/landing`, \{ how \}\)/, "Push and Push & deploy go down the landing road");
+  assert.match(body, /api\.post\(`\/api\/tasks\/\$\{taskId\}\/landing`, \{ how \}\)/);
+  assert.doesNotMatch(fs.readFileSync(path.join(process.cwd(), "src", "landing.js"), "utf8"), /Push & deploy|s\.push\b|noRemote/);
 });
 
-// the owner, 2026-11-09: "compact the land" - 26 files listed over Push and Push & deploy; then the card went once pressed
+// the owner, 2026-11-09: "compact the land" - 26 files listed over its buttons; then the card went once pressed
 test("the landing card is one title, the files folded, one filled button and the other beside it - and stays pressed once it landed", () => {
-  const s = { own: false, shared: true, base: "master", commits: 1, changed: 26, plus: 38, minus: 38, ask: true,
-    push: { tip: "3a1b9a81c0ffee", ahead: 1, to: "master", deploy: "deploy" },
-    answers: [{ how: "push", label: "Push" }, { how: "deploy", label: "Push & deploy" }] };
-  const w = landingWords(s);
-  assert.equal(w.title, "Push 1 commit to master and deploy - 26 files");
-  assert.deepEqual([w.first, w.second], ["deploy", "push"]);
-  const solo = { ...s, push: { ...s.push, deploy: "" }, answers: s.answers.slice(0, 1) };
-  assert.equal(landingWords(solo).title, "Push 1 commit to master - 26 files");
-  assert.equal(landingWords({ ...solo, name: "northwind/ledger" }).title, "Push 1 commit to master of northwind/ledger - 26 files", "the repository it goes to, named");
-  assert.equal(landingWords({ ...solo, name: "ledger", ask: false, push: null, answers: [], noRemote: true }).title,
-    "1 commit on master of ledger, not pushed - this checkout has no remote to push to");
-  assert.deepEqual([landingWords(solo).first, landingWords(solo).second], ["push", ""]);
   const own = { own: true, branch: "fix-export", base: "master", ahead: 2, commits: 2, changed: 4, ask: true,
     answers: ["rebase", "merge", "pr", "discard"].map((how) => ({ how, label: HOW[how] })) };
   assert.equal(landingWords(own).title, "Land fix-export into master - 2 commits, 4 files");
   assert.deepEqual([landingWords(own).first, landingWords(own).second], ["rebase", "merge"]);
   assert.equal(landingWords({ ...own, proposal: { how: "merge" } }).second, "rebase", "never Discard as the second");
-  const done = landingWords({ ...s, ask: false, push: null, answers: [], landed: { how: "deploy", sha: "3a1b9a81c0ffee", deploy: "deploy" } });
-  assert.equal(done.done, "✓ Pushed and deployed");
-  assert.equal(done.doneLine, "3a1b9a8 · to master and deploy");
-  // ...and pushed, with none of its own left to count, it keeps the title it asked with - never "Push master - 0 files"
-  const pushed = { ...solo, name: "northwind/ledger", ask: false, push: null, answers: [], commits: 0, changed: 0, landed: { how: "push", sha: "3a1b9a81c0ffee", commits: 1 } };
-  assert.equal(landingWords(pushed).title, "Push 1 commit to master of northwind/ledger");
-  assert.equal(landingWords({ ...pushed, landed: { how: "deploy", sha: "3a1b9a81c0ffee", deploy: "deploy" } }).title, "Push to master of northwind/ledger and deploy");
+  const done = landingWords({ ...own, ask: false, answers: [], landed: { how: "merge", sha: "3a1b9a81c0ffee" } });
+  assert.equal(done.done, "✓ Merged");
+  assert.equal(done.doneLine, "3a1b9a8");
+  assert.equal(done.title, "Land fix-export into master - 2 commits, 4 files", "it keeps the title it asked with");
   const body = fs.readFileSync(path.join(process.cwd(), "src", "LandingCard.jsx"), "utf8");
   assert.match(body, /\{filesOpen && <Box data-tq-landing-list=""/, "the file list waits behind Show the files");
   assert.match(body, /<PressedButton pressed=\{s\.landed\.how\} label=\{w\.done\} \/>/, "the press it took stays drawn");
@@ -83,12 +63,12 @@ test("the landing card is one title, the files folded, one filled button and the
 });
 
 // NO NOT NOW (the owner, 2026-11-10: "why ddo we need not now card? just hit next and you go to the next task and it stays on the rail"): the
-// push card the agent raised is passed like every card once the conversation moves on (proposals.move_on) - greyed, nothing to press
+// landing card the agent raised is passed like every card once the conversation moves on (proposals.move_on) - greyed, nothing to press
 // ...AND A PASSED ONE IS THE SAME CARD, ITS BUTTONS GREYED, NO REASON (the owner, 2026-11-18: "don't need reason. just keep it with buttons but
 // the buttons grayed out once you moved on")
-test("the push card has no Not now; a passed one is the same card with its buttons greyed and no reason line", () => {
-  const s = { own: false, shared: true, base: "master", commits: 1, changed: 5, plus: 116, minus: 9, ask: false, passed: true,
-    push: { tip: "3a1b9a81c0ffee", ahead: 1, to: "master", deploy: "" }, answers: [{ how: "push", label: "Push" }] };
+test("the landing card has no Not now; a passed one is the same card with its buttons greyed and no reason line", () => {
+  const s = { own: true, branch: "fix-export", base: "master", ahead: 1, commits: 1, changed: 5, plus: 116, minus: 9, ask: false, passed: true,
+    answers: [{ how: "pr", label: "Open a PR" }] };
   assert.equal(landingWords(s).title, landingWords({ ...s, passed: false, ask: true }).title, "the title it asked with");
   assert.equal(landingWords(s).passed, undefined);
   const body = fs.readFileSync(path.join(process.cwd(), "src", "LandingCard.jsx"), "utf8");

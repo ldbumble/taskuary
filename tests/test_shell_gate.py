@@ -991,7 +991,7 @@ class TwoGatesAtOnce(unittest.TestCase):
         import threading
         s = MemoryStore(); tid = Factory(s).task('Fill the invoice templates'); go = threading.Barrier(4)
         # ...a push: held on every OS (a C:/ path is a relative one on macOS, and its delete held nothing there - CI run 43895206403)
-        with mock.patch.object(sg, 'trusted', return_value=''), mock.patch('taskuary.landing.push_asked', return_value=None):
+        with mock.patch.object(sg, 'trusted', return_value=''):
             def hold(): go.wait(); sg.check(s, tid, 'run1', 'git push origin main', 'Bash', '')
             ts = [threading.Thread(target=hold) for _ in range(4)]
             for t in ts: t.start()

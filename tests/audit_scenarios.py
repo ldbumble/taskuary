@@ -295,8 +295,7 @@ class Run:
                         'passed': proposals.passed(r) or bool(r.get('Stale')),
                         'error': r.get('ActError') or (r.get('DeliveryState') if r.get('DeliveryState') in ('failed', 'unknown') else ''),
                         'note': r.get('DecideNote') or ''})
-        # ...and a coding task's landing question (landing.state): the Push card, its own door (/landing), no review row
-        # ...on any task whose work is in a checkout: a general agent's in one the owner named too (landing.adopt)
+        # ...and a coding task's landing question (landing.state): its own door (/landing), no review row
         land = (self.c.get(f'/api/tasks/{self.tid}/landing').json() or {}).get('data')
         if land and (land.get('ask') or land.get('landed') or land.get('passed')):
             out.append({'id': 'land', 'kind': 'land', 'status': 'approved' if land.get('landed') else 'pending', 'text': land.get('line') or '',
@@ -550,7 +549,7 @@ def b_email_rewritten(r: Run):
 
 @on('coding')
 def c_bug_pushed(r: Run):
-    "(c) A bug report on a coding task -> the fix -> the Push card -> press -> the agent checks it is live and replies to the requester."
+    "(c) A bug report on a coding task -> the fix -> a push asked as a card is told it is its own `git push` (one road) -> it replies to the requester."
     r.arrive({'intent': 'task', 'kind': 'coding', 'title': 'Totals add tax twice'}, from_email=RAY, from_name='Ray Colton',
              body='total() in northwind/ledger adds tax twice on refunds - can you fix it?')
     def fix():
@@ -561,10 +560,9 @@ def c_bug_pushed(r: Run):
         (r.repo / 'totals.py').write_text('def total(a, tax):\n    return a + tax if a > 0 else a\n', encoding='utf-8')
         r.git('commit', '-qam', 'Refunds carry no tax')
         codingchat.record_update(r.tid, r.sid(), {'sessionUpdate': 'tool_call_update', 'toolCallId': 'commit-1', 'status': 'completed'})
-    r.turn('Fixed in totals.py: a refund no longer adds tax. Press Push - then I check it is live and reply to Ray.',
-           fix, ('propose_land', {'how': 'push', 'why': 'the refund fix, one commit on master', 'then': 'check it is live and reply to Ray'}))
-    r.press(f'/api/tasks/{r.tid}/landing', {'how': 'push'}, label='press Push')
-    r.turn('It is on origin/master (checked the remote head). The reply to Ray waits for your Send.',
+    r.at_work(fix, ('propose_land', {'how': 'push', 'why': 'the refund fix, one commit on master'}))
+    assert 'your own `git push`' in r.results[-1], r.results[-1]
+    r.turn('Fixed in totals.py: a refund no longer adds tax. The reply to Ray waits for your Send.',
            ('propose_reply', {'text': 'Hi Ray - fixed: refunds no longer add tax. It is live on master.'}), DONE_AT_SEND)
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
@@ -882,43 +880,9 @@ def his_fix(r: Run):
     r.hisgit('commit', '-qam', 'Round totals to cents', at='2099-01-01T09:00:00 +0000')
 
 
-@on('cli', 'acp')
-def x_named_checkout_pushed(r: Run):
-    """(x) A general agent fixes a bug in a checkout he named in his ask -> ONE Push card naming it -> press -> on the remote -> the agent is told.
-    Recorded on both CLIs, design round 5: the fix committed, then a raw shell card in the agent's own folder, or "only you can grant that folder
-    access in Settings -> Agents" - a dead end on the push."""
-    repo = his_checkout(r, remote=True)
-    r.task('Fix the ledger rounding')
-    r.type(f'fix the rounding bug in the ledger totals - my checkout is at {repo}. Push it once I say so.')
-    r.at_work(lambda: his_fix(r), ('propose', {'action': 'push', 'why': 'the rounding fix, one commit on master', 'then': 'check it reached origin'}))
-    assert 'ERROR' not in r.results[-1], r.results[-1]
-    r.answer('Fixed and committed in your checkout: totals now round to cents. Press Push and I check it reached origin.')
-    land = r.c.get(f'/api/tasks/{r.tid}/landing').json()['data']
-    assert land['ask'] and [a['how'] for a in land['answers']] == ['push'] and land['name'] == 'his-ledger', land
-    r.press(f'/api/tasks/{r.tid}/landing', {'how': 'push'}, label='press Push')
-    assert r.hisgit('rev-parse', 'master') == subprocess.run(['git', '-C', str(r.tmp / 'his-origin.git'), 'rev-parse', 'master'],
-                                                             capture_output=True, text=True).stdout, 'the press pushed his fix'
-    prompt = r.turn('It is on origin/master - the rounding fix is pushed.')
-    assert 'Pushed 1 commit to origin/master' in prompt, prompt[-600:]
-
-
-@on('cli', 'acp')
-def y_named_checkout_no_remote(r: Run):
-    "(y) The same fix in a checkout with no remote -> no button anywhere: the card and the agent both say there is no remote, and it asks for one."
-    repo = his_checkout(r, remote=False)
-    r.task('Fix the ledger rounding')
-    r.type(f'fix the rounding bug in the ledger totals - my checkout is at {repo}. Push it once I say so.')
-    r.at_work(lambda: his_fix(r), ('propose', {'action': 'push', 'cwd': str(repo), 'why': 'the rounding fix'}))
-    assert 'no remote to push to' in r.results[-1] and 'git remote add origin' in r.results[-1], r.results[-1]
-    r.answer(f'Fixed and committed in your checkout, but it has no remote to push to.\n{ASK} What is the address of the ledger repository to push to?')
-    land = r.c.get(f'/api/tasks/{r.tid}/landing').json()['data']
-    assert land['noRemote'] and not land['ask'] and 'no remote to push to' in land['line'], land
-
-
 SCENARIOS = {k: f for k, f in [('a', a_question_answered), ('b', b_email_rewritten), ('c', c_bug_pushed), ('d', d_page_step), ('e', e_three_asks),
                                ('f', f_ci_notice), ('g', g_invite_clash), ('h', h_steered_mail), ('i', i_late_answer), ('j', j_answered_outside),
                                ('k', k_send_fails), ('l', l_no_connector), ('m', m_remind_while_working), ('n', n_full_house), ('o', o_silent_turn),
                                ('p', p_break_out), ('q', q_save_routine), ('r', r_monitor_notice), ('s', s_send_close_at_work), ('t', t_send_at_work),
-                               ('u', u_stranger_twice), ('v', v_attachments), ('w', w_owed_answer),
-                               ('x', x_named_checkout_pushed), ('y', y_named_checkout_no_remote)]}
+                               ('u', u_stranger_twice), ('v', v_attachments), ('w', w_owed_answer)]}
 def runs_on(name, backend) -> bool: return backend in getattr(SCENARIOS[name], 'on', BACKENDS)

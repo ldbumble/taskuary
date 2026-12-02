@@ -20,7 +20,8 @@ from . import words
 from .proposals import NETWORKS
 KINDS = ('reply', 'email', 'post', 'skill', 'routine', 'git', 'system', 'setting', 'break_out')     # propose's `kind`: what his press does (_review)
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
-# the landing card's own answers (landing.HOW) for work in a checkout, and the GitHub issue's comment or close
+# the landing card's own answers (landing.HOW) for work in a checkout, and the GitHub issue's comment or close - a push is answered with the one
+# road, the agent's own `git push` (landing.PUSHED_BY_SHELL)
 GIT_HOW = {'push': 'push_direct', 'pr': 'open_pr', 'land': 'land', 'rebase': '', 'merge': '', 'discard': '', 'comment': 'comment_issue', 'close': 'close_issue'}
 # WHAT THE SKILL CARD ASKS HIM, in his own words for it (the owner, 2026-11-26) - of the mail the job came by, else of the job
 SKILL_OFFER = 'Make a skill for this kind of {}, so the next agent can use it?'
@@ -292,7 +293,7 @@ TOOLS = {
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
                                  'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
                     'media': {'type': 'string', 'description': 'post: a picture or video in your task folder'}, 'link': _STR,
-                    'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)}, 'deploy': _STR,
+                    'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE ONE DOOR TO THE REST (the owner, 2026-11-29: "from feeding them to agents, to discovery of them"): the tools beyond the core,
@@ -1490,7 +1491,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         return _j(idle(card_roads(store, replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'), p)))
     if k == 'git' and not GIT_HOW.get(how := str(a.get('how') or '').strip().lower()):
         if how not in GIT_HOW: raise ValueError(refusal(f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', 'call propose again with kind git and its `how`'))
-        return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''), **({'deploy': str(a['deploy'])} if a.get('deploy') else {}))))
+        return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
     # ONE SKILL CARD ON A TASK (the owner, 2026-11-26): what it asks is said for him, and a second takes the waiting one's place
     if k == 'skill':
@@ -1538,9 +1539,8 @@ def git_act(store, tid: int, a: dict) -> dict:
     # ...ITS REPOSITORY BY ITS ORIGIN, AND WORDS ONLY WHERE THE ACT POSTS WORDS (the visual check, 2026-12-01: a push card read "On this task", its
     # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
     repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
-    return {'action': act, **{x: str(a[x]) for x in ('why', 'deploy', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
-            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {}),
-            **({'line': str(a['text'])} if a.get('text') and act == 'push_direct' else {})}      # ...the push line it asked: landing.from_proposal reads it
+    return {'action': act, **{x: str(a[x]) for x in ('why', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
+            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {})}
 
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,
@@ -1556,7 +1556,7 @@ def routine_act(store, a: dict) -> dict:
 
 # A FIELD THE CARD DOES NOT USE IS SAID SO IN ITS ANSWER (the design audit, 2026-11-27: `subject` rode on almost every reply, `title` on others -
 # each left the agent sure it had set something). Locked rule 1: it is ignored, never a refusal - the card stands, and the answer names it
-USES = {'skill': ('skill', 'name', 'slug', 'text', 'why'), 'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'deploy', 'why', 'title', 'text'),
+USES = {'skill': ('skill', 'name', 'slug', 'text', 'why'), 'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'why', 'title', 'text'),
         'setting': ('changes', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
 NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
 COMMON = ('kind', 'replaces', 'attach', 'items')

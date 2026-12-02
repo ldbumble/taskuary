@@ -6930,15 +6930,13 @@ def task_diff(tid: int, scope: str = 'task'):
 
 @app.post('/api/tasks/{tid}/land')
 def task_land(tid: int, flow: str = None):
-    """Publish this task's work the way Settings says: a DRAFT pull request, or the commits
-    pushed straight onto the default branch. `flow` overrides for this one task. Never
-    merges, never force-pushes. His press is the yes: 'Agents may push / deploy' says only whether an agent may go without one."""
+    """Publish this task's work as a DRAFT pull request. Never merges, never force-pushes. A push straight onto the default branch is the
+    agent's own `git push`, held for his press on the card that shows it (shellgate) - one road (the owner, 2026-12-01)."""
     if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import ci
+    from . import ci, landing
+    if flow == 'direct': raise HTTPException(422, landing.PUSHED_BY_SHELL)
     try:
-        if flow == 'direct': return ci.push_direct(store, tid, ACTOR)
-        if flow == 'pr': return ci.open_for_task(store, tid, ACTOR)
-        return ci.land(store, tid, ACTOR)
+        return ci.open_for_task(store, tid, ACTOR)
     except Exception as e:
         raise HTTPException(422, str(e)[:300])
 

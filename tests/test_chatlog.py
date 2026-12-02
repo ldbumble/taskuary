@@ -111,7 +111,7 @@ def test_every_kind_of_card_stands_after_the_step_that_raised_it_never_at_the_to
     f = CARD_KINDS[kind]
     if kind == 'the landing question':
         from taskuary import landing
-        landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'push', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
+        landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
         rid = 'land'
     elif kind == 'a failure':
         rid = None; chatlog.put(s, tid, 'fail', 'f:1', {'text': 'The push was refused.'}, parent='t:1')

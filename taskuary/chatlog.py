@@ -355,6 +355,8 @@ def moved_past(store, out: list, tid: int = None) -> None:
     for x in out:
         for c in [x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else []:
             if c.get('status') == 'pending': c.update({'status': 'passed'} if c.get('review') in past else {'stands': True})   # ...one the rule keeps (his own email) still stands
+            # ...and a bulk card, which has no words of its own (`was`) for the page to grey from his Enter, says it will be (withMine)
+            if c.get('status') == 'pending' and c.get('what') == 'batch': c['aside'] = proposals.WROTE_PAST
 
 
 # ── the producers' doors: each writes the log as it happens ───────────────────────────────────────────────────────────────
@@ -534,13 +536,25 @@ def ran(store, tid: int) -> None:
     """A ROUTINE'S RUN OF STEPS IS ITS TASK'S TURN (flow.turn), written as it goes: each step under it in order, at work while the run has the
     task (workflows.at_work), its last word once it is over. One key for the run (`run:<task>:<run>`), so a task read mid-run goes on in place."""
     from . import flow, workflows
+    from .conversation import stamp
     tid = int(tid)
     if not (ft := flow.turn(store, tid, workflows.at_work(tid))): return
     opener(store, tid)              # ...under what started it, its first run's chat opens on the routine as every task's opens on its item
-    key = ft['id']
-    put(store, tid, 'turn', key, {k: ft[k] for k in ('at', 'started', 'ended', 'text')} if ft['state'] == 'done' else {'at': ft['at'], 'started': ft['started']},
-        state=ft['state'], src=f'run:{tid}')
-    for i, s in enumerate(ft['steps']): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
+    key, skip, at = ft['id'], 0, {}
+    # ...AND WHAT IT DOES AFTER HIS PRESS IS A NEW TURN UNDER THE CARD (rule 10: what comes back comes at the bottom): a run that stopped on a
+    # step for his yes ended its turn there, its words his record; going on, it is the next part (`<run>+<steps before>`), never that turn rewritten
+    with store.lock:
+        segs = [dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND (Key=? OR substr(Key, 1, ?)=?) ORDER BY Id",
+                                                   (tid, key, len(key) + 1, f'{key}+'))]
+    if segs and (last := segs[-1])['State'] not in LIVE and (ft['state'] in LIVE or json.loads(last['Body'] or '{}').get('text') != ft['text']):
+        with store.lock: skip = store.cx.execute(f"SELECT COUNT(*) FROM chatlog WHERE Kind='step' AND Parent IN ({','.join('?' * len(segs))})",
+                                                 [s['Id'] for s in segs]).fetchone()[0]
+        key, at = f'{key}+{skip}', {'at': stamp(now := time.time()), 'started': now}
+    elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
+    if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}
+    head = {'at': ft['at'], 'started': ft['started'], **at}
+    put(store, tid, 'turn', key, {**head, 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
+    for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
 
 
 @_safe
@@ -1054,7 +1068,7 @@ def advance(store, tid: int) -> None:
     as it is pressed, withdrawn or moved past, never moved. A card outside the line (his own email, a workflow's step) stands as an `offer`,
     drawn where it was raised as every card is."""
     from . import cardqueue
-    from .conversation import _card, unwritten
+    from .conversation import _card as one, unwritten
     from .processing_unread import OWNER_ACTORS
     from .wrapup import OWNER_SID
     tid = int(tid)
@@ -1066,6 +1080,11 @@ def advance(store, tid: int) -> None:
     with store.lock:
         rows = {r['Key']: dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
     by = {r['ReviewId']: r for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))}
+    # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
+    # (the deleted reader drew it so; the log drew the first row as a card of its own)
+    def _card(rv):
+        if not (b := rv.get('Batch')) or (n := sum(1 for y in by.values() if y.get('Batch') == b)) < 2: return one(rv)
+        return {**{k: v for k, v in one(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
     first = {u['rids'][0]: u for u in q['units'] if u['rids'] != [cardqueue.LAND]}         # ...a card's row is its first review's
     # ...AND THE HELD STEP OF A CARD'S BROWSER ROAD IS THAT CARD'S NEXT PRESS, DRAWN ON IT (walk 22, 2026-11-25: Post via the browser on the X card,
     # the agent's final Post held, and nothing to press anywhere): the card waits again, carrying the step (`step`), until the step is pressed,

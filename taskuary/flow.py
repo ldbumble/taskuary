@@ -873,6 +873,8 @@ def resume(store, fr: dict, result: dict = None) -> dict | None:
     try: return _walk(store, src, tid, trigger, llm, ctx, recs, list(run.get('repairs') or []), rec, start, time.time() - (run.get('ms') or 0) / 1000)
     finally:
         with workflows._LOCK: workflows._STARTING.discard(tid)
+        from . import chatlog
+        chatlog.ran(store, tid)         # ...its turn is over once the run lets go of its task, as a run from its top (workflows.start)
 
 
 # ── repair ──────────────────────────────────────────────────────────────────────────────────────────────────────────────

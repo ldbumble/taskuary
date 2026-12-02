@@ -54,7 +54,7 @@ OWNER, AGENT, ANON, STRANGER = 'owner', 'agent', 'anon', 'stranger'
 # make it conditional on a setting, and never let a document turn an entry off.
 DENIED = (
     (r'POST', r'^/api/tasks/\d+/resume$', 'resuming previous work is the owner\'s choice'),
-    # an agent never answers its own question - and an answer now lets a held ask go (hooks.ask, 2026-09-28)
+    # an agent never answers its own question - and an answer now lets a held ask go (reasonnet ask_user)
     (r'POST', r'^/api/tasks/\d+/worker/(answer|answers|release)$', 'answering an agent\'s question is the owner\'s'),
     (r'POST', r'^/api/tasks/\d+/view-answer$', "his pick on a view the agent showed is his press (viewspec.answer)"),
     # a chat bound to an agent is a door other people talk through, and the agent's words leave by it (agentchannels.py)

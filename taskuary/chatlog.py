@@ -1388,7 +1388,7 @@ def turn_words(t: dict) -> str:
 
 # THE AGENT'S QUESTIONS ARE A CARD IN THE TURN THAT ASKED THEM (the owner, 2026-11-27: "shouldn't all questions if possible be a card? Like survey
 # question" - a routine's agent asked through its question tool and his chat drew a plain line). Each question it asked in its own words - its
-# question tool's, a marker's, a CLI's own - is read off its run's record (workerstate) and placed at the turn at work when it was asked: the
+# marker's, a CLI's own - is read off its run's record (workerstate) and placed at the turn at work when it was asked: the
 # page draws them as one questions card at that turn's foot, answered on it or by his line in the box, and still standing once answered, with
 # what he said (locked rule 10: cards stay). -> {turn id: [{request_id, text, choices, open, answer}]}
 def asked_in(store, tid: int, turns: list) -> dict:
@@ -1397,10 +1397,6 @@ def asked_in(store, tid: int, turns: list) -> dict:
     evs = ws.events(store, int(tid))
     live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
     ids, seen, n, out, said = {t['id'] for t in turns}, set(), {}, {}, {}
-    # ...and never beside the questions card that asks the same words: that card draws them where it stood (proposals 'questions')
-    from .proposals import ASKS, _action, _draft, asks_of
-    carded = {ws.words_of(q['question']) for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (int(tid),)) if _action(r) == ASKS
-              for q in asks_of(_draft(r))}
     for i, e in enumerate(evs):
         rid = e['RequestId']
         if e['Kind'] == 'answered': n[said.get(rid, rid)] = n.get(said.get(rid, rid), 0) + 1; continue
@@ -1410,7 +1406,7 @@ def asked_in(store, tid: int, turns: list) -> dict:
         # ...ONCE BY ITS WORDS, whatever id each road filed it under (the owner's live app, 2026-12-01: one card drew the same two asks twice)
         if not (ws.in_words(e) and e.get('Text') and e.get('Source') != ws.READ_OFF_PROSE): continue
         w = said.setdefault(rid, ws.words_of(e['Text']))
-        if w in carded or (w, n.get(w, 0)) in seen: continue
+        if (w, n.get(w, 0)) in seen: continue
         seen.add((w, n.get(w, 0)))
         on = (_turn_at(store, tid, e['CreatedAt']) or {}).get('Key')
         try: choices = json.loads(e.get('ChoicesJson') or '[]') or []

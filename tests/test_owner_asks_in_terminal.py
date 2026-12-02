@@ -1,94 +1,93 @@
-"""The owner's own coding agent asks in its own terminal (the owner, 2026-10-21: "no need to add a layer on the terminal.
-Just show the emoji terminal stopped and that will tell the user to answer the question").
+"""Claude's AskUserQuestion is his ONE questions card (the owner, 2026-12-01: "yes one question card ... there should never be 2 cards of the
+same thing" - overruling 2026-10-21, when his own task let Claude draw its form in the terminal while a worker 'input_needed' row put the same
+question on the rail as a second card).
 
-The ask hook used to HOLD Claude's AskUserQuestion on the owner's task while the question waited in the Assistant: the pane
-sat on "running PreToolUse hook" and looked stuck. Now the hook lets go at once, Claude draws its own form, and the open
-request it recorded is what puts the task in the waiting-on-you lane - 👋 "<agent> asked you: ..." on the rail, the Board
-and the agent's work line. A stranger's session is still held, and its permit still waits on Allow/Deny."""
-import json, threading, time, unittest
-from unittest import mock
-from pathlib import Path
+The ask hook raises the card ask_owner raises (proposals 'questions') and the call waits at it as at every card: his answer, pressed on the card
+or typed in his box, is the tool's answer, once - no form in the terminal, no worker question row, on his own task and a stranger's alike."""
+import json, threading, time
 from types import SimpleNamespace
+from unittest import mock
 
-from taskuary import funnel, hooks, terminal as term, workerstate as ws
+import pytest
+
+from taskuary import general, hooks, presswait, proposals, server, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
 CWD = r'C:\code\repo'
-Q = 'Which branch should I base this on?'
-ONE = {'questions': [{'question': Q, 'options': [{'label': 'main'}, {'label': 'dev'}]}]}
-SPIN = ['✻ Pondering… (esc to interrupt)']
+Q, Q2 = 'Which branch should I base this on?', 'Keep the old export?'
+QS = {'questions': [{'question': Q, 'options': [{'label': 'main'}, {'label': 'dev'}]}, {'question': Q2, 'options': [{'label': 'yes'}, {'label': 'no'}]}]}
 
 
 def pane(tid, store, mode='full'):
     return SimpleNamespace(sid='run1', mode=mode, alive=True, task_id=tid, cwd=CWD, agent='coding', label='coding', argv=['claude'], last=1.0,
-                           ext_id='sess-1', resumed_from='', store=store, witness=SimpleNamespace(note=lambda n: None), n=0,
-                           tail=lambda n=3: SPIN, status_tail=lambda n=6: SPIN, waiting=lambda: False)
+                           ext_id='sess-1', resumed_from='', store=store, witness=SimpleNamespace(note=lambda n: None), n=0, written=[],
+                           write=lambda b: None, tail=lambda n=3: [], status_tail=lambda n=6: [], waiting=lambda: False)
 
 
-def payload(ev='PreToolUse', **kw): return {'hook_event_name': ev, 'tool_name': 'AskUserQuestion', 'session_id': 'sess-1', 'cwd': CWD, 'tool_input': ONE, **kw}
+def payload(ev='PreToolUse', **kw): return {'hook_event_name': ev, 'tool_name': 'AskUserQuestion', 'session_id': 'sess-1', 'cwd': CWD, 'tool_input': QS, **kw}
 
 
-class Base(unittest.TestCase):
-    mode = 'full'
-    def setUp(self):
-        self.s = MemoryStore(); self.tid = Factory(self.s).task(title='Fix the export', kind='coding')
-        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear(); ws.HELD.clear()
-        self.t = pane(self.tid, self.s, self.mode); term.SESSIONS['run1'] = self.t
-
-    def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions); ws.HELD.clear()
+@pytest.fixture(params=['full', 'auto'], ids=['his own task', "a stranger's"])
+def w(request):
+    s = MemoryStore(); tid = Factory(s).task(title='Fix the export', kind='coding')
+    t = pane(tid, s, request.param)
+    with mock.patch.dict(term.SESSIONS, {'run1': t}, clear=True), mock.patch.object(server, 'store', s):
+        yield SimpleNamespace(s=s, tid=tid, t=t)
 
 
-class TheOwnersQuestion(Base):
-    def test_it_is_not_held_claude_draws_its_form_at_once(self):
-        t0 = time.monotonic(); out = hooks.ask(payload(), wait=30)
-        self.assertLess(time.monotonic() - t0, 2, 'let go at once - the pane asks it')
-        self.assertEqual((out, ws.HELD), ({}, {}))
-
-    def test_the_task_says_it_is_waiting_on_you_with_the_question(self):
-        hooks.ask(payload(), wait=30)
-        w = term.worker_fields(self.s, self.t)
-        self.assertEqual((w['waiting'], w['state'], w['held']), (True, 'asking', False))
-        self.assertEqual(w['line'], ws.says('asking', 'Agent', Q))
-        self.assertEqual(w['line'], f'Agent asked you: {Q}')
-
-    def test_the_rail_and_board_put_it_in_the_waving_lane(self):
-        hooks.ask(payload(), wait=30)
-        live = [{'taskId': self.tid, 'agent': 'coding', 'sid': 'run1', 'tail': SPIN, **term.worker_fields(self.s, self.t)}]
-        card = funnel.from_agents(self.s, live_state=live)[0]
-        self.assertEqual((card['lane'], card['asking'], card['held']), ('blocked', True, False))
-        # nothing is asked on the rail (the owner, 2026-11-10): the row says it waits, the question is the card's - and the phone's alert's
-        self.assertEqual((card['why'], card['tail']), (ws.says('parked', card['agent']), [Q]))
-        with mock.patch.object(funnel, 'notices', return_value=[]): al = funnel.alerts(self.s, [card])
-        self.assertIn(f'asked you: {Q}', al[0]['text'])
-        lanes = json.loads((Path(funnel.__file__).parent / 'lanes.json').read_text(encoding='utf-8'))['lanes']
-        self.assertEqual(next(l for l in lanes if l['key'] == 'blocked')['mark'], '👋', 'the existing waiting-on-you emoji, nothing new')
-
-    def test_picked_in_the_pane_it_is_no_longer_waiting(self):
-        hooks.ask(payload(), wait=30)
-        hooks.receive(payload('PostToolUse', tool_response={'answers': {Q: 'main'}}), 'claude')
-        self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
-        self.assertIsNone(term.worker_fields(self.s, self.t)['state'])
-
-    def test_a_permission_prompt_is_never_held_either_and_waves_too(self):
-        """Claude's own "Do you want to proceed?" on the owner's task: observed, never answered or held by Taskuary."""
-        out = hooks.receive({'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'session_id': 'sess-1', 'cwd': CWD,
-                             'tool_input': {'command': 'npm install'}}, 'claude')
-        self.assertNotIn('hookSpecificOutput', out)
-        self.assertEqual(ws.HELD, {})
-        w = term.worker_fields(self.s, self.t)
-        self.assertEqual((w['waiting'], w['state']), (True, 'approval'))
+def asking(w):
+    "The hook as Claude's PreToolUse fires it, on its own thread: (thread, {'out': its decision}) once its card stands."
+    got = {}
+    th = threading.Thread(target=lambda: got.update(out=hooks.ask(payload())), daemon=True); th.start()
+    for _ in range(250):
+        if proposals.asks_waiting(w.s, w.tid) and presswait.task_held(w.s, w.tid): break
+        time.sleep(0.02)
+    return th, got
 
 
-class AStrangersQuestion(Base):
-    mode = 'auto'
-    def test_is_still_held_for_the_owner(self):
-        th = threading.Thread(target=lambda: hooks.ask(payload(), wait=5), daemon=True); th.start()
-        for _ in range(250):
-            if ws.HELD: break
-            time.sleep(0.02)
-        self.assertTrue(ws.HELD, "a stranger's session is held, as before")
-        ws.release(self.tid); th.join(5)
+@pytest.mark.timeout(30)
+def test_his_answer_on_the_one_questions_card_is_the_tools_answer(w):
+    th, got = asking(w)
+    [r] = proposals.asks_waiting(w.s, w.tid)
+    assert [q['question'] for q in proposals.asks_of(json.loads(r['DraftText']))] == [Q, Q2], 'one card, both questions'
+    assert th.is_alive(), 'the call waits at the card: no form drawn in the terminal meanwhile'
+    assert not [e for e in ws.events(w.s, w.tid) if e['Kind'] == 'input_needed'], 'no second ask on the worker record'
+    assert general.needs_him(w.s, w.tid)['review'] == r['ReviewId'], 'the task waits on him while the card does'
+    from fastapi.testclient import TestClient
+    shown = json.loads(r['DraftText'])
+    out = TestClient(server.app).post(f"/api/reviews/{r['ReviewId']}/decide", headers={'X-Taskuary-Token': 'pytest-owner-token'},
+                                      json={'verb': 'approve', 'shown': shown, 'fields': {'answers': ['dev', 'no']}}).json()
+    assert out.get('ok'), out
+    th.join(10)
+    spec = got['out']['hookSpecificOutput']
+    assert (spec['permissionDecision'], spec['updatedInput']['answers']) == ('allow', {Q: 'dev', Q2: 'no'})
+    assert spec['updatedInput']['questions'] == QS['questions'], 'the rest of the tool input is untouched'
+    assert not proposals.asks_waiting(w.s, w.tid) and general.needs_him(w.s, w.tid) is None
 
 
-if __name__ == '__main__': unittest.main()
+@pytest.mark.timeout(30)
+def test_his_line_in_the_box_answers_it_once(w):
+    th, got = asking(w)
+    assert proposals.by_line(w.s, w.tid, '1 main, 2 yes')
+    th.join(10)
+    assert got['out']['hookSpecificOutput']['updatedInput']['answers'] == {Q: 'main', Q2: 'yes'}
+    assert len(w.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (w.tid,))) == 1, 'one card, never two'
+
+
+@pytest.mark.timeout(30)
+def test_his_dismiss_is_his_no_never_a_form_in_the_terminal(w):
+    th, got = asking(w)
+    [r] = proposals.asks_waiting(w.s, w.tid)
+    w.s.decide_review(r['ReviewId'], 'dismissed', None, 'owner')
+    th.join(10)
+    assert got['out']['hookSpecificOutput']['permissionDecision'] == 'deny'
+
+
+def test_his_own_claude_beside_it_draws_its_own_form():
+    assert hooks.ask({**payload(), 'session_id': 'his-own'}) == {}
+
+
+def test_a_permission_request_for_the_question_is_no_second_card(w):
+    hooks.receive(payload('PermissionRequest'), 'claude')
+    assert ws.status(w.s, w.tid)['requests'] == [] and not proposals.asks_waiting(w.s, w.tid)

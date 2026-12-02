@@ -93,7 +93,7 @@ def blocked(store, tid: int, term=None) -> str:
         # is a whole answer, and a short one is still an answer - a W-9 reply drafted in 188 characters was refused its own
         # [[TASKUARY-DONE]], silently, while a longer answer to the same kind of job closed (walk 2026-10-21)
         if getattr(term, 'started_ts', 0) and getattr(term, 'n', 0) < MIN_CHARS: return 'the session has barely printed anything'
-        # A QUESTION THE RUN ITSELF RAISED and nobody has answered: one a hook holds (hooks.ask), or one the agent asked
+        # A QUESTION THE RUN ITSELF RAISED and nobody has answered: one a hook holds (reasonnet ask_user), or one the agent asked
         # through its CLI's question tool or a [[TASKUARY-ASK]] marker (both recorded as requests by hooks/general). Not
         # the words on its screen - a line ending in "?" read as a question and refused an agent's own --done (2026-10-11:
         # "everything should be ai").

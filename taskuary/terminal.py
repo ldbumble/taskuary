@@ -619,7 +619,7 @@ class Term:
         self.release_asks()
         self._emit(None)
     def release_asks(self):
-        """Asks held for this task (a stranger's permit, an AskUserQuestion) let go once the process is gone: a dead session is refused, not waited on."""
+        """Asks held for this task (a stranger's permit, a Reason Network ask) let go once the process is gone: a dead session is refused, not waited on."""
         if self.task_id:
             from . import workerstate as ws
             ws.release(self.task_id)
@@ -728,7 +728,7 @@ def worker_fields(store, t) -> dict:
     except Exception: ask = False
     sub = ws.sub_state(bool(w), ask, req)
     # ...and EVERY question of the ask, in order - one card answers them together (2026-09-28); `held` while a hook
-    # holds the ask open (hooks.ask), so the card can offer to let the terminal have it instead
+    # holds the ask open (reasonnet ask_user), so the card can offer to let the terminal have it instead
     try: qs = ws.question_group(store, t) if (w and req and store is not None) else []
     except Exception: qs = []
     return {'waiting': bool(w), 'request': req, 'state': sub, 'questions': qs if len(qs) > 1 else [],
@@ -2882,35 +2882,6 @@ def type_into(t, text: str, done=None, brief: bool = False):
         try: go()
         finally: t.typing, t._phase_stable, t._phase_candidate = (t.typing - 1 if typing_into(t) else 0), 'working', None
     threading.Thread(target=run, daemon=True).start()
-
-
-FORM_KEY_GAP = 0.8                  # between keys on Claude's question form - a digit re-draws the next tab
-
-
-def answer_form(t, picks) -> None:
-    """Answer Claude's AskUserQuestion form in the pane, every question at once (MEASURED 2026-09-28 on Claude Code
-    2.1.283 - the owner's "never tested that but i don't believe it would work"; before, the words of one answer were
-    typed into whichever question the form stood on).
-
-    The form is a tab row, one tab per question, then Submit. Left from the first tab stops there, so len+1 of them
-    returns to question 1 whatever tab it was on. On a question a DIGIT picks that option AND moves on; your own
-    words are the "Type something." row (the digit after the last option), then the words, then Enter. The last tab
-    is a review whose "1" submits every answer together. `picks` = [(choices, answer)], in order. Own thread."""
-    picks = [(list(c or []), ' '.join(str(a or '').split())) for c, a in picks]
-    if is_acp(t): return t.say(' '.join(a for _c, a in picks if a))    # no form on screen over ACP: the answers are its next prompt
-    def go():
-        for _ in range(len(picks) + 1):
-            t.write('\x1b[D'); time.sleep(.15)
-        time.sleep(FORM_KEY_GAP)
-        for choices, said in picks:
-            n = next((i + 1 for i, c in enumerate(choices) if str(c).strip().lower() == said.lower()), None)
-            if n: t.write(str(n))
-            else:
-                t.write(str(len(choices) + 1)); time.sleep(FORM_KEY_GAP)
-                t.write(clean_typed(said)); time.sleep(.4); t.write('\r')
-            time.sleep(FORM_KEY_GAP)
-        t.write('1')                     # "1. Submit answers" on the review
-    threading.Thread(target=go, daemon=True).start()
 
 
 def queue_codex(t, text: str) -> bool:

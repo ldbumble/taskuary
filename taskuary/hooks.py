@@ -26,8 +26,8 @@ HOOKED = ('claude', 'codex', 'devin', 'copilot')
 MARK = '/api/hooks/claude'
 # THE ASK HOOK (the owner, 2026-09-28: "hook is better if it's supported" - measured: a PreToolUse hook that returns
 # updatedInput.answers answers AskUserQuestion, no form drawn). Its own mark, so the event hooks above never replace
-# it; its own command, whose stdout Claude reads as the decision. A stranger's session is held up to ASK_WAIT while the
-# owner answers elsewhere, then let go so the form appears in the pane; the owner's own task is never held (ask). Claude's own limit on the hook is ASK_TIMEOUT.
+# it; its own command, whose stdout Claude reads as the decision. A session of ours waits at it for his answer on its questions card (ask),
+# as long as any card's press (PRESS_WAIT). ASK_WAIT and ASK_TIMEOUT are the Reason Network hook's.
 ASK_MARK = '/api/hooks/claude/ask'
 ASK_WAIT, ASK_TIMEOUT = 540, 600
 # THE REASON NETWORK HOOK (reasonnet.py): before one of our sessions uses a Reason Network tool - a message to an untrusted
@@ -156,10 +156,10 @@ def command(base: str, token: str, cli: str, home: str = None) -> str:
 
 
 def ask_command(base: str, token: str = '', home: str = None) -> str:
-    """The ask hook: POST the ask and PRINT our answer (Claude reads a hook's stdout as its decision). -f prints nothing
-    on an error and -m outlives the server's wait, so a failure or a timeout leaves Claude to draw its own form."""
+    """The ask hook: POST the ask and PRINT our answer (Claude reads a hook's stdout as its decision), waiting as long as his press may take.
+    -f prints nothing on an error, so a Taskuary that is down leaves Claude to draw its own form."""
     curl = 'curl.exe' if os.name == 'nt' else 'curl'
-    return f'{curl} -s -f -m {ASK_WAIT + 30} -X POST "{base}{ASK_MARK}" -H "Content-Type: application/json"{token_arg(token, home)} --data-binary @-'
+    return f'{curl} -s -f -m {PRESS_WAIT} -X POST "{base}{ASK_MARK}" -H "Content-Type: application/json"{token_arg(token, home)} --data-binary @-'
 
 
 def reason_command(base: str, token: str = '', home: str = None) -> str:
@@ -237,7 +237,7 @@ def session_hooks(token: str = None, base: str = None) -> dict:
     ev = {'type': 'command', 'command': command(base, token, 'claude'), 'timeout': 5}
     d = {e: [{'hooks': [ev]}] for e in EVENTS}
     d['PermissionRequest'] = d['PermissionRequest'] + [safety_hold(base, token)]
-    d['PreToolUse'] = [{'matcher': 'AskUserQuestion', 'hooks': [{'type': 'command', 'command': ask_command(base, token), 'timeout': ASK_TIMEOUT}]},
+    d['PreToolUse'] = [{'matcher': 'AskUserQuestion', 'hooks': [{'type': 'command', 'command': ask_command(base, token), 'timeout': PRESS_WAIT + 10}]},
                        {'matcher': REASON_MATCH, 'hooks': [{'type': 'command', 'command': reason_command(base, token), 'timeout': ASK_TIMEOUT}]},
                        {'matcher': BROWSER_MATCH, 'hooks': [_ours(browser_command(base, token, wait=PRESS_WAIT))]}]  # ...ours: fails closed, waits for his press
     return d
@@ -295,13 +295,13 @@ def install_user(cli: str, base: str = None, token: str = None, home: str = None
     before = json.dumps(cur, sort_keys=True)
     _merge(hooks, events, entry, mark)
     if cli == 'claude':
-        ask = {'type': 'command', 'command': ask_command(base or base_url(), agent_token() if token is None else token, th), 'timeout': ASK_TIMEOUT}
+        ask = {'type': 'command', 'command': ask_command(base or base_url(), agent_token() if token is None else token, th), 'timeout': PRESS_WAIT + 10}
         hooks['PreToolUse'] = [g for g in (hooks.get('PreToolUse') or []) if isinstance(g, dict)
                                and not any(m in str(h.get('command') or '') for m in (ASK_MARK, REASON_MARK, BROWSER_MARK)
                                            for h in (g.get('hooks') or []) if isinstance(h, dict))]
         hooks['PreToolUse'].append({'matcher': 'AskUserQuestion', 'hooks': [ask]})
         rn = reason_command(base or base_url(), agent_token() if token is None else token, th)
-        hooks['PreToolUse'].append({'matcher': REASON_MATCH, 'hooks': [{**ask, 'command': rn}]})
+        hooks['PreToolUse'].append({'matcher': REASON_MATCH, 'hooks': [{**ask, 'command': rn, 'timeout': ASK_TIMEOUT}]})
         bw = browser_command(base or base_url(), agent_token() if token is None else token, th)
         hooks['PreToolUse'].append({'matcher': BROWSER_MATCH, 'hooks': [{'type': 'command', 'command': bw, 'timeout': BROWSER_WAIT + 10}]})
     if json.dumps(cur, sort_keys=True) == before: return False
@@ -380,14 +380,6 @@ def _describe(tool: str, inp) -> str:
     return call_words(tool, inp)
 
 
-def _group(p: dict) -> str:
-    """The id every hook of one AskUserQuestion shares: its questions themselves. Not the tool call's id - not every
-    hook carries it (a PostToolUse without it named the same question differently, and an answered one stayed open);
-    the same keying one question always had (request_id_for)."""
-    from . import workerstate as ws
-    return ws.group_key('|'.join(t for t, _ in _questions(p)))
-
-
 def _questions(p: dict) -> list:
     """AskUserQuestion's questions as (text, choices) pairs, read off its tool_input."""
     out = []
@@ -461,33 +453,12 @@ def _events(t, p: dict) -> None:
         # read "waiting for your approval" over an agent that kept working until its next prompt
         elif ev == 'PostToolUseFailure': close(('approval_needed',), 'decided in the pane')
         elif ev == 'PostToolUse':
-            # PostToolUse fires once the tool has COMPLETED - and AskUserQuestion completes when the owner
-            # has answered it in the pane. Recorded as an open request, the question said "the agent asked you
-            # something" from the moment it was answered until the next prompt, while the pane plainly
-            # worked on (TQ-0631, 2026-09-18: input_needed at 14:23:55, turn_end at 14:29:52, no answer
-            # between). It goes on the record as what it is: asked, and answered.
-            if str(p.get('tool_name') or '') == 'AskUserQuestion':
-                resp = p.get('tool_response') if isinstance(p.get('tool_response'), dict) else {}
-                answers = resp.get('answers') if isinstance(resp.get('answers'), dict) else {}
-                g = _group(p)
-                for i, (text, choices) in enumerate(_questions(p), 1):
-                    rid = ws.question_id(g, i)
-                    ws.record(st, tid, sid, 'input_needed', request_id=rid, text=text, choices=choices, source='hook')
-                    if rid not in {e['RequestId'] for e in ws.events(st, tid, sid) if e['Kind'] == 'answered'}:
-                        ws.record(st, tid, sid, 'answered', request_id=rid, text=str(answers.get(text) or 'answered in the pane'), source='hook')
             # ...and a tool that RAN had its permission. The notification's request had nothing to close it
             # once the owner clicked yes in the pane - no hook fires for that - so the card said "stopped and
             # is waiting on you" over an agent mid-search, until its next prompt.
             close(('approval_needed',), 'granted in the pane')
         elif ev == 'PermissionRequest':
-            if str(p.get('tool_name') or '') == 'AskUserQuestion':
-                # a QUESTION, not a permission: Claude asks leave to run the tool that asks (measured 2026-09-20),
-                # so every surface read "the agent needs your approval: AskUserQuestion {json}" over a chooser of
-                # two plain options, and the chat had nothing to pick from. Recorded as what it is, with its
-                # choices, under the id PostToolUse closes it by once the owner has picked.
-                g = _group(p)
-                for i, (text, choices) in enumerate(_questions(p), 1):
-                    ws.record(st, tid, sid, 'input_needed', request_id=ws.question_id(g, i), text=text, choices=choices, source='hook')
+            if str(p.get('tool_name') or '') == 'AskUserQuestion': pass     # ...a question: its one card holds the call (ask), never a permission
             elif getattr(t, 'mode', 'full') == 'auto': pass     # a stranger's session: the permit door (permit) owns this card
             # OVER ACP NOTHING WAITS ON THE OWNER HERE (the owner, 2026-11-11: "Stop making popups for approvals"): the adapter asks for
             # every tool and Taskuary's own gate answers in code at once (gate.answerer) - what it holds is the one card with its
@@ -915,43 +886,31 @@ def general_settings(task_id, sid: str = '') -> str:
     return _session_file(f'general-{task_id}' + (f'-{sid}' if sid else ''), d)
 
 
-def ask(payload: dict, wait: float = None) -> dict:
-    """AskUserQuestion, before it draws its form: record the questions as one group. The owner's own task: {} at once -
-    Claude draws its form and the owner answers it in the terminal. A stranger's session: HOLD while the owner answers in
-    the Assistant or on the phone; answered, return the answers as the tool's input and no form is drawn. Not our
-    pane, released, or out of time: {} - Claude draws its form and the terminal answers as it always did."""
-    from . import workerstate as ws
+def ask(payload: dict) -> dict:
+    """AskUserQuestion, before it draws its form: its questions are his ONE questions card - ask_owner's (proposals 'questions') - and the call
+    waits at it (agenttools.wait_for) as at every card; his answer, pressed on the card or typed in his box, is the tool's answer, once. No form
+    is drawn in the terminal and no second ask is recorded, on his own task or a stranger's (the owner, 2026-12-01: "yes one question card ...
+    there should never be 2 cards of the same thing"). Not a pane of ours: {} - his own Claude draws its form as ever."""
+    from . import agenttools, proposals
     if str(payload.get('tool_name') or '') != 'AskUserQuestion': return {}
     t = _pane(payload, 'claude')            # AskUserQuestion is Claude's own tool, asked through Claude's hook
     st = getattr(t, 'store', None) if t else None
     if not t or not st: return {}
-    qs, g = _questions(payload), _group(payload)
-    if not qs: return {}
-    rids = [ws.question_id(g, i) for i in range(1, len(qs) + 1)]
-    # the questions first, then the hold: a card read between the two must never show "held" with nothing to answer
-    for rid, (text, choices) in zip(rids, qs):
-        ws.record(st, t.task_id, t.sid, 'input_needed', request_id=rid, text=text, choices=choices, source='hook')
-    # THE OWNER'S OWN TASK IS ASKED IN ITS OWN TERMINAL (the owner, 2026-10-21: "no need to add a layer on the terminal. Just
-    # show the emoji terminal stopped and that will tell the user to answer the question"). Held, the pane sat on "running
-    # PreToolUse hook" looking stuck. Now Claude draws its form at once; the open request just recorded is what puts the
-    # task in the waiting-on-you lane (👋 "asked you: ...") on the rail, the Board and the agent's work line, and PostToolUse
-    # closes it once picked. Only a stranger's session (mode 'auto') is still held for the owner to answer outside it.
-    if getattr(t, 'mode', 'full') != 'auto': return {}
-    # ...and held ONLY when the page shows them. Claude sits on "running PreToolUse hook" for as long as this holds, with
-    # nothing in the pane, so a hold nobody can see is the agent hung for nine minutes: a question asked again word for
-    # word after it was answered (its id is the words, and that id is answered), or a card refused as another run's.
-    # Not shown, not held - Claude draws its form in the pane at once.
-    shown = {e['RequestId'] for e in ws.open_requests(ws.events(st, t.task_id, t.sid))}
-    if not set(rids) <= shown:
-        logger.info(f'task {t.task_id}: a question the page would not show was not held - the pane asks it')
-        return {}
-    ws.hold(t.task_id, t.sid, g, rids)
-    got = ws.wait_held(g, ASK_WAIT if wait is None else wait)
-    if not got: return {}
-    inp = dict(payload.get('tool_input') or {})
-    inp['answers'] = {text: got[rid] for rid, (text, _c) in zip(rids, qs)}
-    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow',
-                                   'permissionDecisionReason': 'answered by the owner in Taskuary', 'updatedInput': inp}}
+    qs = _questions(payload)
+    no = lambda why: {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
+    p, why = proposals.asks_card('', [{'question': q, 'choices': c} for q, c in qs])
+    if not p: return no(why)
+    # ...the same questions asked again (a call retried after a restart) wait on the card that stands (proposals.queue: one card per ask)
+    if not (got := proposals.queue(st, int(t.task_id), p, 'agent', refused=(miss := []))): return no(miss[0] if miss else 'the questions card could not be raised')
+    said = agenttools.wait_for(st, t.task_id, [got['reviewId']], gone=lambda: not getattr(t, 'alive', False))
+    r = st._one('SELECT FinalText FROM review WHERE ReviewId=?', (got['reviewId'],)) or {}
+    try: res = (json.loads(r.get('FinalText') or '{}') or {}).get('result') or {}
+    except (TypeError, ValueError, AttributeError): res = {}
+    if not (rows := res.get('answers') if isinstance(res, dict) else None): return no(said or 'He has not answered; his questions card still stands.')
+    ans = {q: str(a.get('answer') or '') for (q, _c), a in zip(qs, rows)}
+    if res.get('files'): ans[qs[-1][0]] += f" (he attached: {', '.join(map(str, res['files']))})"
+    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': said or 'answered on his questions card',
+                                   'updatedInput': {**(payload.get('tool_input') or {}), 'answers': ans}}}
 
 
 def reason(payload: dict, wait: float = None) -> dict:

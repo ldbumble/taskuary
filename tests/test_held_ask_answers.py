@@ -1,10 +1,8 @@
 """A Claude question held for the owner, and an answer to a chooser, as the owner actually sends them (B11, B12).
 
-B11: while hooks.ask HOLDS an AskUserQuestion, Claude keeps its spinner up - so the waiting room read the screen,
-said `working`, and queued the owner's typed answer until the 540 s hold ran out. A held ask is asking, whatever the
-screen says: the words go straight to the hook.
+B11: a held ask is asking, whatever the screen says (AskUserQuestion is his questions card now: test_owner_asks_in_terminal).
 
-B12: after the hold times out Claude draws its own form, and the request keeps source='hook'. One answer was typed as
+B12: a chooser on the screen. One answer was typed as
 WORDS + Enter, so Enter submitted whichever option was highlighted (option 1) while the log said "delivered"; a
 permission prompt answered "no, don't delete that" got Enter on its default Yes. A pick is the option's NUMBER; words
 that name no option are never typed into a chooser.
@@ -14,11 +12,11 @@ after them piled up behind the chooser. They are the owner's next line: a termin
 typed as any line; under a held request's buttons they wait as a line does and the request stays lit; over ACP there is no screen to
 read a chooser off at all - the agent's own numbered list a turn back was read as one.
 """
-import threading, time, unittest
+import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import hooks, server, terminal as term, waitroom, workerstate as ws
+from taskuary import server, terminal as term, waitroom, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -31,7 +29,6 @@ PERMISSION = ['Bash command', '  rm -rf build/', 'Do you want to proceed?',
 
 
 def pane(tid, store, working=True, mode='auto'):
-    # a stranger's session: the owner's own task is never held, its question is asked in the terminal (hooks.ask)
     t = SimpleNamespace(sid='run1', mode=mode, alive=True, task_id=tid, cwd=CWD, agent='coding', label='coding', argv=['claude'], last=1.0,
                         ext_id='sess-1', resumed_from='', store=store, witness=SimpleNamespace(note=lambda n: None), written=[],
                         n=0, tail=lambda n=3: ['✻ Pondering… (esc to interrupt)'], status_tail=lambda n=6: ['✻ Pondering… (esc to interrupt)'])
@@ -48,35 +45,8 @@ class Base(unittest.TestCase):
 
     def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions); ws.HELD.clear()
 
-    def hold(self, tool_input=ONE, wait=5.0):
-        got = {}
-        th = threading.Thread(target=lambda: got.update(out=hooks.ask({'hook_event_name': 'PreToolUse', 'tool_name': 'AskUserQuestion',
-                                                                         'session_id': 'sess-1', 'cwd': CWD, 'tool_input': tool_input}, wait=wait)))
-        th.start()
-        for _ in range(250):
-            if ws.HELD or not th.is_alive(): break
-            time.sleep(0.02)
-        return th, got
-
 
 class HeldAskIsAsking(Base):
-    def test_a_note_typed_while_the_ask_is_held_goes_straight_to_the_hook(self):
-        th, got = self.hold()
-        self.assertEqual(waitroom.state(self.s, self.tid)[0], 'asking', 'held = asking, whatever the spinner says')
-        out = waitroom.add(self.s, self.tid, 'release/2026-10', 'owner')
-        th.join(2)
-        self.assertFalse(th.is_alive(), 'the hook let go at once - not after ASK_WAIT')
-        self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
-        self.assertEqual(got['out']['hookSpecificOutput']['updatedInput']['answers'], {'Which branch should I base this on?': 'release/2026-10'})
-        self.assertEqual(self.t.written, [], 'nothing typed into the pane')
-        self.assertEqual(self.s.waiting_notes(self.tid), [])
-
-    def test_own_words_are_an_answer_to_a_held_ask_too(self):
-        th, got = self.hold()
-        waitroom.add(self.s, self.tid, 'base it on the tag v4.2 instead', 'owner')
-        th.join(2)
-        self.assertEqual(list(got['out']['hookSpecificOutput']['updatedInput']['answers'].values()), ['base it on the tag v4.2 instead'])
-
     def test_with_nothing_held_a_working_screen_still_queues(self):
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which branch?', choices=['main', 'dev'], source='hook')
         self.assertEqual(waitroom.state(self.s, self.tid)[0], 'working')

@@ -32,8 +32,9 @@ def test_a_cut_turn_is_filed_with_its_words_its_steps_and_one_line():
 def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
     """Walk 38: a restart cut a turn whose browser click waited his press; his press after the restart woke the agent and it answered - and
     "type to carry on" stood over that answer. A card that waits is the way on, and once a turn after it begins the line asks nothing.
-    AND THE LINE STANDS ABOVE THAT CARD (the owner, 2026-12-02: "Cut short when Taskuary restarted" was drawn under the card that still waited
-    - it belongs to the turn that raised the card: turn, cut short, card), and stays there once he presses it."""
+    AND NOTHING ON SCREEN MOVES FOR IT (the owner's approved design, 2026-12-02: the chat only grows at its foot - a filed answer drawn above
+    a card already on screen was the same reordering as a page drawn under one): the card stays after the step it came after, the turn's
+    line under it, and his press moves nothing."""
     import time
     from taskuary import chatlog, conversation
     s = MemoryStore(); tid = s.create_task({'Title': 'Register Northwind on the portal', 'Kind': 'general', 'Status': 'open'}, 'owner')
@@ -49,7 +50,7 @@ def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
         t = next(x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn')
         return t, [s_['text'] if s_['k'] == 'said' else s_['what'] for s_ in t['steps']], [(c['review'], c['after']) for c in t['cards']]
     t, steps, cards = drawn()
-    assert steps[-1].endswith(general.CUT_ON) and not t.get('tail') and cards == [(rid, t['steps'][-1]['id'])], (steps, cards, t.get('tail'))
+    assert steps == ['Filled the sign-up form'] and str(t.get('tail')).endswith(general.CUT_ON) and cards == [(rid, 's:sid1:call-1')], (steps, cards, t.get('tail'))
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
     assert drawn()[2] == cards, 'his press moves nothing'
     other = s.create_task({'Title': 'Expense tools', 'Kind': 'general', 'Status': 'open'}, 'owner')

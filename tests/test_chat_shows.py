@@ -3,10 +3,10 @@ easier to understand (the owner, 2026-10-09: "only if the agent thinks it's a go
 stuff not"). The agent names the file on a [[TASKUARY-SHOW: path]] line; the turn copies it onto the task and the chat draws it
 under that answer. These pin the marker, what may be shown, where it lands, and that nothing shown runs as Taskuary.
 """
-import unittest
+import json, unittest
 from pathlib import Path
 
-from taskuary import config, general, outputs, selfclose, session_artifacts as sa
+from taskuary import agenttools, config, general, outputs, selfclose, session_artifacts as sa
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -67,33 +67,14 @@ class ShownInTheChatTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         return TestClient(self.server.app).get(url)
 
-    def test_what_a_turn_showed_sits_under_the_answer_that_turn_filed(self):
-        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'How did vendor spend move?')
-        general._show_files(self.s, self.tid, [str(self.scratch / 'spend.png')], [])
-        self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Up 8% on July.')
-        data = self.server._assistant_payload(self.tid)
-        answer = [m for m in data['messages'] if m['role'] == 'assistant'][-1]
-        self.assertEqual([p['after'] for p in data['published']], [answer['id']])
-
-    def test_a_page_from_a_turn_that_never_answered_stays_on_that_turn(self):
-        # stopped or failed: no answer of its own - it went to the NEXT turn's answer, under "back again" (the overnight walk, 2026-11-11)
-        first = self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Start the draft.')
-        general._show_files(self.s, self.tid, [str(self.scratch / 'spend.png')], [])
-        self.s._exec("UPDATE task_artifact SET CreatedAt='2000-01-01 00:00:01' WHERE TaskId=?", (self.tid,))
-        self.s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:00' WHERE CommentId=?", (first,))
-        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Back again.')
-        self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Back - nothing changed.')
-        data = self.server._assistant_payload(self.tid)
-        line = next(m for m in data['messages'] if m['role'] == 'user' and 'Start the draft' in str(m['content']))
-        self.assertEqual([p['after'] for p in data['published']], [line['id']])
-
-    def test_a_coding_chat_places_its_pages_in_the_turn_that_showed_them(self):
-        # ...by the one list every chat reads (chatlog.beside `published`): a coding task's turn holds the page it showed, as a chat task's does
+    def test_what_a_turn_showed_is_one_row_of_the_chat_where_it_showed_it(self):
+        # ...placed by its turn at the turn's foot, a page stood under a card raised after it (the owner's live app, 2026-12-02)
         from taskuary import chatlog
-        self.s._exec("UPDATE task SET Kind='coding' WHERE TaskId=?", (self.tid,)); chatlog.serve(self.s, self.tid)      # ...its log begun
-        chatlog.put(self.s, self.tid, 'turn', 't:s1:0', {'started': 1.0, 'sid': 's1', 'text': 'The spend chart is up.'}, state='done')
+        chatlog.put(self.s, self.tid, 'turn', 't:s1:0', {'started': 1.0, 'sid': 's1'}, state='working')
         general._show_files(self.s, self.tid, [str(self.scratch / 'spend.png')], [])
-        self.assertEqual([(p['name'], p['after']) for p in chatlog.serve(self.s, self.tid)['published']], [('spend.png', 't:s1:0')])
+        [t] = [x for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'turn']
+        [st] = t['steps']
+        self.assertEqual((st['name'], json.loads(st['output'].partition(agenttools.FILES_MARK)[2])[0]['name']), ('show', 'spend.png'))
 
     def test_a_picture_is_served_as_itself_and_a_page_only_as_text(self):
         general._show_files(self.s, self.tid, [str(self.scratch / n) for n in ('spend.png', 'spend.html')], [])

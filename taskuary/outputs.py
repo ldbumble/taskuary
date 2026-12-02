@@ -313,49 +313,6 @@ def turns_folder(tid: int) -> Path: return config.home() / 'scratch' / 'output-t
 def turn_folder(tid: int, turn: int) -> Path: return turns_folder(tid) / str(int(turn))
 
 
-# WHAT HIS AGENT HANDED HIM, NOT WHAT IT WORKED WITH (the owner's live task, 2026-11-25: "it should work through what it needs and action cards,
-# not a bunch of artifacts"): a script's charts and a drafts file were drawn in the chat beside the cards that carried them, as every file a
-# turn wrote was. A file of the folder is drawn in its turn only once `show` hands it over - several at once one artifact; the rest stay in
-# the task's files
-def hand(tid: int, paths, named: dict = None) -> None:
-    """Mark these files of task `tid`'s folder (paths in it, or under it) as handed over to the owner, in the order they were handed - ONE CALL,
-    ONE HAND-OVER (the card gallery, 2026-11-25: a chart and its workbook, each shown by a call of its own, stood as one artifact "2 files"):
-    what one call hands is one group (calls), and a file handed before keeps the place it has. `named`: {path: the title its agent gave it}."""
-    got, new = calls(tid), []
-    for p in paths:
-        try: r = rel(tid, Path(p))
-        except (OSError, ValueError): continue
-        if r not in new and not any(r in g for g in got): new.append(r)
-    if named and (ts := {rel(tid, Path(p)): t for p, t in named.items()}):
-        turns_folder(tid).mkdir(parents=True, exist_ok=True)
-        (turns_folder(tid) / 'titles.json').write_text(json.dumps({**titles(tid), **ts}), encoding='utf-8')
-    if not new: return
-    turns_folder(tid).mkdir(parents=True, exist_ok=True)
-    (turns_folder(tid) / 'handed.json').write_text(json.dumps(got + [new]), encoding='utf-8')
-def titles(tid: int) -> dict:
-    "{path: title} - the titles its agent gave the files it handed over (show's {path, title}); a file with none is drawn by its name."
-    try: got = json.loads((turns_folder(tid) / 'titles.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError): return {}
-    return got if isinstance(got, dict) else {}
-def calls(tid: int) -> list:
-    "What each `show` call handed over, a list of paths per call, in order. A list kept before calls were (bare paths) is one hand-over."
-    try: got = list(json.loads((turns_folder(tid) / 'handed.json').read_text(encoding='utf-8')))
-    except (OSError, ValueError): return []
-    old = [g for g in got if isinstance(g, str)]
-    return ([old] if old else []) + [list(g) for g in got if isinstance(g, list)]
-def handed(tid: int) -> list:
-    "The files of task `tid`'s folder its agent handed over (hand), by their paths in it - in the order it handed them."
-    return [p for g in calls(tid) for p in g]
-def call_of(tid: int) -> dict:
-    "{path: which hand-over it was in} - the page draws each hand-over as an artifact of its own."
-    return {p: i for i, g in enumerate(calls(tid)) for p in g}
-def as_handed(rows: list, gave: list) -> list:
-    """`rows` with the handed ones among them in the order they were handed (the card gallery, 2026-11-25: "three versions - pick one" stood
-    newest first, the third version leading; a board pack led with its clip): each keeps a handed row's place, the rest stay where they were."""
-    own = iter(sorted((r for r in rows if r.get('handed')), key=lambda r: gave.index(r['path']) if r['path'] in gave else len(gave)))
-    return [next(own) if r.get('handed') else r for r in rows]
-
-
 def _kept_copy(tid: int, path: str, made: list):
     "The newest copy an earlier turn kept of `path`, from turns_made's list - None where none was kept."
     turn = next((t for t, ks in reversed(made) for k in ks if k['path'] == path and k.get('kept')), None)
@@ -443,14 +400,14 @@ def turn_versions(tid: int) -> list:
     from urllib.parse import quote
     made_ = turns_made(tid)
     if not made_: return []
-    now, out, gave = {r['path']: r for r in listing(tid)}, [], call_of(tid)
+    now, out = {r['path']: r for r in listing(tid)}, []
     for turn, made in made_:
         for k in made:
             cur, p = now.get(k['path']), resolve(tid, k['path'])
             c = resolve(tid, k['path'], turn_folder(tid, turn)) if k.get('kept') else None
             # ...nor one written back since as it was (keep_turn): the file as it is now IS this turn's
             if cur and p and ((p.stat().st_mtime, p.stat().st_size) == (k['mtime'], k['size']) or _same(c, p)): continue
-            mine = {'id': f"output:{k['path']}@{turn}", 'turn': f'comment-{turn}', 'by': f'comment-{turn}', **({'after': f'comment-{turn}', 'handed': True, 'call': gave[k['path']]} if k['path'] in gave else {})}
+            mine = {'id': f"output:{k['path']}@{turn}", 'turn': f'comment-{turn}', 'by': f'comment-{turn}'}
             if c:
                 out.append({**row(tid, c, k['path']), **mine, 'url': f"/api/task-outputs/{int(tid)}/{quote(k['path'])}?turn={turn}"})
             elif cur: out.append({**cur, **mine, 'later': True, 'note': 'Changed later - this opens its newest version.'})
@@ -583,17 +540,6 @@ def page_row(a: dict) -> dict:
             'url': f"/api/task-artifacts/{a['ArtifactId']}" if a.get('Path') else None,
             # a page a Claude session published: its claude.ai link (claude_artifacts); `url` is the local copy
             **({'external_url': a['Url'], 'version': a.get('Version') or ''} if a.get('Url') else {})}
-
-PAGES = ('shown', 'claude_artifact')
-def pages(store, tid: int) -> list:
-    """The pages task `tid`'s agents showed (agenttools.show_files) or published (claude_artifacts), as rows - each chat places them by its turns.
-    NEVER A FILE A CARD CARRIES, whichever tool made or showed it and whether its card is drawn yet or queued (on_cards; walks 22 and 23: an
-    agent's `show` of a queued card's picture stood beside the cards with Download): that is drawn on its card only. NOR A COPY OF A FILE OF THE
-    FOLDER `show` HANDED OVER (the owner, 2026-11-27: a GIF shown in a turn at work "and the whole page flickered" - its copy came with the chat's
-    list a beat before the file came with the task's read, drawn as a page, then swapped for the file): the file is drawn in its turn (`after`)."""
-    own = on_cards(store, tid) | {Path(p).name for p in handed(tid)}
-    return [page_row(a) for a in store.list_task_artifacts(int(tid)) if a.get('Kind') in PAGES and not (a['Kind'] == 'shown' and a.get('Name') in own)]
-
 
 def find(store, query: str = '', kind: str = '', tid: int = None, limit: int = 8) -> list:
     """The files agents made, best match first: [{tid, title, name, url, at, earlier, ...}] - each family once (deliverables), whatever

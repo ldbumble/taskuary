@@ -1663,17 +1663,21 @@ def _own_file(raw: str, paths: list, tid: int = None):
 
 
 def _show_files(store, tid: int, named: list, paths: list, actor='assistant'):
-    """Each file the chat chose to show (selfclose.SHOW_LINE) goes on the task as its own copy, drawn in the chat under
-    the turn that showed it; one that cannot be shown says why instead of vanishing."""
-    from . import session_artifacts
+    """Each file the chat chose to show (selfclose.SHOW_LINE) goes on the task as its own copy, drawn in the chat where it showed them - one
+    row of the chat, as `show` draws its files (chatlog.shown); one that cannot be shown says why instead of vanishing."""
+    from . import chatlog, outputs, session_artifacts
+    from .agenttools import FILES_MARK
+    kept = []
     for raw in named or []:
         p = _own_file(raw, paths, tid)
         why = "only a file from the agent's own folder can be shown" if p is None else '' if p.is_file() else 'there is no such file'
         if not why:
-            try: session_artifacts.shown(store, tid, p, actor); continue
+            try: kept.append(session_artifacts.shown(store, tid, p, actor)); continue
             except ValueError as e: why = str(e)          # its type, in words: '.exe cannot be shown - only ...'
             except OSError: why = 'it could not be read'
         store.add_comment(tid, 'assistant', 'agent', f'{file_name(raw)} was not shown - {why}.')
+    if kept: chatlog.shown(store, tid, f"Shown in the owner's chat at this step: {', '.join(a['Name'] for a in kept)}. "
+                                       f"{FILES_MARK}{json.dumps([outputs.page_row(a) for a in kept], ensure_ascii=False, separators=(',', ':'), default=str)}")
 
 
 # A FILE IS SAID BY ITS NAME, never the path the agent wrote (the overnight run, 2026-11-03): "Not attached to the reply - C:\Users\...\files\

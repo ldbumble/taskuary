@@ -70,11 +70,12 @@ test("the Download menu offers a file's own kind, then only what the server can 
   assert.doesNotMatch((await P).draw([wb(1)]), /aria-haspopup/, "one that is only itself saves at the press, no menu of one");
 });
 
-test("two show calls in one turn are two artifacts; one call's files are one", async () => {
-  const f = (name, call) => ({ ...wb(1), id: `output:${name}`, path: name, name, handed: true, call });
-  const html = (await P).draw([f("chart.png", 0), f("numbers.xlsx", 1), f("notes.xlsx", 1)]);
-  assert.equal(count(html, /class="[^"]*tq-turn-frame/g), 2, "a frame per call");
-  assert.match(html, /data-tq-file-group="2"/); assert.doesNotMatch(html, /data-tq-file-group="3"/);
+// ...one `show` call's files are what one TurnFiles draws, at that call's step (GeneralWorkspace StepFiles): one artifact - the next call its own
+test("one show call's files are one artifact", async () => {
+  const f = (name) => ({ ...wb(1), id: `output:${name}`, path: name, name });
+  const html = (await P).draw([f("chart.png"), f("numbers.xlsx"), f("notes.xlsx")]);
+  assert.equal(count(html, /class="[^"]*tq-turn-frame/g), 1, "one frame for the call");
+  assert.match(html, /data-tq-file-group="3"/);
   assert.match(html, /data-tq-turn-file="chart.png"/);
 });
 

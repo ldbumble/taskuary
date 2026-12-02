@@ -8,7 +8,7 @@ import React, { useState } from "react";
 import { Box } from "@mui/material";
 import { attUrl, useSave } from "./fileSave.js";
 import { CopyFile, FileDialog, isText, Preview } from "./PublishedPages.jsx";
-import { fileGroups, fileKind, filesLabel, mediaFit, sizeWords } from "./taskOutputs.js";
+import { fileKind, filesLabel, mediaFit, sizeWords } from "./taskOutputs.js";
 import Artifact, { Items } from "./Artifact.jsx";
 import ExportMenu from "./ExportMenu.jsx";
 import { INK } from "./theme.jsx";
@@ -25,8 +25,8 @@ const Body = ({ f, onView, picked }) => isPic(f)
   : f.preview || picked ? <Preview key={f.path} page={f} /> : null;
 
 // ONE CALL, ONE HAND-OVER (the card gallery, 2026-11-25: a chart and its workbook, each shown by its own call, stood as one "2 files"): what
-// one `show` handed is one artifact, the next call's the next (taskOutputs.fileGroups)
-export default function TurnFiles({ files }) { return fileGroups(files).map((g) => <Group key={g[0].path} files={g} />); }
+// one `show` handed is one artifact, drawn at the step that showed it (GeneralWorkspace StepFiles)
+export default function TurnFiles({ files }) { return files?.length ? <Group files={files} /> : null; }
 
 function Group({ files }) {
   const [viewing, setViewing] = useState(null), [pick, setPick] = useState(null), [err, save, saved] = useSave();

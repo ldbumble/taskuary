@@ -312,12 +312,12 @@ test("a turn's card stands among its parts after the step it came after, and not
   const { withCards, eventsOf, turnParts, runsOf } = await import("../src/chatStream.js");
   const said = (id, text) => ({ id, k: "said", text }), card = { id: "r:7", review: 7, status: "pending", after: "s:call" };
   const steps = [said("s:m1", "The reply to Erin is ready for your Send."), { id: "s:call", k: "tool", name: "propose", status: "running" }];
-  const types = (ss, live) => turnParts(eventsOf(withCards(ss, [card]), live), { live }).map((p) => (p.type === "card" ? `card:${p.card.review}` : p.type));
+  const types = (ss, live, c = card) => turnParts(eventsOf(withCards(ss, [c]), live), { live }).map((p) => (p.type === "card" ? `card:${p.card.review}` : p.type));
   assert.deepEqual(types(steps, true), ["said", "work", "card:7"], "at work: drawn at once, after the call that raised it");
-  const on = [...steps, said("s:m2", "Sent. Erin has it.")];
-  assert.deepEqual(types(on, true), ["said", "work", "card:7", "said"], "what it writes after his press goes under it");
-  assert.deepEqual(types(on, false), ["said", "work", "card:7", "said"], "the turn ended: the same place");
-  const parts = turnParts(eventsOf(withCards([{ id: "a", k: "tool", name: "Read" }, { id: "b", k: "tool", name: "Read" }], [{ ...card, after: "a" }]), false));
+  const on = [...steps, said("s:m2", "Sent. Erin has it.")], sent = { ...card, status: "approved" };
+  assert.deepEqual(types(on, true, sent), ["said", "work", "card:7", "said"], "what it writes after his press goes under it");
+  assert.deepEqual(types(on, false, sent), ["said", "work", "card:7", "said"], "the turn ended: the same place");
+  const parts = turnParts(eventsOf(withCards([{ id: "a", k: "tool", name: "Read" }, { id: "b", k: "tool", name: "Read" }], [{ ...card, status: "approved", after: "a" }]), false));
   assert.deepEqual(runsOf(parts).map((r) => [r.fold || false, r.parts.map((p) => p.type)]), [[true, ["work"]], [false, ["card"]], [true, ["work"]]], "a card splits the work it stands in");
   assert.deepEqual(withCards(steps, [{ ...card, after: null }]).map((s) => s.id), ["card:r:7", "s:m1", "s:call"], "raised before any step: first");
   assert.deepEqual(withCards(steps, [{ ...card, after: "gone" }]).map((s) => s.id), ["s:m1", "s:call", "card:r:7"], "its step not drawn: at the foot");
@@ -325,6 +325,36 @@ test("a turn's card stands among its parts after the step it came after, and not
   // ...one with no place given at all (a server from before `after` - the owner's live app, 2026-12-01: every card at its turn's top) is at the foot
   const { after: _, ...bare } = card;
   assert.deepEqual(withCards(steps, [bare]).map((s) => s.id), ["s:m1", "s:call", "card:r:7"], "no place given: at the foot, never the top");
+});
+
+// THE OWNER'S LIVE APP, 2026-12-02 (Codex): a page shown, then a question card - drawn above the page already on screen - then a video between
+// them, with no press. Each thing stands where it was shown, and what goes on under a card that waits (its commands, a subagent, words pushed
+// as they come) joins the work above it: frame after frame, what was on screen keeps its order and only grows at the foot
+test("a file shown stands at its step, and work pushed while a card waits joins the work above it - the screen only ever grows at its foot", async () => {
+  const { withCards, underCards, eventsOf, turnParts, runsOf } = await import("../src/chatStream.js");
+  const { FILES_MARK } = await import("../src/viewSpec.js");
+  const show = (id, n, name) => ({ id, k: "tool", name: "show", status: "completed",
+    output: `Shown in the owner's chat at this step: ${name}. ${FILES_MARK}${JSON.stringify([{ id: n, name, path: `shown:${n}`, kind: "shown", content_type: "text/html", size: 9, url: `/api/task-artifacts/${n}` }])}` });
+  const tool = (id, name) => ({ id, k: "tool", name, status: "completed" }), said = (id, text) => ({ id, k: "said", text });
+  // ...the screen as the page draws a turn: each run of work one fold (by its first part), each word, file and card its own thing
+  const screen = (steps, cards) => { const under = underCards(steps, cards);
+    const parts = turnParts(eventsOf(withCards(steps, cards), true), { live: true }).map((p) => (p.type === "said" && under.has(p.id) ? { ...p, fold: true } : p));
+    return runsOf(parts).map((r) => (r.fold ? `fold:${r.id}` : r.parts[0].type === "files" ? `file:${r.parts[0].files[0].name}` : r.parts[0].type === "card" ? `card:${r.parts[0].card.review}` : r.parts[0].type)); };
+  const grows = (was, now) => assert.deepEqual(now.slice(0, was.length), was, `reordered what was on screen: ${was} -> ${now}`);
+  const s1 = [show("s:show", 1, "vendor-review.html"), tool("s:read", "Read"), tool("s:ask", "ask_owner")];
+  const f1 = screen(s1, []);
+  assert.deepEqual(f1, ["file:vendor-review.html", "fold:s:read"], "the page stands where it was shown");
+  const q = { id: "r:9", review: 9, status: "pending", raised: "s:ask", after: "s:ask" };
+  const f2 = screen(s1, [q]); grows(f1, f2);
+  assert.deepEqual(f2.at(-1), "card:9", "the question under the page it came after");
+  // ...the cell went on: commands and a subagent pushed live (the server has not placed the card again yet), then words, then a read placed it
+  const s3 = [...s1, tool("s:sh1", "Bash"), tool("s:sub", "Task"), said("s:m1", "Still checking the clip while you look.")];
+  const f3 = screen(s3, [q]); grows(f2, f3);
+  assert.deepEqual(f3, f2, "work pushed under a card that waits joins the work above it: nothing new on screen");
+  const f4 = screen(s3, [{ ...q, after: "s:m1" }]); assert.deepEqual(f4, f3, "the read that places it after them draws the same");
+  // ...his answer settles it: what comes after goes under it
+  const f5 = screen([...s3, said("s:m2", "Sent to Erin.")], [{ ...q, status: "approved", after: "s:m1" }]); grows(f4, f5);
+  assert.deepEqual(f5.at(-1), "said", "after his press: under the card");
 });
 
 // The owner's live routine, 2026-11-29 ("it did not move to the next card?? ... it deadended again???"): three posts raised one after another; his

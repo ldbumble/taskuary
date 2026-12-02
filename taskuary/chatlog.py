@@ -322,20 +322,16 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # `python -m pytest`, and "wrote totals.py" stood under the card for its whole wait): a step done while it waited stands above it -
             # for good, so nothing moves at his press; what the turn does after his press comes under it
             at, when = {k['Key']: k['Id'] for k in ks}, {k['Key']: k.get('At') or 0 for k in ks}
-            x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))
-                                                              or (when.get(s['id']) or 0) < _until(c)), None)}
+            # ...`raised`: the step it was raised after - what stands between that and `after` went on under it while it waited (its subagents,
+            # its own commands: the owner, 2026-12-02), drawn in the work above it, never a thing of its own over the card
+            x['cards'] = [{**(c := _item(k)), 'raised': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))), None),
+                           'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))
+                                          or (when.get(s['id']) or 0) < _until(c)), None)}
                           for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
             # ...THE LANDING CARD TOO (the design review, 2026-12-01: drawn at its turn's foot, under what its agent wrote after his press): it has no
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
                 x['cards'].append({**land['card'], 'after': next((s['id'] for s in reversed(x['steps']) if (when.get(s['id']) or 0) <= land['card']['at']), None)})
-            # ...AND WHAT ITS ANSWER SAID WHILE A CARD OF IT STILL WAITED STANDS ABOVE THAT CARD (the owner, 2026-12-02: "Cut short when Taskuary
-            # restarted" stood under a card that waited - it belongs to the turn that raised the card: turn, cut short, card): the answer's unsaid
-            # words are its last row and the card comes after them - for good, so nothing moves at his press
-            if r['State'] not in LIVE and (tail := x.get('tail')) and (e := x.get('ended')) and \
-               (w := [c for c in x['cards'] if c.get('kind') == 'card' and _until(c) > float(e)]):
-                x['steps'].append({'k': 'said', 'id': f"{x['id']}:answer", 'text': tail}); x['tail'] = ''
-                for c in w: c['after'] = f"{x['id']}:answer"
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
@@ -906,7 +902,7 @@ def opened_only(store, tid: int) -> bool:
 LEVELS = ('summary', 'steps', 'everything')
 SETTING = {'coding': 'chat_detail_coding', 'other': 'chat_detail_other'}
 SHIPPED = {'coding': 'everything', 'other': 'summary'}
-SHOWN = ('said', 'show', 'view')          # ...what the agent put in front of him: never folded away
+IN_SIGHT = ('said', 'show', 'view')       # ...what the agent put in front of him: never folded away (SHOWN is show's own sid)
 
 
 def level_of(store, task: dict, own: str = None) -> str:
@@ -1008,7 +1004,7 @@ def detailed(turn: dict, level: str) -> dict:
     steps = tool_rows(turn.get('steps') or [])
     if level in ('steps', 'everything') and turn.get('state') not in LIVE: return {**turn, 'steps': steps, 'level': level}
     # ...every row stays in its order (`steps`); what the fold holds is named (`fold`) - its one line is the page's, said from the rows it opens on
-    rest = [s for s in steps if s.get('k') not in SHOWN]
+    rest = [s for s in steps if s.get('k') not in IN_SIGHT]
     return {**turn, 'steps': steps, 'fold': rest, 'folded': len(rest),
             'level': 'summary' if turn.get('state') not in LIVE else 'live'}
 
@@ -1550,7 +1546,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     """What the page draws beside the chat's items, each from the fact that says it: what waits for the agent (`pending` - his lines not yet
     heard; a message while a turn works; what an untrusted sender wrote - never a press: that is in the chat where he made it), `now`/`later` (whether a waiting line goes in mid-turn),
     `asking` (in the turn that asked), `queue` (the line of cards), `hold`, `letters` (the turn whose letter waits), `idle`
-    (why nothing started), the pages it published, and the CLI that runs. `ending`: a turn whose answer is filed while its session lets go -
+    (why nothing started), and the CLI that runs. `ending`: a turn whose answer is filed while its session lets go -
     what came in under it still waits by the box (came_in writes it at the foot once nothing works)."""
     from . import card, cardqueue, codingchat, general, origin, outputs, taskstate
     from .conversation import LATER, START_BY_WRITING, came, ep, stamp, _mail
@@ -1625,11 +1621,6 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     if task.get('Source') == 'report' and not any(x['id'] == f's:{tid}' for x in out) and (first := next((x for x in out if x['kind'] == 'line'), None)):
         m = next(iter(store.list_messages(tid)), None) or {}
         if (name := str(m.get('SourceName') or m.get('Subject') or '').strip()): first['came'] = name
-    # ...each page it published stands in the turn that made it: the newest that had begun by then
-    def after(at):
-        t = next((x for x in reversed(turns) if (x.get('started') or 0) <= at), None)
-        return (t.get('answer') or t['id']) if t else None
-    published = [{**p, 'after': after(ep(p.get('created_at')) + 0.999)} for p in outputs.pages(store, tid)]
     # ...AND WHETHER HE HAS A PART ON THE PAGE, by the one answer the assistant read gives (taskstate.needs_owner) - in the payload that carries
     # the ask, so a coding task's hand-over is shown him as a chat's is: read only from the chat's own state, which a coding task reads once
     # at its opening, its page never drew (the design loop, 2026-11-20)
@@ -1640,4 +1631,4 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},
             'hold': hold_ and {**{k: hold_[k] for k in ('line', 'person', 'org')},
                                **({'line': origin.JOINED_LINE.format(who=hold_['who'])} if turns else {})},
-            'published': published, 'ran': bool(turns)}
+            'ran': bool(turns)}

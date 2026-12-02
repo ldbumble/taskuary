@@ -576,7 +576,7 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
         return call_taskuary(tid, sid, name, a, stranger=(tid, sid) in STRANGERS)
     if name == 'show':
         from . import agenttools
-        return agenttools.answered(agenttools.show_files(store, tid, a.get('files') or []))
+        return agenttools.answered(agenttools.call(store, tid, 'show', {'files': a.get('files') or []}, {}))
     from .agenttools import answered          # ...every answer in the one shape, as a Taskuary tool's (agenttools.answer)
     return answered(_hands(store, tid, sid, name, a))
 

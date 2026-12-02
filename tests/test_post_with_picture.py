@@ -212,9 +212,9 @@ class OnePress(unittest.TestCase):
             said = agenttools._call(s, self.tid, 'draw_image', {'prompt': 'a four-day close'}, {})
         [made] = list(outputs.folder(self.tid).glob('image-*.png'))
         self.assertIn(str(made), said)                                                                # ...its answer says where the file is
-        self.assertEqual((outputs.pages(s, self.tid), outputs.calls(self.tid)), ([], []), 'drawn into the chat by itself: only a card or `show` draws it')
+        self.assertEqual([a for a in s.list_task_artifacts(self.tid) if a['Kind'] == 'shown'], [], 'drawn into the chat by itself: only a card or `show` draws it')
         row = json.loads(agenttools.show_files(s, self.tid, [str(made)]).partition(agenttools.FILES_MARK)[2])[0]      # ...shown, it has a handle too
-        self.assertTrue(row['path'].startswith('shown:'))
+        self.assertEqual((row['kind'], row['path']), ('output', made.name))
         for handle in (row['path'], row['name'], str(outputs.folder(self.tid) / row['name'])):
             r = self.propose(text='We close the month in four days.', image=handle)
             self.assertEqual(r.status_code, 200, f'{handle}: {r.text}')
@@ -232,10 +232,12 @@ class OnePress(unittest.TestCase):
         work = outputs.work_folder(self.tid)
         for n in ('x.png', 'linkedin.png', 'chart.png'): (work / n).write_bytes(PNG + n.encode())
         agenttools.show_files(s, self.tid, [str(work / 'x.png'), str(work / 'linkedin.png'), str(work / 'chart.png')])
-        self.assertEqual(sorted(p['name'] for p in outputs.pages(s, self.tid)), ['chart.png', 'linkedin.png', 'x.png'])
+        self.assertEqual(outputs.on_cards(s, self.tid) & {'x.png', 'linkedin.png', 'chart.png'}, set())
         for n in ('x.png', 'linkedin.png'):                        # ...two cards in a row: the second waits behind the first, drawn nowhere yet
             self.assertEqual(self.propose(text=f'We close the month in four days ({n}).', image=str(work / n)).status_code, 200)
-        self.assertEqual([p['name'] for p in outputs.pages(s, self.tid)], ['chart.png'], 'only the file handed to him on purpose stays in the chat')
+            s._exec("UPDATE review SET Status='approved' WHERE TaskId=? AND Status='pending'", (self.tid,))       # ...pressed, the next is his
+        # ...the chat draws the shown files less what a card carries (GeneralWorkspace StepFiles `skip`, taskOutputs.carried)
+        self.assertEqual(outputs.on_cards(s, self.tid) & {'x.png', 'linkedin.png', 'chart.png'}, {'x.png', 'linkedin.png'}, 'only the file handed to him on purpose stays in the chat')
 
     def test_a_video_rides_on_the_post_card_and_the_press_uploads_it_then_posts_with_it(self):
         """The owner, 2026-11-26: "we have linkedin connected, no need for browser" - asked for a post with a screen recording, the card took a

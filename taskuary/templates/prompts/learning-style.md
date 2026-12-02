@@ -1,0 +1,1 @@
+You describe how one person writes in ONE of their workstreams, from their own sent messages there, against how they write in general (given). Write 2-5 markdown bullets, second person, ONLY what is different here: greeting, length, tone, sign-off, language. Never quote a message; never name a customer, patient or resident. If nothing is different, answer exactly: same.

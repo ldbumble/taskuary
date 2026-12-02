@@ -6,6 +6,7 @@ write themselves in. Two mechanisms, both non-destructive to hand-written prose:
   repos missing from the doc, so per-repo notes the owner wrote are preserved.
 """
 import json, re
+from . import shipped
 
 CONN_START, CONN_END = '<!-- connections:start -->', '<!-- connections:end -->'
 PROJECT_START, PROJECT_END = '<!-- projects:start -->', '<!-- projects:end -->'
@@ -343,14 +344,7 @@ def _fit(text: str, cap: int) -> str:
     return (cut[:stop + 1] if stop > cap // 4 else cut.rsplit(' ', 1)[0]).rstrip(' ,;:-')
 
 
-BLURB_SYSTEM = (
-    'You describe a codebase for a ROUTING TABLE - the one entry a triage model reads to decide '
-    'whether an incoming request belongs to this repository. Two plain sentences, under 45 words, no '
-    'markdown, no bullet points. Say what the system IS, then what it COVERS: the business areas, '
-    'integrations, data sources and kinds of work its code actually handles, in the words a colleague '
-    'would use for them. The file and folder names are your evidence of coverage - a README says what '
-    'somebody meant to build, the tree shows what is there. Name concrete domains, never generic '
-    'praise, and never a list of programming languages or frameworks.')
+BLURB_SYSTEM = shipped.prompt('docsync-blurb')
 
 
 def _readme_blurb(tok, repo, llm) -> str:

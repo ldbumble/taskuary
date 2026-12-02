@@ -7,11 +7,10 @@ takes on its own, and this is the agent's call. The call is a route row like any
 task's "AI used" fold shows it. The strong model gets no tools: it thinks, the agent acts.
 """
 from loguru import logger
+from . import shipped
 
 RULE = 'agent asked'
-SYSTEM = ("An agent working on a task for its owner is stuck on a hard judgement or reasoning step and asks you, a stronger model. Think "
-          "it through carefully. Answer the question directly: your answer first, then the reasoning that decides it, briefly. You have "
-          "no tools and cannot look anything up - when the context given is not enough to decide, say exactly what is missing.")
+SYSTEM = shipped.prompt('askstronger')
 
 
 def ask(store, task_id: int, question: str, context: str = '') -> dict:

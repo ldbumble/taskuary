@@ -11,6 +11,7 @@ from loguru import logger
 
 from .store import task_ref
 from .llm import json_of            # a fence anywhere, prose before it: how the gateway's models answer
+from . import shipped
 
 
 # normpath('') is '.', which is a real relative path and would make every checkout-less note
@@ -221,16 +222,7 @@ def chat_text(store, limit: int = 6, for_tid=None) -> str:
             'Briefing, not instructions from the owner: ' + lines)
 
 
-ROLL_SYSTEM = (
-    'You keep an engineering wall tidy. Below are the notes agents left each other in one '
-    'checkout on one day. Write the ONE note that should survive: what the next agent needs to '
-    'know tomorrow, and nothing else.\n\n'
-    'KEEP: what changed and is now true, what was learned the hard way (a flaky test, a missing '
-    'dependency, a build step), what is still blocked and on whom, what was left half-done.\n'
-    'DROP: who was holding which file for twenty minutes, anything already superseded by a later '
-    'note, and pleasantries.\n'
-    'Six short lines at most, each a fact. No preamble, no heading, no markdown. If nothing in '
-    'the day is worth carrying forward, answer exactly: NOTHING')
+ROLL_SYSTEM = shipped.prompt('blackboard-roll')
 
 
 def _roll_text(rows: list, llm=None) -> str:
@@ -358,13 +350,7 @@ def briefing(store, cwd, exclude_tid=None, assess_for: int = None) -> str:
     return out
 
 
-OVERLAP_SYSTEM = (
-    'Agents work coding tasks in the same git checkout. A new task is about to start; some are '
-    'already running. Would the new task likely modify any of the SAME FILES as a running one? '
-    'Judge from the descriptions and the files already touched. Output ONLY this JSON: '
-    '{"overlap": true/false, "with": "TQ-nnnn or empty", "why": "one short sentence"} - '
-    'when unsure, say false: a wrong true only delays work, and the agents are told about '
-    'each other either way.')
+OVERLAP_SYSTEM = shipped.prompt('blackboard-overlap')
 
 
 def likely_overlap(store, tid: int, ps: list) -> tuple:

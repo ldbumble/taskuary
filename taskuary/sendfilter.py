@@ -23,17 +23,13 @@ them. Their names are read ONCE from the init event of a short `claude -p` start
 import hashlib, json, os, re, threading, time
 from pathlib import Path
 from loguru import logger
+from . import shipped
 
 CACHE, OVERRIDES = 'sendfilter_cache', 'sendfilter_overrides'      # settings rows: what was seen and judged; the owner's corrections
 FRESH = 6 * 3600                                                     # a scan older than this is redone in the background
 _LOCK, _RUNNING = threading.Lock(), {'on': False}
 
-JUDGE = ("You decide whether an MCP tool SENDS. A tool sends when calling it puts words in front of another person or publishes them: "
-         "sending or forwarding an email, posting or replying in a chat or channel, a comment on an issue, ticket or pull request "
-         "(Jira, GitHub, Linear...), a post on social media, an invitation sent to attendees. It does NOT send when it only reads, "
-         "searches or lists; saves a draft nobody receives; saves, moves or uploads a file; or changes a record without notifying "
-         "anyone. When the description is unclear, say it sends. Answer JSON only: {\"sends\": true|false, \"why\": \"<one short "
-         "sentence>\"}.")
+JUDGE = shipped.prompt('sendfilter')
 
 
 # ── what the owner set up ───────────────────────────────────────────────────────────────────────────────────────────────────

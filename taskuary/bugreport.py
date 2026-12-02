@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import config
+from . import shipped
 
 N_LOG, N_ACTIONS = 30, 5
 _STAMP = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ')        # logs.setup's file format
@@ -414,18 +415,12 @@ def scrub(text: str, store, known: list = None) -> str:
 
 # ── draft ────────────────────────────────────────────────────────────────────────────────────
 NO_ERROR = 'Something is wrong'
-SYSTEM = ('You write a bug report for a public GitHub tracker from the facts given and nothing else. Answer JSON: '
-          '"title" - a GitHub issue title, under 80 characters; "explanation" - two or three plain sentences: what '
-          'the person was doing, what happened, what they expected. Use only these facts: never guess or invent '
-          'names, people, companies or details, and leave [removed] parts out rather than filling them in.')
+SYSTEM = shipped.prompt('bugreport')
 WANT = {'type': 'object', 'properties': {'title': {'type': 'string'}, 'explanation': {'type': 'string'}},
         'required': ['title', 'explanation']}
 
 
-FEATURE = ('You write a feature request for a public GitHub tracker from the facts given and nothing else. Answer JSON: '
-           '"title" - the capability wanted, under 70 characters; "explanation" - two short plain paragraphs, the first starting '
-           '"What I was trying to do:", the second "What would help:". Write about the app, never about anyone\'s work, mail or '
-           'company: never guess or invent names, people, companies or details, and leave [removed] parts out rather than filling them in.')
+FEATURE = shipped.prompt('bugreport-feature')
 SAID = {'bug': ('What I was trying to do', 'What happened'), 'feature': ('What I was trying to do', 'What would help')}
 
 

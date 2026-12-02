@@ -14,6 +14,7 @@ is dropped. No AI connected is plain matching only.
 """
 import json, math, re, time
 from loguru import logger
+from . import shipped
 
 DIR_KEY, DIR_CAP = 'people_directory', 800       # directory hits remembered, newest first
 TOP, AI_POOL = 12, 300
@@ -138,9 +139,7 @@ def describes(q: str) -> bool:
     return len(ws) >= 3 or (len(ws) >= 2 and any(w in _STOP for w in ws))
 
 
-SYSTEM = ('You help pick a person from the owner\'s own address book. Given what the owner typed and a numbered list of people '
-          '(name, company, address), answer with JSON {"picks": [numbers]} - the people the words most likely mean, best first, '
-          'at most 5, and [] when none fits. Never invent anyone.')
+SYSTEM = shipped.prompt('peoplesearch')
 
 
 def ai_pick(store, q: str, rows: list, brain=None) -> list:

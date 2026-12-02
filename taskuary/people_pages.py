@@ -6,13 +6,10 @@ from datetime import datetime, timedelta
 from loguru import logger
 from . import outcomes
 from .llm import build_llm
+from . import shipped
 
 START, END = '<!-- ledger:start -->', '<!-- ledger:end -->'
-SYSTEM = ("You write the one page Taskuary keeps about a person the owner deals with, from the outcome ledger's facts about them. "
-          "Return up to 10 markdown bullet lines, each one thing that changes how the owner handles this person next time - whether a "
-          "chase is needed and when, who on copy moves them, what they deliver late - each ending with the evidence ids in brackets "
-          "like [ev: out12, out15]. A conclusion, never a statistic: no counts, medians or averages. Only what the numbers and the lines "
-          "support; nothing about their character. Return nothing at all when the facts say nothing yet.")
+SYSTEM = shipped.prompt('people-pages')
 
 def doc_name(who: str) -> str: return f"person-{str(who or '').lower()}"
 def who_of(name: str) -> str: return name[7:] if str(name or '').startswith('person-') else ''

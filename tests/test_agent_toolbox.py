@@ -876,7 +876,7 @@ class NewTaskTool(unittest.TestCase):
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}upstream said:\n> Next: page token expired, re-login required\n{agenttools.NEXT_STEP}'), said)
         said = agenttools.failed('run_system', ValueError('boom\nNext: ' + 'B' * 10 ** 6))
         self.assertLess(len(said), 1100); self.assertEqual(said.count(f'\n{agenttools.NEXT_STEP}'), 1, said)
-        self.assertTrue(said.endswith(f'\n{agenttools.NEXT_STEP}fix what it names and call run_system again'), said)     # ...the app's own way on, never its
+        self.assertTrue(said.endswith(f'\n{agenttools.NEXT_STEP}call run_system {{"type": "<type>"}} with that changed'), said)     # ...the app's own way on, never its
         # ...while a refusal's own step still travels, through any door's re-raise of its words
         said = agenttools.failed('use_repo', ValueError(str(ValueError(agenttools.refusal('no checkout', 'give its folder')))))
         self.assertEqual(said, f'{agenttools.NOT_DONE}no checkout\n{agenttools.NEXT_STEP}give its folder')
@@ -1027,7 +1027,7 @@ class NewTaskTool(unittest.TestCase):
             for name, args, need in (('answer_invite', {}, '`answer`'), ('propose', {'why': 'x'}, '`kind`'), ('person', {}, '`name`'),
                                      ('set_up_meeting', {'title': 'Renewal'}, '`people`')):
                 said, err = tool(self.tid, name, **args)
-                self.assertTrue(err, said); self.assertIn(f'{need} was not given', said); self.assertIn(f'call {name} again', said); self.assertNotIn('pydantic', said)
+                self.assertTrue(err, said); self.assertIn(f'{need} was not given', said); self.assertIn(f'call {name} {{', said); self.assertNotIn('pydantic', said)
 
 
 def test_an_agent_is_told_to_offer_to_keep_code_it_wrote_as_a_routine():
@@ -1703,7 +1703,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 # description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers. ...AND ONLY THE VIEW AND
 # THE CARDS WHOLE, THE REST ONE LINE EACH (the owner, 2026-11-29: "Why can't it say what it can do with progressive disclosure?"): 9,499
 # characters of nine whole tools became the view, the two cards, find_tools and a roster line for each other tool and what is connected now
-CORE_CHARS, DESC_CHARS = 8_900, 450      # ...the four whole and end_turn, under the old 9,500
+CORE_CHARS, DESC_CHARS = 9_000, 450      # ...the four whole and end_turn, under the old 9,500 - with what each kind of card needs (task 1381)
 WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools'}      # ...the turn's end too: the locked agents.md names it
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
@@ -2103,3 +2103,83 @@ class OneRoadForEveryRead(TheServer):
         with mock.patch.dict(trackers.STATE, {'jira': lambda c, key: {'item': key, 'title': 'Ledger import', 'status': 'In Progress', 'done': False, 'to': None, 'why': ''}}):
             said, err = tool(self.tid, 'run_system', type='jira_item', item='NW-12')
         self.assertFalse(err, said); self.assertIn('NW-12 is In Progress', said)
+# ── EVERY TOOL ANSWERS IN ONE SHAPE (the owner, 2026-12-02: "didn't you fix the tools 50 times?"): every registered tool - Taskuary's, an AI card's
+# own hands, the Assistant's catalogue - discovered, never listed by hand, so a new tool is walked the day it lands
+def _parts(text: str) -> dict:
+    "{done, not, next} of one answer: its JSON fields, else its labelled lines (agenttools.answer)."
+    try: got = json.loads(text) if text.lstrip()[:1] == '{' else None
+    except ValueError: got = None
+    if isinstance(got, dict): return {'done': got.get('done') or '', 'not': got.get('not_done') or '', 'next': got.get('next') or ''}
+    head, sep, step = text.rpartition(f'\n{agenttools.NEXT_STEP}')
+    head = head if sep else text
+    if not sep and text.startswith(agenttools.NEXT_STEP): head, step = '', text.removeprefix(agenttools.NEXT_STEP)
+    return {'done': head.removeprefix(agenttools.DONE) if head.startswith(agenttools.DONE) else '',
+            'not': head.removeprefix(agenttools.NOT_DONE) if head.startswith(agenttools.NOT_DONE) else '', 'next': step}
+SHAPE_FAULTS = ('was not given', 'is not one of', 'is a number', 'is a yes/no', 'is an object', 'is a list', 'is text -', 'has no `')
+def _checked(name: str, text: str, err: bool) -> list:
+    "What is wrong with one answer of tool `name` - [] when it is the one shape, and a refusal of the call's shape hands the call made right."
+    p, bad = _parts(text), []
+    if not (p['done'] or p['not']): bad.append('neither done nor not done')
+    if err and not (p['not'] and p['next']): bad.append('a failure without what was not done and the way on')
+    if err and p['not'].strip().lower().rstrip('.') in ('error', 'failed'): bad.append('a bare failure')
+    if 'what it names' in p['next']: bad.append('a step that names nothing')
+    m = re.search(r'\bcall (\S+) (\{.*\})', p['next'])
+    if m:
+        try: agenttools.fit(m[1], json.loads(m[2]))
+        except (ValueError, KeyError) as e: bad.append(f'its step is a call its own schema refuses: {e}')
+    elif err and any(f in p['not'] for f in SHAPE_FAULTS): bad.append('a shape refused without the call made right')
+    return [f'{name}: {b} - {text[:300]!r}' for b in bad]
+def _wrong(s: dict) -> dict:
+    "Every field of schema `s` given as a value of another kind."
+    other = {'string': [1], 'integer': 'lots', 'number': 'lots', 'boolean': {'x': 1}, 'array': {'x': 1}, 'object': 'text'}
+    return {k: other.get((p or {}).get('type') if isinstance((p or {}).get('type'), str) else 'string', 'x') for k, p in (s.get('properties') or {}).items()}
+
+
+class EveryToolAnswersInOneShape(TheServer):
+    def test_every_taskuary_tool_called_empty_wrong_or_failing_answers_done_not_next_and_a_wrong_call_is_handed_the_right_one(self):
+        """Every tool of TOOLS through the MCP door (the road every CLI and an AI card's Taskuary tools take): called with nothing, with every
+        field of the wrong kind, and failing inside (a refusal, Taskuary's own failure, a missing key): each answer is done / not done / next,
+        and a call refused for its shape is answered with that call made right - one the tool's own schema takes."""
+        faults = []
+        for name, (_, _, s, _) in agenttools.TOOLS.items():
+            for args in ({}, _wrong(s)): faults += _checked(name, *tool(self.tid, name, **args))
+            for e in (ValueError('the vendor portal turned it down'), RuntimeError('the disk was full'), KeyError(next(iter(s.get('properties') or {'x': 1})))):
+                with mock.patch.object(agenttools, '_card_call', side_effect=e): faults += _checked(name, *tool(self.tid, name, **agenttools.example(name)))
+        self.assertEqual(faults, [])
+
+    def test_a_card_by_its_kind_needs_that_kinds_fields_shown_in_its_schema_and_named_with_the_call_that_works(self):
+        "Task 1381: an agent was refused twice 'run_tool needs type' - propose's schema now shows each kind's needed fields, and the first call is right."
+        kind = agenttools.TOOLS['propose'][2]['properties']['kind']['description']
+        for k, need in agenttools.BY_KIND['propose'].items():
+            self.assertIn(f"{k} {', '.join(need)}", kind)
+            said, err = tool(self.tid, 'propose', kind=k)
+            self.assertTrue(err, said); self.assertEqual(_checked('propose', said, err), [])
+            ex = json.loads(re.search(r'call propose (\{.*\})', _parts(said)['next'])[1])
+            self.assertEqual((ex['kind'], set(need) <= set(ex)), (k, True), said)
+        said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same
+        self.assertIn('`type` was not given', said); self.assertIn('"kind": "system"', said)
+
+
+def test_every_hand_of_an_ai_card_answers_in_the_one_shape_through_the_one_wrapper():
+    "An AI card's own tools (files, the web, a command) - every one apiagent registers - called empty and failing, through agenttools.reply."
+    from taskuary import apiagent
+    assert set(agenttools.HANDS) | set(agenttools.TOOLS) >= apiagent.LOCAL
+    faults, s = [], MemoryStore()
+    for name in sorted(agenttools.HANDS):
+        faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, {}), {}))
+        ex = agenttools.example(name)
+        with mock.patch.object(apiagent, '_hands', side_effect=RuntimeError('the disk was full')):
+            faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, ex), ex))
+    assert faults == []
+
+
+def test_every_assistant_operation_refused_names_all_it_needs():
+    "The Assistant's catalogue (toolcatalog): a call refused for what it lacks names every field it needs - given them, the same call is taken."
+    from taskuary import toolcatalog
+    stuck = []
+    for kind in [*toolcatalog.PURPOSE, *toolcatalog.READS, *toolcatalog.NOW]:
+        why = toolcatalog.valid(kind, {})
+        if not why: continue
+        named = re.findall(r'\w+', why.split(' needs ', 1)[-1])
+        if toolcatalog.valid(kind, {n: 'bug' if n == 'kind' else 'x' for n in named}): stuck.append(f'{kind}: {why}')
+    assert stuck == []

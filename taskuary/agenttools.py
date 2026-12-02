@@ -19,6 +19,8 @@ from loguru import logger
 from . import words
 from .proposals import NETWORKS
 KINDS = ('reply', 'email', 'post', 'skill', 'routine', 'git', 'system', 'setting', 'break_out')     # propose's `kind`: what his press does (_review)
+# ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
+BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',), 'skill': ('text',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
 # the landing card's own answers (landing.HOW) for work in a checkout, and the GitHub issue's comment or close - a push is answered with the one
 # road, the agent's own `git push` (landing.PUSHED_BY_SHELL)
@@ -298,7 +300,8 @@ TOOLS = {
                            "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
-                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "each kind's fields: find_tools `propose`"},
+                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "needs: "
+                             + '; '.join(f"{k} {', '.join(v)}" for k, v in BY_KIND['propose'].items())},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
                     'bcc': {'type': 'array', 'items': _STR, 'description': "unseen by the others"},
@@ -623,7 +626,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
                 if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, 'alive', False), turn=holds)) is not None): raise
                 if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
-                    raise ValueError(f'{failed(n, e)} {said}') from e
+                    raise ValueError(f'{failed(n, e, a)} {said}') from e
                 raised.clear(); out = go()
             if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
         except ValueError as e:
@@ -1104,7 +1107,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
         # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
         tag = str(it["network"]) if base.get('kind') == 'post' and it.get('network') else f'item {i + 1}'
         try: out = _call(store, tid, name, {**base, **it}, doors)
-        except Exception as e: refused.append(f'{tag}: {failed(name, e)}'); continue
+        except Exception as e: refused.append(f'{tag}: {failed(name, e, {**base, **it})}'); continue
         # ...a door that answers {ok: false, why} filed nothing either: the item was dropped unsaid, and an all-refused run read "ONE card"
         try: got = out if isinstance(out, dict) else json.loads(out.body if hasattr(out, 'body') else out)
         except (TypeError, ValueError): got = None
@@ -1175,42 +1178,39 @@ INT_MAX = 2 ** 63 - 1                  # ...the largest number a tool's id or co
 def fit(name: str, args) -> dict:
     """`args` as tool `name`'s schema has them: one value where a list is wanted is a list of it, a number written with its mark (m12, #12,
     attachment 12, "20") that number. A required field missing, or a number that is none, is a ValueError saying what to give."""
-    s, a = TOOLS[name][2], dict(args or {}) if isinstance(args, dict) else {}
+    s, a = spec(name)[1], dict(args or {}) if isinstance(args, dict) else {}
     for k, p in (s.get('properties') or {}).items():
         v, t = a.get(k), (p or {}).get('type')
         if v is None: continue
         if t == 'array' and not isinstance(v, (list, tuple)): a[k] = [v] if v != '' else []
         elif t == 'integer' and isinstance(v, int) and not isinstance(v, bool) and abs(v) > INT_MAX:
-            raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", f"call {name} again with the number"))
+            raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
         elif t == 'integer' and (isinstance(v, bool) or not isinstance(v, int)):
             if isinstance(v, float) and v.is_integer() and abs(v) <= INT_MAX: a[k] = int(v); continue
             m = re.fullmatch(r'\s*-?\d+\s*', str(v)) or _NUM.fullmatch(str(v))
-            if not m: raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", f"call {name} again with the number"
-                                               + (f" ({p['description']})" if (p or {}).get('description') else '')))
+            if not m: raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", a, k))
             digits = m[1] if m.re is _NUM else m[0]
             # ...a number too big to be one is said so, never Python's own limit text (a 5000-digit attachment id)
             sig = digits.strip().lstrip('-').lstrip('0')          # ...its significant digits: leading zeros make no number longer
-            if len(sig) > 19 or (sig and int(sig) > INT_MAX): raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", f"call {name} again with the number"))
+            if len(sig) > 19 or (sig and int(sig) > INT_MAX): raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
             a[k] = int(digits)
     # ...A FIELD WITH ONE OBVIOUS MEANING, MISSING, IS THAT MEANING (the owner's own Claude, 2026-11-29: `browser {"url": ...}` with no act): said
     # in the answer as what was taken (IMPLIED), never a refusal of a call whose intent its shape already says
     for k, (v, by) in IMPLIED.get(name, {}).items():
         if a.get(k) in (None, '') and a.get(by) not in (None, ''): a[k], a[TOOK] = v, f'no `{k}` was given - a `{by}` alone is {k} {v}'
-    need = s.get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))
-    if miss := [k for k in need if a.get(k) is None]:
-        raise ValueError(wrong(name, f"{', '.join(f'`{k}`' for k in miss)} {'was' if len(miss) == 1 else 'were'} not given",
-                               f"call {name} again with {'it' if len(miss) == 1 else 'them'}{_allowed(s, miss)}"))
+    if miss := [k for k in needs(name, a) if a.get(k) is None]:
+        raise ValueError(wrong(name, f"{', '.join(f'`{k}`' for k in miss)} {'was' if len(miss) == 1 else 'were'} not given{_allowed(s, miss)}", a, *miss))
     # ...AND A VALUE THE SCHEMA CANNOT TAKE IS ANSWERED AT ONCE, NAMED, WITH WHAT IT TAKES (the owner, 2026-11-29: "i thought we fixed this"): a
     # word outside a field's list, text where a yes/no or an object goes, an entry of a list missing what each entry needs - its own schema's
     for k, p in (s.get('properties') or {}).items() if name not in OWN_CHECKS else ():
-        if (bad := _off(k, a.get(k), p or {})): raise ValueError(wrong(name, bad, f'call {name} again with that fixed'))
+        if (bad := _off(k, a.get(k), p or {})): raise ValueError(wrong(name, bad, a, k))
     return a
 # ...AND A CALL THAT IS WRONG IS HANDED THE TOOL'S WHOLE USAGE (the owner, 2026-11-29: "Why can't it say what it can do with progressive
 # disclosure?"): what it does and every field it takes - from the one schema the call was checked against, so the two never drift
 def usage(name: str) -> str:
     """Tool `name`'s manual, in a line: its description, then each field - needed or not, its kind, the values it is one of, its own words -
     and an example call. What find_tools, a wrong call, `help` and a first call hand out (handed)."""
-    _, d, s, _ = TOOLS[name]
+    d, s = spec(name)
     need, ps = set(s.get('required') or ()), s.get('properties') or {}
     said = lambda p: f" - {p['description']}" if p.get('description') else ''
     fields = '; '.join(f"{k}{' (needed)' if k in need else ''}: {_kind(p or {})}{said(p or {})}" for k, p in ps.items())
@@ -1222,18 +1222,35 @@ def _kind(p: dict) -> str:
     # ...a field of several kinds (sign_form's `date`: yes/no or text) is said as each of them - a list is no dict key
     ts = p.get('type') if isinstance(p.get('type'), list) else [p.get('type')]
     return ' or '.join(dict.fromkeys({'object': 'object', 'boolean': 'yes/no', 'integer': 'number', 'number': 'number'}.get(x, 'text') for x in ts))
-def example(name: str) -> dict:
-    "A call of tool `name` its schema takes: its needed fields (and what a field implies goes with, IMPLIED), else its first one."
-    s = TOOLS[name][2]; ps = s.get('properties') or {}
-    keys = [*(s.get('required') or ()), *(by for _, by in IMPLIED.get(name, {}).values())] or list(ps)[:1]
-    return {k: _sample(k, ps[k] or {}) for k in dict.fromkeys(keys) if k in ps}
+def example(name: str, given: dict = None, bad=()) -> dict:
+    """A call of tool `name` its schema takes: its needed fields (and what a field implies goes with, IMPLIED), else its first one - and, for a
+    call `given` that was refused, that call itself with what it lacked filled in and its `bad` fields made right, so the step is the call to make."""
+    s, given = spec(name)[1], {k: v for k, v in (given if isinstance(given, dict) else {}).items() if k not in bad and k != TOOK and v not in (None, '')}
+    ps = s.get('properties') or {}
+    keys = [*needs(name, given), *bad, *(by for _, by in IMPLIED.get(name, {}).values())] or list(ps)[:1]
+    # ...a long value stands as its placeholder: the step is bounded (STEP_MAX), and a call cut short is no call
+    kept = {k: v if len(json.dumps(v, default=str)) <= 200 else f'<your {k}>' if isinstance(v, str) else _sample(k, ps.get(k) or {})
+            for k, v in given.items() if (k in ps or s.get('additionalProperties')) and not _off(k, v, p := ps.get(k) or {})
+            and (p.get('type') != 'integer' or _NUM.fullmatch(str(v)))}
+    return {**kept, **{k: _sample(k, ps.get(k) or {}) for k in dict.fromkeys(keys) if (k in ps or s.get('additionalProperties')) and k not in kept}}
+# ...WHAT A CALL NEEDS IS ITS SCHEMA'S `required`, and for a tool whose `kind` says what the call is, that kind's fields too (task 1381: an agent
+# was refused twice "run_tool needs type" - propose's schema never said a system card takes `type`). One table, shown in the schema and checked
+def needs(name: str, a: dict) -> list:
+    "The fields call `a` of tool `name` needs: its schema's required (or an anyOf's first, where it carries no `items`), and its kind's (BY_KIND)."
+    s = spec(name)[1]
+    return [*(s.get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))),
+            *BY_KIND.get(name, {}).get(str(a.get('kind') or ''), ())]
+HANDS = {}                      # ...a road's own tools beyond these (apiagent's files, web and shell): name -> (description, schema)
+def spec(name: str) -> tuple:
+    "(description, schema) of tool `name`, Taskuary's or a road's own (HANDS)."
+    return TOOLS[name][1:3] if name in TOOLS else HANDS[name]
 def _sample(k: str, p: dict):
     t = p.get('type'); t = t[0] if isinstance(t, list) and t else t      # ...a field of several kinds takes its first
     if p.get('enum'): return p['enum'][0]
     if t in ('integer', 'number'): return 12
     if t == 'boolean': return True
     if t == 'array': return [_sample(k, p.get('items') or {})]
-    if t == 'object': return {n: _sample(n, q or {}) for n, q in (p.get('properties') or {}).items() if n in (p.get('required') or ())}
+    if t == 'object': return {n: _sample(n, q or {}) for n, q in (p.get('properties') or {}).items() if n in (p.get('required') or list(p.get('properties') or {})[:1])}
     return f'<{k}>'
 MANUAL = 'MANUAL: '
 def handed(out, name: str):
@@ -1248,9 +1265,9 @@ def with_manual(out) -> str:
     if not getattr(out, 'manual', ''): return out
     p = Pictured(f'{out}\n{out.manual}'); p.pictures = out.pictures
     return p
-def wrong(name: str, what: str, step: str) -> str:
-    "The refusal of a call to `name` whose shape is wrong: what is wrong, then all it takes (usage), and the step."
-    return _said(f'{what}. {name} - {usage(name)}', step)
+def wrong(name: str, what: str, a: dict = None, *bad) -> str:
+    "The refusal of call `a` to `name` whose shape is wrong: what is wrong, then all it takes (usage), and the step - that call made right (example)."
+    return _said(f'{what}. {name} - {usage(name)}', f'call {name} {json.dumps(example(name, a, bad), ensure_ascii=False, default=str)}')
 IMPLIED = {'browser': {'act': ('open', 'url')}}
 # ...but a tool that reads its own shapes past its schema - an old kind's call, a view's entry whose kind its fields say - answers them itself,
 # in its own exact words (propose, show): their schema lists what to send, not all they take
@@ -1348,7 +1365,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             part = got['text'][:CAP - 400]; end = at + len(part)
             more = f" - {got['chars'] - end:,} more characters - read_attachment again with start={end}" if end < got['chars'] else ''
             return _out(f'{head}{more}\n{part}', fence_it=True)
-        if a.get('id') is None: raise ValueError(refusal('`id` was not given', 'call read_attachment again with it, or with `document`'))
+        if a.get('id') is None: raise ValueError(wrong(name, '`id` or `document` was not given', a, 'id'))
         # ...by the id as the attach parameter spells it ("attachment 12"), never Python's "invalid literal for int()"
         n = _AID.match(str(a['id']))
         x = store.get_attachment(int(n[1])) if n else None
@@ -1457,7 +1474,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own
         # model round, one after another): `queries` are searched at once, each answer under its own query
         qs = list(dict.fromkeys(q for q in [str(a.get('query') or '').strip(), *(str(x).strip() for x in a.get('queries') or [])] if q))[:6]
-        if not qs: raise ValueError('`query` is empty - say what to search for')
+        if not qs: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
         one = lambda q: apiagent.search(store, tid, q, harness.searcher(store, tid), lambda x: _call(store, tid, 'run_system', x, doors, skip),
                                         lambda u: apiagent._hands(store, tid, '', 'web_fetch', {'url': u}))
         if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
@@ -1537,7 +1554,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         qs = [{**q, 'choices': ([q['recommend']] if str(q.get('recommend') or '').strip() else []) + [c for c in (q.get('choices') if isinstance(q.get('choices'), list) else []) if c != q.get('recommend')]}
               for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
         p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
-        if not p: raise ValueError(refusal(why, 'call ask_owner again with them so'))
+        if not p: raise ValueError(wrong(name, why, a, 'questions'))
         if not proposals.queue(store, int(tid), p, 'agent', refused=(miss := [])):
             raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
         n = len(p[proposals.ASKS])
@@ -1584,7 +1601,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _j(replaced(store, doors, tid, was, doors['meeting'](tid, calwrite.from_people({k: v for k, v in a.items() if k != 'replaces'}, store, tid)), a.get('replaces'), 'the invite takes its place'))
     if name == 'share': return _j(doors['share'](tid, a))
     if name == 'propose': return _versioned(store, tid, a, doors)
-    raise ValueError(f'no tool {name!r} - tools/list names them; use one of those')
+    raise ValueError(no_tool(name))
 
 
 # THE ROAD A REVIEW'S PRESS TAKES, by its kind - the one place that knows one (TOOLS' propose): the card it files is the same card for all
@@ -1627,9 +1644,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     from .proposals import post_of, post_type
     from .wrapup import no_correspondent
     k = str(a.get('kind') or ('act' if a.get('action') else 'post' if a.get('network') else '')).strip().lower()
-    if k == 'act': a, k = old_act(a)
-    if k not in KINDS: raise ValueError(refusal(f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given',
-                                                f"call propose again with `kind`: {', '.join(KINDS)}"))
+    if k == 'act': a, k = old_act(a); fit('propose', {**a, 'kind': k})       # ...its kind's needed fields, as a call by its kind has them checked
+    if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
     idle = unused(k, a)
     if k == 'reply' and no_correspondent(store, tid):
         raise ValueError(refusal('nobody is behind this task to read a reply - it is the owner\'s own ask, or a machine\'s notice',
@@ -1679,7 +1695,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         was, p = verdicts.unsent(store, tid), {'action': o['action'], **{x: str(a[x]) for x in ('text', 'why') if a.get(x)}}
         return _j(idle(card_roads(store, replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'), p)))
     if k == 'git' and not GIT_HOW.get(how := str(a.get('how') or '').strip().lower()):
-        if how not in GIT_HOW: raise ValueError(refusal(f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', 'call propose again with kind git and its `how`'))
+        if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
         return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
     # ONE SKILL CARD ON A TASK (the owner, 2026-11-26): what it asks is said for him, and a second takes the waiting one's place
@@ -1710,8 +1726,8 @@ ACT_KIND = {'run_tool': 'system', 'settings': 'setting', 'break_out': 'break_out
 def old_act(a: dict) -> tuple:
     "(the call as its kind takes it, that kind) - a ValueError naming the kinds for an act no agent asks for."
     act = str(a.get('action') or '').strip()
-    if act not in ACT_KIND: raise ValueError(refusal(f"there is no act {echo(act)!r} - what his press does is the card's `kind`",
-                                                     f"call propose again with `kind`: {', '.join(KINDS)} (a push or a pull request is kind git with `how`)"))
+    if act not in ACT_KIND: raise ValueError(wrong('propose', f"there is no act {echo(act)!r} - what his press does is the card's `kind` (a push or a pull "
+                                                   "request is kind git with `how`)", a, 'action', 'kind'))
     b, k = {x: v for x, v in a.items() if x not in ('action', 'kind')}, ACT_KIND[act]
     if k == 'git': b = {**b, 'how': next(h for h, x in GIT_HOW.items() if x == ('push_direct' if act in ('push', 'deploy') else act)), **({'text': a['body']} if a.get('body') else {})}
     if act == 'save_routine': b = {**{x: v for x, v in b.items() if x != 'title'}, 'routine': a.get('title')}
@@ -2036,10 +2052,10 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         # ...as the data it is where it is JSON (scrub_json): read decoded, a value's line starts where it starts and its key is its label
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
-        try: said = run(name, args); out = ok({'content': [{'type': 'text', 'text': scrub_json(said)},
-                                                           *([{'type': 'text', 'text': said.manual}] if getattr(said, 'manual', '') else []),
-                                                           *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': False})
-        except Exception as e: out = ok({'content': [{'type': 'text', 'text': scrub(failed(name, e))}], 'isError': True})
+        said, bad = reply(name, lambda: run(name, args), args)
+        out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
+                              *([{'type': 'text', 'text': said.manual}] if getattr(said, 'manual', '') else []),
+                              *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
         if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
         return out
     return err(-32601, f'method {m!r} is not served here')
@@ -2069,6 +2085,14 @@ def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None
     # ...a view's or files' mark is read from where it stands to the end of the answer (viewSpec.specIn, filesOf): what carries one goes last
     return '\n'.join([*lines, f'{DONE}{done}'] if any(m in done for m in _MARKED) else [f'{DONE}{done}', *lines])
 _MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
+def reply(name: str, go, args: dict = None) -> tuple:
+    """(what tool `name`'s call go() answers, in the one shape, and whether it failed): its answer (answered) - its pictures and manual riding on -
+    or its failure (failed). THE ONE WRAPPER every road's call of every tool ends in: the MCP server (rpc) and an AI card's loop (apiagent)."""
+    try: out = go()
+    except Exception as e: return failed(name, e, args), True
+    said = answered(out)
+    if said is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures, said.manual = out.pictures, out.manual
+    return said, False
 def answered(out) -> str:
     "A tool's answer in the one shape (answer): what it gave as done - its JSON fields kept, a failure in them as not done - unless it is so already."
     out = out if isinstance(out, str) else _j(out)
@@ -2169,30 +2193,37 @@ def fields_of(name: str) -> set:
     def walk(o):
         if isinstance(o, dict): return set(o.get('properties') or {}) | {k for v in o.values() for k in walk(v)}
         return {k for v in o for k in walk(v)} if isinstance(o, list) else set()
-    return walk(TOOLS[name][2]) if name in TOOLS else set()
-def failed(name: str, e: Exception) -> str:
-    """A tool's failure in plain words the agent can pass on - never a Python type name or traceback (a picture post came back as a raw
-    "ValueError: ... is not in the subpath of ...", and the agent read the owner that)."""
-    detail = getattr(e, 'detail', None)                      # an HTTPException from a door: its words are the refusal
+    return walk(spec(name)[1]) if name in TOOLS or name in HANDS else set()
+def failed(name: str, e: Exception, a: dict = None) -> str:
+    """Call `a` of tool `name` failing, in plain words the agent can pass on - never a Python type name or traceback (a picture post came back as a
+    raw "ValueError: ... is not in the subpath of ...", and the agent read the owner that). Where the call was at fault, the step is that call made
+    right (wrong); where Taskuary was, what to do instead of calling it again."""
+    detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
+    inside = lambda what: refusal(f'{name} failed inside Taskuary - {what}; your call was not at fault',
+                                  'go on without it and tell the owner it could not be read' if TOOLS.get(name, ('',))[0] == 'read'
+                                  else 'my_task shows what came of it; do not call it again')
     # ...a KeyError is the agent's missing field only when the key IS one of the tool's fields: one raised inside Taskuary's own reading (walk 35:
     # the calendar answered a bare `'status'`, a record lacking the key) is Taskuary's failure, said so, with the way on - never "you left it out"
     if isinstance(e, KeyError):
         k = e.args[0] if e.args else '?'
-        if name not in TOOLS or k in fields_of(name): return refusal(f'`{echo(k)}` was not given', f'call {name} again with it')     # ...an executor's fields are its own
+        if not known: return refusal(f'`{echo(k)}` was not given', f'call {name} again with it')     # ...an executor's fields are its own
+        if k in fields_of(name): return wrong(name, f'`{echo(k)}` was not given', a, k)
         logger.warning(f'mcp tool {name} failed inside Taskuary: {e!r}')
-        return refusal(f'{name} failed inside Taskuary - a record it read had no `{echo(k)}`; your call was not at fault',
-                       'go on without it and tell the owner it could not be read' if TOOLS.get(name, ('',))[0] == 'read'
-                       else 'my_task shows what came of it; do not call it again')
+        return inside(f'a record it read had no `{echo(k)}`')
     # ...and a door's own model refusing a field says which and how, never a Pydantic dump with its web address
     if callable(getattr(e, 'errors', None)) and type(e).__name__ == 'ValidationError':
-        bad = '; '.join(f"`{'.'.join(map(str, x.get('loc') or ())) or '?'}` {str(x.get('msg') or 'is not right').lower()}" for x in e.errors()[:5])
-        return refusal(bad, f'call {name} again with that fixed', see=('find_tools', f'{name} has its whole instructions'))
-    if detail is None and not isinstance(e, (ValueError, TypeError, PermissionError, LookupError)): logger.warning(f'mcp tool {name} failed: {e!r}')
+        locs = [x.get('loc') or () for x in e.errors()[:5]]
+        bad = '; '.join(f"`{'.'.join(map(str, l)) or '?'}` {str(x.get('msg') or 'is not right').lower()}" for l, x in zip(locs, e.errors()[:5]))
+        return wrong(name, bad, a, *(l[0] for l in locs if l)) if known else refusal(bad, f'call {name} again with that fixed')
+    refused = detail is not None or isinstance(e, (ValueError, TypeError, PermissionError, LookupError))
+    if not refused: logger.warning(f'mcp tool {name} failed: {e!r}')
     # ...cut to 1000 characters in what happened, never in the next step - and the step only one refusal wrote (steps_of), else none
     said, step = steps_of(str(detail if detail is not None else e).strip())
     said = said.strip()[:1000]
-    # ...and never without the way on (no dead ends): a refusal that named none is answered with the plain one
-    return _said(said, step or f'fix what it names and call {name} again') if said else refusal('it did not work, and said nothing about why', 'try it once more')
+    if not refused and not step and known: return inside(said or 'it said nothing about why')
+    # ...and never without the way on (no dead ends): a refusal that named none is answered with its call, made right as its schema has it
+    again = f'call {name} {json.dumps(example(name), ensure_ascii=False, default=str)} with that changed' if known else f'call {name} again with that changed'
+    return _said(said, step or again) if said else refusal('it was refused, and said nothing about why', again)
 
 
 # ── wiring it into a session ───────────────────────────────────────────────────────────────────────────────────────────────────────

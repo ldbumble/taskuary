@@ -22,7 +22,7 @@ import json, re, shlex
 from pathlib import Path
 from loguru import logger
 from .selfclose import SHOW_WHAT
-from . import gate as _gate
+from . import agenttools, gate as _gate
 
 IDLE_STEPS = 8                 # steps in a row whose answers held nothing the turn had not read already: going in circles, not working
 CAP = 12_000                  # one tool answer, as the model reads it
@@ -70,6 +70,8 @@ SHELL = [_fn('run_command', "Run a shell command in your working folder (PowerSh
              "tests. The same rules as a Claude Code session here. " + _gate.brief('shell') + ' ' + ASK_BY_CALLING,
              _S({'command': {'type': 'string'}, 'why': {'type': 'string', 'description': 'what it does, in a few plain words'}}, ['command', 'why']))]
 LOCAL = {t['function']['name'] for t in (SHOW, *FILES, *WRITE, *WEB, *SHELL)}
+# ...checked and refused as Taskuary's own tools are, by their own schemas (agenttools.fit)
+agenttools.HANDS.update({t['function']['name']: (t['function']['description'], t['function']['parameters']) for t in (SHOW, *FILES, *WRITE, *WEB, *SHELL) if t['function']['name'] not in agenttools.TOOLS})
 RUN_WAIT = 600                 # one command - a build, a test run
 SEARCHERS = ('brave_search', 'tavily', 'exa', 'serpapi', 'serper')
 
@@ -495,7 +497,6 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name == 'run_command':
         from . import gate, shellgate, spawn
         cmd, why = str(a.get('command') or '').strip(), ' '.join(str(a.get('why') or '').split())[:300]
-        if not cmd: raise ValueError('no command given')
         cwd, shell = workdir(store, tid), 'PowerShell' if os.name == 'nt' else 'Bash'
         held = gate.check(store, tid, sid, cmd, cwd, shell, about=why, waits=True)
         if held and (no := _pressed(tid, sid, held)): return no
@@ -568,18 +569,14 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name == 'browser':                                               # ...its acts run here, gated as a CLI's (_browser)
         if (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
         # ...BY THE ONE DOOR EVERY ROAD'S CALL TAKES (agenttools.call): its schema checked, its deadline kept - for this session's browser
-        from . import agenttools
         was = agenttools.SID.set(str(sid))
         try: return agenttools.with_manual(agenttools.call(store, tid, 'browser', a, {}))
         finally: agenttools.SID.reset(was)
     if name not in LOCAL or (name == 'show' and TOOLBOX.get((tid, sid))):
         if not TOOLBOX.get((tid, sid)) or name not in TOOLS: raise ValueError(no_tool(name))
         return call_taskuary(tid, sid, name, a, stranger=(tid, sid) in STRANGERS)
-    if name == 'show':
-        from . import agenttools
-        return agenttools.answered(agenttools.call(store, tid, 'show', {'files': a.get('files') or []}, {}))
-    from .agenttools import answered          # ...every answer in the one shape, as a Taskuary tool's (agenttools.answer)
-    return answered(_hands(store, tid, sid, name, a))
+    if name == 'show': return agenttools.answered(agenttools.call(store, tid, 'show', {'files': a.get('files') or []}, {}))
+    return agenttools.answered(_hands(store, tid, sid, name, agenttools.fit(name, a)))     # ...checked by its schema, answered in the one shape
 
 
 # A CONTROL IS ITS @REF, HOWEVER IT WAS GIVEN (walk 31, C: "let me review it before you submit" - the agent clicked Submit with `wait` as `e7`, and
@@ -907,12 +904,11 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 key, again = (name, json.dumps(a, sort_keys=True, default=str)), False
                 if name in reads and key in seen: out, err, again = _again(msgs, *seen[key], name, tools, budget), False, True
                 else:
-                    try: out, err = (find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store) if name == LOAD else _await(lambda: run_tool(store, tid, sid, name, a), cancel)), False
-                    except Exception as e:
-                        if stopped(): raise
-                        from .agenttools import failed          # ...in the words every tool's failure takes: never "{name} failed: " over them
-                        out, err = failed(name, e), True
-                        logger.info(f'apiagent: task {tid} {name} failed - {e}')
+                    # ...THE ONE WRAPPER every road's call ends in (agenttools.reply): never "{name} failed: " over it
+                    out, err = agenttools.reply(name, lambda: find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store)
+                                     if name == LOAD else _await(lambda: run_tool(store, tid, sid, name, a), cancel), a)
+                    if err and stopped(): raise RuntimeError('stopped')
+                    if err: logger.info(f'apiagent: task {tid} {name} failed - {out[:300]}')
                     if name not in reads and name != LOAD: seen.clear()
                 if trace: trace('tool_result', name, {'tool_call_id': cid, 'result': out, 'is_error': err})
                 msgs.append(ans := {'role': 'tool', 'tool_call_id': c.get('id') or name, 'content': _cut(out, CAP + 200)})   # ...a part's own line kept
@@ -921,7 +917,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 if again: continue                  # ...and it is nothing new read: going in circles is still counted (idle)
                 # PROGRESS IS SOMETHING NEW READ (the owner, 2026-11-10: "are we leaking tokens?"): a small model calling a search again
                 # with other words, or a page that failed again, is not working - a line no earlier answer of this turn held is
-                lines = {' '.join(l.split()) for l in str(out).splitlines() if l.strip()} if not err else set()
+                lines = {' '.join(l.split()) for l in str(out).removeprefix(agenttools.DONE).splitlines() if l.strip()} if not err else set()
                 new, read = new or bool(lines - read), read | lines
             # ...a tool message carries no picture on every provider, so the step's pictures follow its answers as one message of them
             if pics:

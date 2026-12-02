@@ -666,8 +666,8 @@ def from_people(a: dict, store=None, tid=None) -> dict:
     ps = a.get('people')
     if not isinstance(ps, list):
         if not a.get('with'):
-            from .agenttools import refusal
-            raise ValueError(refusal('`people` was not given', 'call set_up_meeting again with them - who it is with, and the times each can make if known'))
+            from .agenttools import wrong
+            raise ValueError(wrong('set_up_meeting', '`people` was not given', a, 'people'))
         return a
     ps = [p if isinstance(p, dict) else {'name': str(p)} for p in ps if p]
     if not all(str(p.get('name') or '').strip() for p in ps): raise ValueError("each of `people` needs its `name` - a name or an address")

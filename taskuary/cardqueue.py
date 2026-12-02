@@ -291,11 +291,16 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
     """Each card on task `tid` his press handed to its agent - told of it (or its run `ended`: a start that failed told it nothing), and no
     step of it waiting on him - that its turn ended with not done: failed on its card, with why and Try again lit (proposals.retryable), so
     the task waits on him. -> their ids."""
+    from .card import met
     from .proposals import FAILED_NOTE
     steps = {_p(r).get('card') for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))}
     out = []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),)):
         if not handed(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
+        # ...ITS ACT RAN AND ITS AGENT CHECKED IT (the owner, 2026-12-02: "if something errored it it should continue. otherwise just end yes"):
+        # a turn that ends with its goal met (end_turn nothing_left), after the act its press covered (browsergate.covered: `acted`), settles it done
+        if (at := (_pressed(r).get('result') or {}).get('acted')) and not ended and met(store, tid, at) is True:
+            done(store, int(tid), 'it went up - its agent checked it'); continue
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
     return out

@@ -1244,24 +1244,15 @@ def readback(sid, cmd: str) -> tuple:
     return f' - the box holds "{_cut(v, 60)}"', False
 
 
-# ...AND ITS ACT IS DONE ONLY ON PROOF (the owner, 2026-12-02: "nothing is done by guess"): after an act his card covered (covered: `acted`),
-# the judge reads the page the act left - does it show the act went (the post up, a confirmation)? Yes, the card is done; a page that shows no
-# such thing, or cannot be read, leaves it owed and said so. Never "its words left the box": the agent leaving the page took them too
-WENT_SYSTEM = shipped.prompt('browsergate-went')
+# ...AND ITS AGENT SAYS WHETHER IT WENT (the owner, 2026-12-02: "the agent should check that in backend and if something errored it it should
+# continue. otherwise just end yes"): after an act his card covered (covered: `acted`), Taskuary never reads the page for done. Its agent
+# checks; a turn that ends with its goal met (end_turn nothing_left) settles the card done (cardqueue.unfinished), one that does not fails it
 def cardqueue_card(r) -> dict: from .cardqueue import _pressed; return _pressed(r)
 def _acting(store, tid):
-    "The card in flight on task `tid` whose act its agent ran under his press (covered) and no proof has settled - else None."
+    "The card in flight on task `tid` whose act its agent ran under his press (covered), not yet settled - else None."
     from . import cardqueue
     r = cardqueue.in_flight(store, int(tid))
     return r if r and (cardqueue_card(r).get('result') or {}).get('acted') else None
-def went(store, sid, p: dict) -> bool:
-    "Does the page session `sid` is on now show that card `p`'s act went? No reading, no AI, no answer: False."
-    from . import signin
-    from .terminal import fence
-    if not (text := signin.page_text(sid)): return False
-    user = (f"THE ACT: {fence(json.dumps({k: p.get(k) for k in ('network', 'subreddit', 'title', 'text', 'body', 'image') if p.get(k)}, ensure_ascii=False))}\n"
-            f"THE PAGE NOW: {fence(address(sid) or 'unknown')}\n{fence(text[:12000])}")
-    return _reads(store, WENT_SYSTEM, user, 'went')
 
 
 def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
@@ -1270,17 +1261,13 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     after every call, what it did (did)."""
     seen = {}
     # ...what the site did, after an act that can move the page: typing moves none, and its own read-back says what it did (one read, not three)
-    moves = any(not typing(a) for a in acts(cmd)) or opens(cmd)
-    out = outcome(sid, store, seen) if moves else ''
+    out = outcome(sid, store, seen) if any(not typing(a) for a in acts(cmd)) or opens(cmd) else ''
     box = readback(sid, cmd) if rc == 0 and not out else ('', False)
     said = ''
-    if store and tid and moves and (r := _acting(store, tid)) is not None:
-        from . import cardqueue
-        what = cardqueue_card(r).get('network') or 'its card'
-        if rc != 0 or out: said = f"TASKUARY: the act for the {what} card did not go through{' - ' + out.splitlines()[0][:160] if out else ''}; the card is not done."
-        elif went(store, sid, cardqueue_card(r)): cardqueue.done(store, int(tid), 'the site shows it went')
-        else: said = (f"TASKUARY: the page does not show the {what} post went - its card is not done. Open the page where it would show "
-                      "(the post's own page, the account's posts) to confirm it.")
+    if store and tid and any(a['verb'] in ('click', 'press') for a in acts(cmd)) and (r := _acting(store, tid)) is not None:
+        what = cardqueue_card(r).get('network') or 'its'
+        said = (f"TASKUARY: the act for the {what} card did not go through{' - ' + out.splitlines()[0][:160] if out else ''}; the card is not done."
+                if rc != 0 or out else f"TASKUARY: the {what} card's act ran under his press - not confirmed yet; it is done when your turn ends with its goal met.")
     return '\n'.join(x for x in (out, said, did(sid, cmd, seen, rc, box)) if x)
 
 

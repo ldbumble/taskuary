@@ -2042,13 +2042,6 @@ def form_state(sid) -> dict:
         try: return c.js(FORM) or {}
         finally: c.close()
     except Exception: return {}
-def page_text(sid) -> str:
-    "The words the page its browser is on shows (PAGE_TEXT) - '' unread."
-    try:
-        c = connect(sid)
-        try: return str(c.js(PAGE_TEXT) or '')
-        finally: c.close()
-    except Exception: return ''
 
 
 def settled(store, sid, conn=None) -> str:

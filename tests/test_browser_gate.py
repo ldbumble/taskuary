@@ -1258,28 +1258,34 @@ def test_on_a_composer_only_the_act_the_judge_reads_as_publishing_needs_his_card
     assert _composer(s, tid, '@e11', box) == '' and _held(s, tid) == [], 'a Post that did not go is tried again under the same press, never "already went"'
 
 
-def test_a_card_is_done_only_on_proof_never_when_the_agent_leaves_the_page():
+def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leaves_the_page():
     """The same live failure: the agent clicked the composer's Video button, then opened another page - the words left the box with it, and the
-    card read posted. Done is proof only: the judge reading the page after its act as showing it went (or, on a connection, its receipt)."""
-    from taskuary import cardqueue, signin
+    card read posted. The owner, 2026-12-02: "the agent should check that in backend and if something errored it it should continue. otherwise
+    just end yes". Leaving the page settles nothing; after the Post his press covered, the card reads posted and checking, and the agent's own
+    end decides: its goal met, done; not met, failed on its card. A connection's receipt is its own proof (below)."""
+    from taskuary import card, cardqueue, general
     s = MemoryStore(); tid = Factory(s).task('Post the new opening hours')
     words = 'Harbor Bakery now opens at 6 am on weekdays.'
-    rid, post = _x_card(s, tid, words); _pressed(s, rid, post)
     box = [{'k': 'text', 't': 'textarea', 'f': 0, 'v': words}]
-    def after(cmd, shows, went):
-        with mock.patch.object(bg, 'outcome', lambda *a, **k: ''), mock.patch.object(bg, 'did', lambda *a, **k: ''), \
-             mock.patch.object(signin, 'page_text', lambda sid: shows), mock.patch.object(bg, '_reads', lambda *a, **k: went):
+    def after(cmd):
+        with mock.patch.object(bg, 'outcome', lambda *a, **k: ''), mock.patch.object(bg, 'did', lambda *a, **k: ''):
             return bg.after(s, tid, 'run1', cmd, 0)
-    assert _composer(s, tid, '@e10', box) == ''
-    assert after('agent-browser open https://x.com/explore', 'Explore', True) == '' and cardqueue.handed(s.get_review(rid)), \
-        'no act of his card ran: leaving the page settles nothing'
-    assert _composer(s, tid, '@e11', box) == ''
-    out = after("agent-browser click '@e11'", f'What is happening?! {words}', False)
-    assert cardqueue.handed(s.get_review(rid)) and 'its card is not done' in out, out
-    assert 'its card is not done' in after('agent-browser open https://x.com/explore', 'Explore', False) and cardqueue.handed(s.get_review(rid))
-    after('agent-browser open https://x.com/alexdoyle', f'Alex Doyle @alexdoyle {words} 1m', True)
-    got = json.loads(s.get_review(rid)['FinalText'])['result']
-    assert not cardqueue.handed(s.get_review(rid)) and got['done'] and got['at'], 'the page showed it went: done, and when is kept'
+    def ends(rid, met):
+        time.sleep(1.1)                                  # ...its end comes after the act, by the clock the store keeps (seconds)
+        s.audit('review', rid, general.TOLD, 'taskuary')
+        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Checked the post', 'nothing_left': met}))
+        cardqueue.turn_over(s, tid)
+    for met in (True, False):
+        rid, post = _x_card(s, tid, words); _pressed(s, rid, post)
+        assert _composer(s, tid, '@e10', box) == ''
+        assert after('agent-browser open https://x.com/explore') == '' and cardqueue.handed(s.get_review(rid)), 'leaving the page settles nothing'
+        assert _composer(s, tid, '@e11', box) == ''
+        assert 'not confirmed yet' in after("agent-browser click '@e11'") and cardqueue.handed(s.get_review(rid))
+        assert card.lines(s, tid)[0]['line'] == 'the X post is posted - the agent is checking it went', card.lines(s, tid)
+        ends(rid, met)
+        r = s.get_review(rid)
+        assert not cardqueue.handed(r)
+        assert (json.loads(r['FinalText'])['result'].get('done') and r['Status'] == 'approved') if met else r['Status'] == 'superseded', (met, r['Status'])
 
 
 def test_a_connector_receipt_is_the_proof_its_card_went():

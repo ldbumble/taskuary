@@ -49,6 +49,20 @@ def test_never_trusted_steps_ask_even_on_full_authority():
         assert _check(s, tid, cmd).get('hookSpecificOutput', {}).get('permissionDecision') == 'deny', cmd
 
 
+def test_a_trusted_repos_shell_steps_go_by_their_line_in_the_one_table():
+    """One table (scopes.CODE_HOST) - the trust a shell line gets is its act's line there, each act as it went before the table: an issue
+    opened or commented at write, closed at admin, a delete never."""
+    from taskuary import scopes
+    for scope in ('write', 'admin'):
+        s, tid = _world(scope)
+        for cmd, key in (('gh issue create -t x -b y', 'github_issue'), ('gh issue comment 3 -b done', 'github_comment'),
+                         ('gh issue close 3', 'github_close'), ('gh pr create --fill', 'github_pr'), ('gh pr merge 12', 'github_pr_merge'),
+                         ('gh issue delete 3 --yes', 'github_issue_delete')):
+            need = scopes.CODE_HOST[key][1]
+            runs = need is not None and shellgate.RANK[scope] >= shellgate.RANK[need]
+            assert (_check(s, tid, cmd) == {}) == runs, (scope, cmd)
+
+
 def test_a_step_aimed_past_the_trusted_repo_still_asks():
     """The trust is the checkout's own origin. A push to a URL or another remote, a GitHub CLI call naming another repository, a git run
     in another folder, or a step after a `cd` reaches somewhere the card never covered - each asks, as on any untrusted repo."""

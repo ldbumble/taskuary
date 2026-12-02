@@ -211,6 +211,14 @@ def call_words(name, args=None) -> str:
     return f'{tool}{on}' + (f': {lead[:140]}' if lead else '')
 
 
+def kind_of_tool(tool: dict, sends=None) -> str:
+    """AN OUTSIDE (MCP) TOOL AS ONE KIND OF THE RULEBOOK, whichever road calls it - a connector card (scopes.kind_of), a CLI's own server (_mcp),
+    the API agent's loop: a read where its own server marks it read-only (readOnlyHint, the MCP spec's answer) or the send filter judged it
+    sends nothing (`sends` False); a send where judged to send; else 'unknown' - FAIL CLOSED, a tool that says nothing is never a read."""
+    if ((tool or {}).get('annotations') or {}).get('readOnlyHint') is True or sends is False: return 'read'
+    return 'outside_tool_send' if sends else 'unknown'
+
+
 def own_tool(server: str) -> bool:
     "Is this Taskuary's own MCP server - its tools write only Taskuary's own records (own_store), and a step of theirs that writes is its own card?"
     return server == OWN_SERVER and pp.decide([pp.act('own_store', '')])[0] == pp.RUN
@@ -243,7 +251,7 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
         t = next((t for t in s['tools'] if t['name'] == tool), None)
         if s['blocked']: why = f"{server} is left out until its tools are judged ({s.get('error') or 'not judged'})"
         elif not t: why = f'{server}/{tool} has not been judged yet'
-        else: kind, why = ('outside_tool_send', f'{server}/{tool} sends') if t['blocked'] else ('read', 'it does not send')
+        else: kind, why = kind_of_tool({}, t['blocked']), f'{server}/{tool} sends' if t['blocked'] else 'it does not send'
         break
     return (ALLOWED, why) if pp.decide([pp.act(kind, why)])[0] == pp.RUN else held(why)
 

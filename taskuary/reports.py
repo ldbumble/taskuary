@@ -2705,8 +2705,8 @@ def send_alert(store, src: dict, cfg: dict, why: str, head: str, body: str) -> d
     mid = store.add_message({
         'ExternalId': f'alert:{src["SourceId"]}:{stamp}', 'ConversationId': f'report:{src["SourceId"]}',
         'Channel': ch, 'SourceName': title, 'Subject': subj, 'FromName': 'Taskuary', 'SentAt': stamp,
-        'BodyText': text, 'Direction': 'out', 'Status': 'sent'})
-    sent = outbound.send_out(store, ch, to, subj, text)
+        'BodyText': text, 'Direction': 'out', 'Status': 'draft'})
+    sent = _sent_out(store, mid, ch, to, subj, text, 'the alert')
     store.add_route(mid, None, 'send', None, f'alert - {why}; sent to {", ".join(to) or "nobody"} on {ch}', [], 'report')
     store.audit('message', mid, 'alert_sent', 'report', 'agent', {'to': to, 'channel': ch, 'why': why})
     return {'message_id': mid, 'why': why, 'sent': sent}
@@ -2844,15 +2844,20 @@ def deliver_report(store, src: dict, cfg: dict, subject: str, body: str) -> dict
                         f'outbound report waiting for you - approve on the task and it goes to {who}', [], 'report')
         store.audit('message', mid, 'outbound_drafted', 'report', 'agent', {'to': to, 'channel': d.get('channel')})
         return {'gate': 'review', 'message_id': mid, 'to': to}
-    from . import outbound
-    sent = outbound.send_out(store, d.get('channel') or 'email', to, subj, body)
-    if not isinstance(sent, dict) or not sent.get('channel'):
-        raise outbound.UncertainDelivery('the provider returned no delivery receipt for the report')
-    store.set_message_status(mid, 'sent')
+    sent = _sent_out(store, mid, d.get('channel') or 'email', to, subj, body, 'the report')
     store.add_route(mid, None, 'send', None,
                     f'sent automatically to {who} - this report is set to send without review', [], 'report')
     store.audit('message', mid, 'outbound_sent', 'report', 'agent', {'to': to, 'channel': sent.get('channel')})
     return {'gate': 'auto', 'message_id': mid, 'sent': sent}
+
+
+def _sent_out(store, mid: int, ch: str, to, subj: str, body: str, what: str) -> dict:
+    "Send the outbound line `mid` keeps as a draft; it reads sent only on the provider's receipt - a refused send leaves no 'sent' row."
+    from . import outbound
+    sent = outbound.send_out(store, ch, to, subj, body)
+    if not isinstance(sent, dict) or not sent.get('channel'): raise outbound.UncertainDelivery(f'the provider returned no delivery receipt for {what}')
+    store.set_message_status(mid, 'sent')
+    return sent
 
 
 def _own_data(src: dict) -> bool:

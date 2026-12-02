@@ -362,11 +362,10 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
     # ...and BCC and the subject as the card has them (the owner, 2026-11-08: one email card, every field editable, edits go out with Send)
     if bcc is not None: env['bcc'] = list(bcc)
     if subject is not None and ' '.join(str(subject).split()): env['subject'] = ' '.join(str(subject).split())[:200]
-    # a NEW email on a task leaves from the mailbox the task's mail came in on - not the first Outlook card, which sent a
-    # second mailbox's business out under the first one's address. Nothing came in by mail: its profile's own, else send_out's own fallback
-    # as before - and where every mailbox is another profile's the send fails as any send does: kept on its card, with its fix (outbound.new_from)
+    # a NEW email on a task leaves from the one mailbox answer (outbound.from_box) - not the first Outlook card, which sent a second mailbox's
+    # business out under the first one's address; where every mailbox is another profile's the send fails as any send does: kept on its card, with its fix
     if outgoing and not env.get('kind') and str(env.get('channel') or '').lower() == 'email' and not env.get('mailbox'):
-        try: box = outbound.new_from(store, rv.get('TaskId'))
+        try: box = outbound.from_box(store, rv.get('TaskId'))
         except outbound.Fixable as e: box, send_fn = None, _refuses(e)
         if box: env['mailbox'] = box
     # ...A FILE THAT CAME ON THE TASK'S MAIL GOES ONLY WHILE THAT MAIL IS STILL THE TASK'S (agenttools.mail_file): checked at the door it was

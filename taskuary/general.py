@@ -833,9 +833,8 @@ def went_from_here(store, tid: int):
     return lambda x: by_card(x) or any(_same_words(x.get('OwnText') or x.get('BodyText') or '', t) for t in sent)
 def _quote(x, n) -> str: return '"' + _cut(' '.join(str(x or '').split()), n) + '"'
 
-# THE OWNER'S HAND-OFF (Hand it to a person, server.handoff) is a 'human' comment headed this - the agent's next turn hears it with what went
+# THE OWNER'S HAND-OFF (Hand it to a person, server.handoff) is his send card - the agent's next turn hears it went as every send is heard
 # (the owner, 2026-11-08: it was never told, so it could draft the answer to someone the task had already been handed to)
-HANDED_OFF = 'Handed off to '
 # ...AND EVERY OTHER PRESS THE OWNER MADE on the task since the agent last answered (the owner, 2026-11-08): Remind me, Watch it, Change,
 # Reopen, a send or a take-back on its cards, a share - read off the audit chain and the reviews, one line each. Words for the presses the
 # agent must read right; any other owner press is said by its own name
@@ -849,7 +848,7 @@ PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - pu
            'ai_switched': lambda d: f"handed this to {d.get('to') or 'another AI'}",     # the AI picked at the task's head (server._take_ai)
            'handed_to_agent': lambda d: f"handed it to {_kinds.worker(d.get('to')) or 'an agent'}",
            'priority': lambda d: f"changed its priority from {d.get('from')} to {d.get('to')}",
-           'handoff': lambda d: f"handed this to {d.get('to')} by {d.get('channel')}", 'reopened': lambda d: 'reopened it', 'reopen': lambda d: 'reopened it',
+           'handoff': lambda d: f"put up a card handing this to {d.get('to')} by {d.get('channel')}", 'reopened': lambda d: 'reopened it', 'reopen': lambda d: 'reopened it',
            'split_into_task': lambda d: f"split part of it off as its own task: {d.get('title') or ''}".rstrip(': '),
            'set_repo': lambda d: 'changed where its code lives', 'set_workstream': lambda d: 'changed its profile',
            'not_coding': lambda d: 'said it is not coding work', 'funnel_later': lambda d: 'put it for later',
@@ -918,8 +917,6 @@ QUIET = {'chat', 'continue', 'continue-work', 'continue-session', 'create', 'jud
          'waitroom_add', 'waitroom_add_many', 'agent_channel_tell', 'continue_assistant_dock', 'create_from_meeting', 'mine', 'note',
          'archive_assistant_dock', 'purge_dropped', 'reason_held', 'reason_message',     # Taskuary's own housekeeping, written in the owner's name
          'closed_out'}                   # the close-out's card says it went (proposals.closed_out): it read "You closed out."
-DECIDED = {'approved': 'approved (sent, if it sends)', 'edited': 'edited and sent', 'rejected': 'turned down', 'closed_unsent': 'closed, unsent',
-           'no_reply': 'said no reply is needed for'}
 def clock_of(at) -> str:
     from .continuity import clock
     return clock(str(at))

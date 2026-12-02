@@ -56,7 +56,7 @@ class BrowserJobRepeatsTests(unittest.TestCase):
         s = store(); sid = browser_job(s)
         d = workflows.definition(s, s.get_source(sid))
         self.assertTrue(workflows.is_workflow(s.get_source(sid)))
-        self.assertEqual((d['browser'], d['runs_on'], d['allowed_actions']), (True, 'general', ['read']))
+        self.assertEqual((d['browser'], d['runs_on']), (True, 'general'))
         self.assertFalse(workflows.is_workflow({'type': 'agent', 'prompt': 'read a database'}))     # an ordinary report is still a report
 
     def test_its_run_asks_for_a_browser_and_is_told_the_sign_in_is_restored(self):

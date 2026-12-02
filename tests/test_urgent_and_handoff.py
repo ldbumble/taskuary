@@ -78,20 +78,20 @@ class HandoffForwardsOnlyTests(unittest.TestCase):
         rid = s.add_review({'TaskId': tid, 'Kind': 'reply', 'DraftText': 'here is a draft', 'Status': 'pending'})
         self.assertIn(rid, [r['ReviewId'] for r in s.list_reviews('pending')])
 
-        with mock.patch('taskuary.outbound.send_email', return_value={'id': 'sent-1'}):
-            r = TestClient(server.app).post(f'/api/tasks/{tid}/handoff',
-                                            json={'to': 'hwhitfield@example.com', 'channel': 'email',
-                                                  'text': 'Can you get someone to sign the docusign?'})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()['status'], 'waiting')
+        c = TestClient(server.app)
+        with mock.patch('taskuary.capabilities.can_send', return_value=True), mock.patch('taskuary.outbound.can_reply', return_value=True):
+            r = c.post(f'/api/tasks/{tid}/handoff', json={'to': '15551230000@s.whatsapp.net', 'channel': 'whatsapp',
+                                                          'text': 'Can you get someone to sign the form?'})
+            self.assertEqual(r.status_code, 200)
+            with mock.patch('taskuary.outbound.send_out', return_value={'channel': 'whatsapp', 'to': ['15551230000@s.whatsapp.net']}):
+                self.assertTrue(c.post(f"/api/reviews/{r.json()['review']}/decide", json={'verb': 'approve'}).json().get('ok'))
 
         t = s.get_task(tid)
         self.assertEqual(t['Status'], 'waiting')              # forward only (2026-10-18): Mark done is the owner's own step
         self.assertFalse(t['ClosedAt'])
         self.assertEqual(s.get_review(rid)['Status'], 'pending')          # nothing else is decided for them
-        # the forward is on the record
-        self.assertTrue(any('Handed off to hwhitfield@example.com' in (c['Body'] or '')
-                            for c in s.list_comments(tid)))
+        # the forward is on the record, as every send its card made
+        self.assertTrue(any('15551230000@s.whatsapp.net' in (m['Body'] or '') and m['Body'].startswith('Sent') for m in s.list_comments(tid)))
 
 
 if __name__ == '__main__':

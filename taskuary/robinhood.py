@@ -19,7 +19,7 @@ THE SAFETY MODEL, which is why this is not four lines:
   QuickBooks bill and the Intacct post already ride, and deliberate: an agent that reads
   untrusted email is upstream of this connection.
 
-- A read may only reach a tool the SERVER declares read-only (`readOnlyHint`, mcp.read_only),
+- A read may only reach a tool the SERVER declares read-only (`readOnlyHint`, gate.kind_of_tool),
   checked against the live manifest and FAILING CLOSED. Without it `robinhood_read` would be a
   read-scoped door onto every write tool on the server, making the ladder above decorative.
 
@@ -67,7 +67,8 @@ def _call(cfg, must_read: bool):
             # point is to let the server say what is safe, and to refuse when it has not
             found = next((t for t in s.list_tools() if t.get('name') == tool), None)
             if not found: raise ValueError(f'{tool} is not a tool this Robinhood account exposes')
-            if not mcp.read_only(found):
+            from .gate import kind_of_tool
+            if kind_of_tool(found) != 'read':
                 raise PermissionError(
                     f'{tool} is not read-only, so it cannot run as a read. Placing an order is '
                     'robinhood_order, which the card refuses at scope read - it becomes a '

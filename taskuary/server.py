@@ -2150,7 +2150,7 @@ def preview_operation(oid: str):
     op = operations.get(store, oid)
     if not op or op['kind'] != 'report.create': raise HTTPException(404, 'nothing to preview')
     cfg = dict((op['params'] or {}).get('config') or {})
-    if scopes.needs(cfg.get('type')) != 'read':
+    if scopes.kind_of(cfg.get('type'), cfg) != 'read':
         raise HTTPException(422, f"{cfg.get('type')} writes to a system - a dry run could too; run it from Reports once created")
     for k in ('deliver', 'alert', 'triage', 'on_startup', 'cron', 'every_minutes', 'daily_at'): cfg.pop(k, None)
     return report_preview(cfg)
@@ -5364,8 +5364,10 @@ def send_targets():
 
 @app.post('/api/tasks/{task_id}/handoff')
 def handoff(task_id: int, body: HandoffBody):
-    """Hand the task to a PERSON: his own words go out on the channel he picked, at his press. `ask`: his ask to the task's agent instead
-    (general.to_agent) - it writes the forward and raises its card (the owner, 2026-11-27: "side model should never work in agent canvas")."""
+    """Hand the task to a PERSON: his own words, on the channel he picked, as ONE SEND CARD on the task (the owner, 2026-12-02: "Yes, a normal
+    card") - the letter road his share takes (slots.draft), so his press sends it through verdicts.decide and what came of it is on the card;
+    its task waits on them once it went (slots.settled). `ask`: his ask to the task's agent instead (general.to_agent) - it writes the
+    forward and raises its card (the owner, 2026-11-27: "side model should never work in agent canvas")."""
     t = store.get_task(task_id)
     if not t: raise HTTPException(404, 'task not found')
     text = (body.text or '').strip()
@@ -5376,43 +5378,21 @@ def handoff(task_id: int, body: HandoffBody):
         try: how = general.to_agent(store, task_id, said, ACTOR, frm='owner', wait=False, built=True)
         except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
         return {'asked': bool(how), 'taskId': task_id}
-    try:
-        # what goes is what the owner wrote (the spine audit, 2026-11-09)
-        if not text: raise HTTPException(422, 'write what it says first')
-        subject = f"{task_ref(task_id)} {t.get('Title') or ''}".strip()
-        chat = [m for m in store.list_messages(task_id) if m['Channel'] == 'teams'] if body.channel == 'teams' else []
-        if chat:
-            # back into the conversation this task CAME from: no address to give, because the
-            # thread is the recipient. (The old code demanded one anyway and then ignored it.)
-            sent = outbound.send_teams(store, (chat[-1].get('ConversationId') or '')[6:], text)
-        elif not body.to:
-            raise HTTPException(422, 'who is it going to?')
-        elif body.channel == 'email':
-            sent = outbound.send_email(store, [body.to], subject, text)
-        else:
-            # ...and everywhere else this install can send. Handing work to a person was email or
-            # the task's own Teams chat and nothing else, while the app has been able to send on
-            # WhatsApp, Slack and Telegram for months - so "hand this to a colleague" meant opening
-            # WhatsApp yourself, which is the app this one exists to keep you out of. send_out is
-            # the same road a report's delivery takes: same senders, same credentials, and a
-            # channel switched off for replies is off for this too.
-            from . import capabilities
-            no = capabilities.send_refusal(store, body.channel)
-            if no: raise HTTPException(422, no)
-            sent = outbound.send_out(store, body.channel, body.to, subject, text)
-    except HTTPException: raise
-    except Exception as e: raise HTTPException(422, str(e)[:400])
-    from .general import HANDED_OFF
-    store.add_comment(task_id, ACTOR, 'human', f'{HANDED_OFF}{body.to} by {body.channel}:\n{text}')
-    # FORWARD ONLY (the owner, 2026-10-18): handing it on used to close the task too, and nobody then saw whether the person
-    # took it. Like Send, it does one thing: the task stays open and waits on them (the rail's "waiting on them"), and Mark
-    # done is the owner's own step once it is finished. A task already closed stays closed.
-    st = t.get('Status') if t.get('Status') in ('done', 'dropped') else 'waiting'
-    if st != t.get('Status'): store.update_task(task_id, {'Status': st}, ACTOR)
-    from . import funnel
-    funnel.invalidate()
-    store.audit('task', task_id, 'handoff', ACTOR, detail={'to': body.to, 'channel': body.channel, 'closed': False})
-    return {'sent': sent, 'text': text, 'status': st}
+    # what goes is what the owner wrote (the spine audit, 2026-11-09) - on any channel this install can send on, a channel switched off
+    # for replies off for this too (capabilities.send_refusal); a Teams hand-off with no one named goes back into the chat the task came from
+    if not text: raise HTTPException(422, 'write what it says first')
+    from . import capabilities, slots
+    if (no := capabilities.send_refusal(store, body.channel)): raise HTTPException(422, no)
+    chat = [m for m in store.list_messages(task_id) if m['Channel'] == 'teams'] if body.channel == 'teams' and not body.to else []
+    to = (chat[-1].get('ConversationId') or '')[6:] if chat else body.to
+    if not to: raise HTTPException(422, 'who is it going to?')
+    out = slots.draft(store, task_id, text, to=to, subject=f"{task_ref(task_id)} {t.get('Title') or ''}".strip(), agent='owner', channel=body.channel)
+    if not out.get('ok'): raise HTTPException(422, out.get('why') or 'the card could not be raised')
+    # FORWARD ONLY (the owner, 2026-10-18): once it went, the task stays open and waits on them - never closed (slots.settled)
+    env = json.loads((store.get_review(out['review_id']) or {}).get('Deliver') or '{}') or {}
+    store.set_review_deliver(out['review_id'], json.dumps({**env, 'forward': True}))
+    store.audit('task', task_id, 'handoff', ACTOR, detail={'to': to, 'channel': body.channel, 'review': out['review_id']})
+    return {'review': out['review_id'], 'taskId': task_id}
 
 @app.get('/api/runs/live')
 def live_runs(lines: int = 3):
@@ -9485,9 +9465,10 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
         tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t == 'calendar': tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
-        # SQL commits only on a card the owner raised to write; at read, the batch is rolled back (mssql.run_query) - and an AWS operation
-        # that is not a read runs the same way (aws.run_aws)
-        if t in ('mssql', 'database', 'aws'): tool_cfg['_write'] = guard.scope_of(cfg['server'], request.headers) != guard.AGENT and scopes.rank(scopes.scope_of(conn)) >= scopes.rank('write')
+        # A WRITE COMMITS ONLY ON THE OWNER'S OWN CALL ON A CARD AT WRITE, whatever its executor (scopes.kind_of: every SQL card, an AWS operation);
+        # an agent's only ever reads - at read the batch is rolled back (mssql.run_query, db.read_only)
+        tool_cfg['_write'] = (guard.scope_of(cfg['server'], request.headers) != guard.AGENT and scopes.kind_of(t, tool_cfg) != 'read'
+                              and scopes.rank(scopes.scope_of(conn or {})) >= scopes.rank('write'))
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
         if author: tool_cfg['author'] = actor

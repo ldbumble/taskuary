@@ -101,7 +101,6 @@ def definition(store, src) -> dict:
             'connections': list(cfg.get('uses') or ([cfg['connector_id']] if cfg.get('connector_id') else [])),
             # ...said by name in the brief: "CONNECTIONS: 38" told the agent nothing
             'connection_names': _names(store, cfg.get('uses') or ([cfg['connector_id']] if cfg.get('connector_id') else [])),
-            'allowed_actions': ['write'] if cfg.get('access') == 'write' or cfg.get('type') == 'zoho_monthly_invoices' else ['read'],
             'approvals': str(cfg.get('ask_first') or cfg.get('approvals') or '').strip(), 'done_when': str(cfg.get('done_when') or '').strip(),
             'browser': bool(cfg.get('browser')),
             'on_mail': str(cfg.get('on_mail') or '').strip(),

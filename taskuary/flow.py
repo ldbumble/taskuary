@@ -108,7 +108,7 @@ def targets(flow) -> set:
             # or `base_url` would hand the card's token to a host a page or a mail named. `url` is the page a reader or a scraper
             # reads (its key goes to the provider), and a page that moved is the repair this is for - so it is not counted here.
             out |= {f"creds:{card_of(t)}:{x}:{_host(s.get(x))}" for x in sorted(CONNECTION_KEYS - {'connector_id', 'url', 'endpoint'}) if s.get(x)}
-            if writes(t): out.add(f"write:{scopes.needs(t)}:{t}:{cid}:" + '|'.join(str(s.get(x) or '') for x in WHERE))
+            if writes(t, s): out.add(f"write:{scopes.needs(t)}:{t}:{cid}:" + '|'.join(str(s.get(x) or '') for x in WHERE))
             # a SQL card is read-level in scopes, yet a card with write access runs the statement as written: an UPDATE repaired
             # into a DELETE FROM is a wider write whatever the card's level, so the statement's verb and object count on every card
             out |= {f"write:{t}:{cid}:{' '.join(v.lower().split())}:{o.strip(chr(34) + '[]`').lower()}"
@@ -155,7 +155,7 @@ def report_steps(cfg: dict) -> list:
 def held_writes(store, sid, cfg: dict) -> list:
     "The steps of saved report `sid` that write to a connected system and that he has not always approved as saved: each waits for his press."
     from . import scopes
-    return [x for x in report_steps(cfg) if writes(x['type']) and scopes.reaches(x['type'], x) and not standing(store, sid, x)]
+    return [x for x in report_steps(cfg) if writes(x['type'], x) and scopes.reaches(x['type'], x) and not standing(store, sid, x)]
 
 
 def is_flow(cfg: dict) -> bool:
@@ -183,10 +183,10 @@ SQL_PASTE = ("the query cannot have an earlier step's output pasted into it - wh
 def pasted_sql(s: dict) -> list: return [r for k in SQL_KEYS for r in _refs(s.get(k)) if r not in ('inputs', 'run')]
 
 
-def writes(t: str) -> bool:
-    "Does a step of this type change something - its line in scopes.ACTIONS, the one table (an unclassified one does)?"
+def writes(t: str, step: dict = None) -> bool:
+    "Does this step change something - what its call is (scopes.kind_of, the one answer: a SQL statement by its grammar, an unclassified type a write)?"
     from . import scopes
-    return scopes.needs(t) != 'read'
+    return scopes.kind_of(t, step) != 'read'
 
 
 def validate(store, flow, strict: bool = False) -> tuple:
@@ -249,7 +249,7 @@ def validate(store, flow, strict: bool = False) -> tuple:
 # wrong shape: the right tool reads on its schedule, summarizes once and lands under Reports, and makes no task to close.
 def only_reads(steps) -> bool:
     """True when nothing in the list writes, opens, drafts or hands to an agent - read steps and AI judgements only."""
-    return bool(steps) and all(isinstance(s, dict) and (s.get('kind') == 'ai' or (s.get('kind') == 'source' and not writes(s.get('type'))))
+    return bool(steps) and all(isinstance(s, dict) and (s.get('kind') == 'ai' or (s.get('kind') == 'source' and not writes(s.get('type'), s)))
                                for s in steps)
 
 
@@ -342,7 +342,7 @@ def _source(store, step, ctx, llm, tid, dry, warns, title):
     # the script as 116 and its total was a quarter short, said as the total. A step keeps what its read returned (wide_rows), each reader
     # caps it as it must - an AI prompt saying where it was cut (render), the run's record at BODY_CAP - and a script takes it whole
     cfg = {**render(raw, ctx, warns, reports.WIDE_CHARS if code_keys(raw) else None), **{k: raw[k] for k in (*fixed_keys(), *code_keys(raw)) if k in raw}}
-    t, w, run = cfg.get('type'), writes(cfg.get('type')), ctx['run']
+    t, w, run = cfg.get('type'), writes(cfg.get('type'), cfg), ctx['run']
     try: reports.gate(store, cfg); why = ''
     except PermissionError as e:
         if not w: raise
@@ -415,7 +415,7 @@ def write_steps(store, sid, cfg: dict) -> list:
     (the owner, 2026-11-25), whose press is grant with this `key`, the same yes as the run card's "Always approve this step"."""
     from . import proposals, scopes
     return [{'step': x.get('id'), 'key': step_key(x), 'type': x.get('type'), 'what': proposals.tool_words(store, x), 'approved': standing(store, sid, x)}
-            for x in steps_of(cfg) if x.get('kind') == 'source' and writes(x.get('type')) and scopes.reaches(x.get('type'), x)]
+            for x in steps_of(cfg) if x.get('kind') == 'source' and writes(x.get('type'), x) and scopes.reaches(x.get('type'), x)]
 
 def standing_list(store) -> list:
     "[{kind: 'routine_write', key, label, via}] - every routine step he always approved, for Settings -> Agent permissions (beside who he trusted)."

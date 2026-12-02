@@ -1220,11 +1220,8 @@ def record_sent(store, rv: dict, body: str, sent: dict, msg: dict = None, env: d
     to, cc = [a for a in sent.get('to') or [] if a], [a for a in sent.get('cc') or [] if a]
     # ...the mailbox it left from, always (walk 15: a new email's receipt named none, so its row had none, wrote_to_locally - scoped by mailbox -
     # never saw it, and the person written to 30 s earlier was held as one "you have never written to"): the receipt's, the envelope's, the
-    # answered mail's, else the one the send road itself defaults to
-    box = sent.get('mailbox') or env.get('mailbox') or msg.get('SourceName') or outbound.sending_mailbox(store, rv, msg or None)
-    if not box:
-        try: box = outbound._mailbox(store)
-        except Exception: box = None
+    # answered mail's, else where the send itself leaves from (outbound.leaves_from)
+    box = sent.get('mailbox') or env.get('mailbox') or msg.get('SourceName') or outbound.leaves_from(store, rv)
     # its thread: the answered mail's, else (SMTP) its own Message-ID - the key an answer to it files under (imapmail.thread_key)
     conv = msg.get('ConversationId') or (refs[0] if refs else mid_)
     # ...and marked the card's own send (by_card), whatever the card's kind: the card draws it, so no surface draws or tells it again - kept

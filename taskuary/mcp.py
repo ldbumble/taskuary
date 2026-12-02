@@ -130,19 +130,12 @@ def _session(cfg):
     return MCPClient(cfg['cmd'], cfg.get('args'), cfg.get('env'), _timeout(cfg)).start()
 
 
-def read_only(tool: dict) -> bool:
-    """Does the SERVER declare this tool harmless? `readOnlyHint` is the MCP spec's own answer,
-    which beats us pattern-matching names we have never seen. FAIL CLOSED: a tool that says
-    nothing about itself is treated as a write, so an unannotated `place_order` can never slip
-    through a read-scoped call."""
-    return bool((tool.get('annotations') or {}).get('readOnlyHint') is True)
-
-
 def list_tools(cfg) -> list:
+    from .gate import kind_of_tool              # ...what its server declares harmless, as every road reads it (fail closed)
     c = _session(cfg)
     try:
         return [{'name': t['name'], 'description': (t.get('description') or '')[:200],
-                 'read_only': read_only(t), 'schema': t.get('inputSchema') or {}}
+                 'read_only': kind_of_tool(t) == 'read', 'schema': t.get('inputSchema') or {}}
                 for t in c.list_tools()]
     finally: c.close()
 

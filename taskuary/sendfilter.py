@@ -176,7 +176,8 @@ def _load(store, k, d):
 
 def judge(store, server: str, t: dict, verdicts: dict, brain=None) -> dict:
     """{'sends': bool|None, 'why', 'by': 'annotation'|'model'|''}. None is "not judged yet" - left out until it is (fail closed)."""
-    if (t.get('annotations') or {}).get('readOnlyHint') is True: return {'sends': False, 'why': 'its server marks it read-only', 'by': 'annotation'}
+    from .gate import kind_of_tool
+    if kind_of_tool(t) == 'read': return {'sends': False, 'why': 'its server marks it read-only', 'by': 'annotation'}
     k = _key(server, t)
     if k in verdicts: return verdicts[k]
     if not brain: return {'sends': None, 'why': 'not judged yet - no brain was connected to judge it', 'by': ''}

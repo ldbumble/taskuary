@@ -43,24 +43,24 @@ from .browsergate import _segments, _no, _tell, joined, launched, not_approved, 
 from .gate import HELD_SAID as HELD          # ...one wording for every road's hold (gate.py)
 _FILING = threading.Lock()
 # each tool's own words for a step that goes out, as (what it does, in the owner's words): its subcommand, or (subcommand, action)
-GIT = {'push': 'push the agent\'s commits out of this computer'}
+from .scopes import CODE_HOST
 # ...AND EACH ONE'S KIND IN THE OWNER'S RULEBOOK (presspolicy, 2026-11-30): a merge, a release or a run ships; an opened pull request, an issue or a
 # comment speaks for him (post); a delete throws work away (destroy_repo); a secret set changes what runs (dangerous_system)
 _SHIP = {'merge a pull request', 'merge a merge request', 'publish a release', 'upload files to a release', 'start a workflow run', 'cancel a workflow run',
          'archive a repository', 'rename a repository', 'mark a pull request ready', 'publish a package'}
 _GONE = {'delete an issue', 'delete a release', 'delete a repository', 'delete a secret', 'delete a workflow run'}
 def _kind_of(what: str) -> str: return 'ship' if what in _SHIP else 'destroy_repo' if what in _GONE else 'dangerous_system' if what == 'set a secret' else 'post'
-GH = {('pr', 'merge'): 'merge a pull request', ('pr', 'create'): 'open a pull request', ('pr', 'comment'): 'post a public comment on a pull request',
-      ('pr', 'review'): 'post a review on a pull request', ('pr', 'close'): 'close a pull request', ('pr', 'ready'): 'mark a pull request ready',
-      ('issue', 'create'): 'open an issue', ('issue', 'comment'): 'post a public comment on an issue', ('issue', 'close'): 'close an issue',
-      ('issue', 'delete'): 'delete an issue', ('release', 'create'): 'publish a release', ('release', 'delete'): 'delete a release',
-      ('release', 'upload'): 'upload files to a release', ('repo', 'delete'): 'delete a repository', ('repo', 'create'): 'create a repository',
-      ('repo', 'archive'): 'archive a repository', ('repo', 'rename'): 'rename a repository', ('secret', 'set'): 'set a secret',
-      ('secret', 'delete'): 'delete a secret', ('gist', 'create'): 'publish a gist', ('workflow', 'run'): 'start a workflow run',
-      ('run', 'cancel'): 'cancel a workflow run', ('run', 'delete'): 'delete a workflow run'}
-GLAB = {('mr', 'merge'): 'merge a merge request', ('mr', 'create'): 'open a merge request', ('mr', 'note'): 'post a public comment',
-        ('issue', 'create'): 'open an issue', ('issue', 'note'): 'post a public comment', ('issue', 'delete'): 'delete an issue',
-        ('release', 'create'): 'publish a release', ('release', 'delete'): 'delete a release'}
+# each CLI's subcommand as its act's key in the one table (scopes.CODE_HOST): its words, and what a trusted repository's card lets run
+GH = {('pr', 'merge'): 'github_pr_merge', ('pr', 'create'): 'github_pr', ('pr', 'comment'): 'github_pr_comment', ('pr', 'review'): 'github_pr_review',
+      ('pr', 'close'): 'github_pr_close', ('pr', 'ready'): 'github_pr_ready', ('issue', 'create'): 'github_issue', ('issue', 'comment'): 'github_comment',
+      ('issue', 'close'): 'github_close', ('issue', 'delete'): 'github_issue_delete', ('release', 'create'): 'github_release',
+      ('release', 'delete'): 'github_release_delete', ('release', 'upload'): 'github_release_upload', ('repo', 'delete'): 'github_repo_delete',
+      ('repo', 'create'): 'github_repo_create', ('repo', 'archive'): 'github_repo_archive', ('repo', 'rename'): 'github_repo_rename',
+      ('secret', 'set'): 'github_secret', ('secret', 'delete'): 'github_secret_delete', ('gist', 'create'): 'github_gist',
+      ('workflow', 'run'): 'github_workflow_run', ('run', 'cancel'): 'github_run_cancel', ('run', 'delete'): 'github_run_delete'}
+GLAB = {('mr', 'merge'): 'gitlab_mr_merge', ('mr', 'create'): 'gitlab_mr', ('mr', 'note'): 'gitlab_mr_note', ('issue', 'create'): 'github_issue',
+        ('issue', 'note'): 'gitlab_mr_note', ('issue', 'delete'): 'github_issue_delete', ('release', 'create'): 'github_release',
+        ('release', 'delete'): 'github_release_delete'}
 PUBLISH = {'npm', 'pnpm', 'yarn', 'cargo', 'poetry', 'gem', 'dotnet', 'nuget'}             # `<tool> publish` / `nuget push` publish a package
 _WRITES = {'post', 'put', 'patch', 'delete'}         # ...a code host's API call that writes (_api_writes)
 MAIL = {'sendmail': 'send an email', 'mailx': 'send an email', 'mutt': 'send an email', 'msmtp': 'send an email', 'send-mailmessage': 'send an email'}
@@ -446,15 +446,14 @@ def _outward(cmd: str, comments: bool = True) -> list:
             for t in argv[1:]:
                 if ' ' in t.strip(): out += _outward(t, tool != 'cmd')
             continue
-        what = (GIT.get(w[0]) if tool == 'git' and w else
-                GH.get(tuple(w[:2])) if tool == 'gh' else GLAB.get(tuple(w[:2])) if tool == 'glab' else
+        key = ('git_push' if tool == 'git' and w[:1] == ['push'] else GH.get(tuple(w[:2])) if tool == 'gh' else GLAB.get(tuple(w[:2])) if tool == 'glab' else '')
+        if not key and tool in ('gh', 'glab') and w[:1] == ['api'] and _api_writes(argv): key = 'code_host_api'
+        what = (CODE_HOST[key][0] if key else
                 'publish a package' if (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload'])
                 or (tool == 'docker' and w[:1] == ['push']) else MAIL.get(tool))
-        if not what and tool in ('gh', 'glab') and w[:1] == ['api'] and _api_writes(argv): what = 'change something on the code host through its API'
-        if not what and tool == 'git' and w[:1] == ['push']: what = GIT['push']
         k = ('ship' if tool == 'git' else 'post' if tool in MAIL else
              'destroy_repo' if what.startswith('change something') and _api_writes(argv) == 'delete' else _kind_of(what)) if what else ''
-        if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if moved else _to(tool, whole, w),
+        if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if moved else _to(tool, whole, w), **({'host_act': key} if key else {}),
                                    **({'refs': w[2:], 'flags': [str(t) for t in argv if str(t).startswith('-')]} if tool == 'git' and w[:1] == ['push'] else {})))
     return out
 
@@ -522,14 +521,10 @@ def _pending(store, tid: int, sid: str, cmd: str, reads: list = ()):
 
 # A TRUSTED REPO'S OWN STEPS GO THROUGH (the owner, 2026-11-05, a coding agent's push and deploy promote stopped by the ask: "i thought for
 # trusted things we don't need this??"). The repo the command runs in, by its origin, and the GitHub card that reaches it - by that repo's own
-# source row, never the default card's trust - grant what its Authority covers: `write` a push (a deploy branch too - the owner: "same as a
-# push"), a pull request opened, commented or reviewed, a workflow run; `admin` also a merge, a close, a release. Never trusted, on any repo:
-# a delete of something on the host, a secret, a package published, a mail - and a delete on the owner's computer (they keep their own `why`).
-WRITE_OK = {'push the agent\'s commits out of this computer', 'open a pull request', 'post a public comment on a pull request',
-            'post a review on a pull request', 'mark a pull request ready', 'post a public comment on an issue', 'open an issue',
-            'start a workflow run', 'cancel a workflow run', 'open a merge request', 'post a public comment'}
-ADMIN_OK = WRITE_OK | {'merge a pull request', 'close a pull request', 'close an issue', 'merge a merge request', 'publish a release',
-                       'upload files to a release', 'change something on the code host through its API'}
+# source row, never the default card's trust - grant what its Authority covers, by each act's line in the one table (scopes.CODE_HOST):
+# `write` a push (a deploy branch too - the owner: "same as a push"), a pull request opened, commented or reviewed, a workflow run; `admin`
+# also a merge, a close, a release. Never trusted, on any repo: a delete on the host, a secret, a package published, a mail - and a delete
+# on the owner's computer (they keep their own `why`).
 RANK = {'read': 0, 'write': 1, 'admin': 2}
 
 
@@ -595,12 +590,12 @@ def trusted(store, cwd: str, todo: list) -> str:
     card = store.get_connector(src['ConnectorId']) if src else None
     if not card or host not in (card_host(card), 'ssh.' + card_host(card)): return ''
     lv = level(card)
-    ok = ADMIN_OK if lv >= 2 else WRITE_OK if lv >= 1 else set()
+    ok = lambda a: (need := CODE_HOST.get(a.get('host_act'), ('', None))[1]) is not None and lv >= RANK[need]
     def same(to):
         to = str(to if to is not None else '?')
         if to.startswith('@'): return set(_remote(folder(cwd, to), push=True)) == {(host, repo)}
         return to.lower() in ('', repo.lower())
-    return repo if all(a.get('what') in ok and same(a.get('to', '?')) for a in todo) else ''
+    return repo if all(ok(a) and same(a.get('to', '?')) for a in todo) else ''
 
 
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),

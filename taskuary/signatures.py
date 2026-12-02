@@ -50,7 +50,7 @@ def for_review(store, rv: dict, msg: dict = None, memo: dict = None) -> str:
     from .responder import signature_for
     if msg is None and (rv or {}).get('MessageId'): msg = store.get_message(rv['MessageId'])
     if not is_email(store, rv, msg): return ''
-    box = outbound.sending_mailbox(store, rv, msg)
+    box = outbound.leaves_from(store, rv)
     k = str(box or '').lower()
     if memo is not None and k in memo: return memo[k]
     sig = signature_for(store, box)

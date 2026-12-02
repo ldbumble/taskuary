@@ -221,6 +221,36 @@ class WhatReaches(unittest.TestCase):
         for t in ('quickbooks_vendors', 'intacct', 'sftp_get', 'smb_read', 'sharepoint_file', 'calendar', 'google_sheets', 'hub_write'):
             self.assertEqual(scopes.reaches(t), '', t)
 
+    def test_an_mcp_tool_is_classified_the_same_on_every_road(self):
+        """One answer (gate.kind_of_tool): a connector card's MCP tool (scopes), a CLI's own server (gate/sendfilter) and the API agent's
+        loop read a tool the same - read only where its server marks it read-only, else it waits for his press."""
+        from taskuary import apiagent, gate, presspolicy as pp, sendfilter
+        for ann, read in (({'readOnlyHint': True, 'openWorldHint': False}, True), ({}, False), ({'readOnlyHint': 'yes'}, False)):
+            t = {'name': 'list_rows', 'annotations': ann}
+            card = pp.outcome(scopes.kind_of('mcp', {}, t)) == pp.RUN
+            cli = pp.outcome(gate.kind_of_tool({}, sendfilter.judge(None, 'rows', t, {})['sends'])) == pp.RUN
+            with mock.patch.object(apiagent, '_mcp', return_value={'tools': [t]}): apiagent.taskuary_tools(7, 's7')
+            loop = 'list_rows' in apiagent.READS.pop((7, 's7'), set())
+            self.assertEqual((card, cli, loop), (read, read, read), ann)
+
+    def test_a_postgres_write_and_an_mssql_write_take_the_same_road(self):
+        """Every SQL card is one road (scopes.kind_of): an agent's write on either is his card, and his own call commits on either - the
+        commit flag was set for mssql/database/aws by name, so his own Postgres UPDATE was rolled back as a read."""
+        s, seen = server.store, []
+        for t in ('postgresql', 'mssql'):
+            card = s.get_connector_by_type(t) or s.get_connector(s.save_connector({'Type': t, 'Name': t, 'Active': 0}, 'test'))
+            was = {k: card.get(k) for k in ('Active', 'Roles', 'Scope')}          # ...the shared store's card, put back as it was
+            s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Scope': 'admin'}, 'test')
+            tid = s.create_task({'Title': 'Fix the Northwind ledger row', 'Kind': 'general', 'Status': 'open'}, 'owner')
+            with mock.patch.dict(REGISTRY, {t: lambda cfg: seen.append(bool(cfg.get('_write'))) or ('1 row', '')}):
+                body = {'type': t, 'connector_id': card['ConnectorId'], 'query': "UPDATE ledger SET total=1 WHERE id=3", 'task_id': tid, 'why': 'w'}
+                r = c.post('/api/tools/run', headers=agent(tid), json=body)
+                self.assertEqual(r.status_code, 202, (t, r.text))
+                self.assertTrue(c.post('/api/tools/run', headers=owner(), json=body).json().get('ok'), t)
+                proposals.execute(s, s.get_review(r.json()['review']), 'owner')
+            s.save_connector({'ConnectorId': card['ConnectorId'], **{k: v or '' if k != 'Active' else v or 0 for k, v in was.items()}}, 'test')
+        self.assertEqual(seen, [True, True, True, True])          # his own call, then his press - on each card
+
     def test_an_agents_unannotated_mcp_tool_waits(self):
         s = server.store
         tid = s.create_task({'Title': 'Tell Erin the numbers', 'Status': 'open'}, 'owner')

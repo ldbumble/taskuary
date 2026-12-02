@@ -69,6 +69,18 @@ def test_nothing_was_filed_for_the_refused_alert(store):
     assert len(store.scan_messages()) == before
 
 
+def test_an_alert_whose_send_fails_is_never_kept_as_sent(store):
+    """Draft first, sent on the provider's receipt - the report's own road: the row read 'sent' before the send was even tried."""
+    from unittest import mock
+    from taskuary import remote_assistant
+    cfg = alerting(store)
+    remote_assistant.owner_spoke(store, 'whatsapp', cfg['alert']['to'])
+    for fails in (RuntimeError('the bridge is not connected to WhatsApp'), None):
+        with mock.patch('taskuary.outbound.send_out', **({'side_effect': fails} if fails else {'return_value': {'ok': True}})), pytest.raises(Exception):
+            reports.send_alert(store, {'SourceId': 140, 'Address': 'x'}, cfg, 'why', 'head', 'body')
+    assert [m['Status'] for m in store._rows("SELECT Status FROM message WHERE Direction='out' ORDER BY MessageId")] == ['draft', 'draft']
+
+
 # ── ...and what it says when it does send ───────────────────────────────────────────────
 # "Assistant for Backend Monitoring: 1 came back." then "Assistant for Backend Monitoring -
 # 1 line(s)" then the finding: the name twice and a plural nobody writes, on a phone screen.
@@ -77,7 +89,7 @@ def sent_text(store, cfg, why, head, body):
     from taskuary import remote_assistant
     # the owner's own chat hears an alert only while they are talking there (test_phone_only_when_asked): here they are
     remote_assistant.owner_spoke(store, 'whatsapp', cfg['alert']['to'])
-    with mock.patch('taskuary.outbound.send_out', return_value={'ok': True}):
+    with mock.patch('taskuary.outbound.send_out', return_value={'channel': 'whatsapp'}):
         reports.send_alert(store, {'SourceId': 140, 'Address': 'x'}, cfg, why, head, body)
     return store.scan_messages()[0]['BodyText']
 
@@ -134,6 +146,6 @@ def test_an_alert_that_went_clears_the_bell():
     sid = s.save_source({'Channel': 'report', 'Address': 'x', 'Active': 1, 'ConfigJson': '{}'}, 't')
     s.set_setting(f'{reports.SEND_FAILED}alert:{sid}', json.dumps({'what': 'w', 'error': 'e', 'at': '2026-09-28 08:00:00'}), 't')
     cfg = {'title': 'Nightly checks', 'alert': {'channel': 'whatsapp', 'to': 'me@s.test'}}
-    with mock.patch('taskuary.outbound.send_out', return_value={'ok': True}):
+    with mock.patch('taskuary.outbound.send_out', return_value={'channel': 'whatsapp'}):
         assert reports.alert_or_file(s, {'SourceId': sid, 'Address': 'x'}, cfg, 'why', 'head', 'body') is None
     assert not _alerts(s)

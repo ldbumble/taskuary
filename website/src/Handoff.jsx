@@ -1,5 +1,5 @@
-// Some work is not ours to do: hand it to the person whose job it is - in your own words, sent at your press, or as your ask to the
-// task's agent, which writes the forward from the task's own context and raises its card (the owner, 2026-11-27: "side model should
+// Some work is not ours to do: hand it to the person whose job it is - in your own words, as one send card on the task that your press
+// sends (the owner, 2026-12-02: "Yes, a normal card"), or as your ask to the task's agent, which writes the forward from the task's own context and raises its card (the owner, 2026-11-27: "side model should
 // never work in agent canvas"). Its own module because two places offer it: the Tasks header bar, and the Timeline panel you get by
 // hovering a row - same form, wherever you happened to notice the task.
 import React, { useEffect, useState } from "react";
@@ -15,9 +15,9 @@ const msgOf = (e, fallback) => (e?.response?.status === 404
   ? "This needs the new server — restart Taskuary and try again."
   : e?.response?.data?.detail || fallback);
 
-// `onLeave` / `onStay`: the page puts the task down at the press and takes it back with the reason if the send fails
+// `onRaised`: its card is up on the task - the page closes the drawer onto it
 // `said`: {to, note} the owner typed to the Assistant ("send this to gail@...") - To and the words filled in
-export const Handoff = ({ taskId, onSent, onLeave, onStay, said = null }) => {
+export const Handoff = ({ taskId, onRaised, said = null }) => {
   const [to, setTo] = useState(said?.to || "");
   const [channel, setChannel] = useState("email");
   // the channels with a connection behind them - the same list + New offers
@@ -28,7 +28,6 @@ export const Handoff = ({ taskId, onSent, onLeave, onStay, said = null }) => {
   const [text, setText] = useState(said?.note || "");
   const [busy, setBusy] = useState("");
   const people = useContacts();
-  const [sent, setSent] = useState(null);
   const [err, setErr] = useState("");
   // THE USUAL RECIPIENT, CHOSEN NOT SENT (the owner, 2026-10-25: "Hand it to a person pre-fills the usual recipient"): the person this
   // sender's asks were handed to before fills To - never over a name already typed - and the owner still presses Send it. Nobody
@@ -52,23 +51,16 @@ export const Handoff = ({ taskId, onSent, onLeave, onStay, said = null }) => {
     catch (e) { setErr(msgOf(e, "Could not ask the agent")); }
     setBusy("");
   };
-  const send = async () => {
+  // ONE SEND CARD: his words go up on the task as a card; its Send goes through the one press road, and what came of it stays on the card
+  const raise = async () => {
     setBusy("send"); setErr("");
-    // PUT DOWN AT THE PRESS, like every close (the owner, 2026-10-01): the task leaves while the forward goes out - the server
-    // sends first and only then sets the task to waiting on them (forward only), so a send that fails hands it back with the reason
-    onLeave?.();
-    try { const d = await call({ to, channel, text }); setSent(d.sent); onSent?.(); }
-    catch (e) { const msg = msgOf(e, "Could not send it"); setErr(msg); onStay?.(msg); }
+    try { await call({ to, channel, text }); onRaised?.(); }
+    catch (e) { setErr(msgOf(e, "Could not put the card up")); }
     setBusy("");
   };
   if (asked) return (
     <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>
       ✓ asked the agent - its card for {to} lands in the task
-    </Typography>
-  );
-  if (sent) return (
-    <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>
-      ✓ sent to {(sent.to || []).join(", ") || "the chat"} by {sent.channel}
     </Typography>
   );
   return (
@@ -93,11 +85,11 @@ export const Handoff = ({ taskId, onSent, onLeave, onStay, said = null }) => {
       {usual && to === usual.to && (
         <Typography variant="caption" sx={{ color: FAINT, mt: -0.5 }} data-tq-handoff-usual="">{usualHandWhy(usual)}</Typography>)}
       <TextField multiline minRows={4} size="small" value={text} onChange={(e) => setText(e.target.value)}
-        placeholder="What they need to know - sent as you write it, or the note to the agent when you press Send to agent." />
+        placeholder="What they need to know - its card goes up on the task as you write it, or the note to the agent when you press Send to agent." />
       <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
         <Button size="small" variant="contained" disableElevation disabled={!!busy || !to.trim() || !text.trim()}
           startIcon={busy === "send" ? <CircularProgress size={11} sx={{ color: "#fff" }} /> : <ForwardToInboxIcon sx={{ fontSize: 15 }} />}
-          onClick={send}>Send it</Button>
+          onClick={raise}>Put up its card</Button>
         {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       </Box>
     </Box>

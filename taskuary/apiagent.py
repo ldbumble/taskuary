@@ -337,7 +337,8 @@ def taskuary_tools(tid: int, sid: str, stranger: bool = False, post=None) -> lis
     except Exception as e:
         logger.warning(f'apiagent: task {tid} gets no Taskuary tools - {e}'); return []
     # ...and which only read Taskuary's own records, by the catalogue's own marks (agenttools.ANNOTATIONS): a repeat is answered from the turn
-    READS[(tid, sid)] = {t['name'] for t in listed if (a := t.get('annotations') or {}).get('readOnlyHint') is True and a.get('openWorldHint') is False}
+    from .gate import kind_of_tool
+    READS[(tid, sid)] = {t['name'] for t in listed if kind_of_tool(t) == 'read' and (t.get('annotations') or {}).get('openWorldHint') is False}
     return [_fn(t['name'], str(t.get('description') or '')[:1024], t.get('inputSchema') or _S({})) for t in listed if t.get('name')]
 
 

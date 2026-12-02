@@ -314,13 +314,18 @@ def bring_back(store, tid: int) -> list:
         if int(d.get('task') or 0) != int(tid) or store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=?", (a['EntityId'], BACK)): continue
         store.audit('review', int(a['EntityId']), BACK, 'taskuary', 'system', {'task': int(tid)})
         rs = [r for x in d.get('rids') or () if moved(r := store.get_review(int(x)) or {})]
-        ids = [store.add_review({**{k: r.get(k) for k in REVIEW_COLS if k not in ('FinalText', 'Status')}, 'Status': 'pending'}) for r in rs]
-        for r, i in zip(rs, ids):
-            if r.get('OwnerEdit'): store._exec('UPDATE review SET OwnerEdit=? WHERE ReviewId=?', (r['OwnerEdit'], i))
-        if len(ids) > 1:
-            from .bulkcard import new_key
-            store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(ids))})", (new_key(), *ids))
-        for i in ids: store._review_changed(i)
+        # ...filed whole before it is drawn (chatlog.filing), and drawn once, at the foot, as a card that waited behind the work (keep_queued):
+        # drawn row by row, or in the turn that was ending, it stood as one card, grew a tab, and slid down as that turn filled in
+        from .chatlog import filing
+        with filing(store, tid):
+            ids = [store.add_review({**{k: r.get(k) for k in REVIEW_COLS if k not in ('FinalText', 'Status')}, 'Status': 'pending'}) for r in rs]
+            for r, i in zip(rs, ids):
+                store.audit('review', i, QUEUED, 'taskuary', 'system', {'behind': int(a['EntityId'])})
+                if r.get('OwnerEdit'): store._exec('UPDATE review SET OwnerEdit=? WHERE ReviewId=?', (r['OwnerEdit'], i))
+            if len(ids) > 1:
+                from .bulkcard import new_key
+                store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(ids))})", (new_key(), *ids))
+            for i in ids: store._review_changed(i)
         new += ids
     return new
 

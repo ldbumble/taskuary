@@ -551,6 +551,9 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
     if (bare) { if (!stands.has(c.review)) claim(); return [<NotSent key={c.id} c={c} />]; }
     if (isPastCard(c) && stands.has(c.review)) return [wasCard(c, rv(c.review))];
     const grey = past;
+    // ...A CARD OF MANY IS DRAWN ONCE, WHOLE (queue-rec C, 2026-12-02): with the task's rows read before they were filed as one, its first row
+    // stood a beat as a card of its own, then grew its tabs over it - it waits for its own card (TaskPage: `batch:` nodes) instead
+    if (c.what === "batch" && !past && !nodes.some((n) => n.rid === c.review && n.steps)) return [];
     const got = nodes.filter((n) => n.rid === c.review && !used.has(n.key)), post = posts.find((p) => p.ReviewId === c.review);
     got.forEach((n) => used.add(n.key));
     // ...a card moved past is its own card with `past`: greyed in its place, nothing to press
@@ -558,7 +561,10 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
     // ...ONE REVIEW IS ONE CARD: a post or a tracker comment an earlier build set aside has its settled card among the nodes, and was drawn
     // again under it as the act's own card reading "Not posted · dismissed" (the card round, 2026-11-12)
     // ...and a set carries the step held on one of its tabs to that tab (`steps`: BulkCard), as a card of one carries its own
-    const mine = (n) => ({ ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
+    // ...A CARD OF MANY IS DRAWN ONCE, WHOLE (queue-rec C, 2026-12-02): with its rows not yet read, its first row stood a beat as a card of its
+    // own, then grew its tabs over it - it waits for its own card instead
+    if (c.what === "batch" && !got.length) return [];
+    const mine =(n) => ({ ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
     const out = [...got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>),
       ...(post && !got.length && !used.has(`post:${c.review}`) && used.add(`post:${c.review}`) ? [<ActReview key={`post:${c.review}`} row={post} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />] : [])];
     return out;

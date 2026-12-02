@@ -27,15 +27,15 @@ try {
     await page.goto(`${h.ui}/#task=${taskId}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-tq-task-page] [data-tq-review-card]", { visible: true, timeout: 90000 }); await sleep(2500);
   };
-  // ...every painted frame: [ms, cards drawn, cards waiting, each card's top in the chat, chat rows]
+  // ...every painted frame, read once it is painted: [ms, cards drawn, cards waiting, each card's top in the chat, chat rows, cards under his line, row heights]
   const watch = () => page.evaluate(() => { window.__look = []; const t0 = performance.now(); const tick = () => {
     const items = [...document.querySelectorAll("[data-tq-task-page] [data-tq-item]")], top0 = items[0]?.getBoundingClientRect().top || 0;
     const cs = [...document.querySelectorAll("[data-tq-task-page] [data-tq-review-card]")];
     const waits = cs.filter((c) => c.querySelector('[data-tq-act-state="waiting"]') || c.matches('[data-tq-act-state="waiting"]'));
     const mine = [...document.querySelectorAll("[data-tq-task-page] .tq-aui-user")].pop()?.getBoundingClientRect().top ?? Infinity;
     window.__look.push([Math.round(performance.now() - t0), cs.length, waits.length, cs.map((c) => Math.round(c.getBoundingClientRect().top - top0)).join(","), items.length,
-      cs.filter((c) => c.getBoundingClientRect().top > mine).length]);
-    if (window.__look.length < 6000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+      cs.filter((c) => c.getBoundingClientRect().top > mine).length, items.map((x) => Math.round(x.getBoundingClientRect().height)).join(",")]);
+    if (window.__look.length < 6000) requestAnimationFrame(() => setTimeout(tick, 0)); }; requestAnimationFrame(() => setTimeout(tick, 0)); });
   const sum = async (what) => {
     const look = await page.evaluate(() => window.__look || []);
     const two = look.filter((x) => x[2] > 1).length, shapes = [...new Set(look.map((x) => `${x[1]} drawn/${x[2]} waiting @${x[3]}`))];

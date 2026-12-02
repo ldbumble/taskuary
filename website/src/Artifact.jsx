@@ -4,6 +4,7 @@
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { LINE_MOVED, lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, slideHeight, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -105,16 +106,21 @@ export function CardLine({ tabs: rows, children }) {
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
   const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]), last = useRef({ at: null, h: null });
   const at = lineAt(tabs, shown);
+  // ...THE FRAME EASES ITS HEIGHT ONLY THROUGH A SLIDE (queue-rec C, 2026-12-02): eased at every change, a tab whose press settled
+  // grew its frame a beat after its words did, and the new card under it slid 38px down as it was drawn - otherwise it takes its height at once
+  const [slid, setSlid] = useState(false), slidOff = useRef(null);
+  useEffect(() => () => clearTimeout(slidOff.current), []);
   // ...AND THROUGH A SLIDE THE FRAME HOLDS THE TALLER OF THE TWO (slideHeight), taking the next one's height once it stands: following the next
   // tab's height as it slid in, the frame shrank under the pane going out - its press row cut off mid-slide (the screen walk, 2026-12-02)
   useLayout(() => {
     const el = refs.current[at];
     if (!el) return undefined;
     const sliding = last.current.at != null && last.current.at !== at, prev = last.current.h;
+    if (sliding) { setSlid(true); clearTimeout(slidOff.current); slidOff.current = setTimeout(() => setSlid(false), SLIDE + 60); }
     let held = sliding ? setTimeout(() => { held = null; fit(); }, SLIDE) : null;
     const fit = () => { const n = el.offsetHeight; last.current = { at, h: n }; setH(held ? slideHeight(prev, n) : n); };
     fit();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(fit));
     ro?.observe(el); return () => { ro?.disconnect(); clearTimeout(held); };
   }, [at, panes.length]);
   const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
@@ -155,7 +161,7 @@ export function CardLine({ tabs: rows, children }) {
       {/* ...each item lies flat in the one frame: no edge, no padding of its own (appTheme.css: a card inside a card). ITS CLIP NEVER SCROLLS
           (walk 28 K3): `hidden` still scrolls for a focus or a scrollIntoView, and a short tab shown in a line with a taller one stood cut off at its
           top with a blank under it - `clip` is the same clip that nothing can scroll, the transform alone moving the panes */}
-      <Box data-tq-line-clip="" sx={{ overflow: "clip", ...(h != null ? { height: h } : {}), ...ease, "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
+      <Box data-tq-line-clip="" sx={{ overflow: "clip", ...(h != null ? { height: h } : {}), ...(slid ? ease : {}), "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: `${GAP}px`, transform: `translateX(calc(${-at} * (100% + ${GAP}px)))`, ...ease }}>
           {panes.map((p, i) => <Box key={tabs[i]?.key ?? i} ref={(el) => { refs.current[i] = el; }} role="tabpanel" data-tq-line-pane={tabs[i]?.key ?? i}
             {...(i === at ? {} : { inert: "", "aria-hidden": "true" })} sx={{ flex: "0 0 100%", minWidth: 0 }}><LineSettled.Provider value={settle}>{p}</LineSettled.Provider></Box>)}

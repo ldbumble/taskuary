@@ -355,6 +355,8 @@ def moved_past(store, out: list, tid: int = None) -> None:
     for x in out:
         for c in [x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else []:
             if c.get('status') == 'pending': c.update({'status': 'passed'} if c.get('review') in past else {'stands': True})   # ...one the rule keeps (his own email) still stands
+            # ...and a bulk card, which has no words of its own (`was`) for the page to grey from his Enter, says it will be (withMine)
+            if c.get('status') == 'pending' and c.get('what') == 'batch': c['aside'] = proposals.WROTE_PAST
 
 
 # ── the producers' doors: each writes the log as it happens ───────────────────────────────────────────────────────────────
@@ -1054,7 +1056,7 @@ def advance(store, tid: int) -> None:
     as it is pressed, withdrawn or moved past, never moved. A card outside the line (his own email, a workflow's step) stands as an `offer`,
     drawn where it was raised as every card is."""
     from . import cardqueue
-    from .conversation import _card, unwritten
+    from .conversation import _card as one, unwritten
     from .processing_unread import OWNER_ACTORS
     from .wrapup import OWNER_SID
     tid = int(tid)
@@ -1066,6 +1068,11 @@ def advance(store, tid: int) -> None:
     with store.lock:
         rows = {r['Key']: dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
     by = {r['ReviewId']: r for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))}
+    # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
+    # (the deleted reader drew it so; the log drew the first row as a card of its own)
+    def _card(rv):
+        if not (b := rv.get('Batch')) or (n := sum(1 for y in by.values() if y.get('Batch') == b)) < 2: return one(rv)
+        return {**{k: v for k, v in one(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
     first = {u['rids'][0]: u for u in q['units'] if u['rids'] != [cardqueue.LAND]}         # ...a card's row is its first review's
     # ...AND THE HELD STEP OF A CARD'S BROWSER ROAD IS THAT CARD'S NEXT PRESS, DRAWN ON IT (walk 22, 2026-11-25: Post via the browser on the X card,
     # the agent's final Post held, and nothing to press anywhere): the card waits again, carrying the step (`step`), until the step is pressed,

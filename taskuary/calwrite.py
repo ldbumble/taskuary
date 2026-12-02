@@ -634,9 +634,35 @@ def best_slot(people: list, minutes: int = 30) -> dict | None:
     return best
 
 
-def from_people(a: dict) -> dict:
+YOU = 'You'
+def with_owner(store, people: list, tid=None) -> list:
+    """WHO CAN MAKE IT COUNTS HIM (walk 38: "3 of 3 can make it" on a four-person invite, his own calendar left out): `people` with his own row
+    first - his free time on each of their days, off his calendars, inside the hours they gave - unless he is one of them already or no
+    calendar of his could be read."""
+    from .senders import own_addresses
+    days = sorted({str(r['day']) for p in people for r in p.get('ranges') or []})
+    if not days or any(str(p.get('name') or '').strip().lower() in own_addresses(store) | {YOU.lower()} for p in people): return people
+    try: evs = busy(store, days=(date.fromisoformat(days[-1]) - date.today()).days + 1, sure=True, tid=tid) if can_book(store, tid) else None
+    except Exception as e: logger.debug(f'calwrite: his own times were not read for the grid - {e}'); evs = None
+    if evs is None: return people
+    hm = lambda m: f'{m // 60:02d}:{m % 60:02d}'
+    def mins(s, day, edge):
+        t = _dt(s); return t.hour * 60 + t.minute if t.date().isoformat() == day else edge
+    def free(day):
+        rs = [(_hm(r['from']), _hm(r['to'])) for p in people for r in p.get('ranges') or [] if str(r['day']) == day]
+        lo, hi, out = min(a for a, _ in rs), max(b for _, b in rs), []
+        on = [e for e in evs if not e.get('all_day') and e['start'][:10] <= day <= (e.get('end') or e['start'])[:10]]
+        for a, b in sorted((mins(e['start'], day, 0), mins(e.get('end') or e['start'], day, 1440)) for e in on):
+            if a > lo: out.append((lo, min(a, hi)))
+            lo = max(lo, b)
+        return [(a, b) for a, b in [*out, (lo, hi)] if a < b]
+    return [{'name': YOU, 'ranges': [{'day': d, 'from': hm(a), 'to': hm(b)} for d in days for a, b in free(d)]}, *people]
+
+
+def from_people(a: dict, store=None, tid=None) -> dict:
     """set_up_meeting's call as the meeting door takes it: `people` [{name, ranges?, guessed?}] -> `with`, `guessed`, the best slot as its
-    start and end (unless the call pins them), and `grid` - the view the invite card draws. An old call's `with` goes as it came."""
+    start and end (unless the call pins them), and `grid` - the view the invite card draws, him counted in it where `store` reads his
+    calendar (with_owner). An old call's `with` goes as it came."""
     ps = a.get('people')
     if not isinstance(ps, list):
         if not a.get('with'):
@@ -652,6 +678,7 @@ def from_people(a: dict) -> dict:
     if bad := next((r['day'] for p in ps for r in p.get('ranges') or [] if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(r.get('day') or ''))), None):
         raise ValueError(f"the day {bad!r} is not a date a calendar can hold - give each range's day as YYYY-MM-DD (2026-12-01)")
     mins = int(a.get('minutes') or 30)
+    if store is not None: ps = with_owner(store, ps, tid)
     out['grid'] = {'minutes': mins, 'people': ps}
     if not (a.get('start') and a.get('end')):
         b = best_slot(ps, mins)

@@ -67,7 +67,7 @@ def test_a_meeting_from_who_can_make_which_times_takes_the_best_slot_and_its_car
     from test_calendar_write import D
     s = outlook_store(); tid = s.create_task({'Title': 'Plan the Q4 review', 'Kind': 'general', 'Status': 'open'}, 'owner')
     people = [{'name': ERIN, 'ranges': [{'day': D, 'from': '13:00', 'to': '17:00'}]},
-              {'name': GAIL, 'guessed': True, 'ranges': [{'day': D, 'from': '15:00', 'to': '17:30'}]},
+              {'name': GAIL, 'guessed': True, 'ranges': [{'day': D, 'from': '14:00', 'to': '17:30'}]},
               {'name': 'ray@northwind.example'}]
     with mock.patch.object(server, 'store', s), mock.patch.object(calwrite, 'busy', return_value=BUSY), \
             mock.patch.object(calwrite, 'their_busy', return_value=([], [ERIN], [])), mock.patch.object(calwrite, 'requests', Fake()):
@@ -75,7 +75,10 @@ def test_a_meeting_from_who_can_make_which_times_takes_the_best_slot_and_its_car
         assert not bad, got
         e = env(s, got['review'])
         assert (e['start'], e['end']) == (f'{D} 15:00', f'{D} 16:00') and e['to'] == [ERIN, GAIL, 'ray@northwind.example']
-        assert e['grid'] == {'minutes': 60, 'people': people}
+        # ...HIM COUNTED (walk 38: "3 of 3 can make it" on a four-person invite): his free time off his calendar inside their hours, first -
+        # his Budget review at 14:00 moves the slot Erin and Gail alone would have had to 15:00, when all three can make it
+        me = {'name': calwrite.YOU, 'ranges': [{'day': D, 'from': '13:00', 'to': '14:00'}, {'day': D, 'from': '15:00', 'to': '17:30'}]}
+        assert e['grid'] == {'minutes': 60, 'people': [me, *people]}
         assert 'guessed' in s.get_review(got['review'])['Reason'] and GAIL in s.get_review(got['review'])['Reason']
         # ...a day only a label names cannot go on a calendar: said with the fix, and nothing raised
         said, bad = call(tid, 'set_up_meeting', people=[{'name': ERIN, 'ranges': [{'day': 'Tuesday', 'from': '10:00', 'to': '11:00'}]}], title='Q4 review')

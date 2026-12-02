@@ -1395,7 +1395,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'set_up_meeting':
         from . import calwrite, verdicts
         was = verdicts.unsent(store, tid)
-        return _j(replaced(store, doors, tid, was, doors['meeting'](tid, calwrite.from_people({k: v for k, v in a.items() if k != 'replaces'})), a.get('replaces'), 'the invite takes its place'))
+        return _j(replaced(store, doors, tid, was, doors['meeting'](tid, calwrite.from_people({k: v for k, v in a.items() if k != 'replaces'}, store, tid)), a.get('replaces'), 'the invite takes its place'))
     if name == 'share': return _j(doors['share'](tid, a))
     if name == 'propose': return _versioned(store, tid, a, doors)
     raise ValueError(f'no tool {name!r} - tools/list names them; use one of those')

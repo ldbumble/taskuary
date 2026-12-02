@@ -5157,6 +5157,19 @@
         "bing webmaster tools",
         "bing search console"
       ]
+    },
+    {
+      "type": "fathom",
+      "title": "Fathom",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your recorded meetings with their summaries, transcripts and action items as reports and an agent tool - read-only.",
+      "match": [
+        "fathom",
+        "fathom.ai",
+        "fathom.video",
+        "fathom notetaker"
+      ]
     }
   ]
 }

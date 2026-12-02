@@ -1954,7 +1954,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...beside what came in, or what made it (madeFrom); on a narrow card, above it
   const fromCards = () => (
     <Box data-tq-from-cards="" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2, alignItems: "start",
-      ...(aboutShown ? { "@container (min-width: 620px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } } : {}) }}>
+      ...(aboutShown ? { "@container (min-width: 620px)": { gridTemplateColumns: "minmax(0, 3fr) minmax(240px, 1fr)" } } : {}) }}>
       {aboutCard()}
       {made ? madeFrom() : cameInCard()}
     </Box>

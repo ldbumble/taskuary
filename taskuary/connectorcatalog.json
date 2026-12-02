@@ -3809,7 +3809,7 @@
       "title": "Clockify",
       "group": "Project management",
       "planned": false,
-      "desc": "Time entries, projects and workspaces as reports and an agent tool - GET /workspaces/<id>/user/<id>/time-entries.",
+      "desc": "Time entries, projects and workspaces as reports and an agent tool; a time entry or project added waits for your press.",
       "match": [
         "clockify"
       ]

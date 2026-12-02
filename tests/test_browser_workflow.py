@@ -307,8 +307,29 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         tabs = [{'id': 'T1', 'url': 'https://trello.example/signup'}, {'id': 'T2', 'url': 'https://mail.example/inbox'}]
         def close(sid, path): tabs[:] = [t for t in tabs if not path.endswith('/' + t['id'])]
         with mock.patch.object(browserview, 'state', return_value={'open': True}), mock.patch.object(browserview, 'pages', lambda sid: list(tabs)),              mock.patch.object(browserview, 'active_tab', return_value='T2'), mock.patch.object(browsergate, 'owner_tabs', return_value={}),              mock.patch.object(browserview, '_devtools', close):
-            said = browserview.tabs_now(s, tid, 'run-a')
+            said = browserview.tabs_now('run-a', browserview.put_away(s, tid, 'run-a'))
         self.assertEqual(said, 'ITS TABS NOW: https://mail.example/inbox (the one you work). Closed since your last turn: https://trello.example/signup.')
+
+    def test_every_road_puts_away_the_tabs_its_last_turn_left_as_the_next_begins_a_settled_steps_tab_with_them(self):
+        """The owner, 2026-12-02: "how many tabs stay open on the browser? does it clean it out on each agent?" Only a Claude CLI's own hook put
+        them away; a Codex chat with a browser opened on demand, or an API card's agent, kept every tab it ever opened. Every road's turn begins
+        at general's turn start: three tabs left - one a step of his waited on, settled since - and the next turn begins with the one it works."""
+        from taskuary import browsergate, general, llm as llm_mod
+        s = MemoryStore(); tid = s.create_task({'Title': 'Compare the vendor portals', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        tabs = [{'id': t, 'url': f'https://{t.lower()}.vendor.example/'} for t in ('T1', 'T2', 'T3', 'T4')]
+        def close(sid, path):
+            if path == '/json/list': return [{**t, 'type': 'page'} for t in tabs]
+            tabs[:] = [t for t in tabs if not path.endswith('/' + t['id'])]
+        for road in ('cli:codex', 'gateway:7'):
+            tabs[:] = [{'id': t, 'url': f'https://{t.lower()}.vendor.example/'} for t in ('T1', 'T2', 'T3', 'T4')]
+            sess = general.GeneralSession(s, tid)
+            sess.pick, sess.provider, sess.model, sess.browser_wanted = road, 'Codex (your CLI)', '', False     # ...its browser opened on demand
+            with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': '', 'port': 1}), \
+                 mock.patch.object(browserview, '_devtools', close), mock.patch.object(browserview, 'active_tab', return_value='T4'), \
+                 mock.patch.object(browsergate, 'owner_tabs', return_value={}), \
+                 mock.patch.object(llm_mod, 'build_llm', return_value=None), mock.patch.object(browserview, 'start', return_value=True):
+                with self.assertRaises(RuntimeError): sess.send_prompt('go on', echo=False)       # ...no brain: the turn stops once begun
+            self.assertEqual([t['id'] for t in tabs], ['T4'], f'{road}: the next turn begins with only the tab it works')
 
     def test_the_helper_its_launch_started_ends_with_the_browser_and_only_that_one(self):
         """The browser audit, 2026-11-15: fourteen agent-browser helpers ran on with no Chrome under them a day after their browsers had

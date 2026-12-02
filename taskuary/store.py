@@ -5469,6 +5469,7 @@ class SQLiteStore:
             chatlog.filed(self, task_id, line_id, {'Body': body, 'ActorType': actor_type, 'CreatedAt': at, 'Files': fj})
         elif actor_type == 'assistant_user' and is_owner(actor) and task_id:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
+            chatlog.opener(self, task_id, his=True)  # ...under what made the task, where it opens it
             chatlog.put(self, task_id, 'line', f'c:{cid}', {'at': at, **chatlog.his({'Body': body, 'Files': fj})}, src=f'comment:{cid}')
         return cid
     def add_comment_once(self, task_id, actor, actor_type, body, files=None):

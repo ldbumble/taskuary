@@ -643,8 +643,7 @@ def failed_try(store, tid: int) -> None:
 
 
 def items(store, tid: int) -> dict:
-    """The task's conversation, read from its one log (chatlog.serve): {rev, items, pending, working, started, asking, ...}.
-    The old build that pieced it together on every read is kept only to freeze a task into the log once (conversation_legacy)."""
+    "The task's conversation, read from its one log (chatlog.serve): {rev, items, pending, working, started, asking, ...}."
     from . import chatlog
     return chatlog.serve(store, tid)
 
@@ -706,9 +705,7 @@ def flow_breaks(got: dict, was: dict = None) -> list:
     for x in old:
         if x['kind'] != 'card' and x['id'] not in now and not (live(x) and not (x.get('text') or x.get('steps'))): say(f"c: {x['id']} was on the canvas and is gone")
     had = {c['id']: c for x in old for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])}
-    # ...but an offer outside the line (his own email), drawn only while no card of the line waits (chatlog._drawn: one box) - one stands again
-    for c in had.keys() - {c['id'] for _, c in cards}:
-        if not (had[c].get('offer') and lit): say(f'c: the card {c} was on the canvas and is gone')
+    for c in had.keys() - {c['id'] for _, c in cards}: say(f'c: the card {c} was on the canvas and is gone')
     kept = [x['id'] for x in old if x['id'] in now]
     if [i for i in ids if i in set(kept)] != kept: say('f: items already drawn changed their order')
     top = max((now[i] for i in kept), default=-1)

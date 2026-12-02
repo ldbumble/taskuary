@@ -94,13 +94,7 @@ def main(argv=None):
         "Made by the owner's own door, so the running app has it on its rail at once."
         rq = urllib.request.Request(f'{url}/api/tasks', json.dumps({'Title': title, 'Summary': summary}).encode(), method='POST',
                                     headers={'Content-Type': 'application/json', **({'X-Taskuary-Token': tok} if tok else {})})
-        with urllib.request.urlopen(rq, timeout=20) as r: t = int(json.loads(r.read())['taskId'])
-        # ...its chat begun in the log, empty, as the page's first read of a new task begins it - else that read freezes it from the old
-        # list and the turns written here are lost (chatlog.migrate)
-        for _ in range(50):
-            if chatlog.migrated(store, t) or chatlog.migrate(store, t): return t
-            time.sleep(.2)
-        sys.exit(f'task {t}: its chat could not be begun in the log (no backup of the database yet?)')
+        with urllib.request.urlopen(rq, timeout=20) as r: return int(json.loads(r.read())['taskId'])
 
     def draft(tid, text, to, subject, files=(), cc=(), mailbox='', guessed=(), slot=''):
         out = slots.draft(store, tid, text, to, subject, slot, 'agent', cc=cc, mailbox=mailbox, guessed=guessed)

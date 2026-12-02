@@ -12,7 +12,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import config, ingest, senders, triage
+from taskuary import config, ingest, senders, shipped, triage
 from taskuary.store import MemoryStore
 
 pytestmark = pytest.mark.mail_auth        # these read the mail verdict each message carries, a missing one as missing (conftest)
@@ -126,5 +126,5 @@ def test_a_stranger_s_ask_and_a_vendor_s_lapsing_notice_are_work_not_scams():
     assert scams.startswith(' A scam is told by who the sender is not, never by what is asked')
     assert 'is an ask like anyone' in scams and "theirs to check on the service's own site" in scams
     assert 'a request for something FROM the owner is no invitation' in g
-    soul = (triage._Path(triage.__file__).parent / 'templates' / 'soul.md').read_text(encoding='utf-8')
+    soul = shipped.text('soul')
     assert 'prefer fyi over inventing work' not in soul, 'the shipped SOUL.md never contradicts the guide\'s "lean task"'

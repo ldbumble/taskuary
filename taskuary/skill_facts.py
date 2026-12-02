@@ -10,13 +10,9 @@ from loguru import logger
 from . import outcomes, skills
 from .llm import build_llm
 from .people_pages import splice
+from . import shipped
 
-SYSTEM = ("You add what the work shows about one KIND of work to the skill the owner keeps for it. Return 1 to 6 "
-          "markdown bullet lines, each one fact about how this work goes - what makes a close come open again, what to settle before "
-          "closing, and how the owner wants it written where HIS EDITS show it: what he changed in an agent's draft before he sent it, "
-          "said as the rule it shows and never as the one letter it came from - each ending with the evidence ids in brackets like "
-          "[ev: out12, rv15]. Only what the numbers, the lines and the edits support; never a number the facts do not carry, never a "
-          "name or figure out of one letter. Return nothing at all when they say nothing yet.")
+SYSTEM = shipped.prompt('skill-facts')
 EDITS_MAX, EDIT_CHARS = 6, 700
 SEEN = 'skill_edits_seen'           # {skill: the newest of his edits a proposal already read} - one edit is put to him once
 

@@ -2,7 +2,7 @@
 caller's structural road decides. The embedder is a stand-in; nothing here reaches a server."""
 from unittest import mock
 
-from taskuary import kbembed, textsim
+from taskuary import kbembed, shipped, textsim
 from taskuary.store import MemoryStore
 from tests import fake_embed
 
@@ -51,3 +51,15 @@ def test_two_tasks_picked_over_the_same_lists_share_the_lists_as_one_cached_head
     a, b = seen
     common = next(i for i, (x, y) in enumerate(zip(a, b)) if x != y)
     assert common >= 0.9 * len(a) and a.endswith('Reconcile the October Payworth invoice'), 'the lists are the head, the task its own tail'
+
+
+def test_the_pick_is_told_its_template_file_as_it_stands(tmp_path):
+    """What the light model is told lives in templates/prompts/textsim-pick.md (the owner, 2026-12-02: a model's instructions are an
+    editable file, not a string in the code): the words in that file are what it reads, k filled in."""
+    (tmp_path / 'prompts').mkdir()
+    (tmp_path / 'prompts' / 'textsim-pick.md').write_text('Pick at most {{k}} of each list. Answer JSON {"picks": []}.\n', encoding='utf-8')
+    seen = []
+    def brain(system, user, **kw): seen.append(system); return '{"picks": []}'
+    with fake_embed.no_embedder(), mock.patch.object(shipped, 'DIR', tmp_path):
+        textsim.pick(MemoryStore(), 'Reconcile the Payworth invoice', {'past': [('task:1', 'Closed: the Payworth batch')]}, k=3, brain=brain)
+    assert seen and seen[0].startswith('Pick at most 3 of each list. Answer JSON {"picks": []}.')

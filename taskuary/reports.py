@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from loguru import logger
 from . import aiusage, apireads, spawn
 from .timewords import ago_m, plural, span
+from . import shipped
 
 PLANNED = [
            # systems of record. Intacct is BUILT (see run_intacct); the rest are named because
@@ -277,21 +278,12 @@ def agent_failed(out: str) -> tuple:
     return (m.group(1).strip() or 'the agent said the run failed'), '\n'.join(lines[:-1]).strip()
 
 
-AGENT_SYSTEM = ('You are running a SCHEDULED REPORT for a busy operator. Do exactly what the instruction '
-                'says - use your tools, read what you need to read - and then answer with the report itself: '
-                'plain text or markdown, concrete (numbers, names, dates, deltas), no preamble and no '
-                'questions back. If something the instruction asks about cannot be found, say so in the report. '
-                # THE RESULT LEADS (the owner, 2026-09-25: "don't care what happened ... main report should be the result"):
-                # a trending report opened with a table of the fetches and searches it made, and the list itself came second
-                'The result comes FIRST - what the instruction asked for, whole. How you got it (the fetches, searches and '
-                'cross-checks) goes LAST, under one short "How I got this" heading, or not at all.'
-                # THE AGENT SAYS WHEN IT FAILED (the owner, 2026-10-11: "everything should be ai"): a phrase list used to
-                # decide that an answer mentioning "rate limit" or "unable to fetch" was the story of a failed run, and a
-                # real short report about a vendor's rate limits filed as FAILED. The agent knows whether it reached its source.
-                ' If you could NOT do what the instruction asks - a tool or source was refused, unavailable or rate-limited, '
-                'so the report would be about the failure instead of the subject - end with one last line, exactly: '
-                f'{FAILED_MARK} <one sentence: what stopped you>. A report that did its job never writes that line, '
-                'even when its subject is outages, limits or errors.')
+# THE RESULT LEADS (the owner, 2026-09-25: "don't care what happened ... main report should be the result"):
+# a trending report opened with a table of the fetches and searches it made, and the list itself came second
+# THE AGENT SAYS WHEN IT FAILED (the owner, 2026-10-11: "everything should be ai"): a phrase list used to
+# decide that an answer mentioning "rate limit" or "unable to fetch" was the story of a failed run, and a
+# real short report about a vendor's rate limits filed as FAILED. The agent knows whether it reached its source.
+AGENT_SYSTEM = shipped.prompt('reports-agent', failed_mark=FAILED_MARK)
 
 
 def _outline(body: str) -> str:
@@ -1482,20 +1474,11 @@ def resolve_cfg(store, cfg: dict) -> dict:
     return cfg
 
 
-AI_SYSTEM = ('You summarize scheduled report data for a busy operator. Follow the operator '
-             'instruction exactly. Be concise and concrete: numbers, names, deltas. Plain text only. '
-             'The data may be a CAPPED slice of a larger result (the headline says so, and the rows '
-             'may be cut mid-way) - never describe a capped or truncated slice as complete, and say '
-             'plainly when something the instruction asks about is not present in the rows you got.')
+AI_SYSTEM = shipped.prompt('reports-summary')
 
 # The rows come back as a spreadsheet, and as a chart only when the answer asks for one (artifacts.chart_asked): the model that
 # just read every row knows whether a picture answers the instruction, and which column is the measure.
-CHART_SYSTEM = ('\n\nA bar chart of the rows is drawn for the reader only if ONE column is a '
-                'measure worth plotting and you end your answer with a single line:\n'
-                'CHART: <value column> | <label column> | <short chart title>\n'
-                'Use the exact column names from the data. Omit the line entirely when the rows are '
-                'not worth plotting (no measure, one row, or every value the same) - a chart of '
-                'nothing is worse than no chart.')
+CHART_SYSTEM = shipped.prompt('reports-chart')
 
 
 def source_label(sub: dict, i: int) -> str:
@@ -2595,15 +2578,9 @@ def read_result(head: str, body: str, failed: bool = False, found: int = None) -
 
 
 # The one rule that keeps a judge honest, said ONCE for both roads (chat judge and decision model).
-EVIDENCE_RULE = ('Judge only what the run actually came back with. If it does not say a thing, that '
-                 'thing did not happen.')
+EVIDENCE_RULE = shipped.prompt('reports-evidence')
 
-JUDGE_SYSTEM = (
-    'A scheduled report has just run. Decide where its result goes.\n\n'
-    'Answer EVERY question below, one per line, in exactly this form:\n'
-    'NAME: yes|no\n\n'
-    + EVIDENCE_RULE +
-    ' Write nothing else - no reason, no preamble, no summary, no closing line.\n\nThe questions:\n')
+JUDGE_SYSTEM = shipped.prompt('reports-judge', evidence_rule=EVIDENCE_RULE)
 
 
 def judge_prompt(cfg: dict) -> str:

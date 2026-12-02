@@ -3,12 +3,11 @@
 import json, re, threading
 from loguru import logger
 from .store import task_ref
+from . import shipped
 
 BACKGROUND = True        # the suite turns this off (tests/conftest.py): a plan runs only when a test asks for it
 STEPS_MAX = 12
-SYSTEM = ('The owner has set a GOAL. Answer ONLY with a JSON object {"steps": ["..."]}: the ORDERED steps that reach the outcome it describes, '
-          'three to nine of them, each one step a person or an agent can finish, named for who does it when the goal says ("Ray: schema '
-          'sign-off"). Only what the goal asks for; never a step already done.')
+SYSTEM = shipped.prompt('goals')
 
 
 def steps_of(text: str, llm) -> list:

@@ -44,6 +44,7 @@ from .store import is_model_idea, task_ref, auto_code_enabled, TQ_REF
 from .timewords import ago_m, plural, span
 from .routing import norm_subject
 from .assistantblocks import said_number   # the payload's own English for a window: 'the last two days'
+from . import shipped
 
 CHANNEL = 'assistant'
 PRODUCERS = ('followup', 'promise', 'prep', 'cold', 'idea')
@@ -65,36 +66,15 @@ _LOCK = threading.Lock()   # one check at a time: two clocks firing in the same 
 # Each section names the source card it reads, as a token (reports.substitute): the card's rows are
 # placed right there when the check runs, so the prompt IS the payload's shape - the owner reads
 # which data feeds which instruction, and can move or drop a card by editing the words.
-PROMPT = (
-    'You are my Advisor: twice a day, at the start and the end of my working day, you read what follows and post what needs me or would '
-    'make a real difference to my day.\n'
-    '0. CONFIGURED SYSTEM CHECKS - current views from the systems I connected, each under its own name after this prompt.\n'
-    '1. WHAT PEOPLE SAID, who is out of office, what arrived, and what waits on somebody:\n[taskuary.messages]\n'
-    'A report cannot fire while the app is shut: WHEN TASKUARY WAS RUNNING says when it was.\n'
-    '2. THE CALENDAR:\n[taskuary.calendar]\n'
-    '3. MY OWN WORK:\n[taskuary.work]\n'
-    '4. THE APP AND THE SYSTEMS PEOPLE NAME:\n[taskuary.systems]\n'
-    '5. WHAT REPEATS - a month of my traffic counted, once a week:\n[taskuary.automation]\n'
-    '6. WHAT I ALREADY KNOW - what you said before, my notes and the knowledge base:\n[taskuary.memory]')
+PROMPT = shipped.prompt('assistant')
 
 # An Assistant report with sources written on it is a monitor, not the general check above. Its
 # instruction and those source results are the whole input. In particular it must not quietly add
 # inbox, calendar, tasks, Morning digest material, or another Assistant report's configured views.
-SYSTEMS_PROMPT = (
-    'This report monitors only its configured data sources: the owner\'s instruction and the data they returned are the whole '
-    'input - no inbox, calendar, tasks, other reports or earlier assistant context was provided.\n'
-    # ONE PROBLEM, ONE ROW (the owner, 2026-11-15): shown only its data, a monitor found the same nightly failure new on every run -
-    # a fresh line each time, beside its own earlier line and the task already open for it
-    'ALREADY RAISED is not data: it is your own earlier lines and the open tasks, already in front of the owner.\n'
-    'An empty list is this check\'s "all clear": Taskuary posts nothing for it. Whether every run is shown to the owner is the '
-    'report\'s own setting.')
-SYSTEMS_CONTRACT = (
-    '\n\nAnswer JSON only: {"say": [{"key": "idea:<short stable slug>", "text": "<one line, '
-    'under 30 words: the finding - what is true, with the row or value>", "whose": "<whose move it is: the owner, someone '
-    'else by name, or nobody yet>", "suggest": "<what I would do about it, one short line, or null>", "section": "systems", '
-    '"why": "<the exact row, value, threshold or failure behind it>", "mid": null, "task": null}], '
-    '"notes": ""}. At most {max_lines} entries. Use only CONFIGURED DATA SOURCES. If nothing '
-    'needs attention, return {"say": []}.')
+# ONE PROBLEM, ONE ROW (the owner, 2026-11-15): shown only its data, a monitor found the same nightly failure new on every run -
+# a fresh line each time, beside its own earlier line and the task already open for it
+SYSTEMS_PROMPT = shipped.prompt('assistant-monitor')
+SYSTEMS_CONTRACT = shipped.prompt('assistant-monitor-contract')
 # a stock prompt still starting like one of these is healed to PROMPT (store.__init__)
 # ...and the shipped prompts that open like today's, by their sha256: an unedited copy saved on the seeded row is healed
 # to PROMPT (store.py) - 2026-09-25, the one before the automation card [taskuary.automation] joined it
@@ -810,48 +790,12 @@ def blk_label(bid: str) -> str:
 
 
 # ── the model's pass: its own read, given what it already said ───────────────────────────────
-CONTRACT = ('\n\nYou are writing your POST on the owner\'s work rail - the short list of things worth saying right now. You get '
-            'CANDIDATES the hub found itself (each with a key), WHAT PEOPLE SAID (the words, by thread), who is OUT OF OFFICE, the '
-            'CALENDAR, what arrived (with each report\'s schedule, when it last ran and what that run did, and each failure\'s cause), what got done, what is open, and WHAT '
-            'YOU ALREADY SAID. Answer JSON only: {"say": [{"key": "<a candidate key, or idea:<short-slug> for a thought of your own>", '
-            # THE FINDING, THEN WHOSE MOVE, THEN ANY SUGGESTION - apart (the owner, 2026-10-09). "The fact and what I would do"
-            # in one first-person line made every idea read as an order: triage took "I'd read it through" as work for the owner
-            # on a mail sent to another team (TQ-1028), and the card could not show what was true apart from what was advised.
-            '"text": "<one line, under 30 words: the finding - what is true, quoting the phrase or naming the cause when there is one; '
-            'not what to do about it>", '
-            '"whose": "<whose move it is: the owner, someone else by name (\'the Ops Team\', \'Erin\'), or nobody yet>", '
-            '"suggest": "<what I would do about it, one short line - or null when the finding says enough>", '
-            '"section": "<people|loose|ideas|systems - which part of the post this belongs under: people = what somebody said '
-            'or asked, loose = something waiting on somebody (a chase, a promise, work gone quiet), systems = a threshold, a '
-            'failure or a number out of a connected system, ideas = your own thought. A candidate the hub found has a section '
-            'already and yours is ignored for those; this is for idea:* lines>", '
-            '"why": "<one line: what this rests on - the mail, the date, the silence, the pattern - named as it appears in what you '
-            'were given (sender, subject, mid, TQ-ref), so the owner can check it>", "mid": <the message id it is '
-            'about, or null>, "about": "<the TQ-ref of the task this line is about - open OR closed - or null; '
-            'this field is the ONLY thing that ties the line to a task, so a line about a task always names it here>", '
-            '"task": "<idea:* only - a task title the owner could accept as-is, or null>", '
-            '"kind": "<when task is not null: coding if it needs a repository/system changed, otherwise general>", '
-            # THE KINDS OF LINE WORTH RAISING (the design's S7, 2026-11-01): what each idea:* line IS, so the owner's record says which
-            # kinds have earned their place (ideagrade) - the useful ones in the audit all joined things the owner could not see at once
-            '"type": "<idea:* only - second_ask (a thread holds a second ask the reply or task leaves out), pattern (the same failure '
-            'or complaint from several runs or people), decides (one thread\'s answer settles another\'s open point), clash (two of the '
-            'owner\'s commitments - in two of their workstreams, or a promise against a date - collide), drift (an agent at work has '
-            'gone a way the ask no longer wants), promise (something the owner said they would do, not done), prep (what a meeting\'s '
-            'people are waiting on), or null for anything else>", '
-            '"premise_unanswered": <true when the line rests on nobody having replied or told them (no answer yet, nobody told X), else false>, '
-            '"memory": "<the key in [memory:...] of the line under WHAT YOU KNOW ABOUT HOW THE OWNER WORKS this line rests on, or null>", '
-            '"threads": [<connect:* only - the T numbers of every thread under SYSTEMS NOTHING HERE READS really about that system>], '
-            '"named_in": [<connect:* only - the N numbers there that name it, and "SOUL" when the owner\'s own document does>]}], '
-            '"notes": "<your note to the next check, under 120 words: FACTS AND TIMINGS ONLY - what you looked at and found nothing in, '
-            'the date or silence length at which something becomes worth raising, a fact you settled; what is noise is the instruction\'s. '
-            'It replaces the last note whole; empty if nothing>"}.\n'
-            'At most {max_lines} of your own lines (idea:* and connect:*), and apart from them at most {max_lines} of the rest - the two '
-            'never share the room. A message is already on the owner\'s work rail with triage\'s own verdict on it, and a failure row '
-            'on its report. ALREADY SAID is what the owner has seen: a line on the same subject as one there carries THAT line\'s key. '
-            'A task under DONE was handled in the last week; a recurrence reaches the owner as its own mail, which triage puts back on '
-            'that task. At most ONE line is keyed connect:<type>, with a type listed under SYSTEMS NOTHING HERE READS, citing the threads '
-            'about it. What the owner took up and said no to is under What to bring up (WHAT YOU KNOW ABOUT HOW THE OWNER WORKS) and in '
-            'the ideas under ALREADY SAID they dismissed. The owner\'s workstreams are in JOB.md. Nothing new -> {"say": []}.')
+# THE FINDING, THEN WHOSE MOVE, THEN ANY SUGGESTION - apart (the owner, 2026-10-09). "The fact and what I would do"
+# in one first-person line made every idea read as an order: triage took "I'd read it through" as work for the owner
+# on a mail sent to another team (TQ-1028), and the card could not show what was true apart from what was advised.
+# THE KINDS OF LINE WORTH RAISING (the design's S7, 2026-11-01): what each idea:* line IS, so the owner's record says which
+# kinds have earned their place (ideagrade) - the useful ones in the audit all joined things the owner could not see at once
+CONTRACT = shipped.prompt('assistant-contract')
 
 
 def _schedules(store) -> dict:

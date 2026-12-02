@@ -1,0 +1,1 @@
+A site sent this email while the owner was signing in or signing up there. Which of the numbers listed is the one-time code (verification, sign-in or security code) the site asks to be typed? Answer JSON {"code": "<that number exactly as listed>"}, or {"code": ""} when none of them is one.

@@ -35,9 +35,9 @@ bar as the Advisor's own kinds (ideagrade.quiet_kinds)."""
 import json, re, threading
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
-from pathlib import Path
 from loguru import logger
 from . import aiusage
+from . import shipped
 
 # WHAT IT LOOKS FOR IS HIS FILE (the owner, 2026-11-24): the goals - the families and what each means, the bar, 2-3 a day, never invented,
 # never repeated, new angles welcome, how a person is spoken of - are ADVISOR.md (templates/advisor.md), read at every run (goals) by this
@@ -107,26 +107,10 @@ SPEND_DAYS, SPEND_ROWS, SPEND_EACH, TWICE_DAYS, REPEAT_DAYS, REPEAT_MIN, REPEAT_
 # what a stake may multiply by beyond what it read: the calendar's own numbers, and a percent
 CONVERT = {'12', '52', '4', '7', '30', '365', '24', '60', '100'}
 
-MECHANICS = (
-    f"You may raise at most three ideas a run, each in one of these families: {', '.join(FAMILIES)}.\n"
-    f"READS, before the ideas: up to {READS_PER_STEP} a turn and {MAX_READS} in all - only reading, nothing moves:\n"
-    + '\n'.join(f"- {v}" for v in READS.values()) +
-    "\nEVIDENCE IS CHECKED WORD FOR WORD. Each idea quotes what it rests on: quotes (at least one) are {ref, quote} - an id you were shown or "
-    "read (msg12, att3, task7, memory, mailbox) and words copied exactly from what you saw of it. Every number in the title, evidence, why or "
-    "pitch must be in what you quote from, a count you claim in counts ({search, sent, days, n} - a search_mail you made, and its count), the "
-    "days since a cited message, or your stake's result.\n"
-    "THE STAKE is what it saves or costs, as arithmetic on numbers you read: {expr: \"1600 * 12\", unit: \"$ a year\" or \"hours a month\", "
-    "assume: [{n, what}]} - a figure you estimate (the minutes a task takes) goes in assume, said as yours; the code works it out and shows "
-    "it. A money idea always has one; any other when the evidence allows, else expr \"\". An idea whose quote, number or stake does not hold is dropped.\n"
-    "Each idea: family, title (one line to the owner, under 100 characters), evidence (what was seen, with the counts and dates, in plain "
-    "words - no ids), quotes, counts ([] when none), stake, why (one sentence: why it matters, at what scale), next_step (concrete enough "
-    "for an agent to start: a draft, a query, a fix to build), pitch (one sentence the owner could say to their boss), about_person (the "
-    "person the idea is about, by name, or null).\n"
-    'Answer JSON only: {"reads": [{"tool": "search_mail", "q": "...", "sent": null, "days": null, "id": null, "name": null}], "ideas": []} '
-    'to read more, or {"reads": [], "ideas": [{"family": "...", "title": "...", "evidence": "...", "quotes": [{"ref": "msg1", "quote": "..."}], '
-    '"counts": [], "stake": {"expr": "", "unit": "", "assume": []}, "why": "...", "next_step": "...", "pitch": "...", "about_person": null}]} when done.')
+MECHANICS = shipped.prompt('lookout', families=', '.join(FAMILIES), reads_per_step=READS_PER_STEP, max_reads=MAX_READS,
+                           reads='\n'.join(f'- {v}' for v in READS.values()))
 _COMMENT = re.compile(r'<!--.*?-->', re.S)
-GOALS = _COMMENT.sub('', (Path(__file__).parent / 'templates' / f'{ADVISOR_DOC}.md').read_text(encoding='utf-8')).strip()
+GOALS = _COMMENT.sub('', shipped.text(ADVISOR_DOC)).strip()
 
 
 def goals(store=None) -> str:

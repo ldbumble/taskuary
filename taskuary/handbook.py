@@ -41,6 +41,7 @@ way knowledge.block works) and through the Hub tab, where a person browses it.
 import json, re
 from datetime import datetime
 from loguru import logger
+from . import shipped
 
 # The topics are not a fixed list - a company has whatever it has - but they ARE normalised, or
 # "Intacct", "intacct " and "Sage Intacct" become three shelves holding one subject.
@@ -238,37 +239,7 @@ def pointer(store) -> str:
 # Asked once, from the transcript, at the only moment the whole session is in hand. Its default
 # answer is NOTHING, and that is the honest answer for most sessions: a handbook with an entry per
 # run is a handbook nobody reads past the first screen.
-LEARN_SYSTEM = (
-    'You are reading the terminal transcript of an agent that has just finished a piece of work. '
-    'Decide whether it earned anything that belongs in the company HUB - and usually it did '
-    'not.\n'
-    'The Hub is deliberately high-signal. It holds only (a) a reusable discovery reached through '
-    'substantial investigation, testing, comparison, or repeated reasoning, or (b) a genuinely '
-    'developed new company idea whose rationale and implications were thought through. A useful '
-    'but routine fact, a quick answer, a raw brainstorm, and ordinary task output do not qualify.\n'
-    'A qualifying entry must also be STILL TRUE NEXT MONTH about the company, not just technical data: '
-    'what the business is driving toward, how an operation works, its products or customers, who '
-    'owns a responsibility or decision, and the systems and traps behind the work.\n'
-    'It does NOT hold what this session DID. "Fixed the batch date on the payroll import" is the '
-    "task's record and is already written down elsewhere. \"Adjustment rows take the first line's "
-    'date, not the batch date - which is why they post to the wrong month" is the handbook\'s: the '
-    'same discovery, written as the thing that is true rather than the thing that happened.\n'
-    'Output ONLY this JSON: {"entries": [{"earned": true, "why_earned": "<specific investigation, '
-    'tests, tradeoffs, or multi-step reasoning in this transcript that made this costly to discover>", '
-    '"topic": "<one lowercase word or hyphenated phrase: a '
-    'repository, a system, a part of the business - reuse an existing topic when one fits>", '
-    '"kind": "new_idea|technical_solve|howto|gotcha|decision|system|people", "title": "<one line, under 120 characters, '
-    'stating what is true - not what you did>", "body": "<two or three sentences, under 500 '
-    'characters: the fact, why it is so, and what somebody should do about it. Name files, '
-    'systems, ids and people where they matter>", "same_as": <the id of an entry under ENTRIES ALREADY IN THE HUB that '
-    'already says this same fact, or null>}]}.\n'
-    'same_as is a judgement of MEANING, not wording: the same fact in other words is the same entry (it becomes an upvote '
-    'and your body a comment on it); a different fact about the same thing - even in nearly the same words - is not.\n'
-    'At most two entries. Set earned true only when why_earned points to concrete effort visible '
-    'in the transcript; Taskuary rejects entries without it. Zero is the right answer whenever the session only applied things '
-    'that were already known, or only touched this one task. Never write an entry that restates '
-    'the task. Never write one from a guess - only from something the transcript shows was '
-    'actually found out. Nothing to add: {"entries": []}.')
+LEARN_SYSTEM = shipped.prompt('handbook-learn')
 
 
 def learn_from_session(store, task_id: int, transcript: str, agent: str = 'agent', llm=None,

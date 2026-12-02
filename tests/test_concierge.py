@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from taskuary import buttons, concierge, funnel, general, railwalk, server, terminal
 from taskuary.store import MemoryStore
 from taskuary.testing import mailbox
-from taskuary import memory
+from taskuary import memory, shipped
 
 
 def ago(hours=0): return (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
@@ -904,7 +904,7 @@ class ClosingTests(unittest.TestCase):
         """The real-model check, 2026-11-27: a correction of what was done turned into Close with a note once COUNSEL stopped saying so."""
         s, t, out, asked = self._corrected('You sent Paula the answer yesterday - it stays open.')
         self.assertEqual(s.get_task(t)['Status'], 'waiting')
-        self.assertIn(concierge.CORRECTED.format(what='task.complete'), asked[-1])
+        self.assertIn(shipped.prompt('concierge-corrected', what='task.complete'), asked[-1])
         self.assertEqual(out['say'], 'You sent Paula the answer yesterday - it stays open.')
 
     def test_the_retry_closing_again_is_dropped_and_said_as_nothing_put_down(self):

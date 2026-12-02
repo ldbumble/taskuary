@@ -31,6 +31,7 @@ the Done button is still there.
 """
 import json, re, threading, time
 from loguru import logger
+from . import shipped
 
 SETTING = 'agent_self_close'      # '1' (default) on, '0' off. A legacy 'ask' reads as on (see mode)
 # A task the owner opened to WORK IN, rather than to have worked FOR them. Set by claim() the
@@ -303,13 +304,12 @@ CARD_TAIL = 'It is an action card on this task now, the owner\'s to press: when 
 # ...AND THEY ARE HIS FILE (the owner, 2026-11-23): AGENTS.md under About you -> Docs, shipped as templates/agents.md, read by every agent on
 # every AI at its next turn (guidance). Kept short by the Docs meter (doclimits, AGENTS_CHARS) so it never grows back into a rulebook. Only
 # security stays in code, outside his text: the fence (terminal.FENCE_LINE), SECRET_LINE below, and the gates.
-from pathlib import Path as _Path
 AGENTS_DOC, AGENTS_CHARS = 'agents', 1300      # ...room for the accuracy and the ask-and-stop sentences (the owner, 2026-11-30), still a few
 def flat(t: str) -> str:
     "The text as a session receives it, docMeter.flatten line for line: headings unmarked, blank lines dropped, one space between everything"
     ls = [re.sub(r'^[ #*-]+|[ #*-]+$', '', l).strip() if re.match(r'\s*#', l) else l.strip() for l in str(t or '').splitlines() if l.strip()]
     return ' '.join(' '.join(ls).split())
-ONE_SENTENCE = flat((_Path(__file__).parent / 'templates' / f'{AGENTS_DOC}.md').read_text(encoding='utf-8'))      # the shipped text
+ONE_SENTENCE = flat(shipped.text(AGENTS_DOC))      # the shipped text
 def guidance(store) -> str:
     "What every agent is told about how to work: AGENTS.md as the owner keeps it, cut at AGENTS_CHARS - the shipped text when it is empty, never none"
     return flat(store.doc(AGENTS_DOC) or '')[:AGENTS_CHARS].strip() or ONE_SENTENCE

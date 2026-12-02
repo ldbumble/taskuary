@@ -42,6 +42,7 @@ from .say import said as _said            # a failure written to the chat is sai
 from urllib.parse import urlsplit
 from loguru import logger
 from . import words
+from . import shipped
 
 TTL = 15 * 60                   # a fill link lives this long, and opens once
 AGAIN = 10 * 60                 # a saved sign-in the site asks for again inside this is not tried a second time
@@ -941,9 +942,7 @@ def _asked(store, tid, rid) -> bool: return (pending(store, tid) or {}).get('req
 # (the agent never sees it), the mail named on the task by its subject. A mail with no single code is his to read, said in one line. The
 # mail stays where triage filed it: put on the task, a site's no-reply mail made his own task a stranger's, held until he trusted the site.
 CODE_RE = re.compile(r'(?<![\w-])\d{4,8}(?![\w-])')
-CODE_SYSTEM = ('A site sent this email while the owner was signing in or signing up there. Which of the numbers listed is the one-time code '
-               '(verification, sign-in or security code) the site asks to be typed? Answer JSON {"code": "<that number exactly as listed>"}, '
-               'or {"code": ""} when none of them is one.')
+CODE_SYSTEM = shipped.prompt('signin-code')
 CODE_WANT = {'type': 'object', 'properties': {'code': {'type': 'string'}}, 'required': ['code']}
 
 

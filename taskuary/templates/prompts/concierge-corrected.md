@@ -1,0 +1,1 @@
+Taskuary did not take {{what}}: the owner's words correct what was done, and a correction leaves the item where it stands - Mark done, Close with a note and Next stay the owner's own presses. What the correction says can go on the item: task.check ticks or notes its to-do, task.comment files a note; or answer in words with what is so.

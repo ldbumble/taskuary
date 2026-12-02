@@ -10,6 +10,7 @@ from . import vault
 from .inboxes import TYPES as INBOXES, NAMES as INBOX_NAMES     # the helpdesks and newer trackers: seeded and triggering like the rest
 from .apireads import types as _read_types                     # a vendor's REST API read (apireads.json): each row a card
 from .connectorcatalog import map_secrets, secret_keys         # the config fields a card declares secret: sealed like the Secret column
+from . import shipped
 def _posts() -> set:
     from .connectorcatalog import cards
     return {c['type'] for c in cards() for a in c.get('actions') or [] if a.get('road') == 'run_tool'}
@@ -287,8 +288,7 @@ UNREAD_DOCS = ('agent', 'coding', 'learned-before-r10')          # ...and an old
 def _squash(s) -> str: return ' '.join(str(s or '').split())   # whitespace folded; _fold above is search's case-fold
 def shipped_before(name: str) -> set:
     "Every earlier shipped text of owner document `name` (templates/history/<name>-*.md), whitespace folded: a copy matching one is stock."
-    from pathlib import Path
-    return {_squash(p.read_text(encoding='utf-8')) for p in (Path(__file__).parent / 'templates' / 'history').glob(f'{name}-*.md')}
+    return {_squash(p.read_text(encoding='utf-8')) for p in (shipped.DIR / 'history').glob(f'{name}-*.md')}
 
 TEMPLATE_OWNER = ('John Smith', 'john.smith@example.com')
 NO_NAME_YET = ("THE OWNER'S NAME IS NOT SET YET. Who the owner is comes from the mailbox the mail arrived in (addressed_to_you), never "
@@ -1810,7 +1810,6 @@ class SQLiteStore:
                 self.cx.execute("INSERT OR REPLACE INTO setting (Name, Value) VALUES ('handbook_on_by_default','1')")
             # operator documents start from shipped templates (John Smith placeholder) -
             # first run only; the owner's edits are never overwritten
-            from pathlib import Path
             # data heal: the owner-name pass (server._heal_owner_docs) used to save every doc it
             # retokenized as 'startup', which the rule below reads as "somebody edited this" -
             # so one launch after a real owner was known, NO doc tracked the template any more.
@@ -1909,7 +1908,7 @@ class SQLiteStore:
             row = self.cx.execute("SELECT Content, UpdatedBy FROM doc WHERE Name='triage'").fetchone()
             if row and row['UpdatedBy'] != 'owner':
                 from .histgen import HIST_END, HIST_START, TITLES, _splice
-                guide = (Path(__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8')
+                guide = shipped.text('triage')
                 body = row['Content'] or ''
                 hist = body.split(HIST_START, 1)[1].split(HIST_END, 1)[0] if HIST_START in body and HIST_END in body else ''
                 head = body.split(f'## {TITLES["triage"]}\n{HIST_START}', 1)[0].strip()
@@ -6862,9 +6861,8 @@ class SQLiteStore:
     def seed_docs(self):
         """The owner documents from their shipped templates: seeded where missing or blank, and kept on the template while nobody has
         made them their own."""
-        from pathlib import Path
         for name in OWNER_DOCS:
-            f = Path(__file__).parent / 'templates' / f'{name}.md'
+            f = shipped.path(name)
             if f.exists():
                 txt = f.read_text(encoding='utf-8')
                 self.cx.execute('INSERT OR IGNORE INTO doc (Name, Content, UpdatedBy, UpdatedAt) VALUES (?,?,?,?)',

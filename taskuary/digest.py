@@ -19,6 +19,7 @@ raised in the window, so the brief consolidates instead of rediscovering.
 import logging, math
 from datetime import datetime, timedelta
 from . import categories
+from . import shipped
 
 logger = logging.getLogger(__name__)
 
@@ -271,10 +272,7 @@ HEADER = ('# DIGEST.md — your morning brief\n\n'
           'context instead. Durable rules belong in Agent memory (Settings) or SOUL.md._\n\n')
 
 # what the assistant's voice document does NOT settle for a brief: the shape of the answer
-CONTRACT = ('\n\nYOU ARE WRITING THE MORNING BRIEF, not a post on the work rail: the instruction in the user message decides the '
-            'sections and the length. Plain text with the emoji headers it names - no JSON, no markdown headings, no '
-            'tables. Facts only from the data you are given; a TQ-ref keeps the title the data gave it, and a line the link it ends with; a '
-            'block reading "(none)" has nothing to say. The data may be a CAPPED slice: a block says so when it is cut.')
+CONTRACT = shipped.prompt('digest-contract')
 
 
 def system(store) -> str:

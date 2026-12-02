@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from loguru import logger
 from . import workstreams as W
 from .routing import bare_subject
+from . import shipped
 
 DAYS = 180                 # six months (the owner, 2026-11-01)
 OWN_W, IN_W = 3, 1         # what an owner's thread weighs against one that only landed on them
@@ -139,18 +140,7 @@ def groups(threads: list) -> list:
 
 
 # ── 3. NAME ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-SYSTEM = (
-    "You read groups of an owner's correspondence - each group is the people, chat groups and repositories that share the threads the "
-    "owner wrote on, with a sample of the owner's own sent words and subjects - and say which WORKSTREAMS the owner has: separate bodies "
-    "of work, each with its own people and purpose (a day job at one or more companies, a side product, a board seat, a client, their "
-    "personal life). Several groups may be one workstream: merge them. Never invent a workstream no group shows. Mark one personal when "
-    "it is the owner's own life - family, friends, home - not work.\n"
-    "For each workstream write `section`: 3-8 markdown bullets in the owner's first person - what this work is and my role in it; who "
-    "the people are TO ME (by name or address, with their role); the systems, chats and repositories it runs on; what is live THIS "
-    "SEASON with a date where the mail gives one; the cadence. Never quote a message; never name a customer, patient or resident. A "
-    "personal workstream gets no section. `sure`: true only when the groups leave no doubt this is a distinct workstream.\n"
-    'Answer JSON: {"workstreams": [{"groups": ["g1", ...], "name": "...", "about": "one line", "personal": false, "sure": true, '
-    '"section": "- ...\\n- ..."}]}')
+SYSTEM = shipped.prompt('wsboot')
 WANT = {'name': 'workstreams', 'schema': {'type': 'object', 'additionalProperties': False, 'required': ['workstreams'], 'properties': {
     'workstreams': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False,
                     'required': ['groups', 'name', 'about', 'personal', 'sure', 'section'], 'properties': {
@@ -252,10 +242,7 @@ def confirm(store, items: list, actor: str = 'owner') -> list:
 
 
 # ── KEPT CURRENT: the weekly refresh, quiet workstreams, and new sources ─────────────────────────────────────────────────────────────
-REFRESH = ("You keep one section of an owner's JOB.md current. You are given the section as it is and the owner's own recent words in "
-           "this workstream. Rewrite the section: keep what still holds, add new people (with their role to the owner) and what is live "
-           "THIS SEASON with dates, and drop goals whose date has passed. 3-8 markdown bullets, the owner's first person. Never quote a "
-           "message; never name a customer, patient or resident. Answer only the section.")
+REFRESH = shipped.prompt('wsboot-refresh')
 
 
 REFRESH_MARKS = 'workstreams_refresh_marks'       # {slug: the newest of the owner's words a rewrite read}

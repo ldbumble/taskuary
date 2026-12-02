@@ -22,21 +22,14 @@ import re
 from datetime import datetime
 from loguru import logger
 from . import capabilities
+from . import shipped
 
 DRAFT_TOKENS = 400
 
 
-COMPOSE_SYSTEM = (
-    'You are writing a message the owner is about to send. It is NOT a reply - nothing arrived; '
-    'they are starting this conversation, and the brief below is what they told you it is about.\n'
-    'The brief is shorthand between the owner and you ("the census numbers he asked for, plus why Site 7 moved"); '
-    'the recipient reads only the message it stands for.\n'
-    'Output ONLY the message body: no subject line, no "Draft:", no markdown, no notes about '
-    'what you did.\n'
-    'The facts are the brief\'s and the material\'s below.')
+COMPOSE_SYSTEM = shipped.prompt('outbox-compose')
 
-SUBJECT_SYSTEM = ('Write the subject line for this email: under nine words, specific, no "Re:", no '
-                  'quotes, no trailing full stop. Answer with the line and nothing else.')
+SUBJECT_SYSTEM = shipped.prompt('outbox-subject')
 
 
 def _voice(store) -> str:

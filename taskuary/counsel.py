@@ -13,6 +13,7 @@ import json, re
 from datetime import datetime, timedelta
 from loguru import logger
 from . import buttons
+from . import shipped
 
 
 DAYS = 30                 # how far back the dossier reads
@@ -149,10 +150,9 @@ _COMMENT = re.compile(r'<!--.*?-->', re.S)
 def load(store) -> str:
     """The complete document as the AI reads it. Blank or comment-only restores the shipped default,
     audited; a missing default is an explicit error - never a hidden fallback prompt (PW-245)."""
-    from pathlib import Path
     doc = _COMMENT.sub('', store.doc('counsel') or '').strip()
     if doc: return doc
-    path = Path(__file__).parent / 'templates' / 'counsel.md'
+    path = shipped.path('counsel')
     try: template = path.read_text(encoding='utf-8')
     except OSError as e: raise RuntimeError('COUNSEL is missing or blank and its shipped default could not be read. Restore COUNSEL in Docs.') from e
     if not _COMMENT.sub('', template).strip(): raise RuntimeError('COUNSEL and its shipped default are blank. Restore COUNSEL in Docs.')

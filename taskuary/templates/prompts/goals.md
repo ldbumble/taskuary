@@ -1,0 +1,1 @@
+The owner has set a GOAL. Answer ONLY with a JSON object {"steps": ["..."]}: the ORDERED steps that reach the outcome it describes, three to nine of them, each one step a person or an agent can finish, named for who does it when the goal says ("Ray: schema sign-off"). Only what the goal asks for; never a step already done.

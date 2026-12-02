@@ -7,6 +7,7 @@ import re as _re
 
 from . import kinds as task_kinds
 from .workstreams import from_menu
+from . import shipped
 
 # What each verdict COSTS is part of the judgement, so it is in the prompt: a task starts a
 # real agent in a real repo; a reply is one cheap draft the owner approves. Defaulting to
@@ -115,8 +116,7 @@ def person_name(name) -> str:
 # THE SHIPPED GUIDE IS ONE TEXT: templates/triage.md. It is what a blanked TRIAGE.md falls back to, and the source of
 # the few parts appended to an owner-written document that never mentions them (the answer's shape, urgent, due) -
 # so a wording lives in one place and every reader of it reads the same words.
-from pathlib import Path as _Path
-SHIPPED = re.sub(r'<!--.*?-->', '', (_Path(__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8'), flags=re.S).strip()
+SHIPPED = re.sub(r'<!--.*?-->', '', shipped.text('triage'), flags=re.S).strip()
 # the combine level is explained in the guide's own words, for an owner-written document that never mentions it (combine.py)
 _m = re.search(r'^\*\*How far to combine\*\*.*?(?=\n\s*\n|\Z)', SHIPPED, re.M | re.S)
 FIELDS['combine'] = ("combine is the owner's setting for this message's connection - {connection, level}, level 1 (keep separate) to 5 (combine). "

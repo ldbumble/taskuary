@@ -567,7 +567,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
     ...(isSlot && onDrop && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "s", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
-    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
+    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
       label={proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after}
       barRef={setMoves}
@@ -826,7 +826,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
     : !st.live && !st.failed ? { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>
-    <ReviewCard id={row?.ReviewId} kind={act.kind} state={stepRow ? "waiting" : gone ? "done" : st.live ? "waiting" : "not-done"} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+    <ReviewCard id={row?.ReviewId} kind={act.kind} state={past ? "passed" : stepRow ? "waiting" : gone ? "done" : st.live ? "waiting" : "not-done"} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
       fields={fields} press={stepRow || pressRow} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? "Waiting for your press - the next step of putting this up"

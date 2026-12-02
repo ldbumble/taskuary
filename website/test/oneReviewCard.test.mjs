@@ -252,3 +252,14 @@ test("a reply card presses Send and Dismiss, nothing of the task's", async () =>
   const html = card(reply({ DraftText: "We meet in [ROOM]." }), page);
   assert.doesNotMatch(html, /data-tq-blank-ask|Send anyway/, "a blank is the raise's to refuse - never a second press");
 });
+
+// THE FOLD WALK, 2026-12-02: a letter the chat moved past was drawn greyed where it stood - and said it still waited (data-tq-act-state), so the
+// chat's own reading of what waits (chatStream.comeForward) and anything that counts waiting cards read it as his to press
+test("a card the chat moved past says it is passed, never waiting, though drawn as it stood", async () => {
+  const { card } = await P;
+  const passed = { Status: "superseded", DecideNote: "set aside when you moved on", DecidedBy: "owner" };
+  for (const [kind, r] of [["letter", reply(passed)], ["act", act({ action: "run_tool", type: "jira_comment", item: "NW-12", body: "Fixed in the ledger totals." }, passed)]]) {
+    const html = card(r, { past: true });
+    assert.doesNotMatch(html, /data-tq-act-state="waiting"/, kind); assert.match(html, /data-tq-act-state="passed"/, kind);
+  }
+});

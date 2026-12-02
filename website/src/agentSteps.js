@@ -326,6 +326,8 @@ const OWN = {
   mytask: () => ({ kind: "task", summary: "Looked at the task's emails" }),
   searchmessages: (a) => ({ kind: "mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`,
     doing: `Searching your mail${asking(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
+  readmailbox: (a) => ({ kind: "mail", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,
+    doing: `Reading your mailbox${asking(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
   readmessage: () => ({ kind: "mail", summary: "Read an email" }),
   readattachment: () => ({ kind: "read", summary: "Read an attachment" }),
   searchtasks: (a) => ({ kind: "task", summary: `Searched your tasks${asked(a.words)}`, doing: `Searching your tasks${asking(a.words)}` }),

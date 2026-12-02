@@ -601,7 +601,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
                 # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
                 # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
-                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, 'alive', False))) is not None): raise
+                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, 'alive', False), turn=holds)) is not None): raise
                 if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
                     raise ValueError(f'{failed(n, e)} {said}') from e
                 raised.clear(); out = go()
@@ -643,7 +643,7 @@ def holder(store, tid, name: str):
     # ...a session at work in its turn: one that reads as waiting on him is at rest - nothing of it is inside a call to hold
     if (s := general._live_of(int(tid))) is None or general.waits(store, s) or (mark := general.turn_of(s)) is None: return None
     return Turn(s, mark)
-def wait_for(store, tid, rids, gone=None) -> str | None:
+def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
     """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
     says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
@@ -664,8 +664,12 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
                           for r in (store._rows(f'SELECT ReviewId, Status, DeliveryState FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
-    try: return _came_of(store, tid, rids, land, said_, gone)
+    try: said = _came_of(store, tid, rids, land, said_, gone)
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
+    if said is not None and turn is not None:                       # ...heard, where its road runs calls in cells
+        try: read_in_cell(store, tid, turn, said)
+        except Exception as e: logger.warning(f'task {tid}: whether its model received the answer was not watched - handed on: {e}'); handed_on(store, tid, said=said)
+    return said
 # HIS ANSWER IS NEVER DROPPED, WHATEVER GOES WRONG WITH THE CALL THAT WAITED FOR IT (the owner, 2026-12-02: "doesn't matter what error we get it
 # can't drop users ever"): his press or line, taken as a held call's answer (verdicts: nobody woken; general.take_line: his line taken), reaches
 # the agent through that call - or, where the call can no longer carry it (its turn ended, its session or CLI died, the app is stopping, the
@@ -712,6 +716,52 @@ def _came_of(store, tid, rids, land, said_, gone):
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     events.commit(store, tid, ids=[e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows])     # ...told here, once
     return said
+# AN ANSWER GIVEN TO A CALL IN A CODE CELL IS HEARD ONLY IF ITS MODEL READ THE CELL (the owner, 2026-12-02: "it can't drop users ever"): Codex runs
+# its tools inside code cells that yield, and a model that stopped polling one never receives what the cell got - his answer came while its
+# turn still ran, and went nowhere. Once that turn is over, Codex's own record of it (its rollout) says whether the answer was in an output the
+# model received; where it was not, or the record cannot be read, it is handed on - once. A road whose calls answer the model directly reads
+# nothing here: the call's answer is what it heard (locked rule 4).
+CELL_OUTPUTS = ('function_call_output', 'custom_tool_call_output')
+def rollout_of(s):
+    "(the Codex home, its conversation) of a session whose turns run on Codex - its own CLI or an AI card's Codex harness - else None."
+    from . import harness
+    from .climodels import codex_home
+    s = getattr(s, 's', s)
+    road = s.road() if callable(getattr(s, 'road', None)) else f"cli:{getattr(s, 'cli', '')}"
+    if (cid := harness.card_id(road)) is not None:
+        return (home, str(getattr(s, 'cli_sid', '') or '')) if (home := harness.folder(cid) / 'codex').is_dir() else None
+    if road != 'cli:codex': return None
+    return codex_home(), str(getattr(s, 'cli_sid', '') or getattr(s, 'ext_id', '') or getattr(getattr(s, 'client', None), 'session_id', '') or '')
+def _letters(x) -> str:
+    "Its letters and digits alone, an escape (\\n, \\u2014, \\\") read as a gap - a cell's output carries an answer JSON-quoted, maybe twice."
+    import re
+    return re.sub(r'[^a-z0-9]', '', re.sub(r'\\+(u[0-9a-fA-F]{4}|[nrt"/\\])', ' ', str(x)).lower())
+def received(home, thread: str, said: str) -> bool:
+    "Was `said` in an output the model of Codex conversation `thread` received (its rollout under `home`)? False where the rollout cannot be read."
+    from pathlib import Path
+    if not (thread and (needle := _letters(said)[:120])): return False
+    for f in sorted(Path(home, 'sessions').glob(f'**/rollout-*{thread}.jsonl'), key=lambda p: -p.stat().st_mtime)[:1]:
+        try: lines = f.read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError: return False
+        for l in lines:
+            try: j = json.loads(l)
+            except ValueError: continue
+            p = j.get('payload') if isinstance(j, dict) else None
+            if isinstance(p, dict) and p.get('type') in CELL_OUTPUTS and needle in _letters(json.dumps(p.get('output'), ensure_ascii=False)): return True
+    return False
+CELL_SETTLE = 1.0                # seconds after its turn's end for Codex to have written the rollout through
+def read_in_cell(store, tid, turn, said: str) -> None:
+    "Once `turn` is over, hand on `said` - the answer its call was given - where its Codex model never received it. Nothing on other roads."
+    if (road := rollout_of(turn)) is None: return
+    import threading
+    from .workerstate import STOP
+    def watch():
+        while turn.alive and not STOP.is_set(): STOP.wait(0.5)
+        time.sleep(CELL_SETTLE)
+        if received(*road, said): return
+        logger.info(f'task {tid}: its Codex model never received the answer its call was given - handed on')
+        handed_on(store, tid, said=f'Your call was answered after it had gone: {said}')
+    threading.Thread(target=watch, daemon=True, name=f'cell-{tid}').start()
 def unheard(store, tid, out: list) -> None:
     "The answers of held calls (`came_of_it`) in the replies `out` that never reached their caller (the request dropped first): handed on."
     for m in out or ():
@@ -725,7 +775,7 @@ def held(store, tid, out, raised: list, s):
     except ValueError: got = None
     named = [v for k in ('review', 'review_id') if isinstance(got, dict) and isinstance(v := got.get(k), int) and not isinstance(v, bool)]
     if not (cand := list(dict.fromkeys([*raised, *named]))): return out
-    if (said := wait_for(store, tid, cand, lambda: not getattr(s, 'alive', False))) is None: return out
+    if (said := wait_for(store, tid, cand, lambda: not getattr(s, 'alive', False), turn=s)) is None: return out
     # ...AND ONLY THAT (the hold probe, 2026-12-01: "it waits and nothing went" beside "he changed your words and sent it" - one answer saying
     # two opposite things): what the call said before his press is over once he has pressed
     return _j({**{k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got}, 'came_of_it': said})

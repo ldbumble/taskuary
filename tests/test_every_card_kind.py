@@ -675,6 +675,55 @@ def test_his_answer_caught_by_a_restart_reaches_the_agent_by_itself_at_the_next_
     assert len(started) == 1 and 'Approvals that wait for a press' in started[0], started
 
 
+def _rollout(home, thread: str, outputs=()):
+    "A Codex rollout as Codex writes it (invented content): its turn, an exec cell's call of our tool, each output the model received, its end."
+    d = home / 'sessions' / '2026' / '12' / '02'; d.mkdir(parents=True, exist_ok=True)
+    rows = [{'type': 'session_meta', 'payload': {'id': thread}},
+            {'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec', 'call_id': 'c1',
+                                                  'input': 'await tools.mcp__taskuary__ask_owner({question: "What idea?"})'}},
+            {'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': 'c1', 'output': 'Script running with cell ID 4'}},
+            *({'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c2', 'output': f'Script completed\nOutput:\n{o}'}} for o in outputs),
+            {'type': 'event_msg', 'payload': {'type': 'task_complete'}}]
+    (d / f'rollout-2026-12-02T09-00-00-{thread}.jsonl').write_text('\n'.join(json.dumps(r) for r in rows), encoding='utf-8')
+
+
+@pytest.mark.parametrize('road,rollout,told', [
+    ('codex', 'its model gave up on the cell', 1), ('hipaa', 'its model gave up on the cell', 1), ('codex', 'its model read the cell', 0),
+    ('hipaa', 'its model read the cell', 0), ('codex', 'no rollout to read', 1), ('claude', 'no rollout to read', 0), ('api', 'no rollout to read', 0)])
+def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_the_agent_once(w, monkeypatch, tmp_path, road, rollout, told):
+    """The owner, 2026-12-02: "it can't drop users ever". His answer came while the Codex turn still ran, but its model had stopped polling the
+    cell its call ran in: the call took the answer and the model never received it. Once the turn is over, Codex's own rollout says whether
+    an output it received carried the answer; where none did (or it cannot be read) the answer is handed on, once. A road whose calls answer
+    the model directly (Claude, the API loop) reads nothing and hands nothing on: what the call answered is what it heard (locked rule 4)."""
+    import threading
+    from taskuary import agenttools, climodels, harness, presswait, terminal as term
+    monkeypatch.setattr(climodels, 'codex_home', lambda: tmp_path / 'codex-home')
+    monkeypatch.setattr(harness, 'folder', lambda cid: tmp_path / f'card-{cid}')
+    monkeypatch.setattr(agenttools, 'CELL_SETTLE', 0.1, raising=False)
+    (tmp_path / 'card-7' / 'codex').mkdir(parents=True)
+    home = tmp_path / 'card-7' / 'codex' if road == 'hipaa' else tmp_path / 'codex-home'
+    with mock.patch.dict(term.SESSIONS, {}, clear=True):
+        s, end = _road(w, road); s.cli_sid = 'thr-9'
+        term.SESSIONS['run1'] = s
+        box = {}
+        with mock.patch.object(general, 'waits', lambda st, x: False):
+            th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
+            stop = time.time() + 5
+            while time.time() < stop and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
+            while time.time() < stop and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+            general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)        # ...his answer, while its turn still runs
+            th.join(5)
+        said, _err = box['out']
+        assert 'Approvals that wait for a press' in said, said
+        if rollout != 'no rollout to read': _rollout(home, 'thr-9', [said] if rollout == 'its model read the cell' else [])
+        end()                                                                       # ...and its turn ends
+        time.sleep(1.5)
+    assert len(w.woken) == told, (road, rollout, w.woken)
+    if told:
+        from taskuary import events
+        assert 'Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or ''), 'the agent is told his answer at its next turn'
+
+
 def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w):
     "The call's own request gone by the time his answer came (the CLI dropped it): what came of it is handed on, never lost with the reply."
     from taskuary import agenttools, events

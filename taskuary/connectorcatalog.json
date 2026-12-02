@@ -3539,7 +3539,7 @@
       "title": "Shopify",
       "group": "Everything else",
       "planned": false,
-      "desc": "Open Shopify orders NOT YET FULFILLED land on your work rail through triage.",
+      "desc": "Open Shopify orders NOT YET FULFILLED land on your work rail through triage. Agents and reports read orders, products and customers with the same token; a change to the shop waits for your press.",
       "match": [
         "shopify"
       ]

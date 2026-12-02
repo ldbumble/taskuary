@@ -529,7 +529,7 @@ const META = {
     howto: ["Shopify admin → Settings → Apps and sales channels → Develop apps → Create an app → Admin API scope read_orders → Install → reveal the Admin API access token.",
       "Enter the shop and paste the token (write-only).",
       "Every sync brings in open orders still to fulfil that changed since the last poll, with their items and note.",
-      "Nothing is changed in Shopify; Taskuary only reads."] },
+      "A shopify_read report or agent reads any address under the Admin API (GET /products.json, /customers.json). An agent's shopify_write - an Admin GraphQL call - waits on its task as a card until you press it, and needs the app's write_ scopes."] },
   // ...a source that is also a keyed read (apireads.json): the same card's key serves the poll, the reports and the agents
   woocommerce: { group: "Everything else", channel: "woocommerce", srcLabel: "Shop", srcPh: "added by Test",
     fields: [["shop address (https://shop.yourco.example)", "host"], ["consumer key (ck_...)", "consumer_key"]],

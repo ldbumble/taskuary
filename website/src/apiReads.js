@@ -30,7 +30,7 @@ const signIn = (t, r) => ({
 });
 // a row names its own fields (NetSuite's account and consumer key, Plaid's environment, Looker's client id); one with no base asks its
 // address too unless its fields already do, and a basic one with neither a user nor fields asks the user name
-const ownHost = (r) => !r.base && !r.service_host && !(r.fields || []).some((f) => f[1] === "host");
+const ownHost = (r) => !r.base && !r.service_host && !(r.fields || []).some((f) => f[1] === (r.host_field || "host"));
 const fieldsOf = (r) => [...(ownHost(r) ? [[`address (${r.host_hint})`, "host", r.default_host || ""]] : []),
   ...(r.fields || (r.auth === "basic" && !r.user ? [["user name", "user"]] : []))];
 const verb = (r) => r.probe_body !== undefined || r.post_only ? "POST" : "GET";

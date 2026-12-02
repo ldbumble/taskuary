@@ -4,9 +4,8 @@
 /* NO VIEW TAKES OVER THE CHAT (the owner, 2026-11-23: "isn't so big it takes up the whole screen - you lose the flow"): the words before a view
    and after it stay on the screen with it. A block's body - a table's rows, a chart's plot, a long list - is held to --v-body, two fifths of
    the chat (the window less the ~360px of page around it), never under 150px or over 300px; the rest scrolls inside its card. Measured at
-   1366x768 the chat is 409px tall and a 12-bar chart stood 538px of it */
+   1366x768 the chat is 409px tall and a 12-bar chart stood 538px of it. (--v-body is global, appTheme.css: a card's picture and dashboard too) */
 .tq-view {
-  --v-body: clamp(150px, calc((100svh - 360px) * .4), 300px);
   --v-pad: 20px; --v-gap: 12px;
   --v-info: #3f6489; --v-info-bg: #f1f5f9; --v-info-bd: #d9e3ec;
   --v-ok: #2f6b34; --v-ok-bg: #f1f6f0; --v-ok-bd: #d6e5d4;

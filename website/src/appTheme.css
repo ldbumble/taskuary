@@ -17,6 +17,10 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
    room above and below, never a full-width panel. ONE WIDTH, --tq-turn-item - a frame never runs past it unless what is in it needs more (a view
    of a wide table; a picture or a video hugs its own shape, taskOutputs.mediaFit). Global, so it holds on every surface a card is drawn on */
 :root { --tq-turn-item: 640px; --tq-frame-bg: #fff; --tq-frame-shadow: 0 1px 3px rgb(38 37 33 / .08), 0 1px 2px -1px rgb(38 37 33 / .08); }
+/* ...AND NO VIEW TAKES THE ROOM ITS CARD NEEDS (viewSpec.css, the owner 2026-11-23): a chart's body, a card's picture or dashboard is held to two
+   fifths of the chat, 150-300px, and scrolls or fits inside itself - at 1024x700 a post's chart pushed its words off the screen beside its Post
+   (the screen walk, 2026-12-02) */
+:root { --v-body: clamp(150px, calc((100svh - 360px) * .4), 300px); }
 /* ...in the dark a step lighter than the chat it stands on - the same colour as the chat, it did not stand at all */
 html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2925) 90%, #fff); --tq-frame-shadow: 0 1px 3px rgb(0 0 0 / .45), 0 1px 2px -1px rgb(0 0 0 / .45); }
 .tq-turn-frame .tq-turn-frame { box-shadow: none; background: transparent; margin: 6px 0; }   /* ...one raised surface: a card inside a card (a bulk row opened) lies flat in it */

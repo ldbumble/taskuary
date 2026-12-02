@@ -606,11 +606,12 @@ def of_task(store, task) -> dict | None:
 def running(store, sid) -> dict | None:
     """The previous run of this workflow while its worker still has it: a turn at work, a start on its way, or a queued start that
     has not given up. One that is merely open - waiting on the owner's yes - is not running, so tomorrow's run still goes; nor is a chat's
-    session kept alive between turns (walk 30: Run now within 30 minutes said "this run is still working" of an agent at rest)."""
-    from . import terminal
+    session kept alive between turns (walk 30: Run now within 30 minutes said "this run is still working" of an agent at rest), nor a turn held
+    at its card for his press (walk 38: the next run was queued behind that card's wait, and nothing ran - the new run sets the card aside, land)."""
+    from . import presswait, terminal
     from .agents import LIVE_STATUSES
     for t in store.dock_tasks(f'workflow:{sid}', limit=3):
-        if t.get('Status') not in LIVE_STATUSES: continue
+        if t.get('Status') not in LIVE_STATUSES or presswait.task_held(store, t['TaskId']): continue
         q, tid = store.get_dispatch(t['TaskId']), t['TaskId']
         turn = any(x.task_id == tid and x.alive and getattr(x, 'busy', True) for x in list(terminal.SESSIONS.values()))  # ...a terminal's is its work
         if at_work(tid) or turn or (q and q.get('State') != 'failed'): return t

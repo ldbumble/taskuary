@@ -150,6 +150,23 @@ class OneRoadTests(Harness):
         rest.busy = False
         self.assertIsNone(workflows.running(self.s, sid), 'at rest between turns, it does not')
 
+    def test_a_run_held_at_its_card_does_not_hold_the_next_run_back(self):
+        """Walk 38 (both roads): the first run's agent was held at its post card, waiting his press (locked rule 3) - its turn still at work -
+        and Run now was queued behind it as "still working": nothing ran, the first card stayed lit. A run waiting on his yes is not running:
+        the next run lands on the routine's task, sets that card aside for good, and its agent starts."""
+        from taskuary import presswait
+        sid = workflow(self.s)
+        self.tick(sid)
+        tid = self.s.dock_tasks(f'workflow:{sid}')[0]['TaskId']
+        rid = self.s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'x'})})
+        at = FakeTerm('held', tid, None); at.busy = True; terminal.SESSIONS['held'] = at
+        with mock.patch.dict(presswait._HELD, {rid: 1}):
+            self.assertIsNone(workflows.running(self.s, sid))
+            got = self.run_now(sid)
+        self.assertEqual((got['task_id'], got['busy']), (tid, False))
+        self.assertEqual(self.s.get_review(rid)['Status'], 'superseded')
+        self.assertEqual(self.session.send_prompt.call_count, 2)
+
     def test_a_named_coding_profile_on_a_general_run_is_an_old_brain_pick_not_a_role(self):
         sid = workflow(self.s, agent='coding')                                                        # no cwd: the regular agent
         self.tick(sid)

@@ -149,7 +149,9 @@ def drop(store, tid: int, slot_id: str, actor: str) -> bool:
     rv = store.get_review(hit['rid']) if hit.get('rid') else None
     if rv and rv.get('Status') == 'pending': store.decide_review(rv['ReviewId'], 'rejected', None, actor, DROPPED)
     mark(store, tid, slot_id, done=True, actor=actor)
-    store.audit('task', tid, 'slot_dropped', actor, detail={'to': hit['out'].get('name') or hit['out'].get('to'), 'kind': hit['out'].get('kind') or 'email'})
+    # ...one drafted is said by its card, "Not sent - you said don't send" (general.presses: a card's own act), never a line under the next card too
+    store.audit('task', tid, 'slot_dropped', actor, detail={'to': hit['out'].get('name') or hit['out'].get('to'), 'kind': hit['out'].get('kind') or 'email',
+                                                           **({'review': rv['ReviewId']} if rv and rv.get('Status') == 'pending' else {})})
     return _left(store, tid, f"Dropped: {hit['text']}.", actor)
 
 

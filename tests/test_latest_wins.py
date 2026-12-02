@@ -137,10 +137,12 @@ def test_an_email_the_owner_dropped_is_told_to_its_agent_and_is_a_line_in_the_ch
     s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:00' WHERE TaskId=?", (tid,))
     for i in slots.open_(s, tid): slots.drop(s, tid, i['id'], 'owner')
     did = [e['what'] for e in events.pending(s, tid) if e['kind'] == 'press']
-    assert did == ['dropped the email to Ray Colton - it will not be sent', 'dropped the email to paula@northwind.example - it will not be sent'], did
+    assert did == ['dropped the email to Ray Colton - it will not be sent'], did
     lines = [m['content'][0]['text'] for m in general.shown_history(s, tid) if m.get('press')]
-    assert lines == ['You dropped the email to Ray Colton - it will not be sent.', 'You dropped the email to paula@northwind.example - it will not be sent.'], lines
-    assert s.get_review(rid)['Status'] == 'rejected'
+    assert lines == ['You dropped the email to Ray Colton - it will not be sent.'], lines
+    # ...and one drafted is said by its card ("Not sent - you said don't send"), its agent told by the card's event - never a line under the
+    # next card that waits as well (the fold walk, 2026-12-02: "You dropped the email to erin@..." stood under the letter to Gail)
+    assert s.get_review(rid)['Status'] == 'rejected' and any(e['kind'] == 'card' for e in events.pending(s, tid))
 
 
 def test_a_reminder_the_agent_set_is_a_line_in_the_chat():

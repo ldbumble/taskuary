@@ -290,7 +290,7 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             x['steps'] = _said(x['steps'])
             if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'])
             # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
-            if any(s.get('took') for s in x['steps']): x['text'] = ''; x.pop('summary', None)
+            if any(s.get('took') for s in x['steps']): x['text'] = ''; x.pop('summary', None); x.pop('tail', None)
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
             # after alike: each after the step it came after in the log (`after`, None before them all) - nothing moves when the turn ends or
             # goes on writing under it after his press

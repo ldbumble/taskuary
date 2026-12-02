@@ -1776,11 +1776,14 @@ def said_nothing(store, tid: int, reply: str) -> bool:
 # THE SILENT TURN'S ROAD, EVERY AGENT'S (the audit, 2026-11-10: a coding agent's empty turn sat as nothing at all): `s` is the session - a chat's
 # or a coding one's - with its own wake(why, said) and `silent`, the mark of a turn woken for saying nothing
 def could_not(s, reply: str) -> str:
-    "A woken-for-silence turn that says nothing again is the agent asking, in its name, the one thing left (COULD_NOT): -> the reply to file."
+    "A woken-for-silence turn that says nothing again asks him the one thing left (COULD_NOT) on a questions card: -> the reply to file."
     if not getattr(s, 'silent', False): return reply
     s.silent = False
-    from .selfclose import ASK_MARKER
-    return f'{ASK_MARKER} {COULD_NOT}' if said_nothing(s.store, s.task_id, reply) else reply
+    if not said_nothing(s.store, s.task_id, reply): return reply
+    # ...asked as every question is, on its one card (proposals 'questions', ask_owner's road) - never a marker in its words (one road, 2026-12-01)
+    from . import proposals
+    proposals.queue(s.store, int(s.task_id), proposals.asks_card('', [{'question': COULD_NOT}])[0], 'agent')
+    return ''
 def woke_for_silence(s, reply: str, owned: bool) -> bool:
     "An owner's ask answered with nothing is said back first, from the task's own rows - no judge to ask: woken once with SILENT. True when it was."
     if not (owned and said_nothing(s.store, s.task_id, reply)): return False

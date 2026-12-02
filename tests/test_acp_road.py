@@ -719,7 +719,9 @@ def test_a_build_a_script_or_a_change_he_asked_for_runs_out_of_the_sandbox_with_
 
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize('cmd', ['sqlcmd -S db9.northwind.example -Q "DROP TABLE rows"', 'sqlcmd -S db9.northwind.example -Q "DELETE FROM rows"',
-                                 'Remove-Item -Recurse -Force C:\\Users\\alex\\Documents\\old', 'git push --force origin main'])
+                                 # ...a folder outside the task's, as this machine spells one: a Windows path is no absolute path on macOS
+                                 'Remove-Item -Recurse -Force C:\\Users\\alex\\Documents\\old' if os.name == 'nt' else 'rm -rf /Users/alex/Documents/old',
+                                 'git push --force origin main'])
 def test_what_destroys_still_waits_for_his_press_out_of_the_sandbox(cmd):
     got, cards, *_ = _walled(cmd)
     assert got[0] == gate.HELD and len(cards) == 1 and cards[0]['command'] == cmd, (cmd, got, cards)

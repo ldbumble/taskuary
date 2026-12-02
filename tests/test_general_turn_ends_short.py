@@ -26,6 +26,12 @@ def a_claude(test):
         p.start(); test.addCleanup(p.stop)
 
 
+def asked(s, tid):
+    "The questions waiting on his card for task `tid` (proposals' one questions card)."
+    from taskuary import proposals
+    return [a['question'] for r in proposals.asks_waiting(s, tid) for a in proposals.asks_of(proposals._draft(r))]
+
+
 def researcher(s):
     s.upsert_agent('researcher', 'research', 'cli', '{}')
     return s.create_task({'Title': 'Brief me before the renewal meeting', 'Kind': 'general', 'Status': 'open',
@@ -333,10 +339,7 @@ class AnOwnersAskAnsweredWithNothingTests(unittest.TestCase):
         seen = turn(s, tid, self.EMPTY, judge=self.no_judge)
         self.assertEqual(len(seen['prompts']), 2, 'once - never a loop')
         self.assertIn('without a word to the owner', seen['prompts'][1])
-        said = [c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE]
-        self.assertEqual(said[-1], general.COULD_NOT, 'in the chat, in its own name')
-        asked = s.last_worker_event(tid, skip=ws.NOTES)
-        self.assertEqual((asked['Kind'], asked['Text']), ('input_needed', general.COULD_NOT), 'the normal ask: the agent waits on the owner')
+        self.assertEqual(asked(s, tid), [general.COULD_NOT], 'one questions card, the normal ask: the task waits on the owner')
 
     def test_a_turn_with_no_words_at_all_is_the_same_turn_that_said_nothing(self):
         """The audit, 2026-11-10: a CLI's turn that ended on tool calls alone came back '' - filed as "the model returned an empty response",
@@ -344,9 +347,7 @@ class AnOwnersAskAnsweredWithNothingTests(unittest.TestCase):
         s = MemoryStore(); a_claude(self); tid = researcher(s)
         seen = turn(s, tid, '', judge=self.no_judge)
         self.assertEqual(len(seen['prompts']), 2, 'woken once')
-        said = [c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE]
-        self.assertEqual(said[-1], general.COULD_NOT)
-        self.assertEqual(s.last_worker_event(tid, skip=ws.NOTES)['Kind'], 'input_needed', 'its question waits - never a failure')
+        self.assertEqual(asked(s, tid), [general.COULD_NOT], 'its question waits on its card - never a failure')
 
     def test_a_woken_turn_that_answers_keeps_its_own_words(self):
         s = MemoryStore(); a_claude(self); tid = researcher(s)

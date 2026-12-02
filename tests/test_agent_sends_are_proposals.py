@@ -747,12 +747,15 @@ def test_a_query_card_is_named_by_what_its_statement_does():
     from taskuary.store import MemoryStore
     s = MemoryStore()
     # ...the statement itself once, in the card's body (walk 38: "Run this DELETE: DELETE FROM invoices ..." over a box holding the same SQL)
-    assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'DELETE FROM invoices WHERE id IN (9001, 9002)'}) == 'run a DELETE on PostgreSQL'
-    assert proposals.tool_words(s, {'type': 'postgresql', 'query': "/* tidy */ update invoices set note = 'x'", 'database': 'orders'}).startswith('run a UPDATE on orders')
+    # ...and plainly, what it does it to (walk 39: "Run a DELETE on Northwind orders (Postgres)" shouted the keyword and named no table)
+    assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'DELETE FROM invoices WHERE id IN (9001, 9002);'}) == 'delete from invoices on PostgreSQL'
+    assert proposals.tool_words(s, {'type': 'postgresql', 'query': "/* tidy */ update invoices set note = 'x'", 'database': 'orders'}).startswith('update invoices on orders')
+    assert [databases.clause(q) for q in ('DROP TABLE IF EXISTS "Orders"', 'insert into t(a) values (1)', 'with x as (select 1) delete from t', 'TRUNCATE', '')] \
+        == ['drop table if exists "Orders"', 'insert into t', 'delete', 'truncate', '']
     assert proposals.tool_words(s, {'type': 'postgresql', 'query': 'select * from invoices'}) == 'read a query on PostgreSQL'
     # ...whichever field names it (walk 36: a DELETE sent as `sql` - a routine's step, a held call - headed its card "Read postgresql")
     for k in ('sql', 'statement'):
-        assert proposals.tool_words(s, {'type': 'postgresql', k: 'DELETE FROM invoices WHERE id IN (9001)'}) == 'run a DELETE on PostgreSQL', k
+        assert proposals.tool_words(s, {'type': 'postgresql', k: 'DELETE FROM invoices WHERE id IN (9001)'}) == 'delete from invoices on PostgreSQL', k
     assert [databases.statement(q) for q in ("with x as (select 1) delete from t", "with x as (select 1) select * from x", "  (SELECT 1)",
                                              "select 'delete from t'", '')] == ['delete', 'select', 'select', 'select', '']
 

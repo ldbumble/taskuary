@@ -48,6 +48,16 @@ def statement(query) -> str:
     if not (m := _LEADS.match(q)): return ''
     k = m.group(1).lower()
     return (w.group(1).lower() if (w := _WRITES.search(q, m.end())) else 'select') if k == 'with' else k
+# ...AND WHAT IT DOES IT TO, in the statement's own leading clause (walk 39: a card headed "Run a DELETE on <the database>" named no table, and
+# shouted the keyword): "delete from invoices", "drop table if exists orders" - its keywords lower-case, the name as written
+_CLAUSE = re.compile(r'([A-Za-z]+(?:\s+(?:from|into|table|only|if|not|exists|index|view|database|schema|unique|temporary|temp|or|replace|materialized)\b)*)'
+                     r'\s+([\w."`\[\]]+)', re.I)
+def clause(query) -> str:
+    "A statement as its leading clause says it ('delete from invoices') - its kind alone where a WITH leads it or it names nothing."
+    q = re.sub(r"'(?:[^']|'')*'", "''", str(query or ''))
+    m = _LEADS.match(q)
+    c = _CLAUSE.match(q, m.start(1)) if m and m.group(1).lower() != 'with' else None
+    return f"{' '.join(c.group(1).lower().split())} {c.group(2)}" if c else statement(q)
 
 
 # EVERY EXECUTOR THAT RUNS A SQL STATEMENT, and every field a call names its statement by (walk 36: a Postgres DELETE sent as `sql` ran with no

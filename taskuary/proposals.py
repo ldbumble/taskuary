@@ -741,16 +741,17 @@ def tool_words(store, p: dict) -> str:
     where = next((str(p[k]) for k in WHERE_KEYS if p.get(k)), '')
     # ...A QUERY IS NAMED BY WHAT IT DOES, read off its own grammar (databases.statement): a DELETE is never "read this query" - whichever field
     # names the statement (walk 36: a DELETE sent as `sql` headed its card "Read postgresql")
-    from .databases import READS, statement
+    from .databases import READS, clause, statement
     # ...and THE CODE ITSELF ONCE, IN THE CARD'S BODY (walk 38: "Run this DELETE: DELETE FROM invoices ..." headed a card whose box held the same SQL)
     q = next((str(p[x]) for x in SQL_KEYS if str(p.get(x) or '').strip()), '')
     op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
-    if (k := statement(q) if q else '') and k not in READS: verb, what = 'run', f'a {k.upper()}' + (f' on {where}' if where else '')
+    # ...in its own leading clause, plainly (walk 39: "Run a DELETE on <the database>" - the keyword shouted, the table unsaid)
+    if (k := statement(q) if q else '') and k not in READS: verb, what = clause(q), f'on {where}' if where else ''
     else: what = where or ('a query' if q else 'a script' if str(p.get('script') or '').strip() else op or t.replace('_', ' '))
     try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
     except (TypeError, ValueError): c = None
     on = (c or {}).get('Name') or ''
-    return f"{verb} {what}" + (f" on {on}" if on else '')
+    return ' '.join(x for x in (verb, what, f'on {on}' if on else '') if x)
 
 
 def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = None, unheard: bool = False) -> dict | None:

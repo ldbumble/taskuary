@@ -10,7 +10,7 @@ taking it out of PLANNED - PRs welcome.
 import contextlib, contextvars, functools, hashlib, io, json, os, re, sqlite3, threading, time
 from datetime import datetime, timedelta
 from loguru import logger
-from . import aiusage, apireads, spawn
+from . import aiusage, apireads, apiwrites, spawn
 from .timewords import ago_m, plural, span
 from . import shipped
 
@@ -982,6 +982,8 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             **{e: _lazy('nosql', f'run_{e}') for e in ('mongodb', 'redis', 'neo4j')},       # reads only, each engine its own way (nosql.py)
             # a vendor's REST API read with a key, one row each in apireads.json; and DynamoDB's reads on its own card's keys
             **{f'{t}_read': _lazy('apireads', 'runner')(t) for t in apireads.types()},
+            # ...and the same key's writes, only where the row lists them - a write, so an agent's waits for his press (apiwrites.py)
+            **{apiwrites.rtype(t): _lazy('apiwrites', 'runner')(t) for t in apiwrites.types()},
             'dynamodb': _lazy('aws', 'run_dynamodb'),
             'obsidian_read': _lazy('obsidian', 'run'),        # an Obsidian vault: a folder of notes on this computer, read where it lies
             # treg over its hosted MCP: search the catalogue (free), then call one endpoint.
@@ -1403,6 +1405,7 @@ CONNECTION_OF = {'mssql': mssql_connection, 'winrm': winrm_connection, 'database
                  'obsidian_read': lambda store, connector_id=None: _card(store, 'obsidian', 'api_key', connector_id),     # its vault folder
                  **{f'{t}_read': _read_card(t) for t in apireads.types()
                     if t not in apireads.BORROWED},
+                 **{apiwrites.rtype(t): _read_card(t) for t in apiwrites.types()},
                  'azure': azure_connection, 'azure_blob': azure_connection, 'azure_logs': azure_connection,
                  'entra_users': azure_connection, 'entra_groups': azure_connection,
                  'entra_signins': azure_connection, 'entra_licenses': azure_connection,
@@ -1444,6 +1447,7 @@ def gate(store, cfg: dict) -> None:
     # A REPORT READS (2026-10-25): a comment or a move on a tracker reaches people, and a schedule is nobody's press
     from .trackers import TYPES
     if t in TYPES: raise RuntimeError(f'{t} writes to a tracker - it runs only as a proposal you approve on a task, never as a report source')
+    if t in map(apiwrites.rtype, apiwrites.types()): raise RuntimeError(f'{t} writes to {card_of(t)} - it runs only on your press on a task, never as a report source')
     if t in STORE_BACKED or not (c := _connector(store, card_of(t), cfg.get('connector_id'))): return
     if not c.get('Active'): raise RuntimeError(f'the {card_of(t)} connection is off - turn it on under Connections')
     from . import scopes

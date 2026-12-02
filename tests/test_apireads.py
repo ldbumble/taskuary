@@ -3,7 +3,7 @@ its one cheap GET - each fed the answer its vendor's docs show - and nothing but
 import json, re, unittest
 from unittest import mock
 
-from taskuary import apireads, channels, connectorcatalog, inboxes, reports, scopes
+from taskuary import apireads, channels, connectorcatalog, devtools, inboxes, reports, scopes
 from taskuary.store import MemoryStore
 
 # the probe's answer, shaped as each vendor documents it (not live captures)
@@ -77,7 +77,8 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'gong': {'requestId': 'r1', 'records': {'totalRecords': 1}, 'users': [{'id': '1', 'emailAddress': 'alex@northwind.example'}]},
        'veeva': {'responseStatus': 'SUCCESS', 'users': [{'user': {'id': 1, 'user_name__v': 'api@northwind.example'}}]},
        # the connector batch of 2026-12-02, each its probe's answer as the vendor documents it
-       'euka': {'keyId': 'k1', 'ownerManagerId': 'm1', 'name': 'Northwind reports', 'brandAccessMode': 'all', 'brandIds': []}}
+       'euka': {'keyId': 'k1', 'ownerManagerId': 'm1', 'name': 'Northwind reports', 'brandAccessMode': 'all', 'brandIds': []},
+       'notion': {'object': 'user', 'id': 'u1', 'name': 'Northwind reader', 'type': 'bot', 'bot': {'workspace_name': 'Northwind'}}}
 # a vendor that swaps the card's credentials for a bearer first answers its sign-in like this (each vendor's documented shape)
 TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in': '14399', 'status': 'approved'},
           'fedex': {'access_token': 'fx-tok', 'token_type': 'bearer', 'expires_in': 3599, 'scope': 'CXS'},
@@ -121,7 +122,7 @@ class EveryRowIsAWorkingCard(unittest.TestCase):
         from taskuary import inboxes
         from tests.test_apireads_signed import DOC as SIGNED
         for t, r in apireads.table().items():
-            if t in inboxes.TYPES or t in SIGNED: continue  # a card that brings work in tests through its source; a signed one in test_apireads_signed
+            if t in inboxes.TYPES or t in SIGNED or t in devtools.TESTS: continue  # a card that brings work in tests through its source; a signed one in test_apireads_signed
             cfg = {'host': 'https://ci.northwind.example', 'user': 'alex', **{n: 'f1' for _, n in r.get('fields') or []}}
             cid, key = card(s, t, KEYS.get(t, 'key-1'), **cfg), KEYS.get(t, 'key-1')
             net._TOKENS.clear()

@@ -875,7 +875,7 @@
       "title": "Notion",
       "group": "Project management",
       "planned": false,
-      "desc": "Notion pages shared with your integration show on your work rail as they change — a FEED by default: edits are information, not assignments.",
+      "desc": "Notion pages shared with your integration show on your work rail as they change — a FEED by default: edits are information, not assignments. Agents and reports read pages and databases with the same secret; a page written or a comment waits for your press.",
       "match": [
         "notion"
       ]

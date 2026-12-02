@@ -7520,14 +7520,14 @@ def concierge_stop():
     for c in live: c.set()
     return {'stopped': len(live)}
 
-class ArriveBody(BaseModel): leaving: bool = False
+class ArriveBody(BaseModel): leaving: bool = False; keep: bool = False
 
 @app.post('/api/concierge/arrive')
 def concierge_arrive(body: ArriveBody = ArriveBody()):
     """The owner is in front of the chat (the page opened, the window got focus) or just left it. The first time on a new
     day, or back after a long gap, the chat opens with the day in a breath (welcome.arrive) - code, never a model call."""
     from . import welcome
-    return welcome.arrive(store, actor=ACTOR, leaving=body.leaving)
+    return welcome.arrive(store, actor=ACTOR, leaving=body.leaving, keep=body.keep)
 
 class ConciergeStreamBody(BaseModel):
     mode: str = 'say'; text: str | None = None; key: str | None = None; only: str | None = None; context_mid: int | None = None

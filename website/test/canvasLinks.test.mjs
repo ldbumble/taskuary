@@ -104,3 +104,13 @@ test("a link kept from when skills were called playbooks opens the same place", 
   assert.deepEqual(canvasRequestFromHash("#report=new-playbook", 3), canvasRequestFromHash("#report=new-skill", 3));
   assert.equal(canvasRequestFromHash("#playbook=weekly-close", 3).state.open, "pb:weekly-close");
 });
+
+// THE SCREEN WALK (2026-12-02): a reload on #task=1 after a night away opened "Good morning" with Back greyed - the day's opener cleared
+// the table over the address the page had just opened at. The greeting clears only an opening with no place, or a later return.
+test("the day's opener keeps the place a page opened at, and clears it on a later return", async () => {
+  const { keepsPlace } = await import("../src/canvasLinks.js");
+  assert.equal(typeof keepsPlace, "function");
+  assert.equal(keepsPlace({ opening: true, hash: "#task=1" }), true);
+  assert.equal(keepsPlace({ opening: true, hash: "" }), false);
+  assert.equal(keepsPlace({ opening: false, hash: "#task=1" }), false);
+});

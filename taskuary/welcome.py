@@ -307,10 +307,13 @@ def _reading(now: datetime):
     at = _CATCHUP.get('at')
     return None if not at else 'wait' if now - at < timedelta(seconds=CATCHUP_WAIT) else 'late'
 
-def arrive(store, now: datetime = None, actor: str = 'owner', leaving: bool = False) -> dict:
+def arrive(store, now: datetime = None, actor: str = 'owner', leaving: bool = False, keep: bool = False) -> dict:
     """The owner is in front of the desktop chat (it opened, or the window got focus). Once a day - or after GAP_HOURS
     away - the chat opens with the day, as a line with the walk's Next under it; otherwise it only notes they were here.
-    `leaving` (the window lost focus) only notes it. Never while the walk is handed to the phone: that chat is where they are."""
+    `leaving` (the window lost focus) only notes it. Never while the walk is handed to the phone: that chat is where they are.
+    `keep`: the page opened at an address that names a place - that place is where he sat down, so the day's opener is spent unsaid
+    and the table left as it is (a reload on #task=1 after a night away drew "Good morning" over the task he was on, and put it
+    down - the screen walk, 2026-12-02)."""
     from . import concierge, general, remote_assistant
     now = now or datetime.now()
     new_day, back, prev = due(store, now)
@@ -319,6 +322,7 @@ def arrive(store, now: datetime = None, actor: str = 'owner', leaving: bool = Fa
         if leaving: store.set_setting(SEEN_KEY, _stamp(now), 'assistant')
         else: touch(store, now, SEEN_KEY)
         return {'said': ''}
+    if keep: _spend(store, now, prev); return {'said': ''}
     reading = _reading(now)
     tid = general.dock_task(store, actor)[0]['TaskId']
     if reading == 'wait':

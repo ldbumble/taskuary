@@ -234,6 +234,9 @@ export const sinceOpener = (messages) => {
   const at = (messages || []).findLastIndex((m) => m?.card?.kind === "brief");
   return at > 0 ? messages.slice(at) : messages;
 };
+// ...and the item on the table IS DRAWN only where its card stands live in what the chat draws: a reload of #task=1 with that task the
+// server's Current, its card nowhere in the record since the opener, drew the greeting alone (the screen walk, 2026-12-02)
+export const tableDrawn = (messages, key) => !!key && sinceOpener(messages || []).some((m) => m?.card && !m.done && !m.card.background_event && keyed(m.card, key));
 // ...and a RELOADED conversation knows only the server's word. The page's `done` mark does not travel in the history, so
 // after "All read, next" on the last batch found nothing next, the reload drew the read batch live again while the server
 // said nothing was on the table (the owner, 2026-10-02: "it reopens the same 4 again before disappearing"). Every item

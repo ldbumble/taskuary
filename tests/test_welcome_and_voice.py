@@ -200,6 +200,16 @@ class ArrivalTests(unittest.TestCase):
         self.assertNotIn('cleared', self.arrive(s, now + timedelta(minutes=5)))         # a second look the same morning leaves it
         self.assertEqual(railwalk.on(s), 'msg:2')
 
+    def test_the_opener_on_a_page_opened_at_a_place_leaves_it_on_the_table(self):
+        # the screen walk, 2026-12-02: a reload on #task=1 after a night away drew the greeting and put the task he was on down
+        s = store(); now = datetime.now().replace(hour=8, minute=0, second=0, microsecond=0)
+        s.set_setting(welcome.CLOSED_KEY, ago(14, now=now), 't')
+        s.set_setting(railwalk.KEY, json.dumps({**railwalk._blank(), 'on': 'msg:1', 'members': ['msg:1']}), 't')
+        with mock.patch.object(funnel, 'pile', return_value={'items': ITEMS}): out = welcome.arrive(s, now, keep=True)
+        self.assertEqual(out, {'said': ''}, 'no greeting over the place he opened at')
+        self.assertEqual(railwalk.on(s), 'msg:1', 'the place the page opened at stays on the table')
+        self.assertEqual(self.arrive(s, now + timedelta(minutes=5))['said'], '', 'spent: a later look the same morning says nothing')
+
     def test_a_fresh_install_and_a_second_look_the_same_morning_say_nothing(self):
         s = store(); now = datetime.now().replace(hour=9, minute=0)
         self.assertEqual(self.arrive(s, now)['said'], '')                               # nobody to welcome back yet

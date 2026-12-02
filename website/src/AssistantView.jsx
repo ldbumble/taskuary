@@ -76,7 +76,7 @@ import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./prompt
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, proposalSay } from "./proposalCard.js";
-import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, arrivedAt, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, walkOf, walkPlace } from "./funnelPile.js";
+import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, arrivedAt, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
@@ -88,7 +88,7 @@ import * as pageView from "./pageView.js";
 import DigestText from "./DigestText.jsx";
 import { firstAppLink, linkName, navBack, navTarget, onBackTo, onStep, openAppLink, recordPlace } from "./appLinks.js";
 import { goStraight } from "./SetupWithAi.jsx";
-import { BOARD, hashFor, opensTask } from "./canvasLinks.js";
+import { BOARD, hashFor, keepsPlace, opensTask } from "./canvasLinks.js";
 import { canSend, cannotStart, useCapabilities } from "./capabilities.js";
 import { place } from "./words.js";
 import { CONNECT_AI, connectAi } from "./ConnectAi.jsx";
@@ -1358,6 +1358,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const chatEpoch = useRef(0);
   const resettingRef = useRef(false);
   const turnFlight = useRef(false);       // React state updates after the event; this closes same-tick double submits
+  const arrived = useRef(false);          // the page's first arrive is its opening: the address it opened at is kept (keepsPlace)
   const turnsBegun = useRef(0);           // every turn sent, counted: a read sent before one began is older than its answer (readChat)
   const openExtra = useRef(null);         // the agent start / act a task opened by name rides in on (openTaskCard -> landed)
   const stopRef = useRef(null);           // the Stop beside the dots: aborts the turn being waited on
@@ -1807,9 +1808,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const arrive = (leaving = false) => {
       if (!leaving && Date.now() - last < 60_000) return;
       if (!leaving) last = Date.now();
+      const opening = !leaving && !arrived.current; if (!leaving) arrived.current = true;
       // ...and a new opener comes up with nothing on the table (the owner, 2026-11-01): the server put the walk down (welcome._clear_walk),
       // and the row the page still held kept "on the table" on the rail under the greeting
-      api.post("/api/concierge/arrive", { leaving }).then(({ data }) => {
+      api.post("/api/concierge/arrive", { leaving, keep: keepsPlace({ opening, hash: window.location.hash }) }).then(({ data }) => {
         if (data?.cleared && !turnFlight.current) { putOnTable(null, "sync"); setFoldedKey(null); loadPileRef.current?.(true); }
         if (data?.said || data?.drawn) readChat().catch(() => {});
       }).catch(() => {});
@@ -3354,7 +3356,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // on, was taken for that reload and opened nothing (the dead-end walk's RING, 2026-10-20)
     // ...BUT A PAGE OPEN OVER IT IS PUT DOWN: Back from Reports or Settings opened over the task lands on that task's own address, and this
     // took it for a reload and left the page drawn, the task hidden and no Back left (the 2026-10-25 sweep) - the 'home' road below, here
-    else if (request.kind === "task" && request.fromUrl && !request.start && !request.act
+    // ...and only where that task's card is drawn (tableDrawn): Current with no card of its own in the chat drew nothing over the greeting
+    else if (request.kind === "task" && request.fromUrl && !request.start && !request.act && tableDrawn(msgsRef.current, currentRef.current?.key)
       && Number(currentRef.current?.tid ?? /^task:(\d+)$/.exec(currentRef.current?.key || cardRef.current || "")?.[1] ?? 0) === Number(request.tid)) {
       if (browsing) { setRailOpen(false); setFoldedKey(null); browseDownRef.current?.(); putOnTable(null, "view"); }
       navHow.current = "replace";

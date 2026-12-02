@@ -465,34 +465,24 @@ class ACPCoding:
             except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
         self.stop_reason, self.turns = stop, self.turns + 1
         if quota and self.store and self.task_id:
-            from . import workerstate as ws
+            from . import turnend
             from .wrapup import PAUSE_MARKER
             if tail := self.transcript_text(2000).strip():
                 self.store.add_comment(self.task_id, self.agent, 'agent', f'{PAUSE_MARKER}\n{tail}')
-            ws.record(self.store, self.task_id, self.sid, 'failed', text=quota, source='acp')
+            turnend.cut(self.store, self.task_id, self.sid, 'acp', quota, failed=True)
             self.client.close()
             return self._gone()
         if ok: self._used(since, int((time.monotonic() - t0) * 1000))
         if not self.client.alive(): return self._gone()
         # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
         if stop == 'cancelled' and self.store and self.task_id:
-            from . import workerstate as ws
-            ws.record(self.store, self.task_id, self.sid, 'stopped', text=said[:4000], source='acp')
+            from . import turnend
+            turnend.cut(self.store, self.task_id, self.sid, 'acp', said)
             if again and not str(said or '').strip(): self._owed = [asked[len(STOPPED_ON):].strip()]
             return self._unanswered() or self._idle(said, turn=False)
-        # ...ITS END_TURN FILED AS A CHAT'S IS (general.read_summary, summary_ends, file_summary): kept and filed nowhere, its nothing_left was read
-        # by nothing. Its questions are ask_owner's card, never read off its words
-        if ok and self.store and self.task_id:
-            try:
-                said, summ = general.read_summary(self.store, self.task_id, general.with_marks(self.task_id, said))
-                general.summary_ends(self.store, self.task_id, summ)
-                general.file_summary(self.store, self.task_id, summ)
-            except Exception as e: logger.warning(f'acp coding {self.sid}: its turn summary was not filed - {e}')     # ...its turn still ends
-        # ...and a turn that said nothing takes the chat's road (general.could_not, woke_for_silence): woken once, then its one question
-        if ok and (asked := general.could_not(self, said)) != said:
-            said = asked; self._record({'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': said}})
-        self._idle(said)
-        if ok: general.woke_for_silence(self, said, self.owned)
+        # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event): its summary, its silence, its wake -
+        # never a wake for a turn that failed: it is said, never retried
+        self._idle(said, failed=not ok)
 
     def _unanswered(self) -> bool:
         """NOTHING HE TYPED IS DROPPED BY HIS STOP (the owner's rule; the recorded stop, 2026-11-11: two lines typed into a coding turn joined
@@ -545,14 +535,14 @@ class ACPCoding:
         except Exception as e: logger.debug(f'acp coding {self.sid}: what the turn used was not read - {e}'); return
         aiusage.coding_turn(self.store, self.task_id, self.sid, self.cli, self.started, ms, use)
 
-    def _idle(self, said: str = '', turn: bool = True):
+    def _idle(self, said: str = '', turn: bool = True, failed: bool = False):
         "A turn ended: the agent waits on the owner, the Board hears it, and what waited in the waiting room goes in now."
         self.busy, self.seeding, self.last = False, False, time.time()
         from . import chatlog                       # ...its last words, held back a beat as they streamed (CHUNK_S), go into the log at its end
         chatlog.flush(self.store, self.task_id)
         general.answered(self.task_id, 0)          # the turn is over: "at work" stays only for a line still kept for the next one
         if said: self.witness.note({'k': 'done', 'text': said})
-        if turn: self._event('Stop', last_assistant_message=said)
+        if turn: self._event('Stop', last_assistant_message=said, **({'taskuary_failed': True} if failed else {}))
         from . import handraise, waitroom, live
         try: live.emit('task-changed', task_id=self.task_id)
         except Exception: pass

@@ -3072,8 +3072,8 @@ def assistant_seen(task_id: int):
 def assistant_cancel(task_id: int):
     """The stop button. The ONLY thing that stops an answer being written - walking away does
     not (see the stream's docstring)."""
-    from . import general
-    return {'stopped': general.stop_turn(store, task_id)}
+    from . import turnend
+    return {'stopped': turnend.stop(store, task_id)}
 
 @app.post('/api/tasks/{task_id}/assistant/stream')
 async def assistant_stream(task_id: int, body: AssistantMessageBody):
@@ -3454,11 +3454,11 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     if not task: raise HTTPException(404, 'task not found')
     coding = str(task.get('Kind') or '').lower() in hub_agents.CODING_KINDS
     o = _ready_ai(pick, coding)
-    from . import workerstate as ws
+    from . import turnend, workerstate as ws
     asked = [r for r in ws.status(store, task_id)['requests'] if ws.own_question(r)]     # ...its question goes on with the work (ws.carry)
     at_work = False
     if (s := general.session_for(task_id)):
-        if (at_work := bool(s.busy)) and general.stop_turn(store, task_id):
+        if (at_work := bool(s.busy)) and turnend.stop(store, task_id):
             end = time.time() + 5
             while s.busy and time.time() < end: time.sleep(0.05)
         hub_term.close(s.sid)
@@ -12099,8 +12099,8 @@ def cancel_task_agent(task_id: int):
     """Stop THIS TURN of a coding session over ACP (acpcoding.py): session/cancel - the conversation stays, and what is typed next carries
     on. A pty's turn is stopped by the key its CLI stops on, Esc - the x on the turn was the one stop left there and did nothing (the owner,
     2026-11-10: "we should have x button for agent to stop in middle of the work"); the session itself ends at /agent/stop."""
-    from . import general
-    return {'stopped': general.stop_turn(store, task_id)}
+    from . import turnend
+    return {'stopped': turnend.stop(store, task_id)}
 
 @app.post('/api/tasks/{task_id}/agent/stop')
 def stop_task_agent(task_id: int):

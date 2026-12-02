@@ -1776,8 +1776,8 @@ def _show_roots() -> list:
 SHOWN_SAY, SHOWN_CHARS = 'WHAT THE FILES YOU SHOWED SAY, as the owner will open them', 1500
 
 
-def show_files(store, tid: int, paths) -> str:
-    "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each."
+def show_files(store, tid: int, paths, refused: list = None) -> str:
+    "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - into `refused` too."
     from pathlib import Path
     from . import outputs, session_artifacts
     from .general import file_name
@@ -1811,6 +1811,7 @@ def show_files(store, tid: int, paths) -> str:
         rows.append({'id': a['ArtifactId'], 'name': a.get('Name') or p.name, **({'title': title} if title else {}), 'path': f"shown:{a['ArtifactId']}", 'kind': 'shown',
                      'content_type': a.get('ContentType') or '', 'size': a.get('Size') or 0, 'url': f"/api/task-artifacts/{a['ArtifactId']}"})
     from . import attachtext
+    if refused is not None: refused.extend(f'{n} was not shown - {w}' for n, _, w in (x.partition(': ') for x in why))
     say = attachtext.block(attachtext.of_paths(reads), SHOWN_SAY, file_cap=SHOWN_CHARS)
     if not rows and not say: raise ValueError('nothing was shown - ' + '; '.join(why))
     # ...WHERE it stands is the chat's, not the agent's to say (the walk, 2026-11-22: told "under your answer", the agent wrote "the chart below"

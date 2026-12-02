@@ -32,7 +32,7 @@ from . import funnel, general, llm as llm_mod, store as store_mod, toolcatalog
 from .redact import secrets as _scrub
 from .assistant import _ts
 from . import asks, attachtext, buttons, lanes, operations, timewords, workerstate as ws, words as places
-from . import bulk as bulk_mod
+from . import bulk as bulk_mod, turnend
 from .store import task_ref, TQ_REF
 from . import shipped
 
@@ -1533,21 +1533,13 @@ def _bulk(store, tid: int, item: dict | None, kind: str, p: dict, text: str, act
     return {'say': say_, 'options': [], 'chips': [], 'decision': {'verb': 'next' if off else 'setting'}, 'did': kind, 'rows': len(out['done'])}
 
 
-def stop_turn(t: int) -> bool:
-    """The x on a task's running turn, the one stop the desk has (the owner, 2026-11-10: "we should have x button for agent to stop in middle
-    of the work"): a general agent's answer stopped (server /assistant/cancel), a coding turn cancelled (/agent/cancel). The session stays."""
-    from . import terminal
-    s = general.session_for(int(t))
-    return bool(s and s.stop()) or terminal.cancel_turn(int(t))
-
-
 def _stop_now(store, tid: int, item: dict | None, t: int | None, actor: str) -> dict:
-    """"stop the agent" typed on the desk STOPS it - through the x's own road (stop_turn) - and says so in one line. Stop and save left the
+    """"stop the agent" typed on the desk STOPS it - through the x's own road (turnend.stop) - and says so in one line. Stop and save left the
     desk (b757c3e0d), so there was no button to light, and the Assistant answered "Stopping it." over an agent it never touched. A typed
     put-down acts (2026-10-23); this is one. No agent running is said, never pretended."""
     ref = task_ref(t) if t else ''
     if not t or not _on_task(t): say_ = f"No agent is running{' on ' + ref if ref else ''} - nothing to stop."
-    elif stop_turn(t): say_ = f"Stopped the agent on {ref} - type to it to carry on."
+    elif turnend.stop(store, int(t)): say_ = f"Stopped the agent on {ref} - type to it to carry on."
     else: say_ = f"The agent on {ref} did not stop - press the x on its turn."
     record_related(store, tid, item, 'assistant', say_)
     stopped = say_.startswith('Stopped')

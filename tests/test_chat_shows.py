@@ -31,7 +31,7 @@ class ShowFilesTests(unittest.TestCase):
 
     def test_a_file_from_the_working_folder_is_copied_onto_the_task(self):
         f = self.scratch / 'spend.png'; f.write_bytes(PNG)
-        general._show_files(self.s, self.tid, [str(f)], [])
+        general._show_files(self.s, self.tid, [str(f)])
         [row] = self.shown()
         self.assertEqual((row['Name'], row['ContentType']), ('spend.png', 'image/png'))
         self.assertTrue(sa.confined(row['Path']))           # its own copy, kept after the scratch folder is cleared
@@ -40,13 +40,13 @@ class ShowFilesTests(unittest.TestCase):
 
     def test_a_file_outside_the_working_folder_is_refused_and_the_task_says_so(self):
         outside = config.home() / 'secrets.png'; outside.write_bytes(PNG)
-        general._show_files(self.s, self.tid, [str(outside)], [])
+        general._show_files(self.s, self.tid, [str(outside)])
         self.assertEqual(self.shown(), [])
         self.assertTrue(any('secrets.png was not shown' in (c.get('Body') or '') for c in self.s.list_comments(self.tid)))
 
     def test_only_pictures_pages_and_tables_can_be_shown(self):
         f = self.scratch / 'tool.exe'; f.write_bytes(b'MZ' + bytes([0x90, 0, 3, 0, 0, 0, 0xff, 0xff]))
-        general._show_files(self.s, self.tid, [str(f)], [])
+        general._show_files(self.s, self.tid, [str(f)])
         self.assertEqual(self.shown(), [])
         self.assertTrue(any('cannot be shown' in (c.get('Body') or '') for c in self.s.list_comments(self.tid)))
 
@@ -71,13 +71,13 @@ class ShownInTheChatTests(unittest.TestCase):
         # ...placed by its turn at the turn's foot, a page stood under a card raised after it (the owner's live app, 2026-12-02)
         from taskuary import chatlog
         chatlog.put(self.s, self.tid, 'turn', 't:s1:0', {'started': 1.0, 'sid': 's1'}, state='working')
-        general._show_files(self.s, self.tid, [str(self.scratch / 'spend.png')], [])
+        general._show_files(self.s, self.tid, [str(self.scratch / 'spend.png')])
         [t] = [x for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'turn']
         [st] = t['steps']
         self.assertEqual((st['name'], json.loads(st['output'].partition(agenttools.FILES_MARK)[2])[0]['name']), ('show', 'spend.png'))
 
     def test_a_picture_is_served_as_itself_and_a_page_only_as_text(self):
-        general._show_files(self.s, self.tid, [str(self.scratch / n) for n in ('spend.png', 'spend.html')], [])
+        general._show_files(self.s, self.tid, [str(self.scratch / n) for n in ('spend.png', 'spend.html')])
         rows = {a['Name']: a for a in self.s.list_task_artifacts(self.tid)}
         pic = self.get(f"/api/task-artifacts/{rows['spend.png']['ArtifactId']}")
         self.assertEqual((pic.status_code, pic.headers['content-type'], pic.content), (200, 'image/png', PNG))
@@ -87,7 +87,7 @@ class ShownInTheChatTests(unittest.TestCase):
 
     def test_a_pdf_is_served_for_the_viewer_and_downloads_as_itself(self):
         pdf = b'%PDF-1.4\n%%EOF'; (self.scratch / 'terms.pdf').write_bytes(pdf)
-        general._show_files(self.s, self.tid, [str(self.scratch / 'terms.pdf')], [])
+        general._show_files(self.s, self.tid, [str(self.scratch / 'terms.pdf')])
         [row] = [a for a in self.s.list_task_artifacts(self.tid) if a['Name'] == 'terms.pdf']
         got, dl = (self.get(f"/api/task-artifacts/{row['ArtifactId']}{q}") for q in ('', '?download=true'))
         self.assertEqual((got.headers['content-type'], got.content), ('application/pdf', pdf))

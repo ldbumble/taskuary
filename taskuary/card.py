@@ -327,9 +327,9 @@ def settled(store, tid, since: str = '') -> list:
     return [{**c, 'did': did(store, c)} for c in (of_review(store, r) for r in rows if cq.in_line({**r, 'Status': 'pending', 'DecideNote': None}))]
 
 
-# WHETHER HIS PRESS WAKES THE AGENT IS ITS CARD'S, NOT ITS TURN'S (the owner, said ~40 times): a press whose end is the act itself - a Send -
-# wakes nobody; the agent goes on only where a step of its OWN follows, which it gave as the card's `then` when it raised it. It was a word in
-# the turn's end_turn whose meaning lived only in that tool's text, and a trim of the text made every Send wake it to say it went (d6e6a670a)
+# A PRESS WHOSE END IS THE ACT ITSELF - A SEND - WAKES NOBODY (the owner, said ~40 times): the agent goes on where a step of its OWN follows,
+# which it gave as the card's `then` when it raised it, or where its job is still unmet (unmet). That last reads end_turn's nothing_left, whose
+# field text says met counts the press as shown: a trim of that text once made every Send wake it to say it went (d6e6a670a)
 def then_of(c) -> str:
     "The agent's own step after his press on card `c` - a review row (NextStep) or the landing question's proposal (then) - '' for none."
     return ' '.join(str((c or {}).get('NextStep') or (c or {}).get('then') or '').split())
@@ -338,15 +338,29 @@ def then_of(c) -> str:
 # ...AND AN ACT TASKUARY CONFIRMED NEEDS NO CHECK OF THE AGENT'S (the owner's written OK, 2026-11-25: "Yes, change the rule"): every caller is a
 # press that went - posted, sent, pushed - so a `then` that only does what that press already did is satisfied by it. Told by the card's own
 # record, never by reading the words for meaning: a `then` naming the to-do this card does (`todo`, which its press ticks - went) wakes nobody
-def carries_on(c, store=None) -> bool:
-    "Whether his confirmed press on card `c` (a review row, or the landing question's proposal) wakes its agent for a next act of its own."
+def carries_on(c, store=None, tid=None) -> bool:
+    """Whether his confirmed press on card `c` (a review row, or the landing question's proposal of task `tid`) wakes its agent: for a next act
+    of its own, or for the job its last turn left unmet (unmet). Asked once nothing of the task waits for his press (cardqueue.row_over)."""
     # ...HIS ANSWERS TO ITS QUESTIONS ARE ITS TO GO ON WITH (locked rule 4: his answer reaches the agent once) - a questions card names no `then`
     from .proposals import ASKS
     if (c or {}).get('Kind') == 'action' and _p(c).get('action') == ASKS: return True
+    if store is not None and unmet(store, tid or (c or {}).get('TaskId')): return True
     if not (then := then_of(c).casefold()): return False
     if store is None or not (c or {}).get('ReviewId'): return True
     own = [i for i in store.task_checklist(int(c['TaskId'])) if i['id'] in _todos(store, c['ReviewId'])]
     return not any(re.search(rf'(?<!\w){re.escape(i["id"].casefold())}(?!\w)', then) or ' '.join(i['text'].split()).casefold() in then for i in own)
+
+
+# ...AND WHAT WAKES IT IS THE JOB, NOT THE CARD (the owner's written OK, 2026-12-02: "the card is not waking the agent but the job is.. if job is
+# to respond to email and it creates draft then you hit send nothing should happen after. If we went on side quest, it should go back and wake
+# up until complete"): his routine's posts were owed, he asked a side quest first, its card was pressed with no `then`, and nobody woke. The
+# turn's own stored end says whether the job is met (end_turn's nothing_left: met once the cards it raised are pressed as shown) - read, never judged
+def unmet(store, tid) -> bool:
+    "Did task `tid`'s agent's last turn end saying its goal is not met, with no turn of it at work now?"
+    from . import general
+    if not tid: return False
+    summ = general._last_said(store, int(tid))[1]
+    return isinstance(summ, dict) and summ.get('nothing_left') is False and not general.working(store, int(tid))
 
 
 def _standing(store, tid) -> tuple:

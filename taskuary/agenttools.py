@@ -137,8 +137,8 @@ TOOLS = {
     # one question only the owner can answer, and the company's skills - each said by its own description, never in every prompt
     'end_turn': ('own', "Once, as your turn ends: where the task stands, for its page. name: the task in 3-6 words. about: 2-3 "
                         "sentences: who asked, for whom. did: result first, then what you did. "
-                        "on_you: owner-only steps no card or question carries, each with why. nothing_left: goal met and "
-                        "checked. answer_is_result: your words are the result. retry: worth another try. corrections: [{kind: "
+                        "on_you: owner-only steps no card or question carries, each with why. nothing_left: goal met once the "
+                        "cards you raised are pressed as shown. answer_is_result: your words are the result. retry: worth another try. corrections: [{kind: "
                         "redraft|ask, card: its id|null, said: his words}].",
                  _S({'name': _STR, 'about': _STR, 'did': _STR, 'on_you': {'type': 'array', 'items': _STR}, 'nothing_left': {'type': 'boolean'},
                      'answer_is_result': {'type': 'boolean'}, 'retry': {'type': 'boolean'}, 'corrections': {'type': 'array', 'items': {'type': 'object'}}},

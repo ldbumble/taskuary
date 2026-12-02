@@ -203,18 +203,25 @@ product: fix the code, never the test.
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** A card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
-   that's clear then move on"); what came of it is that call's answer, and nobody is woken. A card no
-   call waits on (a restart, the agent gone): his press executes without waking the agent, unless the card
-   carries its `then` - the agent's own next act after the press, named `after_press` in its tools
-   (the owner, 2026-11-27: "yes do all 10"; a saved session's `then` is the same) - or the execution fails. A press
+   that's clear then move on"); what came of it is that call's answer, and nobody is woken. What wakes
+   the agent is its job, never the card (the owner, 2026-12-02: "the card is not waking the agent but the
+   job is.. if job is to respond to email and it creates draft then you hit send nothing should happen
+   after. If we went on side quest, it should go back and wake up until complete.."). A card no call
+   waits on (a restart, the agent gone, a turn that ended): his press executes and wakes the agent once,
+   with what came of it, where its last turn said its job is not met (its end_turn's `nothing_left`:
+   met once the cards it raised are pressed as shown), where the card carries its `then` - the agent's own next
+   act after the press, named `after_press` in its tools (the owner, 2026-11-27: "yes do all 10"; a
+   saved session's `then` is the same) - or where the execution fails; else it wakes nobody. A press
    Taskuary confirmed went is its own check: a `then` that only does what the press did (the to-do
-   the card does, which the press ticks) wakes nobody. A press with no `then` that went wakes nobody,
-   and answers the question the agent asked about that card; a bulk card's run is the same, once.
-   His Dismiss never wakes the agent: his no is told to it, as his, at its next turn. A `then` starts
-   only when every card of that task that still waits is settled. A card with tabs is one action
-   card: no press on one of its tabs wakes the agent, posted or failed; once every tab is posted,
-   failed or dismissed it is woken once, where one failed or a `then` follows (the owner,
-   2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the
+   the card does, which the press ticks) wakes nobody, its job met. A press that went on a job met,
+   with no `then`, wakes nobody, and answers the question the agent asked about that card; a bulk
+   card's run is the same, once. His Dismiss never wakes the agent: his no is told to it, as his, at
+   its next turn. Nothing wakes it while a card waits (the owner, 2026-12-02: "never write under card
+   when card waiting thorugh is still locked.."): a wake starts only when every card of that task that
+   still waits is settled, and an unmet job with a `then` is one wake, never two. A card with tabs is
+   one action card: no press on one of its tabs wakes the agent, posted or failed; once every tab is
+   posted, failed or dismissed it is woken once, where one failed, a `then` follows or its job is
+   unmet (the owner, 2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the
    regular rule that it's one action card that you do not move on until all 3 are either posted or
    errored or dismissed. action cards all have the same rule..").
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait

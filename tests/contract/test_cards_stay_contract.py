@@ -360,6 +360,16 @@ def test_a_card_with_tabs_is_one_card_for_waking_heard_once_when_every_tab_is_se
     assert w.woken == [], 'a set settled with nothing failed and nothing to follow wakes nobody'
 
 
+def test_a_card_with_tabs_and_its_job_unmet_wakes_the_agent_once_when_every_tab_is_settled(w):
+    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is". A post of a set, its turn ended with the job unmet:
+    no tab's press wakes it while another waits; the last settled - a Dismiss - wakes it once, for the job."""
+    ids = a_set(w); w.says('Three posts are set up.')
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Three posts are set up.', 'on_you': [], 'nothing_left': False}))
+    assert w.press(ids[0])['ok'] and w.woken == [], 'a tab posted while two wait'
+    assert w.press(ids[1], 'reject')['ok'] and w.woken == []
+    assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled, the job unmet: woken once'
+
+
 def test_nothing_of_taskuarys_own_wakes_the_agent_while_a_card_waits(w):
     "Not a turn's end, not a check-back come due: with a card waiting for his press the agent rests until he has approved or denied it."
     a = w.post(); w.says('The post is set up.')

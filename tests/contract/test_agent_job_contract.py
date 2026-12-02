@@ -332,11 +332,55 @@ def test_his_no_on_a_letter_that_would_move_the_task_moves_nothing(w):
     assert not send.called and workstreams.of_task(w.s, w.tid) == 'northwind'
 
 
-# ── 3. WAKE: only where a step of the agent's own follows ─────────────────────────────────────────────────────────────────────────────
+# ── 3. WAKE: only where a step of the agent's own follows, or its job is unmet ────────────────────────────────────────────────────────
+
+def _ended(w, met):
+    "Its turn's end as filed: where the task stands, `met` its nothing_left - the job met once the cards it raised are pressed as shown."
+    w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Set up for your press.')
+    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Set up for your press.', 'on_you': [], 'nothing_left': met}))
+
+
+def test_a_side_quest_pressed_with_its_job_unmet_wakes_the_agent_once_to_go_back_to_the_job(w):
+    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is .. If we went on side quest, it should go back and
+    wake up until complete." Today's posts were the job; he asked a side quest first, its card was raised and the turn ended with the posts
+    not done. His press - no `then`, no call waiting - wakes the agent once, told what came of it."""
+    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
+    _ended(w, False)
+    w.press(rid)
+    assert len(w.woken) == 1 and f'rv{rid}' in w.told(), 'the job is unmet: his press wakes the agent once, with what came of it'
+
+
+def test_a_reply_whose_send_is_the_whole_job_wakes_nobody(w):
+    """The owner, 2026-12-02: "if job is to respond to email and it creates draft then you hit send nothing should happen after." Its turn
+    ended met - met once its card is pressed as shown - so his Send is the job's end."""
+    from taskuary import outbound
+    w.s.save_connector({'Type': 'imap', 'Name': 'Northwind mail', 'Active': 1, 'ConfigJson': json.dumps({'address': 'alex@northwind.example'})}, 'owner')
+    said, err = w.agent('propose', kind='email', to=['erin@northwind.example'], subject='Portal', text='Hi Erin - live Monday. Alex')
+    rid = json.loads(said)['review_id']
+    _ended(w, True)
+    with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['erin@northwind.example']}), \
+         mock.patch.object(outbound, 'send_block', return_value=''), w.wakes():
+        assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve'}).json()['ok']
+    assert w.woken == [], 'the Send was the job: nothing after it'
+
+
+def test_his_no_wakes_nobody_even_with_the_job_unmet(w):
+    "His no is told as his at the agent's next turn (locked rule 3) - an unmet job does not make his Dismiss a wake."
+    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
+    _ended(w, False)
+    assert w.press(rid, 'reject')['ok'] and w.woken == []
+
+
+def test_a_then_with_the_job_unmet_wakes_the_agent_once_not_twice(w):
+    rid, _ = w.post('linkedin', 'The portal is live.', then='reply to Gail that it is posted')
+    _ended(w, False)
+    w.press(rid); time.sleep(.3)
+    assert len(w.woken) == 1, 'its `then` and its unmet job are one wake'
+
 
 def test_a_press_wakes_the_agent_only_if_the_card_has_a_then(w):
-    """The owner, said some forty times: a press whose end is the act itself wakes nobody; the agent goes on only where it named its own
-    step after the press when it raised the card."""
+    """The owner, said some forty times: a press whose end is the act itself wakes nobody; with no unmet job said (_ended), the agent goes on
+    only where it named its own step after the press when it raised the card."""
     quiet, _ = w.post('linkedin', 'The portal is live.')
     w.press(quiet)
     assert w.woken == [], 'a press with no `then` wakes nobody'

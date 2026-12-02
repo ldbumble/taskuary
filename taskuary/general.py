@@ -1153,7 +1153,8 @@ def approved(store, tid: int, press: str, what: str, actor: str = 'owner', revie
     # it in its next turn, the card's event still past its cursor
     # ...and words he SENT are said by their card (a reply, a mail, a post): at work or at rest, the agent hears them in its next turn unless it
     # said a step follows - one at work was handed the Send by the waiting room as it stopped, and answered it under the card (2026-11-25).
-    # A step follows only where the card's own `then` names one (card.carries_on) - the same on every road, and after a restart
+    # A step follows only where the card's own `then` names one, or the job its last turn left unmet (card.carries_on) - the same on every
+    # road, and after a restart
     from . import card
     rv = store.get_review(int(review)) if review else None
     # ...AT WORK OR AT REST (the owner, 2026-11-25: "the approval by the user sends it without further triggering the agent unless it fails of

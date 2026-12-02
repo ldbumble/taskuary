@@ -971,7 +971,7 @@ class ASendIsSaidByItsCard(unittest.TestCase):
 
     def test_a_send_with_no_then_starts_no_turn_whatever_its_turn_said_and_one_with_then_wakes_it(self):
         """d6e6a670a trimmed end_turn's after_press text and every Send woke the agent to say it went: whether a press wakes is now the card's
-        own `then`, never a word in the turn's summary - a summary that still says after_press wakes nobody."""
+        own `then` or its job left unmet (card.unmet), never an after_press word in the turn's summary - a summary that still says one wakes nobody."""
         rid, step = sent_card(self.s, self.tid), sent_card(self.s, self.tid, 'tell Ray the date is fixed')
         self.s.add_comment(self.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'drafted it', 'after_press': 'send'}))
         with mock.patch.object(general, 'to_agent', return_value='told') as told:

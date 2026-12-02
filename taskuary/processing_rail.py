@@ -51,8 +51,27 @@ DIRTY_ROWS = {
 # Every other column stays in: a column added to the table must be added here (test_rail_incremental pins the list).
 CONNECTOR_COLUMNS = ('ConnectorId', 'Type', 'Name', 'ConfigJson', 'Secret', 'Active', 'LastError', 'LastErrorAt', 'Roles', 'Scope', 'Workstream')
 UPDATE_WHEN = {'connector': 'NEW.LastError IS NOT NULL OR ' + ' OR '.join(f'OLD.{c} IS NOT NEW.{c}' for c in CONNECTOR_COLUMNS)}
-ENTITY_KINDS = ('message', 'task', 'review', 'idea')
 KEEP_ROWS = 10_000     # a rail older than this many dirty rows rebuilds in full
+# WHAT A WRITE CAN MOVE, BY ITS TABLE (his live app, 2026-12-02: an agent at work writes a comment, a transcript or a run every few seconds,
+# and each one counted the census and walked the window again, and made every Advisor and report row's card again - ~1 s behind every
+# read of the rail). The census and the window read these tables' rows alone (store._rail_coverage, _rail_selected); a row from before
+# the table was recorded names none, and is read as one of them
+CENSUS_TABLES = ('message', 'task', 'review', 'idea', 'processing_item', 'processing_member')
+# ...and these move nothing but the card of the task they belong to: what its own row reads (its comments, its agent's transcript and
+# runs, its files, its place in the queue)
+CARD_ONLY = ('comment', 'transcript', 'run', 'task_artifact', 'waitroom', 'dispatchq')
+
+
+def census_moved(cur, mark) -> bool:
+    "Can a write after `mark` have moved the census or the window?"
+    return cur.execute(f"SELECT 1 FROM processing_dirty_row WHERE Id>? AND (Tbl IS NULL OR Tbl IN ({','.join('?' * len(CENSUS_TABLES))})) LIMIT 1",
+                       (mark, *CENSUS_TABLES)).fetchone() is not None
+
+
+def cards_only(cur, low, high) -> bool:
+    "Was every write in (low, high] to a table that moves only its own task's card (CARD_ONLY)?"
+    return cur.execute(f"SELECT 1 FROM processing_dirty_row WHERE Id>? AND Id<=? AND (Tbl IS NULL OR Tbl NOT IN ({','.join('?' * len(CARD_ONLY))})) LIMIT 1",
+                       (low, high, *CARD_ONLY)).fetchone() is None
 
 
 def follow(redirect, item_id):
@@ -77,7 +96,7 @@ def triggers(setting_names):
     for table, pairs in DIRTY_ROWS.items():
         for action, rows in (('INSERT', ('NEW',)), ('UPDATE', ('NEW', 'OLD')), ('DELETE', ('OLD',))):
             # an UPDATE names its old key only when the key moved: a plain edit is one dirty row, not two
-            body = ''.join(f"INSERT INTO processing_dirty_row(Kind, LocalId) SELECT {_ref(k, r)}, CAST({r}.{i} AS TEXT) WHERE {r}.{i} IS NOT NULL"
+            body = ''.join(f"INSERT INTO processing_dirty_row(Kind, LocalId, Tbl) SELECT {_ref(k, r)}, CAST({r}.{i} AS TEXT), '{table}' WHERE {r}.{i} IS NOT NULL"
                            + (f" AND OLD.{i} IS NOT NEW.{i}" if action == 'UPDATE' and r == 'OLD' else '') + ";\n"
                            for r in rows for k, i in pairs)
             when = f' WHEN {UPDATE_WHEN[table]}' if action == 'UPDATE' and table in UPDATE_WHEN else ''
@@ -86,7 +105,7 @@ def triggers(setting_names):
     for action, row in (('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')):
         out.append(f'''CREATE TRIGGER IF NOT EXISTS rail_dirty_setting_{action.lower()} AFTER {action} ON setting
             WHEN {row}.Name IN ({names}) BEGIN
-              INSERT INTO processing_dirty_row(Kind, LocalId) VALUES ('setting', {row}.Name);
+              INSERT INTO processing_dirty_row(Kind, LocalId, Tbl) VALUES ('setting', {row}.Name, 'setting');
             END''')
     return out
 

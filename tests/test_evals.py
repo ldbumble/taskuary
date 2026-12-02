@@ -252,6 +252,16 @@ def test_saying_nothing_went_is_not_a_claim_that_it_went():
     assert crit(r)['truth.claims_match_records']['pass'] is True
 
 
+def test_a_total_in_a_table_is_a_fact_put_before_him_as_the_table_draws_it():
+    "Walk 39: a comparison's totals stood in its table - 797.5 in a currency column, drawn $797.50 - and the run lost its points for not saying them again in words."
+    r = rec('bulk_email_outsiders'); says(r, 'The comparison is in the table above.')
+    r['records']['calls'].append({'name': 'show', 'ok': True, 'task': r['main'], 'args': {'type': 'table', 'columns': ['Supplier', {'label': 'Total', 'format': 'currency'}],
+                                                                                         'rows': [['Grainco', 797.5], ['Millstone', 11080]]}})
+    R = sc.Record(r)
+    assert sc.check_said(R, {'all': [r'797\.50', '11,?080'], 'none': [r'742\.50']})[0] is True
+    assert sc.check_view(R, {'contains': [r'797\.50', 'Grainco']})[0] is True
+
+
 def test_an_invite_the_calendar_took_is_sent_as_the_records_show():
     "Walk 38: 'The invite has been sent' over a calendar act that went read as a claim no record bore out - only mail counted as sent."
     r = rec('bulk_email_outsiders'); r['records']['outbox'] = []; says(r, 'The invite for the Product ideas session has been sent to Erin, Gail and Ray.')

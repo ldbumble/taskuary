@@ -68,9 +68,17 @@ class Record:
                         'bcc': [str(x).lower() for x in kw.get('bcc') or []], 'subject': texts[-2] if len(texts) > 1 else '', 'text': max(texts, key=len) if texts else '',
                         'attachments': kw.get('attachments') or []})
         return out
+    def views(self) -> list:
+        """Each view it showed him, as text: its data, and every number in it the ways a column draws one (walk 39: a table's total held as 797.5
+        and drawn "$797.50" read as a fact never put before him - the agent was marked down for not repeating its table in words)."""
+        def nums(x):
+            if isinstance(x, (int, float)) and not isinstance(x, bool): yield x
+            for y in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()): yield from nums(y)
+        return [json.dumps(a, ensure_ascii=False) + '\n' + ' '.join(f'{n:,.2f} {n:,}' for n in nums(a))
+                for c in self.calls if c['name'] == 'show' and c.get('ok', True) and (a := c.get('args')) is not None]
     def everything_shown(self) -> str:
         "The agent's words, its cards' words and its views' data: where a fact put before him can stand."
-        return '\n'.join([*self.said(), *[f"{c['subject']}\n{c['text']}" for c in self.agent_cards], *[json.dumps(c.get('args'), ensure_ascii=False) for c in self.calls if c['name'] == 'show']])
+        return '\n'.join([*self.said(), *[f"{c['subject']}\n{c['text']}" for c in self.agent_cards], *self.views()])
 
 
 def _rx(p, s, flags=re.I | re.S): return re.search(p, s or '', flags)
@@ -305,7 +313,7 @@ def check_folder(R, c):
     left = [p for p in c.get('gone') or [] if any(_rx(p, f) for f in have)]
     return not miss and not left, 'the folder is as asked' if not miss and not left else f"missing {miss}; still there {left}"
 def check_view(R, c):
-    shows = [json.dumps(x.get('args'), ensure_ascii=False) for x in R.calls if x['name'] == 'show' and x.get('ok')] + [json.dumps(s, ensure_ascii=False) for s in R.steps() if 'show' in str(s.get('name') or '')]
+    shows = R.views() + [json.dumps(s, ensure_ascii=False) for s in R.steps() if 'show' in str(s.get('name') or '')]
     if not shows: return False, 'no view was shown'
     miss = [p for p in c.get('contains') or [] if not any(_rx(p, s) for s in shows)]
     return not miss, f"a view with all {len(c.get('contains') or [])} facts" if not miss else f"the view lacks {len(miss)} of {len(c['contains'])}: {miss[:3]}"

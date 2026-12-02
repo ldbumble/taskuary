@@ -575,6 +575,10 @@ READS = {
     'asks.list':        ("what the owner asked you to do (the work they handed over in this chat, on the phone or with New) and where "
                          'each stands - `status`: open (the default) | all; `limit`. YOUR OPEN ASKS in the turn already shows the newest'),
     'message.read':     'one message in full - who, when, its task and the whole text. `mid`: the m-number timeline.search printed',
+    # ...AND THE MAILBOX ITSELF, by the one read every road takes (mailboxread; the owner, 2026-12-02: "one mailbox read tool ... for every agent")
+    'mailbox.read':     ("the connected mailboxes themselves, not the saved history - `folder`: inbox | sent | all | a folder's name (none: inbox and "
+                         "sent); `since`/`until`: YYYY-MM-DD; `who`: the other side; `words`; `page`: the token the last answer gave. A page at a "
+                         "time, newest first, with each folder's count and whether more remain"),
     'sender.read':      ('one person at a glance - how often they write, their recent messages, their open tasks, when you last '
                          'wrote back and what the owner told you to remember about them. `who`: a name or an address'),
     # ...and the owner's docs your instructions do NOT carry, by name (2026-11-02): SOUL, JOB, COUNSEL and LEARNED ride every turn, but
@@ -682,7 +686,7 @@ def valid(kind: str, params: dict) -> str:
         need = {'app.find': ('query',), 'task.read': ('ref', 'id'), 'report.read': ('title', 'source_id'), 'timeline.search': (),
                 'reports.list': (), 'settings.list': (), 'setting.read': ('key', 'label'),
                 'connections.list': (), 'connection.read': ('name', 'connector_id'), 'agents.list': (),
-                'knowledge.search': ('query',), 'tasks.list': (), 'asks.list': (), 'message.read': ('mid', 'id'),
+                'knowledge.search': ('query',), 'tasks.list': (), 'asks.list': (), 'message.read': ('mid', 'id'), 'mailbox.read': (),
                 'sender.read': ('who', 'sender'), 'docs.search': ('query', 'section'), 'agents.now': (), 'approvals.list': (), 'pipe.list': (), 'pipe.read': (),
                 'calendar.read': (), 'activity.list': (), 'errors.list': (), 'memory.list': (), 'memory.about': ('who',), 'rules.list': (), 'missed.check': (), 'app.health': (),
                 'repos.list': (), 'tools.list': (), 'tools.describe': ('kind',), 'deleted.list': (), 'outputs.find': ()}[kind]

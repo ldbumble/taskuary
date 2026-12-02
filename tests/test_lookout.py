@@ -823,11 +823,12 @@ def test_a_closed_task_whose_thread_ends_on_his_question_is_in_the_advisors_inpu
 def mailbox(monkeypatch, msgs):
     """A stand-in Outlook mailbox: the one connected box, answering Graph-shaped searches from `msgs` (folder, at, from, to, subject, conv, body)."""
     from taskuary import mailboxread
-    monkeypatch.setattr(mailboxread, 'boxes', lambda store: [(ALEX, {'Type': 'outlook', 'ConnectorId': 1})])
-    def graph(store, c, box, folder, who, subject, since, limit):
-        side = (lambda m: who in m['to']) if folder == 'sent' else (lambda m: who in m['from'])
-        return [mailboxread._hit(box, folder, m['at'], m['from'], m['to'], m['subject'], m['conv'], m['body']) for m in msgs
-                if m['folder'] == folder and (not who or side(m)) and m['at'] >= since.strftime('%Y-%m-%d %H:%M:%S')][:limit]
+    monkeypatch.setattr(mailboxread, 'boxes', lambda store, tid=None: [(ALEX, {'Type': 'outlook', 'ConnectorId': 1})])
+    def graph(store, c, box, folder, q, at):
+        side = (lambda m: q['who'] in m['to']) if folder == 'sent' else (lambda m: q['who'] in m['from'])
+        got = [mailboxread._hit(box, folder, m['at'], m['from'], m['to'], m['subject'], m['conv'], m['body']) for m in msgs
+               if m['folder'] == folder and (not q['who'] or side(m)) and m['at'][:10] >= q['since']]
+        return got[:q['per']], len(got), ''
     monkeypatch.setattr(mailboxread, '_graph', graph)
 
 

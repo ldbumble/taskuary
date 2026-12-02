@@ -135,29 +135,48 @@ def message(store, mid, tid=None) -> dict | None:
                             for x in store.list_attachments(m['MessageId']) or [] if not x.get('Inline')]}
 
 
-def says(hits: list, store=None) -> str:
-    """The hits as an agent reads them at its prompt: one block each, the id first - what `taskuary --message ID` opens. With none,
-    and the `store` to ask, how far the saved mail reaches: an empty mailbox read "try fewer words" to an agent searching mail that was
-    never there, and it searched on and told the owner nothing was found."""
+def says(hits: list, store=None, tid=None) -> str:
+    """The hits as an agent reads them at its prompt: one block each, the id first - what `taskuary --message ID` opens - and, with the
+    `store` to ask, how far the saved mail reaches in each folder (reach): an empty mailbox read "try fewer words" to an agent searching
+    mail that was never there, and it searched on and told the owner nothing was found."""
+    far = reach(store, tid) if store is not None else ''
     if not hits:
-        far = reach(store) if store is not None else ''
         return 'No message in Taskuary matches that. ' + (far if far.startswith('Taskuary holds no') else
                                                           f'{far} Try fewer words, only --from, or a wider date range.'.strip())
     # ...partial hits said as partial, each with the words it has and lacks: near the ask, not the thing asked for
     part = 'No message has every one of those words. These are PARTIAL matches, the most words first:\n\n' if hits[0].get('missing') else ''
     return part + '\n\n'.join(f"[{h['id']}] {h['when']} - {h['from']}\n{h['subject']}" + (f"  ({h['task']})" if h['task'] else '')
                        + (f"\nhas {', '.join(h['matched'])} - not {', '.join(h['missing'])}" if h.get('missing') else '')
-                       + (f"\nthread {h['thread']}" if h['thread'] else '') + (f"\n{h['snippet']}" if h['snippet'] else '') for h in hits)
+                       + (f"\nthread {h['thread']}" if h['thread'] else '') + (f"\n{h['snippet']}" if h['snippet'] else '') for h in hits) + (f'\n\n{far}' if far else '')
 
 
-def reach(store) -> str:
-    """How far the owner's saved mail and messages reach, in one line - or that there are none, and where a mailbox is connected."""
+_FOLDER = "CASE WHEN COALESCE(Direction, 'in') = 'out' THEN 'sent' ELSE 'inbox' END"
+_SAVED = "COALESCE(Channel, '') != 'assistant' AND COALESCE(SentAt, '') != ''"
+def reach(store, tid=None) -> str:
+    """HOW FAR THE SAVED MAIL REACHES, FOLDER BY FOLDER, FROM WHAT IS STORED (his live task, 2026-12-02: "runs from 2024" sent an agent
+    after six months of mail the store held little of before August - its first day was one old thread's): each account's Inbox and Sent
+    (a chat by its channel) with how many are saved, the first and last day, and the day the newest nine in ten begin - or that there are
+    none. Where a mailbox the agent on task `tid` may use is connected, that it is read itself with mailboxread.TOOL."""
     from . import words
-    r = store._one("SELECT COUNT(*) AS n, MIN(SentAt) AS lo, MAX(SentAt) AS hi FROM message WHERE COALESCE(Channel, '') != 'assistant'") or {}
-    if not r.get('n'):
-        return (f"Taskuary holds no saved mail or messages at all yet - no mailbox has been read, so searching again finds nothing. Tell "
+    from .mailboxread import TOOL, boxes
+    try: box = bool(boxes(store, tid))
+    except Exception: box = False
+    own = f' The connected mailbox itself, past what is saved: {TOOL}.' if box else ''
+    rows = store._rows(f"SELECT COALESCE(SourceName, '') AS src, COALESCE(Channel, '') AS ch, {_FOLDER} AS f, COUNT(*) AS n, MIN(SentAt) AS lo, "
+                       f"MAX(SentAt) AS hi FROM message WHERE {_SAVED} GROUP BY src, ch, f ORDER BY n DESC") or []
+    if not rows:
+        return ("Taskuary holds no saved mail or messages at all yet - no mailbox has been read, so searching again finds nothing." + own if box else
+                f"Taskuary holds no saved mail or messages at all yet - no mailbox has been read, so searching again finds nothing. Tell "
                 f"the owner, with the place a mailbox is connected: {words.link('mail')}.")
-    return f"Its saved mail runs from {str(r['lo'])[:10]} to {str(r['hi'])[:10]}."
+    def most(r) -> str:
+        if r['n'] < 10: return ''
+        x = store._one(f"SELECT SentAt FROM message WHERE {_SAVED} AND COALESCE(SourceName, '') = ? AND COALESCE(Channel, '') = ? AND {_FOLDER} = ? "
+                       "ORDER BY SentAt LIMIT 1 OFFSET ?", (r['src'], r['ch'], r['f'], r['n'] // 10)) or {}
+        d = str(x.get('SentAt') or '')[:10]
+        return f', nine in ten since {d}' if d > str(r['lo'])[:10] else ''
+    name = lambda r: f"{r['src']} {r['f']}" if r['ch'] == 'email' else ' '.join(x for x in (r['ch'], r['src'] and f"({r['src']})") if x)
+    return ('Its saved mail, by folder: ' + '; '.join(f"{name(r)} {r['n']:,} saved, {str(r['lo'])[:10]} to {str(r['hi'])[:10]}{most(r)}" for r in rows[:8])
+            + (f'; and {len(rows) - 8} more' if len(rows) > 8 else '') + '.' + own)
 
 
 def meeting_reads(store, who: list, subject: str, per: int = 3, cap: int = 12, tid=None) -> list:

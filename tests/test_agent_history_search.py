@@ -242,5 +242,109 @@ class TheTrustedSessionsToolsTests(unittest.TestCase):
             self.assertEqual(origin.launch_mode(s, tid, 'claude', 'claude'), 'full')
 
 
+# ── THE MAILBOX ITSELF, FOR EVERY AGENT (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent":
+#    "Yes"). His live task: asked to test a skill on six months of his Inbox and Sent, an agent found a saved store thin before August, a
+#    list_systems that named the connected Outlook "tools: calendar, onedrive_save", and no read of the mailbox at all - so it handed him a
+#    browser sign-in to the mailbox Taskuary was connected to.
+ME = 'alex@northwind.example'
+
+
+class Graph:
+    """Graph's mail, stood in: `sent` and `inbox` messages newest first, paged by $top with its nextLink, counted on $count. Every GET kept."""
+    def __init__(self, sent, inbox): self.box, self.calls = {'sentitems': sent, 'inbox': inbox}, []
+    def get(self, url, headers=None, params=None, timeout=None):
+        from urllib.parse import parse_qs, urlsplit
+        from taskuary.channels import GRAPH
+        self.calls.append((url, dict(params or {})))
+        q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()} | {k: str(v) for k, v in (params or {}).items()}
+        folder = urlsplit(url).path.split('/mailFolders/')[1].split('/')[0]
+        lo = (q.get('$filter') or '').partition('ge ')[2][:10]
+        ms = [m for m in self.box[folder] if m['receivedDateTime'][:10] >= lo]
+        top, skip = int(q['$top']), int(q.get('$skip') or 0)
+        more = skip + top < len(ms)
+        nxt = f"{GRAPH}/users/{ME}/mailFolders/{folder}/messages?$top={top}&$skip={skip + top}&$filter={q.get('$filter', '')}"
+        return mock.Mock(raise_for_status=lambda: None, json=lambda: {'value': ms[skip:skip + top], **({'@odata.count': len(ms)} if q.get('$count') else {}),
+                                                                      **({'@odata.nextLink': nxt} if more else {})})
+
+
+def sent_mail(n, first='2026-06-03'):
+    from datetime import date, timedelta
+    d0 = date.fromisoformat(first)
+    return [{'subject': f'Weekly numbers {i}', 'from': {'emailAddress': {'address': ME}}, 'toRecipients': [{'emailAddress': {'address': 'ray@vendor.example'}}],
+             'sentDateTime': f'{d0 + timedelta(days=3 * i)}T15:00:00Z', 'receivedDateTime': f'{d0 + timedelta(days=3 * i)}T15:00:00Z',
+             'conversationId': f'c{i}', 'bodyPreview': f'The numbers for week {i} are attached.'} for i in range(n)][::-1]
+
+
+def outlook_world():
+    "A connected Outlook mailbox over a thin saved store: one 2024 thread, eleven mails since August."
+    s = MemoryStore()
+    cid = s.save_connector({'Type': 'outlook', 'Name': 'Outlook mail', 'Active': 1, 'Secret': 'stand-in', 'Roles': 'tool',
+                            'ConfigJson': json.dumps({'auth': 'user', 'account': ME})}, 'owner')
+    s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 'owner')
+    mail(s, who='Ray Colton', email='ray@vendor.example', subject='Old contract', sent='2024-03-02 09:00:00', conv='c-old')
+    for i in range(11): mail(s, who='Erin Blake', email='erin@northwind.example', subject=f'Note {i}', sent=f'2026-08-{10 + i:02d} 09:00:00', conv=f'n{i}')
+    return s, researcher(s), cid
+
+
+class TheMailboxReadTests(unittest.TestCase):
+    def setUp(self):
+        from taskuary import channels
+        for p in (mock.patch.object(channels, 'graph_creds', lambda store, c: ({'auth': 'user'}, 'stand-in', False)),
+                  mock.patch.object(channels, 'graph_token', lambda cfg, sec=None, scope='': 'tok')):
+            p.start(); self.addCleanup(p.stop)
+
+    def test_six_months_of_inbox_and_sent_are_read_from_the_mailbox_itself_page_by_page(self):
+        from taskuary import agenttools
+        s, tid, cid = outlook_world()
+        systems = agenttools.call(s, tid, 'list_systems', {}, {})
+        self.assertIn('read_mailbox', next(l for l in systems.splitlines() if 'Outlook mail' in l and 'tools:' in l), 'listed under the mail card')
+        found = agenttools.call(s, tid, 'find_tools', {'query': 'read six months of his Outlook inbox and sent mail'}, {})
+        self.assertIn('read_mailbox:', found)
+        # ...the saved copy says how far it reaches in each folder, the 2024 thread no start of it, and where the mailbox itself is read
+        saved = agenttools.call(s, tid, 'search_messages', {'words': 'weekly numbers', 'since': '2026-06-02'}, {})
+        self.assertIn(f'{ME} inbox 12 saved, 2024-03-02 to 2026-08-20, nine in ten since 2026-08-', saved)
+        self.assertIn('read_mailbox', saved)
+        g = Graph(sent_mail(60), [])
+        with mock.patch('requests.get', g.get):
+            one = agenttools.call(s, tid, 'read_mailbox', {'folder': 'sent', 'since': '2026-06-02', 'until': '2026-12-02'}, {})
+            self.assertIn(f'{ME} sent: messages 1-40 of 60 - more remain', one)
+            self.assertIn('Weekly numbers 59', one); self.assertNotIn('Weekly numbers 19"', one)
+            page = one.split('with page "')[1].split('"')[0]
+            two = agenttools.call(s, tid, 'read_mailbox', {'folder': 'sent', 'since': '2026-06-02', 'until': '2026-12-02', 'page': page}, {})
+        self.assertIn(f'{ME} sent: messages 41-60 of 60 - that is all', two)
+        self.assertIn('Weekly numbers 0', two); self.assertNotIn('Next page', two)
+        self.assertTrue(all(u.startswith('https://graph.microsoft.com/') and '/mailFolders/sentitems/' in u for u, _ in g.calls), 'only GETs of Sent')
+
+    def test_a_page_token_it_never_gave_and_a_mailbox_not_connected_are_said(self):
+        from taskuary import mailboxread
+        s, tid, _ = outlook_world()
+        with self.assertRaises(ValueError) as e: mailboxread.read(s, 'sent', page='not-a-token')
+        self.assertIn('not a token this read gave', str(e.exception))
+        said = mailboxread.says(mailboxread.read(MemoryStore(), 'sent'))
+        self.assertIn('No mailbox is connected', said); self.assertIn('#connections=Email', said)
+
+    def test_the_advisor_reads_the_mailbox_by_the_same_read(self):
+        from taskuary import lookout, mailboxread
+        s, _, _ = outlook_world()
+        got = []
+        real = mailboxread.read
+        with mock.patch('requests.get', Graph(sent_mail(5, '2026-11-01'), []).get), \
+             mock.patch.object(mailboxread, 'read', lambda *a, **k: got.append(k) or real(*a, **k)):
+            seen = {}
+            text = lookout.read(s, {'tool': 'mailbox', 'name': 'ray@vendor.example', 'q': None, 'sent': True, 'days': 60, 'id': None}, seen, {})
+        self.assertTrue(got and got[0]['who'] == 'ray@vendor.example')
+        self.assertIn('Weekly numbers 4', text); self.assertIn('Weekly numbers', seen['mailbox'])
+        self.assertFalse(hasattr(mailboxread, 'search'), "the Advisor's own search is gone: one read")
+
+    def test_a_sign_in_to_a_mailbox_taskuary_reads_is_refused_with_the_fact_and_a_service_with_no_read_is_not(self):
+        from taskuary import browsergate
+        s, tid, _ = outlook_world()
+        for url in ('https://outlook.office.com/mail/', 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?redirect_uri=https%3A%2F%2Foutlook.office.com%2Fmail%2F'):
+            self.assertIn('read_mailbox', browsergate.read_card(s, tid, url), url)
+        for url in ('https://login.microsoftonline.com/common/oauth2/v2.0/authorize?redirect_uri=https%3A%2F%2Fnorthwind.sharepoint.com%2F',
+                    'https://www.linkedin.com/uas/login', 'https://mail.google.com/mail/'):
+            self.assertEqual(browsergate.read_card(s, tid, url), '', url)
+
+
 if __name__ == '__main__':
     unittest.main()

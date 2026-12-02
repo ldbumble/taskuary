@@ -660,8 +660,10 @@ The same road carries CRMs (Pipedrive, Copper), time tracking (Toggl Track, Harv
 tracking (UPS, FedEx, USPS), analytics and BI (Google Analytics 4, Search Console and Google Ads on the
 Google sign-in, Power BI on the Microsoft one, Meta Ads, Segment, Looker, Tableau, Metabase, Databricks,
 dbt Cloud, Fivetran), commerce and billing (eBay, Etsy, WooCommerce, BigCommerce, Paddle, Chargebee,
-Recurly, Zuora, Toast, Clover), publishing and marketing (TikTok, Ghost, Mailchimp, Kit, Vimeo) and
-Gong and Veeva Vault. Where a vendor swaps your client id and secret for a short-lived session first,
+Recurly, Zuora, Toast, Clover, Square, Shopify, Euka for TikTok Shop, SweepWidget giveaways), search
+(Google Merchant Center on the Google sign-in, Bing Webmaster Tools), meetings and messages (Fathom, Textline),
+Notion's pages and databases, publishing and marketing (TikTok, Ghost, Mailchimp, Kit, Vimeo) and Gong and
+Veeva Vault. Where a vendor swaps your client id and secret for a short-lived session first,
 the card does that itself. eBay, Etsy and TikTok take a user token that expires within a day for now -
 a sign-in on the card comes later.
 
@@ -676,7 +678,9 @@ folder, its trash, or anything outside it.
 Some take more than a key, and the card asks for each piece:
 
 - **A token swapped first** — Docker Hub (a personal access token), Charles Schwab, Workday and
-  PointClickCare (a refresh token), Dynamics 365, SAP and ADP (a client id and secret). Dynamics 365
+  PointClickCare (a refresh token), Dynamics 365, SAP and ADP (a client id and secret), and CentralReach
+  (the client id, secret and CR API key its Implementations Team issues your organization - its reads are
+  only what your CentralReach API user is permitted, and nothing is written there: it is health information). Dynamics 365
   uses your company's own Microsoft app; ADP also needs its TLS client certificate and key files.
 - **A key signed into each call** — NetSuite's token-based auth (account, consumer key and secret,
   token id and secret), Google Cloud's service-account key file (`pip install taskuary[gcp]`), and
@@ -684,6 +688,16 @@ Some take more than a key, and the card asks for each piece:
   registered (`pip install taskuary[fhir]`). Their FHIR reads are only what the organization granted.
 - **Credentials in the body** — Plaid, on the access token of an Item already linked to your app.
 - **Your own gateway** — Interactive Brokers through the Client Portal gateway on this computer.
+
+### Writes, on your press
+
+Some of these cards also write, through the same key, and only the writes the card lists: Clockify time
+entries and projects, Square customers and invoices, a Shopify Admin GraphQL call, Notion pages, edits and
+comments, a text from your Textline number, SweepWidget entries and giveaways, a URL or sitemap submitted to
+Bing or to Search Console, and a product added to or removed from Merchant Center. An agent's write is never
+sent by itself: it waits on its task as a card that shows the method, the address and the body, and your
+press sends exactly that, once. A schedule never runs one. Where the vendor refuses the key, the card says
+what the key needs and where to fix it. Euka and Square also offer their own MCP servers on the same card.
 
 A few vendors read by POST — UptimeRobot, Plaid, NetSuite's SuiteQL, Cloud Logging, and the fetches
 of Browserbase, Oxylabs and Bright Data. Each card lists those paths, and a body goes nowhere else.

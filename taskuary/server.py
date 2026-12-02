@@ -656,6 +656,7 @@ class DispatchBody(BaseModel):
     instruction: str | None = None; model: str | None = None
     files: list[str] = []           # ...what he attached to the instruction, beside his words: saved uploads only (prompt_images)
     line_id: str | None = None      # ...the name his page drew his words under at the press: the server's line takes it, so the two are one line
+    also: list[int] = []            # ...the other items on his box (an FYI handful's lines, a thread's replies): the task's material with the item
     standing: bool = False          # a REPORT run only: learn this as a rule for every run, not a one-off use of this run
     # The button says "Send to agent".  The task's Kind remains authoritative once a task
     # exists; this hint is only how an unpromoted message says which kind of task to create.
@@ -1615,23 +1616,28 @@ def _start_on_item(start, p: dict, where) -> dict:
     this 40 times"): a mail, an FYI, a report, a dashboard, a routine's run or an Advisor idea. `start(body)` makes the item's task and hands its
     agent `body` - his exact words (`instructions`), his files and the AI he chose - by the dispatch door, so his line is drawn as his under the
     item (conversation.started_by, the arrival) and the agent reads the item as its material, then his words (general.prompt_parts). The other
-    items on his box (`also`, an FYI handful's lines) join the task as its material before its first turn, which runs after this answers.
+    items on his box (`also`, an FYI handful's lines) join the task as its material before his words are heard (_dispatch_task_to_its_agent).
     Pressed again while its agent works, his words are his next line to it - never a refusal."""
     body = DispatchBody(kind=str(p.get('kind') or 'general'), instruction=str(p.get('instructions') or '').strip() or None, files=p.get('files') or [],
-                        agent=p.get('agent'), brain=p.get('brain'), pick=p.get('pick'), model=p.get('model'), line_id=p.get('line_id'))
-    try: out = start(body)
+                        agent=p.get('agent'), brain=p.get('brain'), pick=p.get('pick'), model=p.get('model'), line_id=p.get('line_id'),
+                        also=[int(m) for m in p.get('also') or []])
+    try: return start(body)
     except HTTPException as e:
         if e.status_code != 409 or not body.instruction or not (tid := where()): raise
         from . import general
+        _bring(tid, body.also)
         general.to_agent(store, tid, body.instruction, ACTOR, frm='owner', files=body.files or None)
-        out = {'taskId': tid, 'ref': task_ref(tid), 'existing': True}
-    put = [int(m) for m in (p.get('also') or []) if out.get('taskId') and (x := store.get_message(int(m))) and not x.get('TaskId')
-           and store.arrive(int(m), out['taskId'], 'routed')]
-    # ...his to hand over: his press vouches for them as it does for the item (senders.hand_over), so none is kept from the agent as a stranger's
+        return {'taskId': tid, 'ref': task_ref(tid), 'existing': True}
+
+def _bring(tid: int, also: list) -> None:
+    "The other items on his box, made task `tid`'s own - and his to hand over: his press vouches for them as for the item (senders.hand_over)."
+    put = [m for m in also if (x := store.get_message(m)) and not x.get('TaskId') and store.arrive(m, tid, 'routed')]
+    # ...each joined NOW, on its route as the item is (general.JOINED reads when from it): with none, a thread's replies stood above the mail
+    # they answer, by when they were stored
+    for m in put: store.add_route(m, tid, 'attach', None, 'handed to the agent with the item it was on his box with', [], ACTOR)
     if put:
         from .senders import hand_over
-        hand_over(store, out['taskId'], put, ACTOR)
-    return out
+        hand_over(store, tid, put, ACTOR)
 
 def _run_kind(op: dict, background: BackgroundTasks):
     """The shared handler for each kind - the same code the task page and the timeline run."""
@@ -4937,6 +4943,9 @@ def _dispatch_task_to_its_agent(tid: int, body: DispatchBody, background: Backgr
     if body is not None and body.files and not body.app_words:
         from . import outputs
         body = body.model_copy(update={'files': outputs.take_in(tid, prompt_images(body.files))})
+    # ...AND THE OTHER ITEMS ON HIS BOX ARE THE TASK'S BEFORE HIS WORDS ARE HEARD (walk 39: joined after the hand-over, a thread's two replies
+    # stood in the chat under the turn that had read them, and no hand-over had given them to its agent)
+    if body is not None and body.also: _bring(tid, body.also)
     with _STARTING_LOCK: gate = _STARTING.setdefault(int(tid), threading.Lock())
     waited = not gate.acquire(blocking=False)
     if waited: gate.acquire()

@@ -109,9 +109,17 @@ def test_the_lines_his_press_puts_on_a_start_reach_its_agent_and_vouch_nothing_e
     two = [fyi(1), fyi(2)]
     between = _mail(s, t, 'mallory@vendor.example')                                     # a stranger's line on the task, not handed by him
     also = [*two, fyi(3)]
+    s._exec(f"UPDATE message SET CreatedAt='2026-01-01 09:00:00' WHERE MessageId IN ({','.join(map(str, also))})")      # ...stored long before his press
     monkeypatch.setattr(server, 'store', s)
-    server._start_on_item(lambda body: {'taskId': t}, {'also': also}, lambda: t)
-    assert all(s.get_message(m)['TaskId'] == t for m in also)
+    # ...ON THE TASK BEFORE HIS WORDS ARE HANDED OVER (walk 39: joined after the hand-over, a thread's two replies stood in the chat under the
+    # turn that had read them): the dispatch door takes them first
+    there = []
+    monkeypatch.setattr(server, '_dispatch_one', lambda tid, body, bg: there.append({m for m in also if s.get_message(m)['TaskId'] == tid}) or {'taskId': tid})
+    server._start_on_item(lambda body: server._dispatch_task_to_its_agent(t, body, None), {'also': also}, lambda: t)
+    assert there == [set(also)], 'the other items on his box joined after his words were handed over'
+    # ...and joined now, never by when they were stored: a thread's replies stand under the mail they answer, which he started the task from
+    from taskuary import conversation
+    assert all(x['T'] > conversation.ep('2026-01-02') for x in conversation._mail(s, t) if x['MessageId'] in also)
     assert not set(also) & origin.withheld(s, t), 'a line he put on his own start was kept from its agent'
     assert between in origin.withheld(s, t), "his press vouched for a stranger's line he never handed over"
     later = _mail(s, t, 'news1@vendor.example')                                         # ...nor their sender's next line

@@ -2010,19 +2010,27 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
     assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
 
 
-def test_a_card_switched_off_for_agents_stays_off_and_one_never_set_becomes_a_tool(tmp_path):
-    "The store tells his choice from the default by his save: a card whose roles he saved keeps them; one never touched gains the tool role, once."
-    from taskuary.store import SQLiteStore
+def test_a_card_switched_off_for_agents_stays_off_and_every_other_becomes_a_tool(tmp_path):
+    """His off is a save that took `tool` away from a card that had it (the audit's create/edit rows, or the type's default before): that card
+    stays off; one never saved, or saved for another switch while agent access was off by default, gains it - once."""
+    from taskuary.store import SQLiteStore, NO_TOOL_BEFORE
     db = str(tmp_path / 't.db')
     s = SQLiteStore(db)
-    pg, jira = s.get_connector_by_type('postgresql'), s.get_connector_by_type('jira')
-    s.save_connector({'ConnectorId': pg['ConnectorId'], 'Roles': 'report'}, 'old')        # ...as a build before this one seeded it
-    s.save_connector({'ConnectorId': jira['ConnectorId'], 'Roles': 'trigger'}, 'owner')
-    s.audit('connector', jira['ConnectorId'], 'edit', 'owner', detail={'ConnectorId': jira['ConnectorId'], 'Roles': 'trigger'})     # his Off for agents
+    pg, jira, linear, slack = (s.get_connector_by_type(t)['ConnectorId'] for t in ('postgresql', 'jira', 'linear', 'slack'))
+    assert {'jira', 'linear'} <= NO_TOOL_BEFORE and 'slack' not in NO_TOOL_BEFORE
+    def saved(c, roles):
+        s.save_connector({'ConnectorId': c, 'Roles': roles}, 'owner')
+        s.audit('connector', c, 'edit', 'owner', detail={'ConnectorId': c, 'Roles': roles})          # as server.save_connector writes it
+    s.save_connector({'ConnectorId': pg, 'Roles': 'report'}, 'old')     # ...as a build before this one seeded it: no save of his
+    saved(jira, 'trigger')                                              # his trigger switch, while Jira came without agent access
+    saved(linear, 'trigger,tool'); saved(linear, 'trigger')             # on, then off: his off
+    saved(slack, 'trigger')                                             # Slack came with it: saved without it is his off
     s._exec("DELETE FROM setting WHERE Name='tool_by_default'")
     s = SQLiteStore(db)
-    assert s.get_connector(pg['ConnectorId'])['Roles'] == 'report,tool'
-    assert s.get_connector(jira['ConnectorId'])['Roles'] == 'trigger'
+    role = lambda c: s.get_connector(c)['Roles']
+    assert (role(pg), role(jira), role(linear), role(slack)) == ('report,tool', 'trigger,tool', 'trigger', 'trigger')
+    s = SQLiteStore(db)
+    assert role(jira) == 'trigger,tool' and role(linear) == 'trigger'   # once: the next start changes nothing
 
 
 class OneRoadForEveryRead(TheServer):
@@ -2071,6 +2079,22 @@ class OneRoadForEveryRead(TheServer):
         with mock.patch('taskuary.server._rerun_report', side_effect=AssertionError('it ran')):
             said, err = tool(self.tid, 'routines', routine='Chase vendors', run=True)
         self.assertIn('Not run yet', said)
+
+    def test_a_dashboard_is_walled_down_its_whole_tree(self):
+        "What an agent may touch is checked on every source a saved dashboard reads - a dashboard inside it too - before any of it runs."
+        pg = self.s.get_connector_by_type('postgresql')
+        self.s.save_connector({'ConnectorId': pg['ConnectorId'], 'Active': 1, 'Roles': 'report'}, 'owner')     # his Off for agents
+        inner = lambda s: {'type': 'dashboard', 'sources': [{'type': 'rss', 'url': 'https://example.com/feed'}, s]}
+        for name, deep in (('Books', {'type': 'postgresql', 'query': 'select 1'}), ('Filing', {'type': 'onedrive_save', 'path': 'x'})):
+            self.s.save_source({'Channel': 'report', 'Address': name, 'Active': 1,
+                                'ConfigJson': json.dumps({'title': name, 'type': 'dashboard', 'sources': [inner(deep)]})}, 'owner')
+        ran = mock.Mock(return_value=('1 row', 'x'))
+        with mock.patch.dict(REGISTRY, {'rss': ran, 'postgresql': ran, 'onedrive_save': ran, 'dashboard': ran}):
+            said, err = tool(self.tid, 'routines', routine='Books', run=True)
+            self.assertTrue(err, said); self.assertIn('switched off for agents', said)
+            said, err = tool(self.tid, 'routines', routine='Filing', run=True)
+            self.assertIn('Not run yet', said)
+        ran.assert_not_called()
 
     def test_a_tracker_item_is_read(self):
         from taskuary import trackers

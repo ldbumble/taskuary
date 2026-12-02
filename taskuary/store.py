@@ -1110,6 +1110,11 @@ _ROLES = {'outlook': 'trigger', 'teams': 'trigger', 'slack': 'trigger', 'telegra
                            'amazon_transcribe'), '')}
 def default_roles(t) -> str: return ','.join(filter(None, (_ROLES.get(t, ''), 'tool')))
 DEFAULT_ROLES = {t: default_roles(t) for t in _ROLES}
+# the types whose cards came WITHOUT `tool` before it was every type's (2026-12-02) - a card of one he saved without it chose nothing
+NO_TOOL_BEFORE = frozenset('''aircall airtable amazon_transcribe asana assemblyai azdo azure_speech bitbucket calendly clickup deepgram dialpad
+    discourse elevenlabs_stt freshdesk front gemini_stt github_projects gitlab gladia google_forms gorgias groq_stt helpscout intercom jira jotform
+    lever linear local_whisper monday ms_planner notion openai_stt pagerduty paypal ringcentral sentry servicenow shipstation shopify shortcut
+    signal smartsheet speechmatics square stt_server surveymonkey tally todoist trello twilio typeform wrike youtube zendesk zulip'''.split())
 ROLES = ('trigger', 'feed', 'report', 'tool', 'notify')      # 'notify': retired, kept so old rows parse
 
 def roles_of(c) -> set: return {r for r in (c.get('Roles') or '').split(',') if r}
@@ -1736,13 +1741,22 @@ class SQLiteStore:
                                 (t, n, default_roles(t), t))
             for (t,) in self.cx.execute('SELECT DISTINCT Type FROM connector WHERE Roles IS NULL').fetchall():     # dbs from before roles existed
                 self.cx.execute('UPDATE connector SET Roles=? WHERE Type=? AND Roles IS NULL', (default_roles(t), t))
-            # ...A CARD WHOSE ROLES HE NEVER SAVED IS AN AGENT TOOL NOW, once (default_roles): one he saved - the card's switches, Agent
-            # permissions - keeps what he saved; his save is the audit's edit row that carries Roles (server.save_connector)
+            # ...EVERY CARD IS AN AGENT TOOL NOW, once (default_roles) - but one he took `tool` off stays off: his off is a save of its Roles
+            # (server.save_connector's create/edit row) without `tool` where the card had it - by its last save, or the type's own default
+            # before this (NO_TOOL_BEFORE). A save that merely kept a default without it was no choice of his
             if self.cx.execute("SELECT 1 FROM setting WHERE Name='tool_by_default'").fetchone() is None:
-                his = {r[0] for r in self.cx.execute("SELECT DISTINCT EntityId FROM audit WHERE EntityType='connector' AND Action='edit' "
-                                                     "AND Detail LIKE '%\"Roles\"%'").fetchall()}
+                had = {cid: t not in NO_TOOL_BEFORE for cid, t in self.cx.execute('SELECT ConnectorId, Type FROM connector').fetchall()}
+                off = set()
+                for cid, det in self.cx.execute("SELECT EntityId, Detail FROM audit WHERE EntityType='connector' AND Action IN ('create','edit') "
+                                                "AND Detail LIKE '%\"Roles\"%' ORDER BY Id").fetchall():
+                    try: r = json.loads(det).get('Roles')
+                    except (ValueError, AttributeError): continue
+                    if not isinstance(r, str) or cid not in had: continue
+                    now = 'tool' in r.split(',')
+                    if had[cid] and not now: off.add(cid)
+                    had[cid] = now
                 for cid, roles in self.cx.execute('SELECT ConnectorId, Roles FROM connector').fetchall():
-                    if cid not in his and 'tool' not in (roles or '').split(','):
+                    if cid not in off and 'tool' not in (roles or '').split(','):
                         self.cx.execute('UPDATE connector SET Roles=? WHERE ConnectorId=?', (','.join(filter(None, (roles, 'tool'))), cid))
                 self.cx.execute("INSERT OR REPLACE INTO setting (Name, Value) VALUES ('tool_by_default','1')")
             # Product rename without touching a name the owner customised.

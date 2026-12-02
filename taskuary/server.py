@@ -4340,24 +4340,6 @@ def _doc_row(d: dict) -> dict:
             **({'rows': got['total_rows']} if got.get('total_rows') is not None else {})}
 
 
-@app.get('/api/tasks/{tid}/documents')
-def task_documents(tid: int):
-    "The documents a task's messages link to, once each, as the page lists them - an agent reads one with the call below."
-    if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import linkdocs
-    return {'data': [{**_doc_row(d), 'message_id': d['mid']} for d in linkdocs.of_task(store, tid)]}
-
-
-@app.get('/api/tasks/{tid}/documents/{did}')
-def task_document(tid: int, did: str, offset: int = 0, limit: int = 0, fresh: bool = True):
-    """One linked document IN FULL, through the card that owns it (linkdocs.full). Only a document on THIS task's messages:
-    the id is looked up there, so the call never opens an address a caller names with the owner's accounts."""
-    from . import linkdocs
-    if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    d = linkdocs.find_on_task(store, tid, did)
-    if not d: raise HTTPException(404, f'no document {did} on {task_ref(tid)} - GET /api/tasks/{tid}/documents lists them')
-    return linkdocs.full(store, d, offset, limit, fresh)
-
 # GET and HEAD: the page asks HEAD before it saves (Attachments.saveFile), so a file that is gone is a line on the page, never the
 # window navigated to a JSON 404 - the desktop window has no Back to come home with
 @app.api_route('/api/attachments/{aid}', methods=['GET', 'HEAD'])

@@ -17,7 +17,7 @@ file, a GitHub issue or pull request, a file on the web (a contract PDF) or a pl
   count and how to get the rest - never flattened prose, so "compare with previous months" has columns to compare.
 - EVERY READER, ONE ROAD. `entries()` hands attachtext the same {name, text, chars} / {name, note} entries a file makes, so
   triage, the drafter, the Advisor and the agent's context file read linked documents exactly as they read attachments:
-  bounded, scrubbed and fenced as untrusted. An agent re-reads one in full by id (server: /api/tasks/<id>/documents).
+  bounded, scrubbed and fenced as untrusted. An agent re-reads one in full by id (agenttools read_attachment `document`, through full()).
 
 Bounds: MAX_DOCS documents per message; a plain web page counts only while a message has at most MAX_PAGES of them (a
 newsletter's thirty links are navigation, not documents); a prompt sees ROWS rows; a full read returns at most FULL_ROWS rows
@@ -179,11 +179,6 @@ def of_task(store, tid, msgs=None) -> list:
     if t.get('OriginBase') == 'owner':
         for d in find(t.get('Summary') or ''): out.setdefault(d['id'], {**d, 'mid': None})
     return list(out.values())
-
-
-def find_on_task(store, tid, did) -> dict | None:
-    "A document on this task by its id - the only documents a full read reaches (never an arbitrary URL a caller names)."
-    return next((d for d in of_task(store, tid) if d['id'] == did or d['url'] == did), None)
 
 
 def full(store, d: dict, offset=0, limit=0, fresh: bool = True) -> dict:

@@ -730,13 +730,13 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // OVER the terminal until dismissed. Every slot is laid out by the one rule (paneLayout): beside the chat, a chip only at a phone's width.
 // `stack` (an agent's conversation, GeneralWorkspace): once seen the view stays on its last frame when it closes; with no browser showing,
 // the task's kept last view (LastView). `held`, `turn`,
-// `onDecided`: what waits on the owner, drawn on the view (BrowserPane). `onView(bool)`: whether the view is on screen to
-// draw them - when it is not (a phone's chip), the conversation keeps their cards.
+// `onDecided`: what waits on the owner, drawn on the view (BrowserPane). The conversation draws their cards whether the view is open or
+// folded: folding only hides the pane (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing side bar").
 // `quiet` (a chat task's conversation, 2026-11-05): the browser is drawn only while `need` - the owner has a part on the page (needsOwner)
 // - and then BESIDE the chat, as every pane is (paneLayout); no last frame, no kept view, no "closed" line: the agent's answer is in the chat.
 export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus = true,
                              canFull = false, yourTurn = false, idle = false, stack = false, taskId = null, held = [], turn = null,
-                             onDecided, onView, onPage, quiet = false, need = false }) => {
+                             onDecided, onPage, quiet = false, need = false }) => {
   const slot = useRef(null);
   const [browser, setBrowser] = useState({ open: false, url: "" });
   const [width, setWidth] = useState(0);
@@ -815,9 +815,6 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const layout = paneLayout(width, showingBrowser, folded || (isLocalPage(browser.url) && !localOk && !(need || yourTurn)));
   const share = paneShare(ratio);
   const onScreen = showingBrowser && viewOnScreen(layout);
-  // ...told BEFORE the paint (a layout effect): told after it, the frame that first drew the view still drew his step in the chat too -
-  // its words and its I'm done twice on one screen for a beat (recorded, the browser round 2026-11-14)
-  React.useLayoutEffect(() => { onView?.(onScreen); }, [onScreen]);  // eslint-disable-line react-hooks/exhaustive-deps
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
   // over no page (browserSplit.pageOpen; the owner's live app, 2026-11-29)
   const pageAt = !sid || !(need || yourTurn) || readFor !== handed.current ? null : onScreen;
@@ -838,7 +835,9 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
   };
   const fixed = height !== "100%" && !full;
-  const chip = (layout === "chip" || layout === "folded") && !peek && (
+  // ...but A CHAT'S PANE HE CLOSED IS ONLY CLOSED (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing
+  // side bar"): no row is put in above the chat - its card's Open the page brings it back (PAGE_SHOW)
+  const chip = (layout === "chip" || (layout === "folded" && !quiet)) && !peek && (
     // A ROW of its own, not a badge floating over the output. Absolutely positioned it sat on
     // top of the agent's first line - the one place a terminal is guaranteed to have something
     // worth reading - and there is no scrolling out from under it (the owner, 2026-08-31).

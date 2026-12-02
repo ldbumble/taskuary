@@ -451,6 +451,15 @@ class Deleting(unittest.TestCase):
         self.assertEqual(sg.check(self.s, self.tid, 'g2', line.replace('old-draft', 'other'), 'PowerShell', self.cwd), {})
         self.assertEqual(sg.check(self.s, self.tid, 'g3', f'rm -rf "{his}"', 'Bash', self.cwd), {})
 
+    def test_a_quoted_name_with_brackets_is_named_on_the_card(self):
+        # walk 38: `cd "<his inbox>" && mkdir ... && mv ... && rm "old-draft (copy).txt"` read the bracket in the file's own name as a command,
+        # and the card said "Delete files on this computer" over a wall of shell instead of the file it deletes
+        inbox = self.os.path.join(self.home, 'inbox')
+        [a] = self.held(f'cd "{inbox}" && mkdir -p invoices && mv invoice-*.txt invoices/ && rm "old-draft (copy).txt" && ls -R .')
+        self.assertEqual((a['what'], a['where']), ('delete old-draft (copy).txt in inbox', inbox))
+        for cmd in ('Remove-Item (Get-ChildItem C:/x)', 'Remove-Item @(Get-ChildItem C:/x)', 'rm $(ls C:/x)'):
+            self.assertNotIn('key', self.held(cmd)[0], f'{cmd}: an expression is read as one, never as a name')
+
     def test_a_joined_path_is_read_and_his_yes_to_a_delete_stands_for_it_in_the_next_line(self):
         """Walk 35, D6: `Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')`, `$base` set on the line, held as "delete files on
         this computer"; he approved it, and the agent's next line - the same moves and the same delete, one check dropped - was a second card.

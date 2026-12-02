@@ -189,9 +189,10 @@ def _made(p: str, since) -> bool:
 def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> tuple:
     """(is it the agent's own to delete - inside its working folder, or in the temp folder and made since its task began, how the owner reads it,
     the folder it is in). `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own.
-    `literal`: a path the line spelled out whole (_joins), whose brackets are its name's own."""
+    `literal`: a path the line spelled out whole (_joins). A bracket inside a quoted name is its own (walk 38: "old-draft (copy).txt");
+    one that opens the word is an expression that only runs."""
     here = cwd if here == '' else here
-    if not t or (not literal and re.search(r'[$`(%]', t)): return False, '', ''
+    if not t or (not literal and re.search(r'[$`%]|^@?\(', t)): return False, '', ''
     t = _path(t)
     if not os.path.isabs(t):
         if here is None: return False, '', ''                                # after a `cd` it could not follow

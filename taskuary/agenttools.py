@@ -142,7 +142,7 @@ TOOLS = {
                         "redraft|ask, card: its id|null, said: his words}].",
                  _S({'name': _STR, 'about': _STR, 'did': _STR, 'on_you': {'type': 'array', 'items': _STR}, 'nothing_left': {'type': 'boolean'},
                      'answer_is_result': {'type': 'boolean'}, 'retry': {'type': 'boolean'}, 'corrections': {'type': 'array', 'items': {'type': 'object'}}},
-                 ('did',)), ('GET', '/api/tasks/1')),
+                 ('did', 'nothing_left')), ('GET', '/api/tasks/1')),
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend` is your suggested answer. It "

@@ -376,7 +376,9 @@ def summary_marker(text: str, letters=()) -> tuple:
     # ...cut on a sentence, never mid-word: a step cut at 200 characters read "then ask me again and." under the answer (2026-11-16)
     from .store import ON_YOU_MAX, by_sentence
     flat = lambda x, n: by_sentence(without_letters(' '.join(str(x or '').split()), letters), n)
-    out = {'about': flat(j.get('about'), 600), 'did': flat(j.get('did'), 600), 'nothing_left': j.get('nothing_left') is True}
+    out = {'about': flat(j.get('about'), 600), 'did': flat(j.get('did'), 600)}
+    # ...whether the job is met only as it said it: a summary silent on it is unknown, never "unmet" - that wakes its agent at his press (card.unmet)
+    if isinstance(j.get('nothing_left'), bool): out['nothing_left'] = j['nothing_left']
     if (name := ' '.join(str(j.get('name') or '').split())[:80]): out['name'] = name
     # ...and the agent's own say on whether its prose is the deliverable (GeneralWorkspace: agentSummary.answerShown) - kept only when it said
     if isinstance(j.get('answer_is_result'), bool): out['answer_is_result'] = j['answer_is_result']

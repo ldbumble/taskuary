@@ -825,7 +825,14 @@ INDEXES = (
     # ...and by arrival: store.talked_with walks a chat from each of their lines to the owner's next one
     'CREATE INDEX IF NOT EXISTS idx_message_conversation_id ON message(ConversationId, MessageId)',
     'CREATE INDEX IF NOT EXISTS idx_message_task ON message(TaskId)',
-    'CREATE INDEX IF NOT EXISTS idx_message_status ON message(Status)',
+    # ...by status, and over the task and arrival beside it: the rail's census and window (store._rail_coverage, _rail_selected) count and
+    # walk every message on every rebuild, and a mail row carries its whole body - a scan of the table read 300 MB for three columns
+    # (his live app, 2026-12-02: 0.3 s a scan, two a rebuild). This one answers them from the index alone; it replaces Status's own
+    'CREATE INDEX IF NOT EXISTS idx_message_state ON message(Status, TaskId, CreatedAt)',
+    'DROP INDEX IF EXISTS idx_message_status',
+    # ...and by the sender's name: a quoted "From: <name>" is looked up by it (senders._by_name) on every read of a task with a forwarded
+    # chain - five full scans a read of the task and of its chat
+    'CREATE INDEX IF NOT EXISTS idx_message_from_name ON message(lower(FromName))',
     'CREATE INDEX IF NOT EXISTS idx_message_sent ON message(SentAt, MessageId)',
     'CREATE INDEX IF NOT EXISTS idx_message_created ON message(CreatedAt)',
     'CREATE INDEX IF NOT EXISTS idx_message_from ON message(FromEmail)',
@@ -847,6 +854,9 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_attachment_message ON attachment(MessageId)',
     'CREATE INDEX IF NOT EXISTS idx_task_artifact_task ON task_artifact(TaskId, ArtifactId)',
     'CREATE INDEX IF NOT EXISTS idx_comment_task ON comment(TaskId)',
+    # a session's transcript row carries its whole text: read by task (the brain it ran on, its resume) and by folder (readgate.checkouts)
+    'CREATE INDEX IF NOT EXISTS idx_transcript_task ON transcript(TaskId, TranscriptId)',
+    'CREATE INDEX IF NOT EXISTS idx_transcript_cwd ON transcript(Cwd)',
     'CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit(EntityType, EntityId)',
     'CREATE INDEX IF NOT EXISTS idx_dispatchq_task ON dispatchq(TaskId)',
     'CREATE INDEX IF NOT EXISTS idx_waitroom_task ON waitroom(TaskId, DeliveredAt)',

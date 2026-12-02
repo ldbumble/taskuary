@@ -106,10 +106,17 @@ def _goes_on_(store, tid: int, below: int) -> None:
                          "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if not t: return
     b = json.loads(t['Body'] or '{}')
-    store.cx.execute("UPDATE chatlog SET State='done', Rev=Rev+1 WHERE Id=?", (t['Id'],))
+    _end_(store, t)
     store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
                      (int(tid), f"{t['Key'].split('+')[0]}+{below}", 'turn', time.time(), t['Src'],
                       json.dumps({'cont': t['Key'], 'started': time.time(), 'ended': None, 'text': '', **({'sid': b['sid']} if b.get('sid') else {})}), t['State']))
+
+
+def _end_(store, r) -> None:
+    """A turn row set done in place, with when it ended where it had none - every writer that ends one stamps `ended` (his live task,
+    2026-12-02: parts ended by a split or by the next turn stood done with no end, read as ending at their last step). Under the store's lock."""
+    b = json.loads(r['Body'] or '{}'); b['ended'] = b.get('ended') or time.time()
+    store.cx.execute("UPDATE chatlog SET State='done', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps(b, default=str), r['Id']))
 
 
 def _update(store, tid: int, old: dict, state, patch: dict) -> bool:
@@ -122,6 +129,7 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
         logger.warning(msg); patch = {k: v for k, v in patch.items() if k not in bad}
     new = {k: v for k, v in {**body, **(patch or {})}.items() if not (k in (patch or {}) and v is None)}     # ...a None in the patch takes that field off
     st = old['State'] if state is None else state
+    if old['Kind'] == 'turn' and st == 'done' and not new.get('ended'): new['ended'] = time.time()      # ...every turn set done says when (_end_)
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
     _bump(store, tid)
@@ -188,7 +196,7 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
                                        (int(tid), k, 'turn', time.time(), f'sid:{sid}', json.dumps(body, default=str), last['State'] if last and last['State'] in LIVE else 'working'))
                 t = {'Id': cur.lastrowid}
                 # ...and the part above his line is over: the work goes on below it (the same turn's state, carried down, never two at work)
-                if last and last['State'] in LIVE: store.cx.execute("UPDATE chatlog SET State='done', Rev=Rev+1 WHERE Id=?", (last['Id'],))
+                if last and last['State'] in LIVE: _end_(store, last)
             if t.get('State') == 'starting': store.cx.execute("UPDATE chatlog SET State='working', Rev=Rev+1 WHERE Id=?", (t['Id'],))
             cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                    (int(tid), key, 'step', t['Id'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))

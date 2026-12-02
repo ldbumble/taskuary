@@ -17,6 +17,8 @@ from taskuary import concierge, effects, general, operations, server
 from taskuary.store import MemoryStore
 from tests import assistant_stress as S
 
+pytestmark = pytest.mark.timeout(300)   # the walk runs ~30-50s
+
 
 # ---- the walk: every ask, what it said against what changed -------------------------------------------------------------------------
 @pytest.fixture(scope='module')

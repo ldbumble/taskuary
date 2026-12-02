@@ -15,6 +15,8 @@ from taskuary import funnel, server, terminal
 from taskuary.funnel_presentation import forget_stamps
 from taskuary.store import SQLiteStore
 
+pytestmark = pytest.mark.timeout(300)   # a cold rail over a filled home runs ~30-55s
+
 CI = bool(os.environ.get('CI'))
 # Speed guards against per-root queries and a held lock (many seconds), not against a busy machine: a shared CI runner
 # is several times slower and noisier than a desk (tests/test_floor_wave_b.py's FAST).

@@ -8,6 +8,9 @@ from unittest import mock
 from taskuary import agents, concierge, demo
 from tests import assistant_queries as Q
 
+import pytest
+pytestmark = pytest.mark.timeout(300)   # a part of the corpus runs ~50s
+
 # what no tool or desk button does today - a new tool takes its ask off this list on purpose (ASK OWNER before building one)
 UNSUPPORTED = {'archive all the read mail', 'use dark mode', 'make the font bigger'}
 # ...and the row buttons a phone chat cannot reach - each opens something only a screen has (the diff, a second agent's form, a file picker)

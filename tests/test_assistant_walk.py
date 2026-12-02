@@ -5,6 +5,8 @@ import pytest
 
 from tests import assistant_walk as W
 
+pytestmark = pytest.mark.timeout(300)   # the walk runs ~20s
+
 
 @pytest.fixture(scope='module')
 def rows():

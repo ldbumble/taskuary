@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from taskuary import cardqueue, context, funnel, general, origin, outbound, proposals, server
 from tests.processing.test_cold_rail_after_restart import _traced, _two_profiles, home, restarted  # noqa: F401 - the shared home
 
+pytestmark = pytest.mark.timeout(300)   # each counts a press over a filled home (~20-60s)
+
 OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
 c = TestClient(server.app)
 

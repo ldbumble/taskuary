@@ -10,6 +10,8 @@ import pytest
 from taskuary import aidefaults, brainroute, llm, terminal, triage
 from taskuary.store import MemoryStore
 
+pytestmark = pytest.mark.timeout(300)   # one test builds every brain (~28s)
+
 MSG = {'subject': 'Leave request', 'body': 'My doctor says I need two weeks off for surgery.', 'from_email': 'erin@northwind.example',
        'from_name': 'Erin Blake', 'channel': 'email'}
 

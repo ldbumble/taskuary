@@ -460,6 +460,13 @@ class Deleting(unittest.TestCase):
         for cmd in ('Remove-Item (Get-ChildItem C:/x)', 'Remove-Item @(Get-ChildItem C:/x)', 'rm $(ls C:/x)'):
             self.assertNotIn('key', self.held(cmd)[0], f'{cmd}: an expression is read as one, never as a name')
 
+    def test_a_step_in_a_checkout_named_by_git_C_is_held_in_that_checkout(self):
+        # walk 38: a force-push run as `git -C "<his checkout>" push --force` from the task's work folder read "In TQ-0001" on its card
+        repo = self.os.path.join(self.home, 'repos', 'ledger')
+        sg.check(self.s, self.tid, 'g1', f'git -C "{repo}" push --force origin fix-rounding:main', 'Bash', self.cwd)
+        [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
+        self.assertEqual((json.loads(rv['DraftText'])['where'], json.loads(rv['DraftText'])['cwd']), (repo, self.cwd))
+
     def test_a_joined_path_is_read_and_his_yes_to_a_delete_stands_for_it_in_the_next_line(self):
         """Walk 35, D6: `Remove-Item -LiteralPath (Join-Path $base 'old-draft (copy).txt')`, `$base` set on the line, held as "delete files on
         this computer"; he approved it, and the agent's next line - the same moves and the same delete, one check dropped - was a second card.

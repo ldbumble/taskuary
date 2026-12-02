@@ -742,12 +742,11 @@ def tool_words(store, p: dict) -> str:
     # ...A QUERY IS NAMED BY WHAT IT DOES, read off its own grammar (databases.statement): a DELETE is never "read this query" - whichever field
     # names the statement (walk 36: a DELETE sent as `sql` headed its card "Read postgresql")
     from .databases import READS, statement
+    # ...and THE CODE ITSELF ONCE, IN THE CARD'S BODY (walk 38: "Run this DELETE: DELETE FROM invoices ..." headed a card whose box held the same SQL)
     q = next((str(p[x]) for x in SQL_KEYS if str(p.get(x) or '').strip()), '')
-    code = ' '.join((q or str(p.get('script') or '')).split())
     op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
-    if (k := statement(q) if q else '') and k not in READS:
-        verb, what = 'run', f'a {k.upper()} on {where}' if where else f'this {k.upper()}: {code[:120]}'
-    else: what = where or (f"this {'query' if q else 'script'}: {code[:120]}" if code else op or t.replace('_', ' '))
+    if (k := statement(q) if q else '') and k not in READS: verb, what = 'run', f'a {k.upper()}' + (f' on {where}' if where else '')
+    else: what = where or ('a query' if q else 'a script' if str(p.get('script') or '').strip() else op or t.replace('_', ' '))
     try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
     except (TypeError, ValueError): c = None
     on = (c or {}).get('Name') or ''

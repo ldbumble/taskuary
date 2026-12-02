@@ -763,6 +763,21 @@ def chosen_model(store, pick: str, model) -> str:
     return '' if not m or m in own_models(store, pick) else m
 
 
+def his_model(store, tid, model, saved: bool = False):
+    """`model` as it reaches task `tid`'s agent - None where it is no pick of his, and the session keeps what it holds. From a line or a press:
+    none named, or the model its last turn ran on (aiusage.ran_model) - the picker shows that and every line posts it back; taken as his, the
+    router's level for one turn was pinned as "you chose it" and saved, and each turn the level moved began a fresh conversation (a live
+    task, 2026-12-02). From its saved conversation (`saved`): a model the router itself ran this task's agent on by a level rule - such a
+    pin, kept before this - so the router runs the level again."""
+    m = str(model or '').strip()
+    if not m or not str(tid or '').isdigit(): return m or None
+    from . import aiusage
+    if not saved: return None if m == aiusage.ran_model(store, tid) else m
+    try: rs = store.brain_routes(int(tid), limit=40)
+    except Exception: rs = []
+    return None if any(m in (r.get('Model'), r.get('Ran')) for r in rs if aiusage.is_run(r) and r.get('Rule') not in ('you chose it', 'fixed')) else m
+
+
 # The reason a general agent gives when there is nothing to run it on - said as it is, naming no AI the person does not have.
 NO_AI = 'No AI is connected'
 
@@ -2161,7 +2176,9 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # ...and a STRANGER's task has no hub read to carry the record of what came in (context.for_prompt is closed to it): whom each message
     # went to, the addresses behind its words, how each reached the task - facts about these very messages, so they ride in their file
     if stranger and (came := _ctx_came(store, tid)): sources.append(came)
-    turns, said = [], chat_rows(store, tid, run=True)
+    # ...a brief replayed as today's road says it (ingest.brief_now), never an older build's stored words
+    from .ingest import brief_now
+    turns, said = [], [{**c, 'Body': brief_now(store, tid, c.get('Body'))} if is_brief(c) else c for c in chat_rows(store, tid, run=True)]
     from . import continuity       # ...a brief's news of mail SOURCE MATERIAL holds says it there once (continuity.unquoted)
     line = lambda c: continuity.unquoted(prompt_line(c)) if sources and is_brief(c) else prompt_line(c)
     for c in said[-TURNS:]:
@@ -2468,15 +2485,16 @@ class GeneralSession:
     def __init__(self, store, task_id: int, connector_id=None, model=None, pick=None, sid=None):
         self.sid = sid or uuid.uuid4().hex[:12]         # `sid`: an idled-out session's own, brought back as the same run (idle_out)
         self.store, self.task_id = store, task_id
-        saved = store.saved_session(task_id) or {}
+        saved, model = store.saved_session(task_id) or {}, his_model(store, task_id, model)
         # nobody steered it: the one answer the task's header shows too (opening) - its saved conversation's AI, a browser's hands, the
         # level's AI in AI routing, else the General agent card. The task's ROLE is not a candidate - it names the instructions, never the brain
+        # ...the level's AI without its model: which model each turn runs is the router's, turn by turn, never kept as a pick (his_model)
         if connector_id is None and not pick:
-            p, m, why = opening(store, store.get_task(task_id), level=model is None)
+            p, _m, why = opening(store, store.get_task(task_id), level=model is None)
             # ...the card's own AI is left for _selected to read, with the card's model
-            if why != 'card': pick, model = p, (m if why == 'level' else model)
+            if why != 'card': pick = p
         if model is None and (pick or (f'connector:{connector_id}' if connector_id else '')) == saved.get('Pick'):
-            model = saved.get('Model') or None
+            model = his_model(store, task_id, saved.get('Model'), saved=True)
         self.pick, self.provider, self.model = _selected(store, connector_id, model, pick)
         # ...its conversation's AI is off, so another stands in (opening): it takes the turns back once it is on (_steer)
         from . import brainroute
@@ -2600,9 +2618,15 @@ class GeneralSession:
         r = brainroute.choose(self.store, 'general', self.store.get_task(self.task_id), want_pick=self.pick)
         return f'{brainroute._said(self.store, self.pick)} {no}, so {brainroute._said(self.store, r.pick)} takes this turn' if r.off == self.pick else ''
 
+    def asks(self, connector_id=None, model=None, pick=None) -> tuple:
+        "(pick, provider, model) a line or press asks this session for: the model it names only where it is his (his_model), else what it holds on its AI."
+        model = his_model(self.store, self.task_id, model)
+        if model is None and (pick or (f'connector:{connector_id}' if connector_id is not None else '') or self.pick) == self.pick: model = self.model or None
+        return _selected(self.store, connector_id, model, pick)
+
     def select_provider(self, connector_id=None, model=None, pick=None):
         from . import continuity
-        chosen = _selected(self.store, connector_id, model, pick)
+        chosen = self.asks(connector_id, model, pick)
         saved = self.store.saved_session(self.task_id) or {}
         if ((chosen[0], chosen[2]) != (self.pick, self.model)
                 or saved.get('ContextKey') != continuity.context_key(self.store, chosen[0], chosen[2])):
@@ -4109,7 +4133,7 @@ def start_session(store, tid: int, connector_id=None, model=None, actor='owner',
     existing = session_for(tid)
     if existing:
         if connector_id is not None or model or pick:
-            chosen = _selected(store, connector_id, model, pick)
+            chosen = existing.asks(connector_id, model, pick)
             if existing.busy and (chosen[0], chosen[2]) != (existing.pick, existing.model):
                 raise ValueError('Wait for the current response to finish before changing providers.')
             existing.select_provider(connector_id, model, pick)

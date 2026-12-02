@@ -1664,6 +1664,10 @@ class SQLiteStore:
             # writer; a Fixed the owner chose carries who saved it (brainroute.set_panel, the Settings row), so only the seed moves
             self.cx.execute("UPDATE setting SET Value='auto', UpdatedBy='migration' WHERE Name='ai_route_mode' AND Value='fixed' "
                             "AND COALESCE(UpdatedBy, '')=''")
+            # HOW HARD AND HOW SURE ARE HIS ALONE (2026-11-23): what triage judged before that ruling is cleared, so only his own
+            # correction makes a task quick or hard (brainroute.judged reads only his either way)
+            self.cx.execute("UPDATE task_judged SET Difficulty=NULL, Sure=NULL WHERE COALESCE(By, '')<>'owner' "
+                            "AND (Difficulty IS NOT NULL OR Sure IS NOT NULL)")
             # ...and the poll's old seed of 10 moves under the cache window the same way (the owner, 2026-11-11: "if you have to
             # move triage to 5 minutes to keep cache it's worth it"): a 10 somebody typed carries its writer and stays
             self.cx.execute("UPDATE setting SET Value=?, UpdatedBy='migration' WHERE Name='poll_minutes' AND Value='10' "

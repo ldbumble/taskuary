@@ -428,3 +428,19 @@ def test_a_reply_tasks_mail_is_its_material_once_and_fenced_never_its_ask():
     _sys, user = general._prompt(s, tid)
     assert user.count('upload the payment file') == 1
     assert f'{FENCE_OPEN}Can you send Gail the vendor-portal login so she can upload the payment file?{FENCE_CLOSE}' in user
+
+
+def test_a_brief_an_older_build_kept_is_replayed_as_the_job_stands_now():
+    """A restarted agent's fresh conversation replays the task's chat, and its first turn was the brief an older build stored: a paragraph of
+    how to do the job, naming whom it named then. The replay says the job as the task stands now, and what followed it as it was."""
+    s = store(); tid = reply_task(s)
+    handed(s, tid)
+    old = ("THIS TASK IS A REPLY OWED to Omar Keller. Work out the answer - read, look up, check or think it through - then write the reply "
+           "they get, in the owner's voice. Nothing is sent: the reply waits for the owner's Send.\n\nSee whether Tuesday afternoon is free.")
+    s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, old)
+    s.add_comment(tid, 'agent', general.ASSISTANT_TYPE, 'Tuesday afternoon is free from two.')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Say three works better.')
+    said = '\n'.join(x if isinstance(x, str) else '\n'.join(x) for x in general.prompt_parts(s, tid))
+    assert 'REPLY OWED to Erin Blake' in said and 'See whether Tuesday afternoon is free.' in said
+    assert 'Omar Keller' not in said and 'Work out the answer' not in said
+    assert s.list_comments(tid, internal=True)[-3]['Body'] == old              # ...the chat keeps what was said then

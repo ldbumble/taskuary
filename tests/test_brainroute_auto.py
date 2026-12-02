@@ -161,6 +161,24 @@ def test_general_work_triage_judged_quick_runs_light_in_auto(s):
     assert (q.tier, q.rule) == ('light', 'quick-work') and (p.tier, p.rule) == ('standard', 'work') and (h.tier, h.rule) == ('strong', 'hard-work')
 
 
+def test_a_quick_triage_wrote_routes_standard_and_only_his_quick_is_quick(s, tmp_path):
+    """A task triage judged quick before the 2026-11-23 ruling kept that row, and every turn of its agent ran on the light gear. How
+    hard is his alone: a triage-made difficulty - old, or written again - reads as unjudged, and the store clears the old ones on open."""
+    s.set_setting('ai_route_mode', 'auto', 'owner')
+    old, his = _task(s), _task(s, 'quick')
+    s.cx.execute("INSERT OR REPLACE INTO task_judged (TaskId,Difficulty,Sure,DataClass,By,At) VALUES (?,'quick',1,'ordinary','triage','2026-11-11')", (old,))
+    r = brainroute.choose(s, 'general', task=old)
+    assert (r.tier, r.rule, brainroute.judged(s, old)['difficulty']) == ('standard', 'work', '')
+    assert (brainroute.choose(s, 'general', task=his).rule, brainroute.judged(s, his)['difficulty']) == ('quick-work', 'quick')
+    from taskuary.store import SQLiteStore as Store
+    db = str(tmp_path / 'tq.db'); d = Store(db)
+    a, b = (d.create_task({'Title': t, 'Status': 'open'}, 'owner') for t in ('Lookup', 'Short answer'))
+    d.cx.execute("INSERT INTO task_judged (TaskId,Difficulty,Sure,DataClass,By,At) VALUES (?,'quick',1,'sensitive','triage','2026-11-11')", (a,))
+    d.judge_task(b, {'difficulty': 'quick'}, 'owner'); d.cx.commit()
+    d = Store(db)
+    assert (d.task_judged(a).get('Difficulty'), d.task_judged(a).get('DataClass')) == (None, 'sensitive')   # the data class it carries stays
+    assert d.task_judged(b).get('Difficulty') == 'quick'
+
 # ── one model, three steps: effort instead (the owner, 2026-11-06) ─────────────────────────────────────────────────────────────
 def _cli(s, cli='claude', **conn):
     cfg = {'cli_connections': {cli: {'cmd': cli, **conn}}}

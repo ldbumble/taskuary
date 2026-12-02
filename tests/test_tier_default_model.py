@@ -82,3 +82,35 @@ def test_the_owner_s_own_quick_model_is_kept_as_he_set_it(s):
         r = brainroute.choose(s, 'general', task=_task(s, 'quick'))
         assert (r.tier, r.model) == ('light', '')
         assert brainroute.choose(s, 'triage').model == ''                     # ...and triage never takes the agents' low effort
+
+
+def test_the_router_s_level_posted_back_is_no_pick_and_keeps_one_conversation(s):
+    """A live task's picker showed the model its last turn ran on - the router's level - and every line posted it back: taken as his, it was
+    pinned as "you chose it", and each turn the level moved began a fresh conversation with no history. The level is the router's, turn by
+    turn, on one conversation; his own model is still his."""
+    tid, said = _task(s, 'quick'), []
+    def built(store, pick, model, *a, **kw):
+        said.append((model, a[2]))                                            # the model this turn runs on, and the conversation it resumes
+        b = lambda *a_, **k_: 'The venue is on Harbour Street.'
+        b.session_id = a[2] or 'conv-1'
+        return b
+    def line(ses, **kw):
+        with mock.patch.object(llm, '_build_llm', built), mock.patch('taskuary.continuity.can_resume', lambda *a: True): ses.send_prompt('Where is it?', **kw)
+        return s.brain_routes(tid, limit=1)[0]
+    ses = general.GeneralSession(s, tid)
+    assert line(ses)['Rule'] == 'quick-work' and ses.cli_sid == 'conv-1'
+    echo = ses.info()['model']
+    assert echo == 'claude-opus-5-5@low'                                     # what the picker shows, and posts back
+    row = line(ses, pick='cli:claude', model=echo)
+    assert (row['Rule'], ses.chosen, ses.cli_sid, said[-1][1]) == ('quick-work', '', 'conv-1', 'conv-1')
+    s.judge_task(tid, {'difficulty': 'standard'}, 'owner')                    # ...the level moves: the same conversation goes on
+    row = line(ses, pick='cli:claude', model=ses.info()['model'])
+    assert (row['Rule'], said[-1], ses.cli_sid) == ('work', (None, 'conv-1'), 'conv-1')
+    # ...after a restart: the echo opens no pick, nor does a level pinned by the old road and saved as the conversation's model
+    assert general.GeneralSession(s, tid, pick='cli:claude', model=echo).chosen == ''
+    s.save_session(tid, 'cli:claude', echo, 'conv-1', '')
+    assert general.GeneralSession(s, tid).chosen == ''
+    # ...and his own model is his: a pick, kept, routed as he chose it
+    row = line(ses, pick='cli:claude', model='claude-sonnet-5-5')
+    assert (row['Rule'], ses.chosen, said[-1][0]) == ('you chose it', 'claude-sonnet-5-5', 'claude-sonnet-5-5')
+    assert general.GeneralSession(s, tid).chosen == 'claude-sonnet-5-5'

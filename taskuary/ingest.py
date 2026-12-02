@@ -2644,6 +2644,16 @@ def reply_job(store, tid) -> str:
     return REPLY_JOB.format(who=owed_to(store, tid)) if store.task_has_tag(tid, REPLY_TAG) else ''
 
 
+REPLY_HEAD = REPLY_JOB.split(' to ')[0]          # the marker every build's reply job opened with
+def brief_now(store, tid, text: str) -> str:
+    """A kept brief as it is replayed to a fresh conversation: its reply job - the paragraph first_ask put in front, whichever build wrote it - is
+    the job as the task stands now (reply_job), never the stored words. An older build's was a paragraph of how to do the job, naming whom
+    it named then, and a restarted agent read it again as its first turn (a live task, 2026-12-02)."""
+    text = str(text or '')
+    if not text.startswith(REPLY_HEAD): return text
+    return '\n\n'.join(x for x in (reply_job(store, tid), text.partition('\n\n')[2]) if x)
+
+
 def owed_to(store, tid) -> str:
     "Whom a reply task's reply goes to, by name: the first person on it who reads a reply - never a notice that joined it, nor the owner."
     from .wrapup import reads_reply_row

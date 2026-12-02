@@ -340,7 +340,9 @@ def _ask(c: dict, conf: dict, model: str) -> tuple:
     try:
         with llm.hearing() as box, llm.waiting_at_most(PROBE_WAIT):
             llm.make_llm(c['Type'], {**conf, TIER_BOX.get(c['Type'], 'model'): model}, c.get('Secret') or '')('Reply with: ok', 'ok?', max_tokens=16)
-        ok, err = (False, RuntimeError(llm.fallback_line(model, box.get('answered') or ''))) if box.get('fell') else (True, None)
+        # ...ANOTHER MODEL ANSWERING FAILS ONLY A MODEL HE NAMED (a new organisation's HIPAA AI code was refused at first run because its
+        # gateway's own model was not on its plan and the gateway answered with another): with none named, the gateway answering IS the card working
+        ok, err = (False, RuntimeError(llm.fallback_line(model, box.get('answered') or ''))) if box.get('fell') and model else (True, None)
     except (requests.Timeout, TimeoutError) as e: ok, err = None, e
     except Exception as e: ok, err = False, e
     if err is not None: logger.info(f'{c["Type"]}: {model or "its default model"} {"was slow" if ok is None else "did not answer"} - {str(err)[:200]}')

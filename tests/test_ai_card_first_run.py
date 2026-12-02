@@ -176,3 +176,18 @@ def test_a_connect_pressed_again_asks_the_model_again_rather_than_handing_back_i
         try: firstrun.first_answer(c, conf)
         except Exception: pass
     assert calls == ['m1', 'm1']
+
+
+def test_a_gateway_that_answers_with_another_model_connects_a_card_with_no_model_named(monkeypatch):
+    "A HIPAA AI code whose gateway's own model is not on the organisation's plan: the gateway answers with another model, and the card connects."
+    import contextlib
+    @contextlib.contextmanager
+    def fell():
+        yield {'fell': True, 'asked': 'hipaa-ai', 'answered': 'gemini-4-hydrogen'}
+    monkeypatch.setattr(llm, 'hearing', fell)
+    monkeypatch.setattr(llm, 'make_llm', lambda *a, **k: (lambda *a, **k: 'ok'))
+    c = {'Type': 'hipaa_ai', 'Secret': 'code-for-northwind-0001', 'ConnectorId': 1}
+    assert firstrun._ask(c, {'base_url': 'https://gateway.example'}, '') == (True, None)
+    # ...a model HE named that another answers for is still said as a fallback
+    ok, err = firstrun._ask(c, {'base_url': 'https://gateway.example'}, 'claude-sonnet-5-5')
+    assert ok is False and 'fell back' in str(err)

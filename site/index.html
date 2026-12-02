@@ -192,6 +192,16 @@
     nav .btn.sm{padding:7px 10px}
     .pillars{grid-template-columns:1fr}
   }
+  /* FAQ: one long row per question, its answer opened by the plus (native <details>, no script) */
+  .faq{max-width:860px;margin-top:30px;display:flex;flex-direction:column;gap:10px}
+  .faq details{background:var(--panel);border:1px solid var(--bd);border-radius:12px}
+  .faq details[open]{border-color:var(--accent)}
+  .faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:16px;padding:18px 22px;font-weight:600;font-size:16.5px;letter-spacing:-.01em}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";margin-left:auto;flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;color:var(--accent);font:500 18px/1 var(--mono);transition:transform .2s ease}
+  .faq details[open] summary::after{transform:rotate(45deg)}
+  .faq summary:hover::after{border-color:var(--accent)}
+  .faq details p{margin:0;padding:0 64px 20px 22px;color:var(--dim);font-size:15px}
 </style>
 </head>
 <body>
@@ -371,11 +381,11 @@
       <div class="eyebrow">faq</div>
       <h2>Frequently asked questions</h2>
     </div>
-    <div class="oss">
-      <div class="card"><h3>Do I need to know how to write AI prompts?</h3><p>No. Taskuary watches your connected systems — email, chats, calendars, QuickBooks, CRMs, files and more — and starts preparing the work automatically.</p></div>
-      <div class="card"><h3>Can Taskuary send emails or messages without me?</h3><p>Never. Every outgoing email, message, CRM update or financial entry is held in an approval card until you click Send.</p></div>
-      <div class="card"><h3>Is it safe for health and financial data?</h3><p>It is built for it. Taskuary runs on your computer and keeps your data there, off third-party clouds. Only what a task needs goes to the AI you choose: your organisation's HIPAA AI, or a local model, where nothing leaves at all.</p></div>
-      <div class="card"><h3>Is this just another vibe-coded wrapper?</h3><p>No. Taskuary was engineered over months of real-world beta testing by developers with decades of experience — simple on the surface, deep underneath.</p></div>
+    <div class="faq">
+      <details><summary>Do I need to know how to write AI prompts?</summary><p>No. Taskuary watches your connected systems — email, chats, calendars, QuickBooks, CRMs, files and more — and starts preparing the work automatically.</p></details>
+      <details><summary>Can Taskuary send emails or messages without me?</summary><p>Never. Every outgoing email, message, CRM update or financial entry is held in an approval card until you click Send.</p></details>
+      <details><summary>Is it safe for health and financial data?</summary><p>It is built for it. Taskuary runs on your computer and keeps your data there, off third-party clouds. Only what a task needs goes to the AI you choose: your organisation's HIPAA AI, or a local model, where nothing leaves at all.</p></details>
+      <details><summary>Is this just another vibe-coded wrapper?</summary><p>No. Taskuary was engineered over months of real-world beta testing by developers with decades of experience — simple on the surface, deep underneath.</p></details>
     </div>
   </div>
 </section>

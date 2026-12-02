@@ -1197,6 +1197,7 @@ STILL = ("(() => { " + DEEP + " const a = deepActive(), f = a && a.form; return 
          "loose: !!f && [...f.elements].some((e) => e.tagName === 'TEXTAREA') || !!f && !!f.querySelector('[contenteditable=\"\"], [contenteditable=true]') }; })()")
 
 
+KEPT = ('Runtime.bindingCalled', 'Page.fileChooserOpened')       # the events a connection keeps: a binding's call, a file picker opened
 class Cdp:
     """One DevTools connection to a session's Chrome, attached to the tab the agent is on. A refusal is said by WHICH call, never
     with the call's parameters - one of them is the password."""
@@ -1234,7 +1235,7 @@ class Cdp:
             if left <= 0: raise SignInError('the browser did not answer in time')
             try: r = json.loads(self.ws.recv(timeout=left))
             except Exception: raise SignInError('the browser did not answer in time') from None
-            if r.get('method') == 'Runtime.bindingCalled' and len(self.events) < 200: self.events.append(r)   # the page's own events are not kept
+            if r.get('method') in KEPT and len(self.events) < 200: self.events.append(r)   # the page's own events are not kept
             if r.get('id') == i:
                 if 'error' in r: raise SignInError(f'the browser refused {method.split(".")[0]}')
                 return r.get('result') or {}
@@ -1250,7 +1251,7 @@ class Cdp:
         while True:
             try: r = json.loads(self.ws.recv(timeout=0))
             except Exception: break
-            if r.get('method') == 'Runtime.bindingCalled' and len(self.events) < 200: self.events.append(r)
+            if r.get('method') in KEPT and len(self.events) < 200: self.events.append(r)
         out, self.events = self.events, []
         return out
     def type(self, text: str):
@@ -2041,6 +2042,13 @@ def form_state(sid) -> dict:
         try: return c.js(FORM) or {}
         finally: c.close()
     except Exception: return {}
+def page_text(sid) -> str:
+    "The words the page its browser is on shows (PAGE_TEXT) - '' unread."
+    try:
+        c = connect(sid)
+        try: return str(c.js(PAGE_TEXT) or '')
+        finally: c.close()
+    except Exception: return ''
 
 
 def settled(store, sid, conn=None) -> str:

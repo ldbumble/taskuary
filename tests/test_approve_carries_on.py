@@ -962,8 +962,8 @@ def test_a_card_set_aside_while_it_waited_its_turn_is_never_drawn_and_its_agent_
     post = lambda kind, words: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'post on {kind}',
                                               'DraftText': json.dumps({'action': 'run_tool', 'type': f'{kind.lower()}_post', 'text': words})})
     x, reddit = post('X', 'The portal launches Monday.'), post('Reddit', 'Northwind ledger portal: invoices in one place.')
-    chatlog.advance(s, tid)
-    for r in (x, reddit): s.decide_review(r, 'superseded', None, 'taskuary', proposals.SET_ASIDE)     # his line moved past both
+    chatlog.advance(s, tid); chatlog.settled()
+    assert sorted(proposals.set_aside_drafts(s, tid, before=time.time() + 5)) == sorted([x, reddit])      # his line moved past both
     cards = [c['review'] for i in chatlog.read(s, tid)['items'] for c in ([i] if i['kind'] == 'card' else i.get('cards') or [])]
     assert x in cards and reddit not in cards, cards
     assert 'Set aside before it was ever on his screen' in cardqueue.screen(s, tid)

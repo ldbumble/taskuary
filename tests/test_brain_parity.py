@@ -249,9 +249,13 @@ def test_a_query_for_review_is_written_and_shown_under_the_answer(road):
         assert 'Shown' in got[0], got
         yield 'The query is under this answer for you to review.'
     run(road, s, tid, plan)
-    shown = [a for a in s.list_task_artifacts(tid) if a.get('Kind') == 'shown']
-    assert [a['Name'] for a in shown] == ['overdue.sql'] and Path(shown[0]['Path']).read_text(encoding='utf-8') == sql
-    assert shown[0]['ContentType'] == 'text/plain'
+    # ...the file of the task's folder is its row at the show step, never a copy beside it (the owner, 2026-11-27: the copy flickered)
+    from taskuary import agenttools, chatlog
+    rows = [r for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn' for st in x['steps'] if st.get('name') == 'show'
+            for r in json.loads(st['output'].partition(agenttools.FILES_MARK)[2])]
+    assert [(r['name'], r['kind'], r['preview']) for r in rows] == [('overdue.sql', 'output', 'text')], rows      # ...drawn as text
+    assert out(tid, 'overdue.sql').read_text(encoding='utf-8') == sql
+    assert not [a for a in s.list_task_artifacts(tid) if a.get('Kind') == 'shown']
 
 
 # ── 5. a chart drawn in the chat ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -381,7 +385,8 @@ class TestTheCliRoadsReachTheSameTools:
             r = CLIENT.post(f'/api/mcp?task={tid}', headers=h, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': a}})
             return r.json()['result']['content'][0]['text']
         with mock.patch.object(server, 'store', s):
-            call('propose_email', {'to': 'erin@northwind.example', 'subject': 'Re: October invoice', 'text': 'Attached.', 'attach': ['Invoice INV-2026-10.docx']})
+            # ...the view first: a card holds its agent, and nothing of its turn is drawn after it while it waits (locked rule 3)
             assert viewspec.MARK in call('show', CHART)
+            call('propose_email', {'to': 'erin@northwind.example', 'subject': 'Re: October invoice', 'text': 'Attached.', 'attach': ['Invoice INV-2026-10.docx']})
         assert [carries(c, 'Invoice INV-2026-10.docx') for c in emails(s, tid)] == [True]
         assert [a['Kind'] for a in s.list_task_artifacts(tid)] == [session_artifacts.VIEW]

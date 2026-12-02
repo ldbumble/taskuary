@@ -59,7 +59,7 @@ GH = {('pr', 'merge'): 'github_pr_merge', ('pr', 'create'): 'github_pr', ('pr', 
       ('secret', 'set'): 'github_secret', ('secret', 'delete'): 'github_secret_delete', ('gist', 'create'): 'github_gist',
       ('workflow', 'run'): 'github_workflow_run', ('run', 'cancel'): 'github_run_cancel', ('run', 'delete'): 'github_run_delete'}
 GLAB = {('mr', 'merge'): 'gitlab_mr_merge', ('mr', 'create'): 'gitlab_mr', ('mr', 'note'): 'gitlab_mr_note', ('issue', 'create'): 'github_issue',
-        ('issue', 'note'): 'gitlab_mr_note', ('issue', 'delete'): 'github_issue_delete', ('release', 'create'): 'github_release',
+        ('issue', 'note'): 'gitlab_mr_note', ('issue', 'close'): 'github_close', ('issue', 'delete'): 'github_issue_delete', ('release', 'create'): 'github_release',
         ('release', 'delete'): 'github_release_delete'}
 PUBLISH = {'npm', 'pnpm', 'yarn', 'cargo', 'poetry', 'gem', 'dotnet', 'nuget'}             # `<tool> publish` / `nuget push` publish a package
 _WRITES = {'post', 'put', 'patch', 'delete'}         # ...a code host's API call that writes (_api_writes)
@@ -571,31 +571,45 @@ def folder(cwd: str, to: str) -> str:
     return os.path.normpath(os.path.join(cwd, _path(str(to)[1:]))) if str(to).startswith('@') and cwd else cwd
 
 
-def trusted(store, cwd: str, todo: list) -> str:
-    "The repo whose card's Authority covers every step in `todo` - '' when any step is not covered."
+def _level(c) -> int:
     from . import scopes
     # ...an unset Authority is what the card SHOWS it to be (scopes.scope_of: full) - read here as 'read', every push of the owner's live task on
     # a card he left at its default was a card of its own (2026-11-19). One reading of a card's Authority, the same as every tool call's
-    level = lambda c: RANK.get(scopes.scope_of(c or {}), 0)
+    return RANK.get(scopes.scope_of(c or {}), 0)
+
+
+def _srcs(store): return [s for s in store.list_sources(active_only=False) if s.get('Channel') in ('github', 'gitlab') and s.get('ConnectorId')]
+
+
+def repo_card(store, repo: str, host: str = '') -> dict | None:
+    "The code-host card whose own source row watches `repo` (and reaches `host`, when given) - never the default card's trust; None if none."
+    src = next((s for s in _srcs(store) if repo and str(s.get('Address') or '').lower() == str(repo).lower()), None)
+    card = store.get_connector(src['ConnectorId']) if src else None
+    return card if card and (not host or host in (card_host(card), 'ssh.' + card_host(card))) else None
+
+
+def may(card, act: str) -> bool:
+    "His trust on a repo's card lets `act` run unpressed: the act's line in the one table (scopes.CODE_HOST) and the card's Authority."
+    need = CODE_HOST.get(act, ('', None))[1]
+    return bool(card) and need is not None and _level(card) >= RANK[need]
+
+
+def trusted(store, cwd: str, todo: list) -> str:
+    "The repo whose card's Authority covers every step in `todo` - '' when any step is not covered."
     # ...asked of git only when some code-host card trusts its repos at all: a command on a machine with none never runs `git remote`
-    srcs = [s for s in store.list_sources(active_only=False) if s.get('Channel') in ('github', 'gitlab') and s.get('ConnectorId')]
-    if not any(level(store.get_connector(s['ConnectorId'])) >= 1 for s in srcs): return ''
+    if not any(_level(store.get_connector(s['ConnectorId'])) >= 1 for s in _srcs(store)): return ''
     if any(a.get('kind') not in ('ship', 'post') for a in todo): return ''        # ...a repo's trust covers what ships or speaks there, never a delete
     # ...WHERE A PUSH GOES, not what the fetch URL says: origin's push URLs, every one of them on the card's own host. An origin that only
     # mentions a code host (`https://evil.example/github/northwind/ledger.git`) or a pushurl set apart from it is not that repository
     got = set(_remote(cwd, push=True))
     if len(got) != 1: return ''
     host, repo = got.pop()
-    src = next((s for s in srcs if str(s.get('Address') or '').lower() == repo.lower()), None)
-    card = store.get_connector(src['ConnectorId']) if src else None
-    if not card or host not in (card_host(card), 'ssh.' + card_host(card)): return ''
-    lv = level(card)
-    ok = lambda a: (need := CODE_HOST.get(a.get('host_act'), ('', None))[1]) is not None and lv >= RANK[need]
+    if not (card := repo_card(store, repo, host)): return ''
     def same(to):
         to = str(to if to is not None else '?')
         if to.startswith('@'): return set(_remote(folder(cwd, to), push=True)) == {(host, repo)}
         return to.lower() in ('', repo.lower())
-    return repo if all(ok(a) and same(a.get('to', '?')) for a in todo) else ''
+    return repo if all(may(card, a.get('host_act')) and same(a.get('to', '?')) for a in todo) else ''
 
 
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),

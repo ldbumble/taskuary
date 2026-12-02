@@ -276,7 +276,10 @@ product: fix the code, never the test.
    over in one call are one artifact holding all of them. A review card and a file artifact are
    drawn by the same component (`website/src/Artifact.jsx`).
 9. **Every write waits for his press.** An agent's call that writes, changes, creates, deletes or
-   sends on any connector is a card, at any Authority; nothing runs before his press. What is a
+   sends on any connector is a card, at any Authority, unless he turned on a standing yes for it: a
+   routine step's "Always approve this step", or a trusted repo's GitHub/GitLab trust for its own
+   issue and push acts (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
+   setting like everything else"); nothing else runs before his press. What is a
    write is the executor's line in `scopes.ACTIONS` - one not listed is a write; a read (a query, a
    search, a report pulling data) runs with no card. Only Taskuary's own store is written unpressed.
    A post card pressed for the browser is that press: the site's own Post of exactly its words goes

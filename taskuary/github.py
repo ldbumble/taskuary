@@ -152,7 +152,7 @@ def create_issue(tok, repo, title, body, labels=None):
 
 # A NEW ISSUE, ON THE OWNER'S PRESS (the owner, 2026-11-06): the agent sets it up - repository, title, body, labels if any - and the
 # card in the turn shows it with Create issue (connectorcatalog `actions`); nothing is filed before the press. Everyone watching the
-# repository is told of a new issue, so an agent's call always waits for that press (scopes.REACHES), a trusted repository's too.
+# repository is told of a new issue, so an agent's call waits for that press (scopes.REACHES) - on a repository he trusts it runs (scopes.CODE_HOST).
 # ...owner/name, GitHub's own shapes: it goes into the API path with the owner's token, so `..` is never a name
 REPO = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$')
 def issue_labels(v) -> list:
@@ -170,7 +170,7 @@ def issue_check(p: dict) -> str:
 
 def run_github_issue(cfg):
     """GitHub: open an issue - {repo: owner/name, title, body, labels (optional)}. Reaches people: everyone watching the repository
-    is told, so an agent's call waits for the owner's Create issue."""
+    is told, so an agent's call waits for the owner's Create issue unless he trusts the repository."""
     if why := issue_check(cfg): raise RuntimeError(why)
     if not cfg.get('token'): raise RuntimeError('the GitHub connection has no token saved - paste one under Connections')
     repo, title = str(cfg['repo']).strip(), ' '.join(str(cfg['title']).split())[:256]
@@ -203,7 +203,7 @@ def run_github_issues(cfg):
 
 def run_github_close(cfg):
     """GitHub: close one issue - {repo: owner/name, number, comment (optional, said on it after the close), reason: completed|not_planned}.
-    Everyone watching the issue is told, so an agent's call waits for the owner's Close issue."""
+    Everyone watching the issue is told, so an agent's call waits for the owner's Close issue unless he trusts the repository."""
     repo, n = str(cfg.get('repo') or '').strip(), cfg.get('number')
     if not REPO.match(repo): raise RuntimeError('github_close needs `repo` - owner/name')
     if not str(n or '').isdigit(): raise RuntimeError('github_close needs the issue `number`')

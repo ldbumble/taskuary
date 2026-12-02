@@ -156,7 +156,9 @@ CODE_HOST = {
     'github_pr_merge': ('merge a pull request', 'admin'), 'github_pr_close': ('close a pull request', 'admin'),
     'gitlab_mr_merge': ('merge a merge request', 'admin'), 'github_release': ('publish a release', 'admin'),
     'github_release_upload': ('upload files to a release', 'admin'), 'code_host_api': ('change something on the code host through its API', 'admin'),
-    'github_issue': ('open an issue', 'write'), 'github_comment': ('post a public comment on an issue', 'write'), 'github_close': ('close an issue', 'admin'),
+    # ...an issue opened, commented or closed on the switch a push uses (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
+    # setting like everything else"): his card tool's call and a `gh`/`glab` line alike
+    'github_issue': ('open an issue', 'write'), 'github_comment': ('post a public comment on an issue', 'write'), 'github_close': ('close an issue', 'write'),
     'github_issue_delete': ('delete an issue', None), 'github_release_delete': ('delete a release', None),
     'github_repo_delete': ('delete a repository', None), 'github_repo_create': ('create a repository', None),
     'github_repo_archive': ('archive a repository', None), 'github_repo_rename': ('rename a repository', None),
@@ -183,7 +185,7 @@ REACHES = {
     'linkedin_post': 'posts on LinkedIn under your name', 'bluesky_post': 'posts on Bluesky under your name',
     'mastodon_post': 'posts on Mastodon under your name', 'reddit_post': 'posts in a subreddit under your name',
     'x_post': 'posts on X under your name', 'zoho_invoice_send': 'sends an invoice to a customer',
-    # ...an issue too (2026-11-06): GitHub tells everyone watching the repository - a trusted repository's agent still waits for Create issue
+    # ...an issue too (2026-11-06): GitHub tells everyone watching the repository - unless the repository is trusted (CODE_HOST, server._tool_ran)
     'github_issue': 'opens an issue on GitHub - everyone watching the repository is told',
     'github_close': 'closes an issue on GitHub - everyone watching it is told',
     'robinhood_order': 'places an order with your money', 'treg_call': 'calls a paid endpoint that can publish or order',

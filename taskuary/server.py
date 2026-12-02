@@ -9435,6 +9435,9 @@ def tool_run(body: dict, request: Request):
             from .agenttools import refusal
             raise HTTPException(403, refusal(pp.why(k), pp.way_on(k)))
         why = scopes.reaches(t, body, tool)
+        # ...unless he trusts the repository it acts on: the switch his pushes there already go by, the same answer as the shell's (shellgate.may)
+        from . import shellgate
+        if t in scopes.CODE_HOST and (card := shellgate.repo_card(store, (body or {}).get('repo'))) and card['ConnectorId'] == conn['ConnectorId']                 and shellgate.may(card, t): why = ''
         if why and t in scopes.REACHES: return _agent_proposes(request, t, conn, body, why)
         # ...and a change above the card's Authority is the same proposal (docsync.agent_systems tells the agent so): the 403 below said
         # "raise it under the card", a step only the owner can take, and lit nothing for them to press. So is a call on a connection he

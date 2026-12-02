@@ -133,6 +133,7 @@ ACTIONS = {
     'upload': 'write', 'push': 'write',
     # the trackers' write-back (trackers.py): the everyday work on an item - and every one of them reaches people (REACHES below)
     **{f'{t}_{v}': 'write' for t in ('jira', 'monday', 'linear') for v in ('comment', 'move', 'assign', 'close')},
+    **{f'{t}_item': 'read' for t in ('jira', 'monday', 'linear')},       # ...and an item read: its status and the moves it offers
     # GraphQL posts the query to the endpoint - and the same POST carries a mutation, so it is
     # not a read by construction the way run_rest's GET-only request is.
     'graphql': 'write',

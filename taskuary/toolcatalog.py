@@ -486,7 +486,7 @@ WHERE = (
     ('reports and workflows', 'reports.list', {}),
     ('the agents, which brain does what', 'agents.list', {}),
     ('the repositories a coding agent works in', 'repos.list', {}),
-    ("the owner's meetings", 'calendar.read', {'from': 'tomorrow'}),
+    ("the owner's meetings", 'calendar.read', {'since': 'tomorrow'}),
     ('what is failing, or failed', 'errors.list', {}),
     ('a part of Taskuary NOT WORKING - a connection, a sync', 'app.health', {'name': 'whatsapp'}),
     ('what you remember of the owner', 'memory.list', {}),
@@ -598,7 +598,8 @@ READS = {
     'pipe.read':        ('every row on the work rail WITH WHAT IT SAYS - sender, subject, lane, age and the sender\'s own words (quoted '
                          'history cut) - in one call, however many rows. `section`: task | later | reports | ideas | fyi (or a lane; '
                          'none for all); `who`: a sender - "summarize my FYI", "what\'s in reports", "anything from Erin on the rail"'),
-    'calendar.read':   ('the owner\'s meetings - `from`: today (the default) | tomorrow | YYYY-MM-DD; `days`: how many (7 by default). '
+    'calendar.read':   ('the owner\'s meetings, past or ahead - `since` and `until`: today (since\'s default) | tomorrow | yesterday | YYYY-MM-DD; '
+                         'until is two weeks on by default. '
                          'Reads the calendar live, so it takes a moment'),
     'activity.list':    ('what happened, from the audit trail: counts by kind and the latest entries. `days` (1 by default); '
                          '`who`: you | agents | all'),

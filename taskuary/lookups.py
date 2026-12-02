@@ -273,27 +273,8 @@ def pipe_read(store, p: dict) -> str:
 def calendar_read(store, p: dict) -> str:
     from . import calendar as cal
     if store.get_setting('calendar_enabled', '1') != '1': return 'The calendar is switched off in Settings.'
-    when, days = str(p.get('from') or 'today').strip().lower(), _days(p, 7)
-    if days is None: return 'calendar.read needs days to be a number.'
-    start = datetime.now(cal.tz_of(store)).replace(hour=0, minute=0, second=0, microsecond=0)
-    if when == 'tomorrow': start += timedelta(days=1)
-    elif re.fullmatch(r'\d{4}-\d{2}-\d{2}', when):
-        try: start = start.replace(year=int(when[:4]), month=int(when[5:7]), day=int(when[8:]))
-        except ValueError: return f'calendar.read cannot use {when}; that is not a real date.'
-    ag = cal.agenda(store, days=int(days), start=start)
-    # WHICH calendars, said every time (2026-10-26): asked "what calendar did you check?" the model could only say the read did not
-    # name one - and a Gmail card read over IMAP brings no calendar at all, which "an Outlook or Google mail connection brings its
-    # calendar" told it the opposite of
-    blind = cal.unread_mail(store)
-    unread = (f"NOT read - no calendar comes with these cards: {'; '.join(blind)} (a Gmail card reads its calendar only once "
-              f"Sign in with Google is done on it; IMAP carries none). An event there is not in this answer either way." if blind else '')
-    if not ag['sources']: return NL.join(['No calendar is connected - an Outlook card brings its calendar with it, a Gmail card once '
-                                          'Sign in with Google is done on it.'] + ([unread] if unread else []))
-    ev = [f"{e['start']}{'-' + e['end'][11:] if e.get('end') and not e['all_day'] else ''} {'(all day) ' if e['all_day'] else ''}"
-          f"{e['subject']}{' @ ' + e['where'] if e.get('where') else ''}{' with ' + ', '.join(e['who'][:5]) if e.get('who') else ''}"
-          for e in ag['events']]
-    return NL.join([f"{ag['start'][:10]} to {ag['end'][:10]} ({ag['tz']}), read from {'; '.join(ag['sources'])}:"] + (ev or ['nothing booked'])
-                   + [f'could not read one calendar: {x}' for x in ag['errors']] + ([unread] if unread else []))
+    try: return cal.read(store, p.get('since'), p.get('until'))
+    except ValueError as e: return f'calendar.read: {e}.'
 
 def activity_list(store, p: dict) -> str:
     """What happened, from the audit trail - the owner and the agents apart."""

@@ -7,7 +7,7 @@ except the ones in PLANNED, which fail loudly so a misconfig is visible on the t
 of silently absent. Building a planned type = one ~15-line function + its REGISTRY entry, and
 taking it out of PLANNED - PRs welcome.
 """
-import contextlib, contextvars, hashlib, io, json, os, re, sqlite3, threading, time
+import contextlib, contextvars, functools, hashlib, io, json, os, re, sqlite3, threading, time
 from datetime import datetime, timedelta
 from loguru import logger
 from . import aiusage, apireads, spawn
@@ -911,6 +911,7 @@ def _calendar(cfg):
     return run_calendar(cfg)
 
 
+TRACKERS, TRACKER_VERBS = ('jira', 'monday', 'linear'), ('item', 'comment', 'move', 'assign', 'close')     # trackers.NAMES, VERBS
 def _lazy_tracker(t):
     def run(cfg):
         from .trackers import run as tracker
@@ -1087,9 +1088,9 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             'handbook_vote': _lazy('handbook', 'run_handbook_vote'),
             'hub_search': _lazy('hub', 'run_hub_search'), 'hub_write': _lazy('hub', 'run_hub_write'),
             'hub_vote': _lazy('hub', 'run_hub_vote'), 'hub_comment': _lazy('hub', 'run_hub_comment'),
-            # write-back to the trackers (trackers.py): comment, move, assign, close - each reaches people, so an agent's waits for a press
-            **{t: _lazy_tracker(t) for t in ('jira_comment', 'jira_move', 'jira_assign', 'jira_close', 'monday_comment', 'monday_move',
-                                             'monday_assign', 'monday_close', 'linear_comment', 'linear_move', 'linear_assign', 'linear_close')},
+            # the trackers (trackers.py): an item read, and the write-back - comment, move, assign, close - each reaching people, so an agent's
+            # waits for a press
+            **{f'{t}_{v}': _lazy_tracker(f'{t}_{v}') for t in TRACKERS for v in TRACKER_VERBS},
             # files in and files out (files.py): the network share and the SFTP server. The first
             # connectors here that can PUT a file somewhere - reads reuse run_local_file's parsers,
             # writes are proposal-gated below scope 'write' like a bill.
@@ -1122,47 +1123,30 @@ def executor_for(type_name):
         )
     return executor
 
-# Which connector CARD owns each executor type: the s3/cloudwatch types run on the aws
-# card's keys, the blob/logs types on the azure card's app - roles and creds resolve there.
-CARD_OF = {'postgresql': 'postgresql', 'mysql': 'mysql', 'clickhouse': 'clickhouse', 'snowflake': 'snowflake', 'bigquery': 'bigquery',
-           'cockroachdb': 'cockroachdb', 'oracle': 'oracle', 'duckdb': 'duckdb', 'dynamodb': 'dynamodb', 'mongodb': 'mongodb', 'redis': 'redis', 'neo4j': 'neo4j', 'obsidian_read': 'obsidian',
-           **{f'{t}_read': t for t in apireads.types()}, 
-           'treg_tools': 'treg', 'treg_search': 'treg', 'treg_call': 'treg',
-           'linkedin_me': 'linkedin', 'linkedin_post': 'linkedin', 'github_issue': 'github', 'github_issues': 'github', 'github_close': 'github',
-           'bluesky_me': 'bluesky', 'bluesky_timeline': 'bluesky', 'bluesky_post': 'bluesky',
-           'mastodon_me': 'mastodon', 'mastodon_timeline': 'mastodon', 'mastodon_post': 'mastodon', 'reddit_post': 'reddit', 'x_post': 'x',
-           's3_object': 'aws', 'cloudwatch_logs': 'aws', 'azure_blob': 'azure', 'azure_logs': 'azure', 'calendar': 'outlook',
-           'entra_users': 'azure', 'entra_groups': 'azure', 'entra_signins': 'azure', 'entra_licenses': 'azure',
-           'intacct_fields': 'intacct', 'intacct_create': 'intacct', 'intacct_update': 'intacct',
-           'sharepoint_list': 'sharepoint', 'sharepoint_file': 'sharepoint', 'sharepoint_save': 'sharepoint', 'onedrive_save': 'outlook',
-           'smb_read': 'smb_file', 'smb_write': 'smb_file', 'smb_move': 'smb_file',
-           'sftp_list': 'sftp', 'sftp_get': 'sftp', 'sftp_put': 'sftp', 'sftp_move': 'sftp',
-           'quickbooks_vendors': 'quickbooks', 'quickbooks_accounts': 'quickbooks', 'quickbooks_bill': 'quickbooks', 'quickbooks_expense': 'quickbooks',
+# WHICH CONNECTOR CARD OWNS EACH EXECUTOR TYPE - roles and creds resolve there. One rule: the card its name is (`postgresql`), else the card
+# its name begins with (`robinhood_read` on robinhood, `jira_item` on jira: robinhood's three were named for no card, and its agent's read
+# looked for a card of type robinhood_read). Only the ones named apart from their card are listed: the s3/cloudwatch types run on the aws
+# card's keys, the blob/logs and Entra types on the azure card's app.
+CARD_OF = {'s3_object': 'aws', 'cloudwatch_logs': 'aws', **{t: 'azure' for t in ('entra_users', 'entra_groups', 'entra_signins', 'entra_licenses')},
+           'calendar': 'outlook', 'onedrive_save': 'outlook', **{t: 'smb_file' for t in ('smb_read', 'smb_write', 'smb_move')},
            'zoho_monthly_invoices': 'zoho_invoice',
            **{t: 'amazon_sp' for t in ('amazon_report', 'amazon_sales_traffic', 'amazon_orders', 'amazon_inventory', 'amazon_settlement', 'amazon_marketplaces', 'amazon_business_transactions', 'amazon_invoice_pdf')},
-           **{t: 'stripe' for t in STRIPE_TYPES},
-           'teller_accounts': 'teller', 'teller_transactions': 'teller', 'teller_balances': 'teller', 'teller_spend': 'teller',
-           'simplefin_accounts': 'simplefin', 'simplefin_transactions': 'simplefin',
-           'simplefin_balances': 'simplefin', 'simplefin_spend': 'simplefin',
-           'coingecko_prices': 'coingecko', 'fx_rates': 'frankfurter',
-           'alchemy_prices': 'alchemy', 'alchemy_wallet': 'alchemy',
-           'yahoo_quotes': 'yahoo', 'yahoo_history': 'yahoo',
-           'edgar_filings': 'sec_edgar', 'edgar_facts': 'sec_edgar',
-           'td_quotes': 'twelvedata', 'td_indicator': 'twelvedata', 'av_quotes': 'alphavantage',
-           'fred_series': 'fred',
-           'finnhub_quotes': 'finnhub', 'finnhub_news': 'finnhub', 'finnhub_earnings': 'finnhub', 'finnhub_insiders': 'finnhub',
-           'polygon_bars': 'polygon', 'polygon_snapshot': 'polygon',
-           'tiingo_history': 'tiingo', 'tiingo_news': 'tiingo', 'marketstack_eod': 'marketstack', 'eodhd_eod': 'eodhd',
-           'fmp_fundamentals': 'fmp', 'fmp_ratios': 'fmp',
-           'alpaca_quotes': 'alpaca', 'alpaca_bars': 'alpaca',
-           'markets_screen': 'screen',
-           'kb_search': 'knowledge', 'kb_reindex': 'knowledge',
-           'kling_video': 'kling', 'runway_video': 'runway_image',     # Runway's video spends the same key as its pictures
-           'handbook_search': 'handbook', 'handbook_write': 'handbook', 'handbook_vote': 'handbook',
-           'hub_search': 'handbook', 'hub_write': 'handbook', 'hub_vote': 'handbook', 'hub_comment': 'handbook',
-           **{f'{t}_{v}': t for t in ('jira', 'monday', 'linear') for v in ('comment', 'move', 'assign', 'close')}}
+           'fx_rates': 'frankfurter', 'edgar_filings': 'sec_edgar', 'edgar_facts': 'sec_edgar', 'td_quotes': 'twelvedata', 'td_indicator': 'twelvedata',
+           'av_quotes': 'alphavantage', 'markets_screen': 'screen', 'kb_search': 'knowledge', 'kb_reindex': 'knowledge',
+           'runway_video': 'runway_image',     # Runway's video spends the same key as its pictures
+           **{t: 'handbook' for t in ('hub_search', 'hub_write', 'hub_vote', 'hub_comment')}}
 
-def card_of(t): return CARD_OF.get(t, t)
+@functools.cache
+def _card_types() -> frozenset:
+    from .store import DEFAULT_ROLES
+    from .connectorcatalog import cards
+    return frozenset(DEFAULT_ROLES) | {c['type'] for c in cards()}
+
+@functools.cache
+def card_of(t):
+    if not t or t in CARD_OF: return CARD_OF.get(t, t)
+    if t in (types := _card_types()): return t
+    return max((t[:i] for i, ch in enumerate(t) if ch == '_' and t[:i] in types), key=len, default=t)
 
 
 def _connector(store, typ, connector_id=None, with_secret=False):
@@ -1437,12 +1421,14 @@ CONNECTION_OF = {'mssql': mssql_connection, 'winrm': winrm_connection, 'database
                  **{t: smb_connection for t in ('smb_read', 'smb_write', 'smb_move')},
                  **{t: sftp_connection for t in ('sftp_list', 'sftp_get', 'sftp_put', 'sftp_move')},
                  'markets_screen': _screen_connection,
-                 **{f'{t}_{v}': _tracker_connection(t) for t in ('jira', 'monday', 'linear') for v in ('comment', 'move', 'assign', 'close')}}
+                 **{f'{t}_{v}': _tracker_connection(t) for t in TRACKERS for v in TRACKER_VERBS}}
 
 
 # Report types whose data IS the store - they reach no further than the local database, so they
 # can neither be slow nor unreachable. Everything else dials out: a SQL box, an API, a share.
 # run_due_reports runs these FIRST for that reason, so keep the two uses of this list together.
+# What any call reads with no card: Taskuary's own certified figures (semantic.py), facts every agent is told to fetch with run_system
+OWN_RECORDS = ('metric', 'metric_check')
 STORE_BACKED = ('onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'digest', 'evening_inbox', 'automate', 'assistant', 'agent', 'calendar', 'kb_search', 'kb_reindex',
                 'metric', 'metric_check', 'handbook_search', 'handbook_write', 'handbook_vote',
                 'hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'image_generate',

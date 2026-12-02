@@ -17,7 +17,7 @@ file, a GitHub issue or pull request, a file on the web (a contract PDF) or a pl
   count and how to get the rest - never flattened prose, so "compare with previous months" has columns to compare.
 - EVERY READER, ONE ROAD. `entries()` hands attachtext the same {name, text, chars} / {name, note} entries a file makes, so
   triage, the drafter, the Advisor and the agent's context file read linked documents exactly as they read attachments:
-  bounded, scrubbed and fenced as untrusted. An agent re-reads one in full by id (server: /api/tasks/<id>/documents).
+  bounded, scrubbed and fenced as untrusted. An agent re-reads one in full by id (agenttools read_attachment `document`, through full()).
 
 Bounds: MAX_DOCS documents per message; a plain web page counts only while a message has at most MAX_PAGES of them (a
 newsletter's thirty links are navigation, not documents); a prompt sees ROWS rows; a full read returns at most FULL_ROWS rows
@@ -181,9 +181,11 @@ def of_task(store, tid, msgs=None) -> list:
     return list(out.values())
 
 
-def find_on_task(store, tid, did) -> dict | None:
-    "A document on this task by its id - the only documents a full read reaches (never an arbitrary URL a caller names)."
-    return next((d for d in of_task(store, tid) if d['id'] == did or d['url'] == did), None)
+def full(store, d: dict, offset=0, limit=0, fresh: bool = True) -> dict:
+    """One document IN FULL, as every reader asks for it (the task's page, an agent's read_attachment): a table's rows from `offset` (up to
+    FULL_ROWS a call), a text from character `offset`, and `related` - the files beside it in its folder."""
+    got = read(store, d, auto=False, full=True, fresh=fresh, offset=offset, limit=max(0, min(int(limit or 0), FULL_ROWS)))
+    return {'id': d['id'], 'kind': d['label'], 'url': d['url'], 'name': name_of(d, got), **got}
 
 
 # ── reading: the cache, the gates, the resolvers ─────────────────────────────────────────────

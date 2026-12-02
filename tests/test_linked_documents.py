@@ -10,7 +10,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import attachtext, channels, concierge, context, ingest, linkdocs, responder, server, sharepoint, sheets
+from taskuary import agenttools, attachtext, channels, concierge, context, ingest, linkdocs, responder, server, sharepoint, sheets
 from taskuary.store import MemoryStore
 
 SHEET_ID = 'Bills2026AbCdEfGhIjKlMnOp_q'
@@ -138,6 +138,9 @@ def _brain(seen, title='Review the outstanding bills'):
     return llm
 
 
+def full(s, tid, did, **kw): return linkdocs.full(s, next(d for d in linkdocs.of_task(s, tid) if d['id'] == did), **kw)
+
+
 def _mail(body, eid='graph:bills1', **kw):
     return {'external_id': eid, 'channel': 'email', 'subject': 'Outstanding bills', 'body': body, 'from_name': 'Accounts at Vendor',
             'from_email': 'accounts@vendor.example', 'to': ['alex@northwind.example'], 'sent_at': '2026-10-20 09:00:00',
@@ -233,15 +236,14 @@ def test_the_bills_sheet_reaches_triage_as_rows_then_the_agent_reads_every_row(w
     text = context.build(s, tid)
     sec = text[text.index('## Documents on this task'):]
     assert linkdocs.classify(SHEET)['id'] in sec and 'Invoice,Date,Vendor,Amount,Status' in sec
-    assert f'/api/tasks/{tid}/documents/<id>' in sec and 'PROPOSAL' in sec
+    assert 'read_attachment, `document` its id' in sec and 'PROPOSAL' in sec
     n = len(calls)
     context.build(s, tid)
     assert len(calls) == n                                                          # read once at intake; the cache answers since
     # ...and the full read pages to the end, with last month's sheet from the same folder
-    with mock.patch.object(server, 'store', s):
-        listed = server.task_documents(tid)['data']
-        assert [(d['kind'], d['read'], d['rows']) for d in listed] == [('Google Sheet', True, 75)]
-        got = server.task_document(tid, listed[0]['id'], offset=60, limit=100)
+    listed = linkdocs.of_task(s, tid)
+    assert [d['label'] for d in listed] == ['Google Sheet']
+    got = full(s, tid, listed[0]['id'], offset=60, limit=100)
     assert got['total_rows'] == 75 and got['rows'][0] == BILLS[0] and got['rows'][1] == BILLS[61] and len(got['rows']) == 16
     assert [r['name'] for r in got['related']] == ['Outstanding bills - September']
     assert 'all' not in got['more'] and 'rows 61-75 of 75' in got['more']
@@ -269,8 +271,7 @@ def test_a_token_without_drive_access_still_reads_the_sheet_and_says_what_the_fo
     s, calls = world
     tid = s.create_task({'Title': 'Bills', 'Summary': 's', 'Kind': 'task', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': tid, 'Channel': 'email', 'BodyText': SHEET, 'Status': 'routed', 'FromEmail': 'accounts@vendor.example'})
-    with mock.patch.object(linkdocs, '_http', fake(calls, scope_ok=False)), mock.patch.object(server, 'store', s):
-        got = server.task_document(tid, linkdocs.classify(SHEET)['id'])
+    with mock.patch.object(linkdocs, '_http', fake(calls, scope_ok=False)): got = full(s, tid, linkdocs.classify(SHEET)['id'])
     assert got['total_rows'] == 75 and got['related'] == [] and 'drive.readonly' in got['related_note']
 
 
@@ -289,7 +290,7 @@ def test_a_sharepoint_spreadsheet_arrives_as_rows_with_its_folder(world):
     assert 'Spendly,B-2,120,88.5' in e[0]['text'] and e[0]['more'] == 'all 3 rows in tab "Aging"'
     tid = s.create_task({'Title': 'Aging', 'Summary': 's', 'Kind': 'task', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': tid, 'Channel': 'email', 'BodyText': SP, 'Status': 'routed'})
-    with mock.patch.object(server, 'store', s): got = server.task_document(tid, linkdocs.classify(SP)['id'])
+    got = full(s, tid, linkdocs.classify(SP)['id'])
     assert [r['name'] for r in got['related']] == ['AP aging - Q2.xlsx']
 
 
@@ -308,16 +309,16 @@ def test_a_contract_pdf_link_is_read_and_a_plain_page_waits_to_be_asked(world):
     assert e[1]['note'].startswith('a web page - read on request') and ('web', PAGE, {}) not in calls
     tid = s.create_task({'Title': 'Terms', 'Summary': 's', 'Kind': 'task', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': tid, 'Channel': 'email', 'BodyText': PAGE, 'Status': 'routed'})
-    with mock.patch.object(server, 'store', s): got = server.task_document(tid, linkdocs.classify(PAGE)['id'])
+    got = full(s, tid, linkdocs.classify(PAGE)['id'])
     assert got['name'] == 'Payment terms (Web page)' and 'Net 30 for all clients.' in got['text']
 
 
 def test_a_full_read_reaches_only_this_tasks_documents(world):
     s, calls = world
     tid = s.create_task({'Title': 'Terms', 'Summary': 's', 'Kind': 'task', 'Source': 'email'}, 'router')
-    with mock.patch.object(server, 'store', s), pytest.raises(server.HTTPException) as e:
-        server.task_document(tid, PAGE)
-    assert e.value.status_code == 404 and calls == []
+    for did in (PAGE, linkdocs.classify(PAGE)['id']):          # an address it names, or the id of a document on no message of this task
+        with pytest.raises(ValueError, match='no linked document'): agenttools.call(s, tid, 'read_attachment', {'document': did}, {})
+    assert calls == []
 
 
 def test_a_key_in_a_linked_document_is_scrubbed_and_cannot_close_its_fence(world):

@@ -4331,26 +4331,6 @@ def _doc_row(d: dict) -> dict:
             **({'rows': got['total_rows']} if got.get('total_rows') is not None else {})}
 
 
-@app.get('/api/tasks/{tid}/documents')
-def task_documents(tid: int):
-    "The documents a task's messages link to, once each, as the page lists them - an agent reads one with the call below."
-    if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import linkdocs
-    return {'data': [{**_doc_row(d), 'message_id': d['mid']} for d in linkdocs.of_task(store, tid)]}
-
-
-@app.get('/api/tasks/{tid}/documents/{did}')
-def task_document(tid: int, did: str, offset: int = 0, limit: int = 0, fresh: bool = True):
-    """One linked document IN FULL, through the card that owns it: a table's rows from `offset` (up to linkdocs.FULL_ROWS a call),
-    a text from character `offset`, and `related` - the files beside it in its folder. Only a document on THIS task's messages:
-    the id is looked up there, so the call never opens an address a caller names with the owner's accounts."""
-    from . import linkdocs
-    if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    d = linkdocs.find_on_task(store, tid, did)
-    if not d: raise HTTPException(404, f'no document {did} on {task_ref(tid)} - GET /api/tasks/{tid}/documents lists them')
-    got = linkdocs.read(store, d, auto=False, full=True, fresh=fresh, offset=offset, limit=max(0, min(int(limit or 0), linkdocs.FULL_ROWS)))
-    return {'id': d['id'], 'kind': d['label'], 'url': d['url'], 'name': linkdocs.name_of(d, got), **got}
-
 # GET and HEAD: the page asks HEAD before it saves (Attachments.saveFile), so a file that is gone is a line on the page, never the
 # window navigated to a JSON 404 - the desktop window has no Back to come home with
 @app.api_route('/api/attachments/{aid}', methods=['GET', 'HEAD'])
@@ -7632,13 +7612,10 @@ def report_rerun(sid: int, request: Request):
         src = store.get_source(sid)
         if tid is None or not store.get_task(tid) or not src or src.get('Channel') != 'report':
             raise HTTPException(403, "agents cannot do this: running a report again is the owner's press, or the Assistant's")
-        from . import proposals
-        from .selfclose import CARD_TAIL
-        try: title = json.loads(src.get('ConfigJson') or '{}').get('title') or src.get('Address')
-        except ValueError: title = src.get('Address')
-        q = proposals.queue(store, tid, {'action': 'rerun_report', 'source_id': sid, 'title': str(title or f'report {sid}')}, 'taskuary', refused=(miss := []))
-        if not q: raise HTTPException(422, f"not run: {miss[0] if miss else 'it was not put to him'}")
-        return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'], 'says': f'Not run yet: running "{title}" again: {CARD_TAIL}'}, status_code=202)
+        from .workflows import rerun_card
+        try: q = rerun_card(store, tid, src)
+        except ValueError as e: raise HTTPException(422, str(e))
+        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202)
     return _rerun_report(sid)
 
 
@@ -8467,7 +8444,7 @@ def save_connector(body: ConnectorBody):
             raise HTTPException(422, f"no connector type {fields['Type']!r} - the catalogue's cards name the ones there are")
         # New instances start with the normal role for their type, but never inherit credentials,
         # cursors, sources or test state from the card they were added beside.
-        fields.setdefault('Roles', store_mod.DEFAULT_ROLES.get(fields['Type'], ''))
+        fields.setdefault('Roles', store_mod.default_roles(fields['Type']))
     current = store.get_connector(fields['ConnectorId']) if fields.get('ConnectorId') else None
     typ = fields.get('Type') or (current or {}).get('Type')
     if current and fields.get('ConfigJson') is not None:
@@ -9411,8 +9388,11 @@ def tool_run(body: dict, request: Request):
     if t not in REGISTRY:
         from .docsync import not_a_tool
         raise HTTPException(422, not_a_tool(store, t, guard.session_tid(cfg['server'], request.headers)))
-    from .reports import card_of, query_only
+    from .reports import card_of, query_only, OWN_RECORDS
     from . import scopes
+    # ...TASKUARY'S OWN CERTIFIED FIGURES ARE READ WITH NO CARD (semantic.py): no card holds them, and "has no connection card" refused every
+    # agent told to fetch one with this call
+    if t in OWN_RECORDS: return _tool_ran(t, None, body, ACTOR, request)
     connector_id = (body or {}).get('connector_id')
     from .reports import tool_card
     try: int(connector_id or 0)
@@ -9491,19 +9471,24 @@ def tool_run(body: dict, request: Request):
     except PermissionError as e:
         store.audit('tool', conn['ConnectorId'], 'run_refused', actor, detail={'type': t, 'scope': scopes.scope_of(conn)})
         raise HTTPException(403, str(e))
+    return _tool_ran(t, conn, body, actor, request, wtid, author=t in hub_tools)
+
+def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False) -> dict:
+    "One tool call run, on the card checked (`conn`; None for Taskuary's own records, reports.OWN_RECORDS), and audited - its rows, or why not."
+    from . import scopes
+    from .reports import query_only
     try:
         # the body says WHAT to run, never WHERE: a base_url/account/server in it used to override the
         # card's, sending the card's token to a host of the caller's choosing (reports.query_only)
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
-        tool_cfg = {**query_only(body), 'type': t, 'connector_id': conn['ConnectorId']}
+        tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t == 'calendar': tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
         # SQL commits only on a card the owner raised to write; at read, the batch is rolled back (mssql.run_query) - and an AWS operation
         # that is not a read runs the same way (aws.run_aws)
         if t in ('mssql', 'database', 'aws'): tool_cfg['_write'] = guard.scope_of(cfg['server'], request.headers) != guard.AGENT and scopes.rank(scopes.scope_of(conn)) >= scopes.rank('write')
-        if t in hub_tools:
-            # The token decides who spoke. A tool payload cannot claim to be the owner or
-            # another agent, even though the executor accepts an author for internal calls.
-            tool_cfg['author'] = actor
+        # The token decides who spoke. A tool payload cannot claim to be the owner or
+        # another agent, even though the executor accepts an author for internal calls.
+        if author: tool_cfg['author'] = actor
         head, out = pair(REGISTRY[t](resolve_cfg(store, tool_cfg)))
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"

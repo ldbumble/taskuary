@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from taskuary import linkedin, scopes
-from taskuary.reports import CARD_OF, REGISTRY
+from taskuary.reports import card_of, REGISTRY
 
 
 class TheLadder(unittest.TestCase):
@@ -25,7 +25,7 @@ class TheLadder(unittest.TestCase):
     def test_both_executors_resolve_to_the_card(self):
         for t in ('linkedin_me', 'linkedin_post'):
             self.assertIn(t, REGISTRY)
-            self.assertEqual(CARD_OF[t], 'linkedin')
+            self.assertEqual(card_of(t), 'linkedin')
 
 
 class TheCall(unittest.TestCase):

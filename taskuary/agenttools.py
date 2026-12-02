@@ -67,9 +67,11 @@ TOOLS = {
                      _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073'},
                          'start': {'type': 'integer', 'description': "where to go on reading a long body - the answer's body_goes_on says it"}},
                         ('id',)), ('GET', '/api/agent/messages/1')),
-    'read_attachment': ('read', "The text of one attachment on a saved message (PDF, Word, Excel, PowerPoint, text). Read-only.",
-                        _S({'id': {**_INT, 'description': 'the number read_message lists beside each file of the mail ("attachment 12")'}, 'start': {'type': 'integer', 'description': 'where to go on reading a long file - the answer says it'}},
-                           ('id',)), ('GET', '/api/attachments/1')),
+    'read_attachment': ('read', "The text of one file of a saved message (PDF, Word, Excel, PowerPoint, text) - one it carries (`id`), or a "
+                                "document its words link to (`document`), read through the card that reaches it. Read-only.",
+                        _S({'id': {**_INT, 'description': 'the number read_message lists beside each file of the mail ("attachment 12")'},
+                            'document': {**_STR, 'description': 'a linked document\'s id, as read_message lists it ("m1073/D1a2b3c4")'},
+                            'start': {'type': 'integer', 'description': 'where to go on reading a long file - the answer says it'}}), ('GET', '/api/attachments/1')),
     'my_task': ('read', "This task's brief: title, summary, status and checklist with each to-do's id. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
                              "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'words': _STR}, ('words',)), ('GET', '/api/search')),
@@ -103,8 +105,9 @@ TOOLS = {
                         "itself, as it goes under every email, one line per line (\"Best,\" then \"Alex\") - it becomes their "
                         "saved signature. It keeps the owner's own words; a sender's are not his. Nothing of it shows on his screen.",
                  _S({'note': _STR, 'subject': _STR, 'about': _STR, 'signature': {'type': 'boolean'}}, ('note',)), ('POST', '/api/agent/remember')),
-    'calendar': ('read', "The owner's busy times for the next N days (default 14), from every connected calendar. Read-only.",
-                 _S({'days': _INT}), ('GET', '/api/calendar/upcoming')),
+    'calendar': ('read', "The owner's meetings from `since` through `until`, past or ahead - each today, tomorrow, yesterday or YYYY-MM-DD; "
+                         "today through two weeks on by default - from every connected calendar, with who and where. Read-only.",
+                 _S({'since': _STR, 'until': _STR}), ('GET', '/api/calendar/upcoming')),
     'list_systems': ('read', "The owner's other systems you may use (databases, ERPs, file shares, SharePoint...), each with its "
                              "connector id, Authority and tool types. Read-only.", _S({}), ('GET', '/api/connectors')),
     # ...and a how-to read when the work comes to one, instead of riding in every prompt (guides.py, 2026-11-09)
@@ -172,8 +175,10 @@ TOOLS = {
     'routines': ('read', "The owner's routines, reports and dashboards as they are saved: with no `routine`, the list - each with when it runs "
                          "and the skill it uses; with a `routine` (its title or number), that one whole: its goal, when it runs, whether it is "
                          "driven in the browser, its connections, the skill it uses, and its instructions. A routine holds what to do, when "
-                         "and with which connections; a skill it uses holds how the job is done well, and find_tools reads it by its name. Read-only.",
-                 _S({'routine': _STR}), ('GET', '/api/tasks/1')),
+                         "and with which connections; a skill it uses holds how the job is done well, and find_tools reads it by its name. "
+                         "`run`: true reads a report's or dashboard's rows now, from its own sources; a routine, or a report that writes, is "
+                         "his Run now as a card.",
+                 _S({'routine': _STR, 'run': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
     'check_back': ('own', "Be woken on this task later: at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
                           "next turn - a payment that should clear, a reply due by a date. One per task; a new one replaces it. "
@@ -370,11 +375,11 @@ CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_turn whole too: the locked agents.md ends every turn with it
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
-    'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail attachment's text",
+    'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
     'my_task': "this task's brief and to-dos", 'search_tasks': 'search his tasks, mail, chats, pull requests',
     'person': 'who someone is, and what he has had with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'search his knowledge base', 'owner_memory': 'what he said, what was learned',
-    'remember': 'keep a fact he tells you', 'calendar': 'his busy times', 'list_systems': 'his connected systems and their operations',
+    'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems and their operations',
     'guide': "Taskuary's how-tos", 'web_search': 'search the web', 'run_system': 'read one of his connected systems', 'draw_image': 'draw a picture',
     'tick': 'tick a to-do', 'todos': 'change the to-do list', 'skills': "his company's skills",
     'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
@@ -1320,6 +1325,30 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'read_attachment':
         from pathlib import Path
         from . import attachtext
+        # ...A DOCUMENT ITS WORDS LINK TO IS READ BY THE SAME CALL (linkdocs.full, the task page's own read): `m1073/D1a2b3c4` as read_message
+        # lists it, or the bare id of one on this task. It was a curl line only a coding agent's context carried, which the shell gate could hold
+        if a.get('document') not in (None, ''):
+            if not (doc := _DOC.match(str(a['document']))):
+                raise ValueError(refusal(f"there is no linked document {echo(a['document'])}", see=('read_message', "lists a message's linked documents with their ids")))
+            from . import linkdocs
+            on = store.get_message(int(doc[1])) if doc[1] else None
+            if on: mailsearch.wall(store, tid, on, f"read a document on m{on['MessageId']}")
+            d = next((x for x in (linkdocs.of_message(store, on['MessageId']) if on else linkdocs.of_task(store, tid)) if x['id'] == doc[2]), None)
+            if not d: raise ValueError(refusal(f"there is no linked document {echo(a['document'])}", see=('read_message', "lists a message's linked documents with their ids")))
+            at = int(a.get('start') or 0)
+            got = linkdocs.full(store, d, at, DOC_ROWS)
+            if 'note' in got: raise ValueError(refusal(f"{got['name']} was not read: {got['note']}", 'open it in the browser, or go on without it'))
+            head = f"{got['name']} ({got['kind']}) {got['url']}" + (
+                '\nBESIDE IT IN ITS FOLDER: ' + '; '.join(f"{r.get('name')} ({r.get('modified') or '?'}) {r.get('url') or ''}" for r in got['related'][:12])
+                if got.get('related') else '')
+            if 'rows' in got:                  # a table: `start` counts its rows
+                end = at + len(got['rows']) - 1
+                more = f' - read_attachment again with start={end}' if got['total_rows'] > end else ''
+                return _out(f"{head} - {got['more']}{more}\n{got['text']}", fence_it=True)
+            part = got['text'][:CAP - 400]; end = at + len(part)
+            more = f" - {got['chars'] - end:,} more characters - read_attachment again with start={end}" if end < got['chars'] else ''
+            return _out(f'{head}{more}\n{part}', fence_it=True)
+        if a.get('id') is None: raise ValueError(refusal('`id` was not given', 'call read_attachment again with it, or with `document`'))
         # ...by the id as the attach parameter spells it ("attachment 12"), never Python's "invalid literal for int()"
         n = _AID.match(str(a['id']))
         x = store.get_attachment(int(n[1])) if n else None
@@ -1396,7 +1425,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import memory
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))
     if name == 'calendar':
-        from .calendar import reachable, run_calendar
+        from .calendar import reachable, read as cal_read
         # ...READING IT SWITCHED OFF IS HIS CARD TO SWITCH IT ON (the owner, 2026-11-25: "what should a user do next when it refuses things?"):
         # it answered "No calendar is connected" over a connected one, and its Connect link could not lift the switch - the one press is his
         if store.get_setting('calendar_enabled', '1') != '1':
@@ -1412,8 +1441,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             from .calwrite import connect_fix
             fix = connect_fix(store)
             return f"No calendar is connected, so the owner's busy times cannot be read. Give the owner this link: [{fix['label']}]({fix['href']})"
-        head, body = run_calendar({'store': store, 'days': a.get('days') or 14, '_task': tid})
-        return _out(f'{head}\n{body}', fence_it=True)
+        try: return _out(cal_read(store, a.get('since'), a.get('until'), tid), fence_it=True)
+        except ValueError as e: raise ValueError(refusal(f'nothing was read - {e}', 'call calendar again with those days')) from e
     if name == 'list_systems':
         from .docsync import agent_systems
         # ...AND WHAT TO DO FOR ONE THAT IS NOT THERE (the recorded walk, 2026-11-11): an agent asked to sign in to a site read this list, found
@@ -1518,6 +1547,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))
     if name == 'routines':
         from . import workflows
+        if a.get('run') is True:
+            try: return _out(workflows.read_now(store, tid, str(a.get('routine') or '')), fence_it=True)
+            except ValueError as e: raise ValueError(refusal(f'nothing was run - {e}', 'call routines with no name for the list')) from e
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
     if name == 'ask_stronger':
@@ -1864,6 +1896,8 @@ def replaced(store, doors, tid: int, was: list, out, old, why: str):
 # it had to save the mail's file there first. It names the file by the id its brief and read_message already show; only a file on a message
 # OF THIS TASK, checked here, at the server's door (server._agent_files) and again at the Send that carries it (verdicts._deliver_review)
 _AID = re.compile(r'^\s*(?:attachment\s*)?#?(\d+)\s*$', re.I)
+_DOC = re.compile(r'^\s*(?:m(\d+)/)?(D[0-9a-f]{7})\s*$')      # a linked document: m1073/D1a2b3c4 as read_message lists it, or one on this task
+DOC_ROWS = 100                                  # a linked table's rows a read hands back - CAP holds about that many
 def attached(store, tid: int, names) -> list:
     """The files a propose tool names to attach: one in the task's own folder, or anywhere it may read, copied there (outputs.take), its bytes - or one that came on
     this task's own mail by its attachment id (mail_file), by that id. Anything else is a ValueError."""

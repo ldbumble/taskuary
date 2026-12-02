@@ -95,7 +95,7 @@ MONDAY = {'events': [{'start': '2026-11-30 10:00', 'end': '2026-11-30 10:30', 's
                      {'start': '2026-11-30 14:00', 'end': '2026-11-30 15:00', 'subject': 'Dentist', 'all_day': False, 'where': '', 'who': []}],
           'errors': [], 'sources': ['outlook: alex@northwind.example', 'google: alex@example.com'], 'start': '2026-11-30T00:00', 'end': '2026-12-01T00:00', 'tz': 'UTC'}
 ASK = 'pull up my calendar for this upcoming monday'
-READ = 'CALL: ' + json.dumps({'kind': 'calendar.read', 'params': {'from': '2026-11-30', 'days': 1}})
+READ = 'CALL: ' + json.dumps({'kind': 'calendar.read', 'params': {'since': '2026-11-30', 'until': '2026-11-30'}})
 
 def reads(agenda): return [c.kwargs for c in agenda.call_args_list if c.kwargs.get('start')]        # the turn's own: the rail's refresh reads from now
 
@@ -112,7 +112,7 @@ def test_the_agenda_across_his_calendars_is_read_and_answered_on_this_card():
          mock.patch('taskuary.calendar.agenda', return_value=MONDAY) as agenda:
         out = concierge.say(s, ASK, llm=f)
     assert out['say'] == 'Monday: Budget review at 10:00 with Erin Blake, then the dentist at 2:00.' and not out.get('error')
-    assert [(k['days'], str(k['start'])[:10]) for k in reads(agenda)] == [(1, '2026-11-30')]
+    assert [(str(k['start'])[:10], str(k['end'])[:10]) for k in reads(agenda)] == [('2026-11-30', '2026-12-01')]
 
 
 def test_with_no_calendar_connected_the_read_says_so_and_so_does_the_answer():

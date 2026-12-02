@@ -51,7 +51,7 @@ def sync_connections(store, actor='system'):
                 if s['Channel'] == CH2SRC.get(c['Type']) and s['Active']
                 and (s.get('ConnectorId') in (None, c['ConnectorId']))]
         # what each connection IS to the agents, not just that it exists
-        what = '; '.join(role_text(store, r) for r in ('trigger', 'tool', 'report') if r in roles_of(c))
+        what = '; '.join(role_text(store, r) for r in ('trigger', 'tool', 'report') if r in roles_of(c) and (r != 'tool' or _kinds(c)))
         name = c['Name'] + (f" [connector id {c['ConnectorId']}]" if type_counts[c['Type']] > 1 else '')
         if mine: lines.append(f"- {name}: {', '.join(sorted(mine)[:12])}" + (f" — {what}" if what else ''))
         elif what: lines.append(f"- {name} — {what}")

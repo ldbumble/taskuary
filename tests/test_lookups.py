@@ -162,9 +162,9 @@ class AppAtWorkTests(unittest.TestCase):
               'start': '2026-09-25T00:00', 'end': '2026-09-26T00:00', 'tz': 'UTC'}
         s.set_setting('calendar_enabled', '1', 't')
         with mock.patch('taskuary.calendar.agenda', return_value=ag) as agenda:
-            out = read(s, 'calendar.read', **{'from': 'tomorrow', 'days': 1})
+            out = read(s, 'calendar.read', since='tomorrow', until='tomorrow')
         self.assertIn('Budget review', out); self.assertIn('Erin Blake', out)
-        self.assertEqual(agenda.call_args.kwargs['days'], 1)
+        self.assertEqual(agenda.call_args.kwargs['end'] - agenda.call_args.kwargs['start'], __import__('datetime').timedelta(days=1))
         s.set_setting('calendar_enabled', '0', 't')
         self.assertIn('switched off', read(s, 'calendar.read'))
 
@@ -191,7 +191,7 @@ class AppAtWorkTests(unittest.TestCase):
         s.save_connector({'ConnectorId': gm['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'address': 'alex@northwind.example'})}, 't')
         ag = {'events': [], 'errors': [], 'sources': ['outlook: alex@work.example'], 'start': '2026-10-27T00:00', 'end': '2026-10-28T00:00', 'tz': 'UTC'}
         with mock.patch('taskuary.calendar.agenda', return_value=ag):
-            out = read(s, 'calendar.read', **{'from': 'tomorrow', 'days': 1})
+            out = read(s, 'calendar.read', since='tomorrow', until='tomorrow')
         self.assertIn('read from outlook: alex@work.example', out)
         self.assertIn('NOT read', out); self.assertIn('gmail: alex@northwind.example', out)
         with mock.patch('taskuary.calendar.agenda', return_value={**ag, 'sources': []}):

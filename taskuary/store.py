@@ -11,9 +11,6 @@ from .inboxes import TYPES as INBOXES, NAMES as INBOX_NAMES     # the helpdesks 
 from .apireads import types as _read_types                     # a vendor's REST API read (apireads.json): each row a card
 from .connectorcatalog import map_secrets, secret_keys         # the config fields a card declares secret: sealed like the Secret column
 from . import shipped
-def _posts() -> set:
-    from .connectorcatalog import cards
-    return {c['type'] for c in cards() for a in c.get('actions') or [] if a.get('road') == 'run_tool'}
 from .kinds import SHOWN, is_owner, shown as shown_agent   # the name a chip says for whoever works a task: Taskuary, never the profile
 
 # WHO HELD THE STORE, AND FOR HOW LONG (2026-10-23): three freezes in a day left a log where unrelated requests all finished in
@@ -1077,83 +1074,47 @@ BLANK_DEFAULTS = _blank_defaults()
 #   feed    - polled and SHOWN on the Timeline, but never becomes work: no triage, no task,
 #             no AI call. "I want to see new GitHub issues, not be assigned them."
 #   report  - selectable as a scheduled report source (Reports tab)
-#   tool    - the agents may read from / write to it (listed for them in SOUL.md)
+#   tool    - the agents may read from / write to it (list_systems)
 #   notify  - RETIRED 2026-10-02 (pushes into a chat; the phone chat now speaks only when spoken to) - still parsed
 #             so a card saved with it keeps loading, and nothing reads it
 # Defaults match how each system is usually used; every one is owner-configurable.
-DEFAULT_ROLES = {'outlook': 'trigger,tool', 'teams': 'trigger,tool', 'slack': 'trigger,tool',
-                 'telegram': 'trigger,tool', 'whatsapp': 'trigger,tool', 'imessage': 'trigger,tool',
-                 'gmail': 'trigger,tool', 'imap': 'trigger,tool',
-                 'github': 'tool', 'mssql': 'report,tool', 'winrm': 'report,tool',
-                 'database': 'report,tool',
-                 'prometheus': 'report,tool', 'datadog': 'report,tool',
-                 # the books are read-only here: report and tool, never trigger. Intacct does
-                 # not push, and an agent that can WRITE a journal entry is a different product
-                 'intacct': 'report,tool',
-                 # QuickBooks is the first Corporate system that can WRITE (a bill, an expense) -
-                 # still report and tool, never trigger; the writes are gated by scope, not by role
-                 'quickbooks': 'report,tool',
-                 'zoho_invoice': 'report,tool',
-                 'amazon_sp': 'report,tool',     # a seller's Amazon reports: data only, never work on the rail
-                 'stripe': 'report,tool',        # payments and payouts: data only, never work on the rail (owner, 2026-11-01)
-                 'teller': 'report,tool',          # the bank feed: transactions as a report (and "can become work"), balances as a tool
-                 'simplefin': 'report,tool',       # the same feed, from the bridge anyone can sign up to
-                 # market data (markets.py): four keyless cards, each a report source and an agent tool
-                 'coingecko': 'report,tool', 'frankfurter': 'report,tool',
-                 'alchemy': 'report,tool',
-                 'yahoo': 'report,tool', 'sec_edgar': 'report,tool',
-                 # twelvedata/alphavantage need a key; fred does not (fredgraph.csv is keyless)
-                 'twelvedata': 'report,tool', 'alphavantage': 'report,tool', 'fred': 'report,tool',
-                 # five more (2026-09-08): finnhub/polygon/tiingo/fmp key like twelvedata; alpaca
-                 # needs two credentials (key_id, secret_key) and ships market DATA only, no orders
-                 'finnhub': 'report,tool', 'polygon': 'report,tool', 'tiingo': 'report,tool',
-                 'fmp': 'report,tool', 'alpaca': 'report,tool', 'marketstack': 'report,tool', 'eodhd': 'report,tool', 'dynamodb': 'report,tool', 'obsidian': 'report,tool',
-                 **{t: 'report,tool' for t in _read_types()},      # apireads.json: reads, as reports and agent tools
-                 'screen': 'report,tool',       # the strategy screen: conditions in config, matches out (markets.py)
-                 # research reads the public web - a report source, and a tool an agent may use
-                 'exa': 'report,tool', 'tavily': 'report,tool',
-                 'firecrawl': 'report,tool', 'reader': 'report,tool',
-                 # social: a public timeline is not an inbox, so these are report sources and
-                 # tools - never triggers. The only verb that leaves the house is a post.
-                 'bluesky': 'report,tool', 'mastodon': 'report,tool',
-                 'brave_search': 'report,tool', 'serpapi': 'report,tool', 'serper': 'report,tool',
-                 'scrapingbee': 'report,tool', 'apify': 'report,tool',
-                 # aws/azure: the per-OBJECT picker carries the intent (report by default,
-                 # which polls nothing) - the card itself is just a connection and a tool
-                 'aws': 'report,tool', 'azure': 'report,tool',
-                 'sharepoint': 'report,tool', 'google_sheets': 'report,tool',
-                 # the first two cards that can WRITE a file (files.py): report and tool, never
-                 # trigger - neither pushes, and a folder is polled by a report when that is wanted.
-                 # The writes are gated by scope like QuickBooks', not by role.
-                 'smb_file': 'report,tool', 'sftp': 'report,tool',
-                 'knowledge': 'report,tool',       # indexed documents: a kb_search report, and a tool for agents and the drafter
-                 # the handbook the agents write themselves (handbook.py). tool, because the only
-                 # things that read and write it are agents; no trigger, because it never arrives.
-                 'handbook': 'report,tool',
-                 'jira': 'trigger', 'asana': 'trigger', 'monday': 'trigger',
-                 'clickup': 'trigger', 'todoist': 'trigger',
-                 'gitlab': 'trigger', 'azdo': 'trigger', 'linear': 'trigger', 'trello': 'trigger',
-                 # notion edits are information, not assignments; discord is a chat channel
-                 'notion': 'feed', 'discord': 'trigger,tool',
-                 # the four other chat servers, same as discord: a room is a trigger, and the
-                 # card is a tool because an agent may post back into it
-                 'mattermost': 'trigger,tool', 'rocketchat': 'trigger,tool',
-                 'matrix': 'trigger,tool', 'google_chat': 'trigger,tool',
-                 'sentry': 'trigger', 'pagerduty': 'trigger',
-                 # helpdesks and the newer trackers (inboxes.py): what is assigned to you is work
-                 **dict.fromkeys(INBOXES, 'trigger'),
-                 # ...and the ones that are both (HubSpot, Salesforce, DocuSign, Webex, WooCommerce, BigCommerce...): work comes in, and agents read the same API
-                 **{t: 'trigger,report,tool' for t in INBOXES if t in _read_types()},
-                 # ...and one whose card posts (a catalogue act on a tool - Reddit's): an agent proposes the post through it
-                 **{t: 'trigger,tool' for t in INBOXES if t not in _read_types() and t in _posts()},
-                 # speech to text: no role - the funnel and the prompt box ask the first active one
-                 'gemini_stt': '', 'groq_stt': '', 'openai_stt': '', 'deepgram': '', 'elevenlabs_stt': '', 'stt_server': '', 'local_whisper': '',
-                 'assemblyai': '', 'speechmatics': '', 'gladia': '', 'azure_speech': '', 'amazon_transcribe': '',
-                 # image models (images.py): a tool, never a poll - a picture is drawn when
-                 # something asks for one, and lands as an attachment where the owner can see it
-                 'openai_image': 'tool', 'azure_openai_image': 'tool', 'xai_image': 'tool', 'image_server': 'tool',
-                 'gemini_image': 'tool', 'stability_image': 'tool', 'openrouter_image': 'tool', 'replicate_image': 'tool', 'runway_image': 'tool',
-                 'kling': 'tool'}     # video from a sentence (videotools.py): a tool, like the image cards
+# A CONNECTED CARD IS AN AGENT TOOL (the owner, 2026-12-02: "agents should get all the connected cards like normal. Why not?"): `tool` is every
+# type's, by one rule (default_roles) - the switch on its card and Settings -> Agent permissions ("Off for agents") take it away. Its reads run,
+# its writes wait for his press (scopes, locked rule 9); a card with no tool type is listed as none (docsync.tool_cards)
+_ROLES = {'outlook': 'trigger', 'teams': 'trigger', 'slack': 'trigger', 'telegram': 'trigger', 'whatsapp': 'trigger', 'imessage': 'trigger',
+          'gmail': 'trigger', 'imap': 'trigger',
+          'mssql': 'report', 'winrm': 'report', 'database': 'report', 'prometheus': 'report', 'datadog': 'report',
+          # the books, the bank feeds, the stores and payments: data only, never work on the rail (the owner, 2026-11-01) - a write on
+          # one (a QuickBooks bill) is gated by scope and his press, not by role
+          'intacct': 'report', 'quickbooks': 'report', 'zoho_invoice': 'report', 'amazon_sp': 'report', 'stripe': 'report',
+          'teller': 'report', 'simplefin': 'report',
+          # market data (markets.py), research and the public web, social timelines (a public timeline is not an inbox), the clouds, files
+          **dict.fromkeys(('coingecko', 'frankfurter', 'alchemy', 'yahoo', 'sec_edgar', 'twelvedata', 'alphavantage', 'fred', 'finnhub',
+                           'polygon', 'tiingo', 'fmp', 'alpaca', 'marketstack', 'eodhd', 'dynamodb', 'obsidian', 'screen',
+                           'exa', 'tavily', 'firecrawl', 'reader', 'bluesky', 'mastodon', 'brave_search', 'serpapi', 'serper',
+                           'scrapingbee', 'apify', 'aws', 'azure', 'sharepoint', 'google_sheets', 'smb_file', 'sftp', 'knowledge',
+                           'handbook'), 'report'),
+          **{t: 'report' for t in _read_types()},      # apireads.json: reads, as reports
+          'jira': 'trigger', 'asana': 'trigger', 'monday': 'trigger', 'clickup': 'trigger', 'todoist': 'trigger',
+          'gitlab': 'trigger', 'azdo': 'trigger', 'linear': 'trigger', 'trello': 'trigger',
+          # notion edits are information, not assignments; a chat server's room is work
+          'notion': 'feed', 'discord': 'trigger', 'mattermost': 'trigger', 'rocketchat': 'trigger', 'matrix': 'trigger', 'google_chat': 'trigger',
+          'sentry': 'trigger', 'pagerduty': 'trigger',
+          # helpdesks and the newer trackers (inboxes.py): what is assigned to you is work - and one agents read too, a report source
+          **{t: 'trigger,report' if t in _read_types() else 'trigger' for t in INBOXES},
+          # ...and the cards that are only that: GitHub (its repos' pickers carry what comes in), the image and video models, and speech to
+          # text, which the funnel and the prompt box ask for by being on
+          **dict.fromkeys(('github', 'openai_image', 'azure_openai_image', 'xai_image', 'image_server', 'gemini_image', 'stability_image',
+                           'openrouter_image', 'replicate_image', 'runway_image', 'kling', 'gemini_stt', 'groq_stt', 'openai_stt', 'deepgram',
+                           'elevenlabs_stt', 'stt_server', 'local_whisper', 'assemblyai', 'speechmatics', 'gladia', 'azure_speech',
+                           'amazon_transcribe'), '')}
+def default_roles(t) -> str: return ','.join(filter(None, (_ROLES.get(t, ''), 'tool')))
+DEFAULT_ROLES = {t: default_roles(t) for t in _ROLES}
+# the types whose cards came WITHOUT `tool` before it was every type's (2026-12-02) - a card of one he saved without it chose nothing
+NO_TOOL_BEFORE = frozenset('''aircall airtable amazon_transcribe asana assemblyai azdo azure_speech bitbucket calendly clickup deepgram dialpad
+    discourse elevenlabs_stt freshdesk front gemini_stt github_projects gitlab gladia google_forms gorgias groq_stt helpscout intercom jira jotform
+    lever linear local_whisper monday ms_planner notion openai_stt pagerduty paypal ringcentral sentry servicenow shipstation shopify shortcut
+    signal smartsheet speechmatics square stt_server surveymonkey tally todoist trello twilio typeform wrike youtube zendesk zulip'''.split())
 ROLES = ('trigger', 'feed', 'report', 'tool', 'notify')      # 'notify': retired, kept so old rows parse
 
 def roles_of(c) -> set: return {r for r in (c.get('Roles') or '').split(',') if r}
@@ -1777,13 +1738,27 @@ class SQLiteStore:
                 self.cx.execute('''INSERT INTO connector (Type, Name, Roles)
                                    SELECT ?, ?, ? WHERE NOT EXISTS
                                    (SELECT 1 FROM connector WHERE Type=?)''',
-                                (t, n, DEFAULT_ROLES.get(t, ''), t))
-            for t, r in DEFAULT_ROLES.items():        # dbs from before roles existed
-                self.cx.execute('UPDATE connector SET Roles=? WHERE Type=? AND Roles IS NULL', (r, t))
-            # Reddit's card became an agent tool when it learned to post: one from before, an inbox alone, gains the role once
-            if self.cx.execute("SELECT 1 FROM setting WHERE Name='reddit_tool_role'").fetchone() is None:
-                self.cx.execute("UPDATE connector SET Roles='trigger,tool' WHERE Type='reddit' AND Roles='trigger'")
-                self.cx.execute("INSERT OR REPLACE INTO setting (Name, Value) VALUES ('reddit_tool_role','1')")
+                                (t, n, default_roles(t), t))
+            for (t,) in self.cx.execute('SELECT DISTINCT Type FROM connector WHERE Roles IS NULL').fetchall():     # dbs from before roles existed
+                self.cx.execute('UPDATE connector SET Roles=? WHERE Type=? AND Roles IS NULL', (default_roles(t), t))
+            # ...EVERY CARD IS AN AGENT TOOL NOW, once (default_roles) - but one he took `tool` off stays off: his off is a save of its Roles
+            # (server.save_connector's create/edit row) without `tool` where the card had it - by its last save, or the type's own default
+            # before this (NO_TOOL_BEFORE). A save that merely kept a default without it was no choice of his
+            if self.cx.execute("SELECT 1 FROM setting WHERE Name='tool_by_default'").fetchone() is None:
+                had = {cid: t not in NO_TOOL_BEFORE for cid, t in self.cx.execute('SELECT ConnectorId, Type FROM connector').fetchall()}
+                off = set()
+                for cid, det in self.cx.execute("SELECT EntityId, Detail FROM audit WHERE EntityType='connector' AND Action IN ('create','edit') "
+                                                "AND Detail LIKE '%\"Roles\"%' ORDER BY Id").fetchall():
+                    try: r = json.loads(det).get('Roles')
+                    except (ValueError, AttributeError): continue
+                    if not isinstance(r, str) or cid not in had: continue
+                    now = 'tool' in r.split(',')
+                    if had[cid] and not now: off.add(cid)
+                    had[cid] = now
+                for cid, roles in self.cx.execute('SELECT ConnectorId, Roles FROM connector').fetchall():
+                    if cid not in off and 'tool' not in (roles or '').split(','):
+                        self.cx.execute('UPDATE connector SET Roles=? WHERE ConnectorId=?', (','.join(filter(None, (roles, 'tool'))), cid))
+                self.cx.execute("INSERT OR REPLACE INTO setting (Name, Value) VALUES ('tool_by_default','1')")
             # Product rename without touching a name the owner customised.
             self.cx.execute("UPDATE connector SET Name='Company Hub' WHERE Type='handbook' AND Name='Company handbook'")
             # SECRETS ARE SEALED (vault.py): a database from before kept them as text - seal those in place, once each

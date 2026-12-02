@@ -154,7 +154,7 @@ test("a newer read of the task takes back the rail's agent lane - on the row, it
 test("a chat task's waiting agent and its ready reply both say agent waiting on you; a coding task keeps its words", () => {
   for (const lane of ["blocked", "approve"]) {
     const st = railStatus({ lane, kind: lane === "approve" ? "review" : "agent", chat: true });
-    assert.equal(st.word, "waiting for your input"); assert.equal(st.key, lane); assert.equal(st.badge, BADGE[lane]);
+    assert.equal(st.word, "waiting for your input"); assert.equal(st.key, lane); assert.equal(st.badge, BADGE.blocked);   // ...the hand (2026-12-02)
   }
   assert.equal(railStatus({ lane: "approve", kind: "review" }).word, "ready to send", "a coding task keeps its words");
   assert.equal(taskStatus({ chat: true, live: { alive: true, waiting: true } }).word, "waiting for your input");
@@ -218,4 +218,15 @@ test("a task waiting for somebody's input says whose on the rail row and in the 
   assert.equal(taskStatus({ chat: true, rail: row, state: "theirs", server: status }).word, "waiting for Erin's input");
   assert.equal(taskStatus({ chat: true, live: { alive: true, waiting: true }, state: "theirs", server: status }).word, "waiting for Erin's input");
   assert.equal(railStatus({ ...row, not_sent: true }).key, "not_sent", "a send the server refused says so over it");
+});
+
+test("a chat task's waiting move wears the hand, waving, on the rail and in the header - never the flag of a reply ready to send", () => {
+  // the fold walk, 2026-12-02: an agent's email card on a chat task read "waiting for your input" under the 🏁 of "ready to send"
+  for (const key of ["approve", "blocked"]) {
+    const st = railStatus({ lane: key, kind: "task", chat: true });
+    assert.deepEqual([st.badge, st.anim, st.mark], ["👋", "wave", "👋"], key);
+  }
+  const server = railStatus({ lane: "approve", kind: "task", chat: true, State: { key: "approve", word: "waiting for your input", mark: "👋" } });
+  assert.deepEqual([server.badge, server.anim], ["👋", "wave"]);
+  assert.equal(railStatus({ lane: "approve", kind: "review" }).badge, BADGE.approve, "a reply ready to send keeps its flag");
 });

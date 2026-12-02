@@ -515,7 +515,7 @@ def _status(store, t: dict, k: str, queued) -> dict:
     # ...and what a watch waits for, in its one line (watch.line): the chip's hover says it, as the rail's row does
     if k == 'watching': out['hint'] = standing(store, t['TaskId'], k)['watch'] or out['hint']
     if handles(t) and not is_dock(t):
-        if k in CHAT_READY: out = {**out, 'word': lanes.word('chat_ready'), 'hint': lanes.hint('chat_ready')}
+        if k in CHAT_READY: out = {**out, 'word': lanes.word('chat_ready'), 'hint': lanes.hint('chat_ready'), 'mark': lanes.MARK.get('chat_ready', '')}
         elif k in CHAT_DONE: out = {**words('chat_done'), 'spins': False}
     return out
 

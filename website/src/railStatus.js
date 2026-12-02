@@ -11,8 +11,9 @@ export const BADGE = { blocked: "👋", asked: "👋", approve: "🏁" };
 // where a badge moves: the hand waves; the flag holds still. `ring` is the agent at work.
 export const ANIM = { blocked: "wave", asked: "wave" };
 
-const said = (key, m, spins) => ({ key, mark: m.mark, word: m.word, role: m.role ?? null, hint: m.hint || "", spins,
-  badge: spins ? "" : BADGE[key] || "", anim: spins ? "ring" : ANIM[key] || null });
+// ...a state that wears the hand as its mark (a chat task's waiting move, lanes.json chat_ready) wears it as its badge too, waving
+const said = (key, m, spins) => { const badge = spins || !BADGE[key] ? "" : m.mark === BADGE.blocked ? m.mark : BADGE[key];
+  return { key, mark: m.mark, word: m.word, role: m.role ?? null, hint: m.hint || "", spins, badge, anim: spins ? "ring" : badge === BADGE.blocked ? "wave" : ANIM[key] || null }; };
 
 // a RAIL ROW (a funnel item: lane, kind, not_sent, settling) as the rail draws it - a kind's word over its lane's, a refused send over both
 // ...and A DRAFT ITS CHANNEL CANNOT SEND (`cantSend`: capabilities.canSend / draftCanSend, the caller's live answer) is no flag and no
@@ -33,14 +34,16 @@ const OWED = "owed";
 export const owedNoDraft = (item) => item?.lane === "approve" && item.kind === "review" && item.draft === false && !item.not_sent;
 // A CHAT TASK'S WAITING MOVE IS THE AGENT'S (the owner, 2026-11-05: "we can remove reply ready for you since it can be any action"): its
 // "agent waiting on you" and "ready to send" both say "agent ready for you" (lanes.json `chat_ready`; funnel marks the row `chat`) - the
-// lane, its badge and its rules stay; only the words change. A coding task keeps its own
+// lane and its rules stay; its words and its mark are chat_ready's - the hand, waving (the owner's walk, 2026-12-02: "rail row and header
+// show the waving hand"). A coding task keeps its own
 // ...AND ONE CYCLE (the owner, 2026-11-06): agent working -> agent waiting on you (it answered or drafted) -> after you Send, "agent done"
 // (lanes.json `chat_done`; the server's taskstate.chat_moved_on marks the row `chat_done` and the task `agentdone`) -> typed to again, working.
 // The rail's icon, the header's chip and the Tasks list all read it here
 const CHAT_READY = new Set(["blocked", "approve"]), CHAT_DONE = new Set(["agentdone", "wrapup", "chat_done"]);
 const chatDone = (st) => ({ ...st, key: "chat_done", word: KIND_META.chat_done.word, hint: KIND_META.chat_done.hint, mark: KIND_META.chat_done.mark,
   role: KIND_META.chat_done.role, badge: "", anim: null, spins: false });
-export const chatReady = (st, chat) => (!chat || !st ? st : CHAT_READY.has(st.key) ? { ...st, word: KIND_META.chat_ready.word, hint: KIND_META.chat_ready.hint }
+export const chatReady = (st, chat) => (!chat || !st ? st : CHAT_READY.has(st.key) ? { ...st, word: KIND_META.chat_ready.word, hint: KIND_META.chat_ready.hint, mark: KIND_META.chat_ready.mark,
+  ...(st.spins ? {} : { badge: BADGE.blocked, anim: "wave" }) }
   : CHAT_DONE.has(st.key) ? chatDone(st) : st);
 // ...and WHETHER A TASK READS AS A CHAT is its rail row's word where it has one (the rail walk, 2026-11-12: a general task with a reply
 // drafted read "ready to send" on its row and "agent waiting on you" in its header - the header took any general task as a chat); a task

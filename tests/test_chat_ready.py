@@ -85,3 +85,18 @@ def test_after_his_press_settles_the_one_card_the_rail_row_reads_agent_done_neve
         assert row() == ('blocked', 'waiting for your input')
         assert c.post(f'/api/reviews/{rid}/decide', headers=owner, json={'verb': 'approve'}).json()['ok']
         assert row() == ('yours', 'agent done'), 'nothing is on him'
+
+
+def test_a_chat_task_whose_agent_waits_on_his_card_wears_the_hand_not_the_flag():
+    """The fold walk, 2026-12-02 (the owner: "rail row and header show the waving hand"): an agent's email card waiting for his Send on a chat
+    task read "waiting for your input" with the flag of a reply ready to send - chat_ready's words over approve's mark. The state says it whole."""
+    from taskuary import general, lanes, taskstate
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Email Erin the plans', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, 'Email Erin the vendor plans.')
+    s.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'DraftText': 'Hi Erin, the vendor plans are attached.',
+                  'Deliver': '{"channel": "email", "to": ["erin@northwind.example"]}'})
+    from unittest import mock
+    with mock.patch('taskuary.capabilities.can_send_draft', return_value=True):        # ...a mailbox that sends it
+        st = taskstate.status(s, s.get_task(tid), key='approve')
+    assert (st['key'], st['word'], st['mark']) == ('approve', lanes.word('chat_ready'), lanes.MARK['chat_ready']), st

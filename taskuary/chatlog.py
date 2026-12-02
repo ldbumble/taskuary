@@ -309,6 +309,13 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
                 x['cards'].append({**land['card'], 'after': next((s['id'] for s in reversed(x['steps']) if (when.get(s['id']) or 0) <= land['card']['at']), None)})
+            # ...AND WHAT ITS ANSWER SAID WHILE A CARD OF IT STILL WAITED STANDS ABOVE THAT CARD (the owner, 2026-12-02: "Cut short when Taskuary
+            # restarted" stood under a card that waited - it belongs to the turn that raised the card: turn, cut short, card): the answer's unsaid
+            # words are its last row and the card comes after them - for good, so nothing moves at his press
+            if r['State'] not in LIVE and (tail := x.get('tail')) and (e := x.get('ended')) and \
+               (w := [c for c in x['cards'] if c.get('kind') == 'card' and _until(c) > float(e)]):
+                x['steps'].append({'k': 'said', 'id': f"{x['id']}:answer", 'text': tail}); x['tail'] = ''
+                for c in w: c['after'] = f"{x['id']}:answer"
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"

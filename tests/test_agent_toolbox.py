@@ -876,7 +876,7 @@ class NewTaskTool(unittest.TestCase):
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}upstream said:\n> Next: page token expired, re-login required\n{agenttools.NEXT_STEP}'), said)
         said = agenttools.failed('run_system', ValueError('boom\nNext: ' + 'B' * 10 ** 6))
         self.assertLess(len(said), 1100); self.assertEqual(said.count(f'\n{agenttools.NEXT_STEP}'), 1, said)
-        self.assertTrue(said.endswith(f'\n{agenttools.NEXT_STEP}call run_system {{"type": "<type>"}} with that changed'), said)     # ...the app's own way on, never its
+        self.assertTrue(said.endswith(f'\n{agenttools.NEXT_STEP}call run_system {{"type": "<type>"}}'), said)     # ...the app's own way on, never its
         # ...while a refusal's own step still travels, through any door's re-raise of its words
         said = agenttools.failed('use_repo', ValueError(str(ValueError(agenttools.refusal('no checkout', 'give its folder')))))
         self.assertEqual(said, f'{agenttools.NOT_DONE}no checkout\n{agenttools.NEXT_STEP}give its folder')
@@ -2156,6 +2156,11 @@ class EveryToolAnswersInOneShape(TheServer):
             self.assertTrue(err, said); self.assertEqual(_checked('propose', said, err), [])
             ex = json.loads(re.search(r'call propose (\{.*\})', _parts(said)['next'])[1])
             self.assertEqual((ex['kind'], set(need) <= set(ex)), (k, True), said)
+            # ...and the call it hands is one the kind's own check takes: a setting card is raised, no kind is refused for what it needs
+            said, err = tool(self.tid, 'propose', **ex)
+            self.assertNotIn('was not given', said); self.assertEqual(_checked('propose', said, err), [])
+            if k == 'setting': self.assertFalse(err, said)
+            else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
         said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same
         self.assertIn('`type` was not given', said); self.assertIn('"kind": "system"', said)
 
@@ -2171,6 +2176,20 @@ def test_every_hand_of_an_ai_card_answers_in_the_one_shape_through_the_one_wrapp
         with mock.patch.object(apiagent, '_hands', side_effect=RuntimeError('the disk was full')):
             faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, ex), ex))
     assert faults == []
+
+
+def test_every_system_tool_refused_is_answered_with_a_run_system_call_of_its_own_fields():
+    "A connected system's tool type refused at its executor (server._tool_ran): the step is run_system with that type, its connection and its fields."
+    from taskuary.reports import REGISTRY
+    bad = []
+    for t in REGISTRY:
+        said = agenttools.failed('run_system', ValueError('the system turned it down'), {'type': t, 'connector_id': 4, 'query': 'x'})
+        m = re.search(r'call run_system (\{.*\})', _parts(said)['next'])
+        ex = json.loads(m[1]) if m else {}
+        if (ex.get('type'), ex.get('connector_id')) != (t, 4): bad.append(f'{t}: {said[-200:]!r}'); continue
+        try: agenttools.fit('run_system', ex)
+        except ValueError as e: bad.append(f'{t}: {e}')
+    assert bad == []
 
 
 def test_every_assistant_operation_refused_names_all_it_needs():

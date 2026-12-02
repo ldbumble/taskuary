@@ -198,7 +198,7 @@ class OnePress(unittest.TestCase):
         self.assertNotIn('Error', said); self.assertNotIn('Traceback', said)
         def need(name, a): return a['item']
         said = agenttools.rpc({'id': 1, 'method': 'tools/call', 'params': {'name': 'tick', 'arguments': {}}}, need)['result']['content'][0]['text']
-        self.assertEqual(said, agenttools.wrong('tick', '`item` was not given', {}, 'item'))
+        self.assertEqual(said, agenttools.refusal('`item` was not given', agenttools.call_of('tick', {}, 'item')))
 
     def test_a_picture_the_agent_drew_rides_on_its_card_by_the_handle_its_tool_gave_and_is_drawn_there_only(self):
         """Walk 23, 2026-11-25: draw_image drew the picture into the chat and answered only `shown:1`; propose refused that handle ("no picture

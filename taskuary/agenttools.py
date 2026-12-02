@@ -16,7 +16,6 @@ Results that carry other people's words are fenced (terminal.fence), scrubbed (r
 import contextlib, json, re, time
 from loguru import logger
 
-from . import words
 from .proposals import NETWORKS
 KINDS = ('reply', 'email', 'post', 'skill', 'routine', 'git', 'system', 'setting', 'break_out')     # propose's `kind`: what his press does (_review)
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
@@ -1183,16 +1182,14 @@ def fit(name: str, args) -> dict:
         v, t = a.get(k), (p or {}).get('type')
         if v is None: continue
         if t == 'array' and not isinstance(v, (list, tuple)): a[k] = [v] if v != '' else []
-        elif t == 'integer' and isinstance(v, int) and not isinstance(v, bool) and abs(v) > INT_MAX:
-            raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
-        elif t == 'integer' and (isinstance(v, bool) or not isinstance(v, int)):
+        elif t == 'integer':
             if isinstance(v, float) and v.is_integer() and abs(v) <= INT_MAX: a[k] = int(v); continue
-            m = re.fullmatch(r'\s*-?\d+\s*', str(v)) or _NUM.fullmatch(str(v))
+            m = None if isinstance(v, bool) else re.fullmatch(r'\s*-?\d+\s*', str(v)) or _NUM.fullmatch(str(v))
             if not m: raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", a, k))
             digits = m[1] if m.re is _NUM else m[0]
-            # ...a number too big to be one is said so, never Python's own limit text (a 5000-digit attachment id)
-            sig = digits.strip().lstrip('-').lstrip('0')          # ...its significant digits: leading zeros make no number longer
-            if len(sig) > 19 or (sig and int(sig) > INT_MAX): raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
+            # ...a number too big to be one is said so, never Python's own limit text (a 5000-digit attachment id); leading zeros make none longer
+            if len(sig := digits.strip().lstrip('-').lstrip('0')) > 19 or (sig and int(sig) > INT_MAX):
+                raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
             a[k] = int(digits)
     # ...A FIELD WITH ONE OBVIOUS MEANING, MISSING, IS THAT MEANING (the owner's own Claude, 2026-11-29: `browser {"url": ...}` with no act): said
     # in the answer as what was taken (IMPLIED), never a refusal of a call whose intent its shape already says
@@ -1223,27 +1220,22 @@ def _kind(p: dict) -> str:
     ts = p.get('type') if isinstance(p.get('type'), list) else [p.get('type')]
     return ' or '.join(dict.fromkeys({'object': 'object', 'boolean': 'yes/no', 'integer': 'number', 'number': 'number'}.get(x, 'text') for x in ts))
 def example(name: str, given: dict = None, bad=()) -> dict:
-    """A call of tool `name` its schema takes: its needed fields (and what a field implies goes with, IMPLIED), else its first one - and, for a
-    call `given` that was refused, that call itself with what it lacked filled in and its `bad` fields made right, so the step is the call to make."""
+    "A call tool `name` takes: its needed fields (IMPLIED's too), else its first - for a refused call `given`, it, its `bad` fields made right."
     s, given = spec(name)[1], {k: v for k, v in (given if isinstance(given, dict) else {}).items() if k not in bad and k != TOOK and v not in (None, '')}
     ps = s.get('properties') or {}
     keys = [*needs(name, given), *bad, *(by for _, by in IMPLIED.get(name, {}).values())] or list(ps)[:1]
-    # ...a long value stands as its placeholder: the step is bounded (STEP_MAX), and a call cut short is no call
     kept = {k: v if len(json.dumps(v, default=str)) <= 200 else f'<your {k}>' if isinstance(v, str) else _sample(k, ps.get(k) or {})
             for k, v in given.items() if (k in ps or s.get('additionalProperties')) and not _off(k, v, p := ps.get(k) or {})
             and (p.get('type') != 'integer' or _NUM.fullmatch(str(v)))}
-    return {**kept, **{k: _sample(k, ps.get(k) or {}) for k in dict.fromkeys(keys) if (k in ps or s.get('additionalProperties')) and k not in kept}}
-# ...WHAT A CALL NEEDS IS ITS SCHEMA'S `required`, and for a tool whose `kind` says what the call is, that kind's fields too (task 1381: an agent
-# was refused twice "run_tool needs type" - propose's schema never said a system card takes `type`). One table, shown in the schema and checked
+    return {**kept, **{k: UNLISTED[k]() if k in UNLISTED and k not in ps else _sample(k, ps.get(k) or {})
+                       for k in dict.fromkeys(keys) if (k in ps or s.get('additionalProperties')) and k not in kept}}
+UNLISTED = {'changes': lambda: __import__('taskuary.proposals', fromlist=['a_change']).a_change()}     # ...a needed field the listing leaves out
 def needs(name: str, a: dict) -> list:
     "The fields call `a` of tool `name` needs: its schema's required (or an anyOf's first, where it carries no `items`), and its kind's (BY_KIND)."
-    s = spec(name)[1]
-    return [*(s.get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))),
+    return [*((s := spec(name)[1]).get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))),
             *BY_KIND.get(name, {}).get(str(a.get('kind') or ''), ())]
 HANDS = {}                      # ...a road's own tools beyond these (apiagent's files, web and shell): name -> (description, schema)
-def spec(name: str) -> tuple:
-    "(description, schema) of tool `name`, Taskuary's or a road's own (HANDS)."
-    return TOOLS[name][1:3] if name in TOOLS else HANDS[name]
+def spec(name: str) -> tuple: return TOOLS[name][1:3] if name in TOOLS else HANDS[name]       # (description, schema), Taskuary's or a road's own
 def _sample(k: str, p: dict):
     t = p.get('type'); t = t[0] if isinstance(t, list) and t else t      # ...a field of several kinds takes its first
     if p.get('enum'): return p['enum'][0]
@@ -1267,7 +1259,14 @@ def with_manual(out) -> str:
     return p
 def wrong(name: str, what: str, a: dict = None, *bad) -> str:
     "The refusal of call `a` to `name` whose shape is wrong: what is wrong, then all it takes (usage), and the step - that call made right (example)."
-    return _said(f'{what}. {name} - {usage(name)}', f'call {name} {json.dumps(example(name, a, bad), ensure_ascii=False, default=str)}')
+    return _said(f'{what}. {name} - {usage(name)}', call_of(name, a, *bad))
+def call_of(name: str, a=None, *bad) -> str:
+    "The step that is a call that works: tool `name`'s call `a` made right (example) - a system's tool type's from its own fields (docsync)."
+    if name not in TOOLS and name not in HANDS: return f'call {name} again with that changed'
+    from .docsync import system_call
+    ex = example(name, a, bad)
+    if name == 'run_system' and str(ex.get('type')) in __import__('taskuary.reports', fromlist=['REGISTRY']).REGISTRY: ex = system_call(ex['type'], ex.get('connector_id'))
+    return f'call {name} {json.dumps(ex, ensure_ascii=False, default=str)}'
 IMPLIED = {'browser': {'act': ('open', 'url')}}
 # ...but a tool that reads its own shapes past its schema - an old kind's call, a view's entry whose kind its fields say - answers them itself,
 # in its own exact words (propose, show): their schema lists what to send, not all they take
@@ -2086,12 +2085,10 @@ def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None
     return '\n'.join([*lines, f'{DONE}{done}'] if any(m in done for m in _MARKED) else [f'{DONE}{done}', *lines])
 _MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
 def reply(name: str, go, args: dict = None) -> tuple:
-    """(what tool `name`'s call go() answers, in the one shape, and whether it failed): its answer (answered) - its pictures and manual riding on -
-    or its failure (failed). THE ONE WRAPPER every road's call of every tool ends in: the MCP server (rpc) and an AI card's loop (apiagent)."""
+    "THE ONE WRAPPER every road's call ends in (rpc, apiagent.turn): (go()'s answer in the one shape - or its failure - and whether it failed)."
     try: out = go()
     except Exception as e: return failed(name, e, args), True
-    said = answered(out)
-    if said is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures, said.manual = out.pictures, out.manual
+    if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures, said.manual = out.pictures, out.manual
     return said, False
 def answered(out) -> str:
     "A tool's answer in the one shape (answer): what it gave as done - its JSON fields kept, a failure in them as not done - unless it is so already."
@@ -2190,40 +2187,29 @@ def no_message(mid) -> str:
 
 def fields_of(name: str) -> set:
     "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."
-    def walk(o):
-        if isinstance(o, dict): return set(o.get('properties') or {}) | {k for v in o.values() for k in walk(v)}
-        return {k for v in o for k in walk(v)} if isinstance(o, list) else set()
-    return walk(spec(name)[1]) if name in TOOLS or name in HANDS else set()
+    return set(re.findall(r'"(\w+)": \{', json.dumps(spec(name)[1]))) - {'properties', 'items', 'additionalProperties'}
 def failed(name: str, e: Exception, a: dict = None) -> str:
-    """Call `a` of tool `name` failing, in plain words the agent can pass on - never a Python type name or traceback (a picture post came back as a
-    raw "ValueError: ... is not in the subpath of ...", and the agent read the owner that). Where the call was at fault, the step is that call made
-    right (wrong); where Taskuary was, what to do instead of calling it again."""
+    "Call `a` of `name` failing, in plain words - never a type name or traceback: the call made right where it was at fault, else the way on."
     detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
-    inside = lambda what: refusal(f'{name} failed inside Taskuary - {what}; your call was not at fault',
-                                  'go on without it and tell the owner it could not be read' if TOOLS.get(name, ('',))[0] == 'read'
-                                  else 'my_task shows what came of it; do not call it again')
-    # ...a KeyError is the agent's missing field only when the key IS one of the tool's fields: one raised inside Taskuary's own reading (walk 35:
-    # the calendar answered a bare `'status'`, a record lacking the key) is Taskuary's failure, said so, with the way on - never "you left it out"
+    inside = lambda what: refusal(f'{name} failed inside Taskuary - {what}; your call was not at fault', 'go on without it and tell the owner it could '
+                                  'not be read' if TOOLS.get(name, ('',))[0] == 'read' else 'my_task shows what came of it; do not call it again')
+    # ...a KeyError is the agent's only when the key IS a field of the tool (walk 35: the calendar's own record lacked `'status'`)
     if isinstance(e, KeyError):
-        k = e.args[0] if e.args else '?'
-        if not known: return refusal(f'`{echo(k)}` was not given', f'call {name} again with it')     # ...an executor's fields are its own
-        if k in fields_of(name): return wrong(name, f'`{echo(k)}` was not given', a, k)
+        if not known or (k := e.args[0] if e.args else '?') in fields_of(name) or spec(name)[1].get('additionalProperties'): return refusal(f'`{echo(k)}` was not given', call_of(name, a, k))
         logger.warning(f'mcp tool {name} failed inside Taskuary: {e!r}')
         return inside(f'a record it read had no `{echo(k)}`')
     # ...and a door's own model refusing a field says which and how, never a Pydantic dump with its web address
     if callable(getattr(e, 'errors', None)) and type(e).__name__ == 'ValidationError':
-        locs = [x.get('loc') or () for x in e.errors()[:5]]
-        bad = '; '.join(f"`{'.'.join(map(str, l)) or '?'}` {str(x.get('msg') or 'is not right').lower()}" for l, x in zip(locs, e.errors()[:5]))
-        return wrong(name, bad, a, *(l[0] for l in locs if l)) if known else refusal(bad, f'call {name} again with that fixed')
+        locs = [x.get('loc') or ('?',) for x in e.errors()[:5]]
+        return refusal('; '.join(f"`{'.'.join(map(str, l))}` {str(x.get('msg') or 'is not right').lower()}" for l, x in zip(locs, e.errors())), call_of(name, a, *(l[0] for l in locs)))
     refused = detail is not None or isinstance(e, (ValueError, TypeError, PermissionError, LookupError))
     if not refused: logger.warning(f'mcp tool {name} failed: {e!r}')
-    # ...cut to 1000 characters in what happened, never in the next step - and the step only one refusal wrote (steps_of), else none
+    # ...cut to 1000 characters in what happened, never in the next step - and the step only one refusal wrote (steps_of), else its call
     said, step = steps_of(str(detail if detail is not None else e).strip())
-    said = said.strip()[:1000]
-    if not refused and not step and known: return inside(said or 'it said nothing about why')
-    # ...and never without the way on (no dead ends): a refusal that named none is answered with its call, made right as its schema has it
-    again = f'call {name} {json.dumps(example(name), ensure_ascii=False, default=str)} with that changed' if known else f'call {name} again with that changed'
-    return _said(said, step or again) if said else refusal('it was refused, and said nothing about why', again)
+    if not refused and not step and known: return inside(said.strip()[:1000] or 'it said nothing about why')
+    return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
+                 step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id') or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
+                                 if known and isinstance(a, dict) else None))
 
 
 # ── wiring it into a session ───────────────────────────────────────────────────────────────────────────────────────────────────────

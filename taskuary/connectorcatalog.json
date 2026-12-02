@@ -5128,6 +5128,19 @@
         "url": "https://app.euka.ai/api/mcp",
         "docs": "https://euka.ai/mcp"
       }
+    },
+    {
+      "type": "merchant_center",
+      "title": "Google Merchant Center",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your Merchant Center products and performance reports as reports and an agent tool, with the Google Sheets card's sign-in; a product added or removed waits for your press.",
+      "match": [
+        "merchant center",
+        "google merchant center",
+        "merchant api",
+        "google shopping feed"
+      ]
     }
   ]
 }

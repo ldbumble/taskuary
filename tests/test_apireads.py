@@ -78,6 +78,7 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'veeva': {'responseStatus': 'SUCCESS', 'users': [{'user': {'id': 1, 'user_name__v': 'api@northwind.example'}}]},
        # the connector batch of 2026-12-02, each its probe's answer as the vendor documents it
        'euka': {'keyId': 'k1', 'ownerManagerId': 'm1', 'name': 'Northwind reports', 'brandAccessMode': 'all', 'brandIds': []},
+       'merchant_center': {'accounts': [{'name': 'accounts/123', 'accountId': '123', 'accountName': 'Northwind Goods', 'timeZone': {'id': 'America/New_York'}}]},
        'notion': {'object': 'user', 'id': 'u1', 'name': 'Northwind reader', 'type': 'bot', 'bot': {'workspace_name': 'Northwind'}}}
 # a vendor that swaps the card's credentials for a bearer first answers its sign-in like this (each vendor's documented shape)
 TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in': '14399', 'status': 'approved'},

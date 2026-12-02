@@ -75,7 +75,9 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'kit': {'user': {'email': 'alex@northwind.example'}, 'account': {'name': 'Northwind', 'plan_type': 'creator'}},
        'vimeo': {'uri': '/users/1', 'name': 'Northwind', 'link': 'https://vimeo.com/northwind'},
        'gong': {'requestId': 'r1', 'records': {'totalRecords': 1}, 'users': [{'id': '1', 'emailAddress': 'alex@northwind.example'}]},
-       'veeva': {'responseStatus': 'SUCCESS', 'users': [{'user': {'id': 1, 'user_name__v': 'api@northwind.example'}}]}}
+       'veeva': {'responseStatus': 'SUCCESS', 'users': [{'user': {'id': 1, 'user_name__v': 'api@northwind.example'}}]},
+       # the connector batch of 2026-12-02, each its probe's answer as the vendor documents it
+       'euka': {'keyId': 'k1', 'ownerManagerId': 'm1', 'name': 'Northwind reports', 'brandAccessMode': 'all', 'brandIds': []}}
 # a vendor that swaps the card's credentials for a bearer first answers its sign-in like this (each vendor's documented shape)
 TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in': '14399', 'status': 'approved'},
           'fedex': {'access_token': 'fx-tok', 'token_type': 'bearer', 'expires_in': 3599, 'scope': 'CXS'},

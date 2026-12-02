@@ -472,6 +472,7 @@ SETTING_ALLOW = {
 # ...and the same rule for a CONNECTOR's own switches, which is where "PRs are Timeline items, not
 # tasks" actually lives (store.github_permissions reads the connector first).
 CONNECTOR_ALLOW = {'github': {'use_as_tracker': 'treat GitHub issues/PRs as the tracker'}}
+def a_change() -> dict: return {(n := next(iter(SETTING_ALLOW))): (SETTING_VALUES.get(n) or ('1',))[0]}     # one `changes` setting_changes takes
 SETTING_VALUES = {'answer_to_agent': ('auto', 'ask', 'off')}   # timeline_fade retired with the Timeline (audit, 2026-11-05)
 
 

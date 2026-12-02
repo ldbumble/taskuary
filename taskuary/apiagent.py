@@ -22,7 +22,8 @@ import json, re, shlex
 from pathlib import Path
 from loguru import logger
 from .selfclose import SHOW_WHAT
-from . import gate as _gate
+from . import agenttools, gate as _gate
+from .agenttools import NOT_DONE, TOOLS, Pictured, aliased, answer, no_tool, refusal, shape, steps_of, unrostered, within
 
 IDLE_STEPS = 8                 # steps in a row whose answers held nothing the turn had not read already: going in circles, not working
 CAP = 12_000                  # one tool answer, as the model reads it
@@ -70,6 +71,7 @@ SHELL = [_fn('run_command', "Run a shell command in your working folder (PowerSh
              "tests. The same rules as a Claude Code session here. " + _gate.brief('shell') + ' ' + ASK_BY_CALLING,
              _S({'command': {'type': 'string'}, 'why': {'type': 'string', 'description': 'what it does, in a few plain words'}}, ['command', 'why']))]
 LOCAL = {t['function']['name'] for t in (SHOW, *FILES, *WRITE, *WEB, *SHELL)}
+agenttools.HANDS.update({t['function']['name']: (t['function']['description'], t['function']['parameters']) for t in (SHOW, *FILES, *WRITE, *WEB, *SHELL) if t['function']['name'] not in agenttools.TOOLS})
 RUN_WAIT = 600                 # one command - a build, a test run
 SEARCHERS = ('brave_search', 'tavily', 'exa', 'serpapi', 'serper')
 
@@ -143,7 +145,6 @@ def _not_done(why: str) -> tuple:
     "(not done, next) for an act that did not run - his press next where it is held for him, else the way past its refusal."
     from .gate import HELD_SAID
     from .browsergate import DID, did_of
-    from .agenttools import NOT_DONE, steps_of
     held = why.startswith(HELD_SAID)
     said, step = steps_of(why)                       # ...a refusal that names its own way on keeps it
     if step: return said.removeprefix(NOT_DONE).strip(), step
@@ -166,7 +167,6 @@ def browse(store, tid: int, a: dict, sid: str = None) -> str:
     if act not in LOOKS: return _acted(store, tid, sid, act, a)
     import threading
     from . import browsergate as bg
-    from .agenttools import within
     secs, gone = PAGE_WAIT + (0 if up else LAUNCH), threading.Event()
     # ...and one answered late does no more: its next driver call is refused (browsergate.GONE), never a command into the act after it
     if (got := within(lambda: bg.abandoned(gone, lambda: _acted(store, tid, sid, act, a)), secs)) is not None: return got
@@ -190,7 +190,6 @@ def _late(sid: str, act: str, secs: float) -> str:
     "The answer of a look that had none within `secs`: what has arrived, still loading - or not done, the browser closed."
     import threading
     from . import browserview as bv
-    from .agenttools import answer, within
     within(lambda: bv.unstick(sid, every=True), PEEK)
     got = within(lambda: bv.page_now(sid), PEEK) or {}
     logger.info(f'browser {sid}: a {act} had no answer in {secs:.0f}s - ' + ('what had arrived was read' if got else 'the browser was closed'))
@@ -205,7 +204,6 @@ def _late(sid: str, act: str, secs: float) -> str:
 
 def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
     from . import browsergate as bg
-    from .agenttools import answer
     page = lambda: _tried(lambda: _look(sid, {}))[0]
     if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
         out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
@@ -283,7 +281,6 @@ def _url(u) -> str:
     # ...A FILE OF THIS COMPUTER IS SHOWN, NOT BROWSED (walk 28, S1: a website the agent built was refused as "only http(s) addresses", and the
     # agent told the owner what the tool could not do): its way on is the tool that draws a file for him
     if re.match(r'^(file:|[a-z]:[\\/]|[\\/]|~[\\/])', u, re.I):
-        from .agenttools import refusal
         raise ValueError(refusal(f'{u[:120]} is a file on this computer, not a web address - nothing was opened', 'show draws it for the owner: its path in `files`'))
     if re.match(r'^[a-z][a-z0-9+.-]*:', u, re.I) and not re.match(r'^https?://', u, re.I): raise ValueError('only web addresses (http or https) open here')
     return u if re.match(r'^https?://', u, re.I) else 'https://' + u
@@ -297,7 +294,7 @@ MCP_WAIT = 300.0
 
 def _mcp(tid: int, sid: str, method: str, params: dict = None, stranger: bool = False, post=None) -> dict:
     import requests
-    from . import agenttools, guard, terminal
+    from . import guard, terminal
     env = terminal.session_env('assistant', tid, sid=sid, stranger=stranger)
     h = {'X-Taskuary-Token': env.get(guard.AGENT_ENV, ''), **({guard.TASK_HDR: env[guard.TASK_ENV]} if env.get(guard.TASK_ENV) else {})}
     r = (post or requests.post)(agenttools.url(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}, headers=h,
@@ -346,7 +343,6 @@ def call_taskuary(tid: int, sid: str, name: str, a: dict, stranger: bool = False
     said = '\n'.join(str(c.get('text') or '') for c in r.get('content') or [] if isinstance(c, dict) and c.get('type', 'text') == 'text')
     if r.get('isError'): raise ValueError(said or f'{name} failed')
     # ...and the pictures its answer carries (agenttools.pictured: what a card shows), handed to the model as pictures after the step (turn)
-    from .agenttools import Pictured
     o = Pictured(said); o.pictures = tuple((c.get('mimeType'), c.get('data')) for c in r.get('content') or []
                                            if isinstance(c, dict) and c.get('type') == 'image' and c.get('data'))
     return o
@@ -355,7 +351,6 @@ def call_taskuary(tid: int, sid: str, name: str, a: dict, stranger: bool = False
 # ── THE WORKING FOLDER, the CLI's: a general task's agent works where a general CLI does (llm.make_cli_llm: Taskuary's scratch folder),
 # a coding task's in the checkout its agent works in (agentchannels.cwd_of), else that task's own folder until a checkout is chosen
 def workdir(store, tid: int) -> str:
-    from . import config
     from .general import GENERAL_KINDS
     task = store.get_task(tid) or {}
     if task.get('Kind') not in GENERAL_KINDS:
@@ -495,7 +490,6 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name == 'run_command':
         from . import gate, shellgate, spawn
         cmd, why = str(a.get('command') or '').strip(), ' '.join(str(a.get('why') or '').split())[:300]
-        if not cmd: raise ValueError('no command given')
         cwd, shell = workdir(store, tid), 'PowerShell' if os.name == 'nt' else 'Bash'
         held = gate.check(store, tid, sid, cmd, cwd, shell, about=why, waits=True)
         if held and (no := _pressed(tid, sid, held)): return no
@@ -551,14 +545,10 @@ def _await(f, stop):
     return box['out']
 
 
-# ...A NAME THAT IS NO TOOL OF THIS TURN says where its tools are, as the MCP server's refusal does - one refusal for every door
-from .agenttools import no_tool  # noqa: E402
 
 
 def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
     "One tool call, run by the server. Raises ValueError with words the model can act on."
-    from . import browserview as bv, browsergate as bg
-    from .agenttools import TOOLS, aliased
     name, a = aliased(name, a)              # ...a kept conversation's call by an old name of the one review tool runs as it
     # ...and ANY TOOL OF TASKUARY'S BY ITS NAME, listed or not: its server answers for what this task may call
     if (tid, sid) in OFFERED and name not in OFFERED[(tid, sid)] and name not in TOOLS: raise ValueError(no_tool(name))
@@ -568,18 +558,14 @@ def run_tool(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name == 'browser':                                               # ...its acts run here, gated as a CLI's (_browser)
         if (tid, sid) in STRANGERS: raise ValueError("a stranger's task gets no browser")
         # ...BY THE ONE DOOR EVERY ROAD'S CALL TAKES (agenttools.call): its schema checked, its deadline kept - for this session's browser
-        from . import agenttools
         was = agenttools.SID.set(str(sid))
         try: return agenttools.with_manual(agenttools.call(store, tid, 'browser', a, {}))
         finally: agenttools.SID.reset(was)
     if name not in LOCAL or (name == 'show' and TOOLBOX.get((tid, sid))):
         if not TOOLBOX.get((tid, sid)) or name not in TOOLS: raise ValueError(no_tool(name))
         return call_taskuary(tid, sid, name, a, stranger=(tid, sid) in STRANGERS)
-    if name == 'show':
-        from . import agenttools
-        return agenttools.answered(agenttools.call(store, tid, 'show', {'files': a.get('files') or []}, {}))
-    from .agenttools import answered          # ...every answer in the one shape, as a Taskuary tool's (agenttools.answer)
-    return answered(_hands(store, tid, sid, name, a))
+    if name == 'show': return agenttools.answered(agenttools.call(store, tid, 'show', {'files': a.get('files') or []}, {}))
+    return agenttools.answered(_hands(store, tid, sid, name, agenttools.fit(name, a)))     # ...checked by its schema, answered in the one shape
 
 
 # A CONTROL IS ITS @REF, HOWEVER IT WAS GIVEN (walk 31, C: "let me review it before you submit" - the agent clicked Submit with `wait` as `e7`, and
@@ -664,7 +650,6 @@ def tools_for(tid: int, sid: str, browser: bool, stranger: bool = False, post=No
     where its toolbox answered, else the local one."""
     own = [t for t in taskuary_tools(tid, sid, stranger=stranger, post=post) if t['function']['name'] != 'web_search' and (browser or t['function']['name'] != 'browser')]
     # ...and the roster find_tools carries names only what this road has (agenttools.ROSTER): no browser where this computer has none
-    from .agenttools import unrostered
     drop = ('web_search', *(() if browser else ('browser',)))
     own = [{**t, 'function': {**t['function'], 'parameters': unrostered(t['function']['parameters'], drop)}} if t['function']['name'] == LOAD else t for t in own]
     TOOLBOX[(tid, sid)] = {t['function']['name'] for t in own}
@@ -684,7 +669,7 @@ def tools_for(tid: int, sid: str, browser: bool, stranger: bool = False, post=No
 # reordered: what goes before stays the same bytes for the provider's cache) - Taskuary's own are its server's to list (agenttools.CORE)
 LATER = frozenset({'web_fetch', 'files_list'})
 LOAD = 'find_tools'
-FIND = _fn(LOAD, __import__('taskuary.agenttools', fromlist=['TOOLS']).TOOLS[LOAD][1], _S({'query': {'type': 'string'}}, ['query']))
+FIND = _fn(LOAD, TOOLS[LOAD][1], _S({'query': {'type': 'string'}}, ['query']))
 DEFERRED = {}                  # (tid, sid) -> {name: schema} of the tools this turn may call but has not loaded
 
 
@@ -699,7 +684,6 @@ def load(tid: int, sid: str, tools: list, names) -> str:
 def find(tid: int, sid: str, tools: list, query, store=None, post=None) -> str:
     """find_tools on this road: Taskuary's own answer (agenttools.find, through the session's server, which lists what it names for this task
     from then on) and this road's own hands that fit - each added to `tools` at once (load)."""
-    from . import agenttools as at
     said, box, named, have = '', TOOLBOX.get((tid, sid)) or set(), [], {t['function']['name'] for t in tools}
     if LOAD in box:
         said = call_taskuary(tid, sid, LOAD, {'query': query}, stranger=(tid, sid) in STRANGERS, post=post)
@@ -707,7 +691,7 @@ def find(tid: int, sid: str, tools: list, query, store=None, post=None) -> str:
             if (n := t['function']['name']) in have: continue
             DEFERRED.setdefault((tid, sid), {})[n] = portable_tool(t); box.add(n); OFFERED.setdefault((tid, sid), set()).add(n); named.append(n)
     own = {n: t for n, t in (DEFERRED.get((tid, sid)) or {}).items() if n in LOCAL}
-    hands = at.found(query, {n: t['function']['description'] for n, t in own.items()}) if own else []
+    hands = agenttools.found(query, {n: t['function']['description'] for n, t in own.items()}) if own else []
     whole = lambda t: f"{t['function']['name']}: {t['function']['description']}\nParameters: {json.dumps(t['function']['parameters'], ensure_ascii=False)}"
     loaded = load(tid, sid, tools, [*named, *hands])
     return '\n\n'.join(x for x in [said, *(whole(own[n]) for n in hands), loaded] if x) or \
@@ -901,18 +885,15 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 if trace: trace('tool_call', name, {'tool_call_id': cid, 'args': a})
                 # ...its own hands' calls by their shape (agenttools.shape); a Taskuary tool's is written at that tool's door, on every road
                 if name in LOCAL:
-                    from .agenttools import shape
                     logger.info(f'apiagent: task {tid} calls {name} {json.dumps(shape(a), ensure_ascii=False)[:1200]}')
                 if name in (DEFERRED.get((tid, sid)) or {}): load(tid, sid, tools, [name])       # called by the name it was given: loaded as it runs
                 key, again = (name, json.dumps(a, sort_keys=True, default=str)), False
                 if name in reads and key in seen: out, err, again = _again(msgs, *seen[key], name, tools, budget), False, True
                 else:
-                    try: out, err = (find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store) if name == LOAD else _await(lambda: run_tool(store, tid, sid, name, a), cancel)), False
-                    except Exception as e:
-                        if stopped(): raise
-                        from .agenttools import failed          # ...in the words every tool's failure takes: never "{name} failed: " over them
-                        out, err = failed(name, e), True
-                        logger.info(f'apiagent: task {tid} {name} failed - {e}')
+                    out, err = agenttools.reply(name, lambda: find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store)
+                                     if name == LOAD else _await(lambda: run_tool(store, tid, sid, name, a), cancel), a)
+                    if err and stopped(): raise RuntimeError('stopped')
+                    if err: logger.info(f'apiagent: task {tid} {name} failed - {out[:300]}')
                     if name not in reads and name != LOAD: seen.clear()
                 if trace: trace('tool_result', name, {'tool_call_id': cid, 'result': out, 'is_error': err})
                 msgs.append(ans := {'role': 'tool', 'tool_call_id': c.get('id') or name, 'content': _cut(out, CAP + 200)})   # ...a part's own line kept
@@ -921,7 +902,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 if again: continue                  # ...and it is nothing new read: going in circles is still counted (idle)
                 # PROGRESS IS SOMETHING NEW READ (the owner, 2026-11-10: "are we leaking tokens?"): a small model calling a search again
                 # with other words, or a page that failed again, is not working - a line no earlier answer of this turn held is
-                lines = {' '.join(l.split()) for l in str(out).splitlines() if l.strip()} if not err else set()
+                lines = {' '.join(l.split()) for l in str(out).removeprefix(agenttools.DONE).splitlines() if l.strip()} if not err else set()
                 new, read = new or bool(lines - read), read | lines
             # ...a tool message carries no picture on every provider, so the step's pictures follow its answers as one message of them
             if pics:

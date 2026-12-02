@@ -50,7 +50,7 @@ class OneRoundTripTests(unittest.TestCase):
             said = apiagent.turn(Brain(), MemoryStore(), 1, 'sid-1', 'sys', 'go', 500, trace=lambda *e: trace.append(e))
         self.assertEqual(said, 'Three claims were denied.')
         ran.assert_called_once_with(mock.ANY, 1, 'sid-1', 'browser_open', {'url': 'portal.example'})
-        self.assertEqual(heard[1][-1], {'role': 'tool', 'tool_call_id': 'c1', 'content': 'PAGE https://portal.example/\n- button "Denials" [ref=e3]'})
+        self.assertEqual(heard[1][-1], {'role': 'tool', 'tool_call_id': 'c1', 'content': 'Done: PAGE https://portal.example/\n- button "Denials" [ref=e3]'})
         self.assertEqual([e[0] for e in trace], ['tool_call', 'tool_result'])
 
     def test_a_cards_picture_reaches_the_model_after_its_step_and_is_not_kept_in_the_conversation(self):
@@ -137,7 +137,7 @@ class OneRoundTripTests(unittest.TestCase):
         self.assertEqual(said, "The second is Gail's."); ran.assert_called_once()
         self.assertEqual([m['role'] for m in heard[2]], ['system', 'user', 'assistant', 'tool', 'assistant', 'user'])
         self.assertEqual([heard[2][i]['content'] for i in (0, 1, 3, 4, 5)],
-                         ['sys two', 'the whole task', 'PAGE denials: 3', 'Three claims were denied.', "which is Gail's?"])
+                         ['sys two', 'the whole task', 'Done: PAGE denials: 3', 'Three claims were denied.', "which is Gail's?"])
         self.assertIsInstance(heard[0][1]['content'], list, 'the picture went with the turn it was sent on - and is not carried')
         self.assertEqual([m['role'] for m in kept], ['user', 'assistant', 'tool', 'assistant', 'user', 'assistant'])
 
@@ -162,7 +162,7 @@ class OneRoundTripTests(unittest.TestCase):
         with mock.patch.object(apiagent, 'run_tool', return_value='PAGE'), self.assertRaises(RuntimeError):
             apiagent.turn(Brain(), MemoryStore(), 1, 's', 'sys', 'go', 500, history=kept, trace=trace)
         self.assertEqual([(m['role'], m.get('tool_call_id'), m.get('content')) for m in kept[2:]],
-                         [('tool', 'a', 'PAGE'), ('tool', 'b', 'no answer - the turn ended first')])
+                         [('tool', 'a', 'Done: PAGE'), ('tool', 'b', 'no answer - the turn ended first')])
 
     def test_nothing_counts_its_steps_and_only_going_in_circles_ends_it(self):
         "It stopped at 24 tool calls and said where it got - an agent at work is never ended for running long."
@@ -248,7 +248,7 @@ class OneRoundTripTests(unittest.TestCase):
         self.assertEqual([c.args[3:] for c in ran.call_args_list], [plan[i] for i in (0, 1, 4, 5, 6, 8, 9)])
         said = [m['content'] for m in kept if m['role'] == 'tool']
         self.assertTrue(said[2].startswith('(the same as your earlier file_read') and said[3].startswith('(the same as your earlier my_task'))
-        self.assertEqual(said[7], page('file_read', {'path': 'a'}), 'gone out of what is sent: said again from the record, not run')
+        self.assertEqual(said[7], 'Done: ' + page('file_read', {'path': 'a'}), 'gone out of what is sent: said again from the record, not run')
 
     def test_stop_ends_the_turn_at_once_under_a_model_call_or_a_tool(self):
         "Stop was read between steps: it waited out the model's answer, the page, the command."

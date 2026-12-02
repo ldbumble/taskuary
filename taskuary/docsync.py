@@ -105,9 +105,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     list is triage's; a general agent never read it, so it was told to use /api/tools/run and shown nothing to use it on
     (2026-10-05). '' when no connection is an agent tool. `tid`: the task it works - what it is told it has is what the wall lets it use
     (workstreams.may_use; walk 25: Harbor's agent was listed Northwind's mailbox, Outlook and QuickBooks as its own)."""
-    from .store import roles_of
     from . import scopes
-    from .reports import REGISTRY, card_of
     from .outbound import mailboxes
     # the TOOL types each card runs, by name: a card's own type is not one when its tools are named apart from it - the Hub card
     # is `handbook` and its tools handbook_search/..., so "type handbook" came back "unknown tool type" (2026-10-05). A card with
@@ -194,6 +192,11 @@ def tool_fields(t: str) -> tuple:
     does = re.sub(r'^[\s:;,.-]+', '', rest).strip() or (action_for(t) or {}).get('road') or ''
     return does, fields
 _COUNTS = frozenset({'num', 'limit', 'top', 'days', 'max_rows', 'count', 'id', 'number', 'hours', 'lines', 'tail'})     # ...a count named, given no sample
+def system_call(k: str, cid=None) -> dict:
+    "A call run_system takes for tool type `k`: what its docstring shows a value for, else its first field - never a placeholder where a number goes."
+    fields = tool_fields(k)[1]
+    shown = [(f, s) for f, _, s in fields if s is not None] or [(f, 12 if kind == 'number' else f'<{f}>') for f, kind, _ in fields[:1]]
+    return {'type': k, **({'connector_id': cid} if cid else {}), **dict(shown)}
 def system_manual(c: dict, kinds) -> str:
     "One connected card whole: its connector_id, what it is, and each of its tool types - what it does, its fields, and a call run_system takes."
     from . import scopes
@@ -202,10 +205,7 @@ def system_manual(c: dict, kinds) -> str:
     lines = [f"{c.get('Name') or cat.get('title') or c['Type']} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)})"
              + (f" - {cat['desc'].rstrip('.')}" if cat.get('desc') else '') + '. Its tools, each called with run_system:']
     for k in kinds:
-        does, fields = tool_fields(k)
-        # ...a call with what the docstring shows a value for, else its first field - never a placeholder where a number goes
-        shown = [(f, s) for f, _, s in fields if s is not None] or [(f, 12 if kind == 'number' else f'<{f}>') for f, kind, _ in fields[:1]]
-        ex = {'type': k, 'connector_id': c['ConnectorId'], **dict(shown)}
+        (does, fields), ex = tool_fields(k), system_call(k, c['ConnectorId'])
         took = '; '.join(f'{f}: {kind}' for f, kind, _ in fields) or 'none beyond type and connector_id'
         lines.append(f"- {k}: {does + ' ' if does else ''}Its fields: {took}. Example: run_system {json.dumps(ex, ensure_ascii=False)}")
     from .mailboxread import KINDS, TOOL

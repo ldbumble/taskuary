@@ -10,7 +10,7 @@ from unittest import mock
 import pytest
 import requests
 
-from taskuary import outbound, store as store_mod, verdicts
+from taskuary import card, outbound, store as store_mod, verdicts
 from taskuary.store import MemoryStore, SQLiteStore
 
 
@@ -152,7 +152,7 @@ def test_a_send_a_restart_cut_is_told_to_its_agent_as_one_that_may_have_gone(tmp
         assert second.get_review(rid)['DeliveryState'] == 'unknown'
         from taskuary import events
         did = events.take(second, tid)[0]
-        assert 'he pressed Send and it may have gone' in did, did
+        assert card.view(second, second.get_review(rid))['words'] in did, did
     finally:
         second.close()
 
@@ -222,12 +222,12 @@ def test_a_send_refused_once_then_sent_is_told_to_its_agent_as_sent(s, outgoing)
     with mock.patch(provider(outgoing), side_effect=RuntimeError('fixture provider refused (403)')):
         verdicts.decide(s, s.get_review(rid), 'approve')
     did = owner_did_after(s, tid)
-    assert 'he pressed Send and it did not go' in did, did      # a refused send is the agent's to know too
+    assert card.view(s, s.get_review(rid))['words'] in did, did      # a refused send is the agent's to know too
     with mock.patch(provider(outgoing), return_value=SENT):
         verdicts.decide(s, s.get_review(rid), 'approve')
     did = owner_did_after(s, tid)
     now = did.split(f'Card rv{rid} ')[-1]                       # ...the card as it stands last: sent, nothing of the refusal left on it
-    assert 'he pressed Send - it was sent' in now and 'did not go' not in now, did
+    assert card.view(s, s.get_review(rid))['words'] in now and 'refused' not in now, did
     assert not s.get_review(rid).get('Reason')
 
 
@@ -245,7 +245,7 @@ def test_the_agent_hears_what_went_when_the_owner_changed_its_text(s):
     with mock.patch(provider(True), return_value=SENT):
         assert verdicts.decide(s, s.get_review(rid), 'approve')['status'] == 'edited'
     did = owner_did_after(s, tid)
-    assert 'he changed your words and sent it' in did and 'The totals also match.' in did, did
+    assert card.view(s, s.get_review(rid))['words'] in did and 'The totals also match.' in did, did
     # ...and a text that went as the agent wrote it says nothing of the kind
     tid2, mid2, rid2 = make_review(s, True)
     cid2 = s.add_comment(tid2, 'assistant', general.ASSISTANT_TYPE, 'Set up the answer to Erin.')

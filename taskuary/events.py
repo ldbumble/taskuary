@@ -135,32 +135,21 @@ def _message(e) -> str:
         f"{text if e.get('own') or e.get('mine') else fence(text)}" + _files(e.get('files'))
 
 
-CARD = {'approved': 'he approved it', 'edited': 'he changed your words, then approved it', 'rejected': 'he turned it down',
-        'closed_unsent': 'he closed it without sending', 'no_reply': 'he said no reply is needed'}
-
-
 def _card(e) -> str:
-    "One card's new state, as code wrote it: raised, pressed and what came of it, greyed, back."
-    s, d, err, note, by = e.get('status'), e.get('delivery') or '', _flat(e.get('error'), 240), _flat(e.get('note'), 200), e.get('by') or ''
+    """One card's new state: ITS CARD'S OWN SENTENCE (card.view's words - the one the desk, the phone and the Assistant say; the owner,
+    2026-12-02: "Yes, one wording"), then what only its agent needs beside it - whose decision it was (locked rule 2: his no is told as his
+    own), what set it aside, the words that went or that wait, whom it went to, his answers."""
+    s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note'), 200), e.get('state') or ''
     head = f"Card rv{e.get('rid')}" + (f" ({e['what']})" if e.get('what') else '')
-    if err and e.get('cut') and s in ('pending', 'superseded'): said = 'Taskuary restarted while his press ran - it may have been done'
-    elif err and s in ('pending', 'superseded'): said = f'he pressed it and it failed ({err}) - nothing of it was done' + ('' if s == 'superseded' else '; the card waits for his press')
-    elif s == 'pending' and d == 'failed': said = f"he pressed Send and it did not go ({_flat(e.get('reason'), 200) or 'no reason given'}); the card waits for his press"
-    elif s == 'pending' and d == 'unknown': said = f"he pressed Send and it may have gone ({_flat(e.get('reason'), 200) or 'no reason given'}) - not known"
-    elif s == 'pending': said = ('up for his press again' if e.get('back') else 'up for his press') + (f": {e['words']}" if e.get('words') else '')
-    elif s in ('approved', 'edited'):
-        said = ('he changed your words and sent it' if s == 'edited' else 'he pressed Send - it was sent') if d == 'sent' else \
-               f"{CARD[s]} for your browser - nothing is posted until the site's own Post goes" if e.get('browser') else \
-               f'{CARD[s]} - it was done' if e.get('act') else CARD[s]
-        if d == 'sent' and e.get('to'): said += f" to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '')
-        if e.get('answers'): said = f"he answered:\n{e['answers']}"
-        if e.get('result'): said += f" ({_flat(e['result'], 300)})"
-        if e.get('final'): said += f"; what went: \"{_flat(e['final'], 600)}\""
-    elif s in CARD: said = CARD[s]
-    elif s == 'superseded': said = (e.get('until') or 'greyed, it will not go') + (f' ({note})' if note else '')
-    else: said = s or 'changed'
-    if s == 'pending' and d in ('failed', 'unknown') and e.get('final'): said += f"; what he pressed Send on: \"{_flat(e['final'], 600)}\""
-    return f'{head}: {said}' + (f' - by {by}' if by and by not in ('owner', 'you', 'taskuary', 'system') and s != 'pending' else '')
+    said = str(e.get('said') or s or 'changed')
+    if e.get('back'): said += ' (up for his press again)'
+    if e.get('mark') == 'dismissed': said += ' - he turned it down'                  # ...his no: card.view marks none of a taker's so
+    if st in ('set_aside', 'withdrawn') and note: said += f' ({note})'
+    if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.'
+    if e.get('answers'): said += f"\nHe answered:\n{e['answers']}"
+    if e.get('words'): said += f" Its words: {e['words']}"
+    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}: \"{_flat(e['final'], 600)}\""
+    return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
 def _one(e) -> str:
@@ -178,7 +167,7 @@ def _one(e) -> str:
 def render(rows: list, fresh: bool = False) -> str:
     """The events, each in its fixed shape under its time - '' with none. A card the agent raised itself in its turn is that tool call's own
     answer, so a conversation that made the call hears only what became of it; one said afresh hears it raised too."""
-    rows = [e for e in rows if fresh or not (e['kind'] == 'card' and e.get('own') and e.get('status') in ('pending', 'superseded') and not e.get('back') and not e.get('error'))]
+    rows = [e for e in rows if fresh or not (e['kind'] == 'card' and e.get('own') and e.get('state') in ('pending', 'set_aside', 'withdrawn') and not e.get('back') and not e.get('error'))]
     if not rows: return ''
     return '\n\n'.join([HEAD, *(f"[{_clock(e['at'])}] {_one(e)}" for e in rows)])
 
@@ -232,48 +221,34 @@ def card(store, r: dict) -> None:
     through there): one event per state it reaches, a state being what its event says - a draft rewritten in place, or a line added under
     its error, is the same state. A send still going out is no state yet."""
     if not r or not r.get('TaskId') or not r.get('ReviewId'): return
+    from . import card, general, proposals
+    from .cardqueue import _pressed, _words, what
+    from .conversation import unwritten
     r = store.get_review(r['ReviewId']) or r
-    if r.get('DeliveryState') == 'sending' or r.get('Status') == 'held': return
-    if r.get('Status') == 'pending' and r.get('Kind') != 'action' and not str(r.get('DraftText') or '').strip(): return     # ...a reply nobody wrote yet is no card
+    v = card.view(store, r)
+    if v['state'] == 'pressed' or r.get('Status') == 'held' or unwritten(r): return     # ...a send still going out is no state yet; a reply nobody wrote is no card
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
-    from . import general, proposals
-    from .general import ACT_CUT, AGENT_TOLD
     olds = [json.loads(x['Body']) for x in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id", (tid, f'card:{rid}:%'))]
-    try:
-        from .cardqueue import what, _words
-        label = what(store, {'rids': [rid], 'rows': [r]}, True)
+    try: label = what(store, {'rids': [rid], 'rows': [r]}, True)
     except Exception: label = ''
-    err = str(r.get('ActError') or '').replace(AGENT_TOLD, '').strip()
     # ...HIS WORDS, where he changed the card's before pressing: what went, or what he pressed Send on that did not go
     went, snap = str(r.get('FinalText') or ''), (store._one('SELECT Text FROM draft_snapshot WHERE ReviewId=? ORDER BY Id DESC LIMIT 1', (rid,)) or {}).get('Text')
-    pressed = r.get('Status') in ('approved', 'edited') or r.get('DeliveryState') in general.NOT_GONE
-    final = went if r.get('Kind') != 'action' and pressed and went.split() and (snap.split() != went.split() if snap else r.get('Status') == 'edited') else ''
-    try: result = (json.loads(r.get('FinalText') or '{}') or {}).get('result') if r.get('Kind') == 'action' else None
-    except (TypeError, ValueError, AttributeError): result = None
-    answers = proposals.answered(result)             # ...a questions card's: each answer whole, never a cut of its record
-    body = dict(rid=rid, act=r.get('Kind') == 'action', what=label, status=r.get('Status'), delivery=r.get('DeliveryState'), error=err.rstrip('. '),
-                cut=err.startswith(ACT_CUT), note=r.get('DecideNote'), reason=r.get('Reason') if r.get('DeliveryState') in general.NOT_GONE else '',
-                by=r.get('DecidedBy'), final=final, **_said_result(result, answers), **({'answers': answers} if answers else {}), words=_words(r) if r.get('Status') == 'pending' else '',
-                back=bool(olds) and r.get('Status') == 'pending' and not r.get('DeliveryState') and not err, **_went(r))
+    pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
+    final = went if r.get('Kind') != 'action' and pressed and went.split() and (snap.split() != went.split() if snap else v['verb'] == 'edited') else ''
+    answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
+    body = dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note=v['aside'], by=r.get('DecidedBy'),
+                final=final, error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
+                back=bool(olds) and v['state'] == 'pending' and not v['error'], **_went(store, r, v))
     if olds and _card(olds[-1]) == _card(body): return
     # ...ITS OWN CALL'S, where a turn at work wrote it - NEVER WHAT AN INPUT GREYED (walk 25, 2026-11-26: his press marks the task at work before
     # his line is heard, so the greying that line did was filed as the turn's own and never said - it answered "waiting for your Send" over a
     # greyed card): that is the input's doing, told to the turn the input begins
-    add(store, tid, 'card', f'card:{rid}:{len(olds)}:{_card(body)[:200]}', **body, own=general.at_work(tid) and not (r.get('Status') == 'superseded' and r.get('DecideNote') == proposals.SET_ASIDE))
+    add(store, tid, 'card', f'card:{rid}:{len(olds)}:{_card(body)[:200]}', **body, own=general.at_work(tid) and not proposals.greyed_by_input(r))
 
 
-def _said_result(result, answers) -> dict:
-    """WHAT AN ACT GAVE BACK, IN WORDS - and a post handed to the browser said as handed, never as done (the hold probe, 2026-12-01: "he approved it
-    - it was done ({'browser': True})" before anything was posted, and a connector's raw row dict beside a LinkedIn post)."""
-    if not result or answers: return {}
-    if isinstance(result, dict) and result.get('browser'): return {'browser': True}
-    from .verdicts import in_words
-    return {'result': in_words(result, 300)}
-
-
-def _went(r: dict) -> dict:
-    "Whom a sent card went to, as its envelope says it after the send - {to, cc} - else nothing."
-    if r.get('DeliveryState') != 'sent': return {}
+def _went(store, r: dict, v: dict) -> dict:
+    "Whom a sent letter went to, as its envelope says it after the send - {to, cc} - else nothing."
+    if v['mark'] != 'approved' or r.get('Kind') == 'action': return {}
     try: d = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): return {}
     ls = lambda x: [str(a) for a in (x if isinstance(x, list) else [x] if x else [])]

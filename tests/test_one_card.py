@@ -1,6 +1,7 @@
 """ONE CARD (the design review, change 6): whatever waits on the owner is one object with one state machine, four questions and one press
 road (card.py) - read the same by the desk, the phone and the Assistant. Each test names where two roads used to disagree. Invented people."""
-import json
+import json, os
+from pathlib import Path
 from unittest import mock
 
 from taskuary import card, workerstate as ws
@@ -121,7 +122,8 @@ def test_a_card_his_press_handed_to_the_agent_is_in_front_but_the_phone_offers_n
     f = card.front(s, tid)
     assert (f['id'], f['state']) == (f'rv{li}', 'handed') and card.front_review(s, tid) == {}
     assert ra.card_picks(s, {'tid': tid, 'rid': None}) == []
-    assert 'Handed' in card.did(s, f) and 'not done yet' in card.did(s, f)
+    # ...and says it is being handed over, as its card does (card._handed), until its agent has it - never that it went
+    assert card.did(s, f).startswith('Handing it over to the agent') and "Nothing is posted until the site's own Post goes." in card.did(s, f)
 
 
 def test_a_stranger_started_task_has_its_trust_in_front_and_no_send_on_the_phone():
@@ -288,6 +290,7 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Paula, use IT-4410.'})
     assert card.waiting(s, tid, asks=False)[0]['presses'] == ('connect:Connect Microsoft Teams', 'copy'), 'no Teams card: its Connect'
     with mock.patch('taskuary.outbound.review_connect', return_value=None):       # ...the walk's shape: a Teams card that reads, never posts
+        cardqueue._SEEN.clear()                                                    # ...a patch writes nothing: the line read a beat ago is stale
         (c,) = card.waiting(s, tid, asks=False)
         assert c['presses'] == ('copy',)
         (ln,) = card.lines(s, tid)
@@ -301,6 +304,80 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
     with mock.patch('taskuary.capabilities.can_send_draft', return_value=True):       # ...a mailbox that sends
         assert card.waiting(s, t2, asks=False)[0]['presses'] == ('approve',) and card.lines(s, t2)[0]['verb'] == 'approve'
         assert [w for w, _ in ra.card_picks(s, {'tid': t2, 'rid': None})][:1] == ['Send'] and 'its card:' not in cardqueue.screen(s, t2)
+
+
+# ── ONE VIEW OF EVERY CARD, ON EVERY SURFACE (the centralize plan, group A): card.view is what the server sends with each review row, and what
+# the agent's events, its screen fact, the phone's press and the chat's row say of that card. One row per state × kind; the same rows, with
+# their views, are what website/test/cardViews.test.mjs draws through each component (website/test/cardViews.json) ─────────────────────
+FIXTURE = Path(__file__).resolve().parents[1] / 'website' / 'test' / 'cardViews.json'
+KINDS = {'reply': lambda s, t: reply(s, t), 'act': lambda s, t: act(s, t, {'action': 'save_routine', 'title': 'Weekly ledger', 'runs': 'weekly'}),
+         'post': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.'}),
+         'held': lambda s, t: act(s, t, {'action': 'shell_act', 'what': 'push to northwind/ledger', 'command': 'git push', 'turn': 1}, 'held before it ran'),
+         'closeout': lambda s, t: act(s, t, {'action': 'merge_pr', 'repo': 'northwind/ledger', 'number': 7}, 'finishing it: merge pull request #7'),
+         'bulk': lambda s, t: s.add_review({'TaskId': t, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Ray', 'Batch': 'b1',
+                                            'Deliver': json.dumps({'to': ['ray@northwind.example']})}),
+         'tabs': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'x_post', 'text': 'A good quarter.'}, Batch='t1')}
+AT = '2026-11-23 10:00:00'
+STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
+          'done': ({'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'approved'),
+          'no': ({'Status': 'rejected', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'dismissed'),
+          'failed': ({'Status': 'superseded', 'ActError': 'the site refused it', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'failed'),
+          'withdrawn': ({'Status': 'superseded', 'DecidedBy': 'agent', 'DecidedAt': AT}, 'withdrawn'),
+          'set_aside': ({'Status': 'superseded', 'DecideNote': 'set aside when you moved on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
+          'page_left': ({'Status': 'superseded', 'DecideNote': 'the browser left the page it was held on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside')}
+ONLY = {'handed': ('post', {'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT,
+                            'FinalText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.', 'result': {'browser': True, 'told': True}})}, 'handed'),
+        'moved': ('tabs', {'Status': 'superseded', 'DecidedBy': 'taskuary', 'DecidedAt': AT, 'DecideNote': None}, 'moved')}
+
+
+def matrix():
+    "A world of one card per state × kind - (kind, state, mark, review row), each on its own task so no card queues behind another."
+    from taskuary import cardqueue
+    s, out = MemoryStore(), []
+    cells = [(k, st, kw, m) for k in KINDS for st, (kw, m) in STATES.items() if not (st == 'pressed' and k in ('act', 'held', 'closeout', 'tabs'))]
+    cells += [(k, st, {**kw, **({'DecideNote': cardqueue.MOVED} if st == 'moved' else {})}, m) for st, (k, kw, m) in ONLY.items()]
+    for k, st, kw, m in cells:
+        tid = task(s, f'{k} {st}'); rid = KINDS[k](s, tid)
+        if kw: s._exec(f"UPDATE review SET {', '.join(f'{c}=?' for c in kw)} WHERE ReviewId=?", (*kw.values(), rid))
+        out.append((k, st, m, s.get_review(rid)))
+    return s, out
+
+
+def test_every_card_in_every_state_has_one_view_and_every_surface_says_it():
+    """Each surface read the raw row its own way: the chat greyed a card the events told the agent was dismissed, a press handed to its agent
+    read as done on the screen fact, and the phone said what became of a card in words of its own. One view; each surface says its words."""
+    from taskuary import cardqueue, events
+    s, cells = matrix()
+    for k, st, mark, r in cells:
+        v, tid = card.view(s, r), r['TaskId']
+        assert v['mark'] == mark, (k, st, v)
+        assert v['state'] in card.STATES and v['waits'] == (st == 'pending'), (k, st, v)
+        assert bool(v['aside']) == (mark in ('aside', 'moved')) or st == 'page_left', (k, st, v['aside'])
+        # ...the chat's row: greyed where it stood for a card set aside or taken back, failed for a failed press - never a pressed card's "rejected"
+        drawn = card.drawn(r)['status']
+        assert drawn == {'aside': 'passed', 'moved': 'passed', 'withdrawn': 'passed', 'failed': 'failed'}.get(mark, drawn), (k, st, drawn)
+        if mark != 'dismissed': assert drawn != 'rejected', (k, st)
+        if st in ('pending', 'pressed'): continue
+        # ...the agent's event of it: his no is told as his, and nobody else's no as his (locked rule 2)
+        events.card(s, r)
+        said = events.render(events.pending(s, tid), fresh=True)
+        assert ('he turned it down' in said) == (mark == 'dismissed'), (k, st, said)
+        # ...the phone's press on a card no longer his says what became of it in the same words, and presses nothing
+        got = card.press(s, r['ReviewId'], 'approve')
+        assert not got['ok'] and v['words'] in got['did'], (k, st, got)
+        # ...and the agent's screen fact says each settled card as the view does
+
+
+def test_the_rows_the_components_draw_are_the_servers_views():
+    """website/test/cardViews.json is what the server sends for each cell (card.views): the node test draws each through the components and
+    checks each says the view's mark. Written again with UPDATE_CARD_VIEWS=1 where the view changes on purpose."""
+    s, cells = matrix()
+    keep = ('ReviewId', 'TaskId', 'Kind', 'Status', 'DraftText', 'FinalText', 'Reason', 'Batch', 'DecidedBy', 'DecideNote', 'ActError', 'DeliveryState', 'view')
+    now = [{'kind': k, 'state': st, 'mark': m, 'row': {c: r.get(c) for c in keep}} for k, st, m, r in
+           ((k, st, m, card.views(s, [dict(r)])[0]) for k, st, m, r in cells)]
+    if os.environ.get('UPDATE_CARD_VIEWS') or not FIXTURE.exists():
+        FIXTURE.write_text(json.dumps(now, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    assert json.loads(FIXTURE.read_text(encoding='utf-8')) == now, 'the server views changed: run with UPDATE_CARD_VIEWS=1 and look at what the components draw'
 
 
 # ── EVERY CARD QUEUES (the owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards

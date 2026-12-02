@@ -9,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import bulkcard, cardqueue, conversation, events, general, github, outbound, proposals, server, taskstate, verdicts
+from taskuary import bulkcard, card, cardqueue, conversation, events, general, github, outbound, proposals, server, taskstate, verdicts
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
@@ -284,7 +284,7 @@ def test_sends_that_did_not_go_still_wait_on_the_card_and_its_agent_never_sets_t
     assert 'set up again only what failed' not in said
     assert 'Did not go and still on the card for their press: 4' in said, said
     ev = events.take(s, tid)[0]
-    assert all(f"Card rv{r['ReviewId']} " in ev for r in waiting) and ev.count('the card waits for his press') >= 4, ev
+    assert all(f"Card rv{r['ReviewId']} " in ev and card.view(s, s.get_review(r['ReviewId']))['words'] in ev for r in waiting), ev
     rest = cardqueue.state(s, tid)['units'][0]
     assert cardqueue.what(s, rest) == '4 emails', 'what still waits on it, not what it once held'
     assert cardqueue.screen(s, tid).split('Waiting for his press now')[1].split('\n')[0].count('rv') == 4, cardqueue.screen(s, tid)
@@ -438,7 +438,7 @@ def test_after_a_bulk_run_its_agent_hears_what_still_waits_behind_it():
     [said] = told
     assert '10 done' in said, said
     ev, note = events.take(s, tid)[0], f"Card rv{last['review_id']} (the email to gail@northwind.example):"
-    assert f'{note} up for his press' in ev and f'{note} he' not in ev, 'the woken turn reads the note behind them still up, by its card event'
+    assert f"{note} {card.view(s, s.get_review(last['review_id']))['words']}" in ev and f'{note} Sent' not in ev, 'the woken turn reads the note behind them still up, by its card event'
 
 
 def chat_cards(s, tid):
@@ -717,7 +717,7 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         assert d['working'] and [x['state'] for x in d['items'] if x['kind'] == 'turn'][-1] in chatlog.LIVE, d['items']
     assert not t.is_alive() and 'turned it down' in got['came_of_it'] and 'after_press' not in got, got
     # ...and only that (the hold probe, 2026-12-01: "nothing went" beside "he turned it down" in one answer): what it said before his press is over
-    assert set(got) <= {'ok', 'review', 'review_id', 'came_of_it'}, got
+    assert set(got) <= {'done', 'ok', 'review', 'review_id', 'came_of_it'} and got['done'] == got['came_of_it'], got     # ...its done is what came of it (the one shape)
     assert woken == [] and not presswait.holding(rv['ReviewId']) and not presswait.task_held(s, tid), 'his no is the call answer - nobody is woken'
     assert f"rv{rv['ReviewId']}" not in events.take(s, tid)[0], 'and it is not told a second time'
 

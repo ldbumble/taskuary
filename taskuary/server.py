@@ -2,6 +2,7 @@
 [server].token in config to require an X-Taskuary-Token header (for LAN/self-hosting).
 """
 import asyncio, collections, contextlib, contextvars, copy, json, re, secrets, sys, threading, time, weakref
+from .card import waiting_row
 import requests
 from starlette.concurrency import run_in_threadpool
 from contextlib import asynccontextmanager
@@ -2494,11 +2495,12 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     if _origin.keeps_him(store, task_id):
         past_ = set(q['past'])
         d['reviews'] = [r for r in d['reviews'] if r.get('Status') != 'pending' or r['ReviewId'] in past_]
-    # ...and what the chat moved past reads as it will once its agent hears that (proposals.written_past): greyed in place, from this read on
-    from .proposals import SET_ASIDE
-    past = q['past']
-    for r in d['reviews']:
-        if r['ReviewId'] in past: r.update(Status='superseded', DecideNote=SET_ASIDE)
+    # ...and each card as it IS (card.views: the one view every surface draws) - what the chat moved past greyed in place from this read on,
+    # as it will read once its agent hears that (proposals.written_past)
+    from . import card
+    card.views(store, d['reviews'], past=q['past'])
+    # ...and WHAT WAITS ON HIM, card by card, in the order the page brings them (card.waiting - the one answer to "a card waits")
+    d['waits'] = [{k: c.get(k) for k in ('id', 'kind', 'sort', 'state', 'rids', 'front', 'what')} for c in card.waiting(store, task_id)]
     # a session that has ended still leaves work to close out, so the page has to know one
     # happened - the Done and Pause buttons used to vanish with the pty
     tr = store.last_transcript(task_id)
@@ -2781,7 +2783,7 @@ def _assistant_payload(task_id: int, session=None):
     # AN ACT IS DRAWN IN THE TURN THAT SET IT UP (the owner, 2026-11-05): every proposal on a tool a catalogue card declares an action view
     # for (a post, a tracker comment - connectorcatalog.action_for), waiting or answered, with the answer it belongs to and who it goes out
     # as - ActionCard draws what the card declares, and once it went, that it did and where
-    from . import connectorcatalog as _cat
+    from . import card, connectorcatalog as _cat
     cards = []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (task_id,)):
         try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}')
@@ -2793,8 +2795,8 @@ def _assistant_payload(task_id: int, session=None):
         again, title = _proposals.retryable(store, r), (_cat.by_type(act['card']) or {}).get('title') or act['card']
         # ...WHO IT GOES OUT AS, never the network again (walk 28: "X (Twitter) · X" - the card's own default name stood where a person belongs)
         name = str((c or {}).get('Name') or '')
-        # ...and what set it aside, where Taskuary did (DecideNote: the routine's next run) - his no is "dismissed", that is not (actionCard.stateOf)
-        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'ActError', 'OwnerEdit', 'Versions', 'DecideNote')}, 'post': p,
+        # ...and what it IS (card.view: done, failed, set aside and why - his no is "dismissed", what Taskuary set aside is not)
+        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'OwnerEdit', 'Versions')}, **card.settled_cols(r), 'post': p, 'view': card.view(store, r),
                       'ActRetry': 1 if again else None, 'after': at_turn(r.get('CreatedAt')),
                       'network': _proposals.POSTS.get(p['type']) or title,
                       'as': who or (name if name.casefold() not in (title.casefold(), str(act['card']).casefold()) else ''),
@@ -2976,9 +2978,11 @@ class ViaBrowserBody(BaseModel):
     fields: dict | None = None       # the lines he changed on the card (a title), as the press carries them: connectorcatalog.owner_edits
 @app.post('/api/reviews/{rid}/via-browser')
 def post_via_browser(rid: int, body: ViaBrowserBody):
-    "A post card's Post via the browser: proposals.via_browser."
-    from . import proposals
-    return proposals.via_browser(store, rid, body.final_text, ACTOR, body.fields)
+    "A post card's Post via the browser: proposals.via_browser - with the card's view as it now stands (card.view)."
+    from . import card, proposals
+    out = proposals.via_browser(store, rid, body.final_text, ACTOR, body.fields)
+    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
+    return out
 
 @app.post('/api/tasks/{task_id}/again')
 def try_again(task_id: int):
@@ -3617,7 +3621,7 @@ def resume_previous_work(task_id: int, background: BackgroundTasks):
         task = store.get_task(task_id)
         if not task: raise HTTPException(404, 'task not found')
         if task.get('Status') == 'dropped': raise HTTPException(409, 'This task was dismissed.')
-        review = store.waiting_on_owner(task_id)
+        review = waiting_row(store, task_id)
         if review: return {'action': 'review', 'reviewId': review['ReviewId'], 'taskId': task_id}
         # A finished task is not a closed conversation. The agent's own session is still there to
         # pick up - and picking it up means there is live work again, so the task comes back to the
@@ -5457,7 +5461,8 @@ def reviews(request: Request, status: str = None):
             r['LatestMessageId'] = latest.get('MessageId')
             r['LatestPreview'] = str(latest.get('BodyText') or '')[:1500]
             r['LatestSentAt'] = latest.get('SentAt')
-    return {'data': rows}
+    from . import card
+    return {'data': card.views(store, rows)}
 
 @app.post('/api/reviews/{rid}/attachment')
 async def review_attach(rid: int, request: Request, name: str = ''):
@@ -5493,8 +5498,11 @@ def review_detach(rid: int, name: str):
 
 @app.post('/api/reviews/{rid}/decide')
 def decide(rid: int, body: DecideBody, background: BackgroundTasks = None):
-    "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review)."
-    return press_review(store, rid, body, background)
+    "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - with the card as it now IS (card.view)."
+    out = press_review(store, rid, body, background)
+    from . import card
+    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
+    return out
 
 
 def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = None):
@@ -5502,6 +5510,7 @@ def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = N
     (a 'approve' typed in the notify chat lands the same way this button does)."""
     rv = st.get_review(rid)
     if not rv: raise HTTPException(404, 'review not found')
+    from . import card
     from .verdicts import VERB2STATUS, context_moved, decide as land
     if body.verb not in VERB2STATUS: raise HTTPException(422, 'bad verb')
     from .proposals import unlike_shown
@@ -5522,7 +5531,7 @@ def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = N
     # the draft here would prevent that check (or replace text that may already be sent).
     # ...and never in the demo: its world was written in advance, nothing arrives between a draft and its Send, and there is no AI to redraft
     if (body.verb in ('approve', 'edit') and rv.get('Kind') != 'action' and not demo.enabled()
-            and rv.get('DeliveryState') not in ('unknown', 'sending')):
+            and not card.doubt(rv)):
         # ...the live poll reads the server's own mailboxes and chats: a press on another store (a test's) has none to read
         try: st is store and _refresh_chat_context(task_id=rv.get('TaskId'), message_id=rv.get('MessageId'))
         except RuntimeError as e: raise HTTPException(503, str(e))
@@ -5597,8 +5606,9 @@ def batch_run(key: str, body: BatchRunBody):
 
 @app.get('/api/reviews/batch/{key}')
 def batch_state(key: str):
-    from . import bulkcard
-    return bulkcard.state(store, key)
+    "The run of bulk card `key` as it stands, and each of its rows as its card IS (card.view_set)."
+    from . import bulkcard, card
+    return {**bulkcard.state(store, key), 'views': card.view_set(store, bulkcard.rows(store, key))}
 
 @app.post('/api/reviews/batch/{key}/cancel')
 def batch_cancel(key: str):
@@ -11272,7 +11282,8 @@ def _context_update_line(freshness: dict) -> str:
     rv = store.get_review(item['rid']) if item.get('rid') else None
     # the owner answered outside Taskuary (PW-053): the draft was retired by the sync, so say that - not
     # 'redraft it' - and leave any newer ask to triage, which already read it
-    if rv and rv.get('Status') == 'superseded':
+    from .card import retired
+    if retired(rv):
         return (f'You already answered {ref} outside Taskuary, so the pending draft was retired - nothing to send. '
                 'Anything asked since went through triage.')
     draft = ' The earlier draft is now out of date; redraft it before sending.' if rv and rv.get('Status') == 'pending' else ''

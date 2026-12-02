@@ -202,7 +202,8 @@ class Holding(unittest.TestCase):
         self.assertEqual(self.pending(), []); self.assertTrue(proposals.passed(self.s.get_review(rv['ReviewId'])))
         from taskuary import events
         said = events.take(self.s, self.tid)[0]
-        self.assertTrue(told and f"Card rv{rv['ReviewId']} " in said and 'greyed, it will not go' in said.split(f"Card rv{rv['ReviewId']} ")[-1], said)
+        from taskuary import card
+        self.assertTrue(told and card.view(self.s, self.s.get_review(rv['ReviewId']))['words'] in said.split(f"Card rv{rv['ReviewId']} ")[-1], said)
 
     def test_the_agents_own_words_for_the_call_ride_on_the_card(self):
         sg.check(self.s, self.tid, 'run1', 'git push origin fix-export', 'Bash', r'C:\work\ledger', about='  ship the export fix  ')

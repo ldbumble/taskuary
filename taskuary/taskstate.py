@@ -18,6 +18,7 @@ rules over them, which the rail, All, the page's story and this key had each wri
 from functools import cached_property
 
 from . import funnel, workerstate
+from .card import waiting_row
 from .processing_unread import OWNER_ACTORS, finish_evidence
 
 # the Board's columns, left to right: what each holds (T2, T3)
@@ -38,7 +39,7 @@ def chat_moved_on(store, tid: int) -> dict:
     """THE CHAT AGENT IS DONE FOR NOW (the owner, 2026-11-06: one cycle - agent working, agent waiting on you, and after you Send "agent done"
     until you type again): the owner answered the agent's newest turn - its reply sent from here, or their own answer on the thread - and
     nothing is pending. The rail (funnel.from_agents), the task's state and the page's chip all read this, so they cannot disagree."""
-    if store.waiting_on_owner(tid): return {}
+    if waiting_row(store, tid): return {}
     from .general import ASSISTANT_TYPE
     last = (store._one('SELECT MAX(CreatedAt) AS at FROM comment WHERE TaskId=? AND ActorType=?', (tid, ASSISTANT_TYPE)) or {}).get('at') or ''
     return w if (w := went(store, tid)) and w['at'] >= str(last).replace('T', ' ')[:19] else {}     # ...what went (went), truthy
@@ -103,7 +104,7 @@ def _chat_resting(store, t: dict) -> str | None:
     from .general import ASSISTANT_TYPE, handles, is_dock
     if not handles(t) or is_dock(t) or t.get('Status') not in ('open', 'in_progress'): return None
     if open_question(store, t['TaskId']): return 'blocked'
-    if store.waiting_on_owner(t['TaskId']): return 'approve'          # an email it set up waits for your Send, never "agent done"
+    if waiting_row(store, t['TaskId']): return 'approve'          # an email it set up waits for your Send, never "agent done"
     return turn_outcome(store, t['TaskId'])
 
 
@@ -363,7 +364,7 @@ class TaskState:
         # ...and HOW ITS LAST RUN ENDED, in the run's own word (workerstate.ended) - the reading the rail takes too: a run that failed
         # or was stopped read "on you", and one that finished read "waiting to start", while the worker said what happened (G7)
         end = None if left else self.end
-        if end == 'finished': return 'approve' if store.waiting_on_owner(tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
+        if end == 'finished': return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
         if end: left = 'stopped'
         if not left and str(t.get('Assignee') or '').startswith('agent:') and self.transcript: left = 'stopped'
         if left: return left
@@ -390,14 +391,14 @@ def never_ran(store, t: dict, session: dict) -> bool:
 
 def waits_press(store, t: dict, row: bool = False) -> bool:
     """DOES SOMETHING ON THIS TASK WAIT FOR HIS PRESS - one read for the task's state: the list row's own latest ReviewStatus, and (not `row`)
-    anything else the queue shows waiting (store.waiting_on_owner). Never a reply draft the thread has moved past (proposals.written_past):
+    anything else the queue shows waiting (card.waiting_row). Never a reply draft the thread has moved past (proposals.written_past):
     its row still reads pending until an agent hears the newer message, and the pill said "ready to send" over a draft the chat had greyed
     (the owner's live task, 2026-11-13)."""
     from . import proposals
     pending = t.get('ReviewStatus') == 'pending'
     if pending and t.get('ReviewKind') != 'action' and not proposals.written_past(store, t['TaskId']): return True
     # ...`row` trusts the list row's own column; a task row that carries none (store.get_task) asks the queue - it said "yours" over a card
-    return bool(store.waiting_on_owner(t['TaskId'])) if pending or not row or 'ReviewStatus' not in t else False
+    return bool(waiting_row(store, t['TaskId'])) if pending or not row or 'ReviewStatus' not in t else False
 
 
 def last_word(store, tid: int, sid) -> str | None:
@@ -500,7 +501,7 @@ def _status(store, t: dict, k: str, queued) -> dict:
     # ...AND A TURN TASKUARY TRIES AGAIN BY ITSELF IS ITS OWN, NEVER HIS (the judge's look, 2026-11-20: "agent waiting on you" over a turn the queue
     # was about to try again): while the try is queued (general.queue_retry) the task reads trying again
     if k not in ('working', 'approve') and retrying(store, t['TaskId']): return {**words('retrying'), 'spins': False}
-    w = store.waiting_on_owner(t['TaskId']) if k == 'approve' else None
+    w = waiting_row(store, t['TaskId']) if k == 'approve' else None
     if w and w.get('Kind') in ('draft', 'draft_reply') and not str(w.get('FinalText') or w.get('DraftText') or '').strip(): return {**words('owed'), 'spins': False}
     # ...and it is the FRONT card that waits (cardqueue): a held step or an act at the front waits on him, never "ready to send" over a reply
     # held behind it (the judge's look, 2026-11-19)

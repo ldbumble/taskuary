@@ -273,7 +273,7 @@ def test_his_no_to_a_step_of_a_card_he_handed_over_ends_that_card_as_dismissed(w
     got = w.cards()
     assert not cardqueue.handed(w.s.get_review(rd)) and got[rd]['status'] == 'rejected' and not got[rd].get('step'), got[rd]
     said = cardqueue.screen(w.s, w.tid)
-    assert 'Turned down by him' in said and 'Handed to you by his press' not in said and not w.woken, said
+    assert card.view(w.s, w.s.get_review(rd))['words'] in said and 'Handed to you by his press' not in said and not w.woken, said
 
 
 def test_a_sign_in_is_one_card_that_carries_its_way_to_the_fill_page(w):

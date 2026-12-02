@@ -11,8 +11,9 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, stateOf, textKey, triesAgain, valuesOf, viaBrowserSaid, wordsOf, HANDING } from "./actionCard.js";
-import { asLive, MovedPast } from "./PassedCard.jsx";
+import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
+import { MovedPast } from "./PassedCard.jsx";
+import { actState as stateOf, asLive, deliveryState as reviewDeliveryState, savedSendFailure, sendFix, triesAgain, viewOf, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { withSignature, withoutSignature } from "./signature.js";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
@@ -28,7 +29,7 @@ import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
 import ApprovalInterrupt from "./ApprovalInterrupt.jsx";
 import { interruptOf, resolveInterrupt } from "./approvalInterrupt.js";
-import { draftState, failureHead, failureWhy, replySendFailure, reviewDeliveryState, savedSendFailure, sendFix } from "./sendState.js";
+import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
 import { failLine, landed, landedSend, press } from "./press.js";
 import { openAppLink } from "./appLinks.js";
 import { setupType } from "./connectSetup.js";
@@ -328,7 +329,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
           ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), answers), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
       // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
-      // DeliveryState draws Sending… or Check delivery (reviewDeliveryState) - the check it already has, not a line of ours
+      // its delivery draws Sending… or Check delivery (cardView.deliveryState) - the check it already has, not a line of ours
       if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       const it = interruptOf(data, r.ReviewId);
       if (it) { setInterrupt(it); onChanged?.(); setBusy(false); return; }
@@ -723,7 +724,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...A PRESS ANSWERED IS THE CARD'S STATE AT ONCE (the card round, 2026-11-18): the status the server answered with stands over a row that still
   // says pending, until that row says it too - one answered elsewhere (`already`) holds greyed instead, its words not this card's to say
   const [settled, setSettled] = useState(null), inLine = React.useContext(LineSettled);
-  const answered = !!settled && given?.Status === "pending", row = answered && settled.mine ? { ...given, Status: settled.Status, ActError: settled.ActError || given.ActError } : given;
+  const answered = !!settled && given?.Status === "pending", row = answered && settled.mine ? { ...given, Status: settled.Status, view: settled.view } : given;
   const held = answered && !settled.mine ? "held" : "";
   const p = row?.post || {}, act = actionFor(p.type), st = stateOf(row, live), tk = textKey(act);
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
@@ -750,13 +751,16 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const box = fs.find((f) => f.key === tk), max = box?.max, n = lengthOf(box, text), over = max && n > max;
   const go = done?.url || st.url, gone = !!done || st.done;
   // ...a press that failed before this card was drawn is still said on it: the review keeps it (store.review_act_failed)
-  const failed = err || (!busy && !gone && ["pending", "superseded"].includes(row?.Status) && row?.ActError) || "";
+  const failed = err || (!busy && !gone && ["pending", "failed"].includes(viewOf(row).state) && viewOf(row).error) || "";
   const moved = changed(act, p, vals), edits = Object.keys(moved).length ? { fields: moved } : {};
   const decide = async (verb) => {
     setBusy(verb); setErr("");
     const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
-    if (status && status !== "pending") { setSettled({ Status: status, ActError: line, url: o.data.result?.url || "", mine: o.kind !== "already" }); inLine?.(row.ReviewId, { failed: !!line }); }
+    // ...the card's view as the server answered it (card.view), his failed press said in the words it failed with
+    const v = o.data?.view || { ...viewOf(given), state: "done", mark: status === "rejected" ? "dismissed" : "approved", waits: false, lit: false };
+    if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
+      inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
     if (o.kind !== "error") onChanged?.();
     setBusy("");
@@ -764,7 +768,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const viaBrowser = async () => {
     setBusy("browser"); setErr("");
     try { const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
-      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true }); else setErr(data?.why || "It could not be handed over.");
+      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view || { ...viewOf(given), state: "handed", mark: "handed", words: "", waits: false, lit: false } });
+      else setErr(data?.why || "It could not be handed over.");
       onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
     setBusy("");
@@ -817,7 +822,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const handed = !!st.said?.startsWith("Handed"), handing = st.handing || (done?.browser && !handed);
   const after = stepRow ? null : gone && handing ? { working: true, label: HANDING }
     : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : handed ? "Handed to the agent" : st.said}`,
-    line: handed ? viaBrowserSaid(row?.network).replace(/^Handed to the agent - /, "") : "",
+    line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
     : !st.live && !st.failed ? { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>

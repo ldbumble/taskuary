@@ -98,8 +98,7 @@ class Factory:
     def sent(self, rid, when=None):
         "Review `rid` as a send the provider confirmed leaves it: decided, delivered, and on the record (ledger.sent) - as finish_review_delivery does."
         from . import ledger
-        self.s._exec("UPDATE review SET Status=CASE WHEN Status='pending' THEN 'approved' ELSE Status END, DeliveryState='sent', DecidedAt=? WHERE ReviewId=?",
-                     (when or self.ago(), rid))
+        self.s.mark_delivery(rid, 'sent', when or self.ago())
         ledger.sent(self.s, rid)
         return rid
 

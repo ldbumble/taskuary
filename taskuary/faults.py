@@ -120,7 +120,7 @@ def world(store) -> dict:
         out[name] = tid
     tid, mid = asked('Lease renewal for the Elm Street office', ERIN, 'Is the lease renewal signed? The landlord is asking.', 6)
     rid = f.review(tid, mid, draft='Signed this morning - the copy is with legal.', reason='Not sent: the mail server refused erin@northwind.example (5.1.1 no such user).')
-    store._exec("UPDATE review SET DeliveryState='failed' WHERE ReviewId=?", (rid,))
+    store.mark_delivery(rid, 'failed')
     out['send-failed'] = tid
     # agents of both kinds in every state workerstate reads: a live one working or asking at its terminal, the rest with none
     from .kinds import AGENT

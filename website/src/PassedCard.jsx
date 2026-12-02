@@ -11,15 +11,6 @@ import { answersOf, askFields, byLine } from "./questionsCard.js";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
-export const PASSED_NOTE = "set aside when you moved on";
-export const isPassed = (r) => r?.Status === "superseded" && [PASSED_NOTE, "not needed - the agent finished without it", "replaced by the routine's next run"].includes(r?.DecideNote);
-
-// A DRAFT THE AGENT REPLACED IN A LATER TURN (wrapup.REPLACED): its record where it stood - what it said, dimmed, nothing to press
-export const REPLACED_NOTE = "superseded - a later turn's reply took its place";
-export const isReplaced = (r) => r?.Status === "closed_unsent" && r?.DecideNote === REPLACED_NOTE && !!String(r?.DraftText || "").trim();
-
-// ...A MOVED-PAST CARD IS DRAWN AS IT STOOD WHILE IT WAITED: its review read as pending, nothing of how it was settled
-export const asLive = (r) => (r ? { ...r, Status: "pending", DecidedAt: null, DecideNote: null, ActError: null, FinalText: null } : r);
 // ...greyed, every control in it off at once - a disabled fieldset turns off each button, box and field under it, and `inert` the links drawn
 // as text too: no press, no focus, no Tab stop. Once: a card inside one (a bulk card's rows) is greyed by it, never twice as faint
 const Within = React.createContext(false);

@@ -6,6 +6,7 @@ import threading, time, unittest
 from unittest import mock
 
 from taskuary import cardqueue, conversation, events, general, selfclose, turnend
+from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 
 
@@ -1596,7 +1597,7 @@ def test_an_act_he_dismissed_stays_its_own_card_with_its_words():
     # ...a step with no card of its own keeps its words under "not sent", as before
     step = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'r', 'DraftText': json.dumps({'action': 'shell_act', 'command': 'echo hi', 'what': 'say hi'})})
     s._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (step,))
-    assert conversation._card(s.get_review(step))['was'] == {'text': 'say hi'}
+    assert card_drawn(s.get_review(step))['was'] == {'text': 'say hi'}
 
 
 def test_a_tick_is_machinery_on_the_server_as_on_the_page():

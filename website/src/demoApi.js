@@ -639,7 +639,7 @@ const write = (method, url, body) => {
         review = {
           ReviewId: ++nextId, TaskId: row?.TaskId || item?.tid || null, MessageId: messageId, RunId: null, Kind: "draft",
           DraftText: "Thanks - I have this. I will confirm the remaining detail and follow up shortly.", FinalText: null,
-          Status: "pending", Reason: "Scripted demo draft", DecidedBy: null, DecidedAt: null, DecideNote: null,
+          Status: "pending", Reason: "Scripted demo draft", DecidedBy: null, DecidedAt: null,
           CreatedAt: now(), Deliver: null, Title: row?.Title || item?.title,
           Subject: row?.Subject || item?.title, FromName: row?.FromName || item?.who, FromEmail: row?.FromEmail || null,
           SentAt: row?.SentAt || item?.when, Channel: row?.Channel || item?.channel || "email", SourceName: row?.SourceName || null,

@@ -4,6 +4,7 @@
 import { CATALOGUE } from "./connectorCatalog.js";
 import { proposalFrom } from "./reviewProposal.js";
 import { initialsOf } from "./profileAvatar.js";
+import { viewOf } from "./cardView.js";
 
 const BY_TOOL = Object.fromEntries(CATALOGUE.flatMap((c) => (c.actions || []).filter((a) => a.tool).map((a) => [a.tool, { ...a, card: c.type, title: c.title }])));
 export const actionFor = (tool) => BY_TOOL[tool] || null;
@@ -17,7 +18,7 @@ export const cardOf = (review) => {
   try { p = JSON.parse(review.FinalText || review.DraftText || ""); } catch { return null; }
   const act = isCardProposal(p) ? actionFor(p.type) : null;
   // ...and its connection not made, as the review says it (server _review_connect): the chat's card and this one say Connect alike
-  return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, Reason: review.Reason, ActError: review.ActError, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions, DecideNote: review.DecideNote,
+  return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, Reason: review.Reason, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions, view: viewOf(review),
     post: p, network: p.network || act.title, as: "", connect: review.Status === "pending" ? review.Connect || null : null } : null;
 };
 
@@ -68,39 +69,12 @@ export const changed = (act, p, values) => Object.fromEntries((act?.fields || []
   .map((f) => [f.key, values[f.key]]));
 // THE PRESS SENDS WHAT THE CARD SHOWS (rule 2): the words in its box as he left them, the picks and lines he moved, against the proposal it
 // was drawn from (`shown`: one changed since does not run). His no carries none of it
-// ...A PRESS THAT FAILED WHERE A SECOND TRY COULD GET PAST IT offers Try again on its failed card, once (the owner, 2026-11-26; ActRetry 1:
-// proposals.retryable) - the same press with the words he left, which the server holds. Any other failure is its agent's to get round
-export const triesAgain = (row) => row?.Status === "superseded" && !!row?.ActError && row?.ActRetry === 1;
 export const pressOf = (verb, act, p, text, values) => {
   const moved = verb === "approve" ? changed(act, p, values) : {};
   return { verb, final_text: verb === "approve" ? text : null, shown: p, ...(Object.keys(moved).length ? { fields: moved } : {}) };
 };
 // ...and the card reads what he pressed - his words, his picks - wherever the press ended: gone, or failed
 export const asLeft = (act, p, text, values) => ({ ...p, ...values, [textKey(act)]: text });
-// where the card stands: waiting on the press, gone with its words and link, or not gone (`live` false: a caller that only reads it)
-export const HANDING = "Handing it over to the agent…";
-export const POSTED_CHECKING = "Posted - the agent is checking it went";
-export const viaBrowserSaid = (network) => `Handed to the agent - it puts this up on ${network || "the site"} in the browser, with these words`;
-export const stateOf = (row, live = true) => {
-  const s = row?.Status, act = actionFor(row?.post?.type), w = wordsOf(act, row?.post || {});
-  // ...a post handed to its agent for the site says so, never "Posted" before anything went up (the owner, 2026-11-22)
-  // ...and says Handed only once the agent has it (its result's `told`, proposals.via_browser): till then it is being handed over, never left
-  // reading as handed while nothing runs (the owner, 2026-12-02: "Never leave user hanging..")
-  const r = row?.post?.result;
-  // ...and once its act ran under his press, posted - its agent checks it went (the owner, 2026-12-02: "otherwise just end yes")
-  if ((s === "approved" || s === "edited") && r?.browser && !r?.done) return r.acted ? { done: true, said: POSTED_CHECKING, url: "" }
-    : r.told ? { done: true, said: viaBrowserSaid(row?.network), url: "" } : { done: true, handing: true, said: HANDING, url: "" };
-  if (s === "approved" || s === "edited") return { done: true, said: w.done, url: row?.post?.result?.url || "" };
-  if (s === "pending" && live) return { live: true };
-  // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
-  if (s === "superseded" && row?.ActError) return { done: false, failed: true, said: "" };
-  // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30: a routine's next run greyed the last
-  // run's X post he had edited, and it read "Not posted · dismissed"); only his own no is "dismissed"
-  const aside = s === "superseded" && ASIDE[row?.DecideNote];
-  return { done: false, said: aside ? `${aside} - ${w.undone.toLowerCase()}` : s === "rejected" ? `${w.undone} · dismissed` : w.undone };
-};
-// ...what set a card aside, by the note Taskuary wrote on it (taskuary/proposals.py RUN_REPLACED, NOT_NEEDED)
-const ASIDE = { "replaced by the routine's next run": "Replaced by the routine's next run", "not needed - the agent finished without it": "Not needed - the agent finished without it" };
 // ...AND THE WORDS ITS BOX DRAWS: what went, once it went; else his - what he typed, kept by the review (heldEdits.cardEdit) - waiting, failed
 // or set aside alike (locked rule 11; walk 30: a routine's next run greyed his edited X post, and the card drew the agent's draft over his words)
 export const boxWords = (gone, text, shown, tk) => (gone ? shown[tk] : text);

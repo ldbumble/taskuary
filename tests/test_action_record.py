@@ -8,7 +8,7 @@ import json, time, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import agenttools, events, general, proposals, shellgate as sg, terminal as term, turnend, verdicts
+from taskuary import agenttools, card, events, general, proposals, shellgate as sg, terminal as term, turnend, verdicts
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory
 
@@ -116,7 +116,7 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         self.assertEqual(self.lines(), [], 'the pressed card says it - no line of its own beside it')
         self.answered()
         self.assertEqual(next_turn(self.s, self.tid).count(f"Card rv{q['reviewId']} "), 2, 'raised, then done - each once, by its card')
-        self.assertIn('he approved it - it was done', next_turn(self.s, self.tid))
+        self.assertIn(card.view(self.s, self.s.get_review(q['reviewId']))['words'], next_turn(self.s, self.tid))
 
     def test_a_pull_request_opened_or_a_push_made_by_their_own_press_says_what_it_was(self):
         "The task's own Publish (server /land) writes ci's rows in the owner's name: with no phrase they read \"You pr opened.\"."
@@ -235,13 +235,13 @@ class APressThatFailed(Acts):
             while not told and time.time() < end: time.sleep(.01)
         self.assertEqual(told, [''], 'woken with no words of its own: its turn is told the events')
         said = next_turn(self.s, self.tid)
-        self.assertIn(f"Card rv{rv['ReviewId']}", said); self.assertIn('it failed (', said); self.assertIn('the token may not comment', said)
+        self.assertIn(f"Card rv{rv['ReviewId']}", said); self.assertIn(card.view(self.s, self.s.get_review(rv['ReviewId']))['words'], said); self.assertIn('the token may not comment', said)
 
     def test_where_no_agent_could_be_told_it_is_said_with_the_owners_next_line(self):
         self.answered(); rv = self.action({'action': 'comment_issue', 'body': 'Fixed.'})
         with mock.patch.object(general, 'to_agent', return_value=''): self.fail(rv)
         did = next_turn(self.s, self.tid)
-        self.assertIn(f"rv{rv['ReviewId']}", did); self.assertIn('nothing of it was done', did); self.assertIn('the token may not comment', did)
+        self.assertIn(f"rv{rv['ReviewId']}", did); self.assertIn(card.view(self.s, self.s.get_review(rv['ReviewId']))['words'], did); self.assertIn('the token may not comment', did)
 
     def test_a_held_step_that_failed_says_so_on_its_row(self):
         sg.check(self.s, self.tid, 'run1', 'git push origin fix-export', 'Bash', HELD)
@@ -283,8 +283,8 @@ class APressARestartCut(Acts):
         self.answered(); rv = self.action({'action': 'comment_issue', 'body': 'Fixed.'})
         self.cut(rv)
         did = next_turn(self.s, self.tid)
-        self.assertIn(f"rv{rv['ReviewId']}", did); self.assertIn('it may have been done', did)
-        self.assertNotIn('nothing of it was done', did)
+        self.assertIn(f"rv{rv['ReviewId']}", did); self.assertIn(card.view(self.s, self.s.get_review(rv['ReviewId']))['words'], did)
+        self.assertNotIn('Nothing of', did)
 
     def test_a_press_that_finished_before_the_restart_is_not_cut(self):
         rv = self.action({'action': 'comment_issue', 'body': 'Fixed.'})
@@ -370,7 +370,7 @@ class APartThatIsAnotherJob(Acts):
         self.assertEqual(([i['id'] for i in self.s.task_checklist(new)], [i['id'] for i in self.s.task_checklist(self.tid)]), (['b2'], ['a1']))
         self.assertEqual(self.s.get_task(new)['Title'], 'Renew the parking permits')
         self.answered()
-        self.assertEqual(next_turn(self.s, self.tid).count('he approved it - it was done'), 1, 'its agent hears the press - once, by its card')
+        self.assertEqual(next_turn(self.s, self.tid).count(card.view(self.s, self.s.get_review(rv['ReviewId']))['words']), 1, 'its agent hears the press - once, by its card')
 
     def test_a_part_an_open_task_already_is_goes_there_and_its_agent_is_told(self):
         """The owner's live app, 2026-11-18: a chat had made a coding task for adding a daily rate to the bed boards; the next day an agent
@@ -474,7 +474,7 @@ def test_a_yes_its_agent_was_handed_is_said_once_not_again_under_what_the_owner_
     with mock.patch.object(general, 'to_agent', side_effect=lambda st, t, said, actor='owner', heard=None, **kw: told.append(said) or (heard and heard('told')) or 'told'):
         assert general.approved(s, tid, 'Approve', 'post - {"url": "https://social.example/p/1"}', review=kept) == 'told'
     assert told == [''], 'the wake carries no words of its own'
-    assert events.take(s, tid)[0].count('he approved it - it was done') == 1, 'said once, by its card'
+    assert events.take(s, tid)[0].count(card.view(s, s.get_review(kept))['words']) == 1, 'said once, by its card'
 
 
 # HIS FILE ON A CARD IS HIS PRESS (a walk, 2026-11-18): the bar's Attach put the owner's sheet on the agent's reply draft, he typed a line, the
@@ -512,7 +512,7 @@ def test_a_press_with_nothing_after_it_never_wakes_its_agent_and_is_said_once_in
     with mock.patch.object(general, 'to_agent') as to:
         assert general.approved(s, tid, 'Send', 'reply to gail@northwind.example', review=kept) == ''
     to.assert_not_called()
-    assert events.take(s, tid)[0].count('he approved it') == 1, 'said once, in what its next turn is told'
+    assert events.take(s, tid)[0].count(card.view(s, s.get_review(kept))['words']) == 1, 'said once, in what its next turn is told'
 
 
 def test_try_again_is_a_press_its_agent_hears_never_his_own_line():

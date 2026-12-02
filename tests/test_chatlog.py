@@ -6,12 +6,35 @@ from unittest import mock
 import pytest
 
 from taskuary import chatlog
+from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 
 
 def world(kind='general'):
     s = MemoryStore()
     return s, s.create_task({'Title': 'Vendor review for Erin', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
+
+
+@pytest.mark.timeout(60)
+def test_the_tabs_brought_back_at_the_foot_stay_under_what_the_agent_says_after():
+    """The render check of release-39 (queue-rec C): three posts on one card, he pressed Bluesky's tab for the browser, the agent's start failed
+    and its turn ended - the X and Reddit tabs came back as a new card at the foot - then the agent's "Posted on Bluesky" was filed with no turn
+    at work: its turn row took the waiting card in as its own, drawn BEFORE its words, so the words stood under a card that waits (rule 10)."""
+    from taskuary import cardqueue, general
+    s, tid = world()
+    rows = [s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'post on {n}',
+                          'DraftText': json.dumps({'action': 'run_tool', 'type': f'{n}_post', 'text': 'The export rounds to cents.'})}) for n in ('x', 'bluesky', 'reddit')]
+    for r in rows: s._exec('UPDATE review SET Batch=? WHERE ReviewId=?', ('c1', r))
+    chatlog.advance(s, tid)
+    s.decide_review(rows[1], 'approved', json.dumps({'action': 'run_tool', 'type': 'bluesky_post', 'text': 'x', 'result': {'browser': True, 'told': True}}), 'owner')
+    assert cardqueue.move_on(s, s.get_review(rows[1])) == [rows[0], rows[2]]
+    back = cardqueue.bring_back(s, tid)[0]
+    chatlog.advance(s, tid)
+    time.sleep(1.1); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Posted on Bluesky: https://social.example/alex/posts/2')
+    items = chatlog.read(s, tid, 'everything')['items']
+    said = next(i for i, x in enumerate(items) if x['kind'] == 'turn' and 'Posted on Bluesky' in (x.get('text') or ''))
+    at = next(i for i, x in enumerate(items) if x['kind'] == 'card' and x.get('review') == back)
+    assert said < at, 'the card that waits stands at the foot, under the words said after it came back'
 
 
 # HIS OWN EMAIL QUEUES LIKE EVERY CARD (the owner, 2026-12-02: "everything should queue"): kept behind the agent's card on his screen, never
@@ -601,7 +624,7 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     """Walk 25, 2026-11-26, two roads: three posts in one call - he dismissed X, POSTED LinkedIn and never answered Reddit, which his next,
     unrelated line greyed. Its agent was told "Turned down by him: rv7 + rv8 + rv9" - the first row's fate for the whole card - and said "you
     turned down the X and Reddit posts"; it could not keep the one he never answered, and could have posted the posted one again."""
-    from taskuary import cardqueue, conversation, general
+    from taskuary import card, cardqueue, conversation, general
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     x, li, rd = one_call(s, tid, [{'action': 'run_tool', 'type': t, 'text': 'We shipped the ledger export.'} for t in ('x_post', 'linkedin_post', 'reddit_post')])
@@ -612,13 +635,14 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     # ...each tab by what it is, never its number (walk 31, C: "The X (`rv14`) ... post drafts were turned down")
     told = lambda: {i: next(l for l in cardqueue.screen(s, tid).splitlines()[1:] if f'its {n} tab' in l) for i, n in ((x, 'X'), (li, 'LinkedIn'), (rd, 'Reddit'))}
     got = told()
-    assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Waiting for his press now' in got[rd], got
+    v = lambda i: card.view(s, s.get_review(i))['words']
+    assert v(x) in got[x] and v(li) in got[li] and 'Waiting for his press now' in got[rd], got
     assert not any(f'rv{a} + rv{b}' in l for l in got.values() for a in (x, li, rd) for b in (x, li, rd)), 'each tab alone'
     line = general.new_line_id()
     conversation.hear(s, tid, [line], standing=True); cardqueue._SEEN.clear()
     assert s.get_review(rd)['Status'] == 'superseded'
     got = told()
-    assert 'Turned down by him' in got[x] and 'Done' in got[li] and 'Greyed for good' in got[rd] and 'Turned down' not in got[rd], got
+    assert v(x) in got[x] and v(li) in got[li] and 'Greyed for good' in got[rd] and v(x) not in got[rd], got
 
 
 def test_a_reply_owed_that_nobody_wrote_is_never_told_to_its_agent_as_a_card():
@@ -654,7 +678,7 @@ def test_no_reply_card_stands_until_its_agent_writes_one():
     conversation.hear(s, tid, turn=True)
     owed = _rv(s, tid, mid, text='')
     s.set_review_draft_needs(owed, 'the number of bags')                  # ...whatever its record says of why it is empty
-    chatlog.put(s, tid, 'card', f'r:{owed}', conversation._card(s.get_review(owed)), state='pending', src=f'review:{owed}')     # ...and an older build's box
+    chatlog.put(s, tid, 'card', f'r:{owed}', card_drawn(s.get_review(owed)), state='pending', src=f'review:{owed}')     # ...and an older build's box
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I will write to Gail once the order is settled.')
     def cards():
         chatlog.settled(); cardqueue._SEEN.clear()

@@ -593,35 +593,6 @@ def _session_steps(store, tid: int) -> list:
     return out
 
 
-def _card(r) -> dict:
-    # ...one an earlier build set aside on his next line (proposals.passed) says so by its own name: read as `superseded` - a draft a later
-    # turn rewrote - the page drew "Earlier draft" where it stood and the card itself again under everything, below the live one
-    # ...and a step he approved that then failed is a card HE PRESSED (`failed`), so it stays under the answer he pressed it under: settled
-    # as `superseded` it read as a rewritten draft and went back to the turn that first raised it - nothing stood where he had pressed
-    # (the recorded held step, 2026-11-11)
-    from .proposals import passed
-    from .shellgate import FAILED, NOT_RUN
-    from .wrapup import WITHDRAWN
-    failed = r['Status'] == 'superseded' and (r.get('DecideNote') in (FAILED, NOT_RUN) or bool(r.get('ActError')))   # ...any act's press that failed
-    # ...A DRAFT ITS AGENT TOOK BACK STAYS WHERE IT STOOD, greyed, with its words (the owner's live task, 2026-11-12: he wrote again, the agent
-    # withdrew its reply in the turn that answered him, and the card went from the chat - no page draws a draft "closed unsent")
-    # ...and one set aside as he wrote past it (proposals.set_aside_drafts) the same way: a draft is its words, which the page draws greyed
-    words = str(r.get('DraftText') or '').strip() if r['Kind'] in (*DRAFTS, 'slot') else ''
-    # ...and an action's is what it would do (its proposal's own words) - so one he wrote past is drawn greyed with them, in the frame he wrote
-    if r['Kind'] == 'action':
-        try: d = json.loads(r.get('DraftText') or '{}') or {}
-        except (TypeError, ValueError): d = {}
-        words = ' '.join(str((d.get('what') or d.get('command') or r.get('Reason') or '') if isinstance(d, dict) else r.get('Reason') or '').split())[:300]
-        # ...but an act a connector declares a card for (a post, a tracker comment) is drawn by that card (ActionCard) with its own words,
-        # dismissed too: handed `was`, the page swapped it for "Not sent" over the agent's reason a beat after it said "dismissed" (2026-11-18)
-        from .connectorcatalog import action_for
-        if r['Status'] == 'rejected' and isinstance(d, dict) and d.get('action') == 'run_tool' and action_for(d.get('type')): words = ''
-    gone = r['Status'] == 'closed_unsent' and str(r.get('DecideNote') or '').startswith(WITHDRAWN) and words
-    # ...AND ONE HE SAID NO TO STAYS TOO, its words under "not sent" (the real-CLI walk, 2026-11-16: Don't send took the card off the chat, and
-    # only "You dropped the email" was left - the basic flow's "no card gone from the canvas")
-    st = 'passed' if passed(r) else 'failed' if failed else 'withdrawn' if gone else r['Status']
-    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st,
-            'at': r['CreatedAt'], 'decided': r.get('DecidedAt'), **({'was': {'text': words if r['Kind'] == 'action' else r['DraftText']}} if words and st in ('passed', 'withdrawn', 'pending', 'rejected') else {})}
 DRAFTS = ('draft_reply', 'draft')
 
 def unwritten(r: dict) -> bool:

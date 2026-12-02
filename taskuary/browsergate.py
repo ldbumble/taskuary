@@ -1439,7 +1439,8 @@ def left_page(store, tid: int, sid: str, url: str = '') -> list:
     from .verdicts import pressing
     from . import browserview
     out, said, ts = [], [], None
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)):
+    from .card import state_of
+    for r in (r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (int(tid),)) if state_of(r) == 'pending'):
         if pressing(r['ReviewId']): continue                                # ...his own press leaving the page is its result, never a greying
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): continue
@@ -1489,10 +1490,10 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
 OVERCOME = 'overcome by a later step'
 def overcome(store, tid, site: str, said: str, signup: bool = False, command: str = '') -> list:
     "The failed browser cards on task `tid` for `site` that this later success did: settled done, saying `said`. -> their review ids."
-    from .shellgate import FAILED
+    from .card import press_failed
     if not (store and tid and site): return []
     out = []
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND (IFNULL(ActError,'')<>'' OR DecideNote=?)", (int(tid), FAILED)):
+    for r in (r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (int(tid),)) if press_failed(r)):
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): continue
         if not isinstance(p, dict) or p.get('action') != 'browser_act' or p.get('site') != site: continue

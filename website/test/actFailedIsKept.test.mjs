@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { heldCard, resultOf } from "../src/reviewProposal.js";
-import { failureHead, failureWhy, savedSendFailure } from "../src/sendState.js";
+import { failureHead, failureWhy } from "../src/sendState.js";
+import { savedSendFailure } from "../src/cardView.js";
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const WHY = "GitHub refused it: the token may not comment on northwind/ledger";

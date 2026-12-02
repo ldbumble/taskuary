@@ -16,8 +16,6 @@ from .store import _now, task_ref
 
 KINDS = ('sent', 'act', 'address', 'account', 'file', 'promise')
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
-_SENT = ("(DeliveryState='sent' OR (DeliveryState IS NULL AND Status IN ('approved','edited','sent'))) "
-         "AND COALESCE(NULLIF(FinalText,''), DraftText, '')<>''")
 
 
 def _table(store):
@@ -158,7 +156,7 @@ def _backfill(store):
     """A home from before the ledger: its record written once, from the acts its stores already confirm - the same facts the readers
     read before they read this."""
     from . import general
-    for r in store._rows(f'SELECT ReviewId, DecidedAt FROM review WHERE {_SENT}'):
+    for r in store.sent_receipts():
         try: sent(store, r['ReviewId'], at=r.get('DecidedAt'))
         except Exception: continue
     from .cardqueue import handed                       # ...an act his press handed to its agent and not yet done has not gone

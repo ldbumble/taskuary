@@ -1,0 +1,138 @@
+// THE ONE READING OF A CARD (the centralize plan, group A; taskuary/card.py view): where a review's card stands - its state, the press it took
+// (`mark`), what became of it (`words`), its error, whether it waits on him, why it stands greyed - is the server's, sent as `view` on every
+// review row (the task, the chat, the rail, the phone, the Assistant's cards). Every component reads it here, never off the raw row: two
+// readings of one row drifted (a card set aside read "Dismissed" on one surface, a press handed to its agent read "ran" on another).
+// A row with no `view` - the demo world's scripted rows (demoApi, which change as he presses), a test's - is read here by the server's own rules (`built`).
+import { actionFor, wordsOf } from "./actionCard.js";
+import { label } from "./buttons.js";
+
+// ── the server's rules, for a row that came without its view (taskuary/card.py state_of, view; proposals.passed; cardqueue.moved/handed) ──
+const PASSED = ["set aside when you moved on", "not needed - the agent finished without it", "the browser left the page it was held on", "replaced by the routine's next run"];
+const FAILED = ["it failed - the agent was told and goes on from there", "not run - a step before it failed"];
+const MOVED = "moved to the card below - Taskuary raises it again once the work on the tab pressed is over";
+const REPLACED = "superseded - a later turn's reply took its place";
+export const REPLACED_SAID = "Replaced by the agent's later reply";
+const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { approved: "yes", sent: "yes", edited: "edited", rejected: "no", no_reply: "no", closed_unsent: "no" };
+const MARKS = { failed: "failed", handed: "handed", set_aside: "aside", withdrawn: "withdrawn" };
+const parse = (v) => { try { return (typeof v === "string" ? JSON.parse(v || "{}") : v) || {}; } catch { return {}; } };
+const result = (r) => parse(r?.FinalText)?.result || {};
+const handedRow = (r) => r?.Kind === "action" && ["approved", "edited"].includes(r?.Status) && !!result(r).browser && !result(r).done;
+const stateOfRow = (r) => {
+  const s = r?.Status, n = String(r?.DecideNote || "");
+  if (["pending", "held"].includes(s)) return r.DeliveryClaim || r.DeliveryState === "sending" ? "pressed" : "pending";
+  if (handedRow(r)) return "handed";
+  if (s === "superseded" && PASSED.includes(n)) return "set_aside";
+  if (s === "superseded" && (FAILED.includes(n) || !!r.ActError)) return "failed";
+  if (["approved", "edited", "sent"].includes(s)) return "done";
+  return ["rejected", "no_reply", "closed_unsent"].includes(s) && !TAKERS.includes(r?.DecidedBy) ? "done" : "withdrawn";
+};
+const errorOf = (r) => { const d = r?.DeliveryState, why = String(r?.Reason || "").replace(/^Not sent:\s*/, "").trim();
+  return String(r?.ActError || "") || (d === "failed" ? why || "the send was refused" : d === "unknown" ? why || "the provider has not confirmed it" : ""); };
+export const HANDING = "Handing it over to the agent…";
+const handedSaid = (r) => { const g = result(r);
+  return g.acted ? "Posted - the agent is checking it went." : !g.told ? `${HANDING} Nothing is posted until the site's own Post goes.`
+    : `Handed to the agent - it puts this up on ${(({ network, type }) => network || actionFor(type)?.title)(parse(r?.FinalText)) || r?.Tab || "the site"} in the browser, with these words. Nothing is posted until the site's own Post goes.`; };
+// ...a row read by those rules: the demo world's, a test's - and what a press answered before the next read brings its view
+export const built = (r) => {
+  if (!r) return EMPTY;
+  const state = stateOfRow(r), verb = ["done", "handed"].includes(state) ? VERBS[r.Status] ?? null : null, moved = r.Status === "superseded" && r.DecideNote === MOVED;
+  const mark = state === "done" ? (verb === "no" ? "dismissed" : "approved") : moved ? "moved" : MARKS[state] || "";
+  const waits = state === "pending" && r.Status === "pending";
+  return { id: r.ReviewId, state, verb, words: state === "handed" ? handedSaid(r) : "", mark, error: errorOf(r), url: String(result(r).url || ""), presses: [],
+    waits, lit: waits, aside: moved ? "Moved to the card below" : mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",
+    doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || "") };
+};
+const asideOf = (r) => ({ "not needed - the agent finished without it": "Not needed - the agent finished without it",
+  "replaced by the routine's next run": "Replaced by the routine's next run - nothing of it was done" })[r.DecideNote] || "";
+const EMPTY = { id: null, state: "", verb: "", words: "", mark: "", error: "", url: "", presses: [], waits: false, lit: false, aside: "", doubt: false, send: "" };
+
+// ── THE VIEW, and what each surface reads of it ──
+export const viewOf = (r) => r?.view || built(r);
+export const isPassed = (r) => viewOf(r).state === "set_aside";
+export const isFailed = (r) => viewOf(r).state === "failed";
+export const isReplaced = (r) => viewOf(r).aside === REPLACED_SAID && !!String(r?.DraftText || "").trim();
+// ...a proposal he pressed, kept as its pressed card (PassedCard): approved, dismissed by him, or failed - never a held step or a close-out's
+// (an act taken back by a no reads as one dismissed, as it always drew)
+export const decided = (r) => { const v = viewOf(r); return r?.Kind === "action" && (["approved", "handed", "dismissed", "failed"].includes(v.mark) || v.mark === "withdrawn" && ["rejected", "no_reply", "closed_unsent"].includes(r.Status)); };
+// ...A MOVED-PAST CARD IS DRAWN AS IT STOOD WHILE IT WAITED: its review read as pending, nothing of how it was settled
+export const asLive = (r) => (r ? { ...r, Status: "pending", DecidedAt: null, DecideNote: null, ActError: null, FinalText: null,
+  view: { ...viewOf(r), state: "pending", verb: "", words: "", mark: "", error: "", url: "", waits: false, lit: false, aside: "" } } : r);
+// ...A PRESS THAT FAILED WHERE A SECOND TRY COULD GET PAST IT offers Try again on its failed card, once (the owner, 2026-11-26; ActRetry 1:
+// proposals.retryable). Any other failure is its agent's to get round
+export const triesAgain = (row) => isFailed(row) && row?.ActRetry === 1;
+
+// WHERE AN ACT'S CARD STANDS (ActionCard): waiting on the press, gone with its words and link, or not gone (`live` false: a caller that only
+// reads it) - each in the act's own words from its catalogue (wordsOf), keyed on the press it took
+export const actState = (row, live = true) => {
+  const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {});
+  // ...a post handed to its agent for the site says so, in the server's words (card._handed) - never "Posted" before anything went up
+  if (v.state === "handed") return { done: true, handing: !row?.post?.result?.told, said: v.words, url: "" };
+  if (v.mark === "approved") return { done: true, said: w.done, url: v.url || row?.post?.result?.url || "" };
+  if (v.state === "pending" && live) return { live: true };
+  // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
+  if (v.state === "failed") return { done: false, failed: true, said: "" };
+  // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30); only his own no is "dismissed"
+  const aside = ASIDE.find((a) => v.aside.startsWith(a));
+  return { done: false, said: aside ? `${aside} - ${w.undone.toLowerCase()}` : v.mark === "dismissed" ? `${w.undone} · dismissed` : w.undone };
+};
+const ASIDE = ["Replaced by the routine's next run", "Not needed - the agent finished without it"];
+
+// WHAT A PRESS DID, said on every pressed card (PassedCard, ReviewDecision): its failed or dismissed mark - the approved one is the act's own
+// (reviewProposal.outcomeOf names it in the act's word)
+export const notDone = (r) => (isFailed(r) ? { mark: "failed", label: "✗ Failed", line: viewOf(r).error, url: "" } : { mark: "dismissed", label: "✗ Dismissed", line: "Nothing was done.", url: "" });
+
+// A HELD STEP'S STATE in its card (reviewProposal.heldCard): waiting, ran, failed or dismissed, with its error
+export const stepState = (r) => { const v = viewOf(r);
+  return ["pending", "pressed"].includes(v.state) ? "waiting" : ["approved", "handed"].includes(v.mark) ? "ran" : v.state === "failed" ? "failed" : "dismissed"; };
+
+// WHERE EACH ROW OF A BULK CARD STANDS (bulkCard): done, failed (its error), left out, set aside as the chat moved on, moved, or waiting.
+// `run`: the card's run, and what it said of each row (bulkcard.summary rows)
+export const running = (run) => ["running", "cancelling"].includes(run?.state);
+export const rowState = (r, run) => {
+  const v = viewOf(r), said = run?.rows?.[String(r.ReviewId)], open = ["pending", "pressed"].includes(v.state);
+  if (said === "ok" || ["approved", "handed"].includes(v.mark)) return { done: true };
+  if (said === "left") return { left: true };
+  // ...a send that did not go still waits on the card (bulkcard.summary): once the run is over, ticked for the next press, its error beside it
+  if (said) return open && !running(run) ? { waiting: true, failed: said } : { failed: said };
+  if (v.mark === "aside") return { aside: true };
+  if (v.mark === "moved") return { moved: true };
+  if (v.state === "failed") return { failed: v.error };
+  return open ? { waiting: true } : { left: true };
+};
+export const handed = (r) => viewOf(r).state === "handed";
+
+// A REPLY'S FATE in a summary (AgentSummary): sent, not sent, or still his ("")
+export const fate = (r) => { const v = viewOf(r); return v.send === "sent" || r?.Status === "sent" ? "sent" : v.state === "pending" ? "" : "not sent"; };
+// ...and a reply whose send failed (taskLifecycle)
+export const sendFailed = (r) => viewOf(r).send === "failed";
+
+// THE FAILURE A RELOAD READS (the agent walk, 2026-11-09): the review's own record of a send that did not go (store.finish_review_delivery:
+// its delivery failed, the reason, the fix in the envelope) - and an ACT whose press failed and left it standing (store.review_act_failed).
+// Not while an attempt is open or unconfirmed: that state has its own line (deliveryState)
+export function savedSendFailure(review) {
+  const v = viewOf(review), env = parse(review?.Deliver);
+  if (v.state !== "pending" || !v.error || (v.doubt && (v.send || env?.delivery) !== "failed")) return null;
+  const fix = (v.send || env?.delivery) === "failed" && env?.fix?.href ? env.fix : null;
+  return { message: v.error, unknown: false, ...(fix ? { fix } : {}), saved: true };
+}
+// THE PLACE THAT FIXES A FAILED SEND (outbound.Fixable): from the answer just now, else from the envelope a reload reads
+export function sendFix(review, failure) {
+  if (failure?.fix?.href) return failure.fix;
+  const env = parse(review?.Deliver);
+  return (viewOf(review).send || env?.delivery) === "failed" && env?.fix?.href ? env.fix : null;
+}
+// An uncertain send keeps the exact attempted payload. Checking it is a different action from authorizing a new send, and a live claim never
+// offers another one.
+export function deliveryState(review) {
+  const v = viewOf(review), saved = parse(review?.DeliveryEnvelope), envelope = parse(review?.Deliver);
+  const state = v.send || envelope?.delivery || "";
+  const active = v.state === "pressed" || state === "sending";
+  const frozen = active || state === "unknown";
+  return { state, active, frozen, canCheck: state === "unknown" && !active,
+    body: frozen ? saved?.body ?? review?.FinalText ?? review?.DraftText ?? "" : null,
+    envelope: frozen ? saved?.envelope || envelope || {} : null,
+    label: active ? state === "unknown" ? "Checking delivery…" : label("approve", "busy") : label("approve", "check"),
+    line: active ? "Delivery is in progress. The attempted text, recipients and attachments are kept unchanged while the provider responds."
+      : state === "unknown" ? "The provider has not confirmed this attempt. Check delivery to look for the original reply. A missing receipt will not send it again. The attempted text, recipients and attachments stay unchanged." : "" };
+}
+

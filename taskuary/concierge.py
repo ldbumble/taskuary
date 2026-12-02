@@ -20,6 +20,7 @@ multiple choice at the end of a line (OPTIONS: a | b | c) when a decision has cl
 no button covers it; the choice comes back as the owner's next words.
 """
 import contextvars, json, re, threading, time
+from .card import waiting_row
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
@@ -2067,7 +2068,7 @@ def _canvas_table(store, item: dict, d: dict) -> list:
     by = "the task's own recommended move" if d.get('by') == 'agent' else "the Advisor's pick"
     if d.get('verb'):
         lines.append(f"  lit: {d['verb']} \"{d.get('label') or buttons.label(d['verb'])}\" - {by}" + (f": {_cut(d['line'], 120)}" if d.get('line') else ''))
-    rv = store.get_review(item['rid']) if item.get('rid') else store.waiting_on_owner(t['TaskId']) if t else None
+    rv = store.get_review(item['rid']) if item.get('rid') else waiting_row(store, t['TaskId']) if t else None
     first = next((ln.strip() for ln in str((rv or {}).get('DraftText') or '').splitlines() if ln.strip()), '')
     if first and str((rv or {}).get('Status') or 'pending') == 'pending': lines.append(f'  draft waiting for Send: "{_cut(first, 140)}"')
     # ...the row's own buttons on the desk and Next on the walk's bar beside them (table_actions' pick); a phone's chips
@@ -3719,7 +3720,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
             if _TURN.get() is not None: _TURN.get()['made'] = t
         if not t or not store.get_task(t): raise CallMiss(_no_task(store, tid, it, kind))
         if tk == 'review':
-            rv = (store.get_review(it['rid']) if not ref and it.get('rid') else None) or store.waiting_on_owner(t)
+            rv = (store.get_review(it['rid']) if not ref and it.get('rid') else None) or waiting_row(store, t)
             if not rv: raise CallMiss(f'{task_ref(t)} has no draft waiting - nothing to {kind.split(".")[1]}.')
             params['target'] = rv['ReviewId']
         else: params['target'] = t

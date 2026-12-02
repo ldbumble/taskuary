@@ -98,7 +98,8 @@ import { letterCards, waitingEmails, wentOut,
   AGENT, agentPhase, focusStage, hasCorrespondent, ownerControlsCompletion, pageState, pendingProposals, pendingReplyReview, reopenedDetail, replyPhase, replySource, sentElsewhere, sentReplyReview, sessionWord, taskPhase, isUnsentReply, unsentReplyReview,
 } from "./taskLifecycle.js";
 import { askNote, closeoutOf, decidedAsk, heldGroups, splitHeld } from "./reviewProposal.js";
-import PassedCard, { isPassed, isReplaced } from "./PassedCard.jsx";
+import PassedCard from "./PassedCard.jsx";
+import { isPassed, isReplaced } from "./cardView.js";
 import { sentStands, WENT } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";

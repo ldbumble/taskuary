@@ -255,8 +255,7 @@ def by_email(store, rid: int, actor: str = 'owner') -> dict:
     try: d = json.loads(rv.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): d = {}
     keep = {k: v for k, v in (d if isinstance(d, dict) else {}).items() if k in ('attachments', 'mailbox')}
-    store._exec("UPDATE review SET MessageId=?, AnswersMid=? WHERE ReviewId=? AND Status IN ('pending','held') AND DeliveryClaim IS NULL",
-                (mail['MessageId'], mail['MessageId'], int(rid)))
+    store.review_answers(int(rid), mail['MessageId'])
     store.set_review_deliver(int(rid), json.dumps({**(reply_envelope(store, mail) or {}), **keep}))
     store.audit('review', int(rid), 'by_email', actor, detail={'from': m.get('MessageId'), 'to': mail['MessageId']})
     return {'ok': True, 'review_id': int(rid), 'message_id': mail['MessageId']}
@@ -339,7 +338,8 @@ def _turn_after(store, task_id: int, rv) -> bool:
     ...and his Send on it that did not go is his answer to it too: rewritten in place, the words he pressed Send on were gone under a card
     still reading the failure (the stress round, 2026-11-18) - it stays his record, greyed, and the agent's letter is a new card"""
     from .general import USER_TYPE, WAITING_TYPE
-    if rv.get('DeliveryState') == 'failed': return True
+    from .card import delivery
+    if delivery(rv) == 'failed': return True
     return bool(str(rv.get('DraftText') or '').strip()) and bool(store._one(
         'SELECT 1 AS x FROM comment WHERE TaskId=? AND ActorType IN (?,?) AND CreatedAt>? LIMIT 1', (task_id, USER_TYPE, WAITING_TYPE, str(rv.get('CreatedAt') or ''))))
 def an_earlier_turns(store, rv) -> bool:

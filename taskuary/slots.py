@@ -10,6 +10,7 @@ agent_reply, the close-out redirect) reads draft kinds, so a slot can never be m
 """
 import json
 import re
+from .card import UNSENT, sent as card_sent
 from email.utils import parseaddr
 from .timewords import plural
 from loguru import logger
@@ -474,7 +475,7 @@ def _reopen(store, tid: int, want: str, agent: str):
     Never one whose email went: what was sent is not owed again."""
     for i in reversed(all_(store, tid)):
         rv = store.get_review(i['rid']) if i.get('done') and i.get('rid') else None
-        if rv and str(i['out'].get('to')).casefold() == want and rv.get('Status') in ('closed_unsent', 'rejected') and rv.get('DeliveryState') != 'sent':
+        if rv and str(i['out'].get('to')).casefold() == want and rv.get("Status") in UNSENT and not card_sent(rv):
             mark(store, tid, i['id'], done=False, actor=f'agent:{agent}')
             return {**i, 'done': False}
     return None

@@ -1292,7 +1292,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         """The owner, 2026-11-27 ("if it's one thing 3 times on different systems they should be in one card where you can switch between
         them"): a routine's post for LinkedIn, X and Reddit stood as three cards, as `network` took one. A post goes to its `networks` - one
         call, one card, a tab per network with its own words, each tab's press posting that network alone, and told to its agent alone."""
-        from taskuary import cardqueue, verdicts
+        from taskuary import card, cardqueue, verdicts
         li = self.s.get_connector_by_type('linkedin')
         self.s.save_connector({'ConnectorId': li['ConnectorId'], 'Active': 1, 'Secret': 'tok'}, 'test')
         ran = []
@@ -1319,7 +1319,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         # ...each tab by what it is, never its number (walk 31, C: its agent told him "The X (`rv14`) ... post drafts were turned down")
         self.assertNotRegex(screen, r'\brv\d'); lines = screen.splitlines()
         got = {n: next(l for l in lines if n in l) for n in ('to LinkedIn', 'to X', 'to Reddit')}
-        self.assertIn('Done', got['to LinkedIn']); self.assertIn('Turned down by him', got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
+        said = lambda r: card.view(self.s, self.s.get_review(r['ReviewId']))['words']
+        self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
 
     def test_a_failed_post_on_a_connected_network_is_told_with_that_connection_as_it_stands(self):
         """Walk 31, C: a LinkedIn tab failed ("the session expired") and its agent handed him a browser sign-in to LinkedIn - which a connected
@@ -1333,7 +1334,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             self.assertFalse(err, said); [rv] = self.cards()
             verdicts.decide(self.s, rv, 'approve', 'We open on Saturday.')
         cardqueue._SEEN.clear()
-        line = next(l for l in cardqueue.screen(self.s, self.tid).splitlines() if l.startswith('- Failed'))
+        said = card.view(self.s, self.s.get_review(rv['ReviewId']))['words']
+        line = next(l for l in cardqueue.screen(self.s, self.tid).splitlines() if said in l)
         self.assertIn('his LinkedIn connection: Connected', line); self.assertIn('never a browser', line)
         self.assertIn('his LinkedIn connection: Connected', card.did(self.s, card.of_review(self.s, self.s.get_review(rv['ReviewId']))))
 

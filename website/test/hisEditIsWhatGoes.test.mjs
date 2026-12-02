@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { flushEdit, heldEdit, hisText, holdEdit, keepEdits, onHeld, savedEdit, seedEdit, unsaved } from "../src/heldEdits.js";
-import { actionFor, asLeft, cardOf, pressOf, stateOf, textKey, triesAgain, valuesOf } from "../src/actionCard.js";
+import { actionFor, asLeft, cardOf, pressOf, textKey, valuesOf } from "../src/actionCard.js";
+import { actState as stateOf, triesAgain } from "../src/cardView.js";
 import { editAfterRefile, heldWords } from "../src/replyDraft.js";
 import { press } from "../src/press.js";
 
@@ -117,8 +118,9 @@ test("a post greyed by the routine's next run shows his edit and says what set i
   assert.equal(st.said, "Replaced by the routine's next run - not posted");
   assert.equal(boxWords(gone, cardEdit(row)?.text ?? row.post[tk], row.post, tk), HIS, "his words, not the draft");
   // ...his own no is still his no, and a card he never typed into shows its draft
-  assert.equal(stateOf({ ...row, Status: "rejected", DecideNote: null }).said, "Not posted · dismissed");
-  assert.equal(stateOf({ ...row, DecideNote: "not needed - the agent finished without it" }).said, "Not needed - the agent finished without it - not posted");
+  const as = (o) => stateOf(cardOf({ ReviewId: 797, Kind: "action", DraftText: JSON.stringify(filed), OwnerEdit: JSON.stringify({ text: HIS }), ...o }));
+  assert.equal(as({ Status: "rejected" }).said, "Not posted · dismissed");
+  assert.equal(as({ Status: "superseded", DecideNote: "not needed - the agent finished without it" }).said, "Not needed - the agent finished without it - not posted");
   const plain = cardOf({ ReviewId: 796, Kind: "action", Status: "superseded", DecideNote: "replaced by the routine's next run", DraftText: JSON.stringify(filed) });
   assert.equal(boxWords(false, cardEdit(plain)?.text ?? plain.post[tk], plain.post, tk), FILED);
   // ...and once it went, the words that went

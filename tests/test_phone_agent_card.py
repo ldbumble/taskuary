@@ -148,7 +148,7 @@ class WaitingCardTests(unittest.TestCase):
         with mock.patch.object(server, 'press_review', return_value={'ok': True}) as door:
             out = ra.press_card(self.s, self.rid, 'edit', 'Hi Gail, the pack is attached - page 3 has the chart.')
         self.assertEqual((door.call_args.args[2].verb, door.call_args.args[2].final_text), ('edit', 'Hi Gail, the pack is attached - page 3 has the chart.'))
-        self.assertIn('with your words', out)
+        self.assertIn('as edited', out)          # ...the one wording (card.did; the owner, 2026-12-02: "Yes, one wording")
 
     def test_approve_named_off_the_table_is_the_press_of_its_waiting_card(self):
         """Walk 9 (42): "approve the next card" on the phone, the email to Gail waiting on a task that was not on the table and whose row

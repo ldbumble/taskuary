@@ -11,7 +11,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import events, general, selfclose, server, wrapup
+from taskuary import card, events, general, selfclose, server, wrapup
 from taskuary.store import MemoryStore
 
 SENT = 'Hi Gail - the October list is attached.'
@@ -55,8 +55,8 @@ def the_owners_day(s):
 def test_already_sent_replies_are_in_the_turns_context():
     s = MemoryStore(); tid, _, sent, _ = the_owners_day(s)
     _, turn = general._prompt(s, tid)
-    line = next(l for l in turn.splitlines() if f'Card rv{sent} ' in l and 'approved' in l)
-    assert 'gail@northwind.example' in line and line.endswith('he approved it')
+    said = card.view(s, s.get_review(sent))['words']; line = next(l for l in turn.splitlines() if f'Card rv{sent} ' in l and said in l)
+    assert 'gail@northwind.example' in line
 
 def test_the_agents_new_draft_supersedes_the_old_one():
     s = MemoryStore(); tid, _, _, rid = the_owners_day(s)
@@ -119,7 +119,7 @@ def test_the_owners_presses_since_the_last_turn_are_in_the_turns_context():
     monday = f"set a reminder for {general.clock_of('2026-11-10 09:00:00')} - put away until then"
     assert sorted(did) == sorted([monday, 'changed its priority from regular to urgent']), did
     # ...and the card he pressed is said once, by its card's event, never a second time as a press
-    assert events.take(s, tid)[0].count(f'Card rv{rid} ') == 2 and 'he approved it' in events.take(s, tid)[0]
+    assert events.take(s, tid)[0].count(f'Card rv{rid} ') == 2 and card.view(s, s.get_review(rid))['words'] in events.take(s, tid)[0]
     # ...and each press is the owner's own line in the chat, at its time - a line, never a turn (the owner, 2026-11-08)
     lines = [m for m in general.shown_history(s, tid) if m.get('press')]
     assert [m['content'][0]['text'] for m in lines] == [f'You {monday}.', 'You changed its priority from regular to urgent.']

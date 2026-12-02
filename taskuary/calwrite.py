@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, date, timezone
 from zoneinfo import ZoneInfo
 from loguru import logger
 from . import buttons, calendar as cal, net as requests
+from .card import doubt as card_doubt, sent as card_sent
 
 GRAPH = cal.GRAPH
 MS_WRITE = 'Calendars.ReadWrite'
@@ -188,7 +189,7 @@ def remember(store, c: dict | None) -> dict | None:
         p = invite_of(r)
         if not p or p is c or key not in (p.get('ical_uid'), p.get('event_id')) or (p.get('start'), p.get('end'), p.get('update')) == (c.get('start'), c.get('end'), c.get('update')): continue
         if c.get('update') and (p.get('start'), p.get('end')) != (c.get('start'), c.get('end')): c['moved'] = True
-        sent = [env_of(x).get('act') for x in store.reviews_for_message(r['MessageId']) if x.get('DeliveryState') == 'sent' and env_of(x).get('kind') == 'calendar']
+        sent = [env_of(x).get('act') for x in store.reviews_for_message(r['MessageId']) if card_sent(x) and env_of(x).get('kind') == 'calendar']
         c['had'] = c.get('had') or {'accept': 'accepted', 'propose': 'tentative'}.get(next(iter(sent), ''), '') or p.get('had') or ''
         break
     return c
@@ -419,7 +420,7 @@ def open_on(store, m: dict) -> tuple:
     keeps both open - another press replaces it; an answer the calendar took (its review sent) closes its own."""
     inv, meet = needs_answer(invite_of(m)), bool(meet_of(m))
     if not (inv or meet): return False, False         # ...and no read of its reviews: a long chat's every line asked (2026-11-01)
-    sent = {env_of(r).get('act') for r in store.reviews_for_message(m['MessageId']) if r.get('DeliveryState') == 'sent' and env_of(r).get('kind') == 'calendar'}
+    sent = {env_of(r).get('act') for r in store.reviews_for_message(m['MessageId']) if card_sent(r) and env_of(r).get('kind') == 'calendar'}
     return inv and not sent & {'accept', 'decline', 'propose'}, meet and 'schedule' not in sent
 
 
@@ -527,14 +528,14 @@ def rsvp(store, mid: int, act: str, actor: str = 'owner') -> dict:
     from . import verdicts
     with _PRESS:
         mine = [r for r in store.reviews_for_message(int(mid)) if env_of(r).get('kind') == 'calendar' and env_of(r).get('act') != 'schedule']
-        if (r := next((r for r in mine if r.get('DeliveryState') == 'sent'), None)):
+        if (r := next((r for r in mine if card_sent(r)), None)):
             env = env_of(r)
             return {'reviewId': r['ReviewId'], 'taskId': r.get('TaskId'), 'sent': True, 'say': went_line(env), 'fix': None}
-        r = next((r for r in mine if r.get('Status') == 'pending' and r.get('DeliveryState') in ('sending', 'unknown')), None)
+        r = next((r for r in mine if r.get('Status') == 'pending' and card_doubt(r)), None)
         rid = r['ReviewId'] if r else draft(store, mid, act, actor=actor, note='')['reviewId']
         out = verdicts.decide(store, store.get_review(rid), 'approve', None, None, actor)
         r = store.get_review(rid) or {}
-        sent = bool(out.get('ok') and not out.get('send_error') and r.get('DeliveryState') == 'sent')
+        sent = bool(out.get('ok') and not out.get('send_error') and card_sent(r))
         return {'reviewId': rid, 'taskId': r.get('TaskId'), 'sent': sent, 'fix': out.get('send_fix'),
                 'say': went_line(env_of(r)) if sent else str(out.get('send_error') or 'The calendar was not told.')}
 

@@ -8,7 +8,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import agenttools, server, verdicts
+from taskuary import agenttools, card, server, verdicts
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
@@ -111,7 +111,8 @@ def test_a_reply_nobody_has_written_is_nothing_set_up():
     assert verdicts.unsent(s, tid) == [] and f'Card rv{rid} ' not in events.take(s, tid)[0]
     s.update_review_draft(rid, 'Yes, Tuesday works.', None)
     assert [x['rid'] for x in verdicts.unsent(s, tid)] == [rid]
-    assert f'Card rv{rid} (the reply to erin@northwind.example (Erin Blake)): up for his press: "Yes, Tuesday works."' in events.take(s, tid)[0]
+    told = events.take(s, tid)[0]
+    assert f'Card rv{rid} (the reply to erin@northwind.example (Erin Blake)): {card.view(s, s.get_review(rid))["words"]}' in told and 'Its words: "Yes, Tuesday works."' in told, told
 
 
 def test_an_email_waiting_is_told_to_the_agent_with_its_words():
@@ -123,4 +124,6 @@ def test_an_email_waiting_is_told_to_the_agent_with_its_words():
         call(tid, 'propose_email', to='paula@northwind.example', subject='October report', text='Hi Paula, here is the October report.')
     s.add_comment(tid, 'owner', general.USER_TYPE, 'make it shorter')
     from taskuary import events
-    assert '(the email to paula@northwind.example): up for his press: "Hi Paula, here is the October report."' in events.take(s, tid, fresh=True)[0]
+    rid = s._one('SELECT MAX(ReviewId) AS r FROM review')['r']
+    told = events.take(s, tid, fresh=True)[0]
+    assert f'(the email to paula@northwind.example): {card.view(s, s.get_review(rid))["words"]}' in told and 'Its words: "Hi Paula, here is the October report."' in told, told

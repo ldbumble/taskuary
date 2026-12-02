@@ -14,6 +14,12 @@ HELD = r'C:\work\ledger'
 SAID = 'https://github.com/northwind/ledger/pull/12#issuecomment-1'
 
 
+def words(s, rid=None, tid=None) -> str:
+    "A card's own sentence (card.view) - the one the agent hears of it; `tid`: the task's newest card."
+    rid = rid or s._one('SELECT MAX(ReviewId) AS r FROM review WHERE TaskId=?', (tid,))['r']
+    return card.view(s, s.get_review(rid))['words']
+
+
 def told_with(s, tid, *said) -> str:
     "What its agent got: the words that rode the wake, and the events past its cursor that its turn is told (events.take)."
     return '\n'.join([*map(str, said), events.take(s, tid)[0]])
@@ -104,7 +110,7 @@ class EveryYesCarriesOn(unittest.TestCase):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         [n] = self.s.waiting_notes(self.tid)
         self.assertEqual(n['CreatedBy'], 'router', 'Taskuary\'s note - never drawn as the owner\'s (chatlog.beside, waitroom.batch)')
-        self.assertIn('he approved it', n['Note']); self.assertIn(SAID, n['Note'])
+        self.assertIn(words(self.s, rv['ReviewId']), n['Note']); self.assertIn(SAID, n['Note'])
         # ...and nothing invites a line about a link that did not come (agent walk 2, 2026-11-10: "No link came back with it", after every Send)
         self.assertNotIn('if it gave one', n['Note'])
 
@@ -119,7 +125,7 @@ class EveryYesCarriesOn(unittest.TestCase):
             end = time.time() + 5
             while not told and time.time() < end: time.sleep(.01)
         [(text, kw)] = told
-        self.assertFalse(kw.get('as_owner', True)); self.assertIn('he approved it', told_with(self.s, self.tid, text))
+        self.assertFalse(kw.get('as_owner', True)); self.assertIn(words(self.s, rv['ReviewId']), told_with(self.s, self.tid, text))
         self.assertFalse(general.follow_up(self.s, self.tid, said='again'), 'once per answer')
 
     def test_a_wake_that_never_started_leaves_the_next_press_to_start_it(self):
@@ -136,7 +142,7 @@ class EveryYesCarriesOn(unittest.TestCase):
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'the note was posted', review=sent_card(self.s, self.tid, THEN)), 'woke', 'the first woke nobody')
             end = time.time() + 5
             while not told and time.time() < end: time.sleep(.01)
-        self.assertEqual(len(told), 1); self.assertIn('he approved it', told_with(self.s, self.tid, told[0]))
+        self.assertEqual(len(told), 1); self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, told[0]))
 
     def test_a_send_whose_wake_never_started_is_still_news_to_the_next_turn(self):
         """No AI connected when he pressed Send on the agent's email: the send went, the wake did not start - and the press was marked told
@@ -154,7 +160,7 @@ class EveryYesCarriesOn(unittest.TestCase):
             end = time.time() + 5
             while not tried and time.time() < end: time.sleep(.01)
             time.sleep(.1)
-        self.assertIn('he pressed Send - it was sent to paula@northwind.example', events.take(self.s, self.tid)[0])   # ...still past its cursor: its next turn hears it
+        self.assertIn(words(self.s, rid), events.take(self.s, self.tid)[0]); self.assertIn('Went to paula@northwind.example', events.take(self.s, self.tid)[0])   # ...still past its cursor: its next turn hears it
     def test_a_second_press_while_the_first_wake_is_starting_rides_in_that_turn(self):
         # two held steps on two cards, pressed a few seconds apart on a resting agent: the second found its answer already woken and no session
         # up yet, so its words went nowhere - and the turn that started answered past it, so the agent never heard it
@@ -185,7 +191,7 @@ class EveryYesCarriesOn(unittest.TestCase):
              mock.patch.object(proposals, 'execute', return_value={'commented': 'northwind/ledger#7', 'url': SAID}):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         [(text, brief, shown)] = got
-        self.assertTrue(brief, "Taskuary's brief, never the owner's bubble"); self.assertEqual(shown, []); self.assertIn('he approved it', told_with(self.s, self.tid, text))
+        self.assertTrue(brief, "Taskuary's brief, never the owner's bubble"); self.assertEqual(shown, []); self.assertIn(words(self.s, rv['ReviewId']), told_with(self.s, self.tid, text))
 
     def ended(self):
         "A coding task whose agent worked it and whose session has ended (its transcript filed, nothing live, not idled out)."
@@ -208,7 +214,7 @@ class EveryYesCarriesOn(unittest.TestCase):
              mock.patch('taskuary.waitroom.deliver', return_value={'delivered': 1, 'state': 'restarted'}) as reopened:
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         [n] = self.s.waiting_notes(tid)
-        self.assertEqual(n['CreatedBy'], 'router'); self.assertIn('he approved it', n['Note']); self.assertIn(SAID, n['Note'])
+        self.assertEqual(n['CreatedBy'], 'router'); self.assertIn(words(self.s, rv['ReviewId']), n['Note']); self.assertIn(SAID, n['Note'])
         reopened.assert_called()
 
     def test_a_landing_no_agent_worked_says_so_and_starts_nobody(self):
@@ -237,7 +243,7 @@ class OneRoadIntoTheAgent(unittest.TestCase):
             while len(told) < 2 and time.time() < end: time.sleep(.01)
         self.assertLess(time.time() - t0, 2, "heard at once - never on the waiting room's clock")
         self.assertEqual([kw for _t, kw in told], [{'as_owner': False}] * 2, "one road: the same call for both, never the owner's line")
-        self.assertIn('he approved it', told_with(self.s, self.tid, *[t for t, _ in told])); self.assertIn("I'm done", told_with(self.s, self.tid, *[t for t, _ in told]))
+        self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, *[t for t, _ in told])); self.assertIn("I'm done", told_with(self.s, self.tid, *[t for t, _ in told]))
         self.assertEqual(self.s.waiting_notes(self.tid), [], 'nothing left for a clock to deliver')
 
     def test_who_it_is_from_says_the_road(self):
@@ -288,7 +294,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
             turn.set()
             [(text, kw)] = told
             self.assertTrue(kw.get('brief'), "Taskuary's brief in the chat (general.BRIEF_ACTOR) - never the owner's line")
-            self.assertIn('he approved it', told_with(self.s, self.tid, text))
+            self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, text))
             self.after()
 
     def test_on_a_pty_it_is_kept_as_a_seed_the_record_reads_as_a_brief(self):
@@ -315,7 +321,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'it ran', review=acted_card(self.s, self.tid)), 'told')
             self.after()
         [(text, brief)] = got
-        self.assertTrue(brief); self.assertIn('he approved it', told_with(self.s, self.tid, text))
+        self.assertTrue(brief); self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, text))
 
     def test_the_owners_own_answer_is_still_theirs(self):
         told = []
@@ -401,7 +407,7 @@ def test_a_card_he_writes_past_greys_in_its_place_on_every_agents_road_and_its_a
     rv = s.get_review(rid)
     told = heard.split(f'Card rv{rid} ')[-1]
     assert proposals.passed(rv), rv
-    assert f'Card rv{rid} ' in heard and 'greyed' in told, heard
+    assert f'Card rv{rid} ' in heard and words(s, rid) in told, heard
     # ...and it keeps its record: never pressable, said so
     out = verdicts.decide(s, s.get_review(rid), 'approve')
     assert (out['ok'], out['send_error']) == (False, proposals.passed_why(s, rv)), out
@@ -527,14 +533,14 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         self.assertTrue(out['ok'], out)
         notes = self.s.waiting_notes(tid)
         self.assertEqual(len(notes), 2, 'each press reaches the agent once')
-        self.assertIn('he approved it - it was done', notes[-1]['Note']); self.assertIn('1 row changed', notes[-1]['Note'])
+        self.assertIn(words(self.s, tid=tid), notes[-1]['Note']); self.assertIn('1 row changed', notes[-1]['Note'])
 
     def test_a_close_out_that_failed_still_waits_and_a_no_after_it_is_still_news(self):
         tid = self.coding_ended()
         rv = self.card(tid, '', 'close_issue', closeout=True)
         with mock.patch.object(proposals, 'linked', return_value=('northwind/ledger', 7)),              mock.patch('taskuary.ci._conn', side_effect=RuntimeError('GitHub is not answering')):
             out = self.press(rv)
-        self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid); self.assertIn('the card waits for his press', n['Note'])
+        self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid); self.assertIn(words(self.s, rv['ReviewId']), n['Note'])
         self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending', "a close-out is Taskuary's own card: its buttons stay")
         self.s._exec("UPDATE audit SET CreatedAt='2000-01-01 00:00:00' WHERE EntityType='review' AND Action=?", (general.TOLD,))
         self.s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'GitHub was down - press it again later.')
@@ -551,7 +557,7 @@ class AFailedPressIsHandedBack(unittest.TestCase):
             end = time.time() + 5
             while not told and time.time() < end: time.sleep(.01)
         [(text, kw)] = told
-        self.assertFalse(kw.get('as_owner', True)); self.assertIn('it failed (', told_with(self.s, tid, text))
+        self.assertFalse(kw.get('as_owner', True)); self.assertIn(words(self.s, tid=tid), told_with(self.s, tid, text))
 
     def test_no_agent_ever_on_it_wakes_nothing_and_the_card_says_only_its_error(self):
         tid = Factory(self.s).task('Copy the September rows', kind='coding'); rv = self.card(tid, 'INSERT INTO ledgr VALUES (1, 2)')
@@ -628,7 +634,7 @@ class AFailedSendIsHandedBack(unittest.TestCase):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
         self.assertEqual(out.get('delivery'), 'failed', out)
         [n] = self.s.waiting_notes(self.tid)
-        self.assertIn('it did not go', n['Note']); self.assertEqual(events.take(self.s, self.tid)[0], '', 'told once')
+        self.assertIn(words(self.s, self.rid), n['Note']); self.assertEqual(events.take(self.s, self.tid)[0], '', 'told once')
 
     def test_the_owners_own_words_on_a_send_that_failed_reach_its_agent(self):
         """He rewrote the reply in the box and pressed Send, and the provider refused it: its agent heard "IT DID NOT GO" and nothing of his
@@ -640,8 +646,8 @@ class AFailedSendIsHandedBack(unittest.TestCase):
              mock.patch.object(verdicts, 'context_moved', return_value=(False, None)):
             verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', 'Confirmed - and the new rate starts in March.')
         [n] = self.s.waiting_notes(self.tid)
-        self.assertIn('it did not go', n['Note']); self.assertIn('the new rate starts in March', n['Note'])
-        self.assertNotIn('what went:', n['Note'])
+        self.assertIn(words(self.s, self.rid), n['Note']); self.assertIn('the new rate starts in March', n['Note'])
+        self.assertNotIn('What went:', n['Note'])
 
 
 class OneCardAtATime(unittest.TestCase):
@@ -672,7 +678,7 @@ class OneCardAtATime(unittest.TestCase):
             out = self.press(push)
         self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid)
         self.assertIn('branch is protected', n['Note'])
-        self.assertIn(f'Card rv{note} (the email to erin@northwind.example): up for his press', n['Note'], 'it hears what waits, in the same hand-back')
+        self.assertIn(f'Card rv{note} (the email to erin@northwind.example): {words(self.s, note)}', n['Note'], 'it hears what waits, in the same hand-back')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [[note]], 'the email still stands')
         verdicts.withdraw(self.s, tid, 'the push was refused - nothing is live', 'agent', which=str(note))
         self.answered(tid, 'GitHub refused the push; I took the note to Erin back.')
@@ -720,11 +726,11 @@ class OneCardAtATime(unittest.TestCase):
             self.assertEqual(woken, [], 'a Dismiss woke the agent while LinkedIn still waited')
             self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [[li]], 'the one he wants is his to press')
             said = events.take(self.s, tid)[0]
-            for rid in (x, reddit): self.assertIn(f'Card rv{rid} (the post you asked for): he turned it down', said)
+            for rid in (x, reddit): self.assertIn(f'Card rv{rid} (the post you asked for): {words(self.s, rid)} - he turned it down', said)
             # ...and the no that leaves nothing waiting wakes nobody either: told with the turn his next line starts
             self.assertTrue(verdicts.decide(self.s, self.s.get_review(li), 'reject')['ok'])
         self.assertEqual(woken, [], woken)
-        self.assertIn(f'Card rv{li} (the post you asked for): he turned it down', events.take(self.s, tid)[0])
+        self.assertIn(f'Card rv{li} (the post you asked for): {words(self.s, li)} - he turned it down', events.take(self.s, tid)[0])
 
     def test_a_yes_with_its_own_next_step_pressed_before_the_rest_is_owed_its_wake_when_a_no_ends_the_row(self):
         "One card approved first - it names the agent's step after it - then the other dismissed: nothing waits, and the step is owed once."
@@ -770,7 +776,7 @@ class OneCardAtATime(unittest.TestCase):
         only = self.email(tid, 'gail@northwind.example', 'Gail - the rate is 4%.')
         with mock.patch.object(general, 'to_agent', side_effect=AssertionError('his no is heard with his next line, never by a wake')):
             self.assertTrue(verdicts.decide(self.s, self.s.get_review(only), 'reject')['ok'])
-        self.assertIn(f'Card rv{only} (the email to gail@northwind.example): he turned it down', told_with(self.s, tid))
+        self.assertIn(f'Card rv{only} (the email to gail@northwind.example): {words(self.s, only)} - he turned it down', told_with(self.s, tid))
 
 
 class TheChatMovedOn(unittest.TestCase):
@@ -787,6 +793,17 @@ class TheChatMovedOn(unittest.TestCase):
                                  'DraftText': json.dumps({'action': 'close_issue', 'closeout': True})})
         self.s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:00' WHERE ReviewId=?", (rid,))
         return rid
+
+    def test_a_card_raised_in_his_lines_own_second_is_told_by_which_came_first(self):
+        "queue-rec B, 2026-12-02: a post raised in the second he typed, just before his line, stood ungreyed beside it - the stamps tied."
+        from taskuary import conversation
+        before = self.closeout()
+        general.wait_line(self.s, self.tid, 'hold both - the numbers changed', line_id='l-hold')
+        after = self.closeout()
+        self.s._exec("UPDATE comment SET CreatedAt='2026-11-16 09:00:00' WHERE TaskId=?", (self.tid,))      # ...all three in one second
+        self.assertEqual(proposals.written_past(self.s, self.tid), {before}, 'the one raised before his line greys; the one after stands')
+        conversation.hear(self.s, self.tid, ['l-hold'])
+        self.assertTrue(proposals.passed(self.s.get_review(before)), 'set aside for good as its agent hears the line')
 
     def test_a_close_out_greys_the_moment_his_line_comes_and_presses_nothing(self):
         from taskuary import conversation

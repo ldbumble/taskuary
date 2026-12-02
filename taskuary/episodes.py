@@ -186,8 +186,7 @@ def own_verdicts(store, since: str) -> list:
     (_closed) - it read as a second episode, and its note, Taskuary's words, as the owner's (the audit, 2026-11-13)."""
     from .concierge import CLOSED_TASK
     from .processing_unread import OWNER_ACTORS
-    return store._rows(f"SELECT * FROM review WHERE DecidedBy IN ({','.join('?' * len(OWNER_ACTORS))}) AND Status IN ('edited','rejected','no_reply') "
-                       "AND IFNULL(DecideNote,'')<>? AND IFNULL(DecidedAt,CreatedAt)>=? ORDER BY IFNULL(DecidedAt,CreatedAt)", (*OWNER_ACTORS, CLOSED_TASK, since))
+    return store.owner_corrections(OWNER_ACTORS, CLOSED_TASK, since)
 
 
 def _closed(store, since: str, me: set) -> list:

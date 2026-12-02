@@ -6,7 +6,7 @@ Invented people only."""
 import json, unittest
 from unittest import mock
 
-from taskuary import continuity, events, general, proposals, llm as llm_mod
+from taskuary import card, continuity, events, general, proposals, llm as llm_mod
 from taskuary.store import MemoryStore
 
 
@@ -68,7 +68,7 @@ class Events(unittest.TestCase):
         s.decide_review(rid, 'approved', 'Hi Gail - the plan is attached.', 'owner')
         turn = self.say(s, tid, 'what is left?')
         self.assertEqual(turn.count(f'Card rv{rid}'), 1)
-        self.assertIn('he approved it', turn)
+        self.assertIn(card.view(s, s.get_review(rid))['words'], turn)
         self.assertIn('what is left?', turn)
         self.assertNotIn(f'rv{rid}', self.say(s, tid, 'thanks'))     # ...and the turn after hears it no more
 
@@ -230,7 +230,7 @@ def test_a_card_his_line_greyed_is_told_to_the_turn_that_line_begins():
     finally: general.OPENING.discard(tid)
     # ...said as set aside because the chat moved on - never "greyed by his line ... keep_card": nothing brings it back (the owner, 2026-11-30:
     # "You can never even relight an action card once we are past it by next turn")
-    assert f'Card rv{rid}' in told and proposals.SET_ASIDE in told and 'keep_card' not in told, told
+    assert f'Card rv{rid} ' in told and card.view(s, s.get_review(rid))['words'] in told and 'keep_card' not in told, told
 
 
 def test_what_a_pressed_card_did_is_said_in_words_and_a_post_for_the_browser_never_as_done():
@@ -242,7 +242,7 @@ def test_what_a_pressed_card_did_is_said_in_words_and_a_post_for_the_browser_nev
         rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
         s.decide_review(rid, 'approved', json.dumps({**post, 'result': result}), 'owner')
     told = events.render(events.pending(s, tid), fresh=True)
-    assert "nothing is posted until the site's own Post goes" in told and "{'browser': True}" not in told, told
+    assert "Nothing is posted until the site's own Post goes" in told and "{'browser': True}" not in told, told
     assert 'https://social.example/p/1' in told and "'headline'" not in told and 'urn:1' not in told, told
 
 

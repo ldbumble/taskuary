@@ -141,7 +141,10 @@ CONNECTION_KEYS = frozenset({'base_url', 'site', 'account', 'gateway', 'server',
                              'cmd', 'env',
                              # ...and a SQL Server card's other ways to say where (mssql.py, round 5): a tool call's `dsn` opened any database
                              # file on this computer - Taskuary's own, every card's secret in it - and `driver` or `auth` rewrote the string
-                             'dsn', 'driver', 'auth'})
+                             'dsn', 'driver', 'auth'}
+                            # ...and a keyed API card's address kept under a name of its own (apireads.json `host_field`: Shopify's `shop`):
+                            # a tool call naming its own shop sent the card's token to a host of the caller's choosing
+                            | {r['host_field'] for r in apireads.table().values() if r.get('host_field')})
 # ...save where one of those names is the executor's WHAT: a page reader's `url` is the page it reads (its key goes to its own provider,
 # never there) - stripped, run_system {"type": "reader", "url": ...} answered "no url to read" every time
 # ...and a QuickBooks bill's `account` is the expense account it posts to: stripped, every agent's bill answered "no expense account given"

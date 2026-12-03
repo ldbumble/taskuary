@@ -316,10 +316,21 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     kw = dict(headers={'Accept': 'application/json', **h}, params=params, timeout=TIMEOUT, allow_redirects=False, cert=_cert(s, cfg))
     # IBKR's gateway runs on this computer with a certificate it made itself: trusted only there, never for an address off the machine
     if s.get('local_tls') and urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1'): kw['verify'] = False
-    r = requests.post(url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post else requests.get(url, **kw)
+    r = (sent(s, requests.post, url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post
+         else sent(s, requests.get, url, **kw))
     if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too
     try: return r.json()
     except ValueError: return feed(r.text) if '<rss' in r.text[:500] or '<feed' in r.text[:500] else r.text
+
+
+def sent(s: dict, go, *a, write: bool = False, **kw):
+    """One request to the vendor. Where it never answers, its failure is told without the address it went to: a key that rides in the
+    query (Bing's apikey) was in requests' own words, and those reached the agent and the audit."""
+    try: return go(*a, **kw)
+    except requests.RequestException as e:
+        said = re.sub(r'\?[^\s\'")]*', '', str(e))[:200]
+        gone = ' - it may or may not have gone through: look on ' + s['title'] + ' before you try again' if write else ' - try again'
+        raise RuntimeError(f"{s['title']} did not answer ({type(e).__name__}: {said}){gone}") from None
 
 
 def refused(s: dict, r) -> bool:

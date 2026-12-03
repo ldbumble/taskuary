@@ -38,7 +38,7 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     base, h, q, _ = apireads.request_parts(t, cfg, key, store)
     kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=TIMEOUT, allow_redirects=False)
     if body is not None: kw['data' if s.get('write_as') == 'form' else 'json'] = body
-    r = requests.request(m, apireads.url_of(t, cfg, path, base), **kw)
+    r = apireads.sent(s, requests.request, m, apireads.url_of(t, cfg, path, base), write=True, **kw)
     if r.status_code >= 300 or apireads.refused(s, r): raise apireads.answered(s, apireads.auth_of(s, cfg), r, s.get('write_scope') or 'write access')
     try: return r.json()
     except ValueError: return r.text

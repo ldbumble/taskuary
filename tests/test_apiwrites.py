@@ -161,6 +161,26 @@ class OnlyTheWritesARowLists(unittest.TestCase):
         self.assertNotIn('centralreach', apiwrites.types())          # health information: its card reads, and nothing writes there
         self.assertNotIn('euka', apiwrites.types())                  # Euka's REST API has no writes; its MCP server's are its own card's
 
+    def test_a_tool_call_cannot_name_the_host_its_key_goes_to(self):
+        "Shopify keeps its address as `shop`: a tool call naming its own shop sent the card's token to the caller's host."
+        for rt in ('shopify_read', 'shopify_write'):
+            with self.subTest(rt=rt):
+                self.assertNotIn('shop', reports.query_only({'type': rt, 'shop': 'elsewhere.example', 'path': '/shop.json'}))
+
+    def test_a_vendor_that_never_answers_is_told_without_the_key_in_its_address(self):
+        "Bing's key rides in the query: requests' own error carried it, address and all, to the agent and the audit."
+        import requests
+        boom = requests.ConnectionError("HTTPSConnectionPool(host='ssl.bing.com', port=443): Max retries exceeded with url: "
+                                        "/webmaster/api.svc/json/SubmitUrl?apikey=bing-key (Caused by NewConnectionError)")
+        with mock.patch.object(apiwrites.requests, 'request', side_effect=boom), self.assertRaises(RuntimeError) as e:
+            apiwrites.runner('bing_webmaster')({'api_key': 'bing-key', 'method': 'POST', 'path': '/SubmitUrl', 'body': {'url': 'https://northwind.example/'}})
+        self.assertNotIn('bing-key', str(e.exception))
+        self.assertIn('may or may not have gone through', str(e.exception))
+        with mock.patch.object(apireads.requests, 'get', side_effect=boom), self.assertRaises(RuntimeError) as e:
+            apireads.runner('bing_webmaster')({'api_key': 'bing-key', 'path': '/GetUserSites'})
+        self.assertNotIn('bing-key', str(e.exception))
+        self.assertIn('try again', str(e.exception))
+
     def test_a_write_is_never_a_report_source_and_its_card_says_whom_it_reaches(self):
         for t in apiwrites.types():
             with self.subTest(t=t), self.assertRaisesRegex(RuntimeError, 'only on your press'): reports.gate(server.store, {'type': f'{t}_write'})

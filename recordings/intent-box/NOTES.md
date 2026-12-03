@@ -1,37 +1,47 @@
-# intent-box recording — what was seen (second take, after the fix)
+# intent-box recording — things picked inline as tokens (third take)
 
-Branch `origin/intent-box` at 64b3bab (the fix on top of 431eb78, 4bdabf9), `taskuary --demo` on :8742, 1280x800, typing 120 ms/key.
-Recorded with `website/browser/recorder.mjs` (Chrome screencast, every paint) by `record.mjs` here; `intent-box.mp4` is those frames
-at their real spacing, re-encoded H.264 30 fps, 40.2 s. Captions: `intent-box.srt`.
+Branch `origin/intent-box` at aaf16e6 (d94968f, then the fixes this walk found), `taskuary --demo` on :8742, 1280x800, typing 130 ms/key.
+Recorded with `website/browser/recorder.mjs` (Chrome screencast, every paint) by `record.mjs` here; `intent-box.mp4` is those frames at
+their real spacing, re-encoded H.264 30 fps, 29.6 s. Captions: `intent-box.srt`.
 
-**Chips come from a stand-in model.** No AI key exists in this environment. The demo's own scripted suggester (`demo._suggest`)
-answered every `/api/suggest`, wrapped by a launcher outside the repo so it answers after ~150 ms. No product code was changed for it.
+**The ranker is a stand-in.** No TypeSafe key exists in this environment. A launcher outside the repo replaced `jev.ask` with an answer
+after ~200 ms (0.70 for an act a typed word starts, 0.28 for a person, 0.08 for a task or note, 0.03 otherwise - the shape of the owner's
+measured `email er`: Email 0.70, Erin Blake 0.28), reported a TypeSafe card so the ranker is used, and kept Settings from saying there is
+no card. No product code was changed for it. What the real Jev keeps or drops is not in this video: run `tools/suggest_bench.py` on his
+machine for that.
 
-`record.mjs` now also samples every paint (requestAnimationFrame) and keeps each change: chip count and words, the chip row's top,
-New's card bottom, and the Settings engine picker's top - in `log.json` (not committed; the numbers below are from it).
+`record.mjs` samples every paint (requestAnimationFrame) and keeps each change - the list's rows, its top and left, the tokens, how far
+the token layer stands from the box, the box's words - in `log.json` (not committed; the numbers below are from it).
 
-Timeline: (a) New 0–13.9 s · (b) task chat 13.9–23.1 s · (c) Settings 23.1–40.2 s.
+Timeline: (a) New 0–10.9 s · (b) task chat 10.9–24.3 s · (c) Settings 24.3–29.6 s.
 
-## The first take's findings, now
-1. **Chips clear New's card** — row top 237 px, card bottom edge 231 px, every frame chips showed (shot 1). Fixed.
-2. **No blank beat after a take** — Tab (4.08 s): 3 chips → the 2 others stand at once → the answer arrives with the same words, nothing
-   moves. Click (6.00 s): 2 → 1 standing → 6.28 s the new pair replaces it in place. Chat Tab (18.77 s): 3 → 2 standing. In no frame
-   were the chips gone between the take and the answer. Fixed.
-3. **Nothing after Enter** — 10.28 s: chips go with the send and stay gone, including when the demo refuses the start and puts the words
-   back (shot 4: the red demo line is uncovered). Chat: chips gone at the send (19.49 s). Fixed.
-7. **Settings order** — `suggest_on`, `suggest_engine`, then `intent1_key`, `intent1_url`, directly under the picker, only while Intent-1
-   is picked (shot 6); own AI: the key and address are gone. Fixed.
-8. **Settings does not move on a pick** — picker row top 552 px before and after Intent-1, 371 px before and after the pick back to own
-   (the script had scrolled to the key in between); select width 262 px throughout. Fixed. Found while fixing: once the rows came and went,
-   the chat's hold on the card snapped the page 181–430 px back to an older place; that is fixed in the same commit.
+## What it shows
+- **'/' lists acts, only what the demo's connections take** (shot 1): Email, Message on Northwind Teams, Create/Close issue on GitHub,
+  Message on WhatsApp, Post on LinkedIn, Schedule a meeting, Report, Dashboard, Routine. `/po` narrows to Post on LinkedIn; Enter, while
+  picking with '/', puts it in.
+- **'@' lists people with their addresses**, latest correspondents first (shot 2); `@ma` → Marcus Reed, Tab puts him in (shot 3).
+- **A token is one unit**: Backspace takes the space after it, the next Backspace the whole "Marcus Reed" (shot 4, 8.67 s).
+- **`email er` in a task's chat** (shot 5): Email and Erin Blake at once (12.84 s, plain match), the same two after the pause in the
+  stand-in's order. A click on Email: "email" becomes [Email], the list is Erin Blake alone; a click on her: [Email] [Erin Blake] (shot 6).
+- **Enter carries the tokens** (23.35 s): the POST is `{"text": "Email Erin Blake the signed audit list", ..., "picked": [{"kind":
+  "action", "id": "email"}, {"kind": "person", "id": "eblake@northwind.example"}]}`; his bubble reads his words alone (shot 7). The demo
+  runs no agent, so the facts the agent would hear are pinned by `tests/test_suggest.py` (the real road, no mocks), not shown here.
+- **Settings** (shot 8): Suggestions, Next words from (nothing - things only, by default), Ranked by (TypeSafe Jev).
+
+## Found in the first two takes, fixed in aaf16e6
+1. **A blank frame at `email e`** — the page asked with the caret where it stood before the key (after the space), got nothing, and the
+   list blinked off for one paint. The caret is now read off the box. This take: Email stands through every key of `email er`.
+2. **The list slid right with every key** (left 598→638 px over `email er`). It now stands at the start of the words it is for: left
+   591 px from `em` to `email er`.
+3. **The list went at the space and came back with the next letter** — past a space the act a whole word named stays offered.
+4. **Titles under prose**: typing "the signed audit list" brought up task titles under `th`, `sig`, `aud`, `li` and took them away at the
+   next key. Tasks, files and notes now come only with the pause, from four letters, and never the task the box is in.
+5. **The token chips stood a line below the words** (first build, found before recording): the layer is placed by where both stand on
+   screen. Every paint of this take: layer offset 0 px.
 
 ## Still there (honest)
-- **One-frame "Working…" on New's Enter** (10.31 s, ~50 ms): the line is drawn as a chat bubble before the demo's refusal restores the
-  box. The demo refusing `/api/start`, not the chips (finding 3/4 of the first take).
-- **The task does not start in the demo** — `/api/start` is not a demo-allowed write, so scene (a) ends on the refusal.
-- **Settings, back to own AI:** the two rows go and blank room stays under the page's last row while it is scrolled to its foot - the cost
-  of the picker not moving; it goes when the page grows or he scrolls. The open MUI menu fades over it for ~150 ms.
-- One paint sample at the pick back to own read the picker 181 px low for a single requestAnimationFrame before the hold put it back;
-  the painted screencast frames (36.46–36.61 s) show it never moved - a layout read before the paint, not a visible jump.
-- Stand-in chips are not always sensible (chip text is appended, never inserted); the chat's own scroll after a send (finding 6) was
-  not looked at here.
+- **One flash in prose**: at "audit `li`" the list showed Post on LinkedIn for ~150 ms (19.36–19.51 s) and went at the next key. An act or
+  a person is still offered at once from two letters (`er` must find Erin); the real Jev at the pause decides whether anything stays.
+- **The picked word is replaced by the thing's own name**: "email" becomes "Email", "er" becomes "Erin Blake" - the token is the thing.
+- In New the demo refuses `/api/start`, so Enter there was not recorded; the same `picked` rides New's start (tested in node and python).
+- A pick made from a list that is a key behind uses the words it matched, found again before the caret; not seen to misplace here.

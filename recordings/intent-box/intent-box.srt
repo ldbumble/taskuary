@@ -1,11 +1,11 @@
 1
-00:00:00,000 --> 00:00:13,800
-New's box (demo world). Chips come from a stand-in model: the demo's scripted suggester, answering after ~150 ms - not a real AI.
+00:00:00,000 --> 00:00:10,900
+New's box (demo world). '/' lists the acts the demo's connections take, '@' its people; Enter or Tab puts one in as a token, Backspace takes a token out whole.
 
 2
-00:00:13,800 --> 00:00:23,100
-A task's chat box: chips drawn above the box. Chips from the stand-in model.
+00:00:10,900 --> 00:00:24,300
+A task's chat box: "email er" offers Email and Erin Blake, ordered at the pause by a STAND-IN ranker (~200 ms, not TypeSafe Jev). Enter sends his line with its tokens.
 
 3
-00:00:23,100 --> 00:00:40,200
-Settings > Assistant: the suggestions switch, "Suggestions come from", then Intent-1's key and address - shown only with Intent-1 picked.
+00:00:24,300 --> 00:00:29,600
+Settings > Assistant: Suggestions, Next words from (nothing by default), Ranked by (TypeSafe Jev).

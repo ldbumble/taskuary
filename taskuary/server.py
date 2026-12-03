@@ -5530,7 +5530,7 @@ def press_review(st, rid: int, body: DecideBody):
     rv = st.get_review(rid)
     if not rv: raise HTTPException(404, 'review not found')
     from . import card
-    from .verdicts import VERB2STATUS, context_moved, decide as land
+    from .verdicts import VERB2STATUS, decide as land, stands
     if body.verb not in VERB2STATUS: raise HTTPException(422, 'bad verb')
     from .proposals import unlike_shown
     if (changed := unlike_shown(rv, body.shown, body.verb, st)): return changed
@@ -5553,17 +5553,7 @@ def press_review(st, rid: int, body: DecideBody):
             and not card.doubt(rv)):
         # ...against the thread as the store holds it: what came in arrives by the mail's own poll, never a poll his press waits on (the code
         # judge, 2026-12-03: a Send's poll was 73 of its statements, and a sync behind refused his press)
-        moved, latest = context_moved(st, rv)
-        # ...AN AGENT'S CARD GOES ON THIS PRESS, AS SHOWN (the owner, 2026-12-03: what comes in while a card waits is a pending input by the
-        # box - he has seen it - "once the card is settled it enters the transcript in its place and the agent hears it"; locked rule 2: a
-        # press executes exactly what was shown): the first press said "nothing was sent" and the second sent the same words. It stands
-        # against the thread as it is now, and its agent hears what came in once it is settled (verdicts._row_ended)
-        if moved and rv.get('TaskId'):
-            from . import general as _g, operations as _ops
-            from .wrapup import agent_drafted as _agent
-            if _agent(rv) or _g._last_said(st, rv['TaskId'])[0]:
-                st.pin_review_context(rid, rv['MessageId'], _ops.message_revision(st, rv['TaskId']))
-                rv, moved = st.get_review(rid) or rv, False
+        rv, moved, latest = stands(st, rv)             # ...an agent's card goes on this press, as shown
         if moved:
             # The click does not send (PW-239): the context materially changed - a new inbound line, a triage
             # update - so the owner is interrupted with what arrived. Their own edit is kept for comparison, the
@@ -5576,23 +5566,13 @@ def press_review(st, rid: int, body: DecideBody):
                 st.hold_review_edit(rid, {**his_edit(rv), 'text': yours})
             if mine and rv.get('TaskId'):
                 st.add_comment(rv['TaskId'], ACTOR, 'human', f'Your edited reply, kept for comparison - the thread moved before it was sent:\n{yours[:4000]}')
-            draft, kept = None, None
-            from . import general
-            from .wrapup import agent_drafted
-            # AN AGENT'S TASK IS NEVER REWRITTEN HERE, its own letter or not (the owner, 2026-11-27: "side model should never work in agent
-            # canvas"): the responder's fresh draft answered whoever wrote last, and the session's question to the person it meant was gone
-            # (2026-11-02). It stays as written, to whom it was written; its agent hears what arrived as every arrival, and is never told he
-            # pressed a Redraft he did not. What arrived is shown, and it now stands against the thread as it is - the next press sends it
-            if rv.get('TaskId') and (agent_drafted(rv) or general._last_said(st, rv['TaskId'])[0]):
-                from . import operations
-                st.pin_review_context(rid, rv['MessageId'], operations.message_revision(st, rv['TaskId']))
-                kept = draft = str(rv.get('DraftText') or '')
-            else:
-                try:
-                    draft = (responder.draft_for_review(st, rv['TaskId'], rid, pressed=True)
-                             if rv.get('TaskId') else responder.draft_for_message(st, latest, rid))
-                except Exception as e:
-                    logger.warning(f'could not refresh stale review {rid}: {e}')
+            # ...only a reply no agent wrote, on a task no agent worked, is ever here (an agent's went on the press, above)
+            draft = None
+            try:
+                draft = (responder.draft_for_review(st, rv['TaskId'], rid, pressed=True)
+                         if rv.get('TaskId') else responder.draft_for_message(st, latest, rid))
+            except Exception as e:
+                logger.warning(f'could not refresh stale review {rid}: {e}')
             now = st.get_review(rid) or rv
             # ...and said truthfully: nothing went, and - where the refreshed draft answers someone else now - to whom it goes
             them = lambda r: str((st.get_message(r.get('MessageId')) or {}).get('FromEmail') or '').lower() if r.get('MessageId') else ''
@@ -5609,9 +5589,8 @@ def press_review(st, rid: int, body: DecideBody):
                                               'SentAt': latest.get('SentAt'), 'preview': str(latest.get('BodyText') or '')[:1500]} if latest else None),
                                   'triage': triage, 'yours': yours or None, 'refreshed': draft},
                     'send_error': ('New messages arrived after this draft. Nothing was sent. '
-                                   + ('It is kept as its agent wrote it - read what arrived, and send it again if it still stands.' if kept is not None
                                       # ...his own words stay in the box: the draft written for what arrived is offered beside them, never over them
-                                      else 'Your words are kept as you wrote them' + (' - a draft for what arrived is shown beside them' if draft else '')
+                                   + ('Your words are kept as you wrote them' + (' - a draft for what arrived is shown beside them' if draft else '')
                                       + '; review and approve again.' if mine
                                       # ...said only where a draft was written over the old one: a refresh that did not land is not one
                                       else 'I refreshed it with the latest context' + (f' - it now answers {moved_to}' if moved_to else '')

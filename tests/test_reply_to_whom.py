@@ -160,17 +160,16 @@ class SendGoesToThem(NoHook):
         self.assertIn('Which room rate', body)
         self.assertTrue(any('gail@northwind.example' in (c['Body'] or '') for c in s.list_comments(tid)))   # Notes say to whom it went
 
-    def test_a_line_on_its_own_thread_interrupts_once_and_keeps_the_agents_words(self):
+    def test_a_line_on_its_own_thread_under_the_agents_card_stops_nothing_and_his_send_goes_as_shown(self):
+        # the owner, 2026-12-03: what comes in while a card waits is by the box - he has seen it - and his press executes what was shown
+        # (locked rule 2): the first press said "nothing was sent" and the second sent the same words
         s = MemoryStore(); tid, gail, _ = world(s)
         rid = wrapup.agent_reply(s, tid, ASK, 'coding', to='Gail Moreno')['review_id']
         mail(s, tid, 'g2', 'AAQk-gail', 'Gail Moreno', 'gail@northwind.example', '2026-11-02 12:40:00', 'Also - the bad debt rate is .015.')
-        data, send, redraft = self.approve(s, rid, ASK)
-        self.assertFalse(data['ok']); self.assertTrue(data['stale']); send.assert_not_called(); redraft.assert_not_called()
-        self.assertIn('Nothing was sent', data['send_error']); self.assertEqual(data['draft'], ASK)
         rv = s.get_review(rid)
         self.assertEqual((rv['DraftText'], rv['DraftBy'], rv['MessageId'], rv['Status']), (ASK, 'agent:coding', gail, 'pending'))
-        data, send, _ = self.approve(s, rid, ASK)                                            # seen now: the next press sends, to her
-        self.assertTrue(data['ok'], data); self.assertEqual(send.call_args[1]['to'], ['gail@northwind.example'])
+        data, send, redraft = self.approve(s, rid, ASK)
+        self.assertTrue(data['ok'], data); redraft.assert_not_called(); self.assertEqual(send.call_args[1]['to'], ['gail@northwind.example'])
 
     def test_a_draft_pinned_to_an_fyi_is_not_stale_forever(self):
         # the reply answered a filed "Perfect!", which the material check skips - without a pinned revision it was never current

@@ -6,7 +6,6 @@ joins a task with an agent conversation (or a pending reply) is that agent's nex
 the question of what is left - which may be no reply at all. The agent can mark the draft not needed; it is never deleted, never
 sent and the task never closed by it.
 """
-import pytest
 import json, unittest
 from unittest import mock
 
@@ -49,14 +48,14 @@ def ingested(s, m, intent='task', **extra):
 def names(calls): return [getattr(c[0][0], '__name__', '') for c in calls]
 
 
-def drafted_task(s):
-    """A general task its assistant worked: a conversation on it, and the reply it drafted waiting for the owner's Send."""
+def drafted_task(s, card=True):
+    """A general task its assistant worked: a conversation on it, and - `card` - the reply it drafted waiting for the owner's Send."""
     out, calls = ingested(s, mail())
     tid = out['task_id']
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Can you answer Erin?')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted a reply: it ships next week.')
     mid = s.list_messages(tid)[0]['MessageId']
-    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Erin - it ships next week.'})
+    rid = card and s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Erin - it ships next week.'})
     general.OPENING.discard(tid)
     return tid, rid
 
@@ -64,9 +63,8 @@ def drafted_task(s):
 class ThreadChangeReplans(unittest.TestCase):
     def tearDown(self): general.OPENING.clear()
 
-    @pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
     def test_someone_else_answering_wakes_the_agent_once_with_the_change(self):
-        s = store(); tid, rid = drafted_task(s)
+        s = store(); tid, _ = drafted_task(s, card=False)
         out, calls = ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
         self.assertEqual((out['task_id'], names(calls)), (tid, ['_replan_general']))
         turn = calls[0][0][-1]
@@ -75,6 +73,29 @@ class ThreadChangeReplans(unittest.TestCase):
         self.assertIn("THE THREAD CHANGED: Gail Moreno wrote on this task (by Email) - their words, not the owner's", turn)   # the fact; re-planning is the agent's
         self.assertNotIn('TASKUARY-SUMMARY', turn)                 # ...how a turn ends is said once, in the startup context (selfclose.SUMMARY_LINE)
         self.assertIn(tid, general.OPENING)
+
+    def test_under_a_reply_that_waits_for_his_send_it_wakes_nobody_and_his_press_wakes_the_agent_once_with_it(self):
+        """The owner, 2026-12-03: what comes in while a card waits is a pending input by the box - the card stands as shown, lit - and
+        "once the card is settled it enters the transcript in its place and the agent hears it": one wake, with her words."""
+        from taskuary import chatlog, events, proposals
+        s = store(); tid, rid = drafted_task(s)
+        _out, calls = ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
+        _out, more = ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Erin Blake',
+                                         'from_email': 'erin@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
+        self.assertFalse({'_replan_general', '_replan_pass'} & set(names(calls) + names(more)), 'nothing wakes it while a card waits')
+        self.assertNotIn(tid, general.OPENING)
+        self.assertTrue(chatlog.card_waits(s, tid)); self.assertEqual(proposals.written_past(s, tid), set(), 'the card stands lit: no message moved the chat past it')
+        with mock.patch.object(senders, 'wrote_to', return_value=True), \
+             mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+            self.assertEqual(ingest.code_of(ingest.wake_why(s, tid, mail(**GAIL), None, {'intent': 'fyi'})), 'card')
+        with mock.patch.object(general, 'to_agent', return_value='told') as told:
+            self.assertTrue(verdicts.decide(s, s.get_review(rid), 'reject', None, None, 'owner')['ok'])
+        told.assert_called_once()                                                          # his press settled the card: the one wake
+        turn = events.take(s, tid)[0]
+        self.assertLess(turn.index('I booked the courier'), turn.index('Thanks Gail!'))     # ...with all of it, in the order it came
+
+    def test_the_agent_puts_its_draft_down_and_the_task_stays_open(self):
+        s = store(); tid, rid = drafted_task(s)
         # the stand-in agent decides no reply is needed: the draft is put down - kept under Not sent, no card, no Send - and the task stays open
         got = verdicts.not_needed(s, tid, 'Gail Moreno answered this', 'assistant')
         self.assertTrue(got['ok'])
@@ -99,19 +120,17 @@ class ThreadChangeReplans(unittest.TestCase):
         lb = events.take(s, tid)[0]
         self.assertIn("The owner's own message on the thread", lb); self.assertIn('Friday - Gail has the courier.', lb)
 
-    @pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
     def test_a_second_line_while_the_turn_is_live_queues_once(self):
-        s = store(); tid, rid = drafted_task(s)
+        s = store(); tid, _ = drafted_task(s, card=False)
         _out, first = ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
         _out, second = ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Erin Blake',
                                             'from_email': 'erin@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
         self.assertEqual((names(first), names(second)), (['_replan_general'], ['_replan_pass']))   # queued behind the live turn, no second start
 
-    @pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
     def test_a_full_house_queues_the_replan_and_a_free_slot_runs_every_line(self):
         # ...never "type to carry on" for a turn nobody picks up (the owner, 2026-11-10: "job of agent is to be helpful and do as much as possible")
         from taskuary import blackboard
-        s = store(); tid, rid = drafted_task(s)
+        s = store(); tid, _ = drafted_task(s, card=False)
         with mock.patch.object(ingest, 'has_room', return_value=False):
             _out, first = ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
             ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Erin Blake',
@@ -125,10 +144,9 @@ class ThreadChangeReplans(unittest.TestCase):
         self.assertLess(said.index('I booked the courier'), said.index('Thanks Gail!'))                    # one turn, in the order they came
         self.assertIsNone(s.get_dispatch(tid))
 
-    @pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
     def test_one_gate_for_a_stopped_agent_reads_the_verdicts_danger(self):
         # ONE GATE (2026-11-10): waking a stopped agent read the verdict's danger only while the agent was live
-        s = store(); tid, rid = drafted_task(s)
+        s = store(); tid, _ = drafted_task(s, card=False)
         with mock.patch.object(senders, 'wrote_to', return_value=True), \
              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
             self.assertEqual(ingest.wake_why(s, tid, mail(**GAIL), None, {'intent': 'fyi'}), '')
@@ -142,11 +160,10 @@ class ThreadChangeReplans(unittest.TestCase):
             s.set_setting('general_auto_enabled', 'off', 't')
             self.assertIn('switched off', ingest.wake_why(s, tid, mail(**GAIL), None, None, own=True))
 
-    @pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
     def test_a_new_question_on_a_finished_agents_task_wakes_it(self):
         # Erin writes again with a question of her own (reply_only, not an aside): the agent re-plans with her words - it was only the
         # tool-less writer that heard it, and the agent's chat never moved
-        s = store(); tid, rid = drafted_task(s)
+        s = store(); tid, _ = drafted_task(s, card=False)
         _out, calls = ingested(s, mail(external_id='x4', body='Also - can it go to the north office instead?', sent_at='2026-11-03 11:00'), intent='reply_only')
         self.assertIn('_replan_general', names(calls))
         self.assertIn('can it go to the north office instead', calls[names(calls).index('_replan_general')][0][-1])

@@ -124,9 +124,8 @@ def test_a_press_that_fails_stays_on_its_card_and_wakes_once(tmp_path, monkeypat
 def test_trust_on_a_strangers_message_starts_the_agent_on_what_was_held(tmp_path, monkeypatch):
     with W.world(tmp_path, monkeypatch) as r:
         who = dict(from_email='sales@vendor.example', from_name='Gail Moreno')
-        r.teams(TASK, wrote=False, body='Could you send the spring order quantities?', **who)
+        r.teams(TASK, wrote=False, body='Could you send the spring order quantities by Friday?', **who)
         assert r.quiet(label='held: nothing starts by itself')
-        r.teams({**TASK, 'refines': False}, wrote=False, body='Following up - we need them by Friday.', **who)
         r.type('check what we ordered last spring')
         assert r.quiet(label='his line waits behind Trust')
         got = r.press(f'/api/tasks/{r.tid}/trust', label='press Trust').json()
@@ -159,8 +158,6 @@ def test_dismiss_is_his_no_the_calls_answer_and_wakes_nobody(tmp_path, monkeypat
 
 
 # ── ALL OF IT AT ONCE: thirty inputs from every side ───────────────────────────────────────────────────────────────────────────
-# ...not run: it times out (conftest's watchdog ends the whole shard), which an xfail that runs would not survive
-@pytest.mark.xfail(run=False, strict=False, reason='scenario rescripted on core-design')
 def test_thirty_messages_from_all_sides_each_stand_once_in_the_order_they_were_heard(tmp_path, monkeypatch):
     """Erin, Gail and a Teams room write while the owner types, answers on the thread himself and presses - at rest, mid-turn and under a card
     that waits. Every input is in the chat once, in an order that never changes, and the agent is told each once."""

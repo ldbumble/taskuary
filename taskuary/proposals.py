@@ -1030,13 +1030,16 @@ def bears(store, r: dict, m: dict | None, reach=None) -> bool:
     """DOES AN INPUT BEAR ON CARD `r` - what it greys (the owner, 2026-11-23, narrowing 11-16's "any input greys every waiting card": a chat
     line from one colleague greyed another's ready reply, and its agent redrafted it for nothing). His own line on the task (`m` None) bears on
     every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved on.."; it
-    replaced walk 23's exception) - and what still applies is a new card of its agent's. A message bears only on a card to someone it is from -
-    his own, to someone it went to - or on a card written on its own thread. Structure, never meaning. `reach`: the card's (reached)."""
+    replaced walk 23's exception) - and what still applies is a new card of its agent's. A message of his own bears only on a card to
+    someone it went to, or on a card written on its own thread; anybody else's on none. Structure, never meaning. `reach`: the card's (reached)."""
     if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
+    # ...AND NOBODY ELSE'S MESSAGE MOVES THE CHAT PAST A CARD (the owner, 2026-12-03: what comes in while a card waits is a pending input by
+    # the box, and the card goes on his press as shown - ingest.asked): it greyed the card it bore on while it waited by the box, so the
+    # card could not be pressed, its settling never came, and the agent was never woken. Only what he wrote himself moves it
+    if not m.get('Own'): return False
     from .context import _recipients
     to, conv = reach or reached(store, r)
-    who = {a.lower() for a in _recipients(m)} if m.get('Own') else {str(m.get('FromEmail') or '').lower()} - {''}
-    return bool(who & to) or bool(m.get('ConversationId')) and m['ConversationId'] == conv
+    return bool({a.lower() for a in _recipients(m)} & to) or bool(m.get('ConversationId')) and m['ConversationId'] == conv
 def reached(store, r: dict) -> tuple:
     "(the addresses card `r` goes to, the thread of the message it answers) - what a message bears on it by (bears), read once a card."
     from .continuity import addressees, answers

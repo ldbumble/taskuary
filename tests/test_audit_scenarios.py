@@ -31,7 +31,6 @@ OPEN = {}
 @pytest.mark.parametrize('name', sorted(set(A.SCENARIOS) - {'j'}))
 def test_scenario(name, backend, tmp_path, monkeypatch, request):
     if not A.runs_on(name, backend): pytest.skip(f'{name} is not a {backend} shape')
-    if name == 'w': request.applymarker(pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting'))
     try:
         with A.world(backend, tmp_path, monkeypatch) as r: A.SCENARIOS[name](r)
     finally:

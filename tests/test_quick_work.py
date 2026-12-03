@@ -2,7 +2,6 @@
 never 2 agents"). A warm agent used to take every quick or normal task first, wrote to the owner ("that takes many steps, so it can't be
 done here") and handed on to a full agent that restarted half a minute later: two voices, the first often untrue, the work late. Now
 every general task starts its own agent at once, and triage's class picks the gear it runs on (brainroute) - nothing else."""
-import pytest
 import json, threading, time
 from pathlib import Path
 from unittest import mock
@@ -122,7 +121,6 @@ def test_more_mail_on_a_live_task_is_the_same_agents_next_turn():
         assert general.session_for(tid) is ses
         assert [c.kwargs['job'] for c in build.call_args_list if c.kwargs.get('job') != 'judge'] == ['general', 'general']
 
-@pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
 def test_more_mail_after_the_session_ended_carries_the_conversation_on():
     s = home(); tid, _ = arrived(s)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(general, 'start_session', side_effect=opened), \

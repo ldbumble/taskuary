@@ -27,12 +27,17 @@ WAITS = ('pending', 'offer')
 
 class Director:
     "The stand-in agent's model, in process: each turn's prompt is put here and waits for the scenario's answer (fake_director's file road, in memory)."
-    def __init__(self): self.turns, self.n = queue.Queue(), 0
+    def __init__(self): self.turns, self.n, self.all, self.over = queue.Queue(), 0, [], False
     def __call__(self, prompt, folder=None):
+        if self.over: return 'Ok.'
         t = {'prompt': prompt, 'out': queue.Queue(), 'k': self.n}; self.n += 1
-        self.turns.put(t)
+        self.all.append(t); self.turns.put(t)
         try: return t['out'].get(timeout=60)
         except queue.Empty: return 'Ok.'
+    def close(self):
+        "The scenario is over: every turn still open is answered, and one that begins after this answers at once - no thread outlives its world."
+        self.over = True
+        for t in self.all: t['out'].put('Ok.')
 
 
 class Held:
@@ -76,7 +81,9 @@ class Core(A.Run):
     def answer(self, say: str, label=None, secs=15):
         "The turn at work answers `say` and ends."
         self.cur['out'].put(say); self.cur = None
-        if say.strip(): until(lambda: any(say.strip()[:40] in x for x in self.payload()['said']), secs)
+        # ...or kept in its log under a card that still waits (the base world's rule): waited for on the screen alone, a turn that answers
+        # under a failed card burned the whole budget - two minutes a turn on CI's clock, and the shard's watchdog ended the run
+        if say.strip(): until(lambda: any(say.strip()[:40] in x for x in self.payload()['said']) or self.kept(say), secs)
         self.settle()
         self.snap(label or f'turn: {say[:40]}')
 
@@ -89,9 +96,11 @@ class Core(A.Run):
 
     def settle(self, secs=15):
         "Until no turn is at work and nothing waits to be taken - or the next turn has begun by itself."
-        from taskuary import chatlog
+        from taskuary import chatlog, general
         chatlog.settled(2)
-        until(lambda: not self.dir.turns.empty() or self.early or not (p := self.payload())['working'] and not p['waiting'], secs)
+        # ...or what waits waits under a card of his (by the box until it is settled): nothing moves before his press, so nothing is waited for
+        # ...nor a turn the scenario itself holds open (his press while its call is held at the card): it works until the scenario answers it
+        until(lambda: self.cur or not self.dir.turns.empty() or self.early or not (p := self.payload())['working'] and not general.working(self.s, self.tid) and (not p['waiting'] or chatlog.card_waits(self.s, self.tid)), secs)
 
     def held(self, name, **args) -> Held: return Held(self, name, args)
 
@@ -252,5 +261,4 @@ def world(tmp, monkeypatch, blocks: bool = True):
         r.__class__ = Core; r.begin(d)
         try: yield r
         finally:
-            # ...every turn still open is let go, so no thread outlives its scenario
-            while (t := r._next(0.01)) or r.cur: (t or r.cur)['out'].put('Ok.'); r.cur = None
+            d.close()

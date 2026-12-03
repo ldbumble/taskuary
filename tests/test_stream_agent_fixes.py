@@ -3,7 +3,6 @@ the plumbing around the agent, not the model, made it tiring - a false "your ear
 part now", the owner's one phone line wiping a six-point draft, a greeting that left the real asks with no agent, a fresh draft withdrawn as
 old, a finished turn woken again, Resume's words on a carry-on nobody pressed, "remind me" setting the agent's alarm. Invented people.
 """
-import pytest
 import json, shutil
 from unittest import mock
 
@@ -93,7 +92,6 @@ def test_real_work_joining_a_watch_row_starts_its_agent():
 
 
 # ── F5: a draft written for the newest message is said so ──────────────────────────────────────────────────────────────────────────
-@pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
 def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_message():
     # the owner, 2026-11-10: the agent drafted on a chat, the owner answered there from the phone, a minute later the sender asked something
     # new - the join re-pinned the old draft to the new line (its freshness marker), and the woken agent was told that draft was "written for
@@ -112,8 +110,13 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
         spawn.reset_mock()
         try: ingest.ingest_message(s, wa('w2', 'great - and can you bring the budget sheet?', stamp(-60)), llm=llm)
         finally: general.OPENING.discard(tid)
-    assert [c[0][0].__name__ for c in spawn.call_args_list] == ['_replan_general']           # the agent is woken to answer it
-    from taskuary import events
+    # ...under the reply that waits for his Send it waits by the box and wakes nobody (the owner, 2026-12-03); his press settles the card, and
+    # the one wake that follows is the agent's to answer her with
+    assert '_replan_general' not in [c[0][0].__name__ for c in spawn.call_args_list]
+    from taskuary import events, verdicts
+    with mock.patch.object(general, 'to_agent', return_value='told') as told:
+        assert verdicts.decide(s, s.get_review(rid), 'reject', None, None, 'owner')['ok']
+    told.assert_called_once()
     said = events.take(s, tid)[0]          # ...each as it happened: the draft, then her new line under it - never "written for" the newer one
     assert said.index(f'Card rv{rid} ') < said.index('budget sheet'), said
 

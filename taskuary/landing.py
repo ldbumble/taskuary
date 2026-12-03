@@ -546,16 +546,18 @@ def asked(store, tid) -> bool:
     return bool(p) and not p.get('passed') and str((r.get('landed') or {}).get('at') or '') < str(p.get('at') or '')
 
 
-def pass_over(store, tid: int, before: float = None) -> bool:
+def pass_over(store, tid: int, before: float = None, said: dict = None) -> bool:
     """The landing question the agent raised, passed as the chat moves on past it (proposals.set_aside_drafts: an input at `before` - one rule
-    with every card's). True when one was."""
+    with every card's - his line `said`, whose why it keeps: proposals.aside). True when one was."""
+    from .proposals import aside
     from .conversation import ep
     r = record(store, tid); p = r.get('proposal') or {}
     # ...and when it moved on, for the question the checkout raises by itself (state): no turn raised it, so no proposal carries its mark
     if before and r.get('start') and before > float(r.get('moved') or 0): r['moved'] = before; _save(store, tid, r)
     if not p or p.get('passed') or str((r.get('landed') or {}).get('at') or '') >= str(p.get('at') or ''): return False
     if before is not None and ep(p.get('at')) >= before: return False
-    r['proposal'] = {**p, 'passed': time.strftime('%Y-%m-%d %H:%M:%S')}; _save(store, tid, r)
+    r['proposal'] = {**p, 'passed': time.strftime('%Y-%m-%d %H:%M:%S'), 'why': aside(store, {'CreatedAt': p.get('at')}, before or time.time(), None, said)}
+    _save(store, tid, r)
     return True
 
 
@@ -616,7 +618,7 @@ def _land(store, tid: int, how: str, actor: str) -> dict:
         # ...refused with the sentence its greyed card reads (proposals.passed_why, 2026-11-17), its question standing as a card would
         from .proposals import passed_why
         p = s.get('proposal') or {}
-        raise ValueError(passed_why(store, {'TaskId': tid, 'CreatedAt': p.get('at') or s.get('at'), 'DecidedAt': p.get('passed')}))
+        raise ValueError(passed_why(store, {'AsideWhy': p.get('why')}))
     if not s or not s['ask']: raise ValueError((s or {}).get('line') or 'nothing to land on this task')
     if how not in {a['how'] for a in s['answers']}: raise ValueError(f"{HOW[how]} is not offered here - {s['line']}")
     cwd, base, br = s['cwd'], s['base'], s['branch']

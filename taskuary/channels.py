@@ -1058,8 +1058,8 @@ def reread_draft(store, tid, rv: dict, sent: dict, brain=None) -> str:
     who = _answered_who(store, rv)
     got, left = reread(store, tid, draft, line, brain=brain)
     if got == 'covered':
-        from .proposals import SET_ASIDE      # ...greyed where it stood, as every card his answer moved past (retire_draft_answered_elsewhere)
-        store.decide_review(rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE)
+        from .proposals import aside          # ...greyed where it stood, as every card his answer moved past (retire_draft_answered_elsewhere)
+        store.decide_review(rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE, why=aside(store, rv, time.time(), {**sent, 'Own': True}))
         if tid:
             from . import verdicts
             verdicts._settle_task_after_sent_reply(store, rv, 'you', True)
@@ -1164,9 +1164,9 @@ def retire_draft_answered_elsewhere(store, tid: int | None, sent: dict, later: b
     # ...SET ASIDE BY THE ONE RULE A CARD THE CHAT MOVED PAST IS (proposals.passed): under a note of its own no surface read it as passed, so
     # the chat had no words to draw greyed and the card went from it. Now it stays where it stood, greyed, and says why (passed_why: "Not
     # sent - you answered Erin yourself") - on the chat, the task page and a press alike
-    from .proposals import SET_ASIDE
+    from .proposals import SET_ASIDE, aside
     for rv in stale:
-        store.decide_review(rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE)
+        store.decide_review(rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE, why=aside(store, rv, time.time(), {**sent, 'Own': True}))
 
     # Treat this exactly like a successful send through Review - which closes nothing (the owner, 2026-10-18: "sending and
     # closing are two steps"): the task stays open for Mark done.

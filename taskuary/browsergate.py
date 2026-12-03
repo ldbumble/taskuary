@@ -1670,9 +1670,11 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
     `news`: what its own work on the page brought about (a human check handed to him, a hand-over its own move closed) - nothing new from
     anyone, so it goes INTO the turn at work (steer) or nowhere: walk 7, 2026-11-23, an agent at rest was woken up to four times after a turn
     with no new input, each wake one more paragraph. Its next turn's facts carry what still waits on him, and the chat says what closed."""
-    from . import events, general, presswait, terminal as term, workerstate as ws
+    from . import cardqueue, events, general, presswait, terminal as term, workerstate as ws
     # ...A CALL HELD AT ITS CARD HEARS IT AS ITS ANSWER (agenttools.held): said, never a wake into a session busy inside that call
     if presswait.holds_task(store, tid): events.note(store, tid, text); return None
+    # ...NOR A WAKE WHILE A CARD WAITS ON HIM (locked rule 3; walk 3, F2: his I'm done woke it under a card raised again): kept, owed the one wake
+    if wake and not cardqueue.row_over(store, tid): events.note(store, tid, text, wake=True); return None
     sess = ws._live(tid)
     if sess is not None and term.stranger_now(store, tid, sess): return None
     if news:

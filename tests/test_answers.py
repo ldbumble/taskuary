@@ -5,7 +5,7 @@ hook) - plus the automation-ideas report. All faked; no network, no pty.
 import json, time, unittest
 from unittest import mock
 
-from taskuary import ingest, outbound, terminal, verdicts
+from taskuary import episodes, ingest, outbound, terminal, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -26,12 +26,10 @@ class VerdictTests(unittest.TestCase):
 
     def test_edited_text_wins_and_teaches(self):
         s = MemoryStore(); _, _, rid = seed_review(s)
-        lessons = []
         with mock.patch.object(outbound, 'reply_to_message', return_value={'channel': 'email', 'to': []}):
-            out = verdicts.decide(s, s.get_review(rid), 'approve', 'Different words.',
-                                  learn_async=lambda fn, *a: lessons.append(a))
+            out = verdicts.decide(s, s.get_review(rid), 'approve', 'Different words.')
         self.assertEqual(out['status'], 'edited')
-        self.assertIn('SENT INSTEAD', lessons[0][1])
+        self.assertEqual([r['Status'] for r in episodes.own_verdicts(s, '')], ['edited'], 'an episode the reflection reads: the draft against what went')
 
     def test_failed_send_returns_to_queue(self):
         s = MemoryStore(); tid, _, rid = seed_review(s)

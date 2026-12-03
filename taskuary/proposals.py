@@ -223,11 +223,9 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     p = {**p, 'text': words, 'result': {'browser': True}}
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
-    from . import cardqueue, sitepost
-    # ...its tabs still waiting leave its card, to come back as a new one once this post is over (cardqueue.move_on, bring_back)
-    cardqueue.move_on(store, rv)
-    # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words): only where that
-    # cannot begin here does the press move on to its agent at once
+    from . import sitepost
+    # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
+    # waiting on that card (walk 3, F1): only where that cannot begin here does the press move on to its agent at once (hand_post)
     if sitepost.start(store, int(rid)): return {'ok': True, 'status': 'approved', 'posting': True}
     return {'ok': True, 'status': 'approved', 'told': hand_post(store, int(rid), actor)}
 # ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (the owner, 2026-12-02: "if it can't be solved on card it should move on always"): its agent
@@ -237,6 +235,8 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     from . import cardqueue, connectorcatalog as cat, general, outputs
     rv = store.get_review(int(rid)) or {}
     p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
+    # ...its tabs still waiting leave its card, to come back as a new one once this post is over (cardqueue.move_on, bring_back)
+    cardqueue.move_on(store, rv)
     p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
     store.review_result(int(rid), json.dumps(p))
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit
@@ -1038,57 +1038,89 @@ def finished_without(store, tid: int, card: int = None) -> list:
     return out
 
 
-def set_aside_drafts(store, tid: int, before: float = 0., mails=()) -> list:
+def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -> list:
     """A CARD THE CHAT MOVED PAST IS SET ASIDE FOR GOOD AS ITS AGENT HEARS THE INPUT (the owner, 2026-11-16, said ~20 times: "The second a new
     prompt comes in, from manual or email, it should gray out the action card but never move"): every card older than an input that bears on it
     (`_older`, `bears` - one rule, every kind) stays where it stood, greyed, and its agent is told it was set aside because the chat moved on
     (cardqueue.screen - never that he declined); what still applies is a new card of its agent's, never this one again. From the moment
     the input came in until then every surface already reads it greyed (written_past). Every road hears an input through conversation.hear,
     which calls this. `before`: when his own line came (every card, and the landing question); `mails`: the messages heard, as (when it
-    joined, its row) - each greys only the cards it bears on. -> the review ids (and LAND)."""
+    joined, its row) - each greys only the cards it bears on; `said`: his line, as (when he typed it, its words). Each card keeps why, from the
+    one input that set it aside (aside). -> the review ids (and LAND)."""
     from . import landing
     # ...which of them his own line alone greyed is kept (`line`); one a message on its own thread passed is answered by that message
-    mail = set(_older(store, tid, [(at, m, None) for at, m in mails or () if at]))
-    line = [r for r in (_older(store, tid, [(before, None, None)]) if before else []) if r not in mail]
+    mail = _older(store, tid, [(at, m, None) for at, m in mails or () if at])
+    his = said and {'at': said[0], 'words': said[1]}
+    line = {r: (x, (before, None, his)) for r, (x, _) in (_older(store, tid, [(before, None, None)]) if before else {}).items() if r not in mail}
     # ...written down first: each card's own event reads it as the card is settled (events.card)
-    if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': line})
+    if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': [*line]})
     # ...ALL AT ONCE (chatlog.filing): set aside one by one, the card queued behind the first came up to his screen between the two, and
     # stood greyed where he never saw it waiting
     from .chatlog import filing
-    with filing(store, tid): out = [r for r in [*mail, *line] if store.decide_review(r, 'superseded', None, 'taskuary', note=SET_ASIDE)]
+    with filing(store, tid): out = [r for r, (x, i) in {**mail, **line}.items()
+                                    if store.decide_review(r, 'superseded', None, 'taskuary', note=SET_ASIDE, why=aside(store, x, *i))]
     # ...A STEP HANDED TO HIM ON A PAGE TOO (task 1514's shape, 2026-12-02: exempt, it stood under his line, the call held on it never let go,
     # and his line was nobody's): its request is closed as the card is set aside - in Taskuary's words, never as his no
     for rid in out:
         if _action(rv := store.get_review(rid) or {}) == 'page_step':
             from . import browsergate
             browsergate._close(store, tid, str(json.loads(rv.get('DraftText') or '{}').get('request') or ''), STEP_PASSED, by='taskuary')
-    if before and landing.pass_over(store, int(tid), before): out.append(LAND)
+    if before and landing.pass_over(store, int(tid), before, his): out.append(LAND)
     return out
 
 
-def bears(store, r: dict, m: dict | None, at: float = 0.) -> bool:
+def bears(store, r: dict, m: dict | None, reach=None) -> bool:
     """DOES AN INPUT BEAR ON CARD `r` - what it greys (the owner, 2026-11-23, narrowing 11-16's "any input greys every waiting card": a chat
     line from one colleague greyed another's ready reply, and its agent redrafted it for nothing). His own line on the task (`m` None) bears on
     every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved on.."; it
     replaced walk 23's exception) - and what still applies is a new card of its agent's. A message bears only on a card to someone it is from -
-    his own, to someone it went to - or on a card written on its own thread. Structure, never meaning."""
+    his own, to someone it went to - or on a card written on its own thread. Structure, never meaning. `reach`: the card's (reached)."""
     if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
     from .context import _recipients
-    from .continuity import addressees, answers
+    to, conv = reach or reached(store, r)
     who = {a.lower() for a in _recipients(m)} if m.get('Own') else {str(m.get('FromEmail') or '').lower()} - {''}
-    if who & addressees(store, r): return True
-    conv = m.get('ConversationId')
-    return bool(conv) and conv == (store.get_message(answers(r)) or {}).get('ConversationId')
+    return bool(who & to) or bool(m.get('ConversationId')) and m['ConversationId'] == conv
+def reached(store, r: dict) -> tuple:
+    "(the addresses card `r` goes to, the thread of the message it answers) - what a message bears on it by (bears), read once a card."
+    from .continuity import addressees, answers
+    return addressees(store, r), (store.get_message(mid) or {}).get('ConversationId') if (mid := answers(r)) else None
 
 
-def _older(store, tid: int, inputs) -> list:
+def aside(store, r: dict, at: float, m: dict | None = None, c: dict | None = None) -> str:
+    """WHY A CARD STANDS GREYED, IN WHAT HAPPENED (the owner's live task, 2026-11-16: "there was no earlier draft. This is broken?" - he typed a
+    line while the agent worked, the turn that never read it finished its draft after it, and the draft stood greyed reading "set aside when
+    you moved on", as if he had done something to it). ONE sentence for every kind, from the one input that moved the chat past card `r`
+    (when it came, the message - None for his line - and his line: its comment, or {'at': typed, 'words'}): written after it, or before the
+    agent read it. Said once, as the card is set aside (set_aside_drafts), and kept on it."""
+    from .context import _recipients
+    from .continuity import addressees, sent_to
+    from .conversation import ep
+    if m is None:
+        from .general import line_words
+        w = _cut((c or {})['words'] if 'words' in (c or {}) else line_words(c) if c else '')
+        if not w: return 'Not sent - set aside when the chat moved on'
+        t, said, what = (c or {}).get('at') or ep((c or {}).get('CreatedAt')) or at, WROTE_PAST.format(line=w), f'your line "{w}"'
+    elif not m.get('Own'):
+        n = m.get('FromName') or m.get('FromEmail')
+        t, said, what = m.get('T') or at, f"Not sent - {n or 'someone'} wrote again after it", f"{n or 'a'}'s new message"
+    else:
+        # ...his own mail placed by when it CAME IN (2026-11-18: placed by when he sent it, mail polled together after a restart read
+        # "written before the agent read Erin's new message" over a draft his own answer had retired); to others than the card's, whom it went to
+        t, went, mine = max(m.get('T') or 0, ep(m.get('CreatedAt')) or 0) or at, _recipients(m), addressees(store, r)
+        if went and mine and not mine & {a.lower() for a in went}: said, what = f"Not sent - you wrote to {', '.join(went)} yourself", f"your mail to {', '.join(went)}"
+        else: to = sent_to(store, r, 'them'); said, what = f'Not sent - you answered {to} yourself', f'your answer to {to}'
+    return said if t >= ep(r.get('DraftAt') or r.get('CreatedAt')) else f'Not sent - written before the agent read {what}'
+
+
+def _older(store, tid: int, inputs) -> dict:
     """The pending cards an input stands after and bears on (`bears`) - set_aside_drafts' and written_past's ONE rule, read only. `inputs`:
-    (when it came, the message - None for his own line, his line's comment id - its place in the chat's sequence). Every kind: a reply, an email, a calendar answer, the agent's act or held step, and
+    (when it came, the message - None for his own line, his line's comment - its place in the chat's sequence). -> {review id: (its row, the
+    newest input that bears on it)}. Every kind: a reply, an email, a calendar answer, the agent's act or held step, and
     Taskuary's own close-out, skill or routine step alike (the owner, 2026-11-16: a close-out's Push stood lit above his newer line, and he
     scrolled up to press it). Only an email he wrote himself is his, never set aside, and a reply owed that nobody wrote is no card yet."""
     from .conversation import ep
-    inputs = [(at, m, c) for at, m, c in inputs or () if at]
-    if not inputs: return []
+    inputs = sorted([(at, m, c) for at, m, c in inputs or () if at][::-1], key=lambda i: i[0], reverse=True)    # ...in one second, the one listed last
+    if not inputs: return {}
     from .verdicts import pressing
     rows = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)) if not pressing(r['ReviewId'])]
     from . import bulkcard
@@ -1102,24 +1134,30 @@ def _older(store, tid: int, inputs) -> list:
         if r.get('Batch') and bulkcard.running(store, r['Batch']): return False
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
-    return [r['ReviewId'] for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None
-            and any((r['After'] < c if c and r.get('After') is not None else t < at) and bears(store, r, m, at) for at, m, c in inputs)]
+    def by(r, t):
+        reach = None
+        for at, m, c in inputs:          # ...the newest first: the input that set it aside is the last that came
+            if not (r['After'] < cid if (cid := (c or {}).get('CommentId')) and r.get('After') is not None else t < at): continue
+            if m is not None and reach is None: reach = reached(store, r)
+            if bears(store, r, m, reach): return at, m, c
+    return {r['ReviewId']: (r, i) for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None and (i := by(r, t))}
 
 
 def inputs_since(store, tid: int, after: float = 0.) -> list:
-    """THE INPUTS NO AGENT HAS HEARD YET, newer than `after`, as (when, the message - None for his line, his line's comment id): a line he typed (waiting, or kept for
+    """THE INPUTS NO AGENT HAS HEARD YET, newer than `after`, as (when, the message - None for his line, his line's comment): a line he typed (waiting, or kept for
     a turn not begun), a message that joined the thread - never his own Send come back from his Sent folder, nor a stranger's words held
     behind trust (origin.hold), which moved nothing on (recorded on the real CLI, 2026-11-15)."""
     from . import conversation, general, origin
     led = {(r['Kind'], r['Ref']) for r in store._rows("SELECT Kind, Ref FROM heard WHERE TaskId=?", (int(tid),))}
-    out = [(t, None, x.get('CommentId')) for x in store.list_comments(int(tid), internal=True)
+    out = [(t, None, x) for x in store.list_comments(int(tid), internal=True)
            if x.get('ActorType') in (general.USER_TYPE, general.WAITING_TYPE) and not general.is_brief(x) and x.get('Actor') == 'owner'
            and (x.get('ActorType') == general.WAITING_TYPE or x.get('LineId') and ('line', str(x['LineId'])) not in led)
            and (t := conversation.ep(x['CreatedAt'])) > after]
     mail = [x for x in conversation._mail(store, int(tid)) if x['T'] > after and ('mail', str(x['MessageId'])) not in led]
     if not mail: return out
     mine = general.went_from_here(store, int(tid))
-    held = {str(m) for m in (origin.hold(store, int(tid)) or {}).get('mids') or ()}
+    # ...the hold judged only where a sender's mail could be held: his own Send come back (Own) is no stranger's (a Send judged it again, ~20 reads)
+    held = {str(m) for m in (origin.hold(store, int(tid)) or {}).get('mids') or ()} if any(not x.get('Own') for x in mail) else set()
     return out + [(x['T'], x, None) for x in mail if not (mine(x) if x.get('Own') else str(x['MessageId']) in held)]
 
 
@@ -1129,61 +1167,32 @@ def moved_on(store, tid: int, after: float = 0.) -> float:
     return max((at for at, m, _ in inputs_since(store, tid, after) if m is None), default=0.)
 
 
-def written_past(store, tid: int) -> set:
+def written_past(store, tid: int) -> set: return set(moved_past(store, tid))
+def moved_past(store, tid: int) -> dict:
     """THE CARDS THE CHAT HAS MOVED PAST - ONE FUNCTION FOR EVERY SURFACE (the owner, 2026-11-16: "it should be one code that action cards are no
     longer useful once the chat moves on. It should gray out immediately, but don't go away"): every pending card older than an input no agent
     has heard yet (moved_on, _older). From the moment the line is sent or the message joins, the chat draws it greyed where it stood
     (conversation.items) and what waits on his press leaves it out (store.waiting_reviews / card.waiting_row: the pill, the rail, the board,
-    the phone); `hear` settles it for good as its agent takes the input (set_aside_drafts, by this same rule). -> the review ids."""
+    the phone); `hear` settles it for good as its agent takes the input (set_aside_drafts, by this same rule). -> {review id: (its row, the
+    input that moved past it)}."""
     from .cardqueue import fresh
     return fresh(store, ('past', int(tid)), lambda: _written_past(store, tid))
-def _written_past(store, tid: int) -> set:
+def _written_past(store, tid: int) -> dict:
     from .conversation import ep
     first = store._one("SELECT MIN(CreatedAt) AS a FROM review WHERE TaskId=? AND Status='pending'", (int(tid),))
-    if not (first and first['a']): return set()
-    return set(_older(store, tid, inputs_since(store, tid, ep(first['a']) - 1)))      # ...an input in a card's own second too: _older orders them
+    if not (first and first['a']): return {}
+    return _older(store, tid, inputs_since(store, tid, ep(first['a']) - 1))      # ...an input in a card's own second too: _older orders them
 
 
 def passed_why(store, r: dict) -> str:
-    """WHY A CARD STANDS GREYED, IN WHAT HAPPENED (the owner's live task, 2026-11-16: "there was no earlier draft. This is broken?" - he typed a
-    line while the agent worked, the turn that never read it finished its draft after it, and the draft stood greyed reading "set aside when
-    you moved on", as if he had done something to it). ONE sentence for every kind, from the input that moved the chat past it: the newest of
-    his lines and the messages that came in, up to when it was set aside - written after it, or before the agent read it."""
-    from . import continuity, general
-    from .conversation import _mail, ep
+    """WHY A CARD STANDS GREYED (aside): said as the chat set it aside and kept on it - or, moved past and not yet heard by its agent, said from
+    the input that moved past it (written_past). Never worked out again from the thread."""
     if r.get('DecideNote') == NOT_NEEDED: return 'Not needed - the agent finished without it'
     if r.get('DecideNote') == PAGE_LEFT: return ''
     if r.get('DecideNote') == RUN_REPLACED: return "Replaced by the routine's next run - nothing of it was done"
-    card, end = ep(r.get('DraftAt') or r.get('CreatedAt')), ep(r.get('DecidedAt')) or time.time()
-    # ...A REPLY TO FILED MAIL HAS NO TASK (2026-11-18): retired by his answer, its press crashed reading one - its thread is its own message's
-    tid = int(r['TaskId']) if r.get('TaskId') else None
-    his = [x for x in store.list_comments(tid, internal=True) if x.get('ActorType') in (general.USER_TYPE, general.WAITING_TYPE)
-           and not general.is_brief(x) and x.get('Actor') == 'owner'] if tid else []
-    lines = [(ep(x['CreatedAt']), f'your line "{w}"', WROTE_PAST.format(line=w)) for x in his for w in [_cut(general.line_words(x))]]
-    # ...his own mail on the thread is his answer to whom it was with, never "you wrote again" (2026-11-17): the newest other sender before it
-    # ...each placed by when it CAME IN, his too (2026-11-18): his mail was placed by when he sent it and theirs by when it arrived, so mail
-    # polled together after a restart read "written before the agent read Erin's new message" over a draft his own answer had retired
-    mails, who = [], ''
-    came = lambda x: max(x['T'], ep(x.get('CreatedAt'))) if x.get('Own') else x['T']
-    # ...and his mail that went to others, not to whom the card was for (a forward to Gail on Erin's thread), says whom it went to
-    from .context import _recipients
-    mine = continuity.addressees(store, r)
-    from .ingest import is_ours
-    m = store.get_message(r.get('MessageId')) if not tid and r.get('MessageId') else None
-    rows = _mail(store, tid) if tid else [{**x, 'Own': is_ours(x), 'T': ep(x.get('CreatedAt'))}
-                                         for x in (store.thread_messages(m['ConversationId']) if m and m.get('ConversationId') else [])]
-    # ...and only the messages that bear on it (bears): a colleague's line on another thread greyed nothing of this one
-    for at, x in sorted(((came(x), x) for x in rows if bears(store, r, x)), key=lambda p: (p[0], p[1]['MessageId'])):
-        n = x.get('FromName') or x.get('FromEmail')
-        if not x.get('Own'): who = n or who; mails.append((at, f"{n or 'a'}'s new message", f"Not sent - {n or 'someone'} wrote again after it")); continue
-        if (went := _recipients(x)) and mine and not mine & {a.lower() for a in went}:
-            mails.append((at, f"your mail to {', '.join(went)}", f"Not sent - you wrote to {', '.join(went)} yourself")); continue
-        to = who or continuity.sent_to(store, r, 'them')
-        mails.append((at, f'your answer to {to}', f'Not sent - you answered {to} yourself'))
-    # ...the later of two in one second (a stamp is no finer): the input listed last came in last
-    got = max(reversed([x for x in lines + mails if x[0] <= end + 1]), key=lambda x: x[0], default=None)
-    if not got: return 'Not sent - set aside when the chat moved on'
-    return got[2] if got[0] >= card else f'Not sent - written before the agent read {got[1]}'
+    if r.get('AsideWhy'): return r['AsideWhy']
+    if r.get('TaskId') and (got := moved_past(store, int(r['TaskId'])).get(r.get('ReviewId'))): return aside(store, got[0], *got[1])
+    return 'Not sent - set aside when the chat moved on'
 # ...the sentence his line greys a card with - sent with each card it could grey (conversation `aside`), so the page says it from the frame he
 # presses Enter, his line cut as _cut cuts it (chatStream.withMine), never words of its own that the read then swaps
 WROTE_PAST = 'Not sent - you wrote "{line}" after it'

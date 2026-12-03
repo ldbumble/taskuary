@@ -89,6 +89,13 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
         store.cx.commit()
 
 
+def card_heard(store, tid: int, rid: int) -> bool:
+    "Was card `rid`'s newest state handed to a turn (past the cursor, or told to a turn at work) - by a wake, or as a held call's answer?"
+    e = store._one("SELECT Id FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id DESC LIMIT 1", (int(tid), f'card:{int(rid)}:%'))
+    at, told = _cursor(store, tid) if e else (0, ())
+    return bool(e) and (e['Id'] <= at or e['Id'] in told)
+
+
 def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, skip=()) -> tuple[str, int]:
     """(what this turn is told, the id to commit once the agent has it). `fresh`: a conversation said afresh, whose brief carries the
     messages and his lines. `carried`: message ids the turn's own words carry already (a passed-in mail's brief). `skip`: kinds the road
@@ -227,8 +234,8 @@ def card(store, r: dict) -> None:
     r = store.get_review(r['ReviewId']) or r
     # ...what became of it, never whether it waits on him now (view's `waits`/`lit`): the task's off-table - every pending card judged moved past
     # or queued, the chat's inputs and holds read for it - was read for each card event a press wrote (release-40 CI: a Dismiss ran 318 statements)
+    if card.state_of(r) == 'pressed' or r.get('Status') == 'held' or unwritten(r): return     # ...a send still going out is no state yet; a reply nobody wrote is no card
     v = card.view(store, r, off=())
-    if v['state'] == 'pressed' or r.get('Status') == 'held' or unwritten(r): return     # ...a send still going out is no state yet; a reply nobody wrote is no card
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
     olds = [json.loads(x['Body']) for x in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id", (tid, f'card:{rid}:%'))]
     try: label = what(store, {'rids': [rid], 'rows': [r]}, True)
@@ -238,7 +245,11 @@ def card(store, r: dict) -> None:
     pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
     final = went if r.get('Kind') != 'action' and pressed and went.split() and (snap.split() != went.split() if snap else v['verb'] == 'edited') else ''
     answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
-    body = dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note=v['aside'], by=r.get('DecidedBy'),
+    # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
+    passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
+                                                         "ORDER BY Id DESC LIMIT 1", (tid,))
+    by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
+    body = dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=bool(olds) and v['state'] == 'pending' and not v['error'], **_went(store, r, v))
     if olds and _card(olds[-1]) == _card(body): return
@@ -283,6 +294,8 @@ def audited(store, et: str, eid, action: str, actor: str, detail) -> None:
     add(store, eid, 'press', what=general.PRESSES[action](d))
 
 
-def note(store, tid: int, text: str) -> int | None:
-    "Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing."
-    return add(store, tid, 'note', text=str(text or '').strip()) if str(text or '').strip() else None
+def note(store, tid: int, text: str, wake: bool = False) -> int | None:
+    """Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing. `wake`: one that wakes it, kept while a
+    card waits on him - owed the one wake once nothing does (verdicts._row_ended)."""
+    return add(store, tid, 'note', text=str(text or '').strip(), **({'wake': True} if wake else {})) if str(text or '').strip() else None
+def wake_owed(store, tid: int) -> bool: return any(e['kind'] == 'note' and e.get('wake') for e in pending(store, tid))

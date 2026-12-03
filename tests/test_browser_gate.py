@@ -1194,7 +1194,8 @@ def test_his_yes_to_the_last_press_of_a_card_he_pressed_wakes_its_agent_only_for
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://x.example/home'}), mock.patch.object(bg, 'held_tab', return_value=''), \
              mock.patch.object(signin, 'form_state', return_value={}), mock.patch.object(signin, 'acting'), mock.patch.object(bg, 'outcome', return_value=bad), \
              mock.patch.object(bg, 'page', return_value={'url': 'https://x.example/home', 'elements': ''}), \
-             mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: woken.append(said) or 'woke'):
+             mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: woken.append(said) or 'woke'), \
+             mock.patch.object(verdicts, 'pressing', lambda rid: True):                # ...run under his press of its step (verdicts._claim_act)
             out = bg._perform(s, tid, p, run=lambda sid, a: (0, 'Done'))
         return out, woken
     step = lambda s, tid: json.loads(s.get_review(proposals.queue(s, tid, {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e6'], 'command': 'agent-browser click @e6',

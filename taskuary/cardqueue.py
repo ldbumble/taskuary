@@ -168,9 +168,8 @@ def _turn(r) -> str:
 
 def _units(store, tid: int, past: set) -> list:
     "Every card of the line on task `tid`, waiting or settled, oldest first: [{'rids', 'at', 'done', 'rows'}] - the landing question among them."
-    from . import landing
     from .conversation import ep
-    from .proposals import HELD_ACTS, moved_on
+    from .proposals import HELD_ACTS
     out, by, of = [], {}, {}
     # ...A STEP HELD WHILE A PRESSED ACT IS UNDER WAY IS THAT ACT'S OWN NEXT PRESS (his live app, 2026-11-23: Post via the browser on the X card, the
     # agent signed in and wrote the post, and the gate held its final Post - queued as a card of its own behind the Reddit and LinkedIn cards, so
@@ -197,20 +196,30 @@ def _units(store, tid: int, past: set) -> list:
         if (to := next((u for u in out if u is not co and reply(u)), None)):
             to['rids'] += co['rids']; to['rows'] += co['rows']; out.remove(co)
     for u in out: u['done'] = None if any(r['Status'] == 'pending' or handed(r) for r in u['rows']) else max(ep(r.get('DecidedAt')) for r in u['rows'])
-    rec = landing.record(store, int(tid)); q = rec.get('proposal') or {}
-    if q.get('at') and not q.get('passed') and max(float(rec.get('moved') or 0), moved_on(store, int(tid))) <= ep(q['at']):
-        went = str((rec.get('landed') or {}).get('at') or '')
-        out.append({'rids': [LAND], 'rows': [], 'at': ep(q.get('first') or q['at']), 'done': ep(went) if went >= q['at'] else None, 'how': q.get('how')})
-        out.sort(key=lambda u: u['at'])
+    if (l := _land(store, tid)): out.append(l); out.sort(key=lambda u: u['at'])
     return out
+def _land(store, tid: int) -> dict | None:
+    "The landing question's unit on task `tid` (landing.record), where one was put and the chat has not moved past it."
+    from . import landing
+    from .conversation import ep
+    from .proposals import moved_on
+    rec = landing.record(store, int(tid)); q = rec.get('proposal') or {}
+    if not (q.get('at') and not q.get('passed') and max(float(rec.get('moved') or 0), moved_on(store, int(tid))) <= ep(q['at'])): return None
+    went = str((rec.get('landed') or {}).get('at') or '')
+    return {'rids': [LAND], 'rows': [], 'at': ep(q.get('first') or q['at']), 'done': ep(went) if went >= q['at'] else None, 'how': q.get('how')}
 
 
 # PRESSES IN A ROW WAKE THE AGENT ONCE (the owner, 2026-11-23; walk 6: told "you hear how they went once the last is pressed", it was woken by
 # every Send and wrote one line each, saying what the card's own Sent already said). Each press is recorded on its card; the agent is woken
 # when nothing waits any more, or at once by a press that fails (general.failed). THE ONE ANSWER to "is the row finished"
 def row_over(store, tid: int) -> bool:
-    "Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his."
-    return not any(u['rids'] == [LAND] or _waits(u) for u in state(store, tid)['units'])
+    """Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
+    whose press runs now (verdicts.pressing) is that press's."""
+    from .verdicts import pressing
+    # ...no row of it pending and no landing question open: nothing to read the line for (the code judge, 2026-12-03: ~30 reads of every Send)
+    if not store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND Status='pending'", (int(tid),)) and ((l := _land(store, tid)) is None or l['done'] is not None):
+        return True
+    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) for r in _waits(u)) for u in state(store, tid)['units'])
 
 
 def unheard(store, tid: int) -> list:
@@ -384,9 +393,12 @@ def tabs_wait(store, rv: dict) -> bool:
 
 
 def _told(store, r: dict) -> bool:
-    "Was review `r`'s agent told of his press on it (general.TOLD), since that press?"
+    """Was review `r`'s agent told of his press on it (general.TOLD), since that press - or handed what came of it with a turn or as the answer of
+    the call held at it (events.card_heard)? Walk 3, F3: a failure its held call was answered with read as untold, and his later Dismiss woke it."""
+    from .events import card_heard
     from .general import TOLD
-    return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or '')))
+    return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or ''))) \
+        or bool(r.get('TaskId')) and card_heard(store, r['TaskId'], r['ReviewId'])
 
 
 def unheard_failures(store, tid: int) -> list:

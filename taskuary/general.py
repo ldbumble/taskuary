@@ -865,6 +865,7 @@ def _quote(x, n) -> str: return '"' + _cut(' '.join(str(x or '').split()), n) + 
 PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - put away until then" if d.get('to') else 'took the reminder off',
            'watch': lambda d: 'chose Watch it - it is under Watching until the thread moves', 'unwatch': lambda d: 'stopped watching it - it is back under Tasks',
            'stopped_turn': lambda d: 'stopped the agent',       # the x on a turn at work (stop_turn)
+           'run_stopped': lambda d: 'stopped what its card kept running',      # Stop on a held command's card (serve.stop)
            # ...who does it, changed to an agent (server.update_task): the change wrote no row of its own, and the task said only what the
            # change taught - "You routing learned." (the owner, 2026-11-11)
            'ai_switched': lambda d: f"handed this to {d.get('to') or 'another AI'}",     # the AI picked at the task's head (server._take_ai)

@@ -10,7 +10,7 @@ import pytest
 
 from taskuary import acp, gate, agents, clipool, clis, shellgate
 from taskuary.store import MemoryStore
-from taskuary.testing import turn_told
+from taskuary.testing import ran_by, turn_told
 
 FAKE = [sys.executable, str(Path(__file__).parent / 'fake_acp_server.py')]
 HERE = str(Path(__file__).parent)
@@ -809,7 +809,7 @@ def test_his_press_runs_that_exact_command_once_and_the_agent_hears_what_it_said
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     ran, told = [], []
     def run(argv, cwd=None, **kw): ran.append((argv, cwd)); return SimpleNamespace(returncode=0, stdout=b'sku,price\nA1,4.50', stderr=b'')
-    with mock.patch.object(shellgate.subprocess, 'run', run), mock.patch.object(browsergate, '_tell', lambda st, t, text, **k: told.append(text)), \
+    with ran_by(run), mock.patch.object(browsergate, '_tell', lambda st, t, text, **k: told.append(text)), \
          mock.patch.object(shellgate, '_tell', lambda st, t, text, **k: told.append(text)):
         assert verdicts.decide(s, rv, 'approve')['ok']
         assert not verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve').get('ok'), 'a second press does nothing'
@@ -859,9 +859,31 @@ def test_a_command_the_windows_sandbox_failed_for_want_of_his_sign_in_is_said_as
     out = ('Sqlcmd: Error: Microsoft ODBC Driver 17 for SQL Server : SSL Provider: No credentials are available in the security package\r\n'
            'Sqlcmd: Error: Client unable to establish connection.')
     fact = agents.sandbox_fact({'toolCallId': 'c1', 'status': 'completed', 'rawOutput': {'output': out, 'exit_code': 1}})
-    assert "Codex's Windows sandbox" in fact and 'No credentials are available in the security package' in fact
+    assert "Codex's sandbox" in fact and 'No credentials are available in the security package' in fact
     assert 'not the server' in fact and 'his one card' in fact and 'run_system' in fact
     assert agents.sandbox_fact({'rawOutput': {'output': 'Login failed for user alex.', 'exit_code': 1}}) == ''
+
+
+@pytest.mark.parametrize('out', ["Error: listen EACCES: permission denied 0.0.0.0:3456\n    at Server.setupListenHandle [as _listen2] (node:net:1882:21)",
+                                 'PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions',
+                                 'sandbox denied exec error, exit code: 1, stdout: , stderr: connect EPERM 127.0.0.1:5432'])
+def test_a_server_or_a_fetch_the_sandbox_refused_is_said_as_the_sandboxs_and_its_way_on_is_his_one_card(out):
+    """Another owner's Codex, 2026-12-03: the web app's server met the sandbox (no network, no port), and the agent handed him `node server.js`
+    to run in his own PowerShell. The sandbox's own codes are its answer; the way on is the same command outside it - his one card, whose
+    press keeps a server up with its link."""
+    fact = agents.sandbox_fact({'toolCallId': 'c1', 'status': 'failed', 'rawOutput': {'output': out, 'exit_code': 1}})
+    assert "Codex's sandbox" in fact and 'outside the sandbox is his one card' in fact and 'link' in fact
+    assert agents.sandbox_fact({'rawOutput': {'output': 'Error: listen EADDRINUSE: address already in use :::3456', 'exit_code': 1}}) == ''
+
+
+def test_the_command_the_sandbox_refused_asked_again_outside_it_is_his_one_card():
+    s = MemoryStore(); tid = s.create_task({'Title': 'Build Alex a small planner web app', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    gate.sandboxed(tid, 'node server.js')
+    tc = {'toolCallId': 'c', 'kind': 'execute', 'rawInput': {'command': ['node', 'server.js'], 'cwd': HERE}}
+    with mock.patch.object(shellgate, 'trusted', return_value=''):
+        got = gate.tool_call(tc, {'store': s, 'task_id': tid, 'cwd': HERE, 'sid': 'run1', 'cli': 'codex'})
+    [card] = [json.loads(r['DraftText']) for r in _cards(s, tid)]
+    assert got[0] == gate.HELD and card['action'] == 'shell_act' and card['argv'] == ['node', 'server.js'] and 'outside the sandbox' in card['what']
 
 
 def test_a_kept_conversation_opens_again_once_its_task_found_more_tools():

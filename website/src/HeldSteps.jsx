@@ -3,7 +3,7 @@
 // steps numbered, every command under one "Show the commands", one Approve that runs them in order through the one decide door
 // (the one decide door with its `steps`, shellgate.approve_steps: it stops at the first that fails and says which) and one Dismiss. Once pressed it STAYS in the
 // turn (the owner, 2026-11-09: "leave the approval card in the agent turn as well with approved"): the press it took, and what came of it.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
 import { heldCard } from "./reviewProposal.js";
@@ -62,13 +62,42 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           {/* ...the press it took, drawn pressed, and what came of it on the same line */}
           <PressedButton pressed={c.pressed} />
           <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{c.said}
-            {c.url && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
+            {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
         </>}
       </Box>
+      {!!c.run && <KeptRun tid={c.tid} run={c.run} />}
       {/* ...the step that failed on an earlier press says so after a reload too (heldCard's error, read off the review) */}
       {/* ...IN THE CARD'S OWN SENTENCE, the same at the press as after a reload (the card round, 2026-11-12: the press's own line read "Step 1
           failed: The held step failed: ..." over a single step, and "It failed: ..." once the page was read again) */}
       {(err || (!busy && (live || c.pressed === "failed") && c.error)) && <Typography role="alert" sx={{ mt: 0.5, fontSize: 12, color: ALERT_INK }}>{(!busy && c.error) || err}</Typography>}
     </Artifact></MovedPast>
   );
+}
+
+// WHAT HIS PRESS KEPT RUNNING (serve.py: a command that keeps listening - a server - stays up for its task): running or how it ended, its
+// link (opened like any web link of the chat), the tail of what it printed, and Stop. Read live from the run, never a copy on the card
+const EVERY = 2000;
+function KeptRun({ tid, run }) {
+  const [st, setSt] = useState(null), [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    let on = true, t = 0;
+    const look = async () => {
+      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (on) setSt(r.data); if (on && r.data?.running) t = setTimeout(look, EVERY); }
+      catch { if (on) t = setTimeout(look, EVERY * 3); }
+    };
+    look();
+    return () => { on = false; clearTimeout(t); };
+  }, [tid, run]);
+  if (!st) return null;
+  const stop = async () => { setStopping(true); try { setSt((await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`)).data); } finally { setStopping(false); } };
+  const said = st.running ? "running" : st.stopped ? "stopped" : st.gone ? "not running now" : `ended${st.exit != null ? ` (exit ${st.exit})` : ""}`;
+  return (<Box data-tq-kept-run={run} data-tq-run-state={st.running ? "running" : "ended"} sx={{ mt: 0.6 }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", fontSize: 12, color: DIM }}>
+      <span style={{ color: st.running ? "var(--tq-success, #47654a)" : FAINT, fontWeight: 600 }}>{st.running ? "●" : "○"} {said}</span>
+      {st.running && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="">{st.url.replace(/^https?:\/\//, "")}</a>}
+      {st.running && <Button size="small" disabled={stopping} data-tq-run-stop="" onClick={stop} sx={{ color: ALERT_INK, minWidth: 0 }}>Stop</Button>}
+    </Box>
+    {!!st.tail && <Box component="pre" data-tq-run-tail="" sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM,
+      whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 140, overflowY: "auto" }}>{st.tail.split("\n").slice(-12).join("\n")}</Box>}
+  </Box>);
 }

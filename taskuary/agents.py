@@ -1755,16 +1755,21 @@ NO_GOES_ON = 8                   # turns one prompt may go on for after a no of 
 # A STEP THE SANDBOX FAILED IS SAID AS THE SANDBOX'S, NEVER THE SERVER'S (his live log, 2026-11-30: asked for SQL on his company database, his
 # Codex agent ran sqlcmd with Windows sign-in; inside Codex's Windows sandbox - its own restricted token, no sign-in of his and no network - it
 # answered "SSL Provider: No credentials are available in the security package", and the agent told him it could not connect, to a server he
-# reads every day). Windows' own words for a sign-in with no credentials (SEC_E_NO_CREDENTIALS, 0x8009030E) are a message format, read as
-# structure. The agent hears what happened and the ways on, as it hears a no of ours (NO_GOES_ON): run outside the sandbox - his one card at
-# the gate (gate.tool_call) - or the connected system, read through run_system
-NO_CREDS = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E', re.I)
-def sandbox_fact(u: dict) -> str:
-    "What an ACP update says when a command it reports met the sandbox's missing Windows sign-in - '' for any other."
-    if not (m := NO_CREDS.search(json.dumps(u, ensure_ascii=False, default=str))): return ''
-    return (f"That command ran inside Codex's Windows sandbox, which carries none of the owner's Windows sign-in and no network: \"{m[0]}\" "
-            "is the sandbox's answer, not the server's - nothing was asked of the server. The same command asked to run outside the sandbox "
-            "is his one card; a system connected to Taskuary is read with run_system (find_tools names it, its fields and a call).")
+# reads every day). ONE FACT FOR EVERY WAY THE SANDBOX REFUSES (another owner's Codex, 2026-12-03: a web app's server started inside the sandbox,
+# nothing could connect, and the agent told him to run `node server.js` in his own PowerShell): what it lacks - his sign-in, the network, a port
+# to listen on - is read off the operating system's and the sandbox's own codes, a message format, never words judged: Windows' SEC_E_NO_CREDENTIALS
+# (0x8009030E) and WSAEACCES (10013, a socket the sandbox forbids), a runtime's `listen EACCES` / `connect EPERM`, Codex's "sandbox denied".
+# The agent hears what happened and the way on, as it hears a no of ours (NO_GOES_ON): the same command asked outside the sandbox is his one
+# card (gate.outside - the command is remembered on its task here), whose press runs it in its folder and keeps a server up (serve.py)
+SANDBOX = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E|WSAEACCES|(?:WinError|os error) 10013\b'
+                     r'|\b(?:listen|bind|connect) E(?:ACCES|PERM)\b|sandbox denied', re.I)
+def sandbox_fact(u: dict, cli: str = 'Codex') -> str:
+    "What an ACP update says when a command it reports met its sandbox's own refusal - '' for any other."
+    if not (m := SANDBOX.search(json.dumps(u, ensure_ascii=False, default=str))): return ''
+    return (f"That command ran inside {cli}'s sandbox, which carries no network, no port to listen on and none of the owner's sign-in: \"{m[0]}\" "
+            "is the sandbox's answer, not the server's - nothing outside it was reached. The same command asked to run outside the sandbox is his "
+            "one card: his press runs it in this folder, and one that keeps listening (a server) stays up for this task, its link on that card; "
+            "a system connected to Taskuary is read with run_system (find_tools names it, its fields and a call).")
 def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, extra_env: dict = None, store=None):
     """One headless turn over ACP. Returns (result, session_id, diff) - run_cli's own contract, so
     nothing upstream can tell which road a run took.
@@ -1808,12 +1813,16 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         if callable(raw) and (u := acp_mod.asked_update(params)): raw(u)
         return gate(params)
     client.on_update, client.permit = (lambda u: (raw(u), steps(u))) if callable(raw) else steps, permit
-    # ...and a command Codex's Windows sandbox failed for want of his sign-in is said so INTO the turn at work (its steering), else at its next
-    # turn by the one road (sandbox_fact) - off the reader's thread, which the steer's own answer comes in on
-    if _cli_name(name) == 'codex' and os.name == 'nt':
-        def heard(u, seen=client.on_update, once=[]):
+    # ...and a command Codex's sandbox refused (sandbox_fact) is said so INTO the turn at work (its steering), else at its next turn by the one
+    # road - off the reader's thread, which the steer's own answer comes in on - and remembered on its task: the same command asked again,
+    # outside the sandbox, is his one card (gate.outside)
+    if _cli_name(name) == 'codex':
+        def heard(u, seen=client.on_update, once=[], lines={}):
             seen(u)
-            if once or not (fact := sandbox_fact(u)): return
+            if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
+            if not (fact := sandbox_fact(u)): return
+            gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
+            if once: return
             once.append(fact)
             def say():
                 try: got = client.steer(fact) if client.can_steer() else ''

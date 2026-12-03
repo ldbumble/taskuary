@@ -37,7 +37,7 @@ import contextvars, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfi
 from datetime import datetime
 from loguru import logger
 from .gate import deny as _deny
-from . import presspolicy as pp
+from . import presspolicy as pp, serve
 from .browsergate import _segments, _no, _tell, joined, launched, not_approved, OWNER_NO, words
 
 from .gate import HELD_SAID as HELD          # ...one wording for every road's hold (gate.py)
@@ -841,7 +841,8 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
     gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this exact step (a push: to this repo and branch) stands for the task
-    rc, said = run_(p, cwd) if run is None else run(replay(p), cwd)
+    # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
+    rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd) if run is None else (*run(replay(p), cwd), None)
     # ...A STEP IS AS IT ENDED, NOT AS ITS LAST PIPE DID (the Claude walk, 2026-11-19: a push piped through `| tail` exited 0 and its card read
     # "Approved · it ran" with the refused push's address under it): a tool's own failure line - git's `error:` / `fatal:`, its "! [rejected]" -
     # in what it printed is a failure, read off that grammar
@@ -849,10 +850,12 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': str(said or '')[-1500:]})
         raise RuntimeError(failed(said, rc, p.get('what')))
     said = ' '.join(str(said or '').split())[-600:]
-    if (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}` said: {said[-200:] or 'done'}")
-    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}` in {cwd or 'its folder'}. It said: {said[-300:] or 'done'}.", wake=True)
-    store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'about': p.get('about'), 'command': cmd[:300], 'said': said[-300:]})
-    return {'performed': p.get('what') or cmd[:200], 'said': said[-300:]}
+    up = f" It keeps running for this task, listening at {kept['url']} - its card has the link and Stop." if kept else ''
+    if (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}` said: {said[-200:] or 'done'}{up}")
+    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}` in {cwd or 'its folder'}. It said: {said[-300:] or 'done'}.{up}", wake=True)
+    store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'about': p.get('about'), 'command': cmd[:300], 'said': said[-300:],
+                                                                   **(kept or {})})
+    return {'performed': p.get('what') or cmd[:200], 'said': said[-300:], **(kept or {})}
 
 
 FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not run - a step before it failed'

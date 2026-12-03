@@ -506,7 +506,8 @@ export const resultOf = (review) => {
   if (r.refused) return { said: "Approved · not done", what: String(r.refused), url: "", command: String(p.command || "") };
   // ...a settings card by the switches it changed, each to what ("Poll minutes: 15 → 10")
   const set = p.action === "settings" ? settingRows(p).map((x) => `${x.label}: ${rowSaid(x)}`.replace(/\s+/g, " ")).join(" · ") : "";
-  const what = String(p.about || p.what || set || r.performed || r.commented || r.closed || r.merged || (r.task || r.source ? r.said : "") || "").trim();
+  // ...and what came of a step on the page where the server says it (pagestep.fact: his sign-in, kept for next time) - on the card, never a chat line
+  const what = String(r.fact || p.about || p.what || set || r.performed || r.commented || r.closed || r.merged || (r.task || r.source ? r.said : "") || "").trim();
   return { said: `Approved · ${VERB[p.action] || "done"}`, what, url, command: String(p.command || "") };
 };
 // WHAT A PRESS DID, ON EVERY CARD THAT TOOK ONE, FROM ONE FUNCTION (the card gallery, 2026-11-25: a settings card he approved read "✓ Approved"

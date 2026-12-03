@@ -531,9 +531,23 @@ class Asking(unittest.TestCase):
         with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
             turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
         self.assertEqual((turn['text'], [st['text'] for st in turn['steps']][-1]), ('', 'Made the code page of bank.example ready for you.'))
-        self.assertEqual(signin.pending(self.s, self.tid)['text'], 'bank.example took the saved sign-in and asks for a code - type it on the page to continue')
+        self.assertNotIn('took the saved sign-in', signin.pending(self.s, self.tid)['text'], 'nothing was typed: no word says it was')
         self.assertFalse(any('asked to sign in again' in r['Body'] for r in self.s._rows('SELECT Body FROM comment WHERE TaskId=?', (self.tid,))))
         self.assertEqual(len(sess.said), 1)
+
+    def test_a_code_page_handed_over_with_a_saved_sign_in_is_his_step_in_the_agents_words_and_nothing_is_typed(self):
+        """The walk, 2026-12-02: a sign-in he did on the page was kept; the agent then handed him the code page ("Enter the 6-digit code ...") and
+        it took the saved sign-in's road - "Taskuary is signing in to the site with what it keeps" - then "took the saved sign-in and asks for a
+        code", with nothing typed. A page with no sign-in form on it is his step at once, in the agent's own words."""
+        signin.save(self.s, 'bank.example', USER, PW); signin._TRIED.clear()
+        class Code:
+            def fields(self, want): return {'top': True, 'href': 'https://login.bank.example/code', 'password': False, 'user': True, 'named': False, 'otp': True}
+            def close(self): pass
+        step = 'Enter the 6-digit code Payworth sent to your phone and select Continue'
+        with on_page('https://login.bank.example/code'), mock.patch.object(signin, 'connect', return_value=Code()):
+            out = signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=lambda *a, **k: self.fail('typed on a code page'), what=step, watch=None)
+        self.assertEqual((out['site'], out['auto']), ('bank.example', False))
+        self.assertTrue(signin.pending(self.s, self.tid)['text'].endswith(step), signin.pending(self.s, self.tid)['text'])
 
     def test_a_saved_sign_in_is_never_typed_on_another_site(self):
         signin.save(self.s, 'bank.example', USER, PW)
@@ -625,20 +639,19 @@ class TheOwnerSignsInOnThePage(Asking):
                          + [form('https://app.bank.example/home', False, False)] * signin.PAST_STEADY)
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.watch(self.s, self.tid, 'sess1', 'bank.example', p['request_id'], conn=page, every=0))
-        self.assertEqual(len(sess.said), 1)                         # told once - after the real sign-in, not on the loading page
+        self.assertEqual(sess.said, [], 'his step stands until his I\'m done (locked rule 5)'); self.assertTrue(signin.pending(self.s, self.tid))
         self.assertEqual(page.pages, [form('https://app.bank.example/home', False, False)])   # ...it read through to the page past it
 
-    def test_a_sign_in_done_on_the_page_wakes_the_open_chat(self):
-        """The chat no longer reads its task every 2.5 s while it only waits on the page (2026-11-17): what brings the ask's end to a
-        quiet pane is the task-changed this road sends - with the ask already closed when it is read."""
-        sess = self.chat(); p = self.ask(sess); woke, poke = [], self.s._poke
-        def spy(*kinds, **kw):
-            if 'task-changed' in kinds and kw.get('task_id') == self.tid: woke.append(signin.pending(self.s, self.tid))
-            return poke(*kinds, **kw)
-        page = WatchPage([form('https://login.bank.example/signin')] + [form('https://app.bank.example/home', False, False)] * signin.PAST_STEADY)
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), mock.patch.object(self.s, '_poke', spy):
+    def test_a_sign_in_done_on_the_page_keeps_it_and_leaves_his_step_until_his_im_done(self):
+        """The walk, 2026-12-02: the page moving past the sign-in closed his step and told the agent "the owner signed in on the page themselves"
+        - over a code page nobody had typed. What he typed is kept; his step, and what the agent is told, wait for his I'm done (locked rule 5)."""
+        sess = self.chat(); p = self.ask(sess)
+        page = WatchPage([form('https://login.bank.example/signin')] + [form('https://app.bank.example/home', False, False)] * signin.PAST_STEADY,
+                         sent=[{'u': USER, 'p': PW, 'href': 'https://login.bank.example/signin'}])
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.watch(self.s, self.tid, 'sess1', 'bank.example', p['request_id'], conn=page, every=0))
-        self.assertIn(None, woke)
+        self.assertTrue(signin.saved(self.s, 'bank.example'), 'what he typed is kept')
+        self.assertEqual(sess.said, []); self.assertEqual(signin.pending(self.s, self.tid)['request_id'], p['request_id'], 'his step stands')
 
     def test_a_sign_in_typed_on_the_page_is_kept_under_the_name_the_site_kept(self):
         """Walk 12: a create-account box that already held a name was typed into; "northwind_finonorthwind_finopsps" was kept as the user,
@@ -671,10 +684,9 @@ class TheOwnerSignsInOnThePage(Asking):
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.watch(self.s, self.tid, 'sess1', 'bank.example', p['request_id'], conn=page, every=0))
         self.assertIn('Runtime.addBinding', page.calls)
-        self.assertEqual(sess.said, ['Signed in to bank.example. The owner signed in on the page themselves.'])        # the agent hears the words, never what was typed
-        self.assertFalse(ws.status(self.s, self.tid)['requests'])
-        # ...the ask was over BEFORE the agent's turn ran (a chat agent's turn runs inside the telling): nothing read "sign in" over it at work
-        self.assertFalse(sess.open_then)
+        self.assertEqual(sess.said, [], "nothing is told before his I'm done"); self.assertTrue(ws.status(self.s, self.tid)['requests'])
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}): signin.signed_in(self.s, self.tid, p['request_id'])     # ...his I'm done
+        self.assertEqual(len(sess.said), 1); self.assertFalse(ws.status(self.s, self.tid)['requests'])
         # ...and the site asking AGAIN on this session (it signed the session out, it wants a code) is a new ask: the first one's answer
         # closed every later ask of the same site, so nothing was shown and nothing lit
         with on_page('https://login.bank.example/signin'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
@@ -683,10 +695,9 @@ class TheOwnerSignsInOnThePage(Asking):
         again = (signin.pending(self.s, self.tid) or {}).get('request_id')
         self.assertEqual((again, signin.ask_site(again)), ('signin:bank.example~2', 'bank.example'))
         ws.record(self.s, self.tid, 'sess1', 'answered', request_id=again, text='Signed in', source='owner')
-        # ...and his sign-in is one line of the chat in his voice, saying it is kept and where to remove it
+        # ...and his sign-in is no line of the chat: its step's card says it (pagestep.fact)
         from taskuary import general
-        self.assertEqual([m['content'][0]['text'] for m in general.press_lines(self.s, self.tid)],
-                         ['You signed in to bank.example - saved for next time (remove it under Settings → Agent permissions → Saved sign-ins).'])
+        self.assertEqual(general.press_lines(self.s, self.tid), [])
         row = signin.saved(self.s, 'bank.example')
         self.assertEqual((vault.unseal(row['User']), vault.unseal(row['Secret'])), (USER, PW))
         self.assertEqual(signin.extra_of(row), {'Account code': 'NW-0042'})          # ...and the other box it typed, by its label
@@ -713,6 +724,20 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertEqual(self.s.get_review(step)['Status'], 'approved', 'the card shows his press')
         self.assertEqual([c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('ActorType') == general.USER_TYPE], [])
         self.assertEqual(general.press_lines(self.s, self.tid), [])
+
+    def test_his_sign_in_on_the_page_is_said_on_the_steps_card_never_a_line_under_it_while_it_waits(self):
+        """The recorded re-walk, 2026-12-02: "You signed in to <host> - saved for next time" stood as a chat line under the step's card while
+        it still waited - before his I'm done. The sign-in is no line of the chat: once the step is over, its card says it, kept and where."""
+        from taskuary import card, chatlog, general, pagestep
+        sess = self.chat(); p = self.ask(sess); pagestep.sync(self.s, self.tid)
+        step = pagestep.card_of(self.s, self.tid, p['request_id'])['ReviewId']
+        signin._audit(self.s, self.tid, 'bank.example', 'page', True, saved=True)          # ...the page went past the sign-in (watch)
+        self.assertEqual(general.press_lines(self.s, self.tid), [], 'no line under the card that waits')
+        self.assertFalse([x for x in chatlog.read(self.s, self.tid, 'everything')['items'] if x['kind'] == 'press'])
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), mock.patch.object(signin, 'keep_typed', return_value=''):
+            self.assertTrue(card.press(self.s, step, 'approve')['ok'])
+        got = json.loads(self.s.get_review(step)['FinalText'])['result']
+        self.assertTrue(got['fact'].startswith('Signed in to bank.example - saved for next time (remove it under'), got)
 
     def test_a_password_the_site_refused_is_not_kept_and_another_sites_form_is_not_heard(self):
         sess = self.chat(); p = self.ask(sess)
@@ -794,8 +819,8 @@ class TheOwnerSignsInOnThePage(Asking):
         sess.send_prompt = lambda text, as_owner=True: told.append((text, page.pages[0]['href']))
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.watch(self.s, self.tid, 'sess1', 'bank.example', p['request_id'], conn=page, every=0))
-        self.assertEqual(told, [('Signed in to bank.example. The owner signed in on the page themselves.', home['href'])])     # once, and only on the page behind it
-        self.assertFalse(ws.status(self.s, self.tid)['requests'])
+        self.assertEqual(told, [], "kept only on the page behind it - and told nothing before his I'm done")
+        self.assertEqual(page.pages, [home]); self.assertTrue(ws.status(self.s, self.tid)['requests'])
         # ...and each step by itself: a code row is a step, one fragment to another is a move, a lone unnamed box behind it is no step
         self.assertFalse(signin.past(code, 'bank.example', 'https://login.bank.example/signin'))
         self.assertTrue(signin.past(step('https://accounts.bank.example/#/home'), 'bank.example', code['href']))
@@ -1447,9 +1472,9 @@ def test_a_press_of_done_is_told_as_a_press_never_as_a_sign_in():
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Sign up for DealFlow', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     with mock.patch.object(signin, '_continue') as told, mock.patch.object(signin, 'keep_typed', return_value=''):
-        signin._through(s, tid, 'signin:dealflow.example', 'dealflow.example', seen=False)
+        signin._through(s, tid, 'signin:dealflow.example', 'dealflow.example')
     did, said = told.call_args.kwargs['words']
-    assert did == "You pressed I'm done on dealflow.example" and 'themselves' not in said and 'look at it before you go on' in said
+    assert did == "You pressed I'm done on dealflow.example" and 'themselves' not in said and "pressed I'm done" in said
 
 
 def test_a_site_on_a_bare_address_is_named_by_its_title_s_site_part_never_the_whole_title():

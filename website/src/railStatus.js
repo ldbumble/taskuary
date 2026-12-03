@@ -56,7 +56,9 @@ const railStatus_ = (item, cantSend = false, page = null) => {
   // ...A ROW THAT WEARS ITS TASK'S STATE (funnel.one_state: `State`, taskstate.status) DRAWS IT AS THE HEADER AND THE PHONE SAY IT - a reply
   // owed, a draft to copy, a chat's words, "you answered", trying again all read there (walk 25; the roads audit #9); only a send the server
   // refused says so over it
-  if (item.State?.key && !item.not_sent) return fromServer(item.State);
+  // ...AND THE NEWER OF ITS TWO READS, EITHER WAY (the recorded walks, 2026-12-02: the rail waved while the header said "agent working" after his
+  // press, and spun while the header waved after a card): the task's own read, asked after the rail's, says its State for the row as for the header
+  if (item.State?.key && !item.not_sent) return fromServer(page?.status?.key ? page.status : item.State);
   if (owedNoDraft(item)) return said(OWED, { ...rowMeta(item), ...KIND_META[OWED] }, false);
   const copy = cantSend && !item.not_sent && item.lane === "approve" && item.kind === "review";
   // ...a FINISHED run's row (processing_unread: lane yours, `finished`) is the agent's finish, as its line says: the pill read "on you"
@@ -110,6 +112,8 @@ const taskStatus_ = ({ live = null, rail = null, state = null, closed = false, c
   // ...AND AN AGENT AT REST IS WHAT THE SERVER SAYS IT IS (round 3, 2026-11-22: after his Stop, a killed agent, an email card waiting - the
   // server said "agent stopped", the page drew "waiting on you" off the live session): at work is the live session's to say, the freshest fact;
   // at rest, the task's one state (taskstate.status) - "waiting on you" only where the server reads it so
+  // ...A ROW THAT WEARS ITS TASK'S STATE IS THE HEADER'S, read by the same function from the same reads (the row's, and the task's own where newer)
+  if (rail?.State?.key && !rail.not_sent && !closed) return railStatus(rail, cantSend, page);
   if (live?.alive && !live.waiting) return railStatus({ lane: "working" });
   const own = fromServer(server) || stateStatus(state);
   if (live?.alive && state === "agentdone") return chatDone(stateStatus(state));

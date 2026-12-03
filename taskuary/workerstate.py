@@ -257,6 +257,12 @@ def _public_request(e: dict) -> dict:
     return {'request_id': e['RequestId'], 'kind': e['Kind'], 'text': e['Text'], 'choices': choices,
             'sid': e['Sid'], 'at': e['CreatedAt'], 'source': e.get('Source') or 'api', **a}
 NAMED_STEP = 'Your turn in the browser'          # the words signin.needs and browserview.your_turn open a step the agent named with
+_FRAME = re.compile(rf'^{NAMED_STEP}(?: on .+?)?: ')
+# ...ITS CARD FRAMES IT ONCE (the recorded re-walk, 2026-12-02: "Your step on the page, open beside this card: Your turn in the browser on
+# 127.0.0.1: Sign in..."): the card says whose step and on which site; the step is its own words
+def step_of(text) -> str:
+    "The step itself, as a request handed over on a page words it - without the frame Taskuary wrote round it."
+    return _FRAME.sub('', ' '.join(str(text or '').split()), count=1)
 
 
 # WHICH KIND OF ASK, SAID BY THE SERVER (the roads audit, 2026-11-19): the page read `signin:` and `yourturn:` off the request id in five places,

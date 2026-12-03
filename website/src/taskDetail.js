@@ -116,6 +116,15 @@ export function noteRead(tid, data, at = now()) {
   if (!was || was.state !== r.state || was.working !== r.working) watchers.forEach((f) => f(id));
   recWatchers.forEach((f) => f(id, r));
 }
+// ...AND ITS CHAT'S READ IS ONE TOO (the recorded re-walk, 2026-12-02: the chat drew a card waiting while the rail and the header, read apart,
+// said "agent working" for 0.4 s): the status the server read with what the chat draws (chatlog.serve `State`) is that task's newer word
+export function noteState(tid, State, at = now()) {
+  const id = Number(tid), was = reads.get(id);
+  if (!id || !State?.key || (was && was.at > at)) return;
+  const r = { at, state: State.key, status: State, working: !!State.working, rec: was?.rec ?? null };
+  reads.set(id, r);
+  if (!was || was.state !== r.state || was.working !== r.working) watchers.forEach((f) => f(id));
+}
 // the task's own read when it was asked after the rail's last one - else null, and the rail's row stands
 export const pageRead = (tid) => { const r = reads.get(Number(tid)); return r && r.at > pileAt ? r : null; };
 // a view drawing rail rows draws again when a task's read says something new

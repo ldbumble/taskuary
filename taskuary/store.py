@@ -5595,8 +5595,17 @@ class SQLiteStore:
                              'AND IFNULL(ExecutedAt, UpdatedAt)>=? ORDER BY UpdatedAt DESC LIMIT 20')}
     def reopened_at(self, task_id):
         """When new mail or chat last reopened this task (ingest._reopen's audit row), or a routine's next run arrived on it (workflows.land), or None."""
-        r = self._one("SELECT MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action IN ('reopen','routine_ran')", (task_id, str(task_id)))
+        r = self._one(f"SELECT MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action IN {self.REOPENS}", (task_id, str(task_id)))
         return (r or {}).get('m')
+    REOPENS = "('reopen','routine_ran')"
+    def reopens(self, tids) -> dict:
+        "reopened_at of each task of `tids` that has one, in one read: {TaskId: stamp} - for a list that says each task's arrival."
+        out, ids = {}, sorted({int(t) for t in tids or ()})
+        if not ids: return out
+        for r in self._rows(f"SELECT CAST(EntityId AS INTEGER) e, MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND Action IN {self.REOPENS} "
+                            f"AND EntityId IN ({','.join('?' * len(ids))}) GROUP BY 1", tuple(ids)):
+            if r['e']: out[int(r['e'])] = r['m']
+        return out
     def closeouts(self, task_id) -> list:
         """Every time this task was closed and opened again, oldest first: {what: 'closed'|'reopened', at, to, note}. Close out is drawn
         in ROUNDS from it (the owner, 2026-11-01: "now that a new message can reopen close out can happen multiple times") - each close

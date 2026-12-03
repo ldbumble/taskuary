@@ -221,17 +221,29 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     words = str(p.get('text') or '').strip()
     if not words: return {'ok': False, 'why': 'The post has no words to put up.'}
     p = {**p, 'text': words, 'result': {'browser': True}}
+    if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
+        return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
+    from . import cardqueue, sitepost
+    # ...its tabs still waiting leave its card, to come back as a new one once this post is over (cardqueue.move_on, bring_back)
+    cardqueue.move_on(store, rv)
+    # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words): only where that
+    # cannot begin here does the press move on to its agent at once
+    if sitepost.start(store, int(rid)): return {'ok': True, 'status': 'approved', 'posting': True}
+    return {'ok': True, 'status': 'approved', 'told': hand_post(store, int(rid), actor)}
+# ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (the owner, 2026-12-02: "if it can't be solved on card it should move on always"): its agent
+# is woken now with his words - and with what is `left` where Taskuary began it on the card (sitepost)
+def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
+    "Post `rid` he pressed for the browser, handed to its agent for the site. -> how it was told ('' where no agent took it)."
+    from . import cardqueue, connectorcatalog as cat, general, outputs
+    rv = store.get_review(int(rid)) or {}
+    p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
+    p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
+    store.review_result(int(rid), json.dumps(p))
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit
     lines = ''.join(f', {f["label"].lower()} "{p[f["key"]]}"' for f in (cat.action_for(p['type']) or {}).get('fields') or []
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
-    if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
-        return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
-    from . import cardqueue, general, outputs
-    tid, pic = int(rv['TaskId']), f" with the picture {outputs.folder(int(rv['TaskId'])) / p['image']}" if p.get('image') else ''
-    said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=words)
-    # ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (cardqueue.move_on; the owner, 2026-12-02: "if it can't be solved on card it should move on
-    # always"): the tabs still waiting leave its card, to come back as a new one once this work is over, and its agent is woken now
-    cardqueue.move_on(store, rv)
+    pic = f" with the picture {outputs.folder(tid) / p['image']}" if p.get('image') else ''
+    said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=p['text']) + (f' {left}' if left else '')
     owed = [r for r in cardqueue.unheard_failures(store, tid) if r['ReviewId'] != int(rid)]
     # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
     # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
@@ -242,7 +254,7 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     if not told:                                          # ...no agent took it: nothing runs - said on its card, the tabs moved stand again
         store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
         cardqueue.bring_back(store, tid)
-    return {'ok': True, 'status': 'approved', 'told': told}
+    return told
 NO_AGENT = 'handed to no agent'
 
 

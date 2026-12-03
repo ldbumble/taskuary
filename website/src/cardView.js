@@ -30,7 +30,7 @@ const errorOf = (r) => { const d = r?.DeliveryState, why = String(r?.Reason || "
   return String(r?.ActError || "") || (d === "failed" ? why || "the send was refused" : d === "unknown" ? why || "the provider has not confirmed it" : ""); };
 export const HANDING = "Handing it over to the agent…";
 const handedSaid = (r) => { const g = result(r);
-  return g.acted ? "Posted - the agent is checking it went." : !g.told ? `${HANDING} Nothing is posted until the site's own Post goes.`
+  return g.acted ? "Sent - not yet seen on the site; the agent is checking it went." : !g.told ? `${HANDING} Nothing is posted until the site's own Post goes.`
     : `Handed to the agent - it puts this up on ${(({ network, type }) => network || actionFor(type)?.title)(parse(r?.FinalText)) || r?.Tab || "the site"} in the browser, with these words. Nothing is posted until the site's own Post goes.`; };
 // ...a row read by those rules: the demo world's, a test's - and what a press answered before the next read brings its view
 export const built = (r) => {
@@ -67,7 +67,9 @@ export const actState = (row, live = true) => {
   const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {});
   // ...a post handed to its agent for the site says so, in the server's words (card._handed) - never "Posted" before anything went up
   if (v.state === "handed") return { done: true, handing: !row?.post?.result?.told, said: v.words, url: "" };
-  if (v.mark === "approved") return { done: true, said: w.done, url: v.url || row?.post?.result?.url || "" };
+  // ...and one Taskuary puts up on the card itself (sitepost) says it is posting, then what came of it - its link, its picture - as the server keeps it
+  if (v.state === "pressed" && (v.posting || row?.post?.result?.posting)) return { done: true, posting: true, said: v.words || "Posting in the browser…", url: "" };
+  if (v.mark === "approved") return { done: true, said: v.went || row?.post?.result?.done === "posted" ? v.words : w.done, url: v.url || row?.post?.result?.url || "" };
   if (v.state === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };

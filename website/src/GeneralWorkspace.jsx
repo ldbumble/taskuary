@@ -12,7 +12,7 @@ import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
 import { REST_LOOK_MS, changes, looking } from "./visible.js";
-import { aheadChat, heldChat, heldConversation } from "./taskDetail.js";
+import { aheadChat, heldChat, heldConversation, noteState } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
@@ -359,7 +359,7 @@ export function useConversation(tid, on) {
     // stood empty for a second, his ask and his press gone, then came back): a read with nothing in it over a list that has something is no
     // newer word on the conversation - nothing he typed or was told is ever taken back - and is not drawn
     if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
-    rev.current = d.rev; LISTS.set(tid, d); setList(d); return true;
+    rev.current = d.rev; LISTS.set(tid, d); noteState(tid, d.State, at); setList(d); return true;     // ...the rail and the header read with it
   }).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
   useEffect(() => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); load(); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
   const going = !!list?.working;

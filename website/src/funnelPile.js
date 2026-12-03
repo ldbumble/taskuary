@@ -1,7 +1,7 @@
 import vocab from "../../taskuary/lanes.json" with { type: "json" };
 import { label } from "./buttons.js";
 import { says, subState } from "./laneSays.js";
-import { age, ago, band } from "./timeWords.js";
+import { age, ago, band, minsSince } from "./timeWords.js";
 import { fmtDateTime } from "./dates.js";
 import { LEVEL_META, LEVEL_ORDER, SECTION_WORDS, attentionBand, isUrgent, levelOf, notYet, onYou } from "./lanes.js";
 import { AGENT_SHOWN } from "./kinds.js";
@@ -575,9 +575,11 @@ export const ageHover = (i) => [arrivedAt(i) && `arrived ${fmtDateTime(arrivedAt
 export const latestLine = (i) => (i?.latest?.text ? [i.latest.who, i.latest.text].filter(Boolean).join(": ") : "");
 // THE ROW ON THE TABLE SAYS ITS AGE ONCE (the audit, 2026-11-15: "4h" in the gutter, then "asked 4 hours ago. · 4h ago" under the title):
 // the gutter is its age. The line under the title carries a time only where it is ANOTHER one - a newer message's, a wait that began
-// after it arrived - and a meeting's, which is when it starts
+// after it arrived - and a meeting's, which is when it starts. ...never one BEFORE it (his live app, 2026-12-02: a routine's task, made three
+// days before and reopened by this morning's run, read "3d ago" under the title - its creation, not its arrival)
 export const subLine = (i, why = "", now) => {
-  const gutter = band(arrivedAt(i), now), other = (at) => (at && band(at, now) !== gutter ? ago(at, now) : "");
+  const gutter = band(arrivedAt(i), now), after = (at) => !arrivedAt(i) || (minsSince(at, now) ?? 0) < (minsSince(arrivedAt(i), now) ?? 0);
+  const other = (at) => (at && after(at) && band(at, now) !== gutter ? ago(at, now) : "");
   return (latestLine(i) ? [latestLine(i), other(i.last_at)] : [why, i?.kind === "meeting" ? age(i.when, now) : other(i?.since || i?.when)]).filter(Boolean).join(" · ");
 };
 // A ROW FROM OUTSIDE THE PILE - the task on the table pulled by name, a batch's members put back - TAKES ITS PLACE in the rail's

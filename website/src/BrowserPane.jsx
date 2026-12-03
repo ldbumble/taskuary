@@ -13,7 +13,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import api from "./api.js";
 import { useAgents } from "./ui.jsx";
 import { ACCENT, BORDER, CATPPUCCIN, DIM, FAINT, INK, PANEL, PANEL2, mono, sans } from "./theme.jsx";
-import { activeTab, tabList, FIRST_WAIT, fitFrame, holdFirst, isPaste, keyMessage, mayShape, pasteMessages, mouseMessage, parseMessage, shortUrl, viewportFor,
+import { activeTab, moved, tabList, FIRST_WAIT, fitFrame, holdFirst, isPaste, keyMessage, mayShape, pasteMessages, mouseMessage, parseMessage, shortUrl, viewportFor,
   viewportMoved, wheelMessage } from "./browserSplit.js";
 
 const wsUrl = (sid) => {
@@ -130,7 +130,7 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
              and the frame it stopped on is acked the moment the tab comes back. */
           if (document.hidden) { held.current = m; return; }
           draw(m, send);
-        } else if (m.type === "url" && m.url) setUrl(m.url);
+        } else if (m.type === "url" && m.url) { setUrl(m.url); const l = moved(TABS.get(sid) || [], m.url); if (l !== TABS.get(sid)) { TABS.set(sid, l); setTabs(l); } }
         // ...and the tabs a viewer is greeted with say where the page is NOW: opened after the saved sign-in had moved it on, the address bar
         // read the sign-in page's address over the code page for three seconds (recorded, the browser round 2026-11-14)
         else if (m.type === "tabs") { const u = activeTab(m); if (u) setUrl(u); const l = tabList(m); TABS.set(sid, l); setTabs(l); }

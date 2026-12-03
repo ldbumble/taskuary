@@ -717,7 +717,7 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         assert d['working'] and [x['state'] for x in d['items'] if x['kind'] == 'turn'][-1] in chatlog.LIVE, d['items']
     assert not t.is_alive() and 'turned it down' in got['came_of_it'] and 'after_press' not in got, got
     # ...and only that (the hold probe, 2026-12-01: "nothing went" beside "he turned it down" in one answer): what it said before his press is over
-    assert set(got) <= {'done', 'ok', 'review', 'review_id', 'came_of_it'} and got['done'] == got['came_of_it'], got     # ...its done is what came of it (the one shape)
+    assert set(got) <= {'done', 'ok', 'review', 'review_id', 'came_of_it'} and got['done'] == 'card rv2 settled', got     # ...what came of it said once: its done names the act alone
     assert woken == [] and not presswait.holding(rv['ReviewId']) and not presswait.task_held(s, tid), 'his no is the call answer - nobody is woken'
     assert f"rv{rv['ReviewId']}" not in events.take(s, tid)[0], 'and it is not told a second time'
 

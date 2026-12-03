@@ -891,9 +891,8 @@ PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - pu
            'desktop_act_done': lambda d: f"approved: {_held_what(d)} - it ran", 'browser_act_refused': lambda d: 'approved it - the page did not take it',
            # ...and a step the agent handed them ON ITS PAGE - a captcha, the last button of a checkout: the page moved on, or they pressed Done
            'browser_act_pressed': lambda d: _on_page(d),
-           # ...and A SIGN-IN OF THEIRS, on the page shown them or the fill page (signin._audit; the vault's own fill is Taskuary's, and no line):
-           # the chat went from the agent's "the sign-in page is open" to its answer with nothing between, and nowhere said it was kept
-           'signin_fill': lambda d: _signed_in(d),
+           # ...but A SIGN-IN OF THEIRS is no line of the chat: it is said on the card of the step it served (pagestep.fact) - as a line it stood
+           # under that card while it still waited, before his I'm done (the recorded re-walk, 2026-12-02: "You signed in to localhost")
            # ...AND EVERY OTHER PRESS OF THEIRS THAT HAD NO WORDS (the stress round, 2026-11-10): with none it is said by its audit row's
            # bare name, and the chat read "You check back cancelled.", "You merged from task.", "You split from task." on the task a
            # break-out made, "You dispatch cancel."

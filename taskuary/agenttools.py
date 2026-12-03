@@ -786,13 +786,16 @@ def received(home, thread: str, said: str) -> bool:
 CELL_SETTLE = 1.0                # seconds after its turn's end for Codex to have written the rollout through
 def read_in_cell(store, tid, turn, said: str) -> None:
     "Once `turn` is over, hand on `said` - the answer its call was given - where its Codex model never received it. Nothing on other roads."
-    if (road := rollout_of(turn)) is None: return
+    if rollout_of(turn) is None: return
     import threading
     from .workerstate import STOP
     def watch():
         while turn.alive and not STOP.is_set(): STOP.wait(0.5)
         time.sleep(CELL_SETTLE)
-        if received(*road, said): return
+        # ...ITS CONVERSATION READ ONCE THE TURN IS OVER (the recorded walks, 2026-12-02: every answer of a task's first turn handed on again,
+        # the model had read each): a first turn's conversation is named only as it ends (GeneralSession takes its brain's id then) - read at
+        # the call, it was none, no rollout was found, and the answer it had received went to the agent a second time
+        if (road := rollout_of(turn)) and received(*road, said): return
         logger.info(f'task {tid}: its Codex model never received the answer its call was given - handed on')
         handed_on(store, tid, said=f'Your call was answered after it had gone: {said}')
     threading.Thread(target=watch, daemon=True, name=f'cell-{tid}').start()
@@ -1538,7 +1541,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
-        return 'Kept - it shows on the task when your answer is filed.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        # ...AND WHAT IT DRAWS, SAID AS IT IS (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a second message
+        # saying again what it had said before the call): its words in this turn are its answer in his chat; only a turn without them draws `did`
+        from . import chatlog
+        drawn = ('Your words in this turn are its answer in his chat; this summary is its record on the task.' if chatlog.spoke(store, tid) else
+                 "You said nothing else in this turn: your `did` is drawn as its line in his chat.")
+        return f'Kept. {drawn}' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
     if name == 'ask_owner':
         from . import cardqueue, proposals, workerstate
         if a.get('withdraw') is True:
@@ -2112,7 +2120,12 @@ def answered(out) -> str:
         return answer(not_done=one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
                       next=one_line(got.get('fix') or '') or 'go on with what does not hang on it', data=got)
     # ...what it says it did is its done - a card's press, what came of it; a card's, what it stands as (propose's `shown`), before the record of every card
-    k = next((k for k in ('came_of_it', 'says', 'shown', 'your_cards') if got.get(k)), '')
+    # ...WHAT CAME OF A CARD IS SAID ONCE (the whole-app walk, 2026-12-02: his answer stood in `done` and again in `came_of_it`): it stays in
+    # `came_of_it`, the field a dropped call's answer is recovered from (unheard), and `done` names the act alone
+    if got.get('came_of_it'):
+        r = next((v for v in (got.get('review'), got.get('review_id')) if isinstance(v, int) and not isinstance(v, bool)), None)
+        return answer(done=f'card rv{r} settled' if r else 'his cards settled', data=got)
+    k = next((k for k in ('says', 'shown', 'your_cards') if got.get(k)), '')
     return answer(done=one_line(got[k]) if k else 'as its fields say', data=got)
 # ...AND THE STEP IS ONE THE AGENT CAN TAKE THROUGH THE DOOR IT CAME IN BY (the truth judge, 2026-11-18): `taskuary --message ZZZ` from a shell
 # agent read "Next: search_messages lists them" - a tool it does not have. A thing an agent can do is named from ONE table, by its name on each
@@ -2269,8 +2282,11 @@ def codex_args(task_id) -> list:
     # its setup - never named here, as an AI card's own home holds none and runs MXC from its config.toml
     win = ['-c', f'windows.sandbox="{harness.MXC}"'] if harness.windows_sandbox(codex_home()) == harness.MXC else []
     # ...and a call of ours may wait days for his press (held): Codex's own tool timeout would cut it at once
+    # ...AND OUR OWN TOOLS NEVER RAISE CODEX'S APPROVAL PROMPT (a Codex chat, 2026-12-02: 'Allow the taskuary MCP server to run tool "end_turn"?'
+    # went through the ACP permission road before the turn could end): none of them sends - a write of ours is its card (gate.OWN_SERVER)
     return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
-                        '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', *harness.tool_args(), *win],
+                        '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"',
+                        *harness.tool_args(), *win],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

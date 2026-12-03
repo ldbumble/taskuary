@@ -250,6 +250,9 @@ async def _lifespan(_app):
     from . import flow as _flow
     try: _flow.keep_cut_runs(store)
     except Exception as e: logger.warning(f'routine runs cut by the restart not said: {e}')
+    # ...and a post the restart cut while Taskuary put it up on its card moves on to its agent (sitepost.sweep) - never "posting" for good
+    try: from . import sitepost as _sitepost; _sitepost.sweep(store)
+    except Exception as e: logger.warning(f'posts cut by the restart not handed on: {e}')
     # ...and which coding tasks run on an AI card is known again before anything reads a task (general.recall_cards)
     try: _general.recall_cards(store)
     except Exception as e: logger.warning(f'coding tasks on an AI card not recalled: {e}')
@@ -1348,13 +1351,16 @@ def tasks(status: str = None, active: bool = False, q: str = None):
     # stay on the done tab, same in board columns"): an agent's result from yesterday was cut from Done as old, and once
     # read it left the rail and every list with it
     rail = _rail_tids() | store.worked_today_task_ids()
+    ts = store.list_tasks(status, active_only=active, q=q, also=rail)
+    back = store.reopens(t['TaskId'] for t in ts)      # ...its age is its ARRIVAL, as on the rail: a routine's run or mail that reopened it (processing_unread.came_back)
     return {'data': [{**t, 'ref': task_ref(t['TaskId']), 'Skill': _skill_brief(t, books), 'OnWorkToday': t['TaskId'] in rail,
+                      'ArrivedAt': max(x for x in (t.get('CreatedAt'), back.get(t['TaskId'])) if x) if t.get('CreatedAt') else back.get(t['TaskId']),
                       'Session': sessions.get(t['TaskId']),
                       'Queued': _queued_info(qs.get(t['TaskId'])), 'Waiting': wc.get(t['TaskId'], 0),
                       'HadAgent': t['TaskId'] in agented,
                       # what the task IS right now - the one status the list's chip, the Board's column, the rail and the header draw (T1-T9)
                       'State': taskstate.status(store, t, sessions.get(t['TaskId']), qs.get(t['TaskId']))}
-                     for t in store.list_tasks(status, active_only=active, q=q, also=rail)]}
+                     for t in ts]}
 
 
 @app.get('/api/search')

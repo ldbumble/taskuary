@@ -70,6 +70,36 @@ def done(store, tid: int, said: str) -> list:
     return [r['ReviewId']]
 
 
+def posting(r: dict) -> bool:
+    "Is Taskuary putting this post up on its card now (sitepost) - his press under way, its agent not handed it?"
+    return handed(r) and bool(_pressed(r)['result'].get('posting'))
+
+
+# WHAT CAME OF A POST IS KEPT ON THE TAB THAT HOLDS ITS WORDS, WHICHEVER ROAD PUT IT UP (his live app, 2026-12-02: a Reddit tab read "the agent
+# stopped without finishing it" while that very post stood on the site): his press's own Post on the card (sitepost), the agent's act his press
+# covered (browsergate.after), or a later act of the agent's he approved (browsergate.perform) - its link, and whether its picture went with it
+POSTED = 'posted'
+def posted(r: dict) -> dict:
+    "What became of post `r` that went up on its site, as went_up keeps it ({url, picture, ...}) - {} for any other card."
+    g = _pressed(r).get('result') if r else None
+    return g if isinstance(g, dict) and g.get('done') == POSTED else {}
+def went_up(store, r: dict, url: str = '', picture=None) -> bool:
+    """Post `r`, a card he pressed, is up on its site: its result says so - `url` its link where the page gave one, `picture` whether its
+    picture went with it (None: nobody saw) - and its card reads done, whatever it read before (handed, failed). -> True where written."""
+    if not r: return False
+    from .browsergate import OVERCOME
+    p = _pressed(r) or _p(r)
+    got = {k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin', 'left')}
+    got = {**got, 'browser': True, 'done': POSTED, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), **({'url': url} if url else {}),
+           **({'picture': bool(picture)} if picture is not None and p.get('image') else {})}
+    final = json.dumps({**p, 'result': got})
+    if not (store.review_result(r['ReviewId'], final) or store.review_overcome(r['ReviewId'], final, OVERCOME)): return False
+    from . import card, ledger
+    from .proposals import finished_without
+    ledger.went(store, r['ReviewId']); card.went(store, r); finished_without(store, int(r['TaskId']), r['ReviewId'])
+    return True
+
+
 def step(u: dict) -> dict | None:
     """THE STEP OF A HANDED CARD'S BROWSER ROAD THAT WAITS FOR HIS PRESS (walk 22, 2026-11-25: the final Post on X was held, joined to the X card
     he had pressed, and drawn nowhere - both agents said a card waited): that card's own next press, drawn on it - the newest held, or None.
@@ -296,11 +326,13 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
     steps = {_p(r).get('card') for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))}
     out = []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),)):
-        if not handed(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
+        if not handed(r) or posting(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
         # ...ITS ACT RAN AND ITS AGENT CHECKED IT (the owner, 2026-12-02: "if something errored it it should continue. otherwise just end yes"):
-        # a turn that ends with its goal met (end_turn nothing_left), after the act its press covered (browsergate.covered: `acted`), settles it done
-        if (at := (_pressed(r).get('result') or {}).get('acted')) and not ended and met(store, tid, at) is True:
-            done(store, int(tid), 'it went up - its agent checked it'); continue
+        # a turn that ends with its goal met (end_turn nothing_left), after the act its press covered (browsergate.covered: `acted`) or its Post
+        # pressed on the card and not yet seen (sitepost), settles it done - the agent's check; a post the page showed is settled already (went_up)
+        got = _pressed(r).get('result') or {}
+        if got.get('acted') and not ended and met(store, tid, got['acted']) is True:
+            went_up(store, r, got.get('url') or '', got.get('picture')); continue
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
     return out

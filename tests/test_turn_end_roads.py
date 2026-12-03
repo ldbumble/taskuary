@@ -78,11 +78,15 @@ def _run(road, shape):
     woken, got = [], {}
     real = turnend.file
     def spy(*a, **k): got.update(real(*a, **k)); return got
-    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
+    put = []
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.done_with', lambda st, t, sid: put.append(sid) or False):
         sid = ROADS[road](s, tid, said, woken)
+        end = time.time() + 2
+        while got.get('end') == 'done' and not put and time.time() < end: time.sleep(.01)
     evs = [(e['Kind'], e.get('Text') or '') for e in ws.events(s, tid, sid) if e['Kind'] in ('turn_end', 'input_needed')]
     summ = [json.loads(c['Body']).get('did') for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
-    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed')}
+    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed'),
+            'put_away': bool(put)}
 
 
 @pytest.mark.parametrize('shape', SHAPES, ids=[x[0] for x in SHAPES])
@@ -91,11 +95,13 @@ def test_every_road_files_a_turns_end_the_same(shape):
     # ...a pane's CLI has no wake (its turns are typed, never owned by his press): a silent one there is over, never woken
     want = {r: ('done' if r == 'pane' and shape[3] == 'working' else shape[3]) for r in ROADS}
     assert {r: x['end'] for r, x in runs.items()} == want, runs
-    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken')}
+    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken', 'put_away')}
     assert all(same(x) == same(runs['api']) for x in runs.values()), runs
     assert all(x['summary'] == (['Read her calendar.'] if shape[2] else []) for x in runs.values()), 'end_turn is filed on every road'
     assert all((x['filed'] is not None) == (r == 'api') for r, x in runs.items()), 'only a chat files its words as its answer'
     assert all(x['woken'] == (1 if want[r] == 'working' else 0) for r, x in runs.items()), runs
+    # ...and a finished turn's tabs are put away as it ends, on every road (the walk, 2026-12-02: they stood open until a next turn began)
+    assert all(x['put_away'] == (want[r] == 'done') for r, x in runs.items()), runs
 
 
 def test_a_cut_turn_is_one_record_on_every_road():
@@ -145,3 +151,31 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
     with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(term, 'session_for', return_value=None):
         turnend.STOPPED_AT.clear()
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
+
+
+def _codex_turn(said: str):
+    "A Codex chat turn as codex-acp sends it: its words (if any), then its end_turn call -> (the lines the page draws for the turn, the call's answer)."
+    from taskuary import conversation
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    conversation.hear(s, tid, turn=True)
+    if said: chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': said}})
+    end = {'did': 'Your reply to Erin went out; the scope waits on her answer.', 'nothing_left': False}
+    chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': 'e1', 'kind': 'execute', 'title': 'mcp.taskuary.end_turn',
+                                        'status': 'in_progress', 'rawInput': {'server': 'taskuary', 'tool': 'end_turn', 'arguments': end}})
+    told = agenttools.call(s, tid, 'end_turn', end, {})
+    chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': 'e1', 'status': 'completed'})
+    turnend.file(s, tid, 'cx1', 'acp', said, answer=True)
+    t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][-1]
+    return [x['text'] for x in t['steps'] if x['k'] == 'said'] + ([t['tail']] if t.get('tail') else []), told
+
+
+def test_a_turn_has_one_closing_line_the_end_turn_summary_drawn_only_where_it_said_nothing():
+    """The live shape (a Codex chat, 2026-12-02): after his Send the agent said where things stood, called end_turn - answered "it shows on the
+    task when your answer is filed" - and wrote a second message (its own, by its message id) saying it again. end_turn is the turn's record
+    (rail, phone, the turn's row); in the chat it is drawn only where the turn said nothing, and its answer says which: no answer is left owed."""
+    lines, told = _codex_turn('I see you sent the reply to Erin. The next step depends on her answer about the scope.')
+    assert lines == ['I see you sent the reply to Erin. The next step depends on her answer about the scope.'], lines
+    assert 'when your answer is filed' not in told and 'your words' in told.lower(), told
+    lines, told_silent = _codex_turn('')
+    assert lines == ['Your reply to Erin went out; the scope waits on her answer.'], 'a silent turn: its summary drawn, once'
+    assert told_silent != told and '`did`' in told_silent, told_silent

@@ -455,6 +455,18 @@ def set_aside(store, tid: int, sid: str) -> bool:
     return spoke >= 0 and any(str(r.get('RequestId') or '').startswith(PREFIX) for r in ws.open_requests(evs[:spoke]))
 
 
+def signin_form(sid: str) -> bool:
+    "Does the page show a sign-in form Taskuary can fill - a password box, or a user box it names (FIELDS `named`)? True where it cannot be read: the fill reads it again."
+    try:
+        c = connect(sid)
+        try: return signing(c)
+        finally: c.close()
+    except Exception: return True
+def signing(c) -> bool:
+    "signin_form, for the page connection `c` is on."
+    f = c.fields('') or {}; return bool(f.get('password') or (f.get('user') and f.get('named')))
+
+
 def on_password_page(sid: str) -> bool:
     try:
         c = connect(sid)
@@ -577,14 +589,15 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     def ask(said=None): _ask(store, tid, sid, site, rid, said or text, watch)
     # ...ONLY A SIGN-IN THAT CAN GO IN (usable): a password a sign-up only sent is no sign-in, and the agent's own named step stands
     row, last = usable(store, site), _TRIED.get((tid, site), 0)
-    # ...A PAGE THAT ASKS ONLY THE CODE is his step at once, however lately the saved sign-in was typed (its agent made it ready, READY_CODE):
-    # not a sign-in "asked again within minutes"
-    if row and last and _now() - last < AGAIN and not _code_of(row.get('Totp')) and asks_code(sid) and not on_password_page(sid):
-        # ...and the turn that made it ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
-        if ended and _chat(sid):
+    # ...A PAGE WITH NO SIGN-IN FORM ON IT - a code, a device check, a step of the agent's own naming - is his step at once, in the agent's words
+    # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
+    # "took the saved sign-in and asks for a code" with nothing typed). Only a page with a password box or a user box it names is filled
+    if row and not _code_of(row.get('Totp')) and (not signin_form(sid) or (last and _now() - last < AGAIN and asks_code(sid) and not on_password_page(sid))):
+        # ...and the turn that made a code page ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
+        if last and _now() - last < AGAIN and ended and _chat(sid):
             from . import conversation
             conversation.take_back(store, tid, why=f'Made the code page of {site} ready for you.', since=_now(), ahead=True)
-        return ask(CODE_ASK.format(site=site)) or {'site': site, 'auto': False}
+        return ask() or {'site': site, 'auto': False}
     # A SAVED SIGN-IN GOES STRAIGHT IN, AND NOTHING IS ASKED (the owner, 2026-11-05: "once you have that saved it should save the login and
     # next time just go in and get the data"). The open `signin:` ask is what puts the browser on the owner's screen; raised before the
     # fill, it drew the pane for the seconds the server typed - for a step the owner had nothing to do in. It is raised only when the
@@ -636,7 +649,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True):
         # ...A PAGE THAT ASKS ONLY THE CODE, and none is kept: nothing of the saved sign-in is typed - the code is his, said in one line
         # (the owner's own sign-in, 2026-11-14: the agent asked again on the code page, the saved sign-in was tried on it, "there is no
         # sign-in form", and the task read "the saved sign-in was not used")
-        if ask and not code and asks_code(sid) and not on_password_page(sid): return _ready_code(store, tid, sid, site) or ask(CODE_ASK.format(site=site))
+        if ask and not code and asks_code(sid) and not on_password_page(sid): return _ready_code(store, tid, sid, site) or ask()
         typing(store, tid, site, sid)
         got = fill(sid, site, user, pw, **({'code': code} if code else {}), **({'extra': ex} if ex else {})) or {}
         _used(store, site, tid, confirm=False)
@@ -740,7 +753,9 @@ def signed_in_words(site: str, actor: str, code: bool = False) -> tuple[str, str
 def _continue(store, tid, rid, site, actor, code=False, words=None):
     """Tell the agent - the words it was promised, nothing else - and close the ask. Not workerstate.answer: that answers a pty's
     question with choices by its NUMBER, and "1" typed into a CLI's prompt is not "you are signed in"."""
-    from . import terminal as term, workerstate as ws
+    from . import sitepost, terminal as term, workerstate as ws
+    # ...a sign-in his press on a post card waited on: the ask closes and the post goes on, on the card - nothing for the agent to do
+    if sitepost.resume(store, tid, rid): return True
     # the receipt (2026-10-25): that a code went in too, so the owner knows the vault answered the site's second question
     sess, (did, said) = ws._live(tid), words or signed_in_words(site, actor, code)
     from . import browserview
@@ -790,7 +805,7 @@ def signed_in(store, tid: int, rid: str) -> dict:
     """The owner signed in by hand and said so (workerstate.answer). Told as a fill is (_continue), on every kind of agent: a terminal
     CLI's ask had no Signed in press, only a box to type it in, and the bare words reached its prompt with no site and no "continue"
     (the owner, 2026-10-25: both kinds of agent ask alike)."""
-    told = _through(store, tid, rid, ask_site(rid), seen=False)
+    told = _through(store, tid, rid, ask_site(rid))
     return {'delivered': True, 'state': 'delivered'} if told else {'delivered': False, 'state': 'failed', 'why': 'the agent could not be told - see the task'}
 
 
@@ -1071,26 +1086,22 @@ def _code_from_mail(store, tid, site, c, mid, code) -> bool:
     return True
 
 
-def _through(store, tid, rid, site, seen=True, conn=None):
-    """The sign-in is past - seen on the page (watch), or the owner said so (`seen` False, signed_in): keep what was typed for it, and tell the
-    agent once, in words that say who did it. `conn`: the page past it, to read the user name it shows."""
-    kept = keep_typed(store, tid, site, conn)
-    if seen: _audit(store, tid, site, 'page', True, saved=kept)
-    # ...AND HIS PRESS IS SAID AS A PRESS (round 3, 2026-11-22: "I'm done" on a sign-up page, nothing typed, told the agent "the owner signed in
-    # on the page themselves"): seen on the page, he signed in; only pressed, the agent looks at the page before it goes on - in the words of
-    # every step handed to him (browsergate.pressed_done): the press he made, and the step as it was handed over
-    if not seen:
-        from . import workerstate as ws
-        from .browsergate import pressed_done
-        from .browserview import TURN_DONE
-        step = next((str(r.get('Text') or '') for r in ws.open_requests(ws.events(store, int(tid))) if r['RequestId'] == rid), '')
-        return _continue(store, tid, rid, site, 'owner', words=(f'You pressed {TURN_DONE} on {site}', pressed_done(step, site)))
-    return _continue(store, tid, rid, site, 'owner')
+def _through(store, tid, rid, site):
+    """His I'm done on a sign-in handed to him - the one end of his step (locked rule 5): keep what was typed for it, and tell the agent once,
+    in the words of every step handed to him (browsergate.pressed_done) - the press he made, the step as it was handed over, and what the page
+    shows now. Never "the owner signed in" (round 3, 2026-11-22: "I'm done" on a sign-up page, nothing typed, was told as a sign-in)."""
+    from . import workerstate as ws
+    from .browsergate import pressed_done, shows
+    from .browserview import TURN_DONE
+    req = next((r for r in ws.open_requests(ws.events(store, int(tid))) if r['RequestId'] == rid), None) or {}
+    keep_typed(store, tid, site)
+    return _continue(store, tid, rid, site, 'owner', words=(f'You pressed {TURN_DONE} on {site}',
+                                                         pressed_done(str(req.get('Text') or ''), site, shows(req['Sid']) if req.get('Sid') else '')))
 
 
 def watch(store, tid: int, sid: str, site: str, rid: str, conn=None, every: float = WATCH_EVERY, until: float = WATCH_FOR):
-    """While the ask is open: hear what the owner sends on the page, and when the page is past the sign-in, keep it and tell the agent.
-    `conn`: the DevTools connection (tests stand one in)."""
+    """While the ask is open: hear what the owner sends on the page, and when the page is past the sign-in, keep what he typed - True then. His
+    step stands until his I'm done (_through). `conn`: the DevTools connection (tests stand one in)."""
     from . import browserview
     try: c = conn or connect(sid)
     except Exception as e: logger.debug(f'signin: task {tid} is not watched for its {site} sign-in - {e}'); return False
@@ -1112,7 +1123,9 @@ def watch(store, tid: int, sid: str, site: str, rid: str, conn=None, every: floa
             except SignInError: continue                         # mid-navigation: the page cannot be read for a moment
             if not coded and code_step(f) and (got := mailed_code(store, site, after)): coded = _code_from_mail(store, tid, site, c, *got)
             steady = steady + 1 if past(f, site, start) else 0
-            if steady >= PAST_STEADY and _asked(store, tid, rid): _through(store, tid, rid, site, conn=c); return True
+            # ...PAST THE SIGN-IN, what he typed is kept - and his step stands until his I'm done (locked rule 5; the walk, 2026-12-02: the page
+            # moving on to its code step closed his step and told the agent "the owner signed in" over a code nobody had typed)
+            if steady >= PAST_STEADY and _asked(store, tid, rid): _audit(store, tid, site, 'page', True, saved=keep_typed(store, tid, site, c)); return True
         return False
     finally:
         _TYPED.pop(tid, None)
@@ -1132,6 +1145,34 @@ DEEP = r'''const deepAll = (sel) => { const out = []; const walk = (r) => { r.qu
     if (e.matches(sel)) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return out; };
   const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
   const hostOf = (e) => { const r = e.getRootNode(); return r && r.host ? r.host : null; };'''
+# A COMPOSER, READ BY ITS STRUCTURE ALONE - ONE SCRIPT FOR EVERY ROAD THAT WRITES OR SENDS ONE (sitepost, and FORM's `sends` for browsergate): its
+# words box is the largest box of many lines; its title box an input the page marks as one (its name, id, autocomplete, aria-label, <label for>);
+# its scope the form the words are in - else, as on X's, which has none, the nearest box round them that holds a control; its send controls a
+# form's submit controls, else the controls of that scope that are no menu, no toggle and no file picker. Never a control's own words
+# (the code judge, 2026-12-02: a formless composer fell through; the title was "the box before the words"; a send was matched by its label)
+COMPOSER = DEEP + r'''
+  const seen = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 2 && r.height > 2; };
+  const writable = (e) => seen(e) && !e.disabled && !e.readOnly;
+  const up = (e) => e.parentNode || e.host || null;
+  const formOf = (e) => { if (e.form) return e.form; for (let n = e; n; n = up(n)) if (n.tagName === 'FORM') return n; return null; };
+  const within = (n, e) => { for (let x = e; x; x = up(x)) if (x === n) return true; return false; };
+  const deepIn = (n, sel) => deepAll(sel).filter((e) => within(n, e));
+  const many = (e) => e.tagName === 'TEXTAREA' || e.isContentEditable && !(e.parentElement && e.parentElement.isContentEditable)
+    || e.getAttribute('role') === 'textbox' && e.getAttribute('aria-multiline') === 'true';
+  const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+  const wordsBox = () => deepAll('textarea, [contenteditable], [role=textbox]').filter((e) => writable(e) && many(e)).sort((a, b) => area(b) - area(a))[0] || null;
+  const said = (e) => String(e.tagName === 'TEXTAREA' ? e.value : e.innerText || '').trim();
+  const CTL = 'button, input[type=submit], input[type=image], [role=button]';
+  const plain = (b, w) => seen(b) && !within(w, b) && !b.hasAttribute('aria-haspopup') && !b.hasAttribute('aria-pressed') && !b.querySelector('input[type=file]');
+  const scopeOf = (w) => { const f = formOf(w); if (f) return f;
+    for (let n = up(w); n && n !== document; n = up(n)) if (n.nodeType === 1 && deepIn(n, CTL).some((b) => plain(b, w))) return n;
+    return document.body; };
+  const sendsOf = (w) => { const f = formOf(w);
+    if (f) return { form: true, list: deepIn(f, CTL).filter((b) => b.type === 'submit' && formOf(b) === f && seen(b)) };
+    return { form: false, list: deepIn(scopeOf(w), CTL).filter((b) => plain(b, w)) }; };
+  const marks = (e) => [e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), ...[...(e.labels || [])].map((l) => l.htmlFor ? l.htmlFor + ' ' + l.innerText : '')].join(' ');
+  const titleBox = (w) => deepIn(scopeOf(w), 'input').filter((e) => writable(e) && ['text', ''].includes(e.type) && /title|subject|headline/i.test(marks(e)))[0] || null;
+  const fileBox = (w) => { const mine = deepIn(scopeOf(w), 'input[type=file]'), all = deepAll('input[type=file]'); return (mine.length ? mine : all.length === 1 ? all : [])[0] || null; };'''
 FIELDS = r'''(want) => {
   ''' + DEEP + r'''
   const vis = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect();
@@ -1503,7 +1544,7 @@ def scope(c) -> int | None:
 # box the page marks autocomplete=new-password, or a password typed twice - its structure, never its words), and the boxes the agent filled - by
 # name, never a password or a card's - so a held card can fill the page again. FORM_PW, the password itself, is read only to seal it (pressing), never kept elsewhere
 # ...and `multi`: the focus is in a box of many lines (a text area, an editable region) - where the browser's own Enter adds a line and sends no form
-FORM = "(() => { " + DEEP + r"""
+FORM = "(() => { " + COMPOSER + r"""
   const vis = (e) => { const r = e.getBoundingClientRect(); return !e.disabled && r.width > 2 && r.height > 2; };
   const ins = deepAll('input, select, textarea').filter(vis), texty = (e) => ['text', 'email', 'tel', ''].includes(e.type);
   const user = ins.find((e) => texty(e) && e.value && """ + NAMED + r""".test([e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), e.placeholder].join(' ')));
@@ -1511,7 +1552,12 @@ FORM = "(() => { " + DEEP + r"""
     && (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value));
   const pv = deepAll('input[type=password]').filter((e) => !!e.value), fs = deepAll('form');
   const at = deepActive();
-  return { href: location.href, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
+  // ...the controls that SEND the form his words are in (browsergate.sends_form): its submit controls, by the page's structure (COMPOSER) -
+  // and where his words are in no form, none: a page that names no send has no click that is the post (the code judge, 2026-12-02)
+  const w = deepAll('textarea, [contenteditable], [role=textbox]').filter((e) => vis(e) && many(e) && said(e)).sort((a, b) => area(b) - area(a))[0];
+  const sent = w ? sendsOf(w) : { form: false, list: [] };
+  const sends = (sent.form ? sent.list : []).map((b) => String(b.getAttribute('aria-label') || b.innerText || b.value || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 10);
+  return { href: location.href, sends, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
            multi: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable),
            typed: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable) ? String(at.tagName === 'TEXTAREA' ? at.value : at.innerText).slice(0, 4000) : '',
            pw: pv.length > 0, password: ins.some((e) => e.type === 'password'), pay: ins.some((e) => /^cc-/.test(e.autocomplete || '')),

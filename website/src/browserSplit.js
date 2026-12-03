@@ -145,7 +145,12 @@ export const TAB_ID = /^t\d{1,4}$/;
 // ...AND A PAGE KEEPS THE TITLE IT ONCE SHOWED (design round 5, 2026-11-19: thirteen vendor tabs read "127.0.0.1:18791", "127.0.0.2:18791" ... - the
 // browser names a tab in the background by its address alone): the title seen for an address names its tab until another title comes
 const TITLES = new Map();
-export const tabList = (m) => (Array.isArray(m?.tabs) ? m.tabs : []).filter((t) => t && TAB_ID.test(String(t.tabId || ""))).map((t) => {
+export const tabList = (m) => (Array.isArray(m?.tabs) ? m.tabs : []).filter((t) => t && TAB_ID.test(String(t.tabId || ""))).map(named);
+// ...AND THE TAB SHOWN FOLLOWS ITS PAGE (the recorded re-walk, 2026-12-02: the tab read "/login" while the page was /device): the stream's
+// `url` moves the active tab with it, named as any tab is - by the title seen for that address, else its host
+export const moved = (tabs, url) => (url && (tabs || []).some((t) => t.active && t.url !== url)
+  ? tabs.map((t) => (t.active ? named({ tabId: t.id, url, active: true }) : t)) : tabs);
+const named = (t) => {
   const url = String(t.url || ""), at = url.split("#")[0], now = String(t.title || "").trim();
   let host = ""; try { host = new URL(url).host; } catch { /* not an address */ }
   const bare = (x) => !x || x === host || url.includes(x);
@@ -154,7 +159,7 @@ export const tabList = (m) => (Array.isArray(m?.tabs) ? m.tabs : []).filter((t) 
   // ...a page reached by a bare address with no title of its own reads by its address without the port (never "127.0.0.4:18811")
   const where = /^\d+\.\d+\.\d+\.\d+(:\d+)?$|^\[/.test(host) ? host.replace(/:\d+$/, "") : host;
   return { id: String(t.tabId), name: (title || where || now || url) || "new tab", url, active: !!t.active };
-});
+};
 
 // Dragging the splitter fires a resize every frame; Chrome should not be re-laid-out for six pixels.
 export const viewportMoved = (was, now, tol = 32) =>

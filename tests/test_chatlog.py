@@ -366,11 +366,11 @@ def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Opening the registrar to check the domain.'})
-    s.audit('task', tid, 'signin_fill', 'owner', detail={'site': 'registrar.example', 'ok': True, 'saved': True})
+    s.audit('task', tid, 'offer', 'owner', detail={'offer': 'Renew registrar.example for a year'})       # ...his sign-in is its card's (pagestep.fact)
     with mock.patch.object(general, 'working', return_value=True):
         got = chatlog.serve(s, tid, 'everything')
     note = next(x for x in got['items'] if x['kind'] == 'press')
-    assert note['text'].startswith('You signed in to registrar.example - saved for next time'), note
+    assert note['text'].startswith('You accepted the offer: Renew registrar.example'), note
     assert [x['kind'] for x in got['items']].index('press') > [x['kind'] for x in got['items']].index('turn'), 'under the turn it came during'
     assert not [p for p in got['pending'] if p['kind'] == 'press'], got['pending']
 
@@ -1667,3 +1667,16 @@ def test_the_card_queued_behind_the_first_comes_at_the_foot_of_the_same_turn_nev
     assert [x['kind'] for x in items] == ['turn'], [(x['kind'], x.get('id'), x.get('state')) for x in items]
     assert [(c['review'], c['status']) for c in items[0]['cards']] == [(one, 'rejected'), (two, 'pending')], items[0]['cards']
     assert items[0]['id'] == 't:1' and items[0].get('state') in ('working', 'starting', None), 'the turn at work is still the turn at work'
+
+
+def test_the_chats_read_says_the_tasks_status_with_the_card_it_draws():
+    """The recorded re-walk, 2026-12-02: for 0.4 s after a card was raised the chat drew it waiting while the rail and the header, read apart,
+    said "agent working". The chat's read carries the task's status as that same read finds it: a card it draws waiting is his move in it."""
+    from taskuary import conversation, general
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    one_call(s, tid, [{'action': 'run_tool', 'type': 'x_post', 'text': 'We close the month in four days.'}])
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'One post, on its card.')
+    got = chatlog.serve(s, tid, 'everything')
+    assert any(c.get('status') == 'pending' for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])), got['items']
+    assert got['State']['on_you'] and not got['State']['working'], got['State']

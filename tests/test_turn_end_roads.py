@@ -78,11 +78,15 @@ def _run(road, shape):
     woken, got = [], {}
     real = turnend.file
     def spy(*a, **k): got.update(real(*a, **k)); return got
-    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
+    put = []
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.put_away', lambda st, t, sid: put.append(sid) or []):
         sid = ROADS[road](s, tid, said, woken)
+        end = time.time() + 2
+        while got.get('end') == 'done' and not put and time.time() < end: time.sleep(.01)
     evs = [(e['Kind'], e.get('Text') or '') for e in ws.events(s, tid, sid) if e['Kind'] in ('turn_end', 'input_needed')]
     summ = [json.loads(c['Body']).get('did') for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
-    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed')}
+    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed'),
+            'put_away': bool(put)}
 
 
 @pytest.mark.parametrize('shape', SHAPES, ids=[x[0] for x in SHAPES])
@@ -91,11 +95,13 @@ def test_every_road_files_a_turns_end_the_same(shape):
     # ...a pane's CLI has no wake (its turns are typed, never owned by his press): a silent one there is over, never woken
     want = {r: ('done' if r == 'pane' and shape[3] == 'working' else shape[3]) for r in ROADS}
     assert {r: x['end'] for r, x in runs.items()} == want, runs
-    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken')}
+    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken', 'put_away')}
     assert all(same(x) == same(runs['api']) for x in runs.values()), runs
     assert all(x['summary'] == (['Read her calendar.'] if shape[2] else []) for x in runs.values()), 'end_turn is filed on every road'
     assert all((x['filed'] is not None) == (r == 'api') for r, x in runs.items()), 'only a chat files its words as its answer'
     assert all(x['woken'] == (1 if want[r] == 'working' else 0) for r, x in runs.items()), runs
+    # ...and a finished turn's tabs are put away as it ends, on every road (the walk, 2026-12-02: they stood open until a next turn began)
+    assert all(x['put_away'] == (want[r] == 'done') for r, x in runs.items()), runs
 
 
 def test_a_cut_turn_is_one_record_on_every_road():

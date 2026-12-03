@@ -43,7 +43,7 @@ class DoneIsAPress(unittest.TestCase):
         [(words, as_owner)] = self.heard()
         self.assertFalse(as_owner, "Taskuary's note to the agent, never the owner's line")
         self.assertIn("The owner pressed I'm done", words); self.assertIn("tick the \"I'm not a robot\" box", words)
-        self.assertIn('did not see the page move', words)
+        self.assertNotIn('did not see the page move', words)            # ...what the page shows now is said, never a refusal (the walk, 2026-12-02)
         self.assertEqual(self.said(), [], 'no bubble, and no line by Taskuary either')
         # ...and NO LINE UNDER ITS CARD (the owner, 2026-11-27: "if you write something it's not the card, not below it"): the card says it
         self.assertEqual(self.lines(), [])
@@ -102,13 +102,21 @@ class DoneIsAPress(unittest.TestCase):
         while general.starting(self.tid) and time.time() < end: time.sleep(.01)
         self.assertFalse(general.starting(self.tid), 'and no longer once it has handed on')
 
-    def test_a_page_that_moved_on_without_his_press_is_never_said_as_his(self):
-        # walk 7, 2026-11-23: the page turned into a browser error and the chat read "You did the step on" it - he had pressed nothing
+    def test_a_page_that_moved_on_without_his_press_leaves_his_step_standing_and_his_press_tells_what_it_shows(self):
+        # walk 7, 2026-11-23: the page turned into a browser error and the chat read "You did the step on" it - he had pressed nothing. The walk,
+        # 2026-12-02: a sign-in page that moved on to its code page closed his step. Only his I'm done ends it (locked rule 5)
         rid = self.turn()
-        self.assertTrue(bg.pressed(self.s, self.tid, rid, {'href': PAY + '/next', 'title': 'Next'}))
-        self.assertIn("moved on without their I'm done", self.heard()[0][0])
-        self.assertEqual(self.lines(), [], 'only his I\'m done is his')
-        self.assertEqual(self.said(), [])
+        here, nxt = {'href': PAY, 'title': 'Pay', 'marks': ['i:card']}, {'href': PAY + '/code', 'title': 'Enter your code', 'marks': ['i:code']}
+        class Conn:
+            seen = 0
+            def js(self, src): Conn.seen += 1; return here if Conn.seen < 2 else nxt
+            def close(self): pass
+        self.assertFalse(bg.watch(self.s, self.tid, 'run1', rid, conn=Conn(), every=0, until=.3), 'the page moving closes nothing')
+        self.assertIn(rid, self.open()); self.assertEqual(self.told, [])
+        with mock.patch('taskuary.signin.connect', return_value=Conn()):
+            self.assertTrue(ws.answer(self.s, self.tid, rid, '', press=True)['delivered'])
+        [(words, _)] = self.heard()
+        self.assertIn("The owner pressed I'm done", words); self.assertIn('"Enter your code"', words)
         self.assertNotIn(rid, self.open())
 
     def test_a_page_the_agent_moved_on_is_never_said_as_his(self):

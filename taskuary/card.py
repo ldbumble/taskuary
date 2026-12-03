@@ -49,7 +49,7 @@ def state_of(r: dict) -> str:
     from .proposals import passed
     s = r.get('Status')
     if s in ('pending', 'held'): return 'pressed' if r.get('DeliveryClaim') or r.get('DeliveryState') == 'sending' else 'pending'
-    if cq.handed(r): return 'handed'
+    if cq.handed(r): return 'pressed' if cq.posting(r) else 'handed'       # ...his press under way on the card (sitepost), else the agent's
     if passed(r): return 'set_aside'
     if failed(r): return 'failed'
     if s in ('approved', 'edited', 'sent'): return 'done'
@@ -319,7 +319,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
     if st == 'withdrawn':
         return f'Moved to the card below - {what} comes back once the work on the tab pressed is over.' if cq.moved(r) else f'Taken back - {what} will not go.'
-    if st == 'pressed': return f'Sending {what}…'
+    if st == 'pressed': return f"Posting on {cq.tab(store, r) or 'the site'} in the browser…" if cq.posting(r) else f'Sending {what}…'
     v = c.get('verb') or {'approve': 'yes', 'edit': 'edited', 'reject': 'no', 'no_reply': 'no', 'close_unsent': 'no', 'merge_anyway': 'yes'}.get(verb or '')
     if st == 'pending' and c.get('error') and not verb:
         from .general import ACT_CUT
@@ -329,6 +329,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if st == 'pending' and not verb: return f'Waiting for his press: {what}.'
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'edited': return f'Sent {what}, as edited.'
+    if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)
     if v == 'yes':
         got = cq._result(r) if r and st == 'done' else ''
         return f"{'Approved' if not letter else 'Sent'} {what}." + (f' {got}' if got else '')
@@ -339,6 +340,10 @@ def did(store, c: dict, verb: str = None) -> str:
 # (the owner, 2026-11-22), "Handed" only once the agent has it (its result's `told`; the owner, 2026-12-02: "Never leave user hanging.."), and
 # once its act ran under his press, posted while its agent checks it went ("otherwise just end yes")
 HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Posted - the agent is checking it went.', "Nothing is posted until the site's own Post goes."
+def went_said(store, r: dict, g: dict) -> str:
+    "A post that went up, as its tab keeps it (cardqueue.went_up): where, its link, and its picture where it did not go with it."
+    return (f"Posted on {cq.tab(store, r) or 'the site'}" + (f" - {g['url']}" if g.get('url') else '')
+            + ('. Its picture is not on it' if g.get('picture') is False else '') + '.')
 def _handed(store, r: dict) -> str:
     got = cq._pressed(r).get('result') or {}
     if got.get('acted'): return POSTED_CHECKING
@@ -362,7 +367,8 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else 'moved' if cq.moved(r) else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
-            'doubt': doubt(r), 'send': delivery(r)}
+            'doubt': doubt(r), 'send': delivery(r), 'posting': cq.posting(r),
+            'went': st == 'done' and bool(cq.posted(r))}
 
 
 def drawn(r) -> dict:

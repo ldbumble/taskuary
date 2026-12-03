@@ -193,6 +193,11 @@ class ReplaceRunsTests(unittest.TestCase):
         arrivals = [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='arrival' ORDER BY Id", (tid,))]
         self.assertTrue(arrivals and arrivals[-1].startswith(f's:{tid}:'), arrivals)
         self.assertTrue(s.reopened_at(tid), "the run is the row's new arrival on the rail")
+        # ...and in the Tasks list too (his live app, 2026-12-02: a daily routine's task read "3d ago" on the day its run came in)
+        s._exec("UPDATE task SET CreatedAt='2026-11-29 08:00:57' WHERE TaskId=?", (tid,))
+        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_rail_tids', lambda: set()):
+            row = next(t for t in TestClient(server.app).get('/api/tasks').json()['data'] if t['TaskId'] == tid)
+        self.assertEqual(row['ArrivedAt'], s.reopened_at(tid), "the list's age is the run's, never the task's creation")
 
     def test_a_post_the_next_run_greyed_reaches_the_page_with_his_edit_and_what_set_it_aside(self):
         # Walk 30: the greyed X post drew the agent's draft and "Not posted - dismissed" - the page had his edit (OwnerEdit) but not what greyed

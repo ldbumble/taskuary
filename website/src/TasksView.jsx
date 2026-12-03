@@ -384,7 +384,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                     {task.Title}
                   </Typography>
                   <Typography data-tq-task-age="" sx={{ color: FAINT, fontSize: 10.5, whiteSpace: "nowrap", flexShrink: 0 }}>
-                    {remindWaiting(task) ? `back ${remindDay(task.RemindAt)}` : timeAgo(task.CreatedAt)}
+                    {remindWaiting(task) ? `back ${remindDay(task.RemindAt)}` : timeAgo(task.ArrivedAt || task.CreatedAt)}
                   </Typography>
                 </Box>
                 {/* the identity line. WHO works it stays on every row - the split that decides whether

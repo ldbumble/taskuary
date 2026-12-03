@@ -84,8 +84,11 @@ def _count(s, monkeypatch, press) -> int:
 # item, the proposal and its run, 476 (2026-11-30).
 # Open 405, poll 103, Send ~863, Approve ~340, Dismiss ~326, his first line ~1149 (2026-12-02): a settled card is its chat row's View
 # (card.settle), never worked out again, and a task's read asks the connections once (readonce) - open was 627.
-BOUND = {'open': 440, 'poll': 115, 'send': 900, 'approve': 360, 'dismiss': 350, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
-         'line': 1200, 'next line': 190, 'all read': 600, 'cards made': 80, 'item start': 560}
+# Open 405, poll 103 (unchanged 103), Send 899-908, Approve 256-325, Dismiss 299-383 (its card's worker, run to run), Reply 274-285, his
+# first line 1236 and his next 162, All read 344, his words on an item 496, rail served 27 (2026-12-03): settled cards drawn from their View,
+# the task read reading only open reviews; the chat's read says the task's status only where the chat moved under a list the page holds
+BOUND = {'open': 420, 'poll': 110, 'send': 915, 'approve': 345, 'dismiss': 370, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+         'line': 1250, 'next line': 175, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):

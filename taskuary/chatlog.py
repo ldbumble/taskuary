@@ -1434,13 +1434,13 @@ def live_card(store, tid: int):
 
 
 # ── THE READER (stage 8): the page's chat is the log's - and what stands beside it, read here ──────────────────────────────────────────────
-def serve(store, tid: int, level: str = None) -> dict:
+def serve(store, tid: int, level: str = None, known: str = '') -> dict:
     "The chat of task `tid` (_serve), its mail read once (conversation.mail_once)."
     from .conversation import mail_once
-    with mail_once(): return _serve(store, tid, level)
+    with mail_once(): return _serve(store, tid, level, known)
 
 
-def _serve(store, tid: int, level: str = None) -> dict:
+def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
     drawn (an input is in one place)."""
@@ -1509,11 +1509,13 @@ def _serve(store, tid: int, level: str = None) -> dict:
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
     # ...AND THE TASK'S STATUS AS THIS VERY READ FINDS IT, read after what it draws (the recorded re-walk, 2026-12-02: for 0.4 s after a card was
     # raised the chat drew it waiting while the rail and the header, read apart, still said "agent working"): a card this read draws is in it
-    try: body['State'] = taskstate.status(store, store.get_task(tid) or {'TaskId': tid})
-    except Exception as e: logger.debug(f'task {tid}: its status was not read with its chat - {e}')
-    # ...its name read without the status's stamp (`at`, when it was read): a chat nothing changed in is the same list, every poll
-    same = {**body, 'State': {k: v for k, v in (body.get('State') or {}).items() if k != 'at'}}
-    return {'rev': hashlib.sha1(json.dumps(same, default=str).encode()).hexdigest()[:16], **body}
+    # - read only where the chat moved under a list the page holds (`known`): a first read rides with the task's own, which says it, and what
+    # changes his status without a line of the chat is the rail's and the task read's to say - an unchanged poll asks nothing more
+    rev = hashlib.sha1(json.dumps(body, default=str).encode()).hexdigest()[:16]
+    if known and rev != str(known).split('~')[0]:
+        try: body['State'] = taskstate.status(store, store.get_task(tid) or {'TaskId': tid})
+        except Exception as e: logger.debug(f'task {tid}: its status was not read with its chat - {e}')
+    return {'rev': rev, **body}
 
 
 def closed(store, tid: int, out: list) -> None:

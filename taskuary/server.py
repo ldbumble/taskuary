@@ -2895,7 +2895,7 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     from .readonce import once
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     _left_now(task_id)
-    with once(): got = chatlog.serve(store, task_id, level or None)
+    with once(): got = chatlog.serve(store, task_id, level or None, rev)
     return _revisioned(got, rev)
 
 @app.post('/api/tasks/{task_id}/assistant/session')

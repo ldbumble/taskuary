@@ -430,16 +430,17 @@ def final(store, rows: list, on: bool = False) -> dict | None:
 
 
 def _as_drawn(store, r: dict) -> dict:
-    """Review `r` as the page draws its card once it is over: its own fields, the tab it stood under in a set, and the mailbox and signature
-    a letter showed - read once, as it settled. Nothing only a live card asks (can it send, its Connect, where a press moves it)."""
+    """Review `r` as the page draws its card once it is over: its own fields, the tab it stood under in a set, and the mailbox a letter went
+    from - read once, as it settled. Nothing only a live card asks (can it send, its Connect, its signature to add, where a press moves it):
+    words that went carry their signature, and a letter that did not go is drawn from the words it stood with (`was`)."""
     out = dict(r)
     from .conversation import DRAFTS
     if r.get('Batch') and (tabs := cq.sets(store, r['TaskId']).get(r['Batch'])): out['Tab'] = next((t['name'] for t in tabs if t['rid'] == r['ReviewId']), None)
-    if r['Kind'] in (*DRAFTS, 'slot'):
+    if r['Kind'] in (*DRAFTS, 'slot') and r.get('Status') in ('approved', 'edited', 'sent'):
         from loguru import logger
-        from . import outbound, signatures
-        try: out['From'], out['Signature'] = outbound.shown_from(store, r), signatures.for_review(store, r)
-        except Exception as e: logger.debug(f"review {r['ReviewId']}: its mailbox and signature not kept with its card - {e}")
+        from . import outbound
+        try: out['From'] = outbound.shown_from(store, r)
+        except Exception as e: logger.debug(f"review {r['ReviewId']}: its mailbox not kept with its card - {e}")
     return out
 
 

@@ -183,8 +183,8 @@ class EverydayAsks(unittest.TestCase):
         r = next(r for r in self.rows if r['q'].text == 'walk me through the reports')
         self.assertRegex(r['ideal']['say'], r'^Opened a report')
         r = next(r for r in self.rows if r['q'].text == 'go back to the one before')
-        # ...the tour, made last in the demo world (demo.seed_tour): 36 since the general agent's day joined it (demo.seed_agent_day)
-        self.assertEqual(r['ideal']['say'], 'Opened TQ-0036.', 'Back from TQ-0001 is the row above it, Start here')
+        # ...the tour, made last in the demo world (demo.seed_tour): 37 since the scripts task joined the agent's day (demo.seed_scripts)
+        self.assertEqual(r['ideal']['say'], 'Opened TQ-0037.', 'Back from TQ-0001 is the row above it, Start here')
 
     def test_a_watched_task_is_said_watched_where_the_assistant_reads_it(self):
         # "what am I watching?" and "where did it go?" read tasks.list and task.read, and neither said so (2026-11-02)

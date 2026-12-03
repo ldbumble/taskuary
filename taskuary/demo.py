@@ -108,6 +108,8 @@ ALLOWED_WRITES = (
     # ...and the owner's correction of how hard a task is (the router's chip): a row in the demo's own database. Which AI does each
     # job (/api/ai/route_rules) stays refused, as adopt-brain does: a visitor changing what reads the mail is not a tour
     r'^/api/tasks/\d+/judged$',
+    # ...and a path a chat line names, looked up in the demo's own home (localpaths.home): its Open shows nothing on the visitor's computer
+    r'^/api/tasks/\d+/local-path$',
     r'^/api/messages/\d+/reply$',                      # puts a draft on the table - only approving it sends
     r'^/api/messages/\d+/follow-up$',                  # ...and a brief's Follow up: his line to the task's agent, as a typed one - nothing is sent
     r'^/api/messages/\d+/calendar$',                   # ...and a calendar answer: drafted, and an Accept's send is PLAYED (pretend_sent)
@@ -1025,6 +1027,7 @@ def seed(store) -> int:
     seed_ai_usage(store)
     seed_dashboard(store)
     made += seed_agent_day(store, f)
+    made += seed_scripts(store, f)
     made += seed_tour(store, f)
     # ...HER COLLEAGUES' MAIL IS VERIFIED, as her Outlook stamps it (channels: Exchange's own word on internal mail, mailauth): her domain is
     # hers only on that proof (senders._known), so the demo's mailbox says what a real one would
@@ -1110,6 +1113,35 @@ def _made(tid: int, name: str, data: bytes, mins: float) -> str:
     return name
 
 
+# A PATH IN THE AGENT'S WORDS IS THE THING ON HIS COMPUTER (localpaths.py): two scripts saved in a folder of the demo's own home, and the
+# agent's line that names it - drawn as a link, its click shown in his file manager. Made just before the tour, which stays the last task
+SCRIPTS = {'backup-shares.ps1': "# Copies the shared drives to the backup volume every night\nrobocopy \\\\files\\shared D:\\backup\\shared /MIR /R:2\n",
+           'check-disk.ps1': "# Says which volumes are under 15% free\nGet-Volume | Where-Object { $_.SizeRemaining / $_.Size -lt 0.15 }\n"}
+
+
+AGENT_BRIEF = ('THIS TASK CAME IN BY MAIL. Read the thread, do the work it asks, leave anything that goes out as a draft for the owner, '
+               'and end with where the owner stands: what this is about, what you did, and the next steps.')
+
+
+def seed_scripts(store, f) -> int:
+    from . import general, localpaths
+    d = localpaths.home() / 'Downloads' / 'night-scripts'; d.mkdir(parents=True, exist_ok=True)
+    for name, body in SCRIPTS.items(): (d / name).write_text(body, encoding='utf-8')
+    tid = f.task(title='Night scripts for the file server', status='in_progress', kind='general', source='email', Assignee='agent:general')
+    mid = f.message(task_id=tid, channel='email', subject='Night scripts for the file server', from_name='Ray Colton', from_email='rcolton@northwind.example',
+                    body='Could you write the two scripts we talked about - the nightly copy of the shared drives, and a check for volumes running '
+                         'low? Save them somewhere I can pick them up.', sent_at=_at(95), conversation_id='email:demo-scripts')
+    store._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (_at(95), mid))
+    store._exec('UPDATE route SET CreatedAt=? WHERE RouteId=?', (_at(95), f.route(mid, tid, 'create', 'an ask an agent can work through')))
+    summ = {'about': 'Ray wants a nightly copy of the shared drives and a check for volumes running low.',
+            'did': 'Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup '
+                   'volume; `check-disk.ps1` lists any volume under 15% free.'}
+    for actor, typ, body, mins in ((general.BRIEF_ACTOR, general.USER_TYPE, AGENT_BRIEF, 94.5), ('assistant', general.ASSISTANT_TYPE, summ['did'], 80),
+                                   ('assistant', general.SUMMARY_TYPE, json.dumps(summ), 79.99)):
+        cid = store.add_comment(tid, actor, typ, body); store._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (_at(mins), cid))
+    return 1
+
+
 def seed_agent_day(store, f) -> int:
     """The general agent's finished work on six of the morning's asks. Returns how many messages it wrote."""
     from . import config, general, outputs, reports, verdicts
@@ -1135,13 +1167,11 @@ def seed_agent_day(store, f) -> int:
         if summary is not None:
             stamp('comment', 'CommentId', store.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary)), mins - .01)
         return cid
-    BRIEF = ('THIS TASK CAME IN BY MAIL. Read the thread, do the work it asks, leave anything that goes out as a draft for the owner, '
-             'and end with where the owner stands: what this is about, what you did, and the next steps.')
     for key, (who, email, channel, subject, body, mins) in AGENT_DAY.items():
         tid = tids[key] = f.task(title=subject, status='in_progress', kind='general', source=channel, Assignee='agent:general')
         stamp('task', 'TaskId', tid, mins)
         mail(tid, who, email, channel, subject, body, mins)
-        said(tid, mins - .5, 'brief', BRIEF)
+        said(tid, mins - .5, 'brief', AGENT_BRIEF)
 
     # 1. A LINKEDIN POST, with the chart it made: the post waits on the owner's press, as the connector's action card draws it
     t = tids['post']
@@ -1171,7 +1201,7 @@ def seed_agent_day(store, f) -> int:
     store.snap_draft(rv, c1)
     mail(t, 'Erin Blake', 'eblake@northwind.example', 'email', 'RE: September overtime by site',
          'Thanks - could you put August next to it so we can see what changed? The review is Thursday at 10.', 141, why='same')
-    said(t, 140.5, 'brief', BRIEF)
+    said(t, 140.5, 'brief', AGENT_BRIEF)
     dh, dc = tot(1) - tot(3), tot(2) - tot(4)
     ext, book = _sheet([('Site', 'August hours', 'September hours', 'Change', 'August cost', 'September cost', 'Change')]
                        + [(s, ah, h, h - ah, ac, c, c - ac) for s, h, c, ah, ac in SITES_OT]

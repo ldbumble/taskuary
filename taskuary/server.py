@@ -4460,6 +4460,28 @@ def open_task_outputs(tid: int, request: Request):
     return {'ok': True}
 
 
+@app.post('/api/tasks/{tid}/local-path')
+async def task_local_path(tid: int, request: Request):
+    """Paths an agent named in this task's chat, as they are on THIS computer (localpaths.py): `paths` - each that exists under his home or a
+    folder the task worked in, resolved; `open` - that one path shown in Explorer, Finder or the file manager, the file selected. Owner only:
+    which files are on his computer, and a window opened on his screen, are his."""
+    from . import localpaths
+    _owner_only(request, "what is on this computer, and opening it there, is the owner's")
+    if not store.get_task(tid): raise HTTPException(404, 'task not found')
+    body = await request.json() if (await request.body()) else {}
+    allowed = localpaths.roots(store, tid)
+    if (want := body.get('open')) is not None:
+        p = localpaths.resolve(str(want), allowed)
+        if not p: raise HTTPException(404, f'{localpaths.candidate(str(want))} is not on this computer, or not in a folder of yours')
+        from . import demo
+        if demo.enabled(): return {'ok': True, 'opened': False, 'note': 'the demo opens nothing on this computer', **localpaths.described(p)}
+        try: localpaths.reveal(p)
+        except OSError as e: raise HTTPException(500, f'{p.name} could not be opened here - {e}')
+        return {'ok': True, 'opened': True, **localpaths.described(p)}
+    asked = [str(x) for x in (body.get('paths') or [])[:40]]
+    return {'found': {raw: localpaths.described(p) for raw in asked if (p := localpaths.resolve(raw, allowed))}}
+
+
 @app.api_route('/api/task-outputs/{tid}/{rel:path}', methods=['GET', 'HEAD'])
 def task_output(tid: int, rel: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0, to: str = ''):
     """One file from THIS task's outputs folder - a name inside it, never a path out of it (outputs.resolve). `preview` gives a

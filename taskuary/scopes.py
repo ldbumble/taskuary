@@ -20,6 +20,7 @@ version on changes nothing until the owner tightens it.
 """
 import re
 from .apireads import types as read_types
+from .apiwrites import types as write_types, rtype as write_type, says as write_says
 
 SCOPES = ('read', 'write', 'admin')
 _RANK = {s: i for i, s in enumerate(SCOPES)}
@@ -78,6 +79,7 @@ ACTIONS = {
     'postgresql': 'read', 'mysql': 'read', 'clickhouse': 'read', 'snowflake': 'read', 'bigquery': 'read',
     'cockroachdb': 'read', 'oracle': 'read', 'duckdb': 'read', 'dynamodb': 'read', 'mongodb': 'read', 'redis': 'read', 'neo4j': 'read', 'obsidian_read': 'read',
     **{f'{t}_read': 'read' for t in read_types()},       # apireads.json: a GET, or a POST the row names as a read
+    **{write_type(t): 'write' for t in write_types()},   # ...and the writes a row lists (apiwrites.py): each waits for his press
     # treg: the catalogue is free to read; CALLING spends money and can reach a publish or an
     # order, so it is a write: at a card's read scope every call is a proposal. Cards start at FULL below, so that
     # holds only where the owner narrowed the card.
@@ -195,6 +197,8 @@ REACHES = {
     # these two reach whatever the far side does with them, so the call itself decides (reaches below)
     'mcp': "runs a tool its server does not mark read-only - it may send, post or comment",
     'graphql': 'runs a GraphQL mutation - it may post a comment or change a record somebody reads',
+    # ...a keyed API's write whose row says whom it reaches (a text to a customer, a post that goes public): the row's own words
+    **write_says(),
     # A TRACKER ITEM IS A CONVERSATION (2026-10-25): a comment is read by everyone on it, and a move, an assignment or a close is what
     # Jira, Monday and Linear each tell the people following it - so none is a quiet write, and an agent's always waits for the press
     **{f'{t}_comment': f'posts a comment on a {n} item - everyone on it reads it' for t, n in _TRACKERS.items()},

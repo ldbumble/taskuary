@@ -3,7 +3,7 @@ its one cheap GET - each fed the answer its vendor's docs show - and nothing but
 import json, re, unittest
 from unittest import mock
 
-from taskuary import apireads, channels, connectorcatalog, inboxes, reports, scopes
+from taskuary import apireads, channels, connectorcatalog, devtools, inboxes, reports, scopes
 from taskuary.store import MemoryStore
 
 # the probe's answer, shaped as each vendor documents it (not live captures)
@@ -75,7 +75,17 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'kit': {'user': {'email': 'alex@northwind.example'}, 'account': {'name': 'Northwind', 'plan_type': 'creator'}},
        'vimeo': {'uri': '/users/1', 'name': 'Northwind', 'link': 'https://vimeo.com/northwind'},
        'gong': {'requestId': 'r1', 'records': {'totalRecords': 1}, 'users': [{'id': '1', 'emailAddress': 'alex@northwind.example'}]},
-       'veeva': {'responseStatus': 'SUCCESS', 'users': [{'user': {'id': 1, 'user_name__v': 'api@northwind.example'}}]}}
+       'veeva': {'responseStatus': 'SUCCESS', 'users': [{'user': {'id': 1, 'user_name__v': 'api@northwind.example'}}]},
+       # the connector batch of 2026-12-02, each its probe's answer as the vendor documents it
+       'euka': {'keyId': 'k1', 'ownerManagerId': 'm1', 'name': 'Northwind reports', 'brandAccessMode': 'all', 'brandIds': []},
+       'merchant_center': {'accounts': [{'name': 'accounts/123', 'accountId': '123', 'accountName': 'Northwind Goods', 'timeZone': {'id': 'America/New_York'}}]},
+       'bing_webmaster': {'d': [{'__type': 'Site:#Microsoft.Bing.Webmaster.Api', 'IsVerified': True, 'Url': 'https://northwind.example/'}]},
+       'fathom': {'items': [{'name': 'Northwind', 'created_at': '2026-11-02T10:00:00Z'}], 'limit': 10, 'next_cursor': None},
+       'textline': {'organization': {'name': 'Northwind'}, 'groups': [{'uuid': 'g1', 'name': 'Support'}], 'users': [{'name': 'Erin Blake'}]},
+       'sweepwidget': {'data': [{'competition_id': '1', 'title': 'Northwind spring giveaway', 'start_time': '2026-11-01 00:00:00'}]},
+       'square': {'locations': [{'id': 'L1', 'name': 'Northwind Cafe', 'status': 'ACTIVE', 'currency': 'USD'}]},
+       'shopify': {'shop': {'id': 1, 'name': 'Northwind Goods', 'myshopify_domain': 'northwind.myshopify.com'}},
+       'notion': {'object': 'user', 'id': 'u1', 'name': 'Northwind reader', 'type': 'bot', 'bot': {'workspace_name': 'Northwind'}}}
 # a vendor that swaps the card's credentials for a bearer first answers its sign-in like this (each vendor's documented shape)
 TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in': '14399', 'status': 'approved'},
           'fedex': {'access_token': 'fx-tok', 'token_type': 'bearer', 'expires_in': 3599, 'scope': 'CXS'},
@@ -84,7 +94,8 @@ TOKENS = {'ups': {'token_type': 'Bearer', 'access_token': 'ups-tok', 'expires_in
           'zuora': {'access_token': 'zu-tok', 'token_type': 'bearer', 'expires_in': 3599, 'scope': 'entity.1 platform.write', 'jti': 'j1'},
           'toast': {'token': {'tokenType': 'Bearer', 'accessToken': 'toast-tok', 'expiresIn': 86400}, 'status': 'SUCCESS'},
           'veeva': {'responseStatus': 'SUCCESS', 'sessionId': 'veeva-sess', 'userId': 1, 'vaultId': 2},
-          'tableau': {'credentials': {'token': 'tab-tok', 'site': {'id': 'site-1', 'contentUrl': 'f1'}, 'user': {'id': 'u1'}}}}
+          'tableau': {'credentials': {'token': 'tab-tok', 'site': {'id': 'site-1', 'contentUrl': 'f1'}, 'user': {'id': 'u1'}}},
+          'centralreach': {'access_token': 'cr-jwt', 'token_type': 'Bearer', 'expires_in': 3600}}
 KEYS = {'ghost': '6489a1b2:0a1b2c3d4e5f'}         # a key with a shape of its own; every other card's key is key-1
 
 
@@ -118,7 +129,7 @@ class EveryRowIsAWorkingCard(unittest.TestCase):
         from taskuary import inboxes
         from tests.test_apireads_signed import DOC as SIGNED
         for t, r in apireads.table().items():
-            if t in inboxes.TYPES or t in SIGNED: continue  # a card that brings work in tests through its source; a signed one in test_apireads_signed
+            if t in inboxes.TYPES or t in SIGNED or t in devtools.TESTS: continue  # a card that brings work in tests through its source; a signed one in test_apireads_signed
             cfg = {'host': 'https://ci.northwind.example', 'user': 'alex', **{n: 'f1' for _, n in r.get('fields') or []}}
             cid, key = card(s, t, KEYS.get(t, 'key-1'), **cfg), KEYS.get(t, 'key-1')
             net._TOKENS.clear()

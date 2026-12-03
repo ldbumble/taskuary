@@ -493,6 +493,14 @@ LOGOS.openrouter_image = LOGOS.openrouter;
 LOGOS.image_server = LOGOS.stt_server;
 // Reason Network: a monogram - its own mark is a wordmark
 LOGOS.reason_network = (p) => <T p={p} bg="#2b2d42" text="R" />;     // "a server you run yourself", same idea as the Whisper one
+// the connector batch of 2026-12-02: a monogram on the brand's colour, as Reason Network's - their own marks are wordmarks or detailed art
+LOGOS.centralreach = (p) => <T p={p} bg="#0a5ca8" text="CR" size={9} />;
+LOGOS.euka = (p) => <T p={p} bg="#111" text="eu" size={10} />;
+LOGOS.merchant_center = (p) => <T p={p} bg="#1a73e8" text="MC" size={9} />;
+LOGOS.bing_webmaster = (p) => <T p={p} bg="#008373" text="b" size={13} />;
+LOGOS.fathom = (p) => <T p={p} bg="#2b2a33" text="F" />;
+LOGOS.textline = (p) => <T p={p} bg="#2563eb" text="T" />;
+LOGOS.sweepwidget = (p) => <T p={p} bg="#f2545b" text="SW" size={9} />;
 // Agent Desktop: Vercel's black, with a monogram - a tool the owner installs, as Reason Network is
 LOGOS.agent_desktop = (p) => <T p={p} bg="#000" text="AD" size={9} />;
 // the organisation's own AI wears Taskuary's mark (ui.jsx TaskuaryMark's file): it is no vendor's product, and the shared AI

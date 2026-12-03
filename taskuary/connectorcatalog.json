@@ -875,7 +875,7 @@
       "title": "Notion",
       "group": "Project management",
       "planned": false,
-      "desc": "Notion pages shared with your integration show on your work rail as they change — a FEED by default: edits are information, not assignments.",
+      "desc": "Notion pages shared with your integration show on your work rail as they change — a FEED by default: edits are information, not assignments. Agents and reports read pages and databases with the same secret; a page written or a comment waits for your press.",
       "match": [
         "notion"
       ]
@@ -3539,7 +3539,7 @@
       "title": "Shopify",
       "group": "Everything else",
       "planned": false,
-      "desc": "Open Shopify orders NOT YET FULFILLED land on your work rail through triage.",
+      "desc": "Open Shopify orders NOT YET FULFILLED land on your work rail through triage. Agents and reports read orders, products and customers with the same token; a change to the shop waits for your press.",
       "match": [
         "shopify"
       ]
@@ -3549,7 +3549,7 @@
       "title": "Square",
       "group": "Everything else",
       "planned": false,
-      "desc": "Square disputes WAITING ON YOUR EVIDENCE land on your work rail through triage.",
+      "desc": "Square disputes WAITING ON YOUR EVIDENCE land on your work rail through triage. Agents and reports read payments, orders, customers and invoices with the same token; a customer or invoice made waits for your press.",
       "match": [
         "square"
       ]
@@ -3809,7 +3809,7 @@
       "title": "Clockify",
       "group": "Project management",
       "planned": false,
-      "desc": "Time entries, projects and workspaces as reports and an agent tool - GET /workspaces/<id>/user/<id>/time-entries.",
+      "desc": "Time entries, projects and workspaces as reports and an agent tool; a time entry or project added waits for your press.",
       "match": [
         "clockify"
       ]
@@ -5092,6 +5092,121 @@
       "match": [
         "diffbot"
       ]
+    },
+    {
+      "type": "centralreach",
+      "title": "CentralReach",
+      "group": "Corporate systems",
+      "planned": false,
+      "desc": "Clients, staff, scheduling and billing records your CentralReach API user may read, as reports and an agent tool, through the credentials CentralReach issues your organization. Reads only - it is health information.",
+      "match": [
+        "centralreach",
+        "central reach",
+        "cr mobile",
+        "aba practice management"
+      ]
+    },
+    {
+      "type": "euka",
+      "title": "Euka",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your TikTok Shop brands, creators, GMV Max campaigns and videos as reports and an agent tool, with an Euka OpenAPI key - read-only.",
+      "match": [
+        "euka",
+        "euka.ai",
+        "tiktok shop affiliates"
+      ]
+    },
+    {
+      "type": "euka_mcp",
+      "system": "euka",
+      "title": "Euka",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Euka's own MCP server in your agent CLI - agents read your creators and campaigns and manage outreach, samples and GMV Max campaigns. You sign in once with Sign in.",
+      "match": [
+        "euka mcp"
+      ],
+      "mcp": {
+        "url": "https://app.euka.ai/api/mcp",
+        "docs": "https://euka.ai/mcp"
+      }
+    },
+    {
+      "type": "merchant_center",
+      "title": "Google Merchant Center",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your Merchant Center products and performance reports as reports and an agent tool, with the Google Sheets card's sign-in; a product added or removed waits for your press.",
+      "match": [
+        "merchant center",
+        "google merchant center",
+        "merchant api",
+        "google shopping feed"
+      ]
+    },
+    {
+      "type": "bing_webmaster",
+      "title": "Bing Webmaster Tools",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your sites' Bing search queries, rank, traffic and crawl stats as reports and an agent tool; a URL or sitemap submitted to Bing waits for your press.",
+      "match": [
+        "bing webmaster",
+        "bing webmaster tools",
+        "bing search console"
+      ]
+    },
+    {
+      "type": "fathom",
+      "title": "Fathom",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your recorded meetings with their summaries, transcripts and action items as reports and an agent tool - read-only.",
+      "match": [
+        "fathom",
+        "fathom.ai",
+        "fathom.video",
+        "fathom notetaker"
+      ]
+    },
+    {
+      "type": "textline",
+      "title": "Textline",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your Textline conversations and customers as reports and an agent tool; a text sent from your Textline number waits for your press.",
+      "match": [
+        "textline"
+      ]
+    },
+    {
+      "type": "sweepwidget",
+      "title": "SweepWidget",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Your giveaways, their entries and winners as reports and an agent tool (SweepWidget's API is on its Enterprise plan); an entry or a giveaway changed waits for your press.",
+      "match": [
+        "sweepwidget",
+        "giveaway",
+        "sweepstakes"
+      ]
+    },
+    {
+      "type": "square_mcp",
+      "system": "square",
+      "title": "Square",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Square's own MCP server in your agent CLI (Square calls it a beta) - agents look up payments, orders, customers and catalog and create invoices. You sign in once with Sign in.",
+      "match": [
+        "square mcp"
+      ],
+      "mcp": {
+        "url": "https://mcp.squareup.com/mcp",
+        "docs": "https://developer.squareup.com/docs/mcp"
+      }
     }
   ]
 }

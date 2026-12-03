@@ -2451,8 +2451,10 @@ def _earlier(d: dict) -> list:
 def task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool = False):
     """ONE TASK AS ITS PAGE DRAWS IT, read every 3 s while an agent works. Each setting and document its many readers ask (the owner's addresses,
     the AI pick, trusted organisations, SOUL.md for the owner's name) is read once for the whole read (store.held_settings). `whole`: every
-    message in full (Came from's Show all) - else a long task's older ones ride as who, where and when (_cut_messages)."""
-    with store.held_settings(): return _task_detail(task_id, rev, opened, whole)
+    message in full (Came from's Show all) - else a long task's older ones ride as who, where and when (_cut_messages). The connections, the
+    mailboxes and the accounts' profiles are read once for it too (readonce)."""
+    from .readonce import once
+    with store.held_settings(), once(): return _task_detail(task_id, rev, opened, whole)
 
 # A LONG TASK'S READ CARRIES ITS NEWEST MESSAGES WHOLE (the load run, 2026-11-24: a 2,000-line chat's task read was 2 MB and 6-16 s, polled every
 # 3 s beside its conversation, which is where its chat is drawn from): the rest ride as who, where and when - Came from counts and names them
@@ -2783,25 +2785,10 @@ def _assistant_payload(task_id: int, session=None):
     # AN ACT IS DRAWN IN THE TURN THAT SET IT UP (the owner, 2026-11-05): every proposal on a tool a catalogue card declares an action view
     # for (a post, a tracker comment - connectorcatalog.action_for), waiting or answered, with the answer it belongs to and who it goes out
     # as - ActionCard draws what the card declares, and once it went, that it did and where
-    from . import card, connectorcatalog as _cat
-    cards = []
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (task_id,)):
-        try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}')
-        except ValueError: continue
-        if p.get('action') != 'run_tool' or not (act := _cat.action_for(p.get('type'))): continue
-        c = store.get_connector(int(p['connector_id'])) if str(p.get('connector_id') or '').isdigit() else None
-        try: who = json.loads((c or {}).get('ConfigJson') or '{}').get('member_name') or ''
-        except ValueError: who = ''
-        again, title = _proposals.retryable(store, r), (_cat.by_type(act['card']) or {}).get('title') or act['card']
-        # ...WHO IT GOES OUT AS, never the network again (walk 28: "X (Twitter) · X" - the card's own default name stood where a person belongs)
-        name = str((c or {}).get('Name') or '')
-        # ...and what it IS (card.view: done, failed, set aside and why - his no is "dismissed", what Taskuary set aside is not)
-        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'OwnerEdit', 'Versions')}, **card.settled_cols(r), 'post': p, 'view': card.kept(store, task_id).get(r['ReviewId']) or card.view(store, r),
-                      'ActRetry': 1 if again else None, 'after': at_turn(r.get('CreatedAt')),
-                      'network': _proposals.POSTS.get(p['type']) or title,
-                      'as': who or (name if name.casefold() not in (title.casefold(), str(act['card']).casefold()) else ''),
-                      # ...a failed one whose connection refused it draws its Connect beside its Try again (verdicts: the act's 401)
-                      'connect': outbound.review_connect(store, r) if r.get('Status') == 'pending' or again else None})
+    # ...and what it IS (card.view: done, failed, set aside and why - his no is "dismissed", what Taskuary set aside is not): one settled as its
+    # chat keeps it, never read off its review again (card.posts)
+    from . import card
+    cards = [{**c, 'after': at_turn(c.get('CreatedAt'))} for c in card.posts(store, task_id)]
     # ...every other card stands where the chat's log put it (chatlog.advance): the payload names no turn for one
     return {'messages': messages,
             'cards': cards,
@@ -2895,9 +2882,10 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     `rev`: the list the page already holds - unchanged, only its name comes back. `level`: how much of the work it shows, the chat's own
     choice (summary, steps, everything) - else its kind's setting."""
     from . import chatlog
+    from .readonce import once
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     _left_now(task_id)
-    got = chatlog.serve(store, task_id, level or None)
+    with once(): got = chatlog.serve(store, task_id, level or None)
     return _revisioned(got, rev)
 
 @app.post('/api/tasks/{task_id}/assistant/session')

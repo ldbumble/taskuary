@@ -408,34 +408,66 @@ def view_of(store, rid) -> dict | None:
 # and the review's write puts its card (store._poke_review -> chatlog.advance), which settles it here: one door, whatever road came to it.
 SETTLED = ('done', 'failed', 'set_aside', 'withdrawn')
 def final(store, rows: list, on: bool = False) -> dict | None:
-    """{review id: its view and what went} of a card of review rows `rows` (one, or a card of many) once every row of it is over - else None.
-    Not over yet: a Send that may still have gone (doubt), an act whose failed press he may still Try again (proposals.retryable), and one whose
-    agent is not told of its failure yet (general.failed adds that to its error) - unless the chat went on past it (`on`)."""
-    from .general import AGENT_TOLD
+    """{review id: its view, what went and - a post's - its card (post)} of a card of review rows `rows` (one, or a card of many) once every row
+    of it is over - else None. Not over while the chat has not gone on past it (`on`): a Send that may still have gone (doubt), an act whose
+    failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door."""
     from .proposals import retryable
     out = {}
     for r in (x for x in rows if x):
         v = view(store, r, set())
-        if v['state'] not in SETTLED or doubt(r): return None
-        if v['state'] == 'failed' and (r.get('ActRetry') == 1 and retryable(store, r) or not on and r.get('ActError') and AGENT_TOLD not in str(r['ActError'])): return None
-        out[str(r['ReviewId'])] = {**v, 'went': r.get('FinalText') or r.get('DraftText') or ''}
+        if v['state'] not in SETTLED: return None
+        if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
+        out[str(r['ReviewId'])] = {**v, 'went': r.get('FinalText') or r.get('DraftText') or '', **({'post': c} if (c := post(store, r)) else {})}
     return out or None
 
 
 def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
-    "Write card `key`'s settled view (final) into task `tid`'s chat, once: from then on it is drawn as stored. -> whether it settled now."
+    "Write card `key`'s settled view (final) into task `tid`'s chat: from then on it is drawn as stored. -> whether it settled now."
     from . import chatlog
-    return bool((f := final(store, rows, on)) and chatlog.update(store, tid, key, final=f, step=None))
+    return bool((f := final(store, rows, on)) and chatlog.keep(store, tid, key, f))
 
 
-def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k != 'went'}       # ...a kept card's view, as every view is sent
-def kept(store, tid) -> dict:
-    "{review id: its settled view} of every card task `tid`'s chat holds settled (settle) - one read for all of them."
+def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in ('went', 'post')}       # ...a kept card's view, as every view is sent
+SETTLED_RIDS = "SELECT CAST(j.key AS INTEGER) FROM chatlog c, json_each(c.View) j WHERE c.TaskId=? AND c.Kind='card' AND c.View IS NOT NULL"
+def _kept(store, tid) -> dict:
+    "{review id: what its settled card keeps (final)} on task `tid` - its chat's View, the one copy; one read for all of them."
     def read():
-        try: rows = store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='card' AND Body LIKE '%\"final\"%'", (int(tid),))
+        try: rows = store._rows("SELECT View FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (int(tid),))
         except Exception: return {}                   # ...a store with no chat log (MemoryStore): nothing is kept
-        return {int(k): shown(v) for r in rows for k, v in (json.loads(r['Body'] or '{}').get('final') or {}).items()}
+        return {int(k): v for r in rows for k, v in json.loads(r['View']).items()}
     return cq.fresh(store, ('kept', int(tid)), read) if tid else {}
+def kept(store, tid) -> dict:
+    "{review id: its settled view} of every card task `tid`'s chat holds settled (settle)."
+    return {k: shown(v) for k, v in _kept(store, tid).items()}
+
+
+# A POST'S CARD (a tool a catalogue card declares an action view for - a post, a tracker comment: connectorcatalog.action_for): what ActionCard
+# draws - its words, who it goes out as, the network - kept with its view once it settled, read off its review only while it is live
+def post(store, r: dict) -> dict | None:
+    from . import connectorcatalog as cat, outbound
+    from .proposals import POSTS, retryable
+    if r.get('Kind') != 'action': return None
+    try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}')
+    except ValueError: return None
+    if not isinstance(p, dict) or p.get('action') != 'run_tool' or not (act := cat.action_for(p.get('type'))): return None
+    c = store.get_connector(int(p['connector_id'])) if str(p.get('connector_id') or '').isdigit() else None
+    try: who = json.loads((c or {}).get('ConfigJson') or '{}').get('member_name') or ''
+    except ValueError: who = ''
+    again, title = retryable(store, r), (cat.by_type(act['card']) or {}).get('title') or act['card']
+    # ...WHO IT GOES OUT AS, never the network again (walk 28: "X (Twitter) · X" - the card's own default name stood where a person belongs)
+    name = str((c or {}).get('Name') or '')
+    return {**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'OwnerEdit', 'Versions')}, **settled_cols(r), 'post': p,
+            'ActRetry': 1 if again else None, 'network': POSTS.get(p['type']) or title,
+            'as': who or (name if name.casefold() not in (title.casefold(), str(act['card']).casefold()) else ''),
+            # ...a failed one whose connection refused it draws its Connect beside its Try again (verdicts: the act's 401)
+            'connect': outbound.review_connect(store, r) if r.get('Status') == 'pending' or again else None}
+def posts(store, tid) -> list:
+    """Every post's card on task `tid`, oldest first, each with its `view`: one settled as its chat keeps it, one live from its review - only
+    the reviews of cards not over are read."""
+    tid = int(tid)
+    live = [{**c, 'view': view(store, r)} for r in store._rows(f"SELECT * FROM review WHERE TaskId=? AND Kind='action' AND ReviewId NOT IN ({SETTLED_RIDS}) "
+                                                               "ORDER BY ReviewId", (tid, tid)) if (c := post(store, r))]
+    return sorted([*({**v['post'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('post')), *live], key=lambda c: c['ReviewId'])
 
 
 def view_set(store, rows: list) -> dict:

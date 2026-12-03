@@ -162,12 +162,32 @@ def test_a_restart_keeps_every_settled_card_as_it_was_drawn(w, tmp_path):
     assert _views(after)[a]['waits'] and w.press(a)['ok'], 'the card that waited still waits, and its press works'
 
 
+def test_a_failed_post_is_over_once_the_chat_moves_past_it_and_reads_posted_once_it_went_up(w):
+    """The shape of a post handed to its agent for the site: its turn ended unfinished (cardqueue.unfinished - failed, Try again lit), and the
+    agent's next look found it up (the posted writer, review_overcome). Live while he may still Try again; over once his line moves the chat
+    past it; and the write that says it went settles it again - the chat never reads failed over a post that went."""
+    from taskuary import card, chatlog
+    from taskuary.browsergate import OVERCOME
+    from taskuary.proposals import FAILED_NOTE
+    a = w.post(); w.says('Set up for your press.'); w.read()
+    assert w.press(a)['ok']
+    w.s._exec("UPDATE review SET Status='superseded', DecideNote=?, ActError='the agent stopped without finishing it', ActRetry=1 WHERE ReviewId=?", (FAILED_NOTE, a))
+    w.s._review_changed(a); chatlog.settled(10)
+    kept = lambda: w.s._one('SELECT View FROM chatlog WHERE TaskId=? AND Key=?', (w.tid, f'r:{a}'))['View']
+    assert _views(w.read())[a]['state'] == 'failed' and kept() is None, 'a failed press he may still Try again is live'
+    _asks(w, 'Leave it for now.'); w.read()
+    assert kept(), 'the chat went on past it: it is over, kept as it stood'
+    assert w.s.review_overcome(a, w.s.get_review(a)['DraftText'], OVERCOME); chatlog.settled(10)
+    v = _views(w.read())[a]
+    assert v['mark'] == 'approved' and v == card.view(w.s, w.s.get_review(a)), 'the chat says what the review says'
+
+
 def test_a_card_settled_before_its_view_was_kept_is_kept_the_first_time_its_task_opens(w):
     "A task from an older build: its settled cards carry no view. The first open keeps each, once; the next writes nothing."
     rids = _dismissed(w, 3); want = _views(w.read())
-    w.s._exec("UPDATE chatlog SET Body=json_remove(Body, '$.final') WHERE TaskId=? AND Kind='card'", (w.tid,))
+    w.s._exec("UPDATE chatlog SET View=NULL WHERE TaskId=? AND Kind='card'", (w.tid,))
     assert _views(w.read()) == want
-    n = w.s._one("SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=? AND Kind='card' AND Body LIKE '%\"final\"%'", (w.tid,))['n']
+    n = w.s._one("SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (w.tid,))['n']
     assert n == len(rids), 'each settled card kept again, once'
     rev = w.s._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (w.tid,))['Rev']
     w.read()

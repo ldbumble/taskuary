@@ -66,8 +66,8 @@ export const triesAgain = (row) => isFailed(row) && row?.ActRetry === 1;
 export const actState = (row, live = true) => {
   const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {});
   // ...a post handed to its agent for the site says so, in the server's words (card._handed) - never "Posted" before anything went up
-  if (v.state === "handed") return { done: true, handing: !row?.post?.result?.told, said: v.words, url: "" };
-  if (v.mark === "approved") return { done: true, said: w.done, url: v.url || row?.post?.result?.url || "" };
+  if (v.state === "handed") return { done: true, handing: v.words.startsWith(HANDING), said: v.words, url: "" };
+  if (v.mark === "approved") return { done: true, said: w.done, url: v.url };
   if (v.state === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };

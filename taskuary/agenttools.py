@@ -125,7 +125,7 @@ TOOLS = {
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
     'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls whose pick comes "
-                     "back to you once, as his press. `files` hands him files you made, a folder as the list of its files: one artifact a call. A view never sends, pays or "
+                     "back to you once, as his press. `files` hands him files or a folder you made: one artifact a call. A view never sends, pays or "
                      "closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),

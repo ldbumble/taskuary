@@ -425,7 +425,7 @@ def final(store, rows: list, on: bool = False) -> dict | None:
         if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
         out[str(r['ReviewId'])] = {**v, 'row': _as_drawn(store, r), **({'was': w} if (w := drawn(r).get('was')) else {}),
-                                   **({'post': c} if (c := post(store, r)) else {})}
+                                   **({'card': c} if (c := post(store, r)) else {})}
     return out or None
 
 
@@ -450,8 +450,13 @@ def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
     return bool((f := final(store, rows, on)) and chatlog.keep(store, tid, key, f))
 
 
-KEPT = ('row', 'was', 'post')            # ...what a settled card keeps beside its view
-def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in KEPT}       # ...a kept card's view, as every view is sent
+# ...a post's card is kept as `card`, beside the view's own `post` (where it stands: walk 6, kept over it as `post`, every settled post read
+# only "Posted" - its picture and link gone from its words); one settled before keeps its card under `post`, read as the card all the same
+KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside its view
+def kept_card(f: dict) -> dict | None: return (f or {}).get('card') or (p if isinstance(p := (f or {}).get('post'), dict) else None)
+def shown(f: dict) -> dict:
+    "A kept card's view, as every view is sent."
+    return {k: v for k, v in (f or {}).items() if k not in KEPT and not (k == 'post' and isinstance(v, dict))}
 SETTLED_RIDS = 'SELECT ReviewId FROM kept WHERE TaskId=?'        # ...the reviews whose card is over (chatlog.keep), by column
 def _kept(store, tid) -> dict:
     "{review id: what its settled card keeps (final)} on task `tid` - its chat's View, the one copy; one read for all of them."
@@ -494,7 +499,7 @@ def posts(store, tid) -> list:
     tid = int(tid)
     live = [{**c, 'view': view(store, r)} for r in store._rows(f"SELECT * FROM review WHERE TaskId=? AND Kind='action' AND ReviewId NOT IN ({SETTLED_RIDS}) "
                                                                "ORDER BY ReviewId", (tid, tid)) if (c := post(store, r))]
-    return sorted([*({**v['post'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('post')), *live], key=lambda c: c['ReviewId'])
+    return sorted([*({**c, 'view': shown(v)} for v in _kept(store, tid).values() if (c := kept_card(v))), *live], key=lambda c: c['ReviewId'])
 
 
 def view_set(store, rows: list) -> dict:

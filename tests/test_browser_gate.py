@@ -1294,6 +1294,21 @@ def test_a_post_that_went_up_with_its_picture_says_so_from_the_record():
     assert card.view(s, s.get_review(rid))['words'] == 'Posted on X with its picture - https://x.example/northwind/status/7.'
 
 
+def test_a_settled_post_keeps_where_it_stands_beside_its_card():
+    """Walk 6: X's tab read "Posted on X with its picture - <link>" while it was live and only "✓ Posted" once it settled, Mastodon's the same:
+    the settled card kept its post card under `post`, over the view's own `post` (posted), and the view sent stripped both. Kept apart, the
+    settled view still says where the post stands, and so what came of it."""
+    from taskuary import card, cardqueue
+    s = MemoryStore(); tid = Factory(s).task('Post the ledger export change')
+    rid, post = _x_card(s, tid, 'The ledger export now rounds totals to cents.', image='ledger-export.png'); _pressed(s, rid, post)
+    assert cardqueue.went_up(s, s.get_review(rid), 'https://x.example/northwind/status/7', True)
+    f = card.final(s, [s.get_review(rid)], on=True)[str(rid)]
+    assert card.shown(f)['post'] == 'posted' and card.shown(f)['words'].startswith('Posted on X with its picture')
+    assert card.kept_card(f)['ReviewId'] == rid, 'its post card is kept beside the view'
+    old = {**{k: v for k, v in f.items() if k != 'card'}, 'post': card.kept_card(f)}           # ...one settled before, its card under `post`
+    assert card.kept_card(old)['ReviewId'] == rid and 'post' not in card.shown(old)
+
+
 def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_road_put_it_up():
     """His live app, 2026-12-02 (task 1514): the Reddit tab read "the agent stopped without finishing it" while that very post stood on the
     site - its Post ran under his press, its words left the box, and the agent's turn ended without saying its goal was met. Whichever road

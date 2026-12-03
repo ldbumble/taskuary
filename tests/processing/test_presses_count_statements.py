@@ -92,8 +92,10 @@ def _count(s, monkeypatch, press) -> int:
 # is kept as it is set aside, no mail poll and no model at a press, the From and signature read once, what went drawn once it is written whole
 # Open 147, the chat's first open 51, a poll that moved 98 (its status read with it) and one that did not 2 (2026-12-03, poll-by-rev): a poll reads
 # its one name (chatlog.stamp), never the catch-up; Send ~326: every write to what a chat reads moves its name (store.CHAT_INPUTS triggers)
-BOUND = {'open': 162, 'poll': 108, 'poll same': 3, 'chat open': 56, 'send': 330, 'approve': 200, 'dismiss': 150, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
-         'line': 400, 'next line': 175, 'all read': 380, 'cards made': 80, 'item start': 520}
+# Send 315-377 and his first line ~396, run to run, on poll-by-rev alone and with press-state's one settle (2026-12-03, core-round4): the chat's
+# card worker lands inside the count or after it
+BOUND = {'open': 162, 'poll': 108, 'poll same': 3, 'chat open': 56, 'send': 400, 'approve': 200, 'dismiss': 150, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+         'line': 440, 'next line': 175, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):

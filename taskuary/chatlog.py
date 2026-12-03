@@ -1430,11 +1430,15 @@ def _foot_of(store, tid: int, rv: dict, live: bool = True):
     is the foot, else on its own (the fold walk, 2026-12-02: a letter queued behind one he dropped came up as a row of its own, and the turn that
     raised both was closed above it and went on in a new row under it, "working" under a card that waited - one turn split by its own card).
     EVERY CARD FIRST DRAWN WAITING COMES SO (walk 8, 2026-12-03: one raised while a press hung was never written down as queued, and was drawn in
-    its turn, above the line he had typed since): in its turn only while that turn is the foot (`live` False: at work or ended), else under it all."""
+    its turn, above the line he had typed since) - `live` False: where it was raised, in the order of its turn (the owner, 2026-12-01), unless the
+    chat went on under that turn - an input, a newer turn - and then under it all."""
     t = _turn_of(store, tid, rv)
     with store.lock:
         foot = store.cx.execute("SELECT Id, Kind, State FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-    return t if t and foot and foot['Id'] == t and foot['Kind'] == 'turn' and (not live or foot['State'] in LIVE) else None
+        on = not live and store.cx.execute(f"SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? AND Kind IN ('turn',{','.join('?' * len(INPUTS))}) LIMIT 1",
+                                           (int(tid), t or 0, *INPUTS)).fetchone()
+    if not live: return None if on else t
+    return t if t and foot and foot['Id'] == t and foot['Kind'] == 'turn' and foot['State'] in LIVE else None
 
 
 def _before(step_at, raised) -> bool:

@@ -1459,6 +1459,10 @@ def _serve(store, tid: int, level: str = None) -> dict:
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
         if isinstance(c.get('review'), int) and (v := view_of(store, c['review'])): c['view'] = v
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
+    # ...AND THE TASK'S STATUS AS THIS VERY READ FINDS IT, read after what it draws (the recorded re-walk, 2026-12-02: for 0.4 s after a card was
+    # raised the chat drew it waiting while the rail and the header, read apart, still said "agent working"): a card this read draws is in it
+    try: body['State'] = taskstate.status(store, store.get_task(tid) or {'TaskId': tid})
+    except Exception as e: logger.debug(f'task {tid}: its status was not read with its chat - {e}')
     return {'rev': hashlib.sha1(json.dumps(body, default=str).encode()).hexdigest()[:16], **body}
 
 

@@ -17,8 +17,9 @@ TWO STEPS, NEVER A BLANK LIST:
 (a) `rank=False`, every keystroke: candidates by plain prefix match on the words under the caret, from pools read once and kept until his
     world changes - no model, a few ms. '@' narrows to people, '/' to actions; otherwise every kind, at most MAX_CHIPS.
 (b) `rank=True`, once per pause in his typing: the same candidates, ordered by TypeSafe's Jev (jev.ask - a decision model: one typed
-    question per candidate, calibrated probabilities in one parallel pass, its own door scrubs the state). Below FLOOR a chip goes; a Jev
-    that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why`. Jev is a third party: refused while HIPAA AI is his engine.
+    question per candidate, calibrated probabilities in one parallel pass, its own door scrubs the state). Below FLOOR a chip goes - all of
+    them, and the list goes: he is writing, not picking. A Jev that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why` -
+    never an empty list for Jev's failing. Jev is a third party: refused while HIPAA AI is his engine.
 
 THE WORDS' ENGINES (`words`): OUR OWN AI (`own`) is the quick model through the one model road (llm.build_llm, job 'suggest', the light
 gear), handed his world as facts built once and kept until one of them changes (`world`). INTENT-1 (`intent1`) is MagicX's /api/suggest,
@@ -42,7 +43,7 @@ MIN_CHARS, MAX_CHARS, MAX_WORDS = 3, 400, 4
 MAX_CHIPS = 12                        # things in the list at most
 PER_KIND = {'action': 6, 'person': 6, 'task': 4, 'file': 3, 'note': 3}
 TIMEOUT = 4.0                         # a late answer is dropped by the page anyway: the box moved on
-JEV_WAIT, FLOOR = 0.6, 0.05           # Jev's answer is used only within this; a chip under FLOOR goes - never all of them
+JEV_WAIT, FLOOR = 0.6, 0.05           # Jev's answer is used only within this; a chip under FLOOR goes
 WORLD_CAP = 3500                      # characters of facts the quick model reads with each call
 CONTEXT_CAP = 2000                    # Intent-1's additional_context limit, compacted bytes
 SYSTEM = shipped.prompt('suggest')
@@ -310,22 +311,24 @@ RUN_WORDS = 4                        # 'reply to Erin Bl': the act four words ba
 def under(text: str, caret: int, skip=()) -> tuple:
     """(only, [(start, end, words, at_caret)]) - the runs of words before the caret that a thing may stand for. '@' or '/' starting a word narrows to
     people or acts, its run from the mark to the caret (empty lists them all). Else every run among the last RUN_WORDS words, the caret's
-    word in each that ends at it - none once the caret follows a space; a word inside a token (`skip`: its [start, end)) is never one."""
+    word in each that ends at it (`at_caret`) - after a space, none is; a word inside a token (`skip`: its [start, end)) is never one."""
     before = text[:caret]
     end = caret + len(re.match(r'\S*', text[caret:]).group(0))           # ...the caret inside a word: the whole word goes
     if m := _TRIGGER.search(before):
         if not any(s <= m.start(1) < e for s, e in skip): return TRIGGERS[m.group(1)], [(m.start(1), end, m.group(2), True)]
-    if not before or before[-1].isspace(): return None, []
+    if not before: return None, []
     cut = max([e for s, e in skip if e <= caret] or [0])
     ws = [(w.start(), w.end()) for w in re.finditer(r'\S+', before) if w.start() >= cut][-RUN_WORDS:]
+    typing = not before[-1].isspace()            # ...after a space no word is at the caret: the words before it may still name an act or a person
     runs = []
     for i in range(len(ws)):
         for j in range(i, len(ws)):
-            s0, e0 = ws[i][0], (end if j == len(ws) - 1 else ws[j][1])
+            here = typing and j == len(ws) - 1
+            s0, e0 = ws[i][0], (end if here else ws[j][1])
             q = text[s0:e0]
             # ...a word he is typing counts from two letters; one he typed before it from three ('to', 'a' find nothing)
-            if j == i and len(''.join(_words(q))) < (2 if j == len(ws) - 1 else 3): continue
-            runs.append((s0, e0, q, j == len(ws) - 1))
+            if j == i and len(''.join(_words(q))) < (2 if here else 3): continue
+            runs.append((s0, e0, q, here))
     return None, runs
 
 
@@ -339,17 +342,19 @@ def _fit(q: list, words) -> int:
     return total
 
 
-def candidates(store, text: str, caret: int = None, task_id=None, picked=(), skip=()) -> list:
+def candidates(store, text: str, caret: int = None, task_id=None, picked=(), skip=(), settled: bool = True) -> list:
     """(a): the things the words under the caret may stand for, plain order - a stronger and longer fit first, then the earlier words, then
-    acts, people, tasks, files, notes - at most MAX_CHIPS (PER_KIND each). Each with its `span` and a plain `score` in 0..1."""
+    acts, people, tasks, files, notes - at most MAX_CHIPS (PER_KIND each). Each with its `span` and a plain `score` in 0..1.
+    `settled=False` (a keystroke, nothing narrowed): acts and people only - a task, file or note waits for his pause, where Jev weighs it (in
+    prose a title came up under every word that started one, and went with the next key - the intent-box recording)."""
     caret = len(text) if caret is None else max(0, min(int(caret), len(text)))
     only, runs = under(text, caret, [tuple(x)[:2] for x in skip or () if len(tuple(x)) >= 2])
     if not runs: return []
     have, pool = {f"{p.get('kind')}:{p.get('id')}" for p in picked or () if isinstance(p, dict)}, pools(store, task_id)
     best = {}
-    for kind in ([only] if only else KINDS):
+    for kind in ([only] if only else KINDS if settled else ('action', 'person')):
         for n, thing in enumerate(pool.get(kind) or []):
-            if f"{kind}:{thing['id']}" in have: continue
+            if f"{kind}:{thing['id']}" in have or (kind == 'task' and thing['id'] == str(task_id or '')): continue     # ...nor the task he is in
             for s0, e0, q, here in runs:
                 qw = _words(q)
                 if not qw:                               # ...a bare '@' or '/': all of that kind, in their own order
@@ -357,6 +362,9 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
                 elif not (f := _fit(qw, thing['words'])): continue
                 # ...words he typed before the one at his caret name an act or a person, and only whole ('the' finds nothing; 'email' its act)
                 elif not here and (kind not in ('action', 'person') or f < 3 * len(qw)): continue
+                # ...and a task, file or note from four letters on, where nothing narrowed the list: typing 'the' or 'si' in a sentence
+                # brought up a list of titles under every word (the intent-box recording)
+                elif not only and kind in ('task', 'file', 'note') and len(qw[-1]) < 4: continue
                 k = (kind, thing['id'])
                 rank = (f * 10 + len(qw) * 5, -s0, -KINDS.index(kind), -n)
                 if k not in best or rank > best[k][0]:
@@ -433,7 +441,8 @@ def order(store, text: str, task_id, things: list, ask=None) -> tuple:
     scored = sorted(((float(got.get(f'c{i}', 0.0)), -i, c) for i, c in enumerate(things)), key=lambda x: x[:2], reverse=True)
     # ...a bare '@' or '/' asked for the whole list: ordered, nothing dropped
     whole = all(c.get('match') in TRIGGERS for c in things)
-    kept = [{**c, 'score': round(p, 2)} for p, _i, c in scored if whole or p >= FLOOR] or [{**scored[0][2], 'score': round(scored[0][0], 2)}]
+    # ...and where Jev finds him reaching for none of them, there is no list: he is writing words, not picking
+    kept = [{**c, 'score': round(p, 2)} for p, _i, c in scored if whole or p >= FLOOR]
     return kept, 'jev', ''
 
 
@@ -451,7 +460,7 @@ def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: 
         (logger.debug if rank else logger.trace)(f"suggest {where} {'rank' if rank else 'match'}: {len(out)} chips by {rk} in {res['ms']} ms{' - ' + res['why'] if why else ''}")
         return res
     if not on(store): why.append('off'); return done([])
-    things = candidates(store, text, caret, task_id, picked, skip)
+    things = candidates(store, text, caret, task_id, picked, skip, settled=rank)
     if not rank: return done(things)
     said = _JEV.submit(words, store, text, where, task_id, brain, post) if eng != 'none' else None
     things, rk, w = order(store, text, task_id, things, ask)

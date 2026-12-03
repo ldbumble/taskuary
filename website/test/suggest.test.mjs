@@ -155,6 +155,11 @@ test("picking only edits his words: the one call is /api/suggest, and a pick cal
   assert.doesNotMatch(sc, /onSend|submit|sendLine|requestSubmit|\/api\/start|assistant\/messages/);
   assert.match(sc, /const got = cut\(e\.key, t, toks, el\.selectionStart, el\.selectionEnd\);/, "Backspace takes a token whole");
   assert.match(sc, /createPortal\(/); assert.doesNotMatch(sc, /CircularProgress|Spinner|Loading/);
+  // ...the recording's findings: the caret is read off the box as it stands (a kept one asked for 'email e' as if after the space, and the
+  // list blinked off), and the list stands at the start of the words it is for (it slid with every key)
+  assert.match(sc, /at = el0 && el0\.value === t \? Math\.min\(el0\.selectionStart \?\? t\.length, t\.length\) : t\.length;/);
+  assert.match(sc, /const anchor = starts\.length \? Math\.min\(at, \.\.\.starts\) : at;/);
+  assert.match(sc, /segments\(sg\.text, sg\.toks, sg\.anchor\)/);
   const css = src("generalWorkspace.css");
   assert.match(css, /\.tq-suggest \{ position: fixed;/, "the list never moves the box");
   assert.match(css, /\.tq-tok-layer \{ position: absolute; z-index: 0;[^}]*pointer-events: none; color: transparent;/, "a token is drawn behind his own text");

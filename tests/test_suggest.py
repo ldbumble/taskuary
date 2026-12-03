@@ -208,7 +208,7 @@ def w():
     suggest.forget(); v.close()
 
 
-def picks(out): return [(c['kind'], c['label']) for c in out['chips']]
+def picks(out): return [(c['kind'], c['label']) for c in (out['chips'] if isinstance(out, dict) else out)]
 
 
 def test_only_acts_his_connections_take_are_offered(w):
@@ -245,8 +245,15 @@ def test_found_at_once_from_plain_data_with_no_model(w):
         t0 = time.perf_counter()
         for t in ('e', 'em', 'ema', 'emai', 'email', 'email e', 'email er', 'email eri'): out = suggest.chips(w, t)
         assert (time.perf_counter() - t0) / 8 < 0.03 and out['ranker'] == 'plain'
-    assert picks(suggest.chips(w, 'about vendor rev'))[:1] == [('task', 'TQ-0001 Vendor review')], 'the longer fit first'
-    assert suggest.chips(w, 'email ')['chips'] == [], 'once he typed past a word nothing is offered for it'
+    assert picks(suggest.candidates(w, 'about vendor revi'))[:1] == [('task', 'TQ-0001 Vendor review')], 'the longer fit first'
+    assert not [c for c in suggest.candidates(w, 'tell them the ven') if c['kind'] == 'task'], 'a task from four letters on'
+    assert [(c['kind'], c['label']) for c in suggest.candidates(w, 'tell them the vend')][:2] == [('person', 'Ray Colton'), ('task', 'TQ-0001 Vendor review')]
+    # ...and at a keystroke only acts and people: a task, file or note comes with his pause, weighed
+    assert [c['kind'] for c in suggest.chips(w, 'tell them the vend')['chips']] == ['person']
+    assert 'task' not in [c['kind'] for c in suggest.chips(w, 'tell them the vend', task_id=1, rank=True)['chips']], 'never the task the box is in'
+    assert 'task' in [c['kind'] for c in suggest.chips(w, 'tell them the vend', rank=True)['chips']]
+    assert picks(suggest.chips(w, 'email '))[:1] == [('action', 'Email')], 'past the word, the act it named stands - no blink at the space'
+    assert 'task' not in [c['kind'] for c in suggest.candidates(w, 'about vendor ')], '...but a task only for the word he is typing'
     assert not [c for c in suggest.chips(w, 'about the vendor')['chips'] if c['span'][0] < 10], "a word typed before the caret's names only a whole act or person"
 
 
@@ -290,10 +297,12 @@ def test_jevs_probabilities_order_the_list(w):
         assert [c['label'] for c in suggest.chips(w, 'email er', 'task', task_id=1, rank=True)['chips']] == ['Erin Blake', 'Email']
 
 
-def test_jev_saying_no_to_everything_still_leaves_its_best(w):
+def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(w):
+    "He is writing words, not picking: Jev's no to every thing is no list - an empty list only ever comes from Jev's answer, never its failing."
     jev_on(w)
     with mock.patch('taskuary.jev.ask', side_effect=lambda k, s, q, t=20: {n: (False, 0.01) for n in q}):
-        assert len(suggest.chips(w, 'email er', rank=True)['chips']) == 1, 'never a blank list'
+        out = suggest.chips(w, 'email er', rank=True)
+    assert out['chips'] == [] and out['ranker'] == 'jev'
 
 
 @pytest.mark.parametrize('how', ['slow', 'fails'])

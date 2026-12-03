@@ -13,7 +13,7 @@ export function usePicks() { return useRef({ list: [] }).current; }
 
 const boxOf = (mark) => mark?.parentElement || null;
 const fieldOf = (mark) => boxOf(mark)?.querySelector("textarea") || null;
-const setCaret = (mark, at) => requestAnimationFrame(() => { const el = fieldOf(mark); if (el && document.activeElement === el) el.setSelectionRange(at, at); });
+const setCaret = (mark, at, then) => requestAnimationFrame(() => { const el = fieldOf(mark); if (el && document.activeElement === el) el.setSelectionRange(at, at); then?.(); });
 
 // `text`: the words in the box; `put(words)`: set them (none: nothing offered); `where`: 'new' | 'task' | 'box'; `taskId` for a task's box;
 // `picks` (usePicks): the door carries tokens - without it only words are offered, since nothing would tell the agent what a token was
@@ -26,7 +26,7 @@ export function useSuggest({ text = "", put = null, where = "box", taskId = null
   if (tk.current.text !== t) tk.current = { text: t, toks: reconcile(tk.current.toks, tk.current.text, t) };
   const toks = tk.current.toks;
   if (picks) picks.list = picked(toks);
-  const [caret, setCaretAt] = useState(t.length);
+  const [, setTick] = useState(0), moved = () => setTick((n) => n + 1);     // ...a caret moved by a key or a click draws again
   const ctx = useRef({}); ctx.current = { where, taskId, things: !!picks };
   const s = useMemo(() => suggester({
     post: (body, signal) => api.post("/api/suggest", { ...body, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
@@ -35,16 +35,15 @@ export function useSuggest({ text = "", put = null, where = "box", taskId = null
       return !keep.length && !was.chips.length ? was : { chips: keep, key };
     }),
   }), []);
-  // ...where his caret is, read off the box whenever it may have moved (a key, a click, a selection)
-  const readCaret = () => { const el = fieldOf(mark.current); if (el) setCaretAt(el.selectionStart ?? t.length); };
-  useLayoutEffect(readCaret, [t]);
+  // ...where his caret is, read off the box as it stands - never a place kept from before his last key (a stale one asked for 'email e' as
+  // if the caret still followed the space, and the list blinked off for a frame - the intent-box recording)
   useEffect(() => {
     const el = fieldOf(mark.current); if (!el) return undefined;
-    const on = () => setCaretAt(el.selectionStart ?? el.value.length);
+    const on = moved;
     el.addEventListener("click", on); el.addEventListener("keyup", on); el.addEventListener("select", on);
     return () => { el.removeEventListener("click", on); el.removeEventListener("keyup", on); el.removeEventListener("select", on); };
   });
-  const at = Math.min(caret, t.length);
+  const el0 = fieldOf(mark.current), at = el0 && el0.value === t ? Math.min(el0.selectionStart ?? t.length, t.length) : t.length;
   useEffect(() => { if (put) { setActive(0); s.typed(t, at, picks ? { picked: picked(toks), skip: skipOf(toks) } : {}); } }, [s, t, at, !!put]);
   useEffect(() => () => s.cancel(), [s]);
   // ...the list that stands: the answer for this box, or the one before it while this one is asked for - never a blank beat between keys
@@ -53,23 +52,27 @@ export function useSuggest({ text = "", put = null, where = "box", taskId = null
     const got = pick(t, toks, c, at);
     if (!got || !put) return;
     tk.current = { text: got.text, toks: got.toks };
-    setShown({ chips: [], key: "" }); put(got.text); setCaret(mark.current, got.caret); setCaretAt(got.caret);
+    setShown({ chips: [], key: "" }); put(got.text); setCaret(mark.current, got.caret, moved);
   };
   const hide = () => { setHid(boxKey(t, at)); s.cancel(); };
   const onKeyDownCapture = (e) => {
     const el = fieldOf(mark.current);
     if (put && el && e.target === el && (e.key === "Backspace" || e.key === "Delete") && !e.nativeEvent?.isComposing) {
       const got = cut(e.key, t, toks, el.selectionStart, el.selectionEnd);
-      if (got) { e.preventDefault(); tk.current = { text: got.text, toks: got.toks }; put(got.text); setCaret(mark.current, got.caret); setCaretAt(got.caret); return true; }
+      if (got) { e.preventDefault(); tk.current = { text: got.text, toks: got.toks }; put(got.text); setCaret(mark.current, got.caret, moved); return true; }
     }
     return onListKey(e, list, { active, take, hide, sent: () => s.sent(t), trigger: picking(t, at),
       move: (d) => setActive((i) => (i + d + list.length) % list.length) });
   };
-  return { mark, list, active: Math.min(active, Math.max(0, list.length - 1)), setActive, take, hide, onKeyDownCapture, toks, caret: at, text: t, on: !!put };
+  // ...the list stands at the start of the words it is for, not at the caret: it stays put while he types the word (the recording: it slid
+  // right with every key)
+  const starts = list.map((c) => c.span?.[0]).filter((x) => Number.isInteger(x) && x <= t.length);
+  const anchor = starts.length ? Math.min(at, ...starts) : at;
+  return { mark, list, active: Math.min(active, Math.max(0, list.length - 1)), setActive, take, hide, onKeyDownCapture, toks, anchor, text: t, on: !!put };
 }
 
 // THE LAYER BEHIND THE BOX'S WORDS: the same words, laid out as the box lays them out, invisible but for each token's chip - so a token reads
-// as one unit while the words stay the box's own (the caret, the selection, the undo). Its caret mark places the list.
+// as one unit while the words stay the box's own (the caret, the selection, the undo). Its mark - where the list's words start - places the list.
 function TokenLayer({ sg, onCaret }) {
   const layer = useRef(null), caretMark = useRef(null), refit = useRef(null), [box, setBox] = useState(null);
   useLayoutEffect(() => {
@@ -96,7 +99,7 @@ function TokenLayer({ sg, onCaret }) {
   if (!box) return null;
   return <div ref={layer} aria-hidden="true" className="tq-tok-layer" data-tq-tok-layer=""
     style={{ left: box.left, top: box.top, width: box.width, height: box.height, font: box.font, letterSpacing: box.letterSpacing, padding: box.padding, lineHeight: box.lineHeight }}>
-    {segments(sg.text, sg.toks, sg.caret).map((p, i) => (p.caret ? <span key={i} ref={caretMark}>{"​"}</span>
+    {segments(sg.text, sg.toks, sg.anchor).map((p, i) => (p.caret ? <span key={i} ref={caretMark}>{"​"}</span>
       : p.tok ? <span key={i} className="tq-tok" data-tq-token={p.tok.kind} title={p.tok.kind === "person" ? p.tok.id : undefined}>{p.t}</span>
         : <span key={i}>{p.t}</span>))}{"​"}
   </div>;

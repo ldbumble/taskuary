@@ -5,10 +5,11 @@ Video button for its Post, then asked his Approve a second time.
 
 Taskuary opens the network's own composer (its post action's `compose` page in the catalogue) and reads it by its structure alone
 (signin.COMPOSER, the one script every road reads a composer with): writes exactly the card's words in its words box and its title in the box
-the page marks as the title, gives it the card's picture through its file box, and presses the one control that sends it - a form's submit
-control, or on a page with no form the one control the words turned on - never a control's words. It is "posted" only once the page shows
-the post (confirmed); sent and not yet seen, its agent checks it (cardqueue.unfinished). Not signed in: the sign-in is his step on that same
-card, and the post goes on by itself once it is past (resume). Anything else moves on to the agent at once with what is left (hand_post)."""
+the page's structure makes the title, gives it the card's picture through its file box, and presses the one control that sends it - a form's
+submit control, or on a page with no form the one control the words turned on - never a control's words. It is "posted" only once the words
+left the composer and a post carrying them appeared that was not there before (SEEN); sent and not yet seen, its agent checks it
+(cardqueue.unfinished). Not signed in: the sign-in is his step on that same card, and the post goes on by itself once it is past (resume).
+Anything else moves on to the agent at once with what is left (hand_post)."""
 import json, threading, time
 from loguru import logger
 
@@ -18,7 +19,6 @@ from .signin import COMPOSER, DEEP, SignInError
 
 SEND_WAIT = 30.0                # a picture the site still uploads keeps its send greyed this long at most
 WENT_WAIT = 25.0                # the page after its send: its words gone from the composer
-LOAD_WAIT = 20.0
 PICK = "((title) => { " + COMPOSER + r"""
   deepAll('[data-tq-post]').forEach((e) => e.removeAttribute('data-tq-post'));
   const w = wordsBox(); if (!w) return { words: false };
@@ -40,11 +40,15 @@ SENDS = "(() => { " + COMPOSER + _WORDS + r""" if (!w) return { form: false, lis
     return { i: b.getAttribute('data-tq-send'), off: !!b.disabled || b.getAttribute('aria-disabled') === 'true' }; }) }; })()"""
 AT = "((i) => { " + DEEP + r""" const b = deepAll('[data-tq-send="' + i + '"]')[0]; if (!b) return null;
   b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })"""
-# ...and after it: whether the composer still holds the words, and whether the page shows them as its own text - no box of it holding them
-SHOWN = "((words) => { " + DEEP + r""" const flat = (x) => String(x || '').replace(/\s+/g, ' ').trim(), want = flat(words).slice(0, 80);
-  const boxes = deepAll('textarea, input, [contenteditable]').filter((e) => e.isConnected && !(e.parentElement && e.parentElement.isContentEditable));
-  const held = boxes.some((e) => flat(e.isContentEditable ? e.innerText : e.value).includes(want));
-  return { href: location.href, held, shown: !held && !!want && flat(document.body.innerText).includes(want) }; })"""
+# ...AND WHAT CAME OF IT, BY THE PAGE'S STRUCTURE (the code judge, 2026-12-02: "posted" was the body holding the words' first 80 characters, its
+# link any change of address): before the press every element already carrying the words is marked (MARK); after it, whether a box still holds
+# them, and the first post carrying them that is new - its own permalink, else none
+_HELD = r""" const boxes = deepAll('textarea, input, [contenteditable]').filter((e) => e.isConnected && !(e.parentElement && e.parentElement.isContentEditable));
+  const held = boxes.some((e) => bare(e.isContentEditable ? e.innerText : e.value).includes(bare(words)));"""
+MARK = "((words) => { " + COMPOSER + r""" carrying(words).forEach((e) => e.setAttribute('data-tq-was', '')); return true; })"""
+SEEN = "((words) => { " + COMPOSER + _HELD + r"""
+  const fresh = held ? null : carrying(words).find((e) => !e.hasAttribute('data-tq-was'));
+  return { held, fresh: !!fresh, link: fresh ? permalink(fresh) : '' }; })"""
 
 
 def pick(before: dict, now: dict) -> list:
@@ -54,22 +58,12 @@ def pick(before: dict, now: dict) -> list:
     return [s for s in (now or {}).get('list') or [] if was.get(s['i']) and not s['off']]
 
 
-def shown(c, words) -> dict:
-    "{href, held, shown} of the page connection `c` is on, for post words `words` (SHOWN)."
-    return c.js(f'({SHOWN})({json.dumps(str(words or ""))})') or {}
-
-
-def on(c, words) -> bool:
-    """Is the post of `words` up on the page connection `c` is on: the page shows them as its own text, no box holding them, and it is no
-    sign-in page (a redirect to a login or an error page is never "posted")."""
-    return bool(shown(c, words).get('shown')) and not signin.signing(c)
-def confirmed(sid: str, words) -> bool:
-    "on, for the page of session `sid` - False where it cannot be read."
-    try:
-        c = signin.connect(sid)
-        try: return on(c, words)
-        finally: c.close()
-    except Exception as e: logger.debug(f'sitepost: the page of {sid} could not be read for its post - {e}'); return False
+def mark(c, words) -> None: c.js(f'({MARK})({json.dumps(str(words or ""))})')
+def seen(c, words) -> dict:
+    """{held, fresh, link} of the page connection `c` is on, for post words `words` (SEEN) - and `up`: the post is up, the words gone from every
+    box and a new post carrying them there, on no sign-in page (a redirect to a login is never "posted")."""
+    s = c.js(f'({SEEN})({json.dumps(str(words or ""))})') or {}
+    return {**s, 'up': bool(s.get('fresh')) and not s.get('held') and not signin.signing(c)}
 
 
 def can() -> bool: return browserview.installed()
@@ -128,15 +122,21 @@ def resume(store, tid: int, rid: str) -> bool:
     return True
 
 
-# A RESTART IN THE MIDDLE OF A POST (locked rule 7): the thread that put it up is gone, and its card would read "posting" for good. As Taskuary
-# starts, each post still posting moves on to its agent at once, with what is left - whether its Post went is for its check to settle
+# A RESTART IN THE MIDDLE OF A POST (locked rule 7): the thread that put it up is gone, and its card would read "posting" for good - one that
+# waited on his sign-in too, its browser closed under the step (the code judge, 2026-12-02). As Taskuary starts, each post still posting moves
+# on to its agent at once, with what is left - whether its Post went is for its check to settle - and a sign-in it waited on is closed with it
 RESTARTED = 'Taskuary restarted while it was putting it up, so whether its Post went is not known'
 def sweep(store) -> list:
-    "Every post left posting by a process that is gone, moved on to its agent (_left). -> their ids."
-    rows = store._rows("SELECT * FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND FinalText LIKE '%\"posting\"%'")
-    out = [r['ReviewId'] for r in rows if cq.posting(r) and not (cq._pressed(r).get('result') or {}).get('signin')]
-    for rid in out: _left(store, rid, RESTARTED)
-    return out
+    "Every post left posting by a process that is gone, moved on to its agent (_left), the sign-in it waited on closed. -> their ids."
+    from . import pagestep, workerstate as ws
+    rows = [r for r in store._rows("SELECT * FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND FinalText LIKE '%\"posting\"%'") if cq.posting(r)]
+    for r in rows:
+        tid = int(r['TaskId'])
+        if cq._pressed(r)['result'].get('signin'):
+            for q in ws.open_requests(ws.events(store, tid)):
+                if str(q['RequestId']).startswith(signin.PREFIX): ws.record(store, tid, q['Sid'], 'answered', request_id=q['RequestId'], text=RESTARTED)
+        _left(store, r['ReviewId'], RESTARTED); pagestep.sync(store, tid)
+    return [r['ReviewId'] for r in rows]
 
 
 def run(store, rid: int) -> None:
@@ -177,15 +177,13 @@ def _run(store, rid: int) -> None:
         if len(sends) != 1: return _left(store, rid, f"{net}'s page has no one control that sends what was written, so nothing was pressed", typed=True)
         if sends[0]['off']: return _left(store, rid, f"{net}'s Post stayed greyed for {SEND_WAIT:.0f} s, so nothing was pressed", typed=True)
         if not (at := c.js(f'({AT})({json.dumps(sends[0]["i"])})')): return _left(store, rid, f"{net}'s Post left the page before it was pressed", typed=True)
-        href = (shown(c, words)).get('href')
+        mark(c, words)
         _click(c, at['x'], at['y'])
-        end, s = time.time() + WENT_WAIT, shown(c, words)
-        while s.get('held') and time.time() < end: time.sleep(.5); s = shown(c, words)
-        up = not s.get('held') and on(c, words)
+        end = time.time() + WENT_WAIT
+        while not (s := seen(c, words))['up'] and time.time() < end: time.sleep(.5)
     finally: c.close()
     if s.get('held'): return _left(store, rid, f"after its Post was pressed {net}'s composer still holds the words, so it may not have gone", typed=True)
-    url = str(s.get('href') or '') if s.get('href') != href else ''
-    if up and cq.went_up(store, store.get_review(int(rid)) or {}, url, pic):
+    if s['up'] and cq.went_up(store, store.get_review(int(rid)) or {}, s.get('link') or '', pic):
         from . import general
         general.approved(store, tid, '', '', 'owner', review=int(rid))          # ...wakes its agent only where a step follows (card.carries_on)
         cq.bring_back(store, tid)                                              # ...the tabs it moved off its card stand again
@@ -193,8 +191,8 @@ def _run(store, rid: int) -> None:
         return
     # ...SENT, NOT YET SEEN ON THE SITE: its Post was pressed and the words left the composer, but the page does not show the post (a redirect to
     # a sign-in or an error page reads so too) - its agent checks it, and its check settles it (cardqueue.unfinished)
-    _note(store, rid, acted=time.strftime('%Y-%m-%d %H:%M:%S'), url=url or None, picture=pic)
-    _left(store, rid, f"its Post was pressed and the words left the composer, but the page{' at ' + url if url else ''} does not show the post", typed=True)
+    cq.went_up(store, store.get_review(int(rid)) or {}, '', pic, seen=False)
+    _left(store, rid, "its Post was pressed and the words left the composer, but the page does not show the post", typed=True)
 
 
 def _type(c, k: str, words: str) -> bool:

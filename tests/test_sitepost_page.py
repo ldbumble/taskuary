@@ -1,30 +1,42 @@
-"""THE COMPOSER SCRIPTS, RUN AGAINST A REAL PAGE (the code judge, 2026-12-02: every test of the post road answered sitepost's scripts by hand, so a
-composer with no <form> - as X's has none - fell through unseen). An invented network's two composers, drawn in a headless Chrome: one with no
-form whose Share the words turn on, beside a photo button, a menu and an always-on Draft; one a form with a title. The real scripts read them by
-their structure alone. Skipped where no Chrome is installed."""
+"""THE POST ROAD, RUN AGAINST REAL PAGES (the code judge, 2026-12-02: every test of the post road answered sitepost's scripts by hand, so a
+composer with no <form> fell through unseen; a send was matched by its label, a title by /title|subject/, and "posted" was the body holding the
+words' first 80 characters). Invented networks' composers, drawn in a headless Chrome, and his pressed card put up on each by the real road
+(sitepost.run): the page is read by its structure alone. Skipped where no Chrome is installed."""
 import json, os, shutil, threading, subprocess, tempfile, time, urllib.parse, urllib.request
+from unittest import mock
 import pytest
 
-from taskuary import browserview, signin, sitepost
+from taskuary import browserview, sitepost
 
-FORMLESS = """<!doctype html><body><main>
-<div class="composer"><div id="box" contenteditable="true" role="textbox" aria-multiline="true" style="width:420px;height:120px;border:1px solid"></div>
-<div class="bar"><button type="button" aria-label="Add photo"><input type="file" style="display:none">+</button>
-<button type="button" aria-haspopup="menu">Emoji</button><button type="button">Draft</button><button id="send" type="button" disabled>Share</button></div></div>
-<section id="feed"></section></main>
+pytestmark = pytest.mark.site_post
+BAR = """<button type="button" aria-label="Add photo"><input type="file" style="display:none">+</button>
+<button type="button" aria-haspopup="menu">Emoji</button>"""
+FEED = """<section id="feed"><article><p>The ledger export now rounds totals to cents.</p><a href="https://social.example/p/1"><time>May 2</time></a></article></section>"""
+# ...a composer with no form, whose Share the words turn on; its post appears in the feed as an article with its own dated link
+FORMLESS = """<!doctype html><body><main><div class="composer"><div id="box" contenteditable="true" role="textbox" aria-multiline="true"
+style="width:420px;height:120px;border:1px solid"></div><div class="bar">""" + BAR + """<button type="button">Draft</button>
+<button id="send" type="button" disabled>Share</button></div></div>""" + FEED + """</main>
 <script>const box = document.getElementById('box'), send = document.getElementById('send');
 box.addEventListener('input', () => { send.disabled = !box.innerText.trim(); });
-send.addEventListener('click', () => { const a = document.createElement('article'); a.innerText = box.innerText; document.getElementById('feed').appendChild(a);
-  box.innerText = ''; send.disabled = true; });</script></body>"""
-FORM = """<!doctype html><body><form action="#" onsubmit="return false"><label for="t">Title</label><input id="t" name="title" style="width:300px">
-<textarea name="text" style="width:420px;height:120px"></textarea><input type="file" name="media">
-<button type="button">Photo</button><button type="submit">Post</button></form></body>"""
+send.addEventListener('click', () => { const a = document.createElement('article'); a.innerHTML = '<p></p><a href="https://social.example/p/2"><time>now</time></a>';
+  a.firstChild.innerText = box.innerText; document.getElementById('feed').prepend(a); box.innerText = ''; send.disabled = true; });</script></body>"""
+# ...one whose Post is always lit: nothing the words turned on names it as the send
+ALWAYS = FORMLESS.replace('<button id="send" type="button" disabled>Share</button>', '<button id="send" type="button">Post</button>')
+# ...a form: a title before the words (a tag box after them), its one submit; the post shown on its own page, under the address it had
+FORM = """<!doctype html><body><form onsubmit="event.preventDefault(); document.body.innerHTML = '<article><h1></h1><p></p></article>';
+document.querySelector('h1').innerText = this.elements.t.value; document.querySelector('p').innerText = this.elements.text.value;">
+<input id="t" name="t" style="width:300px"><textarea name="text" style="width:420px;height:120px"></textarea><input name="tags" style="width:200px">
+<input type="file" name="media"><button type="button">Photo</button><button type="submit">Post</button></form></body>"""
+# ...and one whose Post leads to a sign-in page: the words left the composer, and no post is to be seen
+LOGIN = FORMLESS.replace("document.getElementById('feed').prepend(a); box.innerText = ''; send.disabled = true;",
+                         "document.body.innerHTML = '<form><input name=user style=width:200px><input type=password name=pw style=width:200px><button>Sign in</button></form>';")
 
 
 @pytest.fixture
 def page(allow_test_port):
     exe = browserview.installed_chrome() or shutil.which('chrome') or shutil.which('google-chrome') or shutil.which('chromium')
     if not exe: pytest.skip('no Chrome on this computer')
+    from taskuary import signin
     prof = tempfile.mkdtemp(prefix='tq-composer-')
     for k in ('APPDATA', 'LOCALAPPDATA'): os.makedirs(os.environ[k], exist_ok=True)      # ...Chrome reads a home without them as its default one
     p = subprocess.Popen([exe, '--headless=new', '--remote-debugging-port=0', f'--user-data-dir={prof}', '--no-first-run', '--no-default-browser-check',
@@ -49,28 +61,47 @@ def page(allow_test_port):
         p.kill(); p.wait(10); shutil.rmtree(prof, ignore_errors=True)
 
 
-def test_a_composer_with_no_form_is_read_and_sent_by_its_structure(page):
-    c = page(FORMLESS)
-    assert c.js(f'({sitepost.PICK})(false)') == {'words': True, 'title': False}
-    before = c.js(sitepost.SENDS)
-    assert before['form'] is False and len(before['list']) == 2, before          # ...Share and Draft: the photo button and the menu are no send
-    assert sitepost.pick(before, c.js(sitepost.SENDS)) == [], 'nothing typed: nothing turned on'
-    assert sitepost._type(c, 'words', 'The ledger export now rounds totals to cents.')
-    [send] = sitepost.pick(before, c.js(sitepost.SENDS))
-    at = c.js(f'({sitepost.AT})({json.dumps(send["i"])})')
-    sitepost._click(c, at['x'], at['y'])
-    end = time.time() + 5
-    while time.time() < end and (s := sitepost.shown(c, 'The ledger export now rounds totals to cents.')).get('held'): time.sleep(.05)
-    assert s['held'] is False and s['shown'] is True, s
-    # ...and for the agent's own clicks a page that names no send has none (browsergate.sends_form): its Share is never "every covered click"
-    sitepost._type(c, 'words', 'Again.'); assert c.js(signin.FORM)['sends'] == []
+def put_up(c, post: dict):
+    "His press on `post`, put up by the real road (sitepost.run) on the page `c` is on. -> (its card's view, what its agent was told)."
+    from types import SimpleNamespace
+    from taskuary import card, general
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger change', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+    s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'browser': True, 'posting': 'https://social.example/compose', 'sid': 'run1'}}), 'owner')
+    told, kept = [], SimpleNamespace(**{k: getattr(c, k) for k in ('js', 'call', 'enter', 'fields')}, close=lambda: None)
+    with mock.patch.object(sitepost, 'opened', lambda sid, page: kept), mock.patch.object(sitepost, 'WENT_WAIT', 3), \
+         mock.patch.object(general, 'to_agent', lambda st, t, said, *a, **k: told.append(said) or 'told'), mock.patch.object(browserview, 'done_with', lambda *a: True):
+        sitepost.run(s, rid)
+    return card.view(s, s.get_review(rid)), told
 
 
-def test_a_form_composer_names_its_title_its_file_box_and_its_one_submit(page):
+X = lambda words: {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': words}
+
+
+def test_a_composer_with_no_form_is_sent_by_the_control_its_words_turned_on_and_posted_where_a_new_post_carries_them(page):
+    """No <form>, as X's has none: its send is the one control the words turned on - never Draft, the photo button or a menu, never by its
+    label. The same words already in the feed are no proof: only a post that was not there before is, and its own dated link is its link."""
+    v, told = put_up(page(FORMLESS), X('The ledger export now rounds totals to cents.'))
+    assert (v['state'], v['post'], v['url'], told) == ('done', 'posted', 'https://social.example/p/2', []), (v, told)
+
+
+def test_a_composer_whose_post_is_always_lit_names_no_send_and_moves_on_to_the_agent(page):
+    c = page(ALWAYS)
+    v, told = put_up(c, X('Northwind closes the month in four days.'))
+    assert (v['state'], v['post']) == ('handed', 'handing') and len(told) == 1 and 'no one control that sends' in told[0], (v, told)
+    assert 'Northwind closes' in c.js("document.getElementById('box').innerText"), 'written, never sent'
+
+
+def test_a_form_composer_takes_its_title_by_structure_and_its_one_submit(page):
+    """The title is the one single-line box of the composer before its words - never a box named "title": the tag box after the words is not it."""
+    post = {'action': 'run_tool', 'type': 'reddit_post', 'subreddit': 'strollers', 'title': 'Strollers, then and now', 'text': 'A short history.\nWith pictures.'}
     c = page(FORM)
-    assert c.js(f'({sitepost.PICK})(true)') == {'words': True, 'title': True}
-    assert sitepost._type(c, 'title', 'Strollers, then and now') and sitepost._type(c, 'words', 'A short history.')
-    got = c.js(sitepost.SENDS)
-    assert got['form'] is True and len(sitepost.pick({}, got)) == 1, got
-    assert c.js(signin.FORM)['sends'] == ['Post']
-    assert (c.call('Runtime.evaluate', {'expression': sitepost.FILE_BOX, 'returnByValue': False}).get('result') or {}).get('objectId')
+    v, told = put_up(c, post)
+    assert (v['state'], v['post'], v['url'], told) == ('done', 'posted', '', []), (v, told)          # ...shown on its own page: no link of its own
+    assert c.js("document.querySelector('h1').innerText") == 'Strollers, then and now'
+
+
+def test_a_post_whose_page_turns_into_a_sign_in_is_sent_and_not_seen_and_its_agent_checks_it(page):
+    v, told = put_up(page(LOGIN), X('Gail Moreno joins the finance team on Monday.'))
+    assert (v['state'], v['post']) == ('handed', 'unconfirmed') and len(told) == 1 and 'does not show the post' in told[0], (v, told)

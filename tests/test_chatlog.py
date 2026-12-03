@@ -523,6 +523,7 @@ def test_a_card_pressed_after_later_turns_turns_sent_where_it_stood():
     assert s._rows("SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}'))[0] == where, 'nothing moved'
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next_press():
     """Walk 22, 2026-11-25, both homes: X and LinkedIn posts; Post via the browser on the X card; he signs in, says "post without the picture",
     and the agent's final Post is held - joined to the X card he had already pressed, whose row read `approved`, so NOTHING could be pressed
@@ -576,6 +577,7 @@ def one_call(s, tid, acts) -> list:
     return ids
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_step_handed_over_on_one_tab_of_a_set_is_that_tabs_next_press():
     """Walk 25, 2026-11-26: X and LinkedIn posts raised in ONE call - one card, a tab each. LinkedIn posted; Post via the browser on the X tab;
     X wanted a sign-in and the agent handed it over. The step was queued BEHIND the card whose tab it belongs to, which only finishes after
@@ -1476,6 +1478,7 @@ def test_a_card_he_pressed_is_never_the_box_while_the_cards_worker_is_behind():
     assert chatlog.live_card(s, tid) is None
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_step_held_on_a_cards_road_that_the_agent_went_on_without_ends_with_the_card_nothing_stays_pending_with_no_button():
     """Walk 24 (2026-11-25, the real Claude CLI): Post via the browser on the X card; on the way a look at the page was held, then the final
     Post; the Post stood as the card's step, he approved it and the post went up - and the look stayed pending for good, a row of a card that

@@ -73,6 +73,13 @@ def done(store, tid: int, said: str) -> list:
 def posting(r: dict) -> bool:
     "Is Taskuary putting this post up on its card now (sitepost) - his press under way, its agent not handed it?"
     return handed(r) and bool(_pressed(r)['result'].get('posting'))
+def post_state(r: dict) -> str:
+    """Where a post he pressed for the browser stands, as a state every surface draws by (card.view `post`) - never read off a sentence:
+    posting (Taskuary puts it up on its card) | handing | handed (its agent has it) | unconfirmed (sent, not yet seen) | posted - else ''."""
+    if posted(r): return POSTED
+    if not handed(r): return ''
+    g = _pressed(r)['result']
+    return 'posting' if g.get('posting') else 'unconfirmed' if g.get('acted') else 'handed' if g.get('told') else 'handing'
 
 
 # WHAT CAME OF A POST IS KEPT ON THE TAB THAT HOLDS ITS WORDS, WHICHEVER ROAD PUT IT UP (his live app, 2026-12-02: a Reddit tab read "the agent
@@ -83,16 +90,18 @@ def posted(r: dict) -> dict:
     "What became of post `r` that went up on its site, as went_up keeps it ({url, picture, ...}) - {} for any other card."
     g = _pressed(r).get('result') if r else None
     return g if isinstance(g, dict) and g.get('done') == POSTED else {}
-def went_up(store, r: dict, url: str = '', picture=None) -> bool:
-    """Post `r`, a card he pressed, is up on its site: its result says so - `url` its link where the page gave one, `picture` whether its
-    picture went with it (None: nobody saw) - and its card reads done, whatever it read before (handed, failed). -> True where written."""
-    if not r: return False
+def went_up(store, r: dict, url: str = '', picture=None, seen: bool = True) -> bool:
+    """THE ONE WRITER OF WHAT CAME OF A POST'S SEND, whichever road sent it (sitepost, browsergate.went). Post `r`, a card he pressed, is up on its
+    site: its result says so - `url` its link where the page gave one, `picture` whether its picture went with it (None: nobody saw) - and its
+    card reads done, whatever it read before (handed, failed). `seen` False: its Post was sent and its words left the composer, but the page
+    does not show it - `acted`, still handed, and its agent's check settles it (unfinished). -> True where written."""
+    if not r or posted(r) or not seen and not handed(r): return False
     from .browsergate import OVERCOME
-    p = _pressed(r) or _p(r)
+    p, now = _pressed(r) or _p(r), time.strftime('%Y-%m-%d %H:%M:%S')
+    more = {**({'url': url} if url else {}), **({'picture': bool(picture)} if picture is not None and p.get('image') else {})}
+    if not seen: return store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**p['result'], 'acted': now, **more}}))
     got = {k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin', 'left')}
-    got = {**got, 'browser': True, 'done': POSTED, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), **({'url': url} if url else {}),
-           **({'picture': bool(picture)} if picture is not None and p.get('image') else {})}
-    final = json.dumps({**p, 'result': got})
+    final = json.dumps({**p, 'result': {**got, 'browser': True, 'done': POSTED, 'at': now, **more}})
     if not (store.review_result(r['ReviewId'], final) or store.review_overcome(r['ReviewId'], final, OVERCOME)): return False
     from . import card, ledger
     from .proposals import finished_without

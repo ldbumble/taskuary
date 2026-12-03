@@ -206,6 +206,7 @@ def test_a_bulk_card_is_one_card_whose_one_press_does_every_row_once(w):
         assert len(sent) == 3 and not w.woken, 'pressed again, nothing more went; all went, nobody woken'
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_post_put_up_through_the_browser_keeps_every_further_press_on_its_one_card(w):
     """Not connected: his press hands the post to the agent's browser; the sign-in it needs and the site's final Post are HIS, each drawn on
     that same card as its next press - never a second card, never nothing to press."""
@@ -276,6 +277,7 @@ def test_his_no_to_a_step_of_a_card_he_handed_over_ends_that_card_as_dismissed(w
     assert card.view(w.s, w.s.get_review(rd))['words'] in said and 'Handed to you by his press' not in said and not w.woken, said
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_sign_in_is_one_card_that_carries_its_way_to_the_fill_page(w):
     """The card gallery, 2026-11-25: a sign-in step said its words twice - a chat line with "fill it in securely" over its card. One step, one
     card: the card says it and carries the fill page's way (`fill`), on its own or as the next press of the post it is on; a code the site asks

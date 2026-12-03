@@ -544,6 +544,7 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
     config.addinivalue_line('markers', 'site_post: the test stands the composer page in itself (composer_page)')
     config.addinivalue_line('markers', 'no_browser: a post pressed for the browser takes the road of a computer with no browser (composer_page)')
+    config.addinivalue_line('markers', 'no_send: the composer a post pressed for the browser opens has no control that sends it (composer_page)')
     config.addinivalue_line('markers', f'timeout(seconds): raise the hard limit (default {TIMEOUT}s) - past it the test is named, every thread dumped, the run ended')
 
 
@@ -966,16 +967,19 @@ def no_real_chrome(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def composer_page(request, monkeypatch):
     """A post pressed for the browser is put up on its card by Taskuary (sitepost) - in a test, on an invented composer page (testing.Composer)
-    answering its scripts as a page would, so every test, tests/contract among them, runs the road a computer with a browser takes (the code
-    judge, 2026-12-02), in line. Its words go in, but the page has no one control that sends them: what is left moves on to the agent at once
-    (locked rule 2) - the road these tests follow from there. `no_browser`: a computer with none. `site_post`: the test stands its page in."""
+    answering its scripts as a page would, so every test runs the real road a computer with a browser takes (the code judge, 2026-12-02), in
+    line: its words go in, its one Post sends them and the post appears. `no_send`: a page with no control that sends
+    them, so what is left moves on to the agent at once (locked rule 2). `no_browser`: a computer with none. `site_post`: the test stands its page in."""
     from types import SimpleNamespace
     from taskuary import sitepost, testing
     monkeypatch.setattr(sitepost, 'SEND_WAIT', 0); monkeypatch.setattr(sitepost, 'WENT_WAIT', 0)
     if request.node.get_closest_marker('site_post'): return
     if request.node.get_closest_marker('no_browser'): monkeypatch.setattr(sitepost, 'can', lambda: False); return
     monkeypatch.setattr(sitepost, 'can', lambda: True)
-    monkeypatch.setattr(sitepost, 'opened', lambda sid, page: testing.Composer(at=page, sends=0))
+    # ...tests/contract pins the road his press took before a post went up on its card - the agent's own Post under his press - and is locked:
+    # it keeps a composer with no send until the owner's OK moves it (tests/contract/LOCK)
+    held = request.node.get_closest_marker('no_send') or 'contract' in Path(str(request.node.fspath)).parts
+    monkeypatch.setattr(sitepost, 'opened', lambda sid, page: testing.Composer(at=page, sends=0 if held else 1))
     inline = lambda target, args=(), **k: SimpleNamespace(start=lambda: target(*args))
     monkeypatch.setattr(sitepost, 'threading', SimpleNamespace(Thread=inline))
 

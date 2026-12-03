@@ -676,7 +676,7 @@ def page(sid: str) -> dict:
     form = signin.form_state(sid) if rc == 0 else {}         # ...and whether a password box of it holds one (pw): an account's form
     pg = _PAGES[str(sid)] = {'url': url, 'open': bool(st.get('open')), 'elements': snap[:SNAP_MAX] if rc == 0 else '',
                              'fields': signin.form_fields(sid, form), 'pw': bool(form.get('pw')), 'name': signin.site_name(url, sid) if url else '',
-                             'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or '')}
+                             'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or ''), 'sends': list(form.get('sends') or [])}
     return pg
 
 
@@ -998,6 +998,18 @@ def covered(store, tid, pg: dict, i: int = 0) -> tuple:
                f'the page is not r/{sub}' if sub and f'/r/{sub}/' not in f"{urlsplit(str(pg.get('url') or '')).path.lower()}/" else '')
 
 
+# ...AND HIS CARD'S ACT IS THE ONE THAT SENDS THE FORM HIS WORDS ARE IN (his live app, 2026-12-02: a click on the composer's Video button, held by the
+# judge, ran under his Reddit card and was taken for its Post - the card read posted while the words sat in the box). By the page's structure
+# (signin.FORM `sends`, the submit controls of that form), never a control's words: where the page names them, only a press on one is the card's
+# act; a key pressed is the form's own Enter. Where it names none (a composer with no form), every act his card covers counts, as before
+def sends(act: dict, pg: dict) -> bool:
+    names = {' '.join(str(n).split()).lower() for n in pg.get('sends') or []}
+    if not names or act.get('verb') == 'press': return True
+    a = [str(x) for x in act.get('args') or []]
+    name = control(act, pg).get('name') or next((a[i + 1] for i, x in enumerate(a[:-1]) if x == '--name'), '')     # ...a `find ... --name Post`
+    return ' '.join(str(name).split()).lower() in names
+
+
 def _written(pg: dict) -> list:
     "The boxes of the page's form that hold words (never a file's box, a tick or a password)."
     return [f for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') not in ('file', 'checkbox', 'radio', 'hidden', 'password') and str(f.get('v') or '').strip()]
@@ -1104,10 +1116,12 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
             if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
             v = next(vs)
             # ...one the judge holds runs where his pressed card covers exactly it (covered) - marked as acted, for the proof after it (after)
+            # ...and only the act that SENDS its form is the card's own act (sends): Video, Photo or a menu of the composer runs under it, the card untouched
             if v['hold'] and (rc_ := covered(store, tid, pg, i))[0] is not None:
                 if not rc_[1]:
-                    p = cardqueue_card(rc_[0])
-                    store.review_result(rc_[0]['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), 'acted': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+                    if sends(a, pg):
+                        p = cardqueue_card(rc_[0])
+                        store.review_result(rc_[0]['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), 'acted': time.strftime('%Y-%m-%d %H:%M:%S')}}))
                     continue
                 v = {**v, 'why': f"{rc_[1]}, so his press on the card is no yes for it"}
         if not v['hold']: continue

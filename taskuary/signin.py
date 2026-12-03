@@ -1511,7 +1511,13 @@ FORM = "(() => { " + DEEP + r"""
     && (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value));
   const pv = deepAll('input[type=password]').filter((e) => !!e.value), fs = deepAll('form');
   const at = deepActive();
-  return { href: location.href, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
+  // ...the controls that SEND the form his words are in (browsergate.sends): its submit buttons, by the page's structure - never their words
+  const formOf = (e) => { if (e.form) return e.form; for (let n = e; n; n = n.parentNode || n.host) if (n.tagName === 'FORM') return n; return null; };
+  const said = (e) => String(e.tagName === 'TEXTAREA' ? e.value : e.isContentEditable ? e.innerText : '').trim();
+  const held = new Set(deepAll('textarea, [contenteditable]').filter((e) => vis(e) && said(e)).map(formOf).filter(Boolean));
+  const sends = deepAll('button, input[type=submit], input[type=image]').filter((b) => b.type === 'submit' && held.has(formOf(b)))
+    .map((b) => String(b.getAttribute('aria-label') || b.innerText || b.value || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 10);
+  return { href: location.href, sends, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
            multi: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable),
            typed: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable) ? String(at.tagName === 'TEXTAREA' ? at.value : at.innerText).slice(0, 4000) : '',
            pw: pv.length > 0, password: ins.some((e) => e.type === 'password'), pay: ins.some((e) => /^cc-/.test(e.autocomplete || '')),

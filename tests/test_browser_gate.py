@@ -1258,6 +1258,29 @@ def test_on_a_composer_only_the_act_the_judge_reads_as_publishing_needs_his_card
     assert _composer(s, tid, '@e11', box) == '' and _held(s, tid) == [], 'a Post that did not go is tried again under the same press, never "already went"'
 
 
+def test_under_his_card_only_the_composers_own_send_is_its_post_even_where_the_judge_holds_a_media_button():
+    """His live app, 2026-12-02: a Reddit card he pressed, and the judge read the composer's Video button as publishing too - it ran under his
+    press and was taken for the card's Post ("posted, checking"), the words still in the box. The page's structure names its form's send (its
+    submit, signin.FORM `sends`): Photo and Video run under his card and leave it untouched; only the form's own Post is the card's act."""
+    from taskuary import cardqueue
+    s = MemoryStore(); tid = Factory(s).task('Post the harbor opening')
+    words = 'Harbor Bakery opens at 6 am on weekdays.'
+    rid, post = _x_card(s, tid, words); _pressed(s, rid, post)
+    acted = lambda: (cardqueue._pressed(s.get_review(rid)).get('result') or {}).get('acted')
+    snap = '- textbox "Body" [ref=e9]\n- button "Photo" [ref=e10]\n- button "Video" [ref=e12]\n- button "Post" [ref=e11]'
+    pg = {'url': 'https://' + __import__('taskuary.connectorcatalog', fromlist=['x']).by_type('x')['hosts'][0] + '/compose/post', 'open': True,
+          'elements': snap, 'name': 'X', 'fields': [{'k': 'text', 't': 'textarea', 'f': 0, 'v': words}], 'sends': ['Post']}
+    speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Publish your post'}
+    ask = lambda brain, system, user, want=None, need=(), **kw: SimpleNamespace(data={'acts': [speaks for _ in re.findall(r'^ACT \d+:', user, re.M)]})
+    def click(ref):
+        bg.SEEN.clear()
+        with mock.patch.object(bg, 'page', return_value=pg), mock.patch('taskuary.llm.ask_json', ask), mock.patch.object(bg, 'watch', None), \
+             mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, '')), mock.patch('taskuary.signin.acting', lambda *a, **k: None):
+            return bg.check(s, tid, 'run1', f"agent-browser click '{ref}'", Brain(None))
+    for ref in ('@e10', '@e12'): assert click(ref) == {} and _held(s, tid) == [] and not acted(), f'{ref} sends nothing: it runs, his card untouched'
+    assert click('@e11') == {} and acted(), "the form's own Post is his card's act"
+
+
 def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leaves_the_page():
     """The same live failure: the agent clicked the composer's Video button, then opened another page - the words left the box with it, and the
     card read posted. The owner, 2026-12-02: "the agent should check that in backend and if something errored it it should continue. otherwise

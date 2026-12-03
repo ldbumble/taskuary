@@ -22,6 +22,7 @@ import contextlib, functools, json, re, threading, time
 from datetime import datetime
 from pathlib import Path
 from loguru import logger
+from .store import CHAT_MOVED     # ...what moves a chat's name where its agent heard something (store.CHAT_INPUTS has no trigger for it)
 
 INF = float('inf')
 
@@ -300,15 +301,18 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     from .events import _ns
     if turn: refs += [('turn', ns := str(_ns()))] + ([('own', ns)] if own else [])
     if not refs: return 0
-    n = 0
     with store.lock:
         seq = (store.cx.execute('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (tid,)).fetchone()['m'] or 0)
         grp = (store.cx.execute('SELECT MAX(HId) AS m FROM heard').fetchone()['m'] or 0) + 1
-        new = []
-        for k, r in refs:
-            if (c := store.cx.execute('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (tid, k, r, now, grp, seq, sid or '')).rowcount): new.append((k, r))
-            n += c
+        # ...WRITTEN IN ONE STATEMENT, not one a line or a mail (his first line on a 60-mail thread wrote 60): what it already heard is left out
+        led = {(r['Kind'], r['Ref']) for r in store.cx.execute('SELECT Kind, Ref FROM heard WHERE TaskId=?', (tid,))}
+        new = [x for x in dict.fromkeys(refs) if x not in led]
+        for part in (new[o:o + 100] for o in range(0, len(new), 100)):
+            store.cx.execute(f"INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES {','.join(['(?,?,?,?,?,?,?)'] * len(part))}",
+                             [v for k, r in part for v in (tid, k, r, now, grp, seq, sid or '')])
+        if new: store.cx.execute(CHAT_MOVED, (tid,))
         store.cx.commit()
+    n = len(new)
     # ...and written into the chat's log, in the order it was taken: its place there for good (chatlog.heard)
     if new:
         from . import chatlog
@@ -387,6 +391,7 @@ def take_back(store, tid: int, said: str = None, why: str = '', since: float = 0
         else: ref = str(c['CommentId']) if c and str(c.get('Body') or '')[:4000] == said[:4000] else nxt
         store._exec('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (int(tid), 'back', ref, time.time(), 0, 0, why))
         if ahead and why: store._exec("UPDATE heard SET Sid=? WHERE TaskId=? AND Kind='back' AND (Ref=? OR (Ref LIKE '>%' AND At>=?))", (why, int(tid), ref, since - 1))
+        store._exec(CHAT_MOVED, (int(tid),))
         if ref[:1] != '>':                              # ...an answer already filed: its turn in the log says it in its own step, in place
             from . import chatlog
             chatlog.took_back(store, tid, int(ref), (store._one("SELECT Sid FROM heard WHERE TaskId=? AND Kind='back' AND Ref=?", (int(tid), ref)) or {}).get('Sid')
@@ -403,6 +408,7 @@ def handed_since(store, tid: int, at) -> bool:
 def unhear(store, tid: int, lines) -> None:
     "A start that was refused took nothing: its lines are pending again (general._start_line), never drawn as heard by nobody."
     for x in lines or []: store._exec("DELETE FROM heard WHERE TaskId=? AND Kind='line' AND Ref=?", (int(tid), str(x)))
+    if lines: store._exec(CHAT_MOVED, (int(tid),))
 
 
 def counts(store, tid: int) -> dict:
@@ -625,6 +631,7 @@ def failed_try(store, tid: int) -> None:
         seq = store.cx.execute('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (int(tid),)).fetchone()['m'] or 0
         store.cx.execute('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)',
                          (int(tid), FAILED_TRY, str(time.time_ns()), time.time(), 0, seq, ''))
+        store.cx.execute(CHAT_MOVED, (int(tid),))
         store.cx.commit()
     from . import chatlog
     chatlog.failed(store, tid)

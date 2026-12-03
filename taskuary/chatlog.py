@@ -369,12 +369,15 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
     with store.pinned_read():
         rows = store._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (int(tid),))
         side = also() if also else None
-    kids, out = {}, []
+    kids, kept, out = {}, {}, []
     land = _land(store, tid)
+    w = waits_from(rows)[0]
     for r in rows:
-        if r['Parent'] is not None: kids.setdefault(r['Parent'], []).append(r)
+        if r['Parent'] is None: continue
+        (kept if r['Id'] > w and said_row(r) else kids).setdefault(r['Parent'], []).append(r)
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
+        if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
         x = _item(r)
         if r['Kind'] == 'turn':
             ks = kids.get(r['Id'], [])
@@ -391,7 +394,8 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
             # ...AND WHAT THE AGENT SAID IS DRAWN, WHEREVER ITS end_turn CAME (walk 4, 2026-12-03: on Codex the message after end_turn IS the answer,
             # and hiding it left the chat with no closing line): the summary is drawn only where the turn said nothing (summary_ends)
             x['steps'] = _said(x['steps'])
-            if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'])
+            # ...its words kept under a card that waits are said already: its answer does not draw them again (waits_from)
+            if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'] + _said([_item(k) for k in kept.get(r['Id'], [])]))
             # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
             if any(s.get('took') for s in x['steps']): x['text'] = ''; x.pop('summary', None); x.pop('tail', None)
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
@@ -429,6 +433,8 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
+            for c in x['cards']:
+                if c.get('under'): c['under'] = [i for i in c['under'] if i in by]
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
             if r['State'] not in LIVE and not (x.get('text') or x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
         out.append(x)
@@ -439,6 +445,23 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
             if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'] = QUIET_LINE
     lvl = level_of(store, store.get_task(int(tid)) or {}, level)
     return {'items': [detailed(x, lvl) for x in out], 'level': lvl, **({'also': side} if also else {})}
+
+
+# NOTHING OF THE AGENT'S IS DRAWN AFTER A CARD THAT WAITS (locked rules 3 and 10: on a road whose calls do not block, the hold is Taskuary's; walk 5:
+# Codex's closing words stood under the four-network card while its tabs waited): what it writes once a card of the task is drawn waiting - its
+# words, its work, its answer, a turn begun - is KEPT in the log and drawn in its order once every waiting card is settled, under the card,
+# where the chat then grows. Read here and pushed here (pushed), so every road and every page has it the same
+def waits_from(rows: list) -> tuple:
+    """(log Id, time) of the first card drawn waiting among the log `rows` that no line of his, message or press came after - (inf, inf) where
+    none waits. His line moves the chat past it (rule 10: only his own line may come after it), and what follows his line is drawn."""
+    last = max((r['Id'] for r in rows if r['Parent'] is None and r['Kind'] in INPUTS), default=0)
+    c = next((r for r in rows if r['Kind'] == 'card' and r['State'] == 'pending' and r['Id'] > last and _drawn(r)), None)
+    return (c['Id'], _when(c.get('At'))) if c else (float('inf'), float('inf'))
+def said_row(r: dict) -> bool:
+    "Is log row `r` the agent's words - a step it said? (its work done while a card waits stands above the card, folded: read())"
+    if r.get('Kind') != 'step': return False
+    try: return (json.loads(r.get('Body') or '{}') or {}).get('k') == 'said'
+    except (TypeError, ValueError): return False
 
 
 def _land(store, tid: int) -> dict | None:
@@ -1067,6 +1090,9 @@ def pushed(store, tid: int, n: int) -> dict:
     with store.lock:
         r = store.cx.execute('SELECT s.*, t.Key AS TurnKey FROM chatlog s JOIN chatlog t ON t.Id = s.Parent WHERE s.Id=?', (int(n),)).fetchone()
     if not r: return {}
+    with store.lock: rs = [dict(y) for y in store.cx.execute(f"SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN "
+                                                             f"({','.join('?' * len(INPUTS))})) ORDER BY Id", (int(tid), *INPUTS)).fetchall()]
+    if r['Id'] > waits_from(rs)[0] and said_row(dict(r)): return {}                  # ...written under a card that waits: kept, drawn once it is settled
     x = _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:

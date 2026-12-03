@@ -370,11 +370,15 @@ export const DiffFiles = ({ files, cwd, branch }) => {
    the set. One list, one shape per row: what it is, and what it does. */
 /* ── Voice into prompts. Is there a speech-to-text connector at all (Connections → AI — voice)?
    Asked once per mount; the mic explains itself when there is none. ── */
+// ...the answer kept a minute for every mic drawn after it (a task opened asked again beside its chat); a choice changed asks at once
+let voiceHeld = null;
 export const useVoiceReady = () => {
-  const [v, setV] = React.useState(null), [n, setN] = React.useState(0);
+  const [v, setV] = React.useState(() => (voiceHeld && Date.now() - voiceHeld.at < 60000 ? voiceHeld.data : null)), [n, setN] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
-    api.get("/api/voice/status", { params: { builtin: true } }).then(({ data }) => alive && setV(data)).catch(() => alive && setV({ ready: false }));
+    if (!n && voiceHeld && Date.now() - voiceHeld.at < 60000) { setV(voiceHeld.data); return () => { alive = false; }; }
+    api.get("/api/voice/status", { params: { builtin: true } }).then(({ data }) => { voiceHeld = { at: Date.now(), data }; if (alive) setV(data); })
+      .catch(() => alive && setV({ ready: false }));
     return () => { alive = false; };
   }, [n]);
   React.useEffect(() => {
@@ -644,7 +648,8 @@ export const AgentReport = ({ body, artifacts: all = [] }) => {
 
 // ...and every task page opens on the LAST READ, re-read behind it: each page read /api/agents afresh, so its agent buttons drew as
 // "nothing known yet" and flipped a beat later (the owner, 2026-10-26: "when you load task the buttons load then go gray then reload")
-let agentsLast = null;
+let agentsLast = null, agentsAt = 0;
+const AGENTS_MS = 60000;
 const agentsOf = (data) => ({
   agentsRead: true, codingReady: data.coding_ready ?? !!(data.brain_list || []).length,
   // ...and Developer mode (agents.developer_mode): off, every job is a general agent's and no coding door is drawn (the owner, 2026-11-02)
@@ -668,8 +673,12 @@ export const useAgents = () => {
   const [v, setV] = useState(() => agentsLast || { ...AGENTS_UNREAD, devMode: devSeen() });
   useEffect(() => {
     let on = true;
-    const read = () => api.get("/api/agents").then(({ data }) => { agentsLast = agentsOf(data); rememberDev(agentsLast.devMode); if (on) setV(agentsLast); }).catch(() => {});
-    read(); window.addEventListener(SETUP_CHANGED, read);      // ...and again when an AI card or setting moves (wrote.movesSetup)
+    const read = () => { agentsAt = Date.now(); return api.get("/api/agents").then(({ data }) => { agentsLast = agentsOf(data); rememberDev(agentsLast.devMode); if (on) setV(agentsLast); })
+      .catch(() => { agentsAt = 0; }); };
+    // ...ONCE A MINUTE AT MOST, not on every view that mounts (the owner, 2026-12-03: "opening a task is just loading a transcript"): every task
+    // opened read every AI's state again beside its chat - a change still reads at once (SETUP_CHANGED)
+    if (!agentsLast || Date.now() - agentsAt > AGENTS_MS) read();
+    window.addEventListener(SETUP_CHANGED, read);      // ...and again when an AI card or setting moves (wrote.movesSetup)
     return () => { on = false; window.removeEventListener(SETUP_CHANGED, read); };
   }, []);
   return v;

@@ -7,7 +7,7 @@ are runtime overlays on [server] (a container binds 0.0.0.0 this way) and are ne
 back — save() keeps the on-disk [server] block. Empty env is unset, so compose cannot wipe
 a token stored on the volume.
 """
-import json, os, re
+import copy, json, os, re
 from loguru import logger
 try: import tomllib
 except ImportError: import tomli as tomllib  # py3.10
@@ -50,7 +50,7 @@ def home() -> Path:
     old = Path.home() / '.taskhub'
     # one-time migration from the pre-rename data dir
     if not env and not p.exists() and old.exists(): old.rename(p)
-    p.mkdir(parents=True, exist_ok=True)
+    if not p.is_dir(): p.mkdir(parents=True, exist_ok=True)
     # credentials live here in plaintext; the directory itself should not be group/world readable
     # (audit 2026-09-16). mkdir inherits umask, so an existing 755 home stays 755 until this.
     # Windows chmod only toggles the read-only flag, and st_mode never reads back as 0700, so
@@ -63,9 +63,17 @@ def home() -> Path:
             pass
     return p
 
+_PARSED: dict = {}          # path -> (its text, that text parsed)
+
 def _read() -> dict:
+    """config.toml as it stands, parsed once per text: every brain lookup reads it (load), ~190 times a task open, and the parse was a
+    seventh of that open's server time (2026-12-03) - the text is still read each time, so a write by anyone is seen at once."""
     f = home() / 'config.toml'
-    return tomllib.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
+    try: text = f.read_text(encoding='utf-8')
+    except FileNotFoundError: return {}
+    got = _PARSED.get(str(f))
+    if not got or got[0] != text: got = _PARSED[str(f)] = (text, tomllib.loads(text))
+    return copy.deepcopy(got[1])
 
 def _put(text: str):
     """config.toml in one step: a write in place truncates it first, and a load() in that moment read no tokens, minted new ones and wrote

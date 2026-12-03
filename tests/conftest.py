@@ -793,7 +793,7 @@ def no_card_harness():
     """An API card's agent runs on its harness CLI (harness.py) - found on this machine, or installed for it. A test's card keeps its own
     loop and starts no install; tests/test_harness.py turns it on over stand-in CLIs."""
     from taskuary import harness
-    harness.ON = False; yield; harness.ON = True
+    harness.ON = False; harness._ROWS.clear(); yield; harness.ON = True; harness._ROWS.clear()     # ...and no test's card row is the next's
 
 
 @pytest.fixture(autouse=True)

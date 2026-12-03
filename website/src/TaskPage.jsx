@@ -645,6 +645,7 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
 // `made`: an item Taskuary made - a report's run, a dashboard, an Advisor idea - read into a task's record (madeTask.js): this same page draws it,
 // its Came from the item's source, its chat the prompt that asked and the run that answered, its box the item's start, its row the item's moves
 // (taskMoves). Nothing is read for it here: the record is the item's, and opening it starts nothing
+let reposHeld = null;            // { at, list }: the GitHub repositories a task's page offers, read once a minute at most
 export default function TaskPage({ taskId: asked, made = null, listRow = null, onListChanged, onSelect, onClose, onFinish, walkLeave = null, onReminded, onLeave, onStay, onOpenTask,
   onChanged, autostart, onAutostarted, active = true, openAct, onActOpened, canvas = false,
   onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, saidDay = null, saidHand = null, litMove = "" }) {
@@ -679,9 +680,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const hasTranscript = !!detail?.transcript;
   const detailTaskStatus = detail?.task?.Status;
   useEffect(() => {
-    api.get("/api/sources").then(({ data }) => setRepos(
-      (data.data || []).filter((x) => x.Channel === "github" && x.Active).map((x) => x.Address)
-    )).catch(() => {});
+    // ...the repositories as last read, a minute at most - never read again beside every task's chat as it opens
+    if (reposHeld && Date.now() - reposHeld.at < 60000) { setRepos(reposHeld.list); return; }
+    api.get("/api/sources").then(({ data }) => { const list = (data.data || []).filter((x) => x.Channel === "github" && x.Active).map((x) => x.Address);
+      reposHeld = { at: Date.now(), list }; setRepos(list); }).catch(() => {});
   }, []);
   const stale = (id) => selRef.current !== id;
   const { agents, kinds, brainModels, generalBrains, codingOptions, agentsRead } = useAgents();
@@ -756,9 +758,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       // again and its calming poll counts the read as unchanged. Only while the page draws exactly what the server last said (an edit made
       // here in place is not that, and the next read puts the server's word back)
       const held = servedDetail.current, rev = held && held.data === detailNow.current && held.id === id ? held.data.rev : "";
-      // ...and the page's first read of a task says it was OPENED: its chat's next turn starts being prepared (server: general.warm)
-      const opened = held?.id !== id;
-      const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : opened ? { opened: 1 } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
+      const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
       if (stale(id)) return;
       // ...and "nothing new" is the fresh word too: what stands is the server's, pressable
       if (data?.same) { setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }

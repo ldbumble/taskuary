@@ -51,7 +51,6 @@ CODE_WAIT = 15.0                # after the password: how long a site is given t
 PREFIX = 'signin:'              # the request id of a sign-in ask: `signin:<site>`, `~N` after it when raised again (workerstate.fresh_id)
 def ask_site(rid) -> str: return str(rid or '')[len(PREFIX):].split('~')[0]      # the site a sign-in ask is for, by its id
 DONE = 'Signed in'
-CODE_ASK = '{site} took the saved sign-in and asks for a code - type it on the page to continue'
 # ...AND THE CODE PAGE IS MADE READY FOR HIM FIRST (the owner, 2026-11-15: "why can't you click save for 30 days when you sign in ... so you
 # won't need it"): the agent, which reads the page, ticks whatever the page offers to remember this browser - so the next task, and one
 # opened beside it, does not stop for a code - and hands the code step over. What such a box is, is its judgement: nothing here reads words
@@ -659,7 +658,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True):
         if ask and not got.get('code') and asks_code(sid):
             _audit(store, tid, site, 'vault', True, 'a code was asked')
             back(f'Typed the saved sign-in for {site} - it asks for a code next.')
-            return _ready_code(store, tid, sid, site) or ask(CODE_ASK.format(site=site))
+            return _ready_code(store, tid, sid, site) or ask(f'{site} took the saved sign-in and asks for a code - type it on the page to continue')
         # ...and only a sign-in past every step confirms the account (walk 11): a code page after the password counted as signed in
         _used(store, site, tid)
         _audit(store, tid, site, 'vault', True, code=bool(got.get('code')) if code else None)

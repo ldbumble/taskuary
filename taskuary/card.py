@@ -71,19 +71,19 @@ def press_failed(r: dict) -> bool:
         bool(r.get('ActError')) or r.get('DeliveryState') in ('failed', 'unknown'))
 
 
-def told_failed(store, rows, actor: str = 'owner') -> None:
-    "Its agent was woken with what failed: the card says so under its error, so he is not left wondering who moves next (a send's line is its own)."
-    from .general import AGENT_TOLD
+def told_failed(store, rows) -> None:
+    "Its agent was woken with what failed (ActTold): the card says so under its error, so he is not left wondering who moves next (_error)."
     for x in rows:
-        if x.get('ActError') and AGENT_TOLD not in str(x['ActError']):
-            store.review_act_failed(x['ReviewId'], f"{str(x['ActError'])[:250].rstrip('. ')}. {AGENT_TOLD}", x.get('DecidedBy') or actor)
+        if x.get('ActError') and not x.get('ActTold'): store.review_told(x['ReviewId'])
 
 
 VERBS = {'approved': 'yes', 'sent': 'yes', 'edited': 'edited', 'rejected': 'no', 'no_reply': 'no', 'closed_unsent': 'no'}
 
 
-def _error(r) -> str:
-    if r.get('ActError'): return cq._flat(r['ActError'])
+def _error(r, told: bool = True) -> str:
+    "What its press failed on - and, `told`, that its agent was told so (told_failed)."
+    from .general import AGENT_TOLD
+    if (e := cq._flat(r.get('ActError'))): return f"{e.rstrip('. ')}. {AGENT_TOLD}" if told and r.get('ActTold') else e
     if r.get('DeliveryState') not in ('failed', 'unknown'): return ''
     return cq._flat(r.get('Reason')) or ('the send was refused' if r['DeliveryState'] == 'failed' else 'the provider has not confirmed it')
 
@@ -312,8 +312,7 @@ def did(store, c: dict, verb: str = None) -> str:
     owner, 2026-12-02: "Yes, one wording"), read off the card as it stands now. Said so it reads true to him and to its agent alike: no "you",
     no "I". `verb`: the press just made, for a card whose row has not moved yet."""
     st, what, r = c['state'], c['what'], c.get('row') or {}
-    from .general import AGENT_TOLD
-    letter, err = c['kind'] == SEND, c['error'].replace(AGENT_TOLD, '').rstrip('. ')        # ...whether its agent was told is the card's line, not what became of it
+    letter, err = c['kind'] == SEND, (_error(r, told=False) if r else c['error']).rstrip('. ')        # ...whether its agent was told is the card's line, not what became of it
     if st == 'handed': return _handed(store, r)
     if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}. Nothing of {what} was done."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
@@ -452,7 +451,7 @@ def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
 
 KEPT = ('row', 'was', 'post')            # ...what a settled card keeps beside its view
 def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in KEPT}       # ...a kept card's view, as every view is sent
-SETTLED_RIDS = "SELECT CAST(j.key AS INTEGER) FROM chatlog c, json_each(c.View) j WHERE c.TaskId=? AND c.Kind='card' AND c.View IS NOT NULL"
+SETTLED_RIDS = 'SELECT ReviewId FROM kept WHERE TaskId=?'        # ...the reviews whose card is over (chatlog.keep), by column
 def _kept(store, tid) -> dict:
     "{review id: what its settled card keeps (final)} on task `tid` - its chat's View, the one copy; one read for all of them."
     def read():

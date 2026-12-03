@@ -2487,15 +2487,14 @@ def _cut_messages(d: dict, keep: set) -> None:
     d['messagesCut'] = sum(1 for m in d['messages'] if m.get('stub'))
 
 def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool = False):
-    d = store.task_detail(task_id)
-    if not d: raise HTTPException(404, 'task not found')
-    from . import cardqueue, conversation
-    q = cardqueue.state(store, task_id)
     # ...A CARD THAT IS OVER IS SENT AS ITS CHAT KEEPS IT (card.kept_rows: the owner, 2026-12-02, "the chat is a straight transcript; past cards
-    # mean nothing"): its review as it settled, with its view - never read again. Only the reviews of cards still open are read below
-    from . import card
-    settled = card.kept_rows(store, task_id); gone = {r['ReviewId'] for r in settled}
-    d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in gone and not cardqueue.obsolete_read(store, task_id, r)]
+    # mean nothing"): its review as it settled, with its view - never read again. Only the reviews of cards still open are read (`live`)
+    d = store.task_detail(task_id, live=True)
+    if not d: raise HTTPException(404, 'task not found')
+    from . import card, cardqueue, conversation
+    q = cardqueue.state(store, task_id)
+    settled = card.kept_rows(store, task_id)
+    d['reviews'] = [r for r in d['reviews'] if not cardqueue.obsolete_read(store, task_id, r)]
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]
@@ -6857,13 +6856,24 @@ async def mcp_rpc(request: Request, task: int = 0):
     try: out = await (asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else run_in_threadpool(go))
     finally:
         if tok is not None: agenttools.GIVEN.reset(tok)
-    # ...A HELD CALL WHOSE CALLER HAS GONE (its request dropped while it waited): what came of his press is untold, and reaches the agent as such
-    if holds and box: await run_in_threadpool(agenttools.delivered, store, task, box, bool(out) and await request.is_disconnected())
-    if not out: return Response(status_code=202)
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
-    if told and 'text/event-stream' in request.headers.get('accept', ''):
-        return Response(''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in [*told, *out]), media_type='text/event-stream')
-    return JSONResponse(out if isinstance(msg, list) else out[0])
+    sse = told and 'text/event-stream' in request.headers.get('accept', '')
+    resp = Response(status_code=202) if not out else Response(''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in [*told, *out]), media_type='text/event-stream') \
+        if sse else JSONResponse(out if isinstance(msg, list) else out[0])
+    # ...A HELD CALL'S ANSWER IS TOLD ONCE THE TRANSPORT TOOK ITS REPLY (agenttools.delivered): one whose caller has gone - its request dropped
+    # while it waited, or the reply not taken - is untold, and reaches the agent as such
+    if not (holds and box): return resp
+    gone = bool(out) and await request.is_disconnected()
+    return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, gone or not ok))
+
+class _Handed(Response):
+    "Reply `resp`, then `done(it went)` - told only once the transport took it, handed on where it did not."
+    def __init__(self, resp, done): self.resp, self.done, self.background = resp, done, None
+    async def __call__(self, scope, receive, send):
+        ok = False
+        try: await self.resp(scope, receive, send); ok = True
+        finally: await run_in_threadpool(self.done, ok)
+        if self.background: await self.background()
 
 @app.get('/api/mcp')
 def mcp_stream():

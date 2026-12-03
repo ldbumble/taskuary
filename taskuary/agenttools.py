@@ -734,20 +734,23 @@ def handed_on(store, tid, rids=(), ids=()) -> None:
 # model never received is that turn's input fact, once - what it said, no words of ours around it.
 from contextvars import ContextVar as _CV
 GIVEN = _CV('taskuary_given', default=None)      # ...a door's list of the answers its calls gave: (events, words, turn)
-AWAITING: dict = {}                              # task -> answers given in a code cell, its turn's record still to show the model received
 def delivered(store, tid, given: list, gone: bool = False) -> None:
-    "The answers `given` (GIVEN's) went back on their call: told - unless `gone` (the caller left before the reply): then handed on, untold."
+    """The answers `given` (GIVEN's) went back on their call: told - unless `gone` (the caller left before the reply): then handed on, untold.
+    One given in a code cell waits in the store (`awaiting`) for its turn's record to show its model received it - a restart keeps it."""
     from . import events
     for ids, said, turn in given or ():
         if gone: handed_on(store, tid, ids=ids); continue
         events.commit(store, tid, ids=ids)
-        if turn is not None and rollout_of(turn) is not None: AWAITING.setdefault(int(tid), []).append((said, turn))
+        if turn is not None and (road := rollout_of(turn)) is not None:
+            store._exec('INSERT INTO awaiting (TaskId, Said, Home, Thread) VALUES (?,?,?,?)', (int(tid), said, str(road[0]), road[1]))
 def confirm(store, tid, s=None) -> None:
-    "At task `tid`'s turn's end: each answer given in a code cell its turn's record does not show its model received, handed on as a fact, once."
+    """At task `tid`'s turn's end: each answer given in a code cell its turn's record does not show its model received, handed on as a fact, once.
+    A conversation named only as its first turn ends is read off the session ending it (`s`)."""
     from . import events
-    for said, turn in AWAITING.pop(int(tid), []):
-        if (road := rollout_of(turn if s is None else s)) and received(*road, said): continue
-        if (n := events.note(store, int(tid), said)): handed_on(store, tid, ids=[n])
+    for r in store._rows('SELECT * FROM awaiting WHERE TaskId=? ORDER BY Id', (int(tid),)):
+        store._exec('DELETE FROM awaiting WHERE Id=?', (r['Id'],))
+        if received(r['Home'], r['Thread'] or s is not None and (rollout_of(s) or ('', ''))[1] or '', r['Said']): continue
+        if (n := events.note(store, int(tid), r['Said'])): handed_on(store, tid, ids=[n])
 def _came_of(store, tid, rids, land, said_, gone, turn=None):
     "What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now."
     from . import events, presswait
@@ -762,7 +765,7 @@ def _came_of(store, tid, rids, land, said_, gone, turn=None):
         if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
     rows = sorted(told() + said_(), key=lambda e: e['id'])
-    said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip() or 'He has settled it.'
+    said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
     if (box := GIVEN.get()) is not None: box.append((ids, said, turn))         # ...told once its door hands it back (delivered)
@@ -817,8 +820,7 @@ def came(store, rids, said: str, base: dict = None) -> str:
     "A held call's answer: `done`, each card's state as its record holds it (card.state_of); `came_of_it`, what came of it, said once."
     from . import card
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
-    st = lambda r: (s if (s := card.state_of(r)) in ('set_aside', 'withdrawn', 'failed', 'handed') else str(r.get('Status') or s)).replace('_', ' ')
-    done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
+    done = '; '.join(f"rv{r['ReviewId']} {card.state_of(r).replace('_', ' ')}" for r in rows) or 'settled'
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 

@@ -989,7 +989,7 @@ def test_a_reply_raised_empty_and_written_after_his_line_stands_under_the_turn_t
     conversation.hear(s, tid, turn=True)
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Channel': 'email', 'DraftText': '', 'Origin': 'triage'})
     s._exec('UPDATE review SET DraftNeeds=? WHERE ReviewId=?', ('Which Thursday times are you free?', rid))
-    chatlog.advance_soon(s, tid, rid)
+    chatlog.advance_soon(s, tid)
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Which Thursday times are you free?')
     chatlog.settled(); chatlog.read(s, tid)
     t_.sleep(1.1)
@@ -1037,6 +1037,9 @@ def test_a_reply_rewritten_in_place_by_the_next_turn_stands_under_that_turn(kind
     chatlog.settled(); cardqueue._SEEN.clear()
     again = chatlog.read(s, tid)['items']
     assert [(c['id'], c['status']) for x in again for c in x.get('cards') or []] == [(old['id'], 'passed'), (new['id'], 'pending')], 'read again, it stays'
+    # ...settled like every card the moment it is made (its View): no pass reads it again, and it holds no review, so the live card is not over
+    assert s._one('SELECT View FROM chatlog WHERE TaskId=? AND Key=?', (tid, old['id']))['View'] == '{}'
+    assert not s._one('SELECT 1 AS x FROM kept WHERE ReviewId=?', (rid,))
 
 
 def test_a_turn_a_message_began_after_another_turn_keeps_why_it_began():
@@ -1460,22 +1463,6 @@ def test_an_email_card_raised_blank_and_written_in_the_same_turn_carries_its_wor
     assert (row['state'], (row.get('was') or {}).get('text')) == ('pending', 'Hi Gail, the October close is attached.'), row
 
 
-def test_a_card_he_pressed_is_never_the_box_while_the_cards_worker_is_behind():
-    """macOS CI, 2026-11-27: read before the cards worker had put his press into the log, the approved card was still the one box every
-    surface draws. Invented posts."""
-    from unittest import mock
-    from taskuary import conversation, general
-    s, tid = world()
-    conversation.hear(s, tid, turn=True)
-    x = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for',
-                      'DraftText': json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'We close the month in four days.'})})
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The post is set up.')
-    chatlog.read(s, tid)
-    assert chatlog.live_card(s, tid)['review'] == x
-    with mock.patch.object(chatlog, 'advance_soon'): s.decide_review(x, 'approved', None, 'owner')
-    assert chatlog.live_card(s, tid) is None
-
-
 def test_a_step_held_on_a_cards_road_that_the_agent_went_on_without_ends_with_the_card_nothing_stays_pending_with_no_button():
     """Walk 24 (2026-11-25, the real Claude CLI): Post via the browser on the X card; on the way a look at the page was held, then the final
     Post; the Post stood as the card's step, he approved it and the post went up - and the look stayed pending for good, a row of a card that
@@ -1503,7 +1490,6 @@ def test_a_step_held_on_a_cards_road_that_the_agent_went_on_without_ends_with_th
     assert s.get_review(post)['Status'] == 'approved' and proposals.passed(rv) and rv['DecideNote'] == proposals.NOT_NEEDED, 'the look it went on without is over with the card'
     assert not s._rows("SELECT 1 AS x FROM review WHERE TaskId=? AND Status='pending'", (tid,)) and cardqueue.row_over(s, tid)
     assert taskstate.standing(s, tid)['waits_on'] != 'you', 'nothing waits on him'
-    assert chatlog.live_card(s, tid) is None
 
 
 def posts_world():

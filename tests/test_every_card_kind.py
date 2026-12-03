@@ -289,7 +289,7 @@ def test_a_sign_in_is_one_card_that_carries_its_way_to_the_fill_page(w):
     ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~2', text='Sign in to X to continue', source='api')
     assert w.cards()[x]['step']['fill'] is True, 'on the post it is the next press of: the same way there'
     ws.record(w.s, w.tid, 'run1', 'answered', request_id='signin:x.example~2', text='Signed in', source='owner'); w.cards()
-    ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~3', text=signin.CODE_ASK.format(site='x.example'), source='api')
+    ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~3', text='x.example took the saved sign-in and asks for a code - type it on the page to continue', source='api')
     assert 'fill' not in w.cards()[x]['step'], 'a code is typed on the page'
 
 
@@ -737,6 +737,24 @@ def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_t
     assert len(w.woken) == told, (road, rollout, w.woken)
     from taskuary import events
     assert ('Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or '')) == bool(told), 'told at its next turn only where its model never had it'
+
+
+def test_an_answer_given_in_a_code_cell_outlives_a_restart_before_its_turn_ends(tmp_path, monkeypatch):
+    """Told as its call returned, its model's receipt still to read at its turn's end - and the app restarted between: the answer is in the store,
+    so the turn's end after the restart reads its record and hands it on, once - never lost with the process."""
+    from taskuary import agenttools
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 'taskuary.db'))
+    tid = s.create_task({'Title': 'Ledger notes', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    monkeypatch.setattr(agenttools, 'rollout_of', lambda turn: (tmp_path / 'codex-home', 'thr-9'))
+    agenttools.delivered(s, tid, [([], 'He picked Thursday at ten.', object())])
+    s.close(); s = SQLiteStore(str(tmp_path / 'taskuary.db'))
+    monkeypatch.setattr(agenttools, 'AWAITING', {}, raising=False)            # ...a new process: nothing of the old one's memory
+    handed = []
+    monkeypatch.setattr(agenttools, 'handed_on', lambda st, t, rids=(), ids=(): handed.append(ids))
+    agenttools.confirm(s, tid, None); agenttools.confirm(s, tid, None)
+    assert len(handed) == 1, 'its model never received it: handed on, once'
+    s.close()
 
 
 @pytest.mark.parametrize('gone', [True, False])

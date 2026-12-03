@@ -1086,7 +1086,7 @@ def test_a_saved_sign_in_whose_site_emails_a_code_types_the_code_from_the_mail()
     asked = []
     with mock.patch.object(signin, 'asks_code', side_effect=[False, True]), mock.patch.object(signin, '_ready_code', return_value=False):
         signin._auto(s, tid, 'sess1', site, rid, fill, lambda said=None: asked.append(said))
-    assert asked == [signin.CODE_ASK.format(site=site)], asked
+    assert asked == [f'{site} took the saved sign-in and asks for a code - type it on the page to continue'], asked
     ws.record(s, tid, 'sess1', 'input_needed', request_id=rid, text=asked[0], choices=None, source='api')
     code_page = {'top': True, 'href': 'https://rentscope.example/verify', 'otp': True}
     page = WatchPage([code_page, code_page, {'top': True, 'href': 'https://rentscope.example/data'}])

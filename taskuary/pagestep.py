@@ -67,11 +67,11 @@ def sync(store, tid: int) -> None:
     from .verdicts import pressing
     # ...one his own press is closing is the press's to mark, once it has run (verdicts.pressing)
     if not (gone := [c for c in cards if json.loads(c['DraftText']).get('request') not in open_ and not pressing(c['ReviewId'])]): return
-    from . import browsergate, browserview, signin
+    from . import browserview, signin
     how = {e['RequestId']: str(e.get('Text') or '') for e in ws.events(store, int(tid)) if e['Kind'] == 'answered'}
     for c in gone:
         p = json.loads(c['DraftText'])
-        ok = how.get(p.get('request')) in (browserview.TURN_DONE, browsergate.MOVED_ON, signin.DONE)
+        ok = how.get(p.get('request')) in (browserview.TURN_DONE, signin.DONE)
         f = fact(store, tid, c) if ok else ''
         store.decide_review(c['ReviewId'], 'approved' if ok else 'superseded', json.dumps({**p, 'result': {'fact': f}}) if f else None, 'taskuary',
                             note=DONE_ON_PAGE if ok else GONE)

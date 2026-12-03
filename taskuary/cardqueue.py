@@ -94,9 +94,10 @@ def went_up(store, r: dict, url: str = '', picture=None) -> bool:
            **({'picture': bool(picture)} if picture is not None and p.get('image') else {})}
     final = json.dumps({**p, 'result': got})
     if not (store.review_result(r['ReviewId'], final) or store.review_overcome(r['ReviewId'], final, OVERCOME)): return False
-    from . import card, ledger
+    from . import card, chatlog, ledger
     from .proposals import finished_without
     ledger.went(store, r['ReviewId']); card.went(store, r); finished_without(store, int(r['TaskId']), r['ReviewId'])
+    chatlog.went(store, int(r['TaskId']), r['ReviewId'], card.went_said(store, r, got))     # ...a card already over is never rewritten: a new line
     return True
 
 

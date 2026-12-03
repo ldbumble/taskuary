@@ -615,6 +615,11 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
 DROP INDEX IF EXISTS one_live_card;
 CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT);
+-- ...and which review each settled card holds (chatlog.keep, with its View): "is this card over" read by its own column, never out of every View
+CREATE TABLE IF NOT EXISTS kept (ReviewId INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Card INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_kept ON kept(TaskId);
+-- AN ANSWER GIVEN IN A CODE CELL, ITS MODEL'S RECEIPT STILL TO READ (agenttools.confirm): kept past a restart, where its Codex record says
+CREATE TABLE IF NOT EXISTS awaiting (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Said TEXT NOT NULL, Home TEXT, Thread TEXT);
 -- WHAT A TASK'S AGENT IS TOLD BETWEEN TURNS (events.py): each fact once, written where it happens - a message on the task, his line, a card's
 -- state, his press, Taskuary's note - and the one agent's cursor into them (`Upto`; `Told`: ids past it a turn at work was handed already)
 CREATE TABLE IF NOT EXISTS event (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, At REAL NOT NULL, Kind TEXT NOT NULL, Key TEXT NOT NULL,
@@ -1269,6 +1274,10 @@ class SQLiteStore:
             # a card that is over keeps its view as it settled (card.settle): the one copy its chat draws
             if 'View' not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog)')}:
                 self.cx.execute('ALTER TABLE chatlog ADD COLUMN View TEXT')
+            if not self.cx.execute('SELECT 1 FROM kept LIMIT 1').fetchone():         # ...and the reviews they hold, by column, from a build before it
+                self.cx.execute("INSERT OR IGNORE INTO kept SELECT CAST(j.key AS INTEGER), c.TaskId, c.Id FROM chatlog c, json_each(c.View) j "
+                                "WHERE c.Kind='card' AND c.View IS NOT NULL")
+                self.cx.execute("UPDATE chatlog SET View='{}' WHERE Kind='card' AND View IS NULL AND Key LIKE 'r:%:v%'")    # ...an earlier version: over
             # a rule meant for one mailbox names it (policy.matches): blank, as every rule before it, is every mailbox
             if 'Mailbox' not in {r[1] for r in self.cx.execute('PRAGMA table_info(policy)')}:
                 self.cx.execute('ALTER TABLE policy ADD COLUMN Mailbox TEXT')
@@ -1336,6 +1345,8 @@ class SQLiteStore:
             if 'OwnerEdit' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN OwnerEdit TEXT')
             # ...and that its failed press is his to TRY AGAIN, once (review_act_failed `retry`: a failure a second try could get past)
             if 'ActRetry' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActRetry INTEGER')
+            # ...and that its agent was told its press failed (card.told_failed): a fact of its own, never a sentence searched for in its error
+            if 'ActTold' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActTold INTEGER')
             # A CARD THAT IS OVER IS NEVER LIT AGAIN, BY ANY ROAD (the owner, 2026-11-30: "You can never even relight an action card once we are
             # past it by next turn" ... "Please make sure this never ever changes"): no write moves a settled review back to waiting - only one
             # held back stands (unhold_review), and his own Try again on an act whose press failed (review_try_again: ActRetry 1 -> 2). What still
@@ -5768,7 +5779,7 @@ class SQLiteStore:
         if not review: return
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
-            chatlog.advance_soon(self, review['TaskId'], review.get('ReviewId'))
+            chatlog.advance_soon(self, review['TaskId'])
             from . import events                 # ...and its state, once, for the agent (events.card)
             events.card(self, review)
         kinds = []
@@ -6185,9 +6196,12 @@ class SQLiteStore:
     def review_act_failed(self, rid, error, by, retry: bool = False):
         """An act's press that failed: kept on the review, which still waits - with who pressed and when, as a failed send keeps them
         (finish_review_delivery). `retry`: its card offers Try again (ActRetry 1) - once: tried again it is 2, and the try that fails too is over."""
-        self._exec("UPDATE review SET ActError=?, DecidedBy=?, DecidedAt=?, ActRetry=CASE WHEN ? THEN 1 ELSE ActRetry END WHERE ReviewId=? AND Status IN ('pending','held','superseded')",
+        self._exec("UPDATE review SET ActError=?, ActTold=NULL, DecidedBy=?, DecidedAt=?, ActRetry=CASE WHEN ? THEN 1 ELSE ActRetry END WHERE ReviewId=? AND Status IN ('pending','held','superseded')",
                    (str(error or '')[:300] or None, by, _now(), bool(retry), rid))
         self._review_changed(rid)
+    def review_told(self, rid):
+        "Its agent was told the act's press failed (card.told_failed): the card says so under its error."
+        self._exec('UPDATE review SET ActTold=1 WHERE ReviewId=?', (rid,)); self._review_changed(rid)
     def review_try_again(self, rid) -> bool:
         "His Try again on an act whose press failed (proposals.retryable): it waits again as it stood, its one second try spent."
         with self.lock:
@@ -7266,7 +7280,8 @@ class SQLiteStore:
         try: return linkdocs.of_task(self, task_id, msgs)
         except Exception as e: logger.debug(f'task {task_id}: linked documents not listed - {e}'); return []
 
-    def task_detail(self, task_id):
+    def task_detail(self, task_id, live: bool = False):
+        "`live`: only the reviews of cards not settled - a settled one is read from its chat's View (card.kept_rows)."
         t = self.get_task(task_id)
         if not t: return None
         msgs, atts = self.list_messages(task_id), {}
@@ -7274,7 +7289,8 @@ class SQLiteStore:
         for a in self._rows('SELECT a.* FROM attachment a JOIN message m ON m.MessageId=a.MessageId WHERE m.TaskId=? ORDER BY a.AttachmentId',
                             (task_id,)): atts.setdefault(a['MessageId'], []).append(a)
         reviews = self._rows('SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject FROM review rv '
-                             'LEFT JOIN message m ON m.MessageId=rv.MessageId WHERE rv.TaskId=? ORDER BY rv.ReviewId DESC', (task_id,))
+                             'LEFT JOIN message m ON m.MessageId=rv.MessageId WHERE rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept '
+                             'WHERE TaskId=? AND ?) ORDER BY rv.ReviewId DESC', (task_id, task_id, live))
         # ...and a reply to a promise's own mail answers whom it was made to, not its author: "sends this to Alex Doyle" was the owner
         if (p := self.promised_in(t)) and any(r.get('MessageId') == p['MessageId'] for r in reviews):
             who = self.promisee(p) or 'them'

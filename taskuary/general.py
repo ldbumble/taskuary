@@ -1186,7 +1186,7 @@ def failed(store, tid: int, review: int, actor: str = 'owner', also=()) -> str:
     rs = [r, *(x for x in also if x['ReviewId'] != r['ReviewId'])]
     heard = lambda how: [store.audit('review', int(x['ReviewId']), TOLD, actor, 'system', {'task': int(tid), 'how': how, 'failed': True}) for x in rs]
     got = to_agent(store, tid, '', actor, pressed=True, heard=heard)
-    if got: card.told_failed(store, rs, actor)
+    if got: card.told_failed(store, rs)
     return got
 def hands_over(store, tid: int, rs: list, actor: str = 'owner') -> str:
     """Wake task `tid`'s agent once on the presses `rs` that handed it work (a set's tabs he pressed for the browser, their words already its

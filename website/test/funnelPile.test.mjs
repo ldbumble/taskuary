@@ -300,3 +300,11 @@ test("the item on the table is drawn only where its card stands live since the o
   assert.equal(pile.tableDrawn([{ ...task, done: true }], "task:1"), false, "a card put down is not the table");
   assert.equal(pile.tableDrawn([task], null), false);
 });
+
+test("a task a routine's run brought back says that run's age, never its creation's under the title", () => {
+  // made three days ago, closed, and today's run reopened it: the row arrived again this morning (processing_unread.came_back)
+  const now = "2026-12-02 19:27:00", row = { tid: 7, arrived_at: "2026-12-02 08:00:55", since: "2026-11-29 08:00:57", when: "2026-11-29 08:00:57" };
+  assert.equal(pile.subLine(row, "working on it", now), "working on it");
+  // ...a wait that began AFTER it arrived is another time, and still said
+  assert.equal(pile.subLine({ ...row, since: "2026-12-02 17:00:00" }, "asked you", now), "asked you · 2h ago");
+});

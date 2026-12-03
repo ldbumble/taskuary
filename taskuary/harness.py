@@ -348,7 +348,13 @@ def tool_args() -> list: return [x for k, v in TOOL_KEYS.items() for x in ('-c',
 # measured, Codex 0.170) - the model's catalogue entry does. "direct", no deferred tool_search: ours are listed as functions, and a call is
 # answered to the model only when it returns (Codex 0.170 against a stand-in endpoint: code cell handed "Script running" at 1s and the turn ended
 # at 6s; direct handed the answer at 12s, when the server gave it). ONE ENTRY for every Codex: his own CLI (direct_catalog) and an AI card's (catalog)
-DIRECT = {'tool_mode': 'direct', 'supports_search_tool': False}
+# ...AND ON THE PLAIN RESPONSES API (walk 7, his own sign-in: every turn refused, "Function 'web.run' is reserved for use by this model and must
+# match the configured schema"): on "responses lite" a direct model is sent Codex's web search as a function `web.run`, which OpenAI's API
+# refuses; off it, the search goes as the API's own web_search tool and ours as their namespace (Codex 0.170, measured against a stand-in)
+DIRECT = {'tool_mode': 'direct', 'supports_search_tool': False, 'use_responses_lite': False}
+def direct_args() -> list:
+    "The -c key that runs the owner's own Codex DIRECT (direct_catalog), on `codex exec` and over ACP alike (agenttools.codex_args) - [] where it cannot."
+    return ['-c', f'model_catalog_json={_toml(f)}'] if (f := direct_catalog()) else []
 def direct_catalog() -> str:
     """model_catalog_json for the owner's own Codex: the catalogue his Codex keeps ($CODEX_HOME/models_cache.json), else the one its binary
     ships, with every model DIRECT. '' where neither can be read - Codex then runs on its own catalogue."""

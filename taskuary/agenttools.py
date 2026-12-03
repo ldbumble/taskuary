@@ -2249,7 +2249,7 @@ def codex_args(task_id) -> list:
     # its setup - never named here, as an AI card's own home holds none and runs MXC from its config.toml
     win = ['-c', f'windows.sandbox="{harness.MXC}"'] if harness.windows_sandbox(codex_home()) == harness.MXC else []
     # ...and a call of ours is the model's own, never a code cell's: held at his card, the model waits at it (harness.DIRECT)
-    cat = ['-c', f'model_catalog_json="{f}"'] if (f := harness.direct_catalog()) else []
+    cat = harness.direct_args()
     # ...and a call of ours may wait days for his press (held): Codex's own tool timeout would cut it at once
     # ...AND OUR OWN TOOLS NEVER RAISE CODEX'S APPROVAL PROMPT (a Codex chat, 2026-12-02: 'Allow the taskuary MCP server to run tool "end_turn"?'
     # went through the ACP permission road before the turn could end): none of them sends - a write of ours is its card (gate.OWN_SERVER)

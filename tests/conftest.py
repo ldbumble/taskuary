@@ -449,15 +449,17 @@ def isolated_runtime_boundaries():
                 and all(x.startswith('--') for x in command[1:-1]))
 
     def codex_own(argv, kwargs) -> bool:
-        """`codex exec` on a home of this run's own temp root whose one provider is a stand-in on this machine (test_harness: Codex waits at a
-        held call) - never the owner's home, never OpenAI."""
+        """`codex exec` on a home of this run's own temp root whose provider - its own, or OpenAI's pointed here - is a stand-in on this machine
+        (test_harness: Codex waits at a held call) - never the owner's home, never OpenAI."""
         command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
         home, cwd = (kwargs.get('env') or {}).get('CODEX_HOME'), kwargs.get('cwd')
         if not (len(command) > 1 and Path(command[0]).stem.lower() == 'codex' and command[1] == 'exec' and home and cwd): return False
         if not (Path(home).resolve().is_relative_to(_TEST_ROOT) and Path(cwd).resolve().is_relative_to(_TEST_ROOT)): return False
         try: cfg = (Path(home) / 'config.toml').read_text(encoding='utf-8')
         except OSError: return False
-        return 'base_url = "http://127.0.0.1:' in cfg and 'requires_openai_auth = false' in cfg
+        return ('base_url = "http://127.0.0.1:' in cfg and 'requires_openai_auth = false' in cfg
+                or cfg.startswith('model = ') and 'openai_base_url = "http://127.0.0.1:' in cfg and 'forced_login_method = "api"' in cfg
+                and 'model_provider' not in cfg)
 
     def allowed_process(argv, kwargs) -> bool:
         return (reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))

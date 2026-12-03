@@ -945,7 +945,7 @@ def _say(e) -> str:
 def _signed_in(d) -> str:
     from . import words
     return _say({'kind': 'signin', 'site': d.get('site'), 'ok': d.get('ok'), 'signup': d.get('signup') or d.get('why') == 'signed up',
-                 'saved': d.get('saved'), 'where': words.name('signins')})
+                 'saved': d.get('saved'), 'where': words.name('signins'), 'how': d.get('how')})
 def presses(store, tid: int, since: str = '') -> list:
     "The owner's presses on task `tid` after `since`, oldest first: [(audit id, at, what)] - its own and its shares."
     from .processing_unread import OWNER_ACTORS

@@ -171,3 +171,54 @@ def test_settings_says_what_each_level_runs_on_right_now_and_why_in_the_router_s
     assert '(rule' not in hard['why'] and '->' not in hard['why']
     s.set_setting('ai_route_mode', 'fixed', 'owner')                            # Fixed: every level is the card, and nothing to explain
     assert {(r['pick'], r['model'], r['why']) for r in rows().values()} == {(s.a, 'claude-sonnet-5', '')}
+
+
+# ── TRIAGE SETS THE LEVEL (the owner, 2026-12-03: "we setup settings to map triage task level to ai ... but it does nothing???"). A level
+# only triage gave read as unjudged, so every arrival ran on his normal AI whatever AI routing said. Triage's level picks the AI again;
+# his own correction stands over it and no later triage writes over it.
+def _arrived(s, level):
+    "A task as an arrival lands it: triage's verdict, through the store's one door for it (add_route)."
+    tid = s.create_task({'Title': 'Partner day', 'Status': 'open'}, 'triage')
+    s.add_route(None, tid, 'create', None, 'w', [], 'triage', verdict={'intent': 'task', 'difficulty': level})
+    return tid
+
+
+def test_triage_s_quick_runs_on_his_quick_ai_and_its_hard_on_his_hard_ai(s):
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
+    q, h, n = (brainroute.choose(s, 'general', task=_arrived(s, l)) for l in ('quick', 'hard', 'standard'))
+    assert (q.pick, q.level, q.rule) == ('cli:codex', 'quick', 'quick-work')
+    assert (h.pick, h.model, h.level, h.rule) == ('cli:claude', 'opus@max', 'hard', 'hard-work')
+    assert (n.pick, n.level) == (s.a, '')                                               # standard: his normal AI (the card, none set)
+    assert brainroute.level_pick(s, 'general', _arrived(s, 'quick')) == ('cli:codex', '')   # a new session opens there
+
+
+def test_his_correction_beats_triage_s_and_a_later_triage_never_overwrites_it(s):
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', ''))
+    tid = _arrived(s, 'quick')
+    s.judge_task(tid, {'difficulty': 'hard'}, 'owner')
+    assert brainroute.choose(s, 'general', task=tid).pick == 'cli:claude'
+    s.add_route(None, tid, 'attach', None, 'w', [], 'triage', verdict={'intent': 'task', 'difficulty': 'quick'})   # the sender writes again
+    assert (brainroute.judged(s, tid)['difficulty'], brainroute.judged(s, tid)['by']) == ('hard', 'owner')
+    assert brainroute.choose(s, 'general', task=tid).pick == 'cli:claude'
+    # ...and triage's own word moves with its next reading where he never said
+    other = _arrived(s, 'quick')
+    s.add_route(None, other, 'attach', None, 'w', [], 'triage', verdict={'intent': 'task', 'difficulty': 'hard'})
+    assert brainroute.choose(s, 'general', task=other).pick == 'cli:claude'
+
+
+def test_a_task_he_starts_himself_with_no_level_runs_standard(s):
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', ''))
+    tid = s.create_task({'Title': 'Plan the offsite', 'Status': 'open'}, 'owner')
+    r = brainroute.choose(s, 'general', task=tid)
+    assert (r.pick, r.level, brainroute.judged(s, tid)['difficulty']) == (s.a, '', '')
+
+
+def test_a_level_triage_gave_survives_a_restart(tmp_path):
+    """The migration that cleared every level but his on each open is gone: triage's level is the task's level."""
+    from taskuary.store import SQLiteStore
+    db = str(tmp_path / 'tq.db'); d = SQLiteStore(db)
+    tid = d.create_task({'Title': 'Lookup', 'Status': 'open'}, 'triage')
+    d.add_route(None, tid, 'create', None, 'w', [], 'triage', verdict={'intent': 'task', 'difficulty': 'quick', 'data_class': 'sensitive'})
+    d.cx.commit()
+    j = SQLiteStore(db).task_judged(tid)
+    assert (j.get('Difficulty'), j.get('DataClass'), j.get('By')) == ('quick', 'sensitive', 'triage')

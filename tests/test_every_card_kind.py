@@ -520,7 +520,7 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
         th.join(10)
     said, err = box['out']
     assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
-    got = json.loads(said)          # ...the reply the agent reads: his words in what came of the card, the act alone in `done`
+    got = json.loads(said)          # ...the reply the agent reads: his words once, in what came of the card; `done` names the act
     assert 'Approvals that wait for a press' in got['came_of_it'] and 'Approvals' not in got['done'], got
     from taskuary import events
     assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
@@ -714,7 +714,6 @@ def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_t
     from taskuary import agenttools, climodels, harness, presswait, terminal as term
     monkeypatch.setattr(climodels, 'codex_home', lambda: tmp_path / 'codex-home')
     monkeypatch.setattr(harness, 'folder', lambda cid: tmp_path / f'card-{cid}')
-    monkeypatch.setattr(agenttools, 'CELL_SETTLE', 0.1, raising=False)
     (tmp_path / 'card-7' / 'codex').mkdir(parents=True)
     home = tmp_path / 'card-7' / 'codex' if road == 'hipaa' else tmp_path / 'codex-home'
     with mock.patch.dict(term.SESSIONS, {}, clear=True):
@@ -732,20 +731,38 @@ def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_t
         said, _err = box['out']
         assert 'Approvals that wait for a press' in said, said
         if rollout != 'no rollout to read': _rollout(home, 'thr-9', [said] if rollout.startswith('its model read the cell') else [])
-        end()                                                                       # ...and its turn ends
-        time.sleep(1.5)
+        end()                                                                       # ...and its turn ends, filed as every road's
+        assert len(w.woken) == 0, 'nothing is handed on while its turn runs: no watch of its own'
+        agenttools.confirm(w.s, w.tid, s)                                           # ...(turnend.file)
     assert len(w.woken) == told, (road, rollout, w.woken)
-    if told:
-        from taskuary import events
-        assert 'Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or ''), 'the agent is told his answer at its next turn'
+    from taskuary import events
+    assert ('Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or '')) == bool(told), 'told at its next turn only where its model never had it'
 
 
-def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w):
-    "The call's own request gone by the time his answer came (the CLI dropped it): what came of it is handed on, never lost with the reply."
-    from taskuary import agenttools, events
-    reply = {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [{'type': 'text', 'text': json.dumps({'ok': True, 'came_of_it': 'he answered: Warm'})}]}}
-    agenttools.unheard(w.s, w.tid, [reply, {'jsonrpc': '2.0', 'id': 2, 'result': {'content': [{'type': 'text', 'text': '{"ok": true}'}]}}])
-    assert len(w.woken) == 1 and 'he answered: Warm' in (events.take(w.s, w.tid)[0] or ''), w.woken
+@pytest.mark.parametrize('gone', [True, False])
+def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gone):
+    """The call's own request gone by the time his answer came (the CLI dropped it): what came of it was never delivered, so it stays untold and
+    its agent is handed it as its next turn's input, once - never lost with the reply. Delivered, it is told once, in the call's answer alone."""
+    import threading
+    from types import SimpleNamespace
+    from starlette.requests import Request
+    from taskuary import events, presswait, terminal as term
+    live = SimpleNamespace(sid='run1', task_id=w.tid, alive=True, waiting=lambda: False, status_tail=lambda n=8: [], send_prompt=lambda text, **k: w.woken.append(text))
+    async def left(self): return gone                 # ...the MCP door asks whether its caller is still there once the call returns
+    with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False), \
+         mock.patch.object(Request, 'is_disconnected', left), mock.patch.object(general, 'to_agent', lambda *a, **k: w.woken.append('handed on') or 'started'):
+        box = {}
+        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
+        while time.time() < end and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
+            general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
+        th.join(10)
+        assert 'Approvals that wait for a press' in box['out'][0], box
+    assert w.woken == ['handed on'] * gone, w.woken
+    assert ('Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or '')) == gone, 'untold only where it never went back'
+
 
 
 def test_the_landing_question_wakes_its_agent_only_where_its_proposal_named_a_step_after_it(w):

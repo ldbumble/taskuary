@@ -493,7 +493,10 @@ def status(store, t: dict, session=None, queued=None, key: str = None, said_: bo
     if queued is None and t.get('TaskId') and hasattr(store, 'get_dispatch'): queued = store.get_dispatch(int(t['TaskId']))
     k = key or state(store, t, session, queued)
     out = _status(store, t, k, queued)
-    return {**out, 'working': out['key'] == 'working', 'on_you': lanes.key_on_you(out['key']), 'column': column(out['key']),
+    # ...`at`, WHEN IT WAS READ (the code judge, 2026-12-02): the rail row and the header each held a read of it and drew whichever they took
+    # for newer - one status per task on the page now, the newest the server said by this stamp (railStatus.statusOf)
+    import time
+    return {**out, 'working': out['key'] == 'working', 'on_you': lanes.key_on_you(out['key']), 'column': column(out['key']), 'at': time.time(),
             'said': said(standing(store, t['TaskId'], k)) if said_ and t.get('TaskId') else ''}
 
 

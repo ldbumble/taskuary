@@ -2865,11 +2865,11 @@ def _revisioned(got, rev: str = ''):
     """ONE ANSWER TO "UNCHANGED" FOR EVERY POLLED READ (the conversation's `rev`, now the task's own read and the chat's state): `rev` is the
     name of what the page holds - when it is still the answer, only that name comes back (`same`), not 5-9 KB the page already draws. A live
     session's idle clock and screen lines are outside the name: they move on every read of a working agent, and the page draws them over its
-    own socket (the page's calming poll leaves them out the same way)."""
+    own socket (the page's calming poll leaves them out the same way). So is a status's stamp (taskstate.status `at`): when it was read."""
     if not isinstance(got, dict): return got
     def calm(v):
         if isinstance(v, dict):
-            return {k: calm(x) for k, x in v.items() if not ('sid' in v and k in ('idle', 'tail'))}
+            return {k: calm(x) for k, x in v.items() if not ('sid' in v and k in ('idle', 'tail') or k == 'at' and 'on_you' in v)}
         return [calm(x) for x in v] if isinstance(v, list) else v
     import hashlib
     name = got.get('rev') or hashlib.sha1(json.dumps(calm(got), default=str, sort_keys=True).encode()).hexdigest()[:16]
@@ -6861,9 +6861,12 @@ async def mcp_rpc(request: Request, task: int = 0):
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
     holds = any(agenttools.holder(store, task, agenttools.aliased(n, {})[0]) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
-    out = await (asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else run_in_threadpool(go))
-    # ...A HELD CALL WHOSE CALLER HAS GONE (its request dropped while it waited): what came of his press reaches the agent another way
-    if holds and out and await request.is_disconnected(): await run_in_threadpool(agenttools.unheard, store, task, out)
+    tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
+    try: out = await (asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else run_in_threadpool(go))
+    finally:
+        if tok is not None: agenttools.GIVEN.reset(tok)
+    # ...A HELD CALL WHOSE CALLER HAS GONE (its request dropped while it waited): what came of his press is untold, and reaches the agent as such
+    if holds and box: await run_in_threadpool(agenttools.delivered, store, task, box, bool(out) and await request.is_disconnected())
     if not out: return Response(status_code=202)
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     if told and 'text/event-stream' in request.headers.get('accept', ''):
@@ -9554,7 +9557,7 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile
     from . import agenttools
     if (s := agenttools.holder(store, tid, 'run_system')) and (said := agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False), turn=s)) is not None:
-        return {'ok': True, 'review': q['reviewId'], 'came_of_it': said}
+        return json.loads(agenttools.came(store, [q['reviewId']], said, {'ok': True, 'review': q['reviewId']}))
     return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
                          'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},
                         status_code=202)

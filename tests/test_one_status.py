@@ -65,7 +65,7 @@ def agree(s, tid, key, word=None, working=None, lane='yours'):
     assert head['key'] == key, head
     if word is not None: assert head['word'] == word, head
     assert head['word'] == lanes.word(key) or key in ('theirs', 'chat_ready') or head['word'] in (lanes.word('chat_ready'), lanes.word('chat_done')), head
-    assert got['row']['State'] == {**head, 'said': ''}, ('rail', got['row'])          # the rail's row leaves `said` to a surface that shows it
+    assert {**got['row']['State'], 'at': 0} == {**head, 'said': '', 'at': 0}, ('rail', got['row'])     # the rail's row leaves `said` to a surface that shows it; each read its own `at`
     assert funnel.lane_word(got['row']) == head['word'], 'the row says its State in a sentence'
     assert (got['phone']['key'], got['phone']['word']) == (head['key'], head['word']), ('phone', got['phone'])
     if got['assistant'] is not None: assert got['assistant'] == head['word'], ('assistant', got['assistant'])

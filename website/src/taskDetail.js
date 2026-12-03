@@ -1,3 +1,4 @@
+import { noteStatus, statusOf } from "./railStatus.js";
 // SWAP, NEVER CLEAR (the 2026-10-19 UI walk, G8): a task view put on the table mounted empty and asked for its task only then, so
 // between the press and the answer the canvas held a bordered shell with a spinner and the row held a lone Next - 2-9 frames on
 // every Next, rail click and search pick - before the task and its buttons arrived together. The read is asked for EARLIER, where
@@ -113,17 +114,16 @@ export function noteRead(tid, data, at = now()) {
   const r = { at, state: data.state || null, status: data.State || null, working: !!data.State?.working,
     rec: "recommended" in data ? data.recommended || null : was?.rec ?? null };
   reads.set(id, r);
+  noteStatus(id, data.State);           // ...the task's one status, the rail row's and the header's (railStatus.statusOf)
   if (!was || was.state !== r.state || was.working !== r.working) watchers.forEach((f) => f(id));
   recWatchers.forEach((f) => f(id, r));
 }
-// ...AND ITS CHAT'S READ IS ONE TOO (the recorded re-walk, 2026-12-02: the chat drew a card waiting while the rail and the header, read apart,
-// said "agent working" for 0.4 s): the status the server read with what the chat draws (chatlog.serve `State`) is that task's newer word
-export function noteState(tid, State, at = now()) {
-  const id = Number(tid), was = reads.get(id);
-  if (!id || !State?.key || (was && was.at > at)) return;
-  const r = { at, state: State.key, status: State, working: !!State.working, rec: was?.rec ?? null };
-  reads.set(id, r);
-  if (!was || was.state !== r.state || was.working !== r.working) watchers.forEach((f) => f(id));
+// ...AND ITS CHAT'S READ CARRIES IT TOO (the recorded re-walk, 2026-12-02: the chat drew a card waiting while the rail and the header, read apart,
+// said "agent working" for 0.4 s): the status the server read with what the chat draws (chatlog.serve `State`) joins the task's one status
+// (railStatus.statusOf, newest by its `at`), and the rows drawing it draw again where it changed
+export function noteState(tid, State) {
+  const id = Number(tid), was = statusOf(id), s = noteStatus(id, State);
+  if (s !== was && (s?.key !== was?.key || !!s?.working !== !!was?.working)) watchers.forEach((f) => f(id));
 }
 // the task's own read when it was asked after the rail's last one - else null, and the rail's row stands
 export const pageRead = (tid) => { const r = reads.get(Number(tid)); return r && r.at > pileAt ? r : null; };

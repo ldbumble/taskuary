@@ -2,7 +2,7 @@
 // word for one task, read from lanes.json through the rail's own rowMeta - so they cannot disagree.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ANIM, BADGE, agentGone, chatOf, railStatus, rowWhy, stateStatus, statusLabel, taskStatus } from "../src/railStatus.js";
+import { ANIM, BADGE, agentGone, chatOf, forgetStatuses, noteStatus, railStatus, rowWhy, stateStatus, statusLabel, taskStatus } from "../src/railStatus.js";
 import { LANE_META, rowMeta } from "../src/funnelPile.js";
 
 test("a new sender's held row reads held on the rail, the header and the Tasks list alike, never waiting to start", () => {
@@ -232,15 +232,19 @@ test("a chat task's waiting move wears the hand, waving, on the rail and in the 
 });
 
 // THE RECORDED WALKS, 2026-12-02: his press on a card - the header's read said "agent working" while the rail's older one still waved; a card
-// raised - the header waved while the rail still spun. Each surface drew a different moment. The newer read of the task speaks for both.
-test("the row and the header draw the newer of the rail's read and the task's own, in either direction", () => {
+// raised - the header waved while the rail still spun. One status per task: the newest the server said (its `at`), whichever read brought it.
+test("the row and the header draw the task's one status - the newest the server said, whichever read brought it", () => {
+  forgetStatuses();
   const waving = { key: "blocked", word: "waiting for your input", mark: "👋", spins: false }, at = { key: "working", word: "agent working", spins: true };
-  for (const [was, now] of [[waving, at], [at, waving]]) {
-    const row = { lane: was.key, kind: "task", tid: 7, chat: true, State: was }, page = { working: now.spins, state: now.key, status: now };
-    const st = railStatus(row, false, page);
-    assert.equal(st.key, now.key, `${was.key} -> ${now.key}: the row takes the newer read`);
-    assert.deepEqual(taskStatus({ chat: true, rail: row, state: was.key, page, live: { alive: true, waiting: !was.spins } }), st,
-      `${was.key} -> ${now.key}: the header says what the row says`);
-    assert.equal(railStatus(row, false, null).key, was.key, "no newer read: the row's own");
+  for (const [tid, was, now] of [[41, waving, at], [42, at, waving]]) {
+    const row = { lane: was.key, kind: "task", tid, chat: true, State: { ...was, at: 100 } };
+    assert.equal(railStatus(row).key, was.key, "the row's own while nothing newer was said");
+    noteStatus(tid, { ...now, at: 200 });                              // ...the task's own read lands (taskDetail.noteRead)
+    assert.equal(railStatus(row).key, now.key, `${was.key} -> ${now.key}: the row draws the newer status`);
+    assert.deepEqual(taskStatus({ chat: true, rail: row, state: was.key, live: { alive: true, waiting: !was.spins } }), railStatus(row),
+      `${was.key} -> ${now.key}: the header draws the same one`);
+    assert.equal(railStatus({ ...row, State: { ...was, at: 150 } }).key, now.key, "an older read landing later never takes it back");
+    assert.equal(railStatus({ ...row, State: { ...was, at: 300 } }).key, was.key, "a newer one does");
   }
+  forgetStatuses();
 });

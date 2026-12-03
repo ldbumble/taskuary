@@ -249,7 +249,7 @@ def test_where_the_job_stands_is_said_of_any_job_from_the_records():
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
     s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'headline': '1 row', 'output': json.dumps([{'url': 'https://social.example/p/1'}])}}), 'owner')
     events.pending(s, tid)
-    assert 'his presses went through on card rv' in taskstate.job(s, tid) and 'https://social.example/p/1' in taskstate.job(s, tid), taskstate.job(s, tid)
+    assert 'his presses did: ' in taskstate.job(s, tid) and 'https://social.example/p/1' in taskstate.job(s, tid), taskstate.job(s, tid)
     s.update_task(tid, {'Status': 'done'}, 't')
     assert taskstate.job(s, tid) == ''
 

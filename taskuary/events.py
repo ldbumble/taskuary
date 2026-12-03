@@ -106,7 +106,7 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     # ...and under whatever is new, where the task's job stands (taskstate.job): one fact of the task, on every road a turn is told by
     if (told := render(rows[-FRESH_N:] if fresh else rows, fresh)):
         from . import taskstate
-        told = '\n\n'.join(x for x in (told, taskstate.job(store, tid)) if x)
+        told = '\n\n'.join(x for x in (told, taskstate.job(store, tid, told)) if x)
     return told, upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 

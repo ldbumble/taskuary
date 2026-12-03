@@ -413,7 +413,7 @@ def view_of(store, rid) -> dict | None:
 SETTLED = ('done', 'failed', 'set_aside', 'withdrawn')
 def final(store, rows: list, on: bool = False) -> dict | None:
     """{review id: its view, its review as it settled (`row`: what went is its FinalText, his edit - locked rule 11), the words it stood with
-    while it waited (`was`, drawn) and - a post's - its card (post)} of a card of review rows `rows` (one, or a card of many) once every row
+    while it waited (`was`, drawn) and - a post's - its card (`card`; `post` is the view's own post state)} of a card of review rows `rows` (one, or a card of many) once every row
     of it is over - else None. Not over while the chat has not gone on past it (`on`): a Send that may still have gone (doubt), an act whose
     failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door."""
     from .proposals import retryable
@@ -425,7 +425,7 @@ def final(store, rows: list, on: bool = False) -> dict | None:
         if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
         out[str(r['ReviewId'])] = {**v, 'row': _as_drawn(store, r), **({'was': w} if (w := drawn(r).get('was')) else {}),
-                                   **({'post': c} if (c := post(store, r)) else {})}
+                                   **({'card': c} if (c := post(store, r)) else {})}
     return out or None
 
 
@@ -450,7 +450,7 @@ def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
     return bool((f := final(store, rows, on)) and chatlog.keep(store, tid, key, f))
 
 
-KEPT = ('row', 'was', 'post')            # ...what a settled card keeps beside its view
+KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside its view - never `post`, its view's own post state
 def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in KEPT}       # ...a kept card's view, as every view is sent
 SETTLED_RIDS = 'SELECT ReviewId FROM kept WHERE TaskId=?'        # ...the reviews whose card is over (chatlog.keep), by column
 def _kept(store, tid) -> dict:
@@ -458,7 +458,9 @@ def _kept(store, tid) -> dict:
     def read():
         try: rows = store._rows("SELECT View FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (int(tid),))
         except Exception: return {}                   # ...a store with no chat log (MemoryStore): nothing is kept
-        return {int(k): v for r in rows for k, v in json.loads(r['View']).items()}
+        # ...a View kept before the view had its own `post` state held a post's card under that name: read as `card`
+        old = lambda v: {**{k: x for k, x in v.items() if k != 'post'}, 'card': v['post']} if isinstance(v.get('post'), dict) else v
+        return {int(k): old(v) for r in rows for k, v in json.loads(r['View']).items()}
     return cq.fresh(store, ('kept', int(tid)), read) if tid else {}
 def kept(store, tid) -> dict:
     "{review id: its settled view} of every card task `tid`'s chat holds settled (settle)."
@@ -494,7 +496,7 @@ def posts(store, tid) -> list:
     tid = int(tid)
     live = [{**c, 'view': view(store, r)} for r in store._rows(f"SELECT * FROM review WHERE TaskId=? AND Kind='action' AND ReviewId NOT IN ({SETTLED_RIDS}) "
                                                                "ORDER BY ReviewId", (tid, tid)) if (c := post(store, r))]
-    return sorted([*({**v['post'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('post')), *live], key=lambda c: c['ReviewId'])
+    return sorted([*({**v['card'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('card')), *live], key=lambda c: c['ReviewId'])
 
 
 def view_set(store, rows: list) -> dict:

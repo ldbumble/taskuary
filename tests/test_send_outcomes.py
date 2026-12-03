@@ -61,13 +61,13 @@ class OutcomeTests(unittest.TestCase):
         with mock.patch.object(outbound, 'reply_to_message', side_effect=RuntimeError('550 mailbox unavailable')):
             verdicts.decide(s, s.get_review(rid), 'approve', mine)
         self.assertEqual(s.get_review(rid)['DraftText'], mine)
-        learned = []
-        with mock.patch.object(outbound, 'reply_to_message', return_value=SENT), \
-             mock.patch('taskuary.learning.learn_from', side_effect=lambda st, ev, *a, **k: learned.append(ev)):
+        with mock.patch.object(outbound, 'reply_to_message', return_value=SENT):
             out = verdicts.decide(s, s.get_review(rid), 'approve')
         self.assertEqual(out['status'], 'edited')
-        self.assertEqual(s.get_review(rid)['Status'], 'edited')
-        self.assertTrue(learned and 'DRAFT:\nHere it is.\nSENT INSTEAD:\n' + mine in learned[0], learned)
+        rv = s.get_review(rid)
+        self.assertEqual((rv['Status'], rv['DraftText'], rv['FinalText']), ('edited', 'Here it is.', mine))   # the draft as drafted, what went his
+        from taskuary import learning
+        self.assertIn(f'DRAFT: Here it is.\n    SENT:  {mine}', learning.gather(s, '2000-01-01'))   # ...the reflection's lesson: the draft against his words
 
     def test_a_provider_that_did_not_answer_is_delivery_unknown_not_a_failure(self):
         s, tid, mid, rid = thread()

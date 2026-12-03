@@ -6026,10 +6026,12 @@ class SQLiteStore:
                 if fix: env['fix'] = fix
                 else: env.pop('fix', None)
                 status = snapshot['status'] if state == 'sent' else 'pending'
-                cur = self.cx.execute('UPDATE review SET Status=CASE WHEN Status=\'pending\' THEN ? ELSE Status END, FinalText=?, DraftText=CASE WHEN ?=\'sent\' THEN DraftText ELSE ? END, '
+                cur = self.cx.execute('UPDATE review SET Status=CASE WHEN Status=\'pending\' THEN ? ELSE Status END, FinalText=?, DraftText=CASE WHEN ?=\'sent\' THEN COALESCE(?,DraftText) ELSE ? END, '
                                       'DecidedBy=?, DecidedAt=?, DecideNote=?, DeliveryState=?, DeliveryClaim=NULL, DeliveryReceipt=?, Deliver=?, Reason=COALESCE(?,Reason) '
                                       'WHERE ReviewId=? AND DeliveryClaim=?',
-                                      (status, snapshot['body'], state, snapshot['body'], snapshot['actor'], _now(), snapshot.get('note'), state,
+                                      # ...sent: the draft is what was DRAFTED (verdicts._drafted), never his words a refused Send left in the box -
+                                      # the reflection reads the draft against what went (learning.gather), and his edit is its lesson
+                                      (status, snapshot['body'], state, snapshot.get('drafted'), snapshot['body'], snapshot['actor'], _now(), snapshot.get('note'), state,
                                        json.dumps(receipt) if receipt is not None else None, json.dumps(env), reason, rid, token))
                 self.cx.commit(); self._writes += 1; changed = bool(cur.rowcount)
             _DELIVERY_CLAIMS.discard(token)

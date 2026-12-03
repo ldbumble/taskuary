@@ -548,7 +548,9 @@ def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
             sig = _moment(tid, live)
             if (got := kept.get(tid)) and got[0] == sig: out[tid] = got[2] and dict(got[2]); continue
             t = t or store.get_task(tid)
-            try: st = {**status(store, t, live, queued.get(tid) if queued is not None else None), 'rev': top or 0, 'open': t.get('Status') not in ('done', 'dropped')} if t else None
+            # ...stamped with the mark AFTER its read: a read that files what it derived (origin._of_task) is a write, and the mark before it is stale
+            try: st = {**status(store, t, live, queued.get(tid) if queued is not None else None), 'rev': funnel._rail_top(store) or 0,
+                       'open': t.get('Status') not in ('done', 'dropped')} if t else None
             except Exception as e: logger.debug(f'taskstate: the status of task {tid} was not read - {e}'); out[tid] = None; continue
             # ...kept only while no write landed since the mark it was read at: one that did may have been missed by it
             if top is not None and (_KEPT.get(store) or {}).get('mark') == top: kept[tid] = (sig, time.time(), st)

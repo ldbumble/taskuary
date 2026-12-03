@@ -153,10 +153,11 @@ class ReadHereTests(unittest.TestCase):
         self.s = SQLiteStore(f'{self.dir}/readhere.db')
         self.addCleanup(self.s.close)
 
-    def _card(self, kind, cfg, on=True):
+    def _card(self, kind, cfg, mode='read'):
+        """`mode` None: no choice saved - the card's default."""
         s = self.s
         cid = s.get_connector_by_type(kind)['ConnectorId']
-        s.save_connector({'ConnectorId': cid, 'Secret': 'sec', 'Active': 1, 'ConfigJson': json.dumps({**cfg, **({'mark_read': 'read'} if on else {})})}, 'o')
+        s.save_connector({'ConnectorId': cid, 'Secret': 'sec', 'Active': 1, 'ConfigJson': json.dumps({**cfg, **({'mark_read': mode} if mode else {})})}, 'o')
         s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid, 'Active': 1}, 'o')
         return cid
 
@@ -188,13 +189,38 @@ class ReadHereTests(unittest.TestCase):
             n = filing.mark_read_back(self.s)
         return pt, n
 
-    def test_off_by_default_nothing_is_written_back(self):
+    def test_unset_a_mail_card_marks_read_what_he_reads_here_from_its_first_sweep(self):
+        """The owner, 2026-12-03: by default a closed task or a read FYI turns read in Outlook/Gmail - every mail card, never a chat
+        card - and only what he reads after this default reached the card: mail read before its first sweep stays bold."""
+        from taskuary import filing, funnel
+        self._card('outlook', {'tenant_id': 't', 'client_id': 'c'}, mode=None)
+        old, otid = self._mail('graph:AAMk0', 'read before the default')
+        stamp = '2026-11-16 09:00:00'
+        self.s.reconcile_processing_membership(fixed_now=stamp); self.s.activate_processing_reads(fixed_now=stamp, live_state=[])
+        self._done(otid)
+        self.s._exec("UPDATE processing_read_receipt SET ReadAt='2000-01-02 00:00:00'")
+        filing.mark_read_back(self.s)                                          # the default's clock starts here
+        self.s._exec("UPDATE setting SET Value='read 2001-01-01 00:00:00' WHERE Name LIKE 'mark_read_since:%'")
+        _mid, tid = self._mail('graph:AAMk1')
+        fyi = self.s.add_message({'ExternalId': 'graph:AAMk2', 'Channel': 'email', 'Subject': 'the office is closed friday', 'FromName': 'Gail Moreno',
+                                  'FromEmail': 'gail@northwind.example', 'SourceName': 'alex@northwind.example', 'BodyText': 'fyi', 'SentAt': '2026-11-16 09:00:00'})
+        self.s.reconcile_processing_membership()
+        self._done(tid)                                                        # a task closed
+        funnel.settle(self.s, f'msg:{fyi}', 'done')                            # an FYI read
+        pt, n = self._graph()
+        self.assertEqual(n, 2)
+        self.assertEqual(sorted(c[0][0].rsplit('/', 1)[1] for c in pt.call_args_list), ['AAMk1', 'AAMk2'])
+
+    def test_every_mail_card_defaults_to_read_here_and_his_leave_is_kept(self):
         from taskuary import filing
-        cid = self._card('outlook', {'tenant_id': 't', 'client_id': 'c'}, on=False)
+        for kind in ('outlook', 'gmail', 'imap', 'teams', 'slack', 'whatsapp'):
+            c = {'Type': kind, 'ConfigJson': '{}'}
+            self.assertEqual(filing.read_mode(c), 'read' if kind in filing.MAIL_CARDS else '0', kind)
+            self.assertEqual(filing.read_mode({**c, 'ConfigJson': json.dumps({'mark_read': '0'})}), '0', kind)
+        self._card('outlook', {'tenant_id': 't', 'client_id': 'c'}, mode='0')
         _mid, tid = self._mail('graph:AAMk1'); self._armed(); self._done(tid)
         pt, _n = self._graph()
         pt.assert_not_called()
-        self.assertEqual(filing.read_mode(self.s.get_connector(cid)), '0')
 
     def test_outlook_patches_is_read_once_for_one_read(self):
         self._card('outlook', {'tenant_id': 't', 'client_id': 'c'})

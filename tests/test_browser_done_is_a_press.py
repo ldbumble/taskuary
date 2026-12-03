@@ -51,6 +51,16 @@ class DoneIsAPress(unittest.TestCase):
         again = ws.answer(self.s, self.tid, rid, '', press=True)                  # a second press, or the watch got there first
         self.assertEqual((again['delivered'], again['state']), (False, 'resolved')); self.assertEqual(len(self.told), 1)
 
+    def test_the_steps_card_says_the_step_in_its_own_words_framed_once(self):
+        """The recorded re-walk, 2026-12-02: "Your step on the page, open beside this card: Your turn in the browser on 127.0.0.1: Sign in..."
+        - the card's frame and the request's frame both. The card frames it once; its step is the agent's own words."""
+        from taskuary import cardqueue, pagestep
+        rid = self.turn(); pagestep.sync(self.s, self.tid)
+        self.assertTrue(ws.status(self.s, self.tid)['requests'][-1]['text'].startswith(ws.NAMED_STEP))
+        sp = pagestep.card_of(self.s, self.tid, rid)
+        self.assertEqual(cardqueue.step_says(sp), 'tick the "I\'m not a robot" box')
+        self.assertEqual(ws.step_of('Your turn in the browser on 127.0.0.1:8080: Sign in to the portal'), 'Sign in to the portal')
+
     def test_his_im_done_on_the_steps_card_reads_done_there_with_no_line_under_it_and_the_agent_hears_it_once(self):
         """The owner, 2026-11-27: "why do we have these words?? ... if you write something it's not the card, not below it". The agent handed
         him "Review and click Save" as a card; he pressed I'm done; the card read Done - and under it the chat drew "You pressed I'm done on

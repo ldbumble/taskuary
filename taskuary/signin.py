@@ -532,6 +532,12 @@ def _ask(store, tid, sid, site, rid, text, watch):
 
 # A HAND-OVER NAMES THE SITE AS HE KNOWS IT (design round 5, 2026-11-19: "Sign in to 127.0.0.6 to continue" over a vendor's sign-up page): a
 # site reached by a bare address is called by its page's own title; a named one by its name. What a fill is pinned to stays the address
+def named(name, sid: str = '') -> str:
+    "A site's name as a card says it: a bare address is no name - the page's own is read again (a snapshot taken before its title stood), else ''."
+    n = str(name or '').strip()
+    bare = lambda x: _ip(x) or _ip(x.rsplit(':', 1)[0])
+    if not bare(n): return n
+    return '' if bare(got := page_name(sid, n.rsplit(':', 1)[0] if not _ip(n) else n) if sid else n) else got
 def page_name(sid: str, site: str) -> str:
     if not _ip(site): return site
     try:

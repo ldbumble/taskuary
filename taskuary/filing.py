@@ -19,11 +19,19 @@ ARCHIVE_NAMES = ('Archive', 'Archives', 'INBOX.Archive', 'INBOX/Archive')
 
 
 def modes_of(kind) -> tuple: return MAIL_MODES if kind in MAIL_CARDS else CHAT_MODES if kind in CHAT_CARDS else ('0',)
+def default_mode(kind) -> str:
+    """A card with no choice saved: a mail card marks read there what he reads here (the owner, 2026-12-03: "make the default that when
+    you 'read' a fyi or close a task it should mark it read on outlook/gmail"); a chat card leaves it. Its clock starts at its first sweep
+    (_since), so no mail read before this default arrived is swept."""
+    return 'read' if kind in MAIL_CARDS else '0'
 def read_mode(c) -> str:
-    """THE knob: what this card does to a message at its source. Anything unknown - or a card it does not apply to - leaves it."""
-    try: v = str(json.loads((c or {}).get('ConfigJson') or '{}').get(MODE_KEY) or '0')
+    """THE knob: what this card does to a message at its source - his choice, else the card's default. Anything unknown - or a card
+    it does not apply to - leaves it."""
+    kind = (c or {}).get('Type')
+    try: v = json.loads((c or {}).get('ConfigJson') or '{}').get(MODE_KEY)
     except (ValueError, AttributeError): return '0'
-    return v if v in modes_of((c or {}).get('Type')) else '0'
+    v = default_mode(kind) if v is None else str(v)
+    return v if v in modes_of(kind) else '0'
 def takes_read(c) -> bool: return read_mode(c) in ('taken', 'archive')
 
 
@@ -270,7 +278,7 @@ def migrate(store) -> int:
         mode = was if was in modes_of(c['Type']) else 'taken' if was != '0' else '0'
         if mode == '0' and cfg.get('mark_read_here'): mode = 'read'
         if mode == '0' and 'mark_read_here' not in cfg: continue
-        store.merge_connector_config(c['ConnectorId'], {MODE_KEY: None if mode == '0' else mode, 'mark_read_here': None})
+        store.merge_connector_config(c['ConnectorId'], {MODE_KEY: mode, 'mark_read_here': None})        # a '0' kept is his Leave
         key = f'mark_read_since:{c["ConnectorId"]}'
         at = since if mode == 'archive' else (store.get_setting(key) or '') if mode == 'read' else ''
         store.set_setting(key, f'{mode} {at}' if at else '', 'migration')

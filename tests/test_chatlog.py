@@ -358,6 +358,55 @@ def test_his_press_stands_where_he_made_it_and_his_stop_ends_the_turn_at_work_in
     assert [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))][-1] == 'stopped', 'the turn at work, stopped in place'
 
 
+def test_his_trust_on_a_task_reopened_by_mail_draws_his_trust_and_never_an_old_close_at_the_foot():
+    """The owner, 2026-12-03: a task he closed two weeks before, reopened by a mail from a sender he had not trusted. He pressed Trust and the chat
+    drew "You trusted the sender", then "You marked it done" from two weeks before at the foot, under that mail. His close predates the log
+    filing presses as he makes them (pressed), so it was first heard by the turn his Trust began, and appended as news."""
+    from taskuary import conversation
+    s, tid = world()
+    s._exec("INSERT INTO audit (EntityType, EntityId, Action, Actor, Detail, CreatedAt) VALUES ('task', ?, 'close_from_assistant', 'owner', '{}', "
+            "'2026-11-17 15:26:00')", (tid,))
+    s.audit('task', tid, 'origin_raised', 'owner')
+    conversation.hear(s, tid, turn=True)
+    items = chatlog.read(s, tid, 'everything')['items']
+    said = [chatlog.get(s, tid, x['id'])['text'] for x in items if x['kind'] == 'press']
+    assert said == ['You trusted the sender.'], said
+    assert items[-1]['kind'] == 'turn', 'the turn his Trust began is the foot'
+
+
+def test_a_start_his_press_queued_stands_starting_from_the_press_and_is_the_turn_that_begins():
+    """The owner, 2026-12-03: he pressed Trust and nothing said the agent was starting for about five seconds - the start ran behind the answer
+    and its turn was filed only once it had begun. The turn stands starting from the press, and the start's own hand-over takes it over."""
+    from taskuary import conversation
+    s, tid = world()
+    s.audit('task', tid, 'origin_raised', 'owner')
+    chatlog.starting(s, tid)
+    turns = lambda: s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))
+    assert [r['State'] for r in turns()] == ['starting'], 'at work under his press from the press'
+    conversation.hear(s, tid, turn=True)
+    assert [r['State'] for r in turns()] == ['starting'], 'the turn that began is the one his press put up, never a second'
+    chatlog.starting(s, tid)
+    assert len(turns()) == 1, 'a second press while it starts puts up nothing more'
+
+
+def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_is_through():
+    """The same press on a coding task: its mail went to the agent by the waiting room, and only a general agent's hand-over read as at work -
+    the chat hid the turn starting under his Trust until the CLI heard it."""
+    import threading
+    from taskuary import general, ingest
+    s, tid = world('coding')
+    go, done = threading.Event(), threading.Event()
+    def slow(*a, **k): go.wait(10); done.set()
+    with mock.patch.object(general, 'to_agent', side_effect=slow), mock.patch.object(ingest, '_typing_turn'):
+        ingest._spawn(ingest._replan_pass, s, tid, {'message_id': 7}, 'Ray Colton wrote again about the ledger')
+        assert general.starting(tid), 'at work from the hand-over'
+        go.set(); assert done.wait(10)
+        for _ in range(100):
+            if not general.starting(tid): break
+            time.sleep(0.05)
+    assert not general.starting(tid) and not ingest._TYPING.get(tid), 'and no longer once its pass is through'
+
+
 def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box():
     """The owner, 2026-12-01: "You signed in to <site> - saved for next time" stood on the right by the box like a line he typed, under the
     turn at work - "this card is notification to user which should be on left side card". Taskuary's note of his act is in the chat, in order,

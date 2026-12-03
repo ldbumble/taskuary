@@ -62,6 +62,7 @@ import BriefLine from "./BriefLine.jsx";
 import { OneBox } from "./AgentSummary.jsx";
 import HeldStart from "./HeldStart.jsx";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
+import { TRUST_CHANGED, startSeen, trustPressedAt, trustStarted, withPressedStart } from "./trustStart.js";
 import { readingOf } from "./threadReading.js";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
@@ -666,7 +667,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   empty = "", seed = null, list = null, reloadList = null, start = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
-  const [mine, setMine] = useState([]), merged = useMemo(() => withMine(list, mine), [list, mine]);
+  // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
+  const [trustAt, setTrustAt] = useState(() => trustPressedAt(task.TaskId));
+  useEffect(() => { const on = (e) => e.detail?.tid === Number(task.TaskId) && setTrustAt(trustPressedAt(task.TaskId)); setTrustAt(trustPressedAt(task.TaskId));
+    window.addEventListener(TRUST_CHANGED, on); return () => window.removeEventListener(TRUST_CHANGED, on); }, [task.TaskId]);
+  useEffect(() => { if (trustAt && startSeen(list, trustAt)) trustStarted(task.TaskId); }, [trustAt, list, task.TaskId]);
+  const [mine, setMine] = useState([]), merged = useMemo(() => withMine(withPressedStart(list, trustAt), mine), [list, mine, trustAt]);
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);

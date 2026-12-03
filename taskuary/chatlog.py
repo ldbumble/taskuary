@@ -534,6 +534,12 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         mails = {str(x['MessageId']): b for x, b in _chain(store, [mails[r] for k, r in new if k == 'mail' and r in mails
                                                                     and (mails[r].get('Channel') or '') != OWN], foot)}
     presses = {m['id'].split('-')[1]: m for m in general.press_lines(store, tid)} if any(k == 'press' for k, _ in new) else {}
+    # ...A PRESS IS FILED WHERE HE MADE IT (pressed, at its moment), so one this log never held and older than what it already draws is history from
+    # before it filed presses: heard, never drawn as news at the foot (the owner, 2026-12-03: his Trust on a task reopened by new mail drew "You
+    # marked it done" from two weeks before under that mail)
+    if presses:
+        top = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
+        presses = {r: m for r, m in presses.items() if _row(store, tid, f'p:{r}') or _when(m['createdAt']) >= top}
     # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
@@ -568,10 +574,22 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # an empty turn "starting" stood under the finished one - its key names the line it answers, t:<line>:<n>)
     lines = [r for k, r in new if k == 'line']
     answered = lines and all(store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Kind='turn' AND Key LIKE ? LIMIT 1", (tid, f't:{r}:%')) for r in lines)
-    if not any(k == 'turn' for k, _ in new) and lines and not answered and not (open_turn(store, tid) or {}).get('State') in LIVE:
-        if (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
-        from .events import _ns
-        put(store, tid, 'turn', f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, state='starting', src='heard', at=at)
+    if not any(k == 'turn' for k, _ in new) and lines and not answered: _ahead(store, tid, at, why)
+
+
+def _ahead(store, tid: int, at: float, why: dict) -> None:
+    "The turn on its way under what was just pressed - the turn that begins takes this row over (_heard `ahead`); none where one is open already."
+    if (open_turn(store, tid) or {}).get('State') in LIVE: return
+    if (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
+    from .events import _ns
+    put(store, tid, 'turn', f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, state='starting', src='heard', at=at)
+
+
+@_safe
+def starting(store, tid: int) -> None:
+    """A START HIS PRESS QUEUED IS AT WORK UNDER IT FROM THAT PRESS (the owner, 2026-12-03: he pressed Trust and nothing said the agent was starting
+    for about five seconds): its turn stands starting at once, the one the start's hand-over then takes over - never a beat of nothing under it."""
+    with store.lock: _ahead(store, int(tid), time.time(), {})
 
 
 def _live(store, tid: int):

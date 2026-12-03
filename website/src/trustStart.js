@@ -1,0 +1,20 @@
+// THE AGENT IS STARTING UNDER HIS TRUST FROM THE PRESS (the owner, 2026-12-03: "You trusted the sender", then nothing for about five seconds, then
+// "Agent · working"): as his typed line draws the turn it begins at once (chatStream.withMine), his Trust draws the turn it starts - until the
+// chat's own read has one at work (server: chatlog.starting). The press is kept here (trustTask notes it); a turn that has ended never brings
+// it back (`trustStarted` spends it).
+export const TRUST_CHANGED = "tq-trust-pressed";
+const pressed = new Map();                // tid -> when pressed (ms), while its start is on its way
+const said = (tid) => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(TRUST_CHANGED, { detail: { tid: Number(tid) } })); };
+export const trustPressedAt = (tid) => pressed.get(Number(tid)) || 0;
+export const notePressed = (tid) => { pressed.set(Number(tid), Date.now()); said(tid); };
+export const trustStarted = (tid) => { if (pressed.delete(Number(tid))) said(tid); };
+
+const live = (x) => x?.kind === "turn" && ["starting", "working"].includes(x.state);
+export const listAtWork = (list) => !!list && (!!list.working || (list.items || []).some(live));
+// ...and it is spent once the list has its own: at work, or a turn begun since the press that has ended already
+export const startSeen = (list, at) => listAtWork(list) || (list?.items || []).some((x) => x.kind === "turn" && (x.started || 0) * 1000 >= at - 1000);
+// the chat's list with the turn his press started standing under it, while the list has none at work - the list's own takes its place
+export const withPressedStart = (list, at) => {
+  if (!at || !list || startSeen(list, at)) return list;
+  return { ...list, items: [...(list.items || []), { id: `t:trust:${at}`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: at / 1000 }] };
+};

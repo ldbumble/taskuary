@@ -2429,7 +2429,7 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     of it - a live session's next, an idle one woken, a worked conversation carried on); a task no agent worked yet starts its own. Whether a
     session exists answers nothing (the owner's live app, 2026-11-23: a reopened task's press opened its old conversation without a turn).
     `lifted`: the press lifted a hold - one that lifted nothing and finds nothing unheard starts nothing. -> 'handed' / 'started' / 'already' / ''."""
-    from . import general, ingest as _ing
+    from . import chatlog, general, ingest as _ing
     t = store.get_task(task_id) or {}
     if store.task_has_tag(task_id, _ing.HOLD_TAG): store.tag_task(task_id, _ing.HOLD_TAG, on=False, actor=ACTOR)
     if t.get('Status') in ('done', 'dropped'): return ''
@@ -2450,9 +2450,12 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
     if general.starting(task_id) or _ing._TYPING.get(task_id): return 'already'
     # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard)
-    if _ing.hand_unheard(store, task_id): return 'handed'
+    # ...and its turn stands starting in the chat from this press (chatlog.starting): either start runs behind the answer, seconds on a cold CLI -
+    # a hand-over that already began its turn keeps that one
+    if _ing.hand_unheard(store, task_id): chatlog.starting(store, task_id); return 'handed'
     worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
     if worked or not lifted: return 'already' if worked and (_ing.live_agent(store, task_id) or _ing.started(store, task_id)) else ''
+    chatlog.starting(store, task_id)
     if general.handles(t): _ing._spawn(_ing._auto_general, store, task_id)
     else: _ing._spawn(lambda: start_session(store, task_id, None, None))
     return 'started'

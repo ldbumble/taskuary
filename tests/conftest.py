@@ -441,13 +441,6 @@ def isolated_runtime_boundaries():
         files = [Path(x) for x in command[1:] if Path(x).is_absolute()]
         return command[1:] == ['-version'] or (bool(files) and all(f.resolve().is_relative_to(_TEST_ROOT) for f in files))
 
-    def chrome_own(argv) -> bool:
-        "A headless Chrome on a profile of this run's own temp root, no page but a blank one (tests/test_sitepost_page.py: the composer scripts on a real page)."
-        command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
-        prof = [x.split('=', 1)[1] for x in command if x.startswith('--user-data-dir=')]
-        return ('--headless=new' in command and command[-1] == 'about:blank' and len(prof) == 1 and Path(prof[0]).resolve().is_relative_to(_TEST_ROOT)
-                and all(x.startswith('--') for x in command[1:-1]))
-
     def codex_own(argv, kwargs) -> bool:
         """`codex exec` on a home of this run's own temp root whose provider - its own, or OpenAI's pointed here - is a stand-in on this machine
         (test_harness: Codex waits at a held call) - never the owner's home, never OpenAI."""
@@ -463,7 +456,7 @@ def isolated_runtime_boundaries():
 
     def allowed_process(argv, kwargs) -> bool:
         return (reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
-                or spawn_own(argv) or ffmpeg_own(argv) or chrome_own(argv) or codex_own(argv, kwargs))
+                or spawn_own(argv) or ffmpeg_own(argv) or codex_own(argv, kwargs))
 
     def guarded_popen(argv, *args, **kwargs):
         if allowed_process(argv, kwargs): return real_popen(argv, *args, **kwargs)

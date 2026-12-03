@@ -1611,3 +1611,28 @@ def test_a_click_that_names_no_control_is_never_put_to_him_the_agent_is_told_the
     assert 'click names nothing to click' in said and 'Give its ref' in said, said
     click('agent-browser click "@e6"')
     assert [p['args'] for p in held()] == [['click', '@e6']], 'named, the same press is held as ever'
+
+
+def test_the_agents_own_held_post_click_that_sent_its_composer_reads_as_the_post_it_was():
+    """Walk 5: the agent's own Post click, held by the browser gate and approved, read "Ran on the page" - no link, no picture. Where the
+    composer's words left it and a new post carries them, its card is that post: Posted on the site, with its picture, its link. A click that
+    sent nothing (the words still in the box) stays a click. Its composer is the invented one (testing.Composer), answering sitepost's scripts."""
+    from taskuary import card, signin, testing
+    words = 'The ledger export now rounds totals to cents.'
+    class Page(testing.Composer):
+        def js(self, e):
+            if e == sitepost.WORDS: return '' if self.clicked else self.typed.get('words', '')
+            return super().js(e)
+    c = Page(form=False, went='https://social.example/p/2'); c.typed['words'] = words
+    act = {'action': 'browser_act', 'name': 'Hearth', 'site': 'social.example', 'what': 'click the "Share" button', 'fields': [{'t': 'file', 'v': 'C:/files/ledger.png'}]}
+    with mock.patch.object(signin, 'looking', lambda sid, f, default=None: f(c)), mock.patch.object(bg, 'STILL_HELD', 0):
+        assert bg.composed('run1') == words
+        assert bg.own_post('run1', words, act) == {}, 'nothing sent: the words still in the box - a click, never a post'
+        c.clicked = 1
+        got = bg.own_post('run1', words, act)
+    assert got == {'browser': True, 'done': 'posted', 'url': 'https://social.example/p/2', 'picture': True, 'image': 'ledger.png'}, got
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger change', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(act)})
+    s.decide_review(rid, 'approved', json.dumps({**act, 'result': {'performed': act['what'], **got}}), 'owner')
+    v = card.view(s, s.get_review(rid))
+    assert (v['post'], v['url'], v['words']) == ('posted', 'https://social.example/p/2', 'Posted on Hearth with its picture - https://social.example/p/2.'), v

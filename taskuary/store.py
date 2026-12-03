@@ -1729,7 +1729,7 @@ class SQLiteStore:
                          ('chatgpt', 'ChatGPT (your plan)'),
                          # answers typed questions and emits no text at all, so it is a card you can
                          # paste a key on but never a brain - see the comment on llm.AI_TYPES
-                         ('typesafe', 'TypeSafe Jev (decisions only)'),
+                         ('typesafe', 'TypeSafe Jev (decisions only)'), ('subq', 'SubQ Snap (decisions only)'),
                          ('mssql', 'Microsoft SQL Server'),
                          ('telegram', 'Telegram'), ('whatsapp', 'WhatsApp'),
                          ('linkedin', 'LinkedIn'),

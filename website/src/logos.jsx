@@ -502,6 +502,8 @@ LOGOS.fathom = (p) => <T p={p} bg="#2b2a33" text="F" />;
 LOGOS.textline = (p) => <T p={p} bg="#2563eb" text="T" />;
 LOGOS.sweepwidget = (p) => <T p={p} bg="#f2545b" text="SW" size={9} />;
 // Agent Desktop: Vercel's black, with a monogram - a tool the owner installs, as Reason Network is
+// SubQ: a monogram, as the other key cards with no mark of their own
+LOGOS.subq = (p) => <T p={p} bg="#111827" text="SQ" size={9} />;
 LOGOS.agent_desktop = (p) => <T p={p} bg="#000" text="AD" size={9} />;
 // the organisation's own AI wears Taskuary's mark (ui.jsx TaskuaryMark's file): it is no vendor's product, and the shared AI
 // sparkle read as one more provider (the owner, 2026-10-20)

@@ -237,7 +237,7 @@ def test_unset_is_the_reports_own_brain_which_is_today():
 
 def test_a_typesafe_judge_asks_jev_and_returns_booleans():
     cfg = {'route': {'alert': {'how': 'ai', 'when': 'a job has not run in over two hours'}}}
-    with mock.patch('taskuary.jev.ask', return_value={'alert': (True, 0.91)}) as ask:
+    with mock.patch('taskuary.decide.ask', return_value={'alert': (True, 0.91)}) as ask:
         out = reports.judge_for(_with_jev(), cfg, None)('0 rows\n\nnothing came back', ['alert'], cfg)
     assert out == {'alert': True}
     state, questions = ask.call_args[0][1], ask.call_args[0][2]
@@ -252,7 +252,7 @@ def test_a_typesafe_judge_asks_jev_and_returns_booleans():
 
 def test_a_jev_that_fails_says_it_did_not_answer_so_the_run_reaches_you():
     cfg = {'route': {'alert': {'how': 'ai', 'when': 'x'}}}
-    with mock.patch('taskuary.jev.ask', side_effect=RuntimeError('529')):
+    with mock.patch('taskuary.decide.ask', side_effect=RuntimeError('529')):
         assert reports.judge_for(_with_jev(), cfg, None)('s', ['alert'], cfg) is None
 
 
@@ -271,7 +271,7 @@ def test_a_judge_that_did_not_answer_leaves_the_run_unjudged_and_it_reaches_you(
 def test_the_one_place_that_knows_which_road_picks_the_decision_model_over_the_brain():
     """Passed apart, never sniffed apart: `decide` must not have to guess what it was handed."""
     cfg = {'route': {'alert': {'how': 'ai', 'when': 'x'}}}
-    with mock.patch('taskuary.jev.ask', return_value={'alert': (False, 0.04)}):
+    with mock.patch('taskuary.decide.ask', return_value={'alert': (False, 0.04)}):
         assert reports.decide_for(_with_jev(), cfg, res(), llm_saying('ALERT: yes'))['alert'] is False
     # ...and with nothing chosen it is the brain that answers, exactly as before
     assert reports.decide_for(MemoryStore(), cfg, res(), llm_saying('ALERT: yes'))['alert'] is True

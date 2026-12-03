@@ -281,7 +281,7 @@ test("a chat opens with the top of its newest reply at the top of the view, unle
     const tops = hs.map((_, i) => hs.slice(0, i).reduce((a, b) => a + b, 0));
     const rows = hs.map((_, i) => ({ name: i, parentElement: { closest: () => null }, hasAttribute: (n) => n === "data-tq-row-cards" && cards.includes(i),
       getBoundingClientRect: () => ({ top: 60 + tops[i] - view.scrollTop }) }));
-    return { view, root: { querySelectorAll: () => rows }, tops };
+    return { view, root: { querySelectorAll: (q) => (q.includes("act-state") ? [] : rows) }, tops };
   };
   const long = chat([120, 80, 120, 900]);                       // his line, a reply, his line, a reply taller than the view
   long.view.scrollTop = long.view.scrollHeight - 400;           // ...wherever it stood before: the answer does not depend on it
@@ -293,8 +293,12 @@ test("a chat opens with the top of its newest reply at the top of the view, unle
   const carded = chat([120, 700, 260], [2]);                    // a reply and the cards it set up under it
   assert.equal(openAt(carded.view, carded.root), carded.tops[1], "the reply's top, its cards under it");
   const nested = chat([120, 700]), inner = { parentElement: { closest: () => ({}) }, hasAttribute: () => false, getBoundingClientRect: () => ({ top: 9999 }) };
-  nested.root.querySelectorAll = ((all) => () => [...all, inner])(nested.root.querySelectorAll());
+  nested.root.querySelectorAll = ((all) => (q) => (q.includes("act-state") ? [] : [...all, inner]))(nested.root.querySelectorAll(""));
   assert.equal(openAt(nested.view, nested.root), nested.tops[1], "a row inside a row is not the chat's newest");
+  // ...round-3 walk, F4: a card waiting on him opens in view - its foot at the view's foot - however far under the newest reply's top it stands
+  const asks = chat([120, 1400, 80]), card = { closest: () => null, parentElement: { closest: () => null }, getBoundingClientRect: () => ({ top: 60 + 1300, bottom: 60 + 1500 }) };
+  asks.root.querySelectorAll = ((all) => (q) => (q.includes("act-state") ? [card] : all))(asks.root.querySelectorAll(""));
+  assert.equal(openAt(asks.view, asks.root), 1500 + 8 - 400, "the waiting card, not the reply's top");
 });
 
 test("a failed turn says its failure once: the error step the open chat patched in gives way to the turn's own line (walk 19)", async () => {

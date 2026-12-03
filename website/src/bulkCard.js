@@ -49,7 +49,11 @@ export const rowOpens = (id, i, { open, sample = 2 }) => open.has(id) || (i < sa
 // agent for the site is not done until it went (cardqueue.handed, as the server's `sets` reads it): the card stays on it till then
 export const tabsOf = (rows, run, step = null) => {
   if (!(rows || []).length || !rows.every((r) => r.Tab)) return null;
-  const st = rows.map((r) => ((step && step.card === r.ReviewId) || handed(r) ? { waiting: true } : rowState(r, run))), front = st.findIndex((s) => s.waiting);
+  const st = rows.map((r) => ((step && step.card === r.ReviewId) || handed(r) ? { waiting: true } : rowState(r, run))), w = st.findIndex((s) => s.waiting);
+  // ...and one that is over shows the tab its last press settled (round-3 walk, F4: after a reload it showed the last in the row instead)
+  // ...when it went up, for a post handed for the site (cardqueue.went_up: its result's `at`), else his press
+  const at = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.at || r.DecidedAt || ""); } catch { return String(r.DecidedAt || ""); } };
+  const front = w >= 0 ? w : rows.reduce((b, r, i) => (at(r) >= at(rows[b]) ? i : b), 0);
   return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].moved ? { moved: true } : st[i].waiting || st[i].done ? {} : { no: true }),
     ...(st[i].failed && !st[i].waiting ? { failed: true } : {}) }));
 };

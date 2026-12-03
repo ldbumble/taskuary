@@ -184,6 +184,11 @@ export const shortUrl = (u, max = 64) => {
 // an empty tab took it: a black about:blank beside an agent that only searched and asked where and when. Nothing shows - no view, no
 // chip - until the agent opens a page; a sign-in, a hand-over and a held act all wait on one (isBlankPage below).
 export const showsBrowser = (open, url) => !!open && !isBlankPage(url);
+// ...A CHAT'S PAGE (`quiet`) only while he has a part on it (`need`), once read for the step handed (`fresh`) - or one he opened himself (`mine`).
+// A page ALREADY ON HIS SCREEN (`was`) stays through a step handed again and read afresh (round-3 walk 2: after a reload the chat went 811 -> 361
+// -> 811 -> 361 px as the same step was handed again under a page already shown); a coding canvas keeps the view once seen (`kept`)
+export const pageShown = ({ quiet, need, fresh, was, mine, kept, open, url }) =>
+  showsBrowser(open, url) ? (quiet ? (need && (fresh || was)) || mine : true) : !quiet && kept;
 
 // WHO SHAPES THE PAGE. Every tab watching one session used to set its viewport - a phone and a desktop on
 // the same task fought, and the desktop's page came back phone-shaped between black bars (2026-10-02).

@@ -12,7 +12,7 @@ import {
   parseMessage,
   ratioFromPointer,
   shortUrl,
-  showsBrowser,
+  showsBrowser, pageShown,
   toPage,
   viewportFor,
   viewportMoved,
@@ -266,4 +266,15 @@ test("the tab shown follows its page: a move on it renames it, never the tabs be
   const now = moved(tabs, "http://127.0.0.1:8080/device");
   assert.deepEqual(now.map((t) => [t.name, t.url]), [["127.0.0.1", "http://127.0.0.1:8080/device"], ["Portal", "https://portal.example/"]]);
   assert.equal(moved(now, "http://127.0.0.1:8080/device"), now, "the same page is no change");
+});
+
+// Round-3 walk 2: after a reload the chat's width went 811 -> 361 -> 811 -> 361 px - the step handed again under a page already on his screen hid
+// it until the fresh read answered. A page on his screen stays; one never shown still waits for its read (the browser audit, 2026-11-15)
+test("a chat's page on his screen stays while its step is read afresh; one never shown waits for that read", () => {
+  const at = { quiet: true, need: true, mine: false, kept: false, open: true, url: "https://pay.example/device" };
+  assert.equal(pageShown({ ...at, fresh: false, was: true }), true, "shown, and the same step handed again: it stays");
+  assert.equal(pageShown({ ...at, fresh: false, was: false }), false, "never shown: it waits for the read made for its step");
+  assert.equal(pageShown({ ...at, fresh: true, was: false }), true);
+  assert.equal(pageShown({ ...at, need: false, fresh: true, was: true }), false, "his part over: it goes");
+  assert.equal(pageShown({ ...at, quiet: false, need: false, fresh: false, was: false, open: false, kept: true }), true, "the canvas keeps its last view");
 });

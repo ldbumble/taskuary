@@ -181,6 +181,19 @@ test("a tab whose press failed reads failed: settled, with its own mark", () => 
   assert.deepEqual(tabsOf([row(1, "LinkedIn"), via(true)], null).map((t) => t.done), [false, true]);
 });
 
+// Round-3 walk, F4 (rule 10): a settled four-tab card showed X - the tab settled last - and after a reload Reddit, the last in the row. A card
+// that is over is drawn as it settled: in front, the tab its last press settled, read off what each row kept (its DecidedAt)
+test("a set that is over shows the tab settled last, after a reload as before it", () => {
+  const row = (id, Tab, Status, DecidedAt) => ({ ReviewId: id, Kind: "action", Status, Batch: "k1", Tab, DraftText: "{}", DecidedAt });
+  const tabs = tabsOf([row(1, "X", "approved", "2026-12-03 00:33:40"), row(2, "Bluesky", "rejected", "2026-12-03 00:31:02"),
+    row(3, "LinkedIn", "rejected", "2026-12-03 00:31:20"), row(4, "Reddit", "rejected", "2026-12-03 00:32:05")], null);
+  assert.deepEqual(tabs.map((t) => [t.name, t.front]), [["X", true], ["Bluesky", false], ["LinkedIn", false], ["Reddit", false]]);
+  // ...pressed first and handed for the site, it settled when it went up - after the others were dismissed
+  const went = row(1, "X", "approved", "2026-12-03 00:30:00");
+  went.FinalText = JSON.stringify({ result: { browser: true, done: "posted", at: "2026-12-03 00:33:40" } });
+  assert.equal(tabsOf([went, row(2, "Reddit", "rejected", "2026-12-03 00:32:05")], null).find((t) => t.front).name, "X");
+});
+
 // The owner, 2026-12-02: "if it can't be solved on card it should move on always" - the tabs left move to a new card below, marked so here
 test("a tab moved to the card below reads moved, never not-done", () => {
   const row = (id, Tab, extra = {}) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "k1", Tab, DraftText: "{}", ...extra });

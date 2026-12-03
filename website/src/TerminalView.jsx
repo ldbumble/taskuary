@@ -22,7 +22,7 @@ import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
-import { paneLayout, paneShare, ratioFromPointer, rememberFold, rememberRatio, savedFold, savedRatio, shortUrl, showsBrowser, isLocalPage, isBlankPage,
+import { paneLayout, paneShare, ratioFromPointer, rememberFold, rememberRatio, savedFold, savedRatio, shortUrl, pageShown, isLocalPage, isBlankPage,
   viewOnScreen, CHIP_BELOW, PAGE_SHOW, isLinked, unlink } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
@@ -809,7 +809,9 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   }, []);
   // ...and the agent's canvas keeps the view once seen, on its last frame, while the session lives (`ended`)
   // ...and an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
-  const showingBrowser = !!sid && (quiet ? (need && readFor === handed.current || mine) && showsBrowser(browser.open, browser.url) : showsBrowser(browser.open, browser.url) || (stack && seen));
+  const shownWas = useRef(false);
+  const showingBrowser = !!sid && pageShown({ quiet, need, fresh: readFor === handed.current, was: shownWas.current, mine, kept: stack && seen, open: browser.open, url: browser.url });
+  shownWas.current = showingBrowser;
   const ended = !quiet && stack && seen && !browser.open;
   // ...ONE LAYOUT for every slot and kind (paneLayout): the agent's own file waits folded until he opens it, never a page his step is on
   const layout = paneLayout(width, showingBrowser, folded || (isLocalPage(browser.url) && !localOk && !(need || yourTurn)));

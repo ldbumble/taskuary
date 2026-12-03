@@ -373,9 +373,14 @@ export const anchorShift = (view, a) => (a?.el?.isConnected ? a.el.getBoundingCl
    The top of the newest row - the turn its trailing cards belong to - goes to the top of the view, or the end where that is nearer (a short
    reply, a chat that fits). -> the scrollTop to open at. Held there for OPEN_HOLD ms while rows measure themselves in, unless he moves first */
 export const OPEN_HOLD = 1000;
+// ...AND A CHAT WITH A CARD WAITING ON HIM OPENS ON THAT CARD (round-3 walk, F4: reloaded, it opened on the reply's top, the waiting question a
+// screen under it): its foot at the view's foot, its top where it is taller - every time, whatever reply stands above it (revealAt)
 export const openAt = (view, root) => {
   const end = view.scrollHeight - view.clientHeight;
   if (end <= 0 || !root) return Math.max(0, end);
+  const wait = [...root.querySelectorAll('[data-tq-act-state="waiting"]')].filter((c) => !c.closest("[inert]") && !c.parentElement?.closest("[data-tq-act-state]")).pop();
+  if (wait) return revealAt({ scrollTop: 0, scrollHeight: view.scrollHeight, clientHeight: view.clientHeight,
+    getBoundingClientRect: () => ({ top: view.getBoundingClientRect().top - view.scrollTop }) }, wait);
   const rows = [...root.querySelectorAll("[data-tq-item]")].filter((r) => !r.parentElement?.closest("[data-tq-item]"));
   let i = rows.length - 1;
   while (i > 0 && rows[i].hasAttribute("data-tq-row-cards")) i -= 1;

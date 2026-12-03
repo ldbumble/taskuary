@@ -786,13 +786,16 @@ def received(home, thread: str, said: str) -> bool:
 CELL_SETTLE = 1.0                # seconds after its turn's end for Codex to have written the rollout through
 def read_in_cell(store, tid, turn, said: str) -> None:
     "Once `turn` is over, hand on `said` - the answer its call was given - where its Codex model never received it. Nothing on other roads."
-    if (road := rollout_of(turn)) is None: return
+    if rollout_of(turn) is None: return
     import threading
     from .workerstate import STOP
     def watch():
         while turn.alive and not STOP.is_set(): STOP.wait(0.5)
         time.sleep(CELL_SETTLE)
-        if received(*road, said): return
+        # ...ITS CONVERSATION READ ONCE THE TURN IS OVER (the recorded walks, 2026-12-02: every answer of a task's first turn handed on again,
+        # the model had read each): a first turn's conversation is named only as it ends (GeneralSession takes its brain's id then) - read at
+        # the call, it was none, no rollout was found, and the answer it had received went to the agent a second time
+        if (road := rollout_of(turn)) and received(*road, said): return
         logger.info(f'task {tid}: its Codex model never received the answer its call was given - handed on')
         handed_on(store, tid, said=f'Your call was answered after it had gone: {said}')
     threading.Thread(target=watch, daemon=True, name=f'cell-{tid}').start()
@@ -2112,7 +2115,12 @@ def answered(out) -> str:
         return answer(not_done=one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
                       next=one_line(got.get('fix') or '') or 'go on with what does not hang on it', data=got)
     # ...what it says it did is its done - a card's press, what came of it; a card's, what it stands as (propose's `shown`), before the record of every card
-    k = next((k for k in ('came_of_it', 'says', 'shown', 'your_cards') if got.get(k)), '')
+    # ...WHAT CAME OF A CARD IS SAID ONCE (the whole-app walk, 2026-12-02: his answer stood in `done` and again in `came_of_it`): it stays in
+    # `came_of_it`, the field a dropped call's answer is recovered from (unheard), and `done` names the act alone
+    if got.get('came_of_it'):
+        r = next((v for v in (got.get('review'), got.get('review_id')) if isinstance(v, int) and not isinstance(v, bool)), None)
+        return answer(done=f'card rv{r} settled' if r else 'his cards settled', data=got)
+    k = next((k for k in ('says', 'shown', 'your_cards') if got.get(k)), '')
     return answer(done=one_line(got[k]) if k else 'as its fields say', data=got)
 # ...AND THE STEP IS ONE THE AGENT CAN TAKE THROUGH THE DOOR IT CAME IN BY (the truth judge, 2026-11-18): `taskuary --message ZZZ` from a shell
 # agent read "Next: search_messages lists them" - a tool it does not have. A thing an agent can do is named from ONE table, by its name on each

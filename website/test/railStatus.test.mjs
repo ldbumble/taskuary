@@ -230,3 +230,17 @@ test("a chat task's waiting move wears the hand, waving, on the rail and in the 
   assert.deepEqual([server.badge, server.anim], ["👋", "wave"]);
   assert.equal(railStatus({ lane: "approve", kind: "review" }).badge, BADGE.approve, "a reply ready to send keeps its flag");
 });
+
+// THE RECORDED WALKS, 2026-12-02: his press on a card - the header's read said "agent working" while the rail's older one still waved; a card
+// raised - the header waved while the rail still spun. Each surface drew a different moment. The newer read of the task speaks for both.
+test("the row and the header draw the newer of the rail's read and the task's own, in either direction", () => {
+  const waving = { key: "blocked", word: "waiting for your input", mark: "👋", spins: false }, at = { key: "working", word: "agent working", spins: true };
+  for (const [was, now] of [[waving, at], [at, waving]]) {
+    const row = { lane: was.key, kind: "task", tid: 7, chat: true, State: was }, page = { working: now.spins, state: now.key, status: now };
+    const st = railStatus(row, false, page);
+    assert.equal(st.key, now.key, `${was.key} -> ${now.key}: the row takes the newer read`);
+    assert.deepEqual(taskStatus({ chat: true, rail: row, state: was.key, page, live: { alive: true, waiting: !was.spins } }), st,
+      `${was.key} -> ${now.key}: the header says what the row says`);
+    assert.equal(railStatus(row, false, null).key, was.key, "no newer read: the row's own");
+  }
+});

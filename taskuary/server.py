@@ -2488,13 +2488,13 @@ def _earlier(d: dict) -> list:
 
 
 @app.get('/api/tasks/{task_id}')
-def task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool = False):
+def task_detail(task_id: int, rev: str = '', whole: bool = False):
     """ONE TASK AS ITS PAGE DRAWS IT, read every 3 s while an agent works. Each setting and document its many readers ask (the owner's addresses,
     the AI pick, trusted organisations, SOUL.md for the owner's name) is read once for the whole read (store.held_settings). `whole`: every
     message in full (Came from's Show all) - else a long task's older ones ride as who, where and when (_cut_messages). The connections, the
     mailboxes and the accounts' profiles are read once for it too (readonce)."""
     from .readonce import once
-    with store.held_settings(), once(): return _task_detail(task_id, rev, opened, whole)
+    with store.held_settings(), once(): return _task_detail(task_id, rev, whole)
 
 # A LONG TASK'S READ CARRIES ITS NEWEST MESSAGES WHOLE (the load run, 2026-11-24: a 2,000-line chat's task read was 2 MB and 6-16 s, polled every
 # 3 s beside its conversation, which is where its chat is drawn from): the rest ride as who, where and when - Came from counts and names them
@@ -2520,7 +2520,7 @@ def _cut_messages(d: dict, keep: set) -> None:
     d['routes'] = [r for i, r in enumerate(rs) if r.get('MessageId') in whole or r is made or i >= len(rs) - KEEP_MESSAGES]
     d['messagesCut'] = sum(1 for m in d['messages'] if m.get('stub'))
 
-def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool = False):
+def _task_detail(task_id: int, rev: str = '', whole: bool = False):
     # ...A CARD THAT IS OVER IS SENT AS ITS CHAT KEEPS IT (card.kept_rows: the owner, 2026-12-02, "the chat is a straight transcript; past cards
     # mean nothing"): its review as it settled, with its view - never read again. Only the reviews of cards still open are read (`live`)
     d = store.task_detail(task_id, live=True)
@@ -2553,9 +2553,6 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     tr = store.last_transcript(task_id)
     rs = _resumable(task_id)[0]
     from . import assistant, concierge, general, origin, workflows
-    # ...A TASK PAGE OPENED (`opened`: its page's first read of it - never a prefetch, a rail card or a poll) starts the judgement its chat's
-    # next turn will read (general.warm): made while the owner reads and types, the first turn's prompt no longer waits seconds on it
-    if opened: general.warm(store, task_id, d.get('task'))
     # ...and whether its channel can carry a reply, as /api/reviews says: without it a Teams draft offered Send, and
     # the press came back "not sent" instead of the card offering Copy & close from the start
     full = d.get('messages') or []

@@ -756,9 +756,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       // again and its calming poll counts the read as unchanged. Only while the page draws exactly what the server last said (an edit made
       // here in place is not that, and the next read puts the server's word back)
       const held = servedDetail.current, rev = held && held.data === detailNow.current && held.id === id ? held.data.rev : "";
-      // ...and the page's first read of a task says it was OPENED: its chat's next turn starts being prepared (server: general.warm)
-      const opened = held?.id !== id;
-      const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : opened ? { opened: 1 } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
+      const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
       if (stale(id)) return;
       // ...and "nothing new" is the fresh word too: what stands is the server's, pressable
       if (data?.same) { setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }

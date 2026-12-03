@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import cardqueue, context, funnel, general, origin, outbound, proposals, server
+from taskuary import cardqueue, funnel, general, origin, outbound, proposals, server
 from tests.processing.test_cold_rail_after_restart import _traced, _two_profiles, home, restarted  # noqa: F401 - the shared home
 
 pytestmark = pytest.mark.timeout(300)   # each counts a press over a filled home (~20-60s)
@@ -41,7 +41,6 @@ def desk(restarted, monkeypatch):
     monkeypatch.setattr(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
     monkeypatch.setattr(outbound, 'send_block', lambda *a, **k: '')
     monkeypatch.setattr(proposals, '_run', lambda *a, **k: {'done': True})
-    monkeypatch.setattr(context, 'warm', lambda *a, **k: None)
     started = mock.MagicMock(); started.return_value.send_prompt.return_value = 'On it.'
     monkeypatch.setattr(general, 'start_session', started)
     # ...the rail as he left it before the press. His first open makes what it makes once, on its own thread - his mailboxes' signatures read
@@ -104,7 +103,7 @@ BOUND = {'open': 157, 'poll': 121, 'poll same': 3, 'chat open': 92, 'send': 340,
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
     s, tid, *_ = desk
-    n = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}', params={'opened': 1}).raise_for_status())
+    n = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}').raise_for_status())
     assert n < BOUND['open'], f'opening a 60-line task ran {n} statements'
 
 

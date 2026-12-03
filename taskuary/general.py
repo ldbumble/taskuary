@@ -1529,13 +1529,6 @@ def reads_hub(task: dict | None) -> bool:
     return not is_dock(task) and (task or {}).get('SourceRef') not in ('connector:setup', SETUP_REF)
 
 
-def warm(store, tid: int, task: dict | None) -> None:
-    "A chat's next turn will read what is known about its task: that judgement starts now, behind the caller (context.warm)."
-    if handles(task) and reads_hub(task):
-        from . import context
-        context.warm(store, tid)
-
-
 def dock_task(store, actor='owner') -> tuple[dict, bool]:
     """Return the one durable guide conversation shared by desktop and remote chat."""
     raw = store.get_setting('assistant_dock_task_id')
@@ -2198,8 +2191,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # facts as a coding session: how the business works, decisions, ownership, people and traps.
     # API-backed assistants cannot run taskuary's voting commands, so hand them the facts without
     # advertising controls they do not have; CLI sessions receive the action line separately.
-    # ...on a task, what the Hub knows that bears on it is the brief's own (context.recall, in WHAT THE HUB KNOWS below): this block is the
-    # guide's chat alone, which has no task to recall for
+    # ...on a task, the Hub is the agent's own read (past_work): this block is the guide's chat alone
     from . import handbook as hub
     hub_query = '' if not dock else ' '.join([
         str(task.get('Title') or ''), str(task.get('Summary') or ''),
@@ -3941,7 +3933,6 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
     if (h := origin.keeps_him(store, tid)): return {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}
-    warm(store, tid, t)               # ...what is known about the task is judged while the line is kept and the turn starts (context.warm)
     # ...A TASK HE TYPES INTO IS HIS TO END (selfclose.claim, as a session he opened): its agent answers and waits - told to close the task when
     # finished, a coding agent spent a plain question's answer on wrapping up (the recorded walk, 2026-11-11)
     if not handles(t):

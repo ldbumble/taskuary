@@ -408,11 +408,12 @@ def view_set(store, rows: list) -> dict:
     return {'state': _of(store, rows)['state'], 'rows': {r['ReviewId']: view(store, r, off) for r in rows}}
 
 
-def views(store, rows: list, past=()) -> list:
+def views(store, rows: list, past=(), q: dict = None) -> list:
     """Review rows, each with its `view` beside its raw fields - what the server sends wherever it sends review rows. -> the same list. `past`:
-    rows the chat has moved past, greyed from this read on as they will read once its agent hears it (proposals.written_past)."""
+    rows the chat has moved past, greyed from this read on as they will read once its agent hears it (proposals.written_past). `q`: the task's
+    line (cardqueue.state) where the caller read it already - its moved-past and queued rows are the task's off-table, never read again."""
     from .proposals import SET_ASIDE
-    offs = {}
+    offs = {int(rows[0]['TaskId']): set(q['past']) | set(q['queued'])} if q is not None and rows and rows[0].get('TaskId') else {}
     off = lambda t: offs[t] if t in offs else offs.setdefault(t, store.off_table(t) if t else set())
     for r in rows or []:
         if not (r and r.get('ReviewId')): continue

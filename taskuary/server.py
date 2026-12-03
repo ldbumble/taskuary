@@ -2498,7 +2498,7 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     # ...and each card as it IS (card.views: the one view every surface draws) - what the chat moved past greyed in place from this read on,
     # as it will read once its agent hears that (proposals.written_past)
     from . import card
-    card.views(store, d['reviews'], past=q['past'])
+    card.views(store, d['reviews'], past=q['past'], q=q)
     # ...and WHAT WAITS ON HIM, card by card, in the order the page brings them (card.waiting - the one answer to "a card waits")
     d['waits'] = [{k: c.get(k) for k in ('id', 'kind', 'sort', 'state', 'rids', 'front', 'what')} for c in card.waiting(store, task_id)]
     # a session that has ended still leaves work to close out, so the page has to know one

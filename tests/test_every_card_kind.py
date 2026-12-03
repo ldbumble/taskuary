@@ -519,7 +519,10 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
             general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
         th.join(10)
     said, err = box['out']
-    assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
+    # ...once as what came of the call: its `done` is that answer in the one shape (agenttools.answered, the fold), beside the record it was read from
+    import json as _json
+    got = _json.loads(said)
+    assert not err and got['came_of_it'].count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
     from taskuary import events
     assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
 

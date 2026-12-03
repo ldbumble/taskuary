@@ -225,7 +225,9 @@ def card(store, r: dict) -> None:
     from .cardqueue import _pressed, _words, what
     from .conversation import unwritten
     r = store.get_review(r['ReviewId']) or r
-    v = card.view(store, r)
+    # ...what became of it, never whether it waits on him now (view's `waits`/`lit`): the task's off-table - every pending card judged moved past
+    # or queued, the chat's inputs and holds read for it - was read for each card event a press wrote (release-40 CI: a Dismiss ran 318 statements)
+    v = card.view(store, r, off=())
     if v['state'] == 'pressed' or r.get('Status') == 'held' or unwritten(r): return     # ...a send still going out is no state yet; a reply nobody wrote is no card
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
     olds = [json.loads(x['Body']) for x in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id", (tid, f'card:{rid}:%'))]

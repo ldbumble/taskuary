@@ -45,10 +45,14 @@ AT = "((i) => { " + DEEP + r""" const b = deepAll('[data-tq-send="' + i + '"]')[
 # them, and the first post carrying them that is new - its own permalink, else none
 _HELD = r""" const boxes = deepAll('textarea, input, [contenteditable]').filter((e) => e.isConnected && !(e.parentElement && e.parentElement.isContentEditable));
   const held = boxes.some((e) => bare(e.isContentEditable ? e.innerText : e.value).includes(bare(words)));"""
-MARK = "((words) => { " + COMPOSER + r""" carrying(words).forEach((e) => e.setAttribute('data-tq-was', '')); return true; })"""
+# ...AND A PAGE IT WENT TO AFTER THE SEND IS ITS LINK where the post carries none of its own (walk 5: X's Post led to /@alex/2, the card read
+# "Posted" with no link): the address before the press is kept on the document (data-tq-at) - a new document, or another address, is a move
+MARK = "((words) => { " + COMPOSER + r""" carrying(words).forEach((e) => e.setAttribute('data-tq-was', ''));
+  document.documentElement.setAttribute('data-tq-at', location.href); return true; })"""
 SEEN = "((words) => { " + COMPOSER + _HELD + r"""
   const fresh = held ? null : carrying(words).find((e) => !e.hasAttribute('data-tq-was'));
-  return { held, fresh: !!fresh, link: fresh ? permalink(fresh) : '' }; })"""
+  const at = document.documentElement.getAttribute('data-tq-at'), moved = at !== location.href && /^https?:/.test(location.href);
+  return { held, fresh: !!fresh, link: fresh ? permalink(fresh) || (moved ? location.href : '') : '' }; })"""
 
 
 def pick(before: dict, now: dict) -> list:

@@ -105,3 +105,27 @@ def test_a_form_composer_takes_its_title_by_structure_and_its_one_submit(page):
 def test_a_post_whose_page_turns_into_a_sign_in_is_sent_and_not_seen_and_its_agent_checks_it(page):
     v, told = put_up(page(LOGIN), X('Gail Moreno joins the finance team on Monday.'))
     assert (v['state'], v['post']) == ('handed', 'unconfirmed') and len(told) == 1 and 'does not show the post' in told[0], (v, told)
+
+
+# ...a composer whose Post leads to the post's own page (a route change, as X's does): the post there carries no link of its own
+ROUTED = FORMLESS.replace("document.getElementById('feed').prepend(a); box.innerText = ''; send.disabled = true;",
+                          "history.pushState({}, '', '/@alex/2'); document.body.innerHTML = '<article><p></p></article>'; "
+                          "document.querySelector('p').innerText = box.innerText;")
+
+
+def test_a_post_whose_send_leads_to_its_own_page_has_that_page_as_its_link(page, allow_test_port):
+    """Walk 5: X's Post led to /@alex/2 and the card read "Posted" with no link. The page the send went to, carrying the new post, is its link."""
+    import http.server
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(ROUTED.encode())
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); port = allow_test_port(srv.server_address[1])
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        c = page('<p>blank</p>'); c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/compose'})
+        end = time.time() + 10
+        while time.time() < end and not c.js("!!document.getElementById('box')"): time.sleep(.05)
+        v, told = put_up(c, X('The ledger export now rounds totals to cents.'))
+        assert (v['state'], v['post'], v['url'], told) == ('done', 'posted', f'http://127.0.0.1:{port}/@alex/2', []), (v, told)
+    finally: srv.shutdown()

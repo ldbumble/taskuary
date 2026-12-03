@@ -520,6 +520,8 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
         th.join(10)
     said, err = box['out']
     assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
+    got = json.loads(said)          # ...the reply the agent reads: his words in what came of the card, the act alone in `done`
+    assert 'Approvals that wait for a press' in got['came_of_it'] and 'Approvals' not in got['done'], got
     from taskuary import events
     assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
 

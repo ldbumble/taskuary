@@ -2115,7 +2115,12 @@ def answered(out) -> str:
         return answer(not_done=one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
                       next=one_line(got.get('fix') or '') or 'go on with what does not hang on it', data=got)
     # ...what it says it did is its done - a card's press, what came of it; a card's, what it stands as (propose's `shown`), before the record of every card
-    k = next((k for k in ('came_of_it', 'says', 'shown', 'your_cards') if got.get(k)), '')
+    # ...WHAT CAME OF A CARD IS SAID ONCE (the whole-app walk, 2026-12-02: his answer stood in `done` and again in `came_of_it`): it stays in
+    # `came_of_it`, the field a dropped call's answer is recovered from (unheard), and `done` names the act alone
+    if got.get('came_of_it'):
+        r = next((v for v in (got.get('review'), got.get('review_id')) if isinstance(v, int) and not isinstance(v, bool)), None)
+        return answer(done=f'card rv{r} settled' if r else 'his cards settled', data=got)
+    k = next((k for k in ('says', 'shown', 'your_cards') if got.get(k)), '')
     return answer(done=one_line(got[k]) if k else 'as its fields say', data=got)
 # ...AND THE STEP IS ONE THE AGENT CAN TAKE THROUGH THE DOOR IT CAME IN BY (the truth judge, 2026-11-18): `taskuary --message ZZZ` from a shell
 # agent read "Next: search_messages lists them" - a tool it does not have. A thing an agent can do is named from ONE table, by its name on each

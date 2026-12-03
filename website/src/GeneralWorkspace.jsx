@@ -163,7 +163,15 @@ export const ArrivedWords = ({ words }) => {
   return <><span ref={el} className={`tq-aui-arrived-words${open ? " tq-aui-arrived-open" : ""}`} dir="auto">{words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };
-const Arrived = ({ mail, prev = null }) => mail.map((x, i0, list) => {
+// ...AND A LINE KEPT FROM THE AGENT CARRIES ITS WAY ON (walk 8, 2026-12-03: "Not passed to the agent - sender not verified" with nothing to
+// press anywhere): his Trust, on the line itself - the one Trust press (server.task_trust), which hands the agent what was kept
+const KeptTrust = ({ tid, label, onChanged }) => {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const trust = () => { setBusy(true); setErr(""); api.post(`/api/tasks/${tid}/trust`).then(() => onChanged?.()).catch((e) => { setErr(errText(e)); setBusy(false); }); };
+  return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
+    {!!err && <span className="tq-aui-arrived-kept">{err}</span>}</>;
+};
+const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.map((x, i0, list) => {
   const all = prev ? [prev, ...list] : list, i = i0 + (prev ? 1 : 0);
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
   return <div key={i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""}>
@@ -182,6 +190,7 @@ const Arrived = ({ mail, prev = null }) => mail.map((x, i0, list) => {
     {!!x.earlier?.length && <Earlier mail={x.earlier} />}
     {/* ...a notice kept from the agent says so on itself, in one line (origin.QUIET_LINE, the owner 2026-11-25) */}
     {!!x.kept && <span className="tq-aui-arrived-kept" data-tq-arrived-kept="">{x.kept}</span>}
+    {!!x.kept && !!x.trust && !!tid && <KeptTrust tid={tid} label={x.trust} onChanged={onChanged} />}
   </div>;
 });
 // ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
@@ -587,7 +596,7 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
     if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={folds(prev, x)} ran={ranUnder(items, i)} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
       cards={cardsOf(x)} foot={x.id === landIn ? landing : null} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
-    if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} /></div>;
+    if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }
     return <div key={x.id} className={`tq-aui-message tq-aui-press${prev && (prev.kind === "press" || prev.kind === "note") ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-chat-press="">
       <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}</div></div>;

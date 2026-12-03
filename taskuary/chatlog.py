@@ -446,7 +446,8 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
     from .origin import QUIET_LINE, quiet
     if any(x['kind'] == 'arrival' for x in out) and (q := quiet(store, tid)):
         for x in out:
-            if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'] = QUIET_LINE
+            # ...with its way on (rule 4: no dead ends): his Trust on that line, the one Trust press, which hands its agent what was kept
+            if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}"
     lvl = level_of(store, store.get_task(int(tid)) or {}, level)
     return {'items': [detailed(x, lvl) for x in out], 'level': lvl, **({'also': side} if also else {})}
 

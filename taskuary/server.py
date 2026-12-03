@@ -1,7 +1,7 @@
 """The local HTTP API + built-in minimal web UI. Localhost-only by default; set
 [server].token in config to require an X-Taskuary-Token header (for LAN/self-hosting).
 """
-import asyncio, collections, contextlib, contextvars, copy, json, re, secrets, sys, threading, time, weakref
+import asyncio, collections, contextlib, contextvars, copy, functools, json, re, secrets, sys, threading, time, weakref
 from .card import waiting_row
 import requests
 from starlette.concurrency import run_in_threadpool
@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.datastructures import DefaultPlaceholder
+from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -375,7 +377,23 @@ async def _lifespan(_app):
         except Exception as e: logger.warning(f'closing: the share listener did not stop - {e}')
         instance.release()           # the next start in this process (a test, a restart) takes the folder again
 
+class _EncodedRoute(APIRoute):
+    """EVERY ANSWER IS ENCODED ON ITS OWN WORKER THREAD (_encoded): a plain route's dict went back to FastAPI, which ran jsonable_encoder over
+    it on the event loop - the Assistant's history, a dashboard's 1.4 MB of rows, the bell - and every other request, a press's included,
+    waited behind it (2026-12-03: Next ~2 s, a dashboard ~3 s on "Reading its rows" while the page's polls landed)."""
+    def __init__(self, path, endpoint, **kw):
+        # ...a route that names its own answer (an HTML page, a status) keeps it as FastAPI makes it
+        if not asyncio.iscoroutinefunction(endpoint) and isinstance(kw.get('response_class'), DefaultPlaceholder) and kw.get('status_code') is None:
+            f = endpoint
+            @functools.wraps(f)
+            def endpoint(*a, **k):
+                out = f(*a, **k)
+                return out if isinstance(out, Response) else _encoded(out)
+        super().__init__(path, endpoint, **kw)
+
+
 app = FastAPI(title='Taskuary', docs_url='/api/docs', lifespan=_lifespan)
+app.router.route_class = _EncodedRoute
 ACTOR = 'owner'
 # Attaching a terminal repaints it: the rendered replay, then the one-column wiggle's full redraw.
 # That output is ours, not the agent's, so idle() must not count it (Term.quiet_for).
@@ -7465,7 +7483,9 @@ def walk_start(body: RailWalkBody = None):
 def walk_next(body: RailWalkBody = None):
     from . import railwalk
     body = body or RailWalkBody()
-    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read)
+    # ...his press answers off the rail it knows, as a close does (railwalk._known): an agent at work writes every few seconds, so the cache
+    # was empty at almost every Next and the press built the whole rail first (~2 s, 2026-12-03). The page reads the rail behind the answer
+    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read, rows=railwalk._known(store) if body.light else None)
     except ValueError as e: raise HTTPException(422, _refused(e))
     return _walk_answer(out, body)
 

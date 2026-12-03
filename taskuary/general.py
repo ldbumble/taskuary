@@ -3190,7 +3190,7 @@ class GeneralSession:
             # classifying one message. The dock is the Assistant's own chat and keeps the quick
             # gear it shares with triage (aidefaults). See the 2026-09-16 spec.
             build_args['gear'] = 'light' if is_dock(self.store.get_task(self.task_id)) else 'main'
-            # ...ONE AGENT, its gear the router's (brainroute): triage judges no difficulty, so only the owner's own correction on the task moves it
+            # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
             from . import apiagent

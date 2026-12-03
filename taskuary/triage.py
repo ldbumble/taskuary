@@ -84,7 +84,8 @@ FIELDS = {
 }
 
 # TRIAGE ROUTES, AND NOTHING ELSE (the redesign, 2026-11-23): which task an arrival belongs to, who sent it, work or FYI - and a name for
-# its row. It writes no summary, no to-dos, no offer, no difficulty: those were readings the task's agent got as fact, and a reading of a
+# its row - and the task's level (difficulty), which only picks the AI the owner set for it (brainroute), never told to the agent. It
+# writes no summary, no to-dos, no offer: those were readings the task's agent got as fact, and a reading of a
 # file it never opened ("no attached data") overrode what the message said. The agent reads the message itself.
 # room for the verdict: the default 400 cut a thinking model off before it wrote a word (llm.ROOM, 2026-10-15)
 TRIAGE_TOKENS = 2000
@@ -176,6 +177,8 @@ URGENT = PRIORITY        # the 2026-09-25 name for the one bullet an older docum
 DUE, SENDER, DANGER, MEET = (_bullet('due'), _bullet('sender_class'), _bullet('danger'), _bullet('meet'))
 LEVELS = ('regular', 'important', 'urgent')
 DATA = _bullet('data_class')
+DIFFICULTY = _bullet('difficulty')   # the task's level - quick, standard, hard - for Settings > AI routing (the owner, 2026-12-03)
+DIFFICULTIES = ('quick', 'standard', 'hard')
 DANGER_KINDS = {'steer': 'agent', 'scam': 'owner'}      # the attack, and whom it is aimed at (message.DangerAim)
 def danger_of(v) -> tuple | None:
     """(warning, aim) when the verdict's `danger` names an attack by its kind, else None. A bare sentence is no verdict: it is how a model's
@@ -204,7 +207,7 @@ def worded(text: str, lean: bool = True) -> str:
 # the keys few mails answer: under a schema the provider enforces every key must be written, so these ride in ONE group that is null
 # as a whole (verdict_schema) - the title stays enforced, which is what the schema is for (TQ-0665)
 MORE = ('danger', 'needs_browser', 'needs_desktop', 'meet')
-ALWAYS = ('intent', 'why', 'title', 'sender_class', 'asks_owner')
+ALWAYS = ('intent', 'why', 'title', 'sender_class', 'asks_owner', 'difficulty')
 # ...said in words to a brain with no schema to carry it (a CLI), and the group named to one that has
 # ...`same_problem` with them on a chat line: its "no" makes a line that continues a task a new job (relationship_of), which silence does not
 def lean_out(chat: bool = False) -> str:
@@ -362,6 +365,8 @@ def verdict_schema(candidates=None, skills=None, same=False, goals=False, coding
     if notes and not lean: p['notes_applied'] = {'type': ['array', 'null'], 'items': {'type': 'string'}}
     # what kind of data it carries: once the owner limits sensitive data to marked AIs, this is what is limited
     p['data_class'] = {'type': ['string', 'null'], 'enum': [*DATA_CLASSES, None]}
+    # ...and how much thought the work takes: the level Settings > AI routing gives an AI (brainroute.judged)
+    p['difficulty'] = {'type': ['string', 'null'], 'enum': [*DIFFICULTIES, None]}
     if goals: p['serves'] = {'type': ['object', 'null'], 'additionalProperties': False, 'required': ['task', 'step', 'done'],
                              'properties': {'task': {'type': 'integer'}, 'step': {'type': 'string'}, 'done': {'type': 'boolean'}}}
     if lean:
@@ -984,6 +989,7 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
             if not shape and DANGER not in base: system += '\n\n' + DANGER
             if not shape and '"meet"' not in base: system += '\n\n' + MEET         # ...and whether it asks for a time to meet (2026-10-20)
             if not shape and '"data_class"' not in base: system += '\n\n' + DATA                   # ...and what data it carries (2026-10-25)
+            if not shape and '"difficulty"' not in base: system += '\n\n' + DIFFICULTY       # ...and the task's level (2026-12-03)
             # ...and whether a joining line refines the task's own ask, wherever a task it may join was shown (2026-10-28)
             if not shape and 'refines' not in base and (home or same_ids or candidates is not None): system += '\n\n' + REFINES
             if not shape and '**repeat**' not in base and (home or same_ids or candidates is not None): system += '\n\n' + REPEAT
@@ -1095,6 +1101,7 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
                 if wide and wide.lower() not in ('null', 'none') and (home or same_ids or candidates is not None):
                     out['task_title'] = wide
                 if j.get('data_class') in DATA_CLASSES: out['data_class'] = j['data_class']
+                if j.get('difficulty') in DIFFICULTIES: out['difficulty'] = j['difficulty']
                 # ...left out on the lean answer it IS ordinary - the one answer that was recorded where a missing one was not (store.judge_task)
                 elif lean and 'data_class' not in j: out['data_class'] = 'ordinary'
                 if out['intent'] == 'task' and j.get('needs_browser') is True: out['needs_browser'] = True

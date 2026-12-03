@@ -247,7 +247,7 @@ class TriageRoutesOnlyTests(unittest.TestCase):
         t = s.get_task(tid)
         self.assertEqual(t['Title'], 'Reconcile the October ledger')                       # the row's name is triage's
         self.assertNotIn('TRIAGE', t.get('Summary') or ''); self.assertEqual(s.task_checklist(tid), [])
-        self.assertIsNone(s.task_judged(tid).get('Difficulty'))
+        self.assertEqual(s.task_judged(tid).get('Difficulty'), 'quick')   # ...but its level, which picks his AI for it (Settings > AI routing)
 
     def test_a_mail_on_its_threads_task_joins_it_and_triage_writes_nothing_on_it(self):
         from unittest import mock

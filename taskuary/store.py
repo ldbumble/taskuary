@@ -1705,10 +1705,6 @@ class SQLiteStore:
             # writer; a Fixed the owner chose carries who saved it (brainroute.set_panel, the Settings row), so only the seed moves
             self.cx.execute("UPDATE setting SET Value='auto', UpdatedBy='migration' WHERE Name='ai_route_mode' AND Value='fixed' "
                             "AND COALESCE(UpdatedBy, '')=''")
-            # HOW HARD AND HOW SURE ARE HIS ALONE (2026-11-23): what triage judged before that ruling is cleared, so only his own
-            # correction makes a task quick or hard (brainroute.judged reads only his either way)
-            self.cx.execute("UPDATE task_judged SET Difficulty=NULL, Sure=NULL WHERE COALESCE(By, '')<>'owner' "
-                            "AND (Difficulty IS NOT NULL OR Sure IS NOT NULL)")
             # ...and the poll's old seed of 10 moves under the cache window the same way (the owner, 2026-11-11: "if you have to
             # move triage to 5 minutes to keep cache it's worth it"): a 10 somebody typed carries its writer and stays
             self.cx.execute("UPDATE setting SET Value=?, UpdatedBy='migration' WHERE Name='poll_minutes' AND Value='10' "
@@ -4948,16 +4944,15 @@ class SQLiteStore:
     def task_judged(self, task_id) -> dict:
         return self._one('SELECT * FROM task_judged WHERE TaskId=?', (int(task_id),)) or {}
     def judge_task(self, task_id, v: dict, by: str) -> dict:
-        """Triage's newest word on how hard and how sure, unless the owner corrected it - theirs stands. The data class only ever
-        goes UP from a reading: one sensitive message makes the task sensitive (the worst wins, as origin does), and only the owner
-        brings it back down. A judgement the verdict did not give is left as it was.
-        HOW HARD AND HOW SURE ARE THE OWNER'S ALONE (2026-11-23): triage judges no difficulty, so a verdict that still carries one - an older
-        stored verdict reused, an owner's own TRIAGE.md that asks for it - moves nothing; only his correction on the task does."""
+        """Triage's newest word on the task's level (quick, standard, hard: the AI Settings > AI routing gives it), unless the owner
+        corrected it - theirs stands, and no later triage writes over it. How sure is his alone. The data class only ever goes UP
+        from a reading: one sensitive message makes the task sensitive (the worst wins, as origin does), and only the owner brings it
+        back down. A judgement the verdict did not give is left as it was."""
         was = self.task_judged(task_id); owner = by == 'owner'
-        held = not owner
+        held = was.get('By') == 'owner' and not owner
         d, sure, dc = v.get('difficulty'), v.get('sure'), v.get('data_class')
         new = {'Difficulty': was.get('Difficulty') if held or d not in ('quick', 'standard', 'hard') else d,
-               'Sure': was.get('Sure') if held or not isinstance(sure, bool) else int(sure),
+               'Sure': was.get('Sure') if not owner or not isinstance(sure, bool) else int(sure),
                'DataClass': dc if dc in ('ordinary', 'sensitive') and (owner or dc == 'sensitive' or not was.get('DataClass')) else was.get('DataClass')}
         if was and all(new[k] == was.get(k) for k in new) and not owner: return was
         self._exec_unseen('INSERT OR REPLACE INTO task_judged (TaskId,Difficulty,Sure,DataClass,By,At) VALUES (?,?,?,?,?,?)',
@@ -5457,7 +5452,7 @@ class SQLiteStore:
         if isinstance(verdict, dict) and isinstance(verdict.get('thread'), dict) and mid:
             verdict = {**verdict, 'thread': thread_pinned(verdict['thread'], mid)}
             if tid: self._exec('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps(verdict['thread'], default=str), tid))
-        if isinstance(verdict, dict) and tid: self.judge_task(tid, verdict, 'triage')     # how hard, how sure, what data (the router)
+        if isinstance(verdict, dict) and tid: self.judge_task(tid, verdict, 'triage')     # the task's level, what data (the router)
         return self._exec('''INSERT INTO route
             (MessageId,TaskId,Decision,Score,Reason,CandidatesJson,RoutedBy,CreatedAt,RawOutput,ParseError,VerdictJson)
             VALUES (?,?,?,?,?,?,?,?,?,?,?)''',

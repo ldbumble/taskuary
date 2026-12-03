@@ -1058,11 +1058,11 @@ def test_then_is_kept_on_the_card_whatever_road_raised_it_and_a_rewrite_without_
     """One rule on every road a card is raised by - an agent's tool (general CLI, Codex, API agents over MCP), `taskuary --reply/--draft --then`
     (the CLI's endpoint, server._raising) and a TASKUARY-PROPOSE mark - kept on the card itself, so a restart between the card and his press
     keeps it. A later raise of the same card speaks for it: rewritten with no `then`, its press wakes nobody."""
-    s = MemoryStore(); tid = Factory(s).task('Write the onboarding skill')
-    text = '# Onboarding\nwhen: a new hire starts\nDay one: the laptop.'
+    s = MemoryStore(); tid = Factory(s).task('Onboard the new hire')
+    text = '5'
     doors = {'propose': lambda t, p: {'ok': bool(q := proposals.queue(s, t, p)), 'review': q and q['reviewId']}}
     def raise_(then, words):
-        p = {'action': 'save_skill', 'slug': 'onboarding', 'text': words}
+        p = {'action': 'settings', 'changes': [{'name': 'poll_minutes', 'value': words}]}
         if road == 'tool': agenttools.call(s, tid, 'propose', {'kind': 'act', **p, **({'then': then} if then else {})}, doors)
         elif road == 'marker': proposals.queue(s, tid, {**p, **({'then': then} if then else {})})
         else:
@@ -1074,7 +1074,7 @@ def test_then_is_kept_on_the_card_whatever_road_raised_it_and_a_rewrite_without_
     s.decide_review(first['ReviewId'], 'approved', None, 'owner')
     with mock.patch.object(general, 'to_agent', return_value='woke') as told:
         assert general.approved(s, tid, 'Approve', 'saved', review=first['ReviewId']) == 'woke'
-        assert not card.carries_on(again := s.get_review(raise_('', text + ' The badge.')['ReviewId']))
+        assert not card.carries_on(again := s.get_review(raise_('', text + '0')['ReviewId']))
         s.decide_review(again['ReviewId'], 'approved', None, 'owner')
         assert general.approved(s, tid, 'Approve', 'saved', review=again['ReviewId']) == ''
     assert told.call_count == 1

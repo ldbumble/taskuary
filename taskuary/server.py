@@ -209,7 +209,7 @@ async def _lifespan(_app):
         except Exception as e: logger.warning(f'first-run finish flag not settled: {e}')
         try: _firstrun.offer_about(store)             # ...but one that never answered About your work opens on it, once
         except Exception as e: logger.warning(f'About your work not offered: {e}')
-        try: skills.folder(); skills.move_cards(store)   # the pages kept as playbooks are skills now, and so are the cards raised for them
+        try: from . import proposals as _p; skills.folder(); _p.retire_skill_cards(store)   # the pages kept as playbooks are skills now; a skill card still waiting is greyed
         except Exception as e: logger.warning(f'the old playbooks were not moved: {e}')
         try: skills.purge()                        # Recently deleted keeps a skill KEEP_DAYS, then it goes for good
         except Exception as e: logger.warning(f'deleted skills not purged: {e}')
@@ -1399,6 +1399,19 @@ def plan_goal(tid: int, text: str):
     """The model writes the goal's steps (goals.plan - one planner for the New sheet, Re-plan and triage's goal)."""
     from . import goals
     goals.plan(store, tid, text)
+
+
+class SkillUndoBody(BaseModel):
+    key: str
+
+
+@app.post('/api/tasks/{task_id}/skill-learned/undo')
+def skill_learned_undo(task_id: int, body: SkillUndoBody):
+    """Undo on the line a skill the work taught left at the foot of the task's chat (skill_learn.undo): the old words back, or the new skill
+    removed - once; the line says what came of it."""
+    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
+    from . import skill_learn
+    return skill_learn.undo(store, task_id, body.key)
 
 
 @app.post('/api/tasks/{task_id}/read-ask')
@@ -2842,12 +2855,7 @@ def _assistant_payload(task_id: int, session=None):
             # still open, and `resting` - typing answers it as the next turn, which starts the agent again
             # ...and a step handed over on a page that has closed since says so, its one press bringing it back (browsergate.shown_ask)
             'asking': (asking_ := taskstate.asking(store, task, session)),
-            # A SKILL DRAFTED IN THIS CONVERSATION IS APPROVED IN IT (the owner, 2026-10-21): "Draft ready on the task" pointed at
-            # Close out, which a live session hides - Approve was reachable only after Stop and save, which nothing said to press
-            'skillDrafts': [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' "
-                                                       "ORDER BY ReviewId", (task_id,))
-                               if _proposals._action(r) in ('save_skill', 'save_skill')],
-            # ...AND A HELD BROWSER ACT, the same way (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
+            # A HELD BROWSER ACT IS APPROVED IN THE CONVERSATION (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
             # by Stop and save - which closed the agent's browser, and then Approve said "the agent's browser is closed"
             'browserActs': (acts_ := taskstate.browser_acts(store, task_id)),
             # ...and WHETHER HE HAS A PART ON THE PAGE, said once here (taskstate.needs_owner) - the page drew its own answer from the ask's id

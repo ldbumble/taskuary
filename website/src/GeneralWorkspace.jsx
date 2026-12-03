@@ -57,7 +57,7 @@ import { plural } from "./timeWords.js";
 import ConnectAi from "./ConnectAi.jsx";
 import ReviewDecision, { ActReview, AskedCard, PageCtx } from "./ReviewDecision.jsx";
 import { withPicks } from "./questionsCard.js";
-import { askNote, heldActsLine, proposalFrom } from "./reviewProposal.js";
+import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import BriefLine from "./BriefLine.jsx";
 import { OneBox } from "./AgentSummary.jsx";
 import HeldStart from "./HeldStart.jsx";
@@ -70,7 +70,7 @@ import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import Artifact from "./Artifact.jsx";
+import Artifact, { ReviewCard } from "./Artifact.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
 const textOf = (message) => (message?.content || []).filter((p) => p.type === "text").map((p) => p.text).join("\n").trim();
@@ -532,6 +532,24 @@ const NotSent = ({ c }) => <Artifact className="tq-conv-past" data-tq-past-card=
    own place from the words it had then (`was`), never moved, never gone, and no line saying why */
 const wasCard = (c, rv) => <ReviewDecision key={c.id} past review={c.what !== "action" ? { ...(rv || { ReviewId: c.review, Kind: c.what }), DraftText: c.was.text }
   : rv || { ReviewId: c.review, Kind: "action", DraftText: JSON.stringify({ what: c.was.text }) }} />;
+/* A SKILL THE WORK TAUGHT (skill_learn.py; the owner, 2026-12-03: "Can have [a] skill update [note] on bottom if user wants to see it"): one quiet
+   line at the chat's foot, never a card - the change a press away, drawn by the review card's own `change` field (its old words against its new,
+   all of it new for a new skill), and Undo: the old words back, or the new skill removed. Its result is said on the line itself */
+function SkillLine({ x, tid, onChanged, more }) {
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [why, setWhy] = useState("");
+  const undo = () => { setBusy(true); setWhy(""); api.post(`/api/tasks/${tid}/skill-learned/undo`, { key: x.id })
+    .then((r) => { if (!r.data?.ok) setWhy(r.data?.why || "It could not be undone."); onChanged?.(); })
+    .catch(() => setWhy("It could not be undone.")).finally(() => setBusy(false)); };
+  return <div className={`tq-aui-message tq-aui-press${more ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-skill-learned={x.skill}>
+    <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}
+      {" · "}<button type="button" className="tq-aui-arrived-more-btn" data-tq-skill-see="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? "Hide" : x.was == null ? "See it" : "See the change"}</button>
+      {!x.undone && <>{" · "}<button type="button" className="tq-aui-arrived-more-btn" data-tq-skill-undo="" disabled={busy} onClick={undo}>Undo</button></>}</div>
+    {!!why && <div className="tq-aui-note tq-aui-note-error" role="alert">{why}</div>}
+    {open && <ReviewCard id={x.id} kind="skill" state="done" label={x.skill} why={x.why || ""}
+      fields={[{ key: "skill", type: "change", label: "SKILL.md", value: String(x.now || ""), was: x.was == null ? "" : String(x.was) }]} />}
+  </div>;
+}
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `nodes`: the cards the page draws, by the review each is of ([{key, rid, node}]); `next`: the reply that waits, at the card it is. */
 function Conversation({ items, nodes = [], posts = [], reviews = [], next = null, landing = null, landAt, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
@@ -597,6 +615,7 @@ function Conversation({ items, nodes = [], posts = [], reviews = [], next = null
       cards={cardsOf(x)} foot={x.id === landIn ? landing : null} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
+    if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }
     return <div key={x.id} className={`tq-aui-message tq-aui-press${prev && (prev.kind === "press" || prev.kind === "note") ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-chat-press="">
       <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}</div></div>;
@@ -641,7 +660,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 </div>; };
 
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onSent, onClearAttachments, onAttach, onAttachBack, pics = null,
-  prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, drafts = [], acts = [], onDraftDecided,
+  prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, turnCards = null, queued = null, stopTries = null, hold = null, trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
@@ -826,10 +845,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}
             {!askAt && askNode}
-            {/* ...a chat whose page places no cards itself (a walk's, a journey's): a drafted skill and a held act are approved here */}
-            {!turnCards && !!drafts?.length && <Box data-tq-skill-drafts="" sx={{ mt: 1.5, mx: { xs: 1, sm: 2 }, p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)" }}>
-              <Typography variant="caption" sx={{ display: "block", color: DIM, mb: 0.75 }}>{askNote(drafts[0])}</Typography>
-              {drafts.map((r) => <ReviewDecision key={r.ReviewId} review={r} onChanged={onDraftDecided} />)}</Box>}
+            {/* ...a chat whose page places no cards itself (a walk's, a journey's): a held act is approved here */}
             {!turnCards && !!acts?.length && <Box data-tq-browser-acts="" sx={{ mt: 1.5, mx: { xs: 1, sm: 2 }, p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)" }}>
               <Typography variant="caption" sx={{ display: "block", color: DIM, mb: 0.75 }}>{heldActsLine(acts)}</Typography>
               {acts.map((r) => <ReviewDecision key={r.ReviewId} review={r} onChanged={onDraftDecided} />)}</Box>}
@@ -1138,7 +1154,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const steps = checklist || (() => { try { const a = JSON.parse(task?.Checklist || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
   const thread = (
     <SkillNames.Provider value={skills}><LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made ? "Taskuary" : AGENT_TURN}>
-    <WorkCtx.Provider value={{ reviews, checklist: steps, acts: [...(data?.browserActs || []), ...(data?.skillDrafts || [])], next,
+    <WorkCtx.Provider value={{ reviews, checklist: steps, acts: data?.browserActs || [], next,
       cards: data?.cards || [], refresh }}>
     <PageCtx.Provider value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
     <OutputsCtx.Provider value={{ tid: task.TaskId, listed: data?.outputs, versions: data?.turnOutputs, views: viewHomes(turnsNow) }}><TaskLinks tid={task.TaskId}>
@@ -1150,7 +1166,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
         asking={asking} onAnswer={answerAsk}
         name={name}
-        drafts={data?.skillDrafts || []} acts={actsHere} onDraftDecided={refresh} seed={seed}
+        acts={actsHere} onDraftDecided={refresh} seed={seed}
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
           ? <div className="tq-aui-ask" data-tq-chat-ask="">{readingOf(data?.thread || task?.ThreadJson).asking}</div> : null}
         came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} stopTries={chat ? stopTries : null} hold={conv.list?.hold || null} trustOnRow={trustOnRow} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}

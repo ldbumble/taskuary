@@ -451,9 +451,6 @@ def what(store, u: dict, addr: bool = False) -> str:
         return plural(len(rows), press[1] if len(press) == 2 else 'step')
     if r.get('Kind') == 'action':
         if (n := own_name(r)): return n                                     # ...an issue by its own name
-        p = _p(r)
-        from .proposals import SKILL
-        if p.get('action') == SKILL: return 'the skill'
         from .proposals import act_words, cut
         return cut(act_words(r.get('Reason')), 90) or 'the next step'
     try: own = json.loads(r.get('Deliver') or '{}') or {}

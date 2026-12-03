@@ -192,16 +192,16 @@ class ThePlaybooksAreMovedOnce(unittest.TestCase):
         self.assertEqual(slugs, {'bill', 'bill-2', 'onboard'})
         self.assertEqual(skills.read('bill'), ONBOARD)
 
-    def test_a_card_raised_under_the_old_name_still_saves_on_his_press(self):
-        s = MemoryStore(); tid = s.create_task({'Title': 'Post the hardware store charge', 'Kind': 'general'}, 't')
+    def test_a_card_raised_for_one_before_is_greyed_where_it_stands_never_run(self):
+        """Skills learn from the work by themselves now (skill_learn.py): a skill card still waiting from before - under the old name too - is
+        set aside at startup, kept where it stood, and its task's old mark taken off; nothing is filed."""
+        s = MemoryStore(); tid = s.create_task({'Title': 'Post the hardware store charge', 'Kind': 'general', 'Tags': proposals.HELD}, 't')
         rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'file a new PLAYBOOK',
                             'DraftText': json.dumps({'action': 'write_playbook', 'slug': 'card-bill', 'text': OLD_BILL})})
-        self.assertEqual(skills.move_cards(s), 1); self.assertEqual(skills.move_cards(s), 0)
-        rv = next(r for r in s.list_reviews('pending') if r['ReviewId'] == rid)
-        self.assertEqual(card.sort_of(rv), 'skill')
-        out = verdicts.decide(s, rv, 'approve', None, None, 'owner')
-        self.assertEqual(out['result']['skill'], 'card-bill')
-        self.assertIn('Use when a transaction or statement line', skills.parse(skills.read('card-bill'))['description'])
+        self.assertEqual(proposals.retire_skill_cards(s), 1); self.assertEqual(proposals.retire_skill_cards(s), 0)
+        rv = s.get_review(rid)
+        self.assertEqual(rv['Status'], 'superseded'); self.assertTrue(proposals.passed(rv))
+        self.assertIsNone(skills.read('card-bill')); self.assertNotIn(proposals.HELD, s.get_task(tid)['Tags'] or '')
 
 
 def _llm_saying(answer):
@@ -263,7 +263,8 @@ SESSION = 'matched the hardware store to vendor 87, expense account 6120, create
 
 class NoEndingDraftsOne(unittest.TestCase):
     """The owner, 2026-11-26: a side model read every finished task and drafted a skill in its agent's place - a second voice, a
-    12,000-character call per task, and the thing that reopened a task he had closed. It is gone: the agent offers one itself."""
+    12,000-character call per task, and the thing that reopened a task he had closed. It is gone; the work keeps the skills, once a task is
+    over, on the memory's clock, with no card (skill_learn.py)."""
     def setUp(self): _clean()
 
     def _task(self, s, tags=''):
@@ -294,40 +295,10 @@ class NoEndingDraftsOne(unittest.TestCase):
         self.assertFalse([a for a in asked if 'KIND OF JOB' in a or 'SKILL.md' in a], 'a model was asked whether this was a skill')
         self.assertEqual(s.get_task(chat)['Status'], 'done')                # ...and nothing held the task open for one
 
-    def test_the_agent_road_and_the_switch(self):
+    def test_an_agent_raises_no_skill_card(self):
         s = MemoryStore(); tid = self._task(s)
-        # an agent proposes one itself - by its tool (tests/test_agent_toolbox.py) or in its transcript; the same gate applies
         made = proposals.collect(s, tid, 'TASKUARY-PROPOSE ' + json.dumps({'action': 'save_skill', 'slug': 'bill', 'text': BILL}))
-        self.assertEqual([m['action'] for m in made], ['save_skill'])
-        rv = s.list_reviews('pending')[0]
-        self.assertEqual(rv['Kind'], 'action'); self.assertIn('save a SKILL', rv['Reason'])
-        self.assertEqual(skills.list_all(), [])                        # nothing on disk yet
-        # approving files it - and an edit made in the Review box is what gets filed
-        out = verdicts.decide(s, rv, 'approve', BILL.replace('anything over $500', 'anything over $200'), None, 'owner')
-        self.assertEqual(out['result']['skill'], 'bill'); self.assertIn('anything over $200', skills.read('bill'))
-        s.set_setting('playbooks_enabled', '0', 'owner')
-        self.assertEqual(proposals.validate(s, {'action': 'save_skill', 'slug': 'x', 'text': BILL})[0], False)
-
-    def test_one_its_agent_offered_is_not_cancelled_by_the_agents_own_finish(self):
-        """A skill card was the one proposal a finish did not wait for (it was drafted after the close, and held the task by a mark of its
-        own). Raised by the agent with its work, it waits like a bill it proposed: the finish leaves the task waiting on him, the card
-        still to press, and his answer puts the task back on him - no mark, nothing reopened."""
-        from taskuary import wrapup
-        s = MemoryStore(); tid = self._task(s)
-        said = SESSION + '\nTASKUARY-PROPOSE ' + json.dumps({'action': 'save_skill', 'slug': 'vendor-check', 'text': ONBOARD, 'why': 'weekly'})
-        with mock.patch('taskuary.terminal.transcript_for', return_value=(said, 'coding', None)), mock.patch('taskuary.llm.build_llm', return_value=None), \
-             mock.patch('taskuary.handbook.enabled', return_value=False), \
-             mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'checked them', 'resolution': 'done'}):
-            wrapup.wrap(s, tid, close=True, actor='assistant')
-        t = s.get_task(tid)
-        self.assertEqual(t['Status'], 'waiting'); self.assertNotIn(proposals.HELD, t['Tags'] or '')
-        self.assertTrue(proposals.owed(s, tid)); self.assertFalse(hasattr(proposals, 'hold_for_skill'))
-        rv = next(r for r in s.list_reviews('pending') if r['TaskId'] == tid)      # the rail and the task page both read this
-        self.assertEqual(card.sort_of(rv), 'skill')
-        verdicts.decide(s, rv, 'approve', None, None, 'owner')
-        self.assertIsNotNone(skills.read('vendor-check'))
-        self.assertEqual(s.get_task(tid)['Status'], 'open')                       # answered: back on him, for his Mark done
-        self.assertFalse(proposals.owed(s, tid))
+        self.assertEqual(made, []); self.assertEqual(s.list_reviews('pending'), []); self.assertEqual(skills.list_all(), [])
 
 
 class OverTheApi(unittest.TestCase):
@@ -557,18 +528,18 @@ class SharedWithSomeoneElse(unittest.TestCase):
         out = c.get(f"/api/skills/{view['slug']}/export")
         self.assertEqual(out.headers['content-type'], 'application/zip'); self.assertEqual(out.content[:2], b'PK')
         self.assertIn(f"{view['slug']}.zip", out.headers['content-disposition'])
-        self.assertTrue(guard.denied('POST', '/api/skills/import'))                     # an agent proposes a skill; it never imports one
+        self.assertTrue(guard.denied('POST', '/api/skills/import'))                     # an agent never imports a skill
 
 
 if __name__ == '__main__':
     unittest.main()
 
 
-def test_a_skill_that_says_nothing_of_how_the_job_is_done_is_refused_at_every_door():
-    """The owner, 2026-11-11: an agent's skill card stood for his approval, blank. A name and when it applies passed the check, so the tool,
-    and the proposal gate both queued one with no steps. One rule, at the one gate, said to whoever wrote it."""
+def test_a_skill_that_says_nothing_of_how_the_job_is_done_is_refused():
+    """The owner, 2026-11-11: "why would you create a blank playbook". A name and when it applies is no skill: one rule (skills.check), and the
+    road that writes skills from the work (skill_learn.learn) files nothing that fails it."""
     import json
-    from taskuary import agenttools, skills, proposals
+    from taskuary import skill_learn, skills
     from taskuary.store import MemoryStore
     blank = '---\nname: month-end\ndescription: Close the month. Use when the month ends.\n---\n'
     full = blank + '1. Pull the ledger.\n2. Reconcile it.\n'
@@ -577,12 +548,9 @@ def test_a_skill_that_says_nothing_of_how_the_job_is_done_is_refused_at_every_do
         except ValueError as e: assert 'needs' in str(e)
     assert skills.check(full)['body'] and skills.check('# Month-end close\n\n1. Pull the ledger.\n2. Reconcile it.')['body']      # the steps written out under it
     s = MemoryStore(); tid = s.create_task({'Title': 'Close October', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    refused = []
-    assert proposals.queue(s, tid, {'action': 'save_skill', 'slug': 'month-end', 'text': blank, 'why': 'it recurs'}, refused=refused) is None
-    assert refused and 'how the job is done' in str(refused[0]) and not s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,))
-    try: agenttools.proposal_of({'action': 'save_skill', 'slug': 'month-end', 'text': blank}); raise AssertionError('the tool took it')
-    except ValueError as e: assert 'how the job is done' in str(e)
-    assert proposals.queue(s, tid, {'action': 'save_skill', 'slug': 'month-end', 'text': full, 'why': 'it recurs'})
+    s.add_comment(tid, 'claude', 'agent', 'Pulled the ledger and reconciled it.')
+    assert skill_learn.learn(s, tid, lambda *a, **k: json.dumps({'skill': 'month-end', 'text': blank})) is None
+    assert skills.read('month-end') is None
 
 
 # ── the skills a home starts with (skills.seed) ──────────────────────────────────────────────────────────────────────────────────────────

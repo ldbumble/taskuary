@@ -20,7 +20,7 @@ import json, re, time
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from loguru import logger
 from .timewords import plural
-from . import buttons, words
+from . import buttons
 
 MARK = 'TASKUARY-PROPOSE'
 BLOCK = re.compile(MARK + r'\s*(\{.*?\})', re.S)     # only for cutting junk a decode could not read (strip)
@@ -73,10 +73,6 @@ ACTIONS = {
     # a workflow step that failed, fixed by the model on the owner's say-so (flow.repair): the new list is saved only past their yes
     'repair_workflow': ("change this workflow's steps to the repaired list", ('source_id', 'flow'), None),
     'change_setup': ("change a report's or dashboard's setup", ('source_id', 'patch'), None),
-    # an agent that did a kind of job that will recur: its SKILL.md is filed only past the owner's click (skills.py). A change to one
-    # he has is the same card - what the outcome ledger counted about a kind of work as a `block` on it (skill_facts.py), or `lessons`
-    # onto it (skills.with_lessons, the owner 2026-11-05): a derived line never edits a skill on its own
-    'save_skill': ('save a SKILL - how this kind of job is done here - for the next agent to use', ('slug', 'text'), 'playbooks_enabled'),
     # An instruction that BELONGS in a switch should be written there, not left as a note the
     # classifier merely weighs - but nothing may change a switch on its own. So it arrives as a
     # proposal: the assistant says which switch it means, the owner's click applies it, and only the
@@ -299,8 +295,8 @@ def _edited(p: dict, final_text, fields: dict = None) -> dict:
 
 
 # A CHANGE TO SOMETHING STORED IS SHOWN AS WHAT IT WILL BE (the owner, 2026-11-24: "to edit text it should show the edited text?"): a routine's or
-# a report's new words each in a box of their own beside what they were (workflows.change_card), a setting's old value beside its new one, a
-# skill page beside the page it replaces - so the card can mark where it changed
+# a report's new words each in a box of their own beside what they were (workflows.change_card), a setting's old value beside its new one - so
+# the card can mark where it changed
 CHANGES = ('repair_workflow', 'change_setup')
 def change_card(store, p: dict) -> dict:
     a = p.get('action')
@@ -313,17 +309,6 @@ def change_card(store, p: dict) -> dict:
             try: return json.loads((store.get_connector_by_type(c['connector']) or {}).get('ConfigJson') or '{}').get(c['name'])
             except ValueError: return None
         return {**p, 'changes': [{**c, 'was': was(c)} for c in setting_changes(p)[0]]}
-    # ...A SKILL'S CARD IS ITS PAGE (the owner, 2026-11-26: "the card that shows the changes should bring up the skill card ... and show what
-    # the agent is editing"): the page he has under that name beside the new one - none for a new skill, so all of it reads as added - and
-    # the routines that use it, by title
-    # ...BY THE NAME THE PRESS WILL FILE IT UNDER (skills.filed_as - the real walk, 2026-11-26: an agent's new page for a skill he had came with
-    # no name of its own, its card read "new" with nothing marked, and the press wrote it over the old one)
-    if a == SKILL:
-        from . import skills, workflows
-        slug = skills.filed_as(str(p.get('slug') or '').strip(), str(p.get('text') or ''))
-        if slug and (was := skills.read(slug)) is not None:
-            used = workflows.uses_skill(store).get(skills.key(slug)) or []
-            return {**p, 'slug': slug, 'was_text': was, **({'used_by': used} if used else {})}
     return p
 
 
@@ -477,7 +462,7 @@ SETTING_ALLOW = {
     'funnel_hours': 'how far back the pipe reaches',
     'funnel_max': 'how much the pipe holds at once',
     'calendar_enabled': 'read your calendar',
-    'playbooks_enabled': 'let agents follow and propose skills',
+    'playbooks_enabled': 'let agents follow skills, and the work keep them',
     'agent_issues_enabled': 'treat GitHub issues as the tracker (off = GitHub items are rows on the work rail, not tasks)',
     'email_signature': 'the signature under every email you send',        # ...an agent's word on how he signs (server.agent_remember)
 }
@@ -488,16 +473,6 @@ def a_change() -> dict: return {(n := next(iter(SETTING_ALLOW))): (SETTING_VALUE
 SETTING_VALUES = {'answer_to_agent': ('auto', 'ask', 'off')}   # timeline_fade retired with the Timeline (audit, 2026-11-05)
 
 
-# A REFUSAL NAMES THE SWITCH THAT REFUSED, AND OPENS IT (design round 2, 2026-11-18): "the owner has that switch off" named none, and an agent
-# told the owner to "turn on pull requests under Policies" - a page of mail rules with no such switch. Each switch by its label where the owner
-# sees it, and the link that opens that place
-SWITCHES = {'playbooks_enabled': ('Use skills', words.name('sorting'), words.href('sorting') + '&key=playbooks_enabled')}
-def _switch_ok(store, name) -> bool: return not name or store.get_setting(name, '1') == '1'
-def switch_off(name) -> str:
-    """The switch `name` said as the owner finds it - and as HIS CHOICE (the owner, 2026-11-25: "it should find a way around it"): "only the
-    owner turns it on" was passed on to him as a step, over a switch that ships on and that he turned off."""
-    label, where, _ = SWITCHES[name]
-    return f'"{label}" is off on {where} - the owner\'s choice; nothing waits on it'
 
 
 def parse(text: str) -> list:
@@ -620,14 +595,14 @@ def unlike_shown(rv: dict, shown, verb: str, store=None) -> dict | None:
 
 
 def validate(store, p: dict) -> tuple:
-    """(ok, reason). The whole gate: known action, required fields present, switch on."""
+    """(ok, reason). The whole gate: known action, required fields present."""
     a = p.get('action')
     # ...AND SAYS WHAT WOULD BE ONE (the owner's rules, part 4: nothing an agent calls answers without what to do next): a Claude agent
     # proposed its LinkedIn post twice as 'post_linkedin', was told only "unknown action", and handed the post to the owner as prose
     if a not in ACTIONS: return False, (f"unknown action {a!r} - the actions an agent asks for are {', '.join([*(x for x in ACTIONS if x not in NOT_ASKED), 'change_routine'])}; a post, a send or a comment on one of "
                                         f"his systems is run_tool with its `type` one of {acts(a)}, and its words in `text` (connector_id "
                                         "where that system is connected)")
-    words, need, switch = ACTIONS[a]
+    words, need, _ = ACTIONS[a]
     if a == 'settings':
         changes, why = setting_changes(p)
         if not changes: return False, why
@@ -651,19 +626,8 @@ def validate(store, p: dict) -> tuple:
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
         return False, f"the {POSTS[p['type']]} post has no words, and a card with nothing to say cannot be pressed - give the post's words in `text`"
-    # NOTHING EMPTY IS PUT IN FRONT OF THE OWNER: a skill that could not be filed, or says nothing of how the job is done, is refused at
-    # this one gate - the tool, a marker in the agent's words, the on-close question - and its writer is told what it lacks
-    if a == SKILL:
-        from . import skills
-        try: skills.check(str(p.get('text') or ''))
-        except ValueError as e: return False, str(e)
     from . import trackers
     if (a == 'close_item' or p.get('type') in trackers.TYPES) and (why := trackers.check(p)): return False, why
-    # A CLOSE-OUT IS THE OWNER'S OWN ACT (the owner, 2026-09-27: "ask me before merge then do it"): the switches gate what
-    # an AGENT may ask for; the owner pressing Merge or Close issue on their own task needs no agent permission turned on.
-    # Only Taskuary raises one (parse strips the mark from anything an agent wrote).
-    if not p.get('closeout') and not _switch_ok(store, switch):
-        return False, f'{a} is not permitted - {switch_off(switch)}'
     return True, words
 
 
@@ -962,30 +926,23 @@ _ISSUE = re.compile(r'github\.com/([^/]+/[^/]+)/issues/(\d+)')
 _PULL = re.compile(r'github\.com/([^/]+/[^/]+)/pull/(\d+)')
 
 
-# ── A SKILL ITS AGENT OFFERED IS A CARD OF THE LINE LIKE ANY OTHER (the owner, 2026-11-26) ───────────────────────────────────────────
-# It is raised by the agent that did the job, while the work is on his screen, and it waits as every proposal waits: an agent's own
-# finish does not cancel it (owed), and the last one answered puts the task back on him (settle). Nothing drafts one after a task's
-# ending any more, so nothing has to bring a closed task back for it.
-SKILL = 'save_skill'
-# ...a task held open for one BEFORE that (the side model drafted it after the close, and the task was marked to wait): its answer
-# still lets it go (skill_answered). Nothing sets the mark now.
-HELD = 'held:playbook'
+# ── A SKILL IS NO CARD ANY MORE (the owner, 2026-12-03: "do it without asking user"): skills learn from the work by themselves
+# (skill_learn.py). A card an agent offered for one before that, still waiting, is greyed where it stands (retire_skill_cards) - never run.
+SKILL, HELD = 'save_skill', 'held:playbook'
+SKILLS_LEARN = 'skills learn from the work now - this card is not needed'
 
 
-def _pending(store, tid, sort):
-    from .card import pending
-    return pending(store, tid, sort)
-
-
-def skill_answered(store, tid: int, actor: str) -> None:
-    t = store.get_task(tid) or {}
-    tags = [x for x in str(t.get('Tags') or '').split(',') if x.strip()]
-    if HELD not in tags or _pending(store, tid, 'skill'): return
-    from . import workerstate as ws          # ...never back to done under work still live on it (a Continue since, 2026-11-01)
-    store.update_task(tid, {'Tags': ','.join(x for x in tags if x != HELD)}, actor)
-    if not owed(store, tid) and not ws.live_work(store, tid):
-        from . import concierge
-        concierge.close_task(store, tid, actor, save=False)
+def retire_skill_cards(store) -> int:
+    """At startup: each skill card still waiting (and one of the names before it) greyed where it stands, and the mark that once held its task
+    open taken off. How many."""
+    n = 0
+    for r in store._rows("SELECT ReviewId, TaskId FROM review WHERE Kind='action' AND Status IN ('pending','held') AND (DraftText LIKE '%save_skill%' "
+                         "OR DraftText LIKE '%write_playbook%' OR DraftText LIKE '%amend_playbook%')"):
+        if _action(store.get_review(r['ReviewId']) or {}) not in (SKILL, 'write_playbook', 'amend_playbook'): continue
+        n += bool(store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=SKILLS_LEARN))
+    for t in store._rows("SELECT TaskId, Tags FROM task WHERE Tags LIKE ?", (f'%{HELD}%',)):
+        store.update_task(t['TaskId'], {'Tags': ','.join(x for x in str(t['Tags']).split(',') if x.strip() and x != HELD)}, 'taskuary')
+    return n
 
 
 # A CARD YOU HAVE MOVED PAST IS OLD NEWS (the owner, 2026-11-10: "no once youa re passed it, it should stay where it is with buttons grayed
@@ -1009,7 +966,7 @@ RUN_REPLACED = "replaced by the routine's next run"          # workflows.land: a
 
 def passed(rv: dict | None) -> bool:
     "Whether review `rv` is a card the conversation moved past (move_on) - not pressable, and its press route says so (passed_why)."
-    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, PAGE_LEFT, RUN_REPLACED)
+    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, PAGE_LEFT, RUN_REPLACED, SKILLS_LEARN)
 
 
 def greyed_by_input(rv: dict | None) -> bool:
@@ -1291,7 +1248,6 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
     """After the owner answered a proposal: Approve ran only that act (the owner, 2026-10-18) - the task stays open for Mark
     done, and is said to be on them once nothing else of it waits; "not yet" on a close-out leaves it open and on them."""
     tid = rv.get('TaskId')
-    if tid and _action(rv) == SKILL and HELD in str((store.get_task(tid) or {}).get('Tags') or ''): return skill_answered(store, tid, actor)
     if not tid: return
     # a held step dismissed: the waiting agent hears it was not done
     if _action(rv) in HELD_ACTS and verb not in ('approve', 'edit'):
@@ -1346,14 +1302,12 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
     switch may have gone off between proposing and approving, and the approval does not
     grant the permission.
 
-    `final_text` is what was in the Review box when the owner approved. For a proposed
-    skill the box shows the page itself (not the JSON envelope), so an edited page is
-    what gets filed - the owner tightening its words before the first run is the point."""
+    `final_text` is what was in the Review box when the owner approved."""
     p = json.loads(rv.get('DraftText') or '{}')
     edited = str(final_text or '').strip() and not str(final_text).lstrip().startswith('{')
     # ...a close-out's box too, EMPTY AS PROPOSED INCLUDED (the spine audit, 2026-11-09): a merge with no summary shows an empty box that
     # reads "GitHub writes the merge message" - what the owner typed into it was dropped, and GitHub wrote the message all the same
-    if edited and p.get('action') in (SKILL, *CLOSEOUT): p['text'] = final_text.strip()
+    if edited and p.get('action') in CLOSEOUT: p['text'] = final_text.strip()
     # a tracker close-out's box IS its comment: what the owner left there goes, emptied included (None = pressed off the card, as filed)
     if p.get('action') == 'close_item' and final_text is not None and not str(final_text).lstrip().startswith('{'): p['text'] = str(final_text).strip()
     # ...a GitHub comment's box IS its words: what the owner left there is what is posted
@@ -1457,19 +1411,6 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
                 store.set_setting(c['name'], str(c['value']), actor)
                 done.append(f"{c['name']} = {c['value']}")
         out = {'changed': done}
-    elif a == SKILL:
-        from . import skills
-        if p.get('block') and not edited:      # the ledger's block onto the page as it is NOW (skill_facts)
-            from .people_pages import splice
-            p['text'] = splice(skills.read(p['slug']) or p['text'], p['block'])
-        elif p.get('lessons') and not edited:   # ...and its lessons, onto the page as it is NOW (with_lessons)
-            p['text'] = skills.with_lessons(skills.read(p['slug']) or p['text'], p['lessons'])
-        # ...a page written whole over the one its card showed: changed since by another hand, the marks he read were against a page that is
-        # gone - not saved over it (a routine's steps the same, below)
-        elif not (p.get('block') or p.get('lessons')) and p.get('was_text') is not None and (skills.read(p['slug']) or '') != p['was_text']:
-            raise RuntimeError('this skill has changed since the card was written - nothing was saved over it')
-        slug = skills.write(p['slug'], p['text'])
-        out = {'skill': slug, 'path': str(skills.path_of(slug))}
     elif a == 'repair_workflow':
         from . import flow, workflows
         if not isinstance(p.get('flow'), list): raise RuntimeError('the repaired steps are not a list')

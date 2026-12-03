@@ -176,15 +176,6 @@ def _install_fresh_routes(app, store):
                                 "DraftText": body.get("draft") or "Hi Erin, here is a long review of every flaw we found in the tool, one by one. Alex"})
         return {"taskId": tid, "reviewId": rid, "messageId": mid}
 
-    @app.post("/api/fixture/skill")
-    def fixture_skill(body: dict = Body(...)):
-        "A skill proposal on task `taskId`, as a job's ending drafts it - beside the reply that waits (browser/send-and-close over a skill)."
-        from taskuary import proposals
-        made = proposals.queue(store, int(body["taskId"]), {"action": "save_skill", "slug": body.get("slug") or "vendor-review",
-                               "text": "# Review a vendor tool\n\nWhen: a colleague asks for our review of a vendor tool.\n\n1. Collect the flaws.\n2. Send the review.\n",
-                               "why": "colleagues ask for vendor reviews every month"}, "assistant")
-        return {"reviewId": (made or {}).get("reviewId")}
-
     @app.post("/api/fixture/draft")
     def fixture_draft(body: dict = Body(...)):
         "A reply drafted on task `taskId` for its first mail, on the mail's channel - a second one waits its turn behind the first (cardqueue)."
@@ -556,11 +547,6 @@ def _install_fresh_routes(app, store):
         rv = proposals.queue(store, tid, {"action": "change_routine", "routine": cfg["title"], "prompt": body["now"], "why": body.get("why") or "Make future posts short",
                                           **(body.get("change") or {})})
         out = {"taskId": tid, "sourceId": sid, "review": rv}
-        for i, e in enumerate(body.get("skill_edits") or []):
-            t2 = store.create_task({"Title": e.get("title") or "Make the posts punchier", "Kind": "general", "Status": "open"}, "owner")
-            store.add_comment(t2, general.BRIEF_ACTOR, general.USER_TYPE, e.get("ask") or "Make my social posts punchier.")
-            store.add_comment(t2, "assistant", general.ASSISTANT_TYPE, e.get("said") or "How your posts are written lives in the skill - the card below changes it on your press.")
-            out[f"skill{i}"] = {"taskId": t2, "review": proposals.queue(store, t2, {"action": "save_skill", "slug": e["name"], "text": e["text"], "why": e.get("why") or ""})}
         return out
 
     @app.post("/api/fixture/routine")

@@ -63,7 +63,8 @@ export const closeoutOf = (review) => CLOSEOUT[proposalFrom(review)?.action] || 
 // a skill's file name from its title - skills.slugify's rule: lower case, every other run of characters one "-", cut, trimmed
 const slugify = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-+|-+$/g, "");
 
-// a proposal whose words ARE a skill's SKILL.md: a new one its agent drafted, or a change to one he has (the ledger's block, its lessons)
+// a proposal whose words ARE a skill's SKILL.md - one raised before skills learned from the work by themselves (skill_learn.py): only ever drawn
+// now as the record it is, greyed where it stood, never pressed
 export const PAGES = new Set(["save_skill"]);
 
 // a tool run's place (proposals.WHERE_KEYS, the same order) and what it carries: the text it writes, the query or script it runs,
@@ -140,10 +141,9 @@ const saysOf = (review) => String(review?.Reason || "").replace(/^the (agent pro
 // approve" under it - nothing on any card acts before its press, and the press says what it does
 const leadOf = (review) => { const says = saysOf(review); return says ? { lead: upFirst(says), leadWhy: "" } : {}; };
 
-// WHAT A WAITING CARD SAYS OVER ITSELF IN THE CHAT - what its Approve does, in one line: a drafted skill's, a held act's. Said with the one
-// card, wherever that card stands (a turn of the task's chat, the foot of a walk's)
-const PAGE_NOTE = "Approve saves this skill to Reports → Skills, where triage and the next agent find it by its description. Nothing is sent to anyone.";
-export const askNote = (r) => { const a = proposalFrom(r)?.action; return PAGES.has(a) ? PAGE_NOTE : ["browser_act", "desktop_act"].includes(a) ? heldActsLine([r]) : ""; };
+// WHAT A WAITING CARD SAYS OVER ITSELF IN THE CHAT - what its Approve does, in one line: a held act's. Said with the one card, wherever that card
+// stands (a turn of the task's chat, the foot of a walk's)
+export const askNote = (r) => (["browser_act", "desktop_act"].includes(proposalFrom(r)?.action) ? heldActsLine([r]) : "");
 // THE LINE OVER A HELD STEP'S CARD IN THE CHAT, said for what was held: a held delete read "The agent's browser waits for your yes" (2026-11-03)
 export const heldActsLine = (reviews = []) => {
   const kinds = new Set(reviews.map((r) => proposalFrom(r)?.action));
@@ -230,7 +230,7 @@ export const proposalPresentation = (review) => {
     const learned = !!(proposal.block || proposal.lessons), used = Array.isArray(proposal.used_by) ? proposal.used_by : [];
     return {
       kind: "skill",
-      // ...the agent's own offer asks him in one line (agenttools.SKILL_OFFER), and names the skill under it
+      // ...an agent's own offer asked him in one line, and named the skill under it
       title: proposal.offer && !amend ? String(proposal.offer) : amend && !learned ? `Change skill: ${title || slug}` : title ? `Skill · ${title}` : "New skill",
       context: learned ? "What was learned about this kind of work, added to its skill · nothing is sent"
         : amend ? "Proposed · the skill changes only if you approve"

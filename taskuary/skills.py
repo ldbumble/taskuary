@@ -18,9 +18,9 @@ Three readers, none of which re-reads the mail to second-guess triage:
   skill:<name>; the tag routes it, like repo: does.
 - every agent's context carries brief() - the same names and descriptions - and it reads one whole through its `skills` tool (lookup).
   A stranger's task carries none, as it carries nothing else of the owner's.
-- the agent that did a kind of job offers its skill itself, as one card behind the send it follows (agenttools `propose` kind skill ->
-  proposals.py save_skill); his press files it. No second model reads a finished task to draft one in the agent's place, and nothing is
-  ever filed without his press, for the same reason a bill is not posted without one.
+- the work keeps them (skill_learn.py): a task over is read once on the memory's clock, and the skill it used is rewritten from his
+  corrections, or a new one filed for a kind of work that will come again - Taskuary's own store, no card; a quiet line at the foot of that
+  task's chat says so, with the change and Undo.
 """
 import json, re, shutil, time
 from pathlib import Path
@@ -209,15 +209,6 @@ def migrate(home: Path) -> list:
     except OSError as e: logger.warning(f'skills: the move was not recorded - {e}')
     logger.info(f"skills: moved {len(went)} from {old} - the old folder is kept as a backup")
     return went
-
-
-def move_cards(store) -> int:
-    "Cards raised under the old action names, waiting or answered, read as save_skill - so nothing he had pending breaks. How many."
-    rows = store._rows("SELECT ReviewId, DraftText FROM review WHERE Kind='action' AND (DraftText LIKE '%write_playbook%' OR DraftText LIKE '%amend_playbook%')")
-    for r in rows:
-        store._exec('UPDATE review SET DraftText=? WHERE ReviewId=?',
-                    (re.sub(r'"action":\s*"(?:write|amend)_playbook"', '"action": "save_skill"', r['DraftText']), r['ReviewId']))
-    return len(rows)
 
 
 # ── the skills a home starts with ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -480,29 +471,3 @@ def for_task(task: dict) -> dict | None:
     if not slug: return None
     text = read(slug)
     return {**parse(text, slug), 'slug': slug, 'text': text} if text else None
-
-
-# ── lessons on a skill: a `save_skill` card's lessons, onto the page in a marked block, so the owner's own lines are never
-# touched (proposals.py). A turn's own summary no longer leaves a lesson: it went to LEARNED.md, and the memory wrote an agent's takeaway
-# as a fact about the owner (the owner, 2026-11-13) - the memory learns from what the owner did and wrote, never from what an agent concluded.
-LESSONS_START, LESSONS_END, LESSONS_HEAD = '<!-- lessons:start -->', '<!-- lessons:end -->', '## Lessons from the work'
-LESSONS_MAX = 40
-
-
-def lessons_of(text: str) -> list:
-    "The lessons already in the page's block."
-    if LESSONS_START not in (text or '') or LESSONS_END not in text: return []
-    body = text.split(LESSONS_START, 1)[1].split(LESSONS_END, 1)[0]
-    return [l[2:].strip() for l in body.splitlines() if l.startswith('- ') and l[2:].strip()]
-
-
-def with_lessons(text: str, lines: list) -> str:
-    "The page with each of `lines` in its lessons block once, the newest LESSONS_MAX kept; the block goes at the foot when there is none."
-    text, have = text or '', lessons_of(text)
-    seen = {l.lower() for l in have}
-    keep = [*have, *(l for l in dict.fromkeys(' '.join(str(x).split()) for x in lines or ()) if l and l.lower() not in seen)][-LESSONS_MAX:]
-    block = f"{LESSONS_START}\n{LESSONS_HEAD}\n" + '\n'.join(f'- {l}' for l in keep) + f"\n{LESSONS_END}"
-    if LESSONS_START in text and LESSONS_END in text:
-        head, rest = text.split(LESSONS_START, 1)
-        return head + block + rest.split(LESSONS_END, 1)[1]
-    return (text.rstrip('\n') + '\n\n' if text.strip() else '') + block + '\n'

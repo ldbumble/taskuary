@@ -3514,16 +3514,18 @@ def _spawn(fn, *args, **kw):
     if fn is _auto_general: general.OPENING.add(args[1])
     # ...and so is an input handed to a chat agent (general.HANDED), from the hand-over until its pass is through - the burst it waits for
     # (PASS_GATHER), the idled agent it starts again - as a typed line is from the press (the owner, 2026-11-13: "it's like typing")
-    elif fn in (_pass_general, _replan_pass) and general.handles(args[0].get_task(args[1]) or {}):
+    # ...a coding agent's too (the owner, 2026-12-03: his Trust handed a coding task its mail and nothing said it was starting for five seconds)
+    elif fn in (_pass_general, _pass_coding, _replan_pass):
+        gen = general.handles(args[0].get_task(args[1]) or {})
+        mid = None if gen or fn is _pass_general else (args[2] or {}).get('message_id')
+        if (typed := isinstance(mid, int)):
+            with _TYPING_CV: _TYPING.setdefault(args[1], []).append(mid)
         general.hand(args[1])
         def fn(*a, _f=fn, **k):
             try: _f(*a, **k)
-            finally: general.hand(a[1], -1)
-    elif fn in (_pass_coding, _replan_pass) and isinstance(mid := (args[2] or {}).get('message_id'), int):
-        with _TYPING_CV: _TYPING.setdefault(args[1], []).append(mid)
-        def fn(*a, _f=fn, **k):
-            try: _f(*a, **k)
-            finally: _typed(a[1], mid)
+            finally:
+                general.hand(a[1], -1)
+                if typed: _typed(a[1], mid)
     threading.Thread(target=fn, args=args, kwargs=kw, daemon=True).start()
 
 

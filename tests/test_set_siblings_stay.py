@@ -145,3 +145,41 @@ def test_a_list_card_stays_with_every_row_and_its_run_is_heard_once(w):
     cardqueue._SEEN.clear()
     assert [r[:2] for r in drawn(w.read())] == [('card', ids[0])]
     assert {r['ReviewId'] for r in c.get(f'/api/tasks/{w.tid}', headers=OWNER).json()['reviews']} >= set(ids)
+
+
+def test_a_tab_taskuary_posts_on_its_card_keeps_the_others_waiting_and_wakes_nobody(w):
+    """Walk 3, F1 (2026-12-03): his Post via the browser on one tab of a set - one Taskuary puts up on the card (sitepost), its sign-in on the card
+    too - took the tabs he never pressed off the card ("Not posted") and woke the agent. That press finishes on the card: the others wait there."""
+    from taskuary import sitepost
+    ids = a_set(w); w.says('Three posts are set up below.')
+    p = json.loads(w.s.get_review(ids[1])['DraftText'])
+    with mock.patch.object(sitepost, 'start', return_value=True), w.wakes():
+        out = c.post(f'/api/reviews/{ids[1]}/via-browser', headers=OWNER, json={'final_text': p['text']}).json()
+    assert out.get('posting'), out
+    assert [w.s.get_review(i)['Status'] for i in (ids[0], ids[2])] == ['pending', 'pending'], 'a tab he never pressed left its card'
+    assert not any(cardqueue.moved(w.s.get_review(i)) for i in ids) and w.woken == [], w.woken
+
+
+def test_his_no_on_the_tabs_left_wakes_nobody_where_the_failed_tab_was_already_its_held_calls_answer(w):
+    """Walk 3, F3 (2026-12-03): a four-tab post card; LinkedIn's press failed and was the answer of the call held at the card; his Dismiss of the
+    last tab then woke the agent as if the failure were untold, and it wrote two closing lines. His no never wakes it (locked rule 3)."""
+    from taskuary import events, presswait
+    ids = w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'x', 'bluesky', 'reddit')])
+    w.says('Four posts are set up below.')
+    fail(w)
+    with mock.patch.object(presswait, 'holding', lambda rid: rid == ids[0]): press(w, ids[0])
+    events.commit(w.s, w.tid, events.top(w.s, w.tid))                  # ...what came of it went back as the held call's answer
+    for i in ids[1:]: press(w, i, 'reject')
+    assert w.woken == [], f'his no woke the agent: {w.woken}'
+
+
+def test_his_done_on_a_page_waits_for_the_card_that_waits_and_wakes_the_agent_once_it_is_settled(w):
+    """Walk 3, F2 (2026-12-03): with a four-tab card raised again waiting, his I'm done on a page woke the agent - "Thinking..." drawn under the
+    card. A wake starts only once every card of the task that waits is settled (locked rule 3): then once, with what he did on the page."""
+    from taskuary import browsergate
+    ids = w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'x', 'bluesky', 'reddit')])
+    w.says('Four posts are set up below.')
+    with w.wakes(): browsergate._tell(w.s, w.tid, 'The owner pressed I\'m done on the page.', wake=True)
+    assert w.woken == [], f'woken under a card that waits: {w.woken}'
+    for i in ids: press(w, i, 'reject')
+    assert len(w.woken) == 1 and "I'm done" in w.told(), (w.woken, w.told())

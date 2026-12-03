@@ -773,7 +773,10 @@ def _row_ended(store, tid: int, actor: str) -> str:
         f = next((r for r in bad if card.failed(r)), None)
         return general.failed(store, tid, f['ReviewId'], actor, also=bad) if f else general.hands_over(store, tid, bad, actor)
     owed = next((r for r in cardqueue.unheard(store, tid) if card.carries_on(r, store)), None)
-    return general.approved(store, tid, '', '', actor, review=owed['ReviewId']) if owed else ''
+    if owed: return general.approved(store, tid, '', '', actor, review=owed['ReviewId'])
+    # ...and a word of Taskuary's that wakes it, kept while the cards waited (events.note `wake`: his I'm done on a page)
+    from . import events
+    return general.to_agent(store, tid, '', actor, pressed=True) if events.wake_owed(store, tid) else ''
 
 
 def _reply_waiting(store, tid):
@@ -865,10 +868,9 @@ def saved_for(store, rv: dict) -> bool:
 
 
 def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = None,
-           actor: str = 'owner', learn_async=None, cc: list = None, reply_text: str = None, anyway: bool = False, fields: dict = None,
+           actor: str = 'owner', cc: list = None, reply_text: str = None, anyway: bool = False, fields: dict = None,
            bcc: list = None, subject: str = None) -> dict:
-    """Land one verdict on a pending review. learn_async(fn, *args) defers the learning
-    call (the API hands FastAPI's background task runner in); None runs it inline.
+    """Land one verdict on a pending review.
 
     `cc` loops somebody in on this answer. Replies get the list chosen at approval; a new outbound
     email starts with the list deliberately saved in its delivery envelope, which remains visible
@@ -915,16 +917,16 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         from . import proposals
         from .card import pending as pending_card
         co = pending_card(store, rv['TaskId'], 'closeout')
-        if co: return decide(store, co, 'approve', None, note, actor, learn_async, cc,
+        if co: return decide(store, co, 'approve', None, note, actor, cc,
                              reply_text=final_text if (final_text or '').strip() else '')
     if reply_text is not None and rv.get('Kind') == 'action' and verb_in in ('approve', 'edit', 'close_pr', 'merge_anyway'):
-        out = decide(store, rv, verb_in, final_text, note, actor, learn_async)
+        out = decide(store, rv, verb_in, final_text, note, actor)
         if not out.get('ok') or not rv.get('TaskId'): return out
         if reply := _reply_waiting(store, rv['TaskId']):
             from . import signatures         # the signature alone in the box is no reply text: the filed draft goes, as with an empty box
             if not signatures.unsigned(reply_text, signatures.for_review(store, reply)).strip(): reply_text = ''
             sent =(_post_with_closeout(store, rv, reply, reply_text, actor) if _carried(store, rv, reply)
-                    else decide(store, reply, 'approve', reply_text, None, actor, learn_async, cc))
+                    else decide(store, reply, 'approve', reply_text, None, actor, cc))
             out['reply'] = sent
             if not sent.get('ok'): out['send_error'] = f"Done on GitHub, but the reply was not sent: {sent.get('send_error') or 'it was refused'}"
         return out
@@ -1099,20 +1101,14 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if result is None and verb in ('approve', 'edit') and rv.get('TaskId') and not send_err:
         _settle_task_after_sent_reply(store, rv, actor, False)
     store.audit('review', rid, verb, actor, detail={'kind': rv.get('Kind'), 'sent': bool(sent)})
-    from .episodes import personal as _personal
-    m0 = (store.get_message(rv['MessageId']) if rv.get('MessageId') else None) or {}
-    # ...a draft to someone in a PERSONAL workstream teaches neither voice nor memory (the owner, 2026-11-01)
-    if verb in ('edit', 'reject', 'no_reply') and not cal and not _personal(store, {'tid': rv.get('TaskId')}, m0):   # a calendar note's one line teaches no voice
-        m = m0
-        # an EDIT's note is about the wording - it goes to STYLE.md as a writing instruction (PW-061); a rejection's
-        # or no-reply's note is about whether a reply was owed at all, which is triage's to learn
-        if verb == 'edit' and note:
+    # ...A CORRECTION TEACHES BY THE BACKGROUND REFLECTION (learning.reflect reads his verdicts: the draft against what went, his notes): the press
+    # counts it toward the next one and asks no model (the code judge, 2026-12-03: a Dismiss built one) - an EDIT's note is about the wording, and
+    # goes to STYLE.md as a writing instruction (PW-061), never from a draft to someone in a PERSONAL workstream (the owner, 2026-11-01)
+    if verb in ('edit', 'reject', 'no_reply') and not cal:
+        from .episodes import personal
+        if verb == 'edit' and note and not personal(store, {'tid': rv.get('TaskId')}, (store.get_message(rv['MessageId']) if rv.get('MessageId') else None) or {}):
             from . import responder
             try: responder.style_feedback(store, note, actor)
             except Exception as e: logger.warning(f'style feedback not saved: {e}')
-        ev = (f"rv{rid}: owner verdict '{verb}' on a drafted reply to \"{(m.get('Subject') or rv.get('Kind') or '')[:80]}\" "
-              f"from {m.get('FromEmail') or '?'}" + (f"; their note: {note[:200]}" if note and verb != 'edit' else ''))
-        if verb == 'edit': ev += f"\nDRAFT:\n{(_drafted(rv) or '')[:700]}\nSENT INSTEAD:\n{(final or '')[:700]}"
-        if learn_async: learn_async(learning.learn_from, store, ev, f'rv{rid}')
-        else: learning.learn_from(store, ev, f'rv{rid}')
+        learning.noted(store)
     return result or {'ok': True, 'status': VERB2STATUS[verb], 'sent': sent, 'send_error': None}

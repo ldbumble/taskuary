@@ -26,12 +26,10 @@ class VerdictTests(unittest.TestCase):
 
     def test_edited_text_wins_and_teaches(self):
         s = MemoryStore(); _, _, rid = seed_review(s)
-        lessons = []
         with mock.patch.object(outbound, 'reply_to_message', return_value={'channel': 'email', 'to': []}):
-            out = verdicts.decide(s, s.get_review(rid), 'approve', 'Different words.',
-                                  learn_async=lambda fn, *a: lessons.append(a))
+            out = verdicts.decide(s, s.get_review(rid), 'approve', 'Different words.')
         self.assertEqual(out['status'], 'edited')
-        self.assertIn('SENT INSTEAD', lessons[0][1])
+        self.assertEqual(s.get_setting('learn_pending'), '1', 'counted toward the next reflection, which reads the draft against what went')
 
     def test_failed_send_returns_to_queue(self):
         s = MemoryStore(); tid, _, rid = seed_review(s)

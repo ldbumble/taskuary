@@ -199,8 +199,10 @@ def _units(store, tid: int, past: set) -> list:
 # every Send and wrote one line each, saying what the card's own Sent already said). Each press is recorded on its card; the agent is woken
 # when nothing waits any more, or at once by a press that fails (general.failed). THE ONE ANSWER to "is the row finished"
 def row_over(store, tid: int) -> bool:
-    "Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his."
-    return not any(u['rids'] == [LAND] or _waits(u) for u in state(store, tid)['units'])
+    """Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
+    whose press runs now (verdicts.pressing) is that press's."""
+    from .verdicts import pressing
+    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) for r in _waits(u)) for u in state(store, tid)['units'])
 
 
 def unheard(store, tid: int) -> list:
@@ -374,9 +376,12 @@ def tabs_wait(store, rv: dict) -> bool:
 
 
 def _told(store, r: dict) -> bool:
-    "Was review `r`'s agent told of his press on it (general.TOLD), since that press?"
+    """Was review `r`'s agent told of his press on it (general.TOLD), since that press - or handed what came of it with a turn or as the answer of
+    the call held at it (events.card_heard)? Walk 3, F3: a failure its held call was answered with read as untold, and his later Dismiss woke it."""
+    from .events import card_heard
     from .general import TOLD
-    return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or '')))
+    return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or ''))) \
+        or bool(r.get('TaskId')) and card_heard(store, r['TaskId'], r['ReviewId'])
 
 
 def unheard_failures(store, tid: int) -> list:

@@ -223,11 +223,9 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     p = {**p, 'text': words, 'result': {'browser': True}}
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
-    from . import cardqueue, sitepost
-    # ...its tabs still waiting leave its card, to come back as a new one once this post is over (cardqueue.move_on, bring_back)
-    cardqueue.move_on(store, rv)
-    # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words): only where that
-    # cannot begin here does the press move on to its agent at once
+    from . import sitepost
+    # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
+    # waiting on that card (walk 3, F1): only where that cannot begin here does the press move on to its agent at once (hand_post)
     if sitepost.start(store, int(rid)): return {'ok': True, 'status': 'approved', 'posting': True}
     return {'ok': True, 'status': 'approved', 'told': hand_post(store, int(rid), actor)}
 # ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (the owner, 2026-12-02: "if it can't be solved on card it should move on always"): its agent
@@ -237,6 +235,8 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     from . import cardqueue, connectorcatalog as cat, general, outputs
     rv = store.get_review(int(rid)) or {}
     p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
+    # ...its tabs still waiting leave its card, to come back as a new one once this post is over (cardqueue.move_on, bring_back)
+    cardqueue.move_on(store, rv)
     p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
     store.review_result(int(rid), json.dumps(p))
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit

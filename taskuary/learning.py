@@ -44,6 +44,7 @@ def _answer(raw) -> dict:
     return {}
 
 
+def noted(store) -> int: return _tick(store)      # ...a correction of his, counted toward the next reflection (reflect_if_due) - no model asked
 def _tick(store) -> int:
     try: n = int(store.get_setting('learn_pending') or 0) + 1
     except ValueError: n = 1

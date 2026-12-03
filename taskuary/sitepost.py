@@ -195,7 +195,10 @@ def _run(store, rid: int) -> None:
     if s.get('held'): return _left(store, rid, f"after its Post was pressed {net}'s composer still holds the words, so it may not have gone", typed=True)
     if s['up'] and cq.went_up(store, store.get_review(int(rid)) or {}, s.get('link') or '', pic):
         from . import general
-        general.approved(store, tid, '', '', 'owner', review=int(rid))          # ...wakes its agent only where a step follows (card.carries_on)
+        # ...wakes its agent only where a step follows (card.carries_on), and only once nothing of the task waits for his press (locked rule 3:
+        # a set is one action card - walk 5: X's tab went up and woke it under Bluesky, LinkedIn and Reddit still waiting); the press that ends
+        # the row is owed that one wake then (verdicts._row_ended: cardqueue.unheard)
+        if cq.row_over(store, tid): general.approved(store, tid, '', '', 'owner', review=int(rid))
         cq.bring_back(store, tid)                                              # ...the tabs it moved off its card stand again
         browserview.done_with(store, tid, sid)                                 # ...and with nothing left waiting, its browser closes
         return

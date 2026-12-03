@@ -3,6 +3,7 @@ composer with no <form> fell through unseen; a send was matched by its label, a 
 words' first 80 characters). Invented networks' composers, drawn in a headless Chrome, and his pressed card put up on each by the real road
 (sitepost.run): the page is read by its structure alone. Skipped where no Chrome is installed."""
 import json, os, shutil, threading, subprocess, tempfile, time, urllib.parse, urllib.request
+from types import SimpleNamespace
 from unittest import mock
 import pytest
 
@@ -129,3 +130,22 @@ def test_a_post_whose_send_leads_to_its_own_page_has_that_page_as_its_link(page,
         v, told = put_up(c, X('The ledger export now rounds totals to cents.'))
         assert (v['state'], v['post'], v['url'], told) == ('done', 'posted', f'http://127.0.0.1:{port}/@alex/2', []), (v, told)
     finally: srv.shutdown()
+
+
+def test_a_tab_put_up_on_its_card_wakes_nobody_while_another_tab_of_its_card_waits(page):
+    """Walk 5: X's tab of four went up on the card and its agent was woken - its job unmet - while Bluesky, LinkedIn and Reddit still waited:
+    it wrote under the card. A set is one action card: its one wake comes once every tab is settled."""
+    from taskuary import card, cardqueue, general
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger change', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'The posts are set up.', 'on_you': [], 'nothing_left': False}))
+    x, li = X('The ledger export now rounds totals to cents.'), {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The ledger export now rounds totals to cents.'}
+    rid, other = [s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Batch': 'b1', 'DraftText': json.dumps(p)}) for p in (x, li)]
+    s.decide_review(rid, 'approved', json.dumps({**x, 'result': {'browser': True, 'posting': 'https://social.example/compose', 'sid': 'run1'}}), 'owner')
+    told, c = [], page(FORMLESS)
+    kept = SimpleNamespace(**{k: getattr(c, k) for k in ('js', 'call', 'enter', 'fields')}, close=lambda: None)
+    with mock.patch.object(sitepost, 'opened', lambda sid, pg: kept), mock.patch.object(sitepost, 'WENT_WAIT', 3), \
+         mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: told.append(said) or 'told'), mock.patch.object(browserview, 'done_with', lambda *a: True):
+        sitepost.run(s, rid)
+    assert card.view(s, s.get_review(rid))['post'] == 'posted' and s.get_review(other)['Status'] == 'pending'
+    assert told == [], f'a tab put up on its card woke the agent while another tab waited: {told}'

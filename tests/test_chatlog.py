@@ -427,9 +427,10 @@ def test_the_same_turn_reads_the_same_on_every_road_at_every_level(kind, level):
 def test_a_thread_joining_under_a_card_that_waits_arrives_as_every_input_its_history_its_chain(sent):
     """A THREAD THAT JOINS ARRIVES LIKE EVERY OTHER INPUT (the owner, 2026-12-02, reversing 2026-11-19's one line: "it should be a pending message
     input on the right side on the bottom like every other input. Why is this different?"): a card waits on him, and Ray's thread joins - five
-    with three from last week, or one from last week alone ("1 message, 1 earlier" stood under the card). Each message that came is an arrival
-    at the foot, as a mail is; the old ones are never rows of their own - they ride on the next message as its chain, the newest of them carrying
-    the rest where nothing newer came. Found once, and heard once when his press wakes the agent."""
+    with three from last week, or one from last week alone ("1 message, 1 earlier" stood under the card). While the card waits each message
+    that came waits by the box, as his own line does, and nothing is written under the card (the owner, 2026-12-03); once the card is settled
+    each is an arrival at the foot, as a mail is - the old ones never rows of their own: they ride on the next message as its chain, the
+    newest of them carrying the rest where nothing newer came. Found once, and heard once when his press wakes the agent."""
     import time as t_
     from taskuary import conversation, general
     from taskuary.store import set_owner
@@ -446,14 +447,19 @@ def test_a_thread_joining_under_a_card_that_waits_arrives_as_every_input_its_his
                            'SentAt': stamp(foot + d * (86400 if d < 0 else 60)), 'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'})
             for i, d in enumerate(sent)]
     old, new = [m for m, d in zip(mids, sent) if d < 0], [m for m, d in zip(mids, sent) if d > 0]
+    got = chatlog.serve(s, tid)
+    assert [x['kind'] for x in got['items']] == ['line', 'turn'] and [c['review'] for c in got['items'][1]['cards']] == [act], 'nothing under the card that waits'
+    by_box = [p['id'] for p in got['pending'] if p['kind'] == 'arrival']
+    assert f'm:{mids[-1]}' in by_box and set(by_box) <= {f'm:{m}' for m in mids}, f'what came in waits by the box: {by_box}'
+    s.decide_review(act, 'approved', None, 'owner')
     items = conversation.items(s, tid)['items']
     came = [x for x in items if x['kind'] == 'arrival']
     assert [x['kind'] for x in items] == ['line', 'turn', *['arrival'] * len(came)] and {x['id'][:2] for x in came} == {'m:'}, items
-    assert [c['review'] for c in items[1]['cards']] == [act], 'the card stands where it was raised, the arrivals under it'
+    assert [c['review'] for c in items[1]['cards']] == [act], 'the card stands where it was raised, the arrivals under it once it is settled'
     assert [x['mid'] for x in came] == (new or old[-1:]) and all(x['who'] == 'Ray Colton' and not x.get('head') for x in came)
     assert [e['mid'] for e in came[0].get('earlier') or []] == (old if new else old[:-1]), 'the old ones ride on the next as its chain'
     assert len(conversation.items(s, tid)['items']) == len(items), 'found once, written once'
-    s.decide_review(act, 'approved', None, 'owner'); conversation.hear(s, tid, turn=True)
+    conversation.hear(s, tid, turn=True)
     got = [m for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival' for m in [x['mid'], *[e['mid'] for e in x.get('earlier') or []]]]
     assert sorted(got) == sorted(mids), 'heard once: none drawn again on its own'
 

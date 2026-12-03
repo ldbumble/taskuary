@@ -1901,7 +1901,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'task.trust': return task_trust(tid, str(p.get('scope') or ''))
     if kind == 'agent.continue': return continue_work(tid, ContinueBody(note=str(p.get('note') or '') or None, context=str(p.get('context') or '') or None,
                                                                          images=prompt_images(p.get('images'))))
-    if kind == 'review.reject': return decide(tid, DecideBody(verb='reject'), background)
+    if kind == 'review.reject': return decide(tid, DecideBody(verb='reject'))
     if kind == 'hub.publish':
         from . import handbook
         return handbook.post(store, str(p.get('title') or ''), str(p.get('body') or ''), str(p.get('topic') or ''),
@@ -2008,8 +2008,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         from . import proposals
         rv = store.get_review(tid)
         closeout = rv.get('Kind') == 'action' and proposals._action(rv) in proposals.CLOSEOUT
-        out = decide(tid, DecideBody(verb='approve', reply_text='' if closeout else None, anyway=bool(p.get('anyway')), closes=bool(p.get('close'))),
-                     background)
+        out = decide(tid, DecideBody(verb='approve', reply_text='' if closeout else None, anyway=bool(p.get('anyway')), closes=bool(p.get('close'))))
         # ...with what the failure knows about the way on - GitHub's own offers (Update branch, Re-run checks) and a grant the
         # token lacks - which the chat and the phone draw as its choices (concierge.recover); a bare RuntimeError dropped both
         if not out.get('ok'):

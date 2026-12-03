@@ -14,6 +14,7 @@ from taskuary.store import MemoryStore, task_ref
 class Live:
     def __init__(self, tid, mode='assistant'): self.task_id, self.alive, self.agent, self.mode, self.sid = tid, True, 'assistant', mode, 's1'
     def info(self, tail=0, details=True): return {'sid': self.sid, 'taskId': self.task_id, 'alive': True}
+    def phase(self): return 'working'          # ...its turn at work, as the one answer (taskstate.working) reads a session
 
 
 class Base(unittest.TestCase):

@@ -205,6 +205,7 @@ class TheTurnBuildsNoPipeItDoesNotNeed(unittest.TestCase):
         with mock.patch.object(terminal, 'live_sessions', return_value=[]), mock.patch.object(ingest, '_spawn'):
             s, _ = world()
             processing_all.wait_settled(s)        # nothing moved: the dock's own task is on the rail's books, as it is long before a turn is typed
+            funnel.build(s)                       # ...and each task's origin judged once and kept (origin_hold), as ingest and the first rail read do
             with mock.patch.object(funnel, 'build', wraps=funnel.build) as b:
                 toolcatalog.block(s)
                 self.assertEqual(b.call_count, 0, 'the index names no value')

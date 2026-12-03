@@ -429,6 +429,7 @@ class AProposalSaysWhatNeverWhere(unittest.TestCase):
             self.assertIsNone(proposals.queue(s, tid, dict(p), 'agent', refused=miss))
             self.assertIn('connector_id', miss[0]); self.assertIn(str(two), miss[0])
         finally:
+            s._exec('DELETE FROM connector WHERE ConnectorId=?', (two,))
             for c in s.connectors_by_type('intacct'): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'test')
 
     def test_an_mcp_call_naming_no_tool_is_said_back_not_put_before_the_owner(self):
@@ -473,13 +474,15 @@ def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line
     li, x = post('linkedin_post', 'A good week at Northwind.'), post('x_post', 'A good week.')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, li, '')
     said = cardqueue.screen(s, tid)
-    assert any('NOT done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Done') for l in said.splitlines()), said
+    assert any('NOT done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Approved') for l in said.splitlines()), said
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li], [x]], 'each post stands with its own press'
     assert any(i['rid'] == li and 'not done yet' in i['line'] for i in card.lines(s, tid))
     # ...its own final press ran on the site: done, and the line moves on
     assert cardqueue.done(s, tid, 'Post on linkedin.example') == [li]
     assert not cardqueue.handed(s.get_review(li)) and [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x]]
-    assert any(l.startswith('- Done') and 'linkedin' in l for l in cardqueue.screen(s, tid).splitlines())
+    # ...in its card's own sentence (card.did - the one wording every screen says)
+    said = cardqueue.screen(s, tid)
+    assert any(l.startswith('- Approved') and 'linkedin' in l and 'NOT done' not in l for l in said.splitlines()), said
 
 
 def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
@@ -794,7 +797,7 @@ class EveryStatementIsJudgedByWhatItDoes(unittest.TestCase):
 
     def tearDown(self):
         self.patch.stop()
-        for cid in self.cards.values(): server.store.save_connector({'ConnectorId': cid, 'Active': 0, 'Roles': ''}, 'test')
+        for cid in self.cards.values(): server.store._exec('DELETE FROM connector WHERE ConnectorId=?', (cid,))      # ...gone: a second card of a type outlived the file
 
     def _call(self, t, **body):
         return c.post('/api/tools/run', headers=agent(self.tid), json={'type': t, 'connector_id': self.cards[t], 'task_id': self.tid, **body})
@@ -855,5 +858,5 @@ def test_no_connector_executor_runs_what_the_rulebook_holds():
                 c.post('/api/tools/run', headers=agent(tid), json={**body, 'type': t, 'connector_id': cid})
                 if ran and pp.outcome(scopes.kind_of(t, body, None)) != pp.RUN: bad.append(t)
     finally:
-        for cid in made: s.save_connector({'ConnectorId': cid, 'Active': 0, 'Roles': ''}, 'test')
+        for cid in made: s._exec('DELETE FROM connector WHERE ConnectorId=?', (cid,))      # ...gone: a probe github card stood for github in test_api
     assert bad == [], f'these executors ran a call the rulebook holds for his press: {bad}'

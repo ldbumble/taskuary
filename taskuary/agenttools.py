@@ -2205,7 +2205,8 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
                                   'not be read' if TOOLS.get(name, ('',))[0] == 'read' else 'my_task shows what came of it; do not call it again')
     # ...a KeyError is the agent's only when the key IS a field of the tool (walk 35: the calendar's own record lacked `'status'`)
     if isinstance(e, KeyError):
-        if not known or (k := e.args[0] if e.args else '?') in fields_of(name) or spec(name)[1].get('additionalProperties'): return refusal(f'`{echo(k)}` was not given', call_of(name, a, k))
+        k = e.args[0] if e.args else '?'
+        if not known or k in fields_of(name) or spec(name)[1].get('additionalProperties'): return refusal(f'`{echo(k)}` was not given', call_of(name, a, k))
         logger.warning(f'mcp tool {name} failed inside Taskuary: {e!r}')
         return inside(f'a record it read had no `{echo(k)}`')
     # ...and a door's own model refusing a field says which and how, never a Pydantic dump with its web address

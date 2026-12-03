@@ -4719,6 +4719,8 @@ class SQLiteStore:
                 for idea in ideas:
                     if idea.get('MessageId'): linked.setdefault(idea['MessageId'], []).append(idea)
                 for idea_rows in linked.values(): idea_rows.sort(key=lambda x: x['IdeaId'], reverse=True)
+                # ...the rows the census groups, never fewer: an auto-reply on no task was evaluated with no message of its own
+                ungrouped_m, ungrouped_m_params = ungrouped_message_sql('m')
                 q = f'''SELECT m.MessageId,m.Channel,m.SourceName,m.Subject,m.FromName,m.FromEmail,
                     m.SentAt,m.CreatedAt IngestedAt,m.ConversationId,substr(m.BodyText,1,4000) Preview,
                     m.Status MsgStatus,m.SourceLink,m.TaskId,m.Direction,m.Brief,m.TriageTitle,m.SenderClass,
@@ -4734,8 +4736,8 @@ class SQLiteStore:
                       (SELECT MAX(ReviewId) FROM review GROUP BY MessageId)) rv ON rv.MessageId=m.MessageId
                     LEFT JOIN (SELECT MessageId,COUNT(*) n FROM attachment GROUP BY MessageId) att ON att.MessageId=m.MessageId
                     LEFT JOIN (SELECT TaskId,COUNT(*) n FROM message WHERE Status NOT IN ('context','history') GROUP BY TaskId) ch ON ch.TaskId=m.TaskId
-                    WHERE m.Status NOT IN ('context','history','skipped') ORDER BY m.MessageId'''
-                feed_rows = [dict(r) for r in cur.execute(q).fetchall()]
+                    WHERE m.Status NOT IN ('context','history','skipped') AND NOT {ungrouped_m} ORDER BY m.MessageId'''
+                feed_rows = [dict(r) for r in cur.execute(q, ungrouped_m_params).fetchall()]
                 from .categories import category_of, team_domains_of
                 team = team_domains_of(settings)
                 try: funnel_hours = max(1, int(settings.get('funnel_hours') or 12))

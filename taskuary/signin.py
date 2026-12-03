@@ -455,6 +455,16 @@ def set_aside(store, tid: int, sid: str) -> bool:
     return spoke >= 0 and any(str(r.get('RequestId') or '').startswith(PREFIX) for r in ws.open_requests(evs[:spoke]))
 
 
+def signin_form(sid: str) -> bool:
+    "Does the page show a sign-in form Taskuary can fill - a password box, or a user box it names (FIELDS `named`)? True where it cannot be read: the fill reads it again."
+    try:
+        c = connect(sid)
+        try: f = c.fields('') or {}
+        finally: c.close()
+    except Exception: return True
+    return bool(f.get('password') or (f.get('user') and f.get('named')))
+
+
 def on_password_page(sid: str) -> bool:
     try:
         c = connect(sid)
@@ -577,14 +587,15 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     def ask(said=None): _ask(store, tid, sid, site, rid, said or text, watch)
     # ...ONLY A SIGN-IN THAT CAN GO IN (usable): a password a sign-up only sent is no sign-in, and the agent's own named step stands
     row, last = usable(store, site), _TRIED.get((tid, site), 0)
-    # ...A PAGE THAT ASKS ONLY THE CODE is his step at once, however lately the saved sign-in was typed (its agent made it ready, READY_CODE):
-    # not a sign-in "asked again within minutes"
-    if row and last and _now() - last < AGAIN and not _code_of(row.get('Totp')) and asks_code(sid) and not on_password_page(sid):
-        # ...and the turn that made it ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
-        if ended and _chat(sid):
+    # ...A PAGE WITH NO SIGN-IN FORM ON IT - a code, a device check, a step of the agent's own naming - is his step at once, in the agent's words
+    # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
+    # "took the saved sign-in and asks for a code" with nothing typed). Only a page with a password box or a user box it names is filled
+    if row and not _code_of(row.get('Totp')) and (not signin_form(sid) or (last and _now() - last < AGAIN and asks_code(sid) and not on_password_page(sid))):
+        # ...and the turn that made a code page ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
+        if last and _now() - last < AGAIN and ended and _chat(sid):
             from . import conversation
             conversation.take_back(store, tid, why=f'Made the code page of {site} ready for you.', since=_now(), ahead=True)
-        return ask(CODE_ASK.format(site=site)) or {'site': site, 'auto': False}
+        return ask() or {'site': site, 'auto': False}
     # A SAVED SIGN-IN GOES STRAIGHT IN, AND NOTHING IS ASKED (the owner, 2026-11-05: "once you have that saved it should save the login and
     # next time just go in and get the data"). The open `signin:` ask is what puts the browser on the owner's screen; raised before the
     # fill, it drew the pane for the seconds the server typed - for a step the owner had nothing to do in. It is raised only when the
@@ -636,7 +647,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True):
         # ...A PAGE THAT ASKS ONLY THE CODE, and none is kept: nothing of the saved sign-in is typed - the code is his, said in one line
         # (the owner's own sign-in, 2026-11-14: the agent asked again on the code page, the saved sign-in was tried on it, "there is no
         # sign-in form", and the task read "the saved sign-in was not used")
-        if ask and not code and asks_code(sid) and not on_password_page(sid): return _ready_code(store, tid, sid, site) or ask(CODE_ASK.format(site=site))
+        if ask and not code and asks_code(sid) and not on_password_page(sid): return _ready_code(store, tid, sid, site) or ask()
         typing(store, tid, site, sid)
         got = fill(sid, site, user, pw, **({'code': code} if code else {}), **({'extra': ex} if ex else {})) or {}
         _used(store, site, tid, confirm=False)
@@ -790,7 +801,7 @@ def signed_in(store, tid: int, rid: str) -> dict:
     """The owner signed in by hand and said so (workerstate.answer). Told as a fill is (_continue), on every kind of agent: a terminal
     CLI's ask had no Signed in press, only a box to type it in, and the bare words reached its prompt with no site and no "continue"
     (the owner, 2026-10-25: both kinds of agent ask alike)."""
-    told = _through(store, tid, rid, ask_site(rid), seen=False)
+    told = _through(store, tid, rid, ask_site(rid))
     return {'delivered': True, 'state': 'delivered'} if told else {'delivered': False, 'state': 'failed', 'why': 'the agent could not be told - see the task'}
 
 
@@ -1071,26 +1082,22 @@ def _code_from_mail(store, tid, site, c, mid, code) -> bool:
     return True
 
 
-def _through(store, tid, rid, site, seen=True, conn=None):
-    """The sign-in is past - seen on the page (watch), or the owner said so (`seen` False, signed_in): keep what was typed for it, and tell the
-    agent once, in words that say who did it. `conn`: the page past it, to read the user name it shows."""
-    kept = keep_typed(store, tid, site, conn)
-    if seen: _audit(store, tid, site, 'page', True, saved=kept)
-    # ...AND HIS PRESS IS SAID AS A PRESS (round 3, 2026-11-22: "I'm done" on a sign-up page, nothing typed, told the agent "the owner signed in
-    # on the page themselves"): seen on the page, he signed in; only pressed, the agent looks at the page before it goes on - in the words of
-    # every step handed to him (browsergate.pressed_done): the press he made, and the step as it was handed over
-    if not seen:
-        from . import workerstate as ws
-        from .browsergate import pressed_done
-        from .browserview import TURN_DONE
-        step = next((str(r.get('Text') or '') for r in ws.open_requests(ws.events(store, int(tid))) if r['RequestId'] == rid), '')
-        return _continue(store, tid, rid, site, 'owner', words=(f'You pressed {TURN_DONE} on {site}', pressed_done(step, site)))
-    return _continue(store, tid, rid, site, 'owner')
+def _through(store, tid, rid, site):
+    """His I'm done on a sign-in handed to him - the one end of his step (locked rule 5): keep what was typed for it, and tell the agent once,
+    in the words of every step handed to him (browsergate.pressed_done) - the press he made, the step as it was handed over, and what the page
+    shows now. Never "the owner signed in" (round 3, 2026-11-22: "I'm done" on a sign-up page, nothing typed, was told as a sign-in)."""
+    from . import workerstate as ws
+    from .browsergate import pressed_done, shows
+    from .browserview import TURN_DONE
+    req = next((r for r in ws.open_requests(ws.events(store, int(tid))) if r['RequestId'] == rid), None) or {}
+    keep_typed(store, tid, site)
+    return _continue(store, tid, rid, site, 'owner', words=(f'You pressed {TURN_DONE} on {site}',
+                                                         pressed_done(str(req.get('Text') or ''), site, shows(req['Sid']) if req.get('Sid') else '')))
 
 
 def watch(store, tid: int, sid: str, site: str, rid: str, conn=None, every: float = WATCH_EVERY, until: float = WATCH_FOR):
-    """While the ask is open: hear what the owner sends on the page, and when the page is past the sign-in, keep it and tell the agent.
-    `conn`: the DevTools connection (tests stand one in)."""
+    """While the ask is open: hear what the owner sends on the page, and when the page is past the sign-in, keep what he typed - True then. His
+    step stands until his I'm done (_through). `conn`: the DevTools connection (tests stand one in)."""
     from . import browserview
     try: c = conn or connect(sid)
     except Exception as e: logger.debug(f'signin: task {tid} is not watched for its {site} sign-in - {e}'); return False
@@ -1112,7 +1119,9 @@ def watch(store, tid: int, sid: str, site: str, rid: str, conn=None, every: floa
             except SignInError: continue                         # mid-navigation: the page cannot be read for a moment
             if not coded and code_step(f) and (got := mailed_code(store, site, after)): coded = _code_from_mail(store, tid, site, c, *got)
             steady = steady + 1 if past(f, site, start) else 0
-            if steady >= PAST_STEADY and _asked(store, tid, rid): _through(store, tid, rid, site, conn=c); return True
+            # ...PAST THE SIGN-IN, what he typed is kept - and his step stands until his I'm done (locked rule 5; the walk, 2026-12-02: the page
+            # moving on to its code step closed his step and told the agent "the owner signed in" over a code nobody had typed)
+            if steady >= PAST_STEADY and _asked(store, tid, rid): _audit(store, tid, site, 'page', True, saved=keep_typed(store, tid, site, c)); return True
         return False
     finally:
         _TYPED.pop(tid, None)
@@ -1511,7 +1520,7 @@ FORM = "(() => { " + DEEP + r"""
     && (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value));
   const pv = deepAll('input[type=password]').filter((e) => !!e.value), fs = deepAll('form');
   const at = deepActive();
-  // ...the controls that SEND the form his words are in (browsergate.sends): its submit buttons, by the page's structure - never their words
+  // ...the controls that SEND the form his words are in (browsergate.sends_form): its submit buttons, by the page's structure - never their words
   const formOf = (e) => { if (e.form) return e.form; for (let n = e; n; n = n.parentNode || n.host) if (n.tagName === 'FORM') return n; return null; };
   const said = (e) => String(e.tagName === 'TEXTAREA' ? e.value : e.isContentEditable ? e.innerText : '').trim();
   const held = new Set(deepAll('textarea, [contenteditable]').filter((e) => vis(e) && said(e)).map(formOf).filter(Boolean));

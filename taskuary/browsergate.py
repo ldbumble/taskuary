@@ -1002,7 +1002,7 @@ def covered(store, tid, pg: dict, i: int = 0) -> tuple:
 # judge, ran under his Reddit card and was taken for its Post - the card read posted while the words sat in the box). By the page's structure
 # (signin.FORM `sends`, the submit controls of that form), never a control's words: where the page names them, only a press on one is the card's
 # act; a key pressed is the form's own Enter. Where it names none (a composer with no form), every act his card covers counts, as before
-def sends(act: dict, pg: dict) -> bool:
+def sends_form(act: dict, pg: dict) -> bool:
     names = {' '.join(str(n).split()).lower() for n in pg.get('sends') or []}
     if not names or act.get('verb') == 'press': return True
     a = [str(x) for x in act.get('args') or []]
@@ -1116,10 +1116,10 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
             if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
             v = next(vs)
             # ...one the judge holds runs where his pressed card covers exactly it (covered) - marked as acted, for the proof after it (after)
-            # ...and only the act that SENDS its form is the card's own act (sends): Video, Photo or a menu of the composer runs under it, the card untouched
+            # ...and only the act that SENDS its form is the card's own act (sends_form): Video, Photo or a menu of the composer runs under it, the card untouched
             if v['hold'] and (rc_ := covered(store, tid, pg, i))[0] is not None:
                 if not rc_[1]:
-                    if sends(a, pg):
+                    if sends_form(a, pg):
                         p = cardqueue_card(rc_[0])
                         store.review_result(rc_[0]['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), 'acted': time.strftime('%Y-%m-%d %H:%M:%S')}}))
                     continue
@@ -1741,8 +1741,10 @@ def watch(store, tid: int, sid: str, rid: str, conn=None, every: float = PRESS_E
                 if gone(sid, rid): return tab_gone(store, tid, rid)
                 continue
             steady = steady + 1 if past(start, now) else 0
-            # ...WHO MOVED IT (the owner's rule: tell the truth): the agent's own browser command since the hand-over is the agent's move, never his
-            if steady >= PRESS_STEADY: return left_by_agent(store, tid, rid) if agent_moved(sid, rid) else pressed(store, tid, rid, now)
+            # ...WHO MOVED IT (the owner's rule: tell the truth): the agent's own browser command since the hand-over is the agent's move, never his.
+            # Moved any other way, his step stands until his I'm done (locked rule 5; the walk, 2026-12-02: a sign-in page that moved on to its code
+            # page closed his step as done) - what the page shows then is the fact his press tells the agent (done)
+            if steady >= PRESS_STEADY and agent_moved(sid, rid): return left_by_agent(store, tid, rid)
         return False
     finally:
         if conn is None: c.close()
@@ -1788,19 +1790,6 @@ def tab_gone(store, tid: int, rid: str) -> bool:
     if not h or not _waits(store, tid, h['sid'], rid): return False
     _tell(store, tid, f"The tab you handed the owner ({h.get('what') or 'a step on ' + str(h.get('site') or 'the page')}) closed before they did "
                       "the step - nothing was done there. Their card says so, with a way to open it again.", news=True)
-    return True
-
-
-def pressed(store, tid: int, rid: str, now: dict) -> bool:
-    """The page moved past the step without his I'm done. Nobody saw who moved it - a site's error page moves it too (walk 7, 2026-11-23:
-    "You did the step on" a page that had turned into a browser error, he had pressed nothing) - so it is never said as his: the agent is told
-    what the page shows now, to look and go on, and the chat says the page moved. Only his I'm done (done) is his."""
-    h = _close(store, tid, rid, MOVED_ON, by='taskuary')
-    if not h: return False
-    title = ' '.join(str(now.get('title') or '').split())[:160]
-    shows = f'"{title}" ({now.get("href")})' if title else str(now.get('href') or 'another page')
-    _tell(store, tid, f"The page you handed the owner ({h.get('what') or 'a step on it'}) moved on without their I'm done; it now shows {shows}.")
-    store.add_comment(tid, 'taskuary', 'agent', f"The page on {h['site']} moved on - the agent looks at it.")
     return True
 
 
@@ -1863,17 +1852,29 @@ def done(store, tid: int, rid: str) -> bool:
     if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
     _DONE_AT[int(tid)] = time.time()
     store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
-    _tell(store, tid, pressed_done(h.get('what')), wake=True)
+    _tell(store, tid, pressed_done(h.get('what'), shows=shows(h['sid'])), wake=True)
     return True
 
 
-def pressed_done(step: str = '', site: str = '') -> str:
+def shows(sid) -> str:
+    "What the page of session `sid` shows now - its title and address - for the agent told of his press; '' where it cannot be read."
+    from . import signin
+    try:
+        c = signin.connect(sid)
+        try: now = _look(c, '') or {}
+        finally: c.close()
+    except Exception: now = {}
+    title = ' '.join(str(now.get('title') or '').split())[:160]
+    return f'"{title}" ({now.get("href")})' if title and now.get('href') else str(now.get('href') or '')
+
+
+def pressed_done(step: str = '', site: str = '', shows: str = '') -> str:
     """HIS I'M DONE ON A STEP HANDED TO HIM ON A PAGE, IN ONE SENTENCE FOR EVERY STEP (the hold probe, 2026-12-01: a payment handed over on a
     page that asked for a card's code took the sign-in road, and its agent was told "The owner pressed Signed in" - he had pressed I'm done on
     a payment): what he pressed, and the step it was, in the agent's own words."""
     from . import browserview
     return (f"The owner pressed {browserview.TURN_DONE}: they say they finished the step you handed them ({step or 'on the page'})"
-            f"{f' on {site}' if site else ' on the page'}. Taskuary did not see the page move - look at it before you go on.")
+            f"{f' on {site}' if site else ' on the page'}." + (f' The page now shows {shows}.' if shows else ''))
 
 
 def not_pressed(store, tid: int, rid: str, why: str, his: bool = False) -> bool:

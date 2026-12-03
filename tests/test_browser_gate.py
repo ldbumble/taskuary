@@ -645,17 +645,17 @@ class HeldInTheChat(unittest.TestCase):
         here, paid = {'href': PAY, 'title': 'Pay', 'there': True}, {'href': PAY + '#paid', 'title': 'Pay', 'there': False}
         self.assertTrue(bg.past(here, paid)); self.assertFalse(bg.past(here, {**here, 'href': PAY + '#top'}))
 
-    def test_a_captcha_hand_over_is_watched_and_goes_on_by_itself(self):
-        # the owner, 2026-11-05: "if we need the user we should wait for them to do it" - the page moving on closes it, Done stays
+    def test_a_captcha_hand_over_is_watched_and_stands_until_his_im_done(self):
+        # the owner, 2026-11-05: "if we need the user we should wait for them to do it" - and his step ends on his I'm done alone (locked rule 5;
+        # the walk, 2026-12-02: the page moving on closed a step he had not finished)
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': PAY}):
             rid = browserview.your_turn(self.s, self.tid, 'run1', 'tick the "I am not a robot" box', watch=None)
         self.assertIn(rid, bg.HANDS)
         self.assertEqual(json.loads(self.ws.events(self.s, self.tid)[-1]['ChoicesJson']), [browserview.TURN_DONE])
         here = {'href': PAY, 'title': 'Check', 'marks': ['f:https://challenge.example/box', 'i:card']}
         gone = {'href': PAY, 'title': 'Check', 'marks': ['i:notes']}                  # same address, the challenge and the box gone
-        self.assertTrue(bg.watch(self.s, self.tid, 'run1', rid, conn=Page(here, gone), every=0))
-        self.assertIn('moved on without their', self.heard()[0])
-        self.assertIsNone(next((r for r in self.ws.open_requests(self.ws.events(self.s, self.tid)) if r['RequestId'] == rid), None))
+        self.assertFalse(bg.watch(self.s, self.tid, 'run1', rid, conn=Page(here, gone), every=0, until=.3))
+        self.assertIsNotNone(next((r for r in self.ws.open_requests(self.ws.events(self.s, self.tid)) if r['RequestId'] == rid), None))
 
     def test_a_captcha_whose_browser_closed_still_stands_for_him_and_tells_the_agent_nothing_yet(self):
         # ...a closed browser settles nothing (walk 32, locked rule 7: the app's own restart closed it and greyed the step): the step waits,

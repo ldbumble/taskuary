@@ -198,6 +198,8 @@ class ReplaceRunsTests(unittest.TestCase):
         with mock.patch.object(server, 'store', s), mock.patch.object(server, '_rail_tids', lambda: set()):
             row = next(t for t in TestClient(server.app).get('/api/tasks').json()['data'] if t['TaskId'] == tid)
         self.assertEqual(row['ArrivedAt'], s.reopened_at(tid), "the list's age is the run's, never the task's creation")
+        # ...read for the tasks listed alone (the code judge, 2026-12-02: an unfiltered GROUP BY over the whole audit on every list)
+        self.assertEqual((s.reopens([tid]), s.reopens([tid + 999]), s.reopens([])), ({tid: s.reopened_at(tid)}, {}, {}))
 
     def test_a_post_the_next_run_greyed_reaches_the_page_with_his_edit_and_what_set_it_aside(self):
         # Walk 30: the greyed X post drew the agent's draft and "Not posted - dismissed" - the page had his edit (OwnerEdit) but not what greyed

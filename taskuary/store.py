@@ -5598,10 +5598,12 @@ class SQLiteStore:
         r = self._one(f"SELECT MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action IN {self.REOPENS}", (task_id, str(task_id)))
         return (r or {}).get('m')
     REOPENS = "('reopen','routine_ran')"
-    def reopens(self) -> dict:
-        "reopened_at of every task that has one, in one read: {TaskId: stamp} - for a list that says each task's arrival."
-        out = {}
-        for r in self._rows(f"SELECT CAST(EntityId AS INTEGER) e, MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND Action IN {self.REOPENS} GROUP BY 1"):
+    def reopens(self, tids) -> dict:
+        "reopened_at of each task of `tids` that has one, in one read: {TaskId: stamp} - for a list that says each task's arrival."
+        out, ids = {}, sorted({int(t) for t in tids or ()})
+        if not ids: return out
+        for r in self._rows(f"SELECT CAST(EntityId AS INTEGER) e, MAX(CreatedAt) m FROM audit WHERE EntityType='task' AND Action IN {self.REOPENS} "
+                            f"AND EntityId IN ({','.join('?' * len(ids))}) GROUP BY 1", tuple(ids)):
             if r['e']: out[int(r['e'])] = r['m']
         return out
     def closeouts(self, task_id) -> list:

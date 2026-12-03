@@ -521,12 +521,24 @@ def _kept(store, tid, q: str, skip=()) -> list:
         if any(r.split(' (#')[0].strip().lower() == q.lower() for r in rows): return [*out, _out(workflows.lookup(store, q))]
         if (got := [r for r in rows if fits(r)]): out.append("HIS ROUTINES AND REPORTS (one whole: find_tools with its title):\n" + '\n'.join(got))
     return [_out(x) for x in out]
+# ...AND THE BROWSER'S TOOLS COME WITH A TASK THAT HAS ONE, UP FRONT (a recorded walk, 2026-12-03: Codex found browser and hand_over through
+# find_tools, its code mode never listed them, and the agent spent 25 steps reaching its page through the shell and the API)
+BROWSING = ('browser', 'hand_over')
+def browsing(store, tid) -> bool:
+    "Does task `tid` have Taskuary's browser - marked for one, offered to its agent's road (general.browser_offered), or one open now?"
+    if store is None or not str(tid or '').isdigit(): return False
+    from . import browserview, general, workerstate as ws
+    try:
+        sess = ws._live(int(tid))
+        return (browserview.wanted(store.get_task(int(tid))) or general.browser_offered(store, int(tid), str(getattr(sess, 'pick', '') or ''))
+                or bool(getattr(sess, 'sid', None) and browserview.state(sess.sid).get('open')))
+    except Exception as e: logger.debug(f'tools: whether task {tid} has a browser was not read - {e}'); return False
 def listing(skip=(), tid=None, store=None) -> list:
     """tools/list: the core and what find_tools named on task `tid`, each whole in a schema every provider takes (apiagent.portable), and
     whether it only reads - but those in `skip`; find_tools' `query` holds the roster of the rest and, from `store`, what is connected now.
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from .apiagent import portable
-    have = {*CORE, *found_on(tid)} if 'find_tools' not in skip else set(TOOLS)
+    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} if 'find_tools' not in skip else set(TOOLS)
     def schema(n, s):
         if n != 'find_tools': return portable(s)
         # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a roster that dropped what was found changed find_tools itself, and on a

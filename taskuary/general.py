@@ -1142,7 +1142,7 @@ def _deliver_soon(store, tid: int):
         try: waitroom.deliver(store, tid)
         except Exception as e: logger.warning(f'task {tid}: what waited for the turn did not go in - {e}')
     threading.Thread(target=go, daemon=True, name=f'deliver-{tid}').start()
-def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = False):
+def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = False, **kw):
     """Taskuary's words as a live chat's next turn, AT ONCE: on their own thread - the chat's send_prompt is its whole next turn, so a press
     sat on "running..." for minutes (2026-10-25) - queued on the turn at work, never on the waiting room's clock. The task is at work from
     here (the browser audit, 2026-11-15: until the told turn began, the chat said nothing was happening). Not told, the task says so."""
@@ -1151,7 +1151,7 @@ def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = Fals
     def go():
         from . import origin
         origin.OWNER_SPEAKS.set(pressed)              # ...his press, a turn of his (send_prompt) - on this thread alone
-        try: sess.send_prompt(said, as_owner=False)
+        try: sess.send_prompt(said, as_owner=False, **kw)
         except Exception as e:
             from .say import said as said_                 # a failure written to the chat is said in his words (say.py)
             logger.warning(f'task {tid}: the agent was not told - {e}')

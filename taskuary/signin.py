@@ -713,8 +713,8 @@ def _ready_code(store, tid, sid, site) -> bool:
     from . import workerstate as ws
     sess = ws._live(tid)
     if not sess or not hasattr(sess, 'send_prompt') or getattr(sess, 'sid', sid) != sid: return False
-    try: sess.send_prompt(READY_CODE.format(site=site), as_owner=False); return True
-    except Exception as e: logger.info(f'task {tid}: the code page was not made ready by its agent - {e}'); return False
+    from .general import _next_turn
+    _next_turn(store, tid, sess, READY_CODE.format(site=site)); return True          # ...never a turn run inside the caller's press (_continue)
 
 
 def _code_of(key):
@@ -811,7 +811,12 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
         from .general import GeneralSession
         # ...and a turn still at work - it handed the sign-in over and went on with the job (browserview.hand_over) - hears it in that turn
         if isinstance(sess, GeneralSession) and getattr(sess, 'busy', False) and sess.steer(said): pass
-        elif hasattr(sess, 'send_prompt'): sess.send_prompt(said, as_owner=False, **({'since': time.time()} if isinstance(sess, GeneralSession) else {}))
+        # ...A PRESS NEVER WAITS ON THE TURN IT WAKES (walk 8, 2026-12-03: his I'm done on a code card ran its agent's whole next turn inside the
+        # press - 443 s holding the card's claim, "This is already being done" to his second press, the next card queued out of sight behind
+        # it): told by the one threaded road every wake takes (general._next_turn), the press answered at once and its card settled
+        elif hasattr(sess, 'send_prompt'):
+            from .general import _next_turn
+            _next_turn(store, tid, sess, said, pressed=True, **({'since': time.time()} if isinstance(sess, GeneralSession) else {}))
         else: term.type_into(sess, said, brief=True)      # Taskuary's, never the owner's line
     except Exception as e:
         logger.warning(f'signin: task {tid} signed in to {site}, but the agent was not told - {e}')

@@ -1198,13 +1198,19 @@ def _unjoin(store, tid: int, rows: list) -> None:
         _poke(store, tid)
 
 
+TRIAGE_HOLD = 60.0               # seconds a message still in triage holds later ones by the box (came_in)
 def card_waits(store, tid: int) -> bool:
     """Does a card stand waiting for his press in task `tid`'s chat - a card of the one line (cardqueue.in_line) the chat has not
     moved past (proposals.passed). Never worked out again from the thread: a message that came in since has not moved the chat past the card -
     it waits by the box until the card is settled."""
     from . import cardqueue, proposals
     rows = store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (int(tid),))
-    return any(cardqueue.in_line(r) and not proposals.passed(r) for r in rows)
+    if any(cardqueue.in_line(r) and not proposals.passed(r) for r in rows): return True
+    # ...EVERY KIND OF CARD THAT WAITS ON HIM, ONE RULE (walk 8, 2026-12-03: by the box at a reply card, chat bubbles under a hand-off's): its
+    # agent's question, and a step on a page handed to him, are cards with no review row (taskstate.standing)
+    from . import taskstate
+    try: return bool(taskstate.standing(store, int(tid)).get('ask'))
+    except Exception: return False
 
 
 def mail_in(store, tid: int) -> set:
@@ -1236,6 +1242,12 @@ def came_in(store, tid: int) -> None:
     # ...AND NEVER WHAT CAME AFTER A LINE OF HIS THAT STILL WAITS (the recorded flood, 2026-11-11 - "34, 31, 46"): from his oldest waiting line on,
     # what comes in waits by the box with it, and the hand-over that takes them writes each in the order it came
     if (first := _waits_from(store, tid)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) < first]      # ...by when it CAME, never its Date
+    # ...NOR AHEAD OF A MESSAGE THE STORE TOOK BEFORE IT THAT TRIAGE STILL HOLDS (walk 8, 2026-12-03: a mail and a Teams line of one second,
+    # the Teams line drawn first twice - triage finished it first, and each was written as it landed): it waits by the box the moment that
+    # takes, and both are written in the order they came. A row stuck in triage holds nothing back past TRIAGE_HOLD
+    if new and (t := store._one("SELECT MessageId, CreatedAt FROM message WHERE Status='triaging' ORDER BY MessageId LIMIT 1")) \
+            and time.time() - _when(t['CreatedAt']) < TRIAGE_HOLD:
+        new = [x for x in new if x['MessageId'] < t['MessageId']]
     if not new: return
     # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
     # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)
@@ -1747,6 +1759,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     for x in _mail(store, tid):
         k = f"m:{x['MessageId']}"
         if (x.get('Channel') or '') == OWN or k in drawn: continue
+        drawn.add(k)                 # ...once: a forward that rides in twice (its own row and a chain's) is one chip by the box
         pend.append({'id': k, 'kind': 'arrival', **general.mail_row(store, x), 'joined': stamp(x['T']), '_k': came(x)})
     pend.sort(key=lambda p: p.pop('_k'))
     live = general._live_of(tid)

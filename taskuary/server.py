@@ -6851,7 +6851,10 @@ async def mcp_rpc(request: Request, task: int = 0):
         agenttools.CODING_TOOLS if (store.get_task(task) or {}).get('Kind') in GENERAL_KINDS else ()) + (
         () if harness.on_card(store, task) else ('web_search',))         # ...the web through the card, only for its harness CLI (harness.py)
     # ...a stranger's session is served the owner's harmless tools and nothing else (agenttools.STRANGER_TOOLS)
-    if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER: skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)
+    if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
+        skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)
+        def shut(*a, **k): raise HTTPException(403, guard.STRANGER_WHY)
+        doors = {k: v if k in guard.STRANGER_DOORS else shut for k, v in doors.items()}
     told = []
     def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
     go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync

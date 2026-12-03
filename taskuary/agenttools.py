@@ -329,7 +329,11 @@ ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': 
 # stranger's words too - each tool here is one a stranger's text could have it call to no harm: it moves only this task's own clock, sends
 # nothing, reads nothing of the owner's (stranger_config's token is the task's own, guard.stranger_denied). Search is NOT here: it reads the
 # owner's other tasks and mail, which a stranger's session never sees (server._owner_history refuses it on this task whoever asks)
-STRANGER_TOOLS = ('remind', 'check_back')
+# ...AND THE ONE CARD TOOL (the owner, 2026-12-03: "Never hide things.. All cards should work the same.."): its letter is a card raised by
+# `propose`, held at that call until his press, as every session's is - never a mark in its answer, filed once the turn was over. Nothing goes
+# before his press, and what it may put on a card is what its token may already reach (guard.STRANGER_DOORS): a reply, an email
+STRANGER_TOOLS = ('remind', 'check_back', 'propose')
+STRANGER_CLIS = ('claude',)                 # the CLIs a stranger's session is wired on (stranger_args)
 
 
 # ...THE OLD NAMES OF THE ONE REVIEW TOOL, for a session whose history still calls them: each is propose with its kind, never listed
@@ -2230,7 +2234,7 @@ def _config(f, headers: dict, task_id) -> str:
 def stranger_args(cli: str, task_id, argv: list = ()) -> list:
     """What a stranger's Claude session adds for STRANGER_TOOLS: our server alone (its auto mode already carries --strict-mcp-config, so none
     of the owner's own MCP servers ride with it). Other CLIs run a stranger's task with no tools of ours, as before."""
-    if cli != 'claude' or not str(task_id or '').isdigit() or '--mcp-config' in argv: return []
+    if cli not in STRANGER_CLIS or not str(task_id or '').isdigit() or '--mcp-config' in argv: return []
     try: return ['--mcp-config', stranger_config(task_id)]
     except Exception as e: logger.warning(f'stranger tools not wired into task {task_id}: {e}'); return []
 

@@ -290,6 +290,24 @@ class TheServer(unittest.TestCase):
         self.assertIn(f'{len(words):,}', rest)                       # ...the whole file's length, past what is kept of it
         self.assertTrue(words[:attachtext.KEEP_CHARS].endswith(rest.removeprefix(agenttools.DONE).split('⟧')[0].lstrip('⟦')))      # ...the rest of what is kept, to its end
 
+    def test_a_strangers_session_raises_its_letter_as_a_card_and_no_other_card(self):
+        """The owner, 2026-12-03: "Never hide things.. All cards should work the same.." - a stranger's session wrote its letter as a mark in its
+        answer, filed once the turn was over; it raises it with the one card tool now. What its token may reach is unchanged: a reply or an
+        email waits for his press, any other card is refused with the reason."""
+        theirs = self.s.create_task({'Title': 'A quote for the roof', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
+        self.s.add_message({'TaskId': theirs, 'Channel': 'email', 'ExternalId': 'roof-1', 'ConversationId': 'roof', 'Subject': 'A quote for the roof',
+                            'FromName': 'Ray Colton', 'FromEmail': 'ray@vendor.example', 'SourceName': 'alex@northwind.example',
+                            'BodyText': 'Can you confirm the address?', 'Status': 'routed', 'Direction': 'in'})
+        st = {'X-Taskuary-Token': guard.stranger_token(SRV, theirs)}
+        r = rpc(theirs, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'reply', 'text': 'Hi Ray - 12 Harbor Road. Alex'}}, headers=st).json()['result']
+        self.assertFalse(r.get('isError'), r)
+        rv = self.s.pending_review(theirs, 'draft_reply')
+        self.assertTrue(rv and 'Harbor Road' in rv['DraftText'] and rv['Status'] == 'pending', rv)
+        before = len(self.s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (theirs,)))
+        for a in ({'kind': 'setting', 'changes': {'general_agent_hands': 'cli'}}, {'kind': 'system', 'type': 'sql', 'text': 'DELETE FROM task'}):
+            r = rpc(theirs, 'tools/call', {'name': 'propose', 'arguments': a}, headers=st).json()['result']
+            self.assertTrue(r['isError'], r); self.assertEqual(len(self.s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (theirs,))), before)
+
     def test_another_tasks_proof_is_refused(self):
         other = self.s.create_task({'Title': 'Someone else', 'Status': 'open'}, 'owner')
         r = c.post(f'/api/mcp?task={other}', headers=hdr(self.tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
@@ -304,7 +322,7 @@ class TheServer(unittest.TestCase):
         r = rpc(theirs, 'tools/list', headers=st)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual({t['name'] for t in r.json()['result']['tools']}, set(agenttools.STRANGER_TOOLS))
-        for name in ('search_tasks', 'search_messages', 'propose_reply', 'my_task'):
+        for name in ('search_tasks', 'search_messages', 'withdraw_draft', 'my_task'):
             r = rpc(theirs, 'tools/call', {'name': name, 'arguments': {'words': 'renewal'}}, headers=st).json()
             self.assertTrue(r['result']['isError'] and 'no tool named' in r['result']['content'][0]['text'], r)
         # ...with no day, on a task with no reminder, nothing is "taken off": it says what to give

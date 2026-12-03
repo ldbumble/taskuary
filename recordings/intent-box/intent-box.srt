@@ -7,5 +7,5 @@ New's box (demo world). Chips come from a stand-in model: the demo's scripted su
 A task's chat box: chips drawn above the box. Chips from the stand-in model.
 
 3
-00:00:23,100 --> 00:00:40,700
-Settings > Assistant: "Suggestions as you type" and "Suggestions come from" - Intent-1 picked, its key field shown, then back to own AI.
+00:00:23,100 --> 00:00:40,200
+Settings > Assistant: the suggestions switch, "Suggestions come from", then Intent-1's key and address - shown only with Intent-1 picked.

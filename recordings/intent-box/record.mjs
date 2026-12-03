@@ -28,6 +28,13 @@ try {
   await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 90000 });
   await sleep(2000);
   rec = await record(page, path.join(OUT, "rec"), { fps: 30 });
+  // ...every paint's chips, kept where they change: [ms since the recording began, how many, their words, the row's top, New's card bottom,
+  // the engine picker's top in Settings]
+  await page.evaluate((t0) => { const base = performance.now() - t0; window.__chips = []; let last = "";
+    const tick = () => { const xs = [...document.querySelectorAll("[data-tq-suggest-chip]")], row = document.querySelector("[data-tq-suggest]"), card = document.querySelector("[data-tq-new]");
+      const k = JSON.stringify([xs.length, xs.map((x) => x.textContent).join("|"), row ? Math.round(row.getBoundingClientRect().top) : null, card ? Math.round(card.getBoundingClientRect().bottom) : null, Math.round(document.querySelector("[data-tq-knob~=suggest_engine]")?.getBoundingClientRect().top ?? -1)]);
+      if (k !== last) { window.__chips.push([Math.round(performance.now() - base), ...JSON.parse(k)]); last = k; } requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); }, rec.mark());
   // (a) NEW's box
   const box = "[data-tq-new-agent-box] textarea";
   await page.click("[data-tq-nav=new]"); await page.waitForSelector(box, { visible: true, timeout: 15000 }); await sleep(1000);
@@ -84,15 +91,21 @@ try {
     const li = await page.$(`li[data-value=${v}]`); const lb = await li.boundingBox();
     await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2, { steps: 10 }); await sleep(400); await li.click(); await sleep(1200);
   };
+  const rowAt = () => page.$eval("[data-tq-knob~=suggest_engine]", (e) => { const r = e.getBoundingClientRect(), c = e.querySelector("[role=combobox]").parentElement.getBoundingClientRect();
+    return { top: Math.round(r.top), h: Math.round(r.height), selectW: Math.round(c.width), next: e.nextElementSibling?.dataset.tqKnob || "" }; });
+  const order = () => page.$$eval("[data-tq-knob]", (xs) => xs.map((x) => x.dataset.tqKnob).filter((k) => /suggest|intent1/.test(k)));
+  await step("c before", { row: await rowAt(), order: await order() });
   await pickEngine("intent1");
+  await step("c after intent1", { row: await rowAt(), order: await order() });
   await step("c picked intent1", { shown: await page.$eval("[data-tq-knob~=suggest_engine] [role=combobox]", (e) => e.textContent) });
   await page.$eval("[data-tq-knob~=intent1_key]", (e) => e.scrollIntoView({ behavior: "smooth", block: "center" })); await sleep(1500);
   await shot(6, "settings-intent1-key");
   await sleep(1200);
   await page.$eval("[data-tq-knob~=suggest_engine]", (e) => e.scrollIntoView({ behavior: "smooth", block: "center" })); await sleep(1500);
   await pickEngine("own");
+  await step("c after own", { row: await rowAt(), order: await order() });
   await step("c back to own", { shown: await page.$eval("[data-tq-knob~=suggest_engine] [role=combobox]", (e) => e.textContent) });
   await sleep(1500);
   await rec.stop({ sheet: 12 });
 } catch (e) { log.push({ error: String(e?.stack || e) }); console.error(e); try { await rec?.stop(); } catch {} }
-finally { await writeFile(path.join(OUT, "log.json"), JSON.stringify(log, null, 2)); await browser.close(); }
+finally { try { log.push({ chips: await page.evaluate(() => window.__chips) }); } catch {} await writeFile(path.join(OUT, "log.json"), JSON.stringify(log, null, 2)); await browser.close(); }

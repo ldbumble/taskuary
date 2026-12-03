@@ -677,7 +677,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
     }
     if (m.type === "select") return (
       <Select size="small" value={s.Value} onChange={(e) => saveSetting(s.Name, e.target.value)} sx={{ width: selectWidth(m), fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
-        {m.options.map((o) => <MenuItem key={o} value={o} sx={{ fontSize: 12.5 }}>
+        {m.options.map((o) => <MenuItem key={o} value={o} disabled={(s.Unavailable || []).includes(o) && o !== s.Value} sx={{ fontSize: 12.5 }}>
           {optionWord(m, o)}
         </MenuItem>)}
       </Select>
@@ -771,6 +771,8 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
               sx={{ color: FAINT, fontWeight: 400, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{defaultNote(s, m)}</Typography>}
           </Typography>
           <Typography variant="body2" sx={{ color: DIM, mt: 0.25 }}>{m.desc || s.Description}</Typography>
+          {/* ...and what holds for it on this install now, from the server (a ranker refused under HIPAA AI, a card it needs) */}
+          {s.Note && <Typography variant="body2" data-tq-knob-note="" sx={{ color: "var(--tq-link, #41525f)", mt: 0.5 }}>{s.Note}</Typography>}
         </Box>
         <Box sx={{ flexShrink: 0 }}>{control(s)}</Box>
       </Box>

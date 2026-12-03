@@ -4710,7 +4710,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...and where the model reworded what he typed, `said` is his and `job` is Taskuary's brief (setup_task, his_words)
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
-    made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, job), kind=kind, agent_job=kind == 'general',
+    made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
                       repo=repo, said=said, door=door or 'the Assistant chat', files=files)
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were

@@ -2387,6 +2387,12 @@ def files_head(paths) -> str: return 'ATTACHED IMAGES' if all(_IMAGE_FILE.search
 _FILES = re.compile(r'\n\nATTACHED (?:IMAGES|FILES) \(read these files\)\n(.+)\Z', re.S)
 def with_files(text: str = '', files=()) -> str:
     return (text or '') + (f"\n\n{files_head(files)} (read these files)\n" + '\n'.join(map(str, files)) if files else '')
+# WHAT HE PICKED IN HIS BOX (suggest.facts): the things his line names - an act, a person with the address, a task, a file, a note - as facts
+# under his words, for the agent to read. Never drawn as his: his line on every surface is what he typed (his_line)
+PICKED_HEAD = 'WHAT HE PICKED IN THE BOX (each one named in his words above)'
+_PICKED = re.compile(r'\n\n' + re.escape(PICKED_HEAD) + r'\n.*?(?=\n\n[A-Z][A-Z ]+[A-Z] \(|\Z)', re.S)
+def with_picked(text: str = '', facts: str = '') -> str:
+    return (text or '') + (f'\n\n{PICKED_HEAD}\n{facts.strip()}' if str(facts or '').strip() else '')
 def prompt_files(prompt: str) -> list:
     "The files a PROMPT already names in its blocks (each block a paragraph of its own) - never a path met in prose; never read off a stored row."
     return [x.strip() for part in str(prompt or '').split('\n\n') if (m := _FILES.search('\n\n' + part)) for x in m.group(1).splitlines() if x.strip()]
@@ -2410,7 +2416,7 @@ def his_line(c) -> dict:
     """{'text', 'files'} of a line of his as he wrote it - the words he typed and the files he attached, without what Taskuary added for the
     agent - the one read on every surface (line_said, less _ALSO)."""
     got = line_said(c)
-    return {**got, 'text': _ALSO.sub('', got['text'])}
+    return {**got, 'text': _PICKED.sub('', _ALSO.sub('', got['text']))}
 
 
 def _images(paths) -> list:
@@ -3965,7 +3971,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...HEARD BEFORE IT IS KEPT (the owner, 2026-11-11: "dots above the prompt starting going"): keeping it tells every screen to read, and a
     # read between the two had his line by the box, unheard, with the answer above it marked at work
     from . import conversation
-    if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [text, *(Path(f).name for f in files or ())] if x))
+    if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
     try: wid = wait_line(store, tid, text, files, line_id)
     except Exception: answered(tid, every=True); conversation.unhear(store, tid, [line_id]); raise
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's

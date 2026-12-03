@@ -1,85 +1,169 @@
-// SUGGESTIONS AS HE TYPES (the owner, 2026-12-03: "try intent-1 ... you can try it with our own ai and see if it feels quick enough"):
-// one controller behind every prompt box (AgentSummary.OneBox). After a pause in his typing (PAUSE ms) the box's words go to
-// POST /api/suggest once; typing again cancels the wait and the call in flight, and only the answer for the words now in the box is
-// ever drawn. An empty, too-short or unchanged box asks nothing. A chip only edits his words - nothing here sends or runs anything:
-// Enter sends exactly what is in the box (locked rule 12).
-export const PAUSE = 120;
-export const MIN_CHARS = 3;
-export const TARGET_MS = 300;        // chips within this of a pause feel live (Intent-1's own aim is 200-300 ms)
-const QUIET_MS = 60000;             // the server said off / no AI: nothing is asked for a minute
+// WHAT HE CAN PICK AS HE TYPES (the owner, 2026-12-03: "it's not just suggesting next word but also action cards, like email something ...
+// where you can select action or people while typing"): one controller behind every prompt box (AgentSummary.OneBox, SuggestChips).
+// Each change of his words or caret asks POST /api/suggest at once for the things the words under the caret may stand for (plain match on
+// the server, a few ms) and, after a pause in his typing (PAUSE ms), once more for the same things in TypeSafe Jev's order (suggest.py (b)).
+// Typing again cancels both; only the answer for the box as it stands now is ever drawn, and a ranked answer is never overwritten by a
+// plain one. A pick is a TOKEN in his words - one unit - and nothing here sends, writes or runs: Enter sends his line, and the tokens in it
+// go with it as {kind, id, label} for the server to read again (suggest.facts).
+export const PAUSE = 250;
+export const TARGET_MS = 300;        // a list within this of a pause feels live
+const QUIET_MS = 60000;             // the server said off: nothing is asked for a minute
+export const KIND_WORDS = { action: "Act", person: "Person", task: "Task", file: "File", note: "Hub note", word: "Words" };
 
-// ...each answer's time, kept for the walk and Settings: `ms` keystroke-pause-to-chips in the page, `server` the server's own
+// ...each answer's time, kept for the walk and the bench: `ms` change-to-list in the page, `server` the server's own
 export const timings = [];
 const keep = (t) => { timings.push(t); if (timings.length > 200) timings.shift(); if (typeof window !== "undefined") window.__tqSuggest = timings; };
-
 export function pct(xs, p) { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : 0; }
 
-// The box once a chip is taken: the server's `insert`, which is his words and the chip's (suggest.joined)
-export const taken = (chip) => String(chip?.insert ?? "");
-// ...and the chips a take leaves standing: each one's own words after the old box, now after the new one (`box` -> `now`). One whose insert is
-// not the old box plus its words goes - it could not say what its press would make
-export const rebase = (chips, took, box, now) => {
-  const base = String(box ?? "").trimEnd();
-  return (chips || []).filter((c) => c !== took && c && String(c.insert ?? "").startsWith(base))
-    .map((c) => ({ ...c, insert: String(now ?? "") + String(c.insert).slice(base.length) }));
-};
+// ---- tokens: a thing he picked, one unit in his words ---------------------------------------------------------------------------
+// A token is {start, end, kind, id, label}: his text between start and end is its label, drawn as a chip behind his words (TokenLayer).
 
-// WHERE THE CHIPS STAND (SuggestChips): toward the larger side of the window - under a box in its top half, over one in its bottom half - and
-// clear of the box's card: where the box sits in a bordered card that is less than half the window (New's), past that card's edge, never
-// through it. A card as tall as the page (a chat's column) is not one to clear: they stand by the box. `box`, `card`: rects; `card` may be null
-export function placeChips(box, card, winH, gap = 6) {
-  const below = box.top + (box.bottom - box.top) / 2 < winH / 2;
-  const edge = card && card.bottom - card.top < winH / 2 ? card : box;
-  return { left: box.left + 8, width: Math.max(0, box.width - 16), ...(below ? { top: edge.bottom + gap } : { bottom: winH - edge.top + gap }) };
+// Where a chip's words stand in the box now: its span where it still holds what it matched, else the nearest such words before the caret
+export function locate(chip, text, caret = text.length) {
+  const [s, e] = Array.isArray(chip?.span) ? chip.span : [];
+  const m = String(chip?.match ?? "");
+  if (Number.isInteger(s) && Number.isInteger(e) && text.slice(s, e) === m) return [s, e];
+  if (!m) return null;
+  const at = text.lastIndexOf(m, Math.max(0, caret - m.length));
+  return at >= 0 ? [at, at + m.length] : null;
 }
 
-// ...an unchanged box is never asked twice: the words last answered are drawn again from what came back
-// `post(text, signal)` -> {chips, ms, why}; `show(chips, text)` draws them for that text ([] hides). `clock` for tests
+// The box once a chip is picked: a thing swaps the words it matched for its label - a token, a space after it - and the tokens after it move;
+// a `word` chip is the server's whole box (`insert`). -> {text, toks, caret} or null where its words are no longer there
+export function pick(text, toks, chip, caret = text.length) {
+  if (!chip) return null;
+  if (chip.kind === "word") { const t = String(chip.insert ?? text); return { text: t, toks: reconcile(toks, text, t), caret: t.length }; }
+  const at = locate(chip, text, caret);
+  if (!at) return null;
+  const [s, e] = at, label = String(chip.label ?? ""), tail = text.slice(e), sep = /^\s/.test(tail) ? "" : " ";
+  const now = text.slice(0, s) + label + sep + tail, d = now.length - text.length;
+  const kept = (toks || []).filter((t) => t.end <= s || t.start >= e).map((t) => (t.start >= e ? { ...t, start: t.start + d, end: t.end + d } : t));
+  const tok = { start: s, end: s + label.length, kind: chip.kind, id: chip.id, label };
+  // ...the caret where he left it - after the words he typed since (a thing picked for an earlier word), else just past the token
+  return { text: now, toks: [...kept, tok].sort((a, b) => a.start - b.start), caret: caret > e ? caret + d : s + label.length + 1 };
+}
+
+// The tokens after an edit of the box (`old` -> `now`) made by his typing: the ones before the edit stay, the ones after it move, one the edit
+// touched is words again - and any whose words are no longer exactly its label goes
+export function reconcile(toks, old, now) {
+  if (!toks?.length || old === now) return toks || [];
+  let p = 0; while (p < old.length && p < now.length && old[p] === now[p]) p++;
+  let q = 0; while (q < old.length - p && q < now.length - p && old[old.length - 1 - q] === now[now.length - 1 - q]) q++;
+  const oe = old.length - q, d = now.length - old.length;
+  return toks.flatMap((t) => (t.end <= p ? [t] : t.start >= oe ? [{ ...t, start: t.start + d, end: t.end + d }] : []))
+    .filter((t) => now.slice(t.start, t.end) === t.label);
+}
+
+// BACKSPACE AND DELETE TAKE A TOKEN WHOLE: at its end (Backspace) or its start (Delete), inside it, or a selection that reaches into it - the
+// whole token goes with what was selected. -> {text, toks, caret} or null where no token is touched (the box's own key)
+export function cut(key, text, toks, s, e = s) {
+  if ((key !== "Backspace" && key !== "Delete") || !toks?.length) return null;
+  let a = s, b = e;
+  if (a === b) {
+    const t = toks.find((t) => (key === "Backspace" ? t.end === a : t.start === a)) || toks.find((t) => t.start < a && a < t.end);
+    if (!t) return null;
+    a = t.start; b = t.end;
+  } else {
+    for (const t of toks) if (t.start < b && t.end > a) { a = Math.min(a, t.start); b = Math.max(b, t.end); }
+    if (a === s && b === e) return null;
+  }
+  const d = b - a;
+  return { text: text.slice(0, a) + text.slice(b), caret: a,
+    toks: toks.filter((t) => t.end <= a || t.start >= b).map((t) => (t.start >= b ? { ...t, start: t.start - d, end: t.end - d } : t)) };
+}
+
+// What his line carries when it is sent: each token as the server reads it again (suggest.facts) - never an address the page made up
+export const picked = (toks) => (toks || []).map(({ kind, id, label }) => ({ kind, id, label }));
+// ...and where they stand, so the server never matches their words again
+export const skipOf = (toks) => (toks || []).map((t) => [t.start, t.end]);
+
+// The box in pieces for the layer behind it: words, tokens, and a mark where the caret is (its place on screen places the list)
+export function segments(text, toks, caret = null) {
+  const pieces = []; let at = 0;
+  for (const tk of [...(toks || [])].sort((a, b) => a.start - b.start)) {
+    if (tk.start < at || tk.end > text.length) continue;
+    if (tk.start > at) pieces.push({ t: text.slice(at, tk.start), at });
+    pieces.push({ t: text.slice(tk.start, tk.end), tok: tk, at: tk.start }); at = tk.end;
+  }
+  if (at < text.length) pieces.push({ t: text.slice(at), at });
+  if (caret == null) return pieces.map(({ at: _a, ...p }) => p);
+  const out = []; let put = false;
+  for (const p of pieces) {
+    const end = p.at + p.t.length;
+    if (!put && caret <= p.at) { out.push({ caret: true }); put = true; }
+    if (!put && !p.tok && caret < end) { out.push({ t: p.t.slice(0, caret - p.at) }, { caret: true }, { t: p.t.slice(caret - p.at) }); put = true; continue; }
+    out.push(p.tok ? { t: p.t, tok: p.tok } : { t: p.t });
+    if (!put && p.tok && caret < end) { out.push({ caret: true }); put = true; }     // ...inside a token: at its end
+  }
+  if (!put) out.push({ caret: true });
+  return out;
+}
+
+// '@' or '/' starting a word before the caret: he is picking a person or an act on purpose - Enter takes the one lit, as Tab does
+export const TRIGGER = /(?:^|\s)[@/][^\s@/]*(?: [^\s@/]+){0,2}$/;
+export const picking = (text, caret = text.length) => TRIGGER.test(String(text ?? "").slice(0, caret));
+
+// WHERE THE LIST STANDS: under the caret where the box is in the window's top half, over it in the bottom half (a chat's box at the foot) -
+// beside his caret, inside the window. `caret`: the caret's rect, `box`: the box's
+export function placeList(caret, box, winH, winW, width = 360, gap = 6) {
+  const below = box.top + (box.bottom - box.top) / 2 < winH / 2;
+  const left = Math.max(8, Math.min(Math.round(caret.left) - 14, winW - width - 8));
+  return { left, width: Math.min(width, winW - 16), ...(below ? { top: Math.round(caret.bottom) + gap } : { bottom: Math.round(winH - caret.top) + gap }) };
+}
+
+// ---- the asks ---------------------------------------------------------------------------------------------------------------
+// `post(body, signal)` -> {chips, ms, ranker, why}; `show(chips, key, ranked)` draws them for the box `key` ([] hides). `clock` for tests.
+export const boxKey = (text, caret) => `${caret}\u0000${text}`;
 export function suggester({ post, show, pause = PAUSE, clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
   timer = setTimeout, untimer = clearTimeout }) {
-  let wait = null, flight = null, seq = 0, answered = null, quietUntil = 0, now = "", went = null;
-  const cancel = () => { if (wait) untimer(wait); wait = null; if (flight) flight.abort(); flight = null; };
+  let wait = null, flights = [], seq = 0, quietUntil = 0, went = null, ranked = {};
+  const cancel = () => { if (wait) untimer(wait); wait = null; flights.forEach((c) => c.abort()); flights = []; };
+  const ask = (mine, body, k, at) => {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : { abort() {}, signal: null };
+    flights.push(ctrl);
+    Promise.resolve(post(body, ctrl.signal)).then((r) => {
+      flights = flights.filter((c) => c !== ctrl);
+      if (mine !== seq) return;                                   // he typed on: this answer is nobody's
+      if (String(r?.why || "").startsWith("off")) quietUntil = clock() + QUIET_MS;
+      if (!body.rank && ranked[k]) return;                         // ...a plain answer never overwrites Jev's order for the same box
+      if (body.rank) ranked = { [k]: true };
+      const chips = Array.isArray(r?.chips) ? r.chips.filter((c) => c && c.kind && c.label) : [];
+      keep({ ms: Math.round(clock() - at), server: r?.ms ?? null, ranker: r?.ranker || "", rank: !!body.rank, n: chips.length });
+      show(chips, k, !!body.rank);
+    }, () => { flights = flights.filter((c) => c !== ctrl); });     // ...an ask that failed leaves what stands
+  };
   return {
-    // ...no empty set is drawn for new words while their answer comes: the view shows chips only for the words now in the box, so the
-    // ones a take left standing stay until this answer replaces them (or, empty, takes them away) - no blank beat between
-    typed(text) {
-      now = String(text ?? "");
-      cancel();
-      if (!now.trim() || now === went) return;            // ...the words he sent, even put back by a start that was refused: until he types
+    // `more`: {picked, skip} - the tokens already in the box
+    typed(text, caret = String(text ?? "").length, more = {}) {
+      const t = String(text ?? ""), k = boxKey(t, caret);
+      cancel(); const mine = ++seq;
+      if (!t.trim() || t === went) { show([], k, false); return; }  // ...the words he sent, even put back by a start that was refused: until he types
       went = null;
-      if (answered && answered.text === now) { show(answered.chips, now); return; }     // back to the words already answered
-      if (now.trim().length < MIN_CHARS || clock() < quietUntil) return;
-      const at = clock();
-      wait = timer(() => {
-        wait = null;
-        const mine = ++seq, words = now, ctrl = typeof AbortController !== "undefined" ? new AbortController() : { abort() {}, signal: null };
-        flight = ctrl;
-        Promise.resolve(post(words, ctrl.signal)).then((r) => {
-          if (mine !== seq || words !== now) return;              // a newer request, or he typed on: this answer is nobody's
-          flight = null;
-          if (/^(off|no AI)/.test(String(r?.why || ""))) quietUntil = clock() + QUIET_MS;
-          const chips = Array.isArray(r?.chips) ? r.chips.filter((c) => c && c.text && typeof c.insert === "string") : [];
-          answered = { text: words, chips };
-          keep({ ms: Math.round(clock() - at), server: r?.ms ?? null, engine: r?.engine || "", n: chips.length });
-          show(chips, words);
-        }, () => { if (mine === seq) flight = null; });
-      }, pause);
+      if (clock() < quietUntil) return;
+      const at = clock(), body = { text: t, caret, ...more };
+      ask(mine, { ...body, rank: false }, k, at);
+      wait = timer(() => { wait = null; if (mine === seq) ask(mine, { ...body, rank: true }, k, at); }, pause);
     },
     cancel,
-    // ...he sent these words: their chips go, and nothing is drawn or asked for them again until the box holds other words
-    sent(text) { cancel(); went = String(text ?? ""); show([], went); },
-    get pending() { return !!(wait || flight); },
+    // ...he sent these words: the list goes, and nothing is drawn or asked for them again until the box holds other words
+    sent(text) { cancel(); seq++; went = String(text ?? ""); show([], boxKey(went, went.length), false); },
+    get pending() { return !!(wait || flights.length); },
   };
 }
 
-// Keys on the box while chips show: Tab takes the first, Esc hides them. Enter is never held - it sends the box, as it always did - and the
-// chips go with it, so nothing stands over what answers his send. `true` = the key was the chips' own
-// `sent` (default `hide`): what Enter does to them - the box goes, so they go and stay gone for those words (suggester.sent)
-export function onChipKey(e, chips, take, hide, sent = hide) {
+// Keys on the box while the list shows: arrows move the lit row, Tab takes it, Esc hides the list. Enter sends the box, as it always did,
+// and the list goes with it - except while he is picking on purpose ('@' or '/'), where Enter takes the lit row as Tab does.
+// `true` = the key was the list's own
+export function onListKey(e, list, { active = 0, move, take, hide, sent, trigger = false }) {
   if (e.nativeEvent?.isComposing) return false;
-  if (e.key === "Enter" && !e.shiftKey) { sent(); return false; }         // ...chips on the way for these words too
-  if (!chips.length) return false;
-  if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); take(chips[0]); return true; }
+  const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+  if (e.key === "Enter" && !e.shiftKey) {
+    if (trigger && list.length && plain) { e.preventDefault(); e.stopPropagation(); take(list[active] || list[0]); return true; }
+    sent(); return false;
+  }
+  if (!list.length) return false;
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && plain) { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); return true; }
+  if (e.key === "Tab" && plain) { e.preventDefault(); take(list[active] || list[0]); return true; }
   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hide(); return true; }
   return false;
 }

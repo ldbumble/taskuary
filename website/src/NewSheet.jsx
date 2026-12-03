@@ -45,6 +45,7 @@ import { PromptBox } from "./AgentSummary.jsx";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { madeRow } from "./funnelPile.js";
 import SwitchAi from "./SwitchAi.jsx";
+import { usePicks } from "./SuggestChips.jsx";
 
 // what the card IS, as its title: New's own box asks, and a card the Assistant wrote from it says what it made of the words
 const TITLE = { chat: "What do you need?", agent: "An agent's job", workflow: "A routine", report: "A report", dashboard: "A dashboard",
@@ -274,6 +275,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
   const mailTargets = (targets.find((t) => t.channel === "email")?.to) || [];
   const close = () => { if (!busy) onClose?.(); };
 
+  const boxPicks = usePicks();
   const submit = useCallback(async () => {
     setBusy(true); setErr(""); setErrAi(false); setOk("");
     const about = String((agentBoxRef.current ? wordsRef.current : aboutRef.current?.value) || "").trim();
@@ -333,8 +335,10 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
         // NEW'S BOX IS THE ONE START (F1, the walks 2026-11-18): his words and files go to the server's one start (/api/start ->
         // concierge.handoff_task), its task opens with its agent at work. They went through the Assistant's model, which picked a form - "send
         // me this every Monday" with a CSV landed on an empty SQL report, his words and file gone. What the work is is the agent's to do
+        // ...and the things he picked in the box, for its agent to hear what each one is (suggest.facts) - read at the press, before the box empties
+        const things = boxPicks.list;
         setSentLine(about); setText("");          // ...his words move from the box to his line; a start that fails puts them back
-        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current })
+        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(things.length ? { picked: things } : {}) })
           .catch((e) => { setText(about); throw e; }).finally(() => setSentLine(""));
         setText(""); pics.clear(); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`);
         onDone?.(); openIt(data.taskId);
@@ -464,7 +468,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
           {kind !== "chat" && <Label>{aboutLabel}</Label>}{/* ...New's own box: its title already asks it */}
           {/* ...THE CHAT'S OWN BOX (AgentSummary.PromptBox): paperclip, words, mic, Send - typing and Send make the task, start its agent and open
               its chat. With no AI connected it says so, with the way to connect one */}
-          <PromptBox text={words} setText={setText} pics={pics} busy={busy} onSend={submit} label={aboutLabel} title={verb} autoFocus where="new"
+          <PromptBox text={words} setText={setText} pics={pics} busy={busy} onSend={submit} label={aboutLabel} title={verb} autoFocus where="new" picks={kind === "chat" ? boxPicks : null}
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi} extra={!noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />

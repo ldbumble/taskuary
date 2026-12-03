@@ -1,49 +1,133 @@
-// THE CHIPS BY EVERY PROMPT BOX (suggest.js): drawn over the page beside the box, never in the flow - the box and the chat never move
-// for them, and no card around the box clips them - and only for the words now in the box. No spinner, nothing while it asks: chips
-// come, or nothing does. Toward the larger side of the window: under a box in its top half (New's, clear of its card's edge), over one in
-// its bottom half (a chat's, over the foot of the conversation - never over the bar under the box) - suggest.placeChips.
+// WHAT HE CAN PICK, BY EVERY PROMPT BOX (suggest.js): a list under his caret of things from his world - acts his connections take,
+// people with their addresses, his tasks, files, notes, and words where he set an engine - drawn over the page, never in the flow, so the
+// box and the chat never move for it. No spinner: the list comes, or nothing does; while new words are asked for, what stands stays.
+// A pick is a TOKEN: its words drawn as a chip behind the box's own text (TokenLayer), one unit - Backspace takes it whole. Nothing here
+// sends or writes: Enter sends the box, and its tokens go with the line as `picks.list` for the door that sends it.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import api from "./api.js";
-import { onChipKey, placeChips, rebase, suggester, taken } from "./suggest.js";
+import { KIND_WORDS, boxKey, cut, onListKey, pick, picked, picking, placeList, reconcile, segments, skipOf, suggester } from "./suggest.js";
 
-// `text`: the words in the box; `put(words)`: set them (none: no suggestions); `where`: 'new' | 'task' | 'box'; `taskId` when the box is a task's
-export function useSuggest({ text = "", put = null, where = "box", taskId = null, focus = null } = {}) {
-  const [shown, setShown] = useState({ chips: [], for: "" }), [hid, setHid] = useState(null);
-  const ctx = useRef({ where, taskId }); ctx.current = { where, taskId };
-  const s = useMemo(() => suggester({
-    post: (words, signal) => api.post("/api/suggest", { text: words, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
-    show: (chips, words) => setShown((was) => (!chips.length && !was.chips.length ? was : { chips, for: words })),
-  }), []);
+// The tokens a box's line carries, for the door that sends it: `list` is what is in the box now ({kind, id, label}), read at the send
+export function usePicks() { return useRef({ list: [] }).current; }
+
+const boxOf = (mark) => mark?.parentElement || null;
+const fieldOf = (mark) => boxOf(mark)?.querySelector("textarea") || null;
+const setCaret = (mark, at) => requestAnimationFrame(() => { const el = fieldOf(mark); if (el && document.activeElement === el) el.setSelectionRange(at, at); });
+
+// `text`: the words in the box; `put(words)`: set them (none: nothing offered); `where`: 'new' | 'task' | 'box'; `taskId` for a task's box;
+// `picks` (usePicks): the door carries tokens - without it only words are offered, since nothing would tell the agent what a token was
+export function useSuggest({ text = "", put = null, where = "box", taskId = null, picks = null } = {}) {
+  const mark = useRef(null);
+  const [shown, setShown] = useState({ chips: [], key: "" }), [hid, setHid] = useState(null), [active, setActive] = useState(0);
   const t = String(text ?? "");
-  useEffect(() => { if (put) s.typed(t); }, [s, t, !!put]);       // ...a box with nothing to put into asks nothing
+  // ...his tokens follow his words: an edit before one moves it, an edit into one makes it words again (suggest.reconcile)
+  const tk = useRef({ text: t, toks: [] });
+  if (tk.current.text !== t) tk.current = { text: t, toks: reconcile(tk.current.toks, tk.current.text, t) };
+  const toks = tk.current.toks;
+  if (picks) picks.list = picked(toks);
+  const [caret, setCaretAt] = useState(t.length);
+  const ctx = useRef({}); ctx.current = { where, taskId, things: !!picks };
+  const s = useMemo(() => suggester({
+    post: (body, signal) => api.post("/api/suggest", { ...body, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
+    show: (chips, key) => setShown((was) => {
+      const keep = ctx.current.things ? chips : chips.filter((c) => c.kind === "word");
+      return !keep.length && !was.chips.length ? was : { chips: keep, key };
+    }),
+  }), []);
+  // ...where his caret is, read off the box whenever it may have moved (a key, a click, a selection)
+  const readCaret = () => { const el = fieldOf(mark.current); if (el) setCaretAt(el.selectionStart ?? t.length); };
+  useLayoutEffect(readCaret, [t]);
+  useEffect(() => {
+    const el = fieldOf(mark.current); if (!el) return undefined;
+    const on = () => setCaretAt(el.selectionStart ?? el.value.length);
+    el.addEventListener("click", on); el.addEventListener("keyup", on); el.addEventListener("select", on);
+    return () => { el.removeEventListener("click", on); el.removeEventListener("keyup", on); el.removeEventListener("select", on); };
+  });
+  const at = Math.min(caret, t.length);
+  useEffect(() => { if (put) { setActive(0); s.typed(t, at, picks ? { picked: picked(toks), skip: skipOf(toks) } : {}); } }, [s, t, at, !!put]);
   useEffect(() => () => s.cancel(), [s]);
-  const chips = shown.for === t && hid !== t ? shown.chips : [];
-  // ...a take leaves the others standing for the box it made, until that box's answer replaces them in place (suggest.rebase)
-  const take = (c) => { const box = taken(c); setShown({ chips: rebase(chips, c, t, box), for: box }); put(box); focus?.(); };
-  const hide = () => { setHid(t); s.cancel(); };
-  return { chips, take, hide, onKeyDownCapture: (e) => onChipKey(e, chips, take, hide, () => s.sent(t)) };
+  // ...the list that stands: the answer for this box, or the one before it while this one is asked for - never a blank beat between keys
+  const list = t.trim() && hid !== boxKey(t, at) ? shown.chips : [];
+  const take = (c) => {
+    const got = pick(t, toks, c, at);
+    if (!got || !put) return;
+    tk.current = { text: got.text, toks: got.toks };
+    setShown({ chips: [], key: "" }); put(got.text); setCaret(mark.current, got.caret); setCaretAt(got.caret);
+  };
+  const hide = () => { setHid(boxKey(t, at)); s.cancel(); };
+  const onKeyDownCapture = (e) => {
+    const el = fieldOf(mark.current);
+    if (put && el && e.target === el && (e.key === "Backspace" || e.key === "Delete") && !e.nativeEvent?.isComposing) {
+      const got = cut(e.key, t, toks, el.selectionStart, el.selectionEnd);
+      if (got) { e.preventDefault(); tk.current = { text: got.text, toks: got.toks }; put(got.text); setCaret(mark.current, got.caret); setCaretAt(got.caret); return true; }
+    }
+    return onListKey(e, list, { active, take, hide, sent: () => s.sent(t), trigger: picking(t, at),
+      move: (d) => setActive((i) => (i + d + list.length) % list.length) });
+  };
+  return { mark, list, active: Math.min(active, Math.max(0, list.length - 1)), setActive, take, hide, onKeyDownCapture, toks, caret: at, text: t, on: !!put };
 }
 
-export function SuggestChips({ chips, take }) {
-  const mark = useRef(null), [at, setAt] = useState(null);
+// THE LAYER BEHIND THE BOX'S WORDS: the same words, laid out as the box lays them out, invisible but for each token's chip - so a token reads
+// as one unit while the words stay the box's own (the caret, the selection, the undo). Its caret mark places the list.
+function TokenLayer({ sg, onCaret }) {
+  const layer = useRef(null), caretMark = useRef(null), refit = useRef(null), [box, setBox] = useState(null);
   useLayoutEffect(() => {
-    if (!chips.length) return undefined;
-    const place = () => {
-      const box = mark.current?.parentElement; if (!box) return;
-      // ...the box's card: its nearest bordered frame (placeChips clears it, or stands by the box where that frame is the page)
-      let card = box.parentElement;
-      while (card && card !== document.body && !(parseFloat(getComputedStyle(card).borderBottomWidth) > 0)) card = card.parentElement;
-      const at = placeChips(box.getBoundingClientRect(), card && card !== document.body ? card.getBoundingClientRect() : null, window.innerHeight);
-      setAt((was) => (was && ["left", "width", "top", "bottom"].every((k) => was[k] === at[k]) ? was : at));
-    };
-    place(); window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
+    const el = fieldOf(sg.mark.current); if (!el) return undefined;
+    // ...laid over the box by where both stand on screen: the layer moved by how far it is drawn from the box (an offset alone left it a line low)
+    const fit = () => setBox((was) => {
+      const cs = getComputedStyle(el), r = el.getBoundingClientRect(), l = was && layer.current ? layer.current.getBoundingClientRect() : null;
+      const at = { left: l ? Math.round(was.left + r.left - l.left) : el.offsetLeft, top: l ? Math.round(was.top + r.top - l.top) : el.offsetTop,
+        width: el.clientWidth, height: el.clientHeight, font: cs.font, letterSpacing: cs.letterSpacing, padding: cs.padding, lineHeight: cs.lineHeight, scroll: el.scrollTop };
+      return was && Object.keys(at).every((k) => was[k] === at[k]) ? was : at;
+    });
+    refit.current = fit; fit();
+    const ro = new ResizeObserver(fit); ro.observe(el); el.addEventListener("scroll", fit);
+    return () => { ro.disconnect(); el.removeEventListener("scroll", fit); };
+  }, [sg.text]);
+  useLayoutEffect(() => {
+    const el = fieldOf(sg.mark.current);
+    if (!layer.current || !box || !el) return;
+    layer.current.scrollTop = box.scroll;
+    const r = el.getBoundingClientRect(), l = layer.current.getBoundingClientRect();
+    if (Math.abs(r.top - l.top) > 0.5 || Math.abs(r.left - l.left) > 0.5) refit.current?.();
+  });
+  useLayoutEffect(() => { if (caretMark.current) onCaret(caretMark.current.getBoundingClientRect()); });
+  if (!box) return null;
+  return <div ref={layer} aria-hidden="true" className="tq-tok-layer" data-tq-tok-layer=""
+    style={{ left: box.left, top: box.top, width: box.width, height: box.height, font: box.font, letterSpacing: box.letterSpacing, padding: box.padding, lineHeight: box.lineHeight }}>
+    {segments(sg.text, sg.toks, sg.caret).map((p, i) => (p.caret ? <span key={i} ref={caretMark}>{"​"}</span>
+      : p.tok ? <span key={i} className="tq-tok" data-tq-token={p.tok.kind} title={p.tok.kind === "person" ? p.tok.id : undefined}>{p.t}</span>
+        : <span key={i}>{p.t}</span>))}{"​"}
+  </div>;
+}
+
+export function SuggestChips({ sg }) {
+  const [at, setAt] = useState(null), caretAt = useRef(null);
+  const place = () => {
+    const c = caretAt.current, b = boxOf(sg.mark.current);
+    if (!c || !b) return;
+    const where = placeList(c, b.getBoundingClientRect(), window.innerHeight, window.innerWidth);
+    setAt((was) => (was && ["left", "width", "top", "bottom"].every((k) => was[k] === where[k]) ? was : where));
+  };
+  useEffect(() => {
+    if (!sg.list.length) return undefined;
+    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [chips]);
-  return <span ref={mark} hidden data-tq-suggest-mark="">
-    {chips.length && at ? createPortal(<div className="tq-suggest" data-tq-suggest="" role="listbox" aria-label="Suggestions - Tab takes the first" style={at}>
-      {chips.map((c, i) => <button key={c.text} type="button" role="option" aria-selected={i === 0} className="tq-suggest-chip" data-tq-suggest-chip={i}
-        title={i === 0 ? "Tab or click adds this - Esc hides" : "Click adds this"} onMouseDown={(e) => e.preventDefault()} onClick={() => take(c)}>
-        {i === 0 && <kbd>Tab</kbd>}{c.text}</button>)}
-    </div>, document.body) : null}</span>;
+  }, [sg.list]);
+  return <span ref={sg.mark} hidden={!sg.on} data-tq-suggest-mark="" style={{ display: "contents" }}>
+    {sg.on && <TokenLayer sg={sg} onCaret={(r) => { caretAt.current = r; if (sg.list.length) place(); }} />}
+    {sg.list.length && at ? createPortal(<div className="tq-suggest" data-tq-suggest="" role="listbox"
+      aria-label="Things you can pick - Tab or a click puts one in, Esc hides" style={at}>
+      {sg.list.map((c, i) => <button key={`${c.kind}:${c.id}`} type="button" role="option" aria-selected={i === sg.active}
+        className={`tq-suggest-row${i === sg.active ? " on" : ""}`} data-tq-suggest-chip={i} data-tq-kind={c.kind}
+        title={c.kind === "word" ? "Adds these words" : "Puts this in your line as one piece - Backspace takes it out"}
+        onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => sg.setActive(i)} onClick={() => sg.take(c)}>
+        <span className="tq-suggest-kind">{KIND_WORDS[c.kind] || c.kind}</span>
+        <span className="tq-suggest-label">{c.label}</span>
+        {c.sub && c.kind !== "word" && <span className="tq-suggest-sub">{c.sub}</span>}
+        {i === sg.active && <kbd>Tab</kbd>}
+      </button>)}
+    </div>, document.body) : null}
+  </span>;
 }

@@ -26,6 +26,16 @@ test("a knob under another sits right after it, and one shown only at a value is
   assert.ok(!own.includes("intent1_key") && !own.includes("intent1_url"), "own AI: no Intent-1 fields");
   assert.ok(names("own", "intent1_key").includes("intent1_key"), "...unless a link asked for that knob");
   for (const [k, m] of Object.entries(schema.knobs)) if (m.under) assert.ok(schema.knobs[m.under], `${k}: under an unknown knob ${m.under}`);
+  // ...and what ranks the list stands with them: Ranked by (TypeSafe Jev, or none), under the switch
+  assert.ok(own.indexOf("suggest_rank") > own.indexOf("suggest_on") && own.indexOf("suggest_rank") - own.indexOf("suggest_on") <= 2);
+  assert.deepEqual(schema.knobs.suggest_rank.options, ["jev", "none"]);
+  assert.deepEqual(schema.knobs.suggest_engine.options, ["none", "own", "intent1"], "words only from an engine he picks");
+});
+
+test("a knob says what holds for it on this install now - Jev refused under HIPAA AI, or no card - and that choice is not offered", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../src/SettingsView.jsx", import.meta.url), "utf8");
+  assert.match(src, /\{s\.Note && <Typography variant="body2" data-tq-knob-note=""/);
+  assert.match(src, /disabled=\{\(s\.Unavailable \|\| \[\]\)\.includes\(o\) && o !== s\.Value\}/);
 });
 
 test("a select is as wide as its longest choice, so picking another never moves the row", async () => {

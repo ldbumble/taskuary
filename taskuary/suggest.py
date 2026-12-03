@@ -1,41 +1,56 @@
-"""Suggestions under the prompt box as he types (the owner, 2026-12-03: "try intent-1 since they have self hosted version but you
-can try it with our own ai and see if it feels quick enough").
+"""What he can pick as he types, under the prompt box (the owner, 2026-12-03: "it's not just suggesting next word but also action cards,
+like email something ... where you can select action or people while typing").
 
-ONE ROAD, TWO ENGINES, ONE ANSWER: `chips(store, text, where, task_id)` -> {chips: [{text, insert}], ms, engine, why?}. `text` is
-what a chip shows (the words it adds), `insert` the whole box once it is taken. A chip only edits his words: nothing here sends,
-runs or writes anything, and Enter sends exactly what is in the box (locked rule 12).
+ONE ROAD, ONE ANSWER: `chips(store, text, where, task_id, caret, rank)` -> {chips, ms, ranker, engine, why?}. A chip is a THING from his
+world he can put in the box as one unit (a token) - {kind, id, label, sub, span, score}:
+- `action`: an act Taskuary can take on a connection he has connected (the catalogue's own `actions` per card, a calendar on a mail card,
+  and Taskuary's own report, dashboard and routine) - never one his connections cannot do;
+- `person`: someone he works with, by name and real address (peoplesearch.index - who wrote, who he wrote to, the org chart, the directory
+  remembered), the ones he writes with most and lately first;
+- `task`: his open tasks, by ref and title; `file`: the files of the task the box is in; `note`: his Hub notes;
+- `word`: words to finish his line, only where he set an engine for them (`own`, his quick model; `intent1`, MagicX) - else none.
+`span` is where the words it matched stand in his line ([start, end)); the box swaps them for the token. Picking writes, sends and runs
+nothing: Enter sends his line, and the tokens in it ride as facts the task's agent hears (`facts`) - it does the work and raises the one
+card for his press.
 
-- OUR OWN AI (`own`, the default): the quick model through the one model road (llm.build_llm, job 'suggest', the light gear - the
-  quick slot, HIPAA AI's quick default where that is his engine). It is handed his world as facts - what Taskuary is connected to,
-  the people he works with, his open tasks, his skills, his memory - built once and kept until one of those changes
-  (`world`), never read per keystroke; so each call is the facts (cached) and his few words.
-- INTENT-1 (`intent1`, off until he sets it up in Settings): MagicX's /api/suggest, at their hosted address with his key, or at a
-  self-hosted base URL. Where HIPAA AI is his engine the hosted service is refused - his keystrokes would leave for a service with
-  no BAA - and only a self-hosted base URL is used.
+TWO STEPS, NEVER A BLANK LIST:
+(a) `rank=False`, every keystroke: candidates by plain prefix match on the words under the caret, from pools read once and kept until his
+    world changes - no model, a few ms. '@' narrows to people, '/' to actions; otherwise every kind, at most MAX_CHIPS.
+(b) `rank=True`, once per pause in his typing: the same candidates, ordered by TypeSafe's Jev (jev.ask - a decision model: one typed
+    question per candidate, calibrated probabilities in one parallel pass, its own door scrubs the state). Below FLOOR a chip goes; a Jev
+    that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why`. Jev is a third party: refused while HIPAA AI is his engine.
 
-Quiet by construction: an empty or too-short box, an unchanged box (`_last`), the switch off, no AI, an engine that fails - each is
-`chips: []`, with `why` for the log and the settings page, never an error drawn under the box.
+THE WORDS' ENGINES (`words`): OUR OWN AI (`own`) is the quick model through the one model road (llm.build_llm, job 'suggest', the light
+gear), handed his world as facts built once and kept until one of them changes (`world`). INTENT-1 (`intent1`) is MagicX's /api/suggest,
+hosted with his key or at a self-hosted base URL - the hosted one refused while HIPAA AI is his engine. Quiet by construction: the switch
+off, no AI, an engine that fails - each is no chips, with `why` for the log and the bench, never an error drawn under the box.
 """
 import json, re, threading, time, uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as Late
 from datetime import datetime, timezone
 from loguru import logger
 
 from . import shipped
 
-ON, ENGINE, KEY, URL = 'suggest_on', 'suggest_engine', 'intent1_key', 'intent1_url'
+ON, ENGINE, KEY, URL, RANK = 'suggest_on', 'suggest_engine', 'intent1_key', 'intent1_url', 'suggest_rank'
 SECRET = (KEY,)                       # read back masked, saved sealed (server.settings / set_setting)
-WORLD_KNOBS = (ON, ENGINE, KEY, URL, 'owner_name', 'playbooks_enabled')   # a change to one forgets what was held
-ENGINES = ('own', 'intent1')
+WORLD_KNOBS = (ON, ENGINE, KEY, URL, RANK, 'owner_name', 'playbooks_enabled')   # a change to one forgets what was held
+ENGINES = ('none', 'own', 'intent1')  # what finishes his words: nothing unless he picks one (Jev cannot write words)
+RANKERS = ('jev', 'none')
 HOSTED = 'https://api.ai-autocomplete.com'
-MIN_CHARS, MAX_CHARS, MAX_CHIPS = 3, 400, 4
+MIN_CHARS, MAX_CHARS, MAX_WORDS = 3, 400, 4
+MAX_CHIPS = 12                        # things in the list at most
+PER_KIND = {'action': 6, 'person': 6, 'task': 4, 'file': 3, 'note': 3}
 TIMEOUT = 4.0                         # a late answer is dropped by the page anyway: the box moved on
+JEV_WAIT, FLOOR = 0.6, 0.05           # Jev's answer is used only within this; a chip under FLOOR goes - never all of them
 WORLD_CAP = 3500                      # characters of facts the quick model reads with each call
 CONTEXT_CAP = 2000                    # Intent-1's additional_context limit, compacted bytes
 SYSTEM = shipped.prompt('suggest')
 
 
 def on(store) -> bool: return str(store.get_setting(ON, '1') or '1') == '1'
-def engine(store) -> str: return e if (e := store.get_setting(ENGINE, 'own') or 'own') in ENGINES else 'own'
+def engine(store) -> str: return e if (e := store.get_setting(ENGINE, 'none') or 'none') in ENGINES else 'none'
+def ranker(store) -> str: return r if (r := store.get_setting(RANK, 'jev') or 'jev') in RANKERS else 'jev'
 
 
 # ---- his world, as facts ------------------------------------------------------------------------------------------------------
@@ -82,7 +97,7 @@ def world(store) -> str:
 
 
 def forget() -> None:
-    with _LOCK: _WORLD.clear(); _LAST.clear()
+    with _LOCK: _WORLD.clear(); _LAST.clear(); _POOLS.clear(); _RANKED.clear()
 
 
 # ---- the answer ---------------------------------------------------------------------------------------------------------------
@@ -99,8 +114,8 @@ def _clean(text: str, offered) -> list:
     for o in offered if isinstance(offered, list) else []:
         w = ' '.join(str(o.get('text') if isinstance(o, dict) else o or '').split())[:120]
         if not w or w.lower() in seen or w.lower() in str(text).lower(): continue
-        seen.add(w.lower()); out.append({'text': w, 'insert': joined(text, w)})
-    return out[:MAX_CHIPS]
+        seen.add(w.lower()); out.append({'kind': 'word', 'id': w, 'label': w, 'insert': joined(text, w)})
+    return out[:MAX_WORDS]
 
 
 def _task_line(store, task_id) -> str:
@@ -174,23 +189,311 @@ def intent1(store, text: str, where: str, task_id=None, post=None) -> dict:
     return {'chips': _clean(text, got)}
 
 
-_LAST, LAST_CAP = {}, 64        # (where, task, text, engine) -> the answer: an unchanged box is never asked twice
+_LAST, LAST_CAP = {}, 64        # (where, task, text, engine) -> the words: an unchanged box is never asked twice
 
 
-def chips(store, text: str, where: str = 'box', task_id=None, brain=None, post=None) -> dict:
-    t0 = time.perf_counter()
-    text = str(text or '')[:MAX_CHARS]
+def words(store, text: str, where: str = 'box', task_id=None, brain=None, post=None) -> dict:
+    "Words to finish his line, from the engine he set ({chips, why?}); none where he set none."
     eng = engine(store)
-    def done(out: dict) -> dict:
-        out = {'chips': out.get('chips') or [], 'engine': eng, 'ms': round((time.perf_counter() - t0) * 1000, 1), **({'why': out['why']} if out.get('why') else {})}
-        logger.debug(f"suggest {eng} {where}: {len(out['chips'])} chips in {out['ms']} ms{' - ' + out['why'] if out.get('why') else ''}")
-        return out
-    if not on(store): return done({'why': 'off'})
-    if len(text.strip()) < MIN_CHARS: return done({'why': 'too short'})
+    if eng == 'none': return {'chips': [], 'why': 'no engine for words'}
+    if len(text.strip()) < MIN_CHARS: return {'chips': [], 'why': 'too short'}
     key = (where, str(task_id or ''), text, eng)
-    if key in _LAST: return done({**_LAST[key], 'why': 'unchanged'})
+    if key in _LAST: return {**_LAST[key], 'why': 'unchanged'}
     out = intent1(store, text, where, task_id, post=post) if eng == 'intent1' else own(store, text, where, task_id, brain=brain)
     if not out.get('why'):
         if len(_LAST) >= LAST_CAP: _LAST.pop(next(iter(_LAST)))
         _LAST[key] = {'chips': out['chips']}
-    return done(out)
+    return out
+
+
+# ---- the things he can pick: pools read once, kept until his world changes -------------------------------------------------------
+# An act is found by its label, its card's name and the words of its kind - matched by the start of a word, nothing judged here: which
+# one he is reaching for is Jev's to weigh (b).
+KIND_WORDS = {'email': ('email', 'mail', 'reply', 'send', 'write'), 'chat': ('message', 'chat', 'send', 'dm'),
+              'post': ('post', 'share', 'publish'), 'tracker': ('issue', 'ticket', 'bug', 'comment'),
+              'record': ('bill', 'pay', 'expense', 'invoice', 'record')}
+CALENDAR = ('outlook', 'gmail')                     # the mail cards whose calendar Taskuary writes (calwrite)
+MEETING = ('meeting', 'Schedule a meeting', ('meeting', 'meet', 'schedule', 'invite', 'calendar', 'call'))
+OWN_ACTS = (('report', 'Report', ('report',)), ('dashboard', 'Dashboard', ('dashboard', 'chart')),
+            ('routine', 'Routine', ('routine', 'schedule', 'every', 'daily', 'weekly', 'recurring')))
+KINDS = ('action', 'person', 'task', 'file', 'note')
+SAID = {'action': 'the act', 'person': 'the person', 'task': 'the task', 'file': 'the file', 'note': 'the Hub note'}
+_POOLS, _RANKED, POOL_TTL = {}, {}, 60.0
+
+
+def _words(s) -> list: return re.findall(r'[a-z0-9]+', str(s or '').lower())
+
+
+def actions(store) -> list:
+    """Every act his connections can take now, once each: [{kind, id, label, sub, on, words}]. From the catalogue's own `actions` of each
+    connected card, a meeting where a mail card's calendar is connected, and Taskuary's own report, dashboard and routine."""
+    from . import connectorcatalog as cc
+    by = {}
+    def add(aid, label, on, more=()):
+        a = by.setdefault(aid, {'kind': 'action', 'id': aid, 'label': label, 'on': [], 'words': set(_words(label)) | set(more)})
+        if on not in a['on']: a['on'].append(on); a['words'] |= set(_words(on))
+    live = cc.connected(store)
+    for c in live:
+        card, name = cc.by_type(c['Type']) or {}, str(c.get('Name') or '').strip() or (cc.by_type(c['Type']) or {}).get('title') or c['Type']
+        for a in card.get('actions') or []:
+            k = a.get('kind')
+            if k == 'email': add('email', 'Email', name, KIND_WORDS['email'])
+            elif k in ('chat', 'post'): add(f"{k}:{c['Type']}", f"{'Message' if k == 'chat' else 'Post'} on {name}", name, KIND_WORDS[k])
+            elif a.get('tool') and a.get('press'): add(f"{c['Type']}:{a['tool']}", f"{a['press']} on {name}", name, KIND_WORDS.get(k, ()))
+    for c in live:
+        if c['Type'] in CALENDAR: add(MEETING[0], MEETING[1], str(c.get('Name') or '').strip() or c['Type'], MEETING[2])
+    for aid, label, more in OWN_ACTS: add(aid, label, 'Taskuary', more)
+    return [{**a, 'sub': 'on ' + ', '.join(a['on']), 'words': sorted(a['words'])} for a in by.values()]
+
+
+def _tasks(store) -> list:
+    rows = store._rows("""SELECT TaskId, Title FROM task WHERE IFNULL(SourceRef,'') <> 'assistant:dock'
+                          AND Status IN ('open','in_progress','waiting') ORDER BY UpdatedAt DESC LIMIT 300""")
+    from .store import task_ref
+    return [{'kind': 'task', 'id': str(r['TaskId']), 'label': f"{task_ref(r['TaskId'])} {' '.join(str(r['Title'] or '').split())[:70]}".strip(),
+             'sub': 'open task', 'words': _words(r['Title']) + ['tq', str(r['TaskId']), f"tq{r['TaskId']}", task_ref(r['TaskId']).lower().replace('-', '')]} for r in rows]
+
+
+def _notes(store) -> list:
+    try: rows = store.lore_posts(limit=200, sort='top')
+    except Exception: return []
+    return [{'kind': 'note', 'id': str(r['LoreId']), 'label': ' '.join(str(r['Title'] or '').split())[:70], 'sub': f"Hub · {r.get('Topic') or 'note'}",
+             'words': _words(r['Title']) + ['hub', 'note']} for r in rows if r.get('Title')]
+
+
+def _people(store) -> list:
+    from . import peoplesearch
+    try: rows = sorted(peoplesearch.index(store)[0].values(), key=lambda r: (peoplesearch._rank(r), str(r.get('last') or '')), reverse=True)
+    except Exception as e: logger.debug(f'suggest: people not read - {e}'); return []
+    out = []
+    for r in rows:
+        e = str(r.get('to') or '')
+        local, _, dom = e.partition('@')
+        if not local or not dom: continue                # ...a chat handle is no address to write to
+        out.append({'kind': 'person', 'id': e, 'label': str(r.get('name') or '').strip() or e, 'sub': e,
+                    'words': _words(r.get('name')) + _words(local) + _words(r.get('company')) + _words(dom.split('.')[0])})
+    return out
+
+
+def _files(store, task_id) -> list:
+    if not task_id: return []
+    from . import outputs
+    try: rows = outputs.task_files(store, int(task_id))
+    except Exception: return []
+    return [{'kind': 'file', 'id': str(f.get('path') or f.get('id') or ''), 'label': str(f.get('name') or 'a file'), 'sub': 'file of this task',
+             'words': _words(f.get('name'))} for f in rows if not f.get('chrome') and (f.get('path') or f.get('id'))]
+
+
+def pools(store, task_id=None) -> dict:
+    """{kind: [things]}, read once and kept while nothing they read moved (the same stamp as the facts) and for at most a minute - one
+    set for the store; the files are the task's own, kept by task the same way."""
+    stamp, now = _stamp(store), time.monotonic()
+    def held(key, read):
+        with _LOCK:
+            got = _POOLS.get(key)
+            if got and got[0] == stamp and now - got[1] < POOL_TTL: return got[2]
+        val = read()
+        with _LOCK:
+            if len(_POOLS) > 32: _POOLS.clear()
+            _POOLS[key] = (stamp, now, val)
+        return val
+    got = held((id(store), ''), lambda: {'action': actions(store), 'person': _people(store), 'task': _tasks(store), 'note': _notes(store)})
+    return {**got, 'file': held((id(store), str(task_id)), lambda: _files(store, task_id)) if task_id else []}
+
+
+# ---- what is under the caret --------------------------------------------------------------------------------------------------
+_TRIGGER = re.compile(r'(?:^|(?<=\s))([@/])([^\s@/]*(?: [^\s@/]+){0,2})$')
+TRIGGERS = {'@': 'person', '/': 'action'}
+RUN_WORDS = 4                        # 'reply to Erin Bl': the act four words back, the person at the caret
+
+
+def under(text: str, caret: int, skip=()) -> tuple:
+    """(only, [(start, end, words, at_caret)]) - the runs of words before the caret that a thing may stand for. '@' or '/' starting a word narrows to
+    people or acts, its run from the mark to the caret (empty lists them all). Else every run among the last RUN_WORDS words, the caret's
+    word in each that ends at it - none once the caret follows a space; a word inside a token (`skip`: its [start, end)) is never one."""
+    before = text[:caret]
+    end = caret + len(re.match(r'\S*', text[caret:]).group(0))           # ...the caret inside a word: the whole word goes
+    if m := _TRIGGER.search(before):
+        if not any(s <= m.start(1) < e for s, e in skip): return TRIGGERS[m.group(1)], [(m.start(1), end, m.group(2), True)]
+    if not before or before[-1].isspace(): return None, []
+    cut = max([e for s, e in skip if e <= caret] or [0])
+    ws = [(w.start(), w.end()) for w in re.finditer(r'\S+', before) if w.start() >= cut][-RUN_WORDS:]
+    runs = []
+    for i in range(len(ws)):
+        for j in range(i, len(ws)):
+            s0, e0 = ws[i][0], (end if j == len(ws) - 1 else ws[j][1])
+            q = text[s0:e0]
+            # ...a word he is typing counts from two letters; one he typed before it from three ('to', 'a' find nothing)
+            if j == i and len(''.join(_words(q))) < (2 if j == len(ws) - 1 else 3): continue
+            runs.append((s0, e0, q, j == len(ws) - 1))
+    return None, runs
+
+
+def _fit(q: list, words) -> int:
+    "Each word of the run must start one of the thing's words: a whole word 3, the start of one 2. 0 = it does not fit."
+    total = 0
+    for w in q:
+        if w in words: total += 3
+        elif any(x.startswith(w) for x in words): total += 2
+        else: return 0
+    return total
+
+
+def candidates(store, text: str, caret: int = None, task_id=None, picked=(), skip=()) -> list:
+    """(a): the things the words under the caret may stand for, plain order - a stronger and longer fit first, then the earlier words, then
+    acts, people, tasks, files, notes - at most MAX_CHIPS (PER_KIND each). Each with its `span` and a plain `score` in 0..1."""
+    caret = len(text) if caret is None else max(0, min(int(caret), len(text)))
+    only, runs = under(text, caret, [tuple(x)[:2] for x in skip or () if len(tuple(x)) >= 2])
+    if not runs: return []
+    have, pool = {f"{p.get('kind')}:{p.get('id')}" for p in picked or () if isinstance(p, dict)}, pools(store, task_id)
+    best = {}
+    for kind in ([only] if only else KINDS):
+        for n, thing in enumerate(pool.get(kind) or []):
+            if f"{kind}:{thing['id']}" in have: continue
+            for s0, e0, q, here in runs:
+                qw = _words(q)
+                if not qw:                               # ...a bare '@' or '/': all of that kind, in their own order
+                    f = 1
+                elif not (f := _fit(qw, thing['words'])): continue
+                # ...words he typed before the one at his caret name an act or a person, and only whole ('the' finds nothing; 'email' its act)
+                elif not here and (kind not in ('action', 'person') or f < 3 * len(qw)): continue
+                k = (kind, thing['id'])
+                rank = (f * 10 + len(qw) * 5, -s0, -KINDS.index(kind), -n)
+                if k not in best or rank > best[k][0]:
+                    best[k] = (rank, {**{x: thing[x] for x in ('kind', 'id', 'label', 'sub')}, 'span': [s0, e0], 'match': text[s0:e0]})
+    out, count = [], {}
+    for rank, c in sorted(best.values(), key=lambda x: x[0], reverse=True):
+        if not only and count.get(c['kind'], 0) >= PER_KIND[c['kind']]: continue      # ...one kind asked for: the whole list is its
+        count[c['kind']] = count.get(c['kind'], 0) + 1
+        out.append({**c, 'score': rank[0]})
+        if len(out) >= MAX_CHIPS: break
+    top = max([c['score'] for c in out] or [1]) or 1
+    return [{**c, 'score': round(c['score'] / top, 2)} for c in out]
+
+
+# ---- (b) Jev orders them ----------------------------------------------------------------------------------------------------
+JEV_HIPAA = 'TypeSafe Jev is a third party - not used while HIPAA AI is your engine; suggestions keep their plain order'
+_JEV = ThreadPoolExecutor(max_workers=6, thread_name_prefix='suggest-jev')     # Jev's calls, and the words' engine beside them
+ASK = 'Is the owner, typing the words in the state into his work assistant, reaching for this thing to put in them?'
+
+
+def jev_card(store) -> tuple:
+    "(the TypeSafe card with its key, '') to rank with, or (None, why not)."
+    if ranker(store) != 'jev': return None, 'plain order (Settings: Ranked by none)'
+    if hipaa(store): return None, JEV_HIPAA
+    for c in store.list_connectors():
+        if c.get('Type') == 'typesafe' and c.get('Active'):
+            full = store.get_connector(int(c['ConnectorId']), with_secret=True) or {}
+            if full.get('Secret'): return full, ''
+    return None, 'no TypeSafe card with a key - plain order'
+
+
+def knob_notes(store) -> dict:
+    """What holds for the knobs on this install now, for Settings: {name: {Note, Unavailable}} - Jev refused under HIPAA AI, or no card."""
+    why = JEV_HIPAA if hipaa(store) else '' if any(c.get('Type') == 'typesafe' and c.get('Active') and c.get('HasSecret')
+                                                    for c in store.list_connectors()) else 'No TypeSafe card with a key under Connections - the list keeps its plain order.'
+    return {RANK: {'Note': why + ('.' if why and not why.endswith('.') else ''), 'Unavailable': ['jev']}} if why else {}
+
+
+def state(store, text: str, task_id=None) -> str:
+    "What Jev reads: his line so far, and in a task its title and its newest message's subject and sender - short."
+    out = [f'HE IS TYPING: {text.strip()}']
+    if task_id:
+        try:
+            t = store.get_task(int(task_id))
+            if t: out.append(f"IN HIS TASK: {' '.join(str(t.get('Title') or '').split())[:120]}")
+            m = store._one('SELECT Subject, FromName, FromEmail FROM message WHERE TaskId=? ORDER BY SentAt DESC LIMIT 1', (int(task_id),))
+            if m: out.append(f"ITS NEWEST MESSAGE: {' '.join(str(m.get('Subject') or '').split())[:120]} - from {m.get('FromName') or m.get('FromEmail') or ''}")
+        except (TypeError, ValueError): pass
+    return '\n'.join(out)
+
+
+_ASKING = threading.BoundedSemaphore(4)     # ...Jev calls in flight at once: a slow Jev never piles up a queue of stale pauses
+
+
+def order(store, text: str, task_id, things: list, ask=None) -> tuple:
+    "(things in Jev's order, 'jev', '') - or (things as they were, 'plain', why) where Jev is not his, errs or is slow."
+    if not things: return things, 'plain', ''
+    card, why = jev_card(store)
+    if not card: return things, 'plain', why
+    st = state(store, text, task_id)
+    key = (st, tuple(f"{c['kind']}:{c['id']}" for c in things))
+    if (got := _RANKED.get(key)) is None:
+        from . import jev
+        qs = {f'c{i}': (ASK, f"He is reaching for {SAID[c['kind']]}: {c['label']}") for i, c in enumerate(things)}
+        if not _ASKING.acquire(blocking=False): return things, 'plain', 'Jev is still answering earlier pauses - plain order'
+        try: fut = _JEV.submit(ask or jev.ask, card.get('Secret') or '', st, qs, 2)
+        except Exception: _ASKING.release(); raise
+        fut.add_done_callback(lambda _f: _ASKING.release())
+        try: got = {k: p for k, (_yes, p) in fut.result(timeout=JEV_WAIT).items()}
+        except Late: fut.cancel(); return things, 'plain', f'Jev took longer than {int(JEV_WAIT * 1000)} ms - plain order'
+        except Exception as e: return things, 'plain', f'Jev did not answer ({type(e).__name__}) - plain order'
+        if len(_RANKED) >= LAST_CAP: _RANKED.pop(next(iter(_RANKED)))
+        _RANKED[key] = got
+    scored = sorted(((float(got.get(f'c{i}', 0.0)), -i, c) for i, c in enumerate(things)), key=lambda x: x[:2], reverse=True)
+    # ...a bare '@' or '/' asked for the whole list: ordered, nothing dropped
+    whole = all(c.get('match') in TRIGGERS for c in things)
+    kept = [{**c, 'score': round(p, 2)} for p, _i, c in scored if whole or p >= FLOOR] or [{**scored[0][2], 'score': round(scored[0][0], 2)}]
+    return kept, 'jev', ''
+
+
+# ---- the answer ---------------------------------------------------------------------------------------------------------------
+
+def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: bool = False, picked=(), skip=(),
+          brain=None, post=None, ask=None) -> dict:
+    """{chips, ms, ranker, engine, why?}. `rank=False`: (a) alone, at once. `rank=True` (a pause): (a) in Jev's order, and words from his
+    engine if he set one - both asked together, neither waits on the other's road."""
+    t0 = time.perf_counter()
+    text = str(text or '')[:MAX_CHARS]
+    eng, rk, why = engine(store), 'plain', []
+    def done(out: list) -> dict:
+        res = {'chips': out, 'engine': eng, 'ranker': rk, 'ms': round((time.perf_counter() - t0) * 1000, 1), **({'why': '; '.join(why)} if why else {})}
+        (logger.debug if rank else logger.trace)(f"suggest {where} {'rank' if rank else 'match'}: {len(out)} chips by {rk} in {res['ms']} ms{' - ' + res['why'] if why else ''}")
+        return res
+    if not on(store): why.append('off'); return done([])
+    things = candidates(store, text, caret, task_id, picked, skip)
+    if not rank: return done(things)
+    said = _JEV.submit(words, store, text, where, task_id, brain, post) if eng != 'none' else None
+    things, rk, w = order(store, text, task_id, things, ask)
+    if w: why.append(w)
+    more = []
+    if said:
+        try: got = said.result(timeout=TIMEOUT + 0.5)
+        except Exception as e: got = {'chips': [], 'why': f'words: {type(e).__name__}'}
+        more = got.get('chips') or []
+        if got.get('why') and got['why'] != 'unchanged': why.append(got['why'])
+    return done(things + more)
+
+
+# ---- what his picks tell the agent ----------------------------------------------------------------------------------------------
+
+def facts(store, picked, task_id=None) -> str:
+    """His picks as facts his line carries to its agent, one a line - each read again from the store, never taken from the page: an act
+    his connections no longer take, a person nobody knows, a task, file or note that is not there is left out."""
+    from . import peoplesearch
+    from .store import TYPED_REF, task_ref
+    lines, seen = [], set()
+    for p in picked or ():
+        if not isinstance(p, dict): continue
+        kind, pid = str(p.get('kind') or ''), str(p.get('id') or '').strip()
+        if (kind, pid) in seen or not pid: continue
+        seen.add((kind, pid))
+        line = ''
+        if kind == 'action':
+            a = next((a for a in actions(store) if a['id'] == pid), None)
+            if a: line = f"[{a['label']}] the act: {a['label']} - {'Taskuary' if a['on'] == ['Taskuary'] else ', '.join(a['on']) + ' connected'}"
+        elif kind == 'person':
+            r = peoplesearch.index(store)[0].get(pid.lower())
+            if r: line = f"[{p.get('label') or r.get('name') or r['to']}] the person: {(r.get('name') or '').strip() or r['to']} <{r['to']}>"
+        elif kind == 'task':
+            m = TYPED_REF.fullmatch(pid)
+            t = store.get_task(int(m.group(1))) if m else None
+            if t: line = f"[{p.get('label') or task_ref(t['TaskId'])}] the task {task_ref(t['TaskId'])}: {' '.join(str(t.get('Title') or '').split())}"
+        elif kind == 'file':
+            f = next((f for f in _files(store, task_id) if f['id'] == pid), None)
+            if f: line = f"[{f['label']}] the file: {f['id']}"
+        elif kind == 'note' and pid.isdigit():
+            n = store.lore_get(int(pid))
+            if n: line = f"[{p.get('label') or n['Title']}] the Hub note #{n['LoreId']}: {' '.join(str(n.get('Title') or '').split())}"
+        if line: lines.append(line)
+    return '\n'.join(lines)

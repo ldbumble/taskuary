@@ -204,8 +204,19 @@
 .tq-aui-fold-btn:focus-visible { outline: 2px solid var(--tq-secondary, #6e685f); outline-offset: 2px; border-radius: 3px; }
 /* ...and the turn's body adds no band of its own above and below what it holds */
 .tq-aui-chat .tq-aui-agent-body { padding: 2px 3px; }
-/* SUGGESTIONS AS HE TYPES (SuggestChips): fixed over the page beside the box, never in the flow - the box and the chat do not move for them */
-.tq-suggest { position: fixed; z-index: 1400; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
-.tq-suggest-chip { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 999px; background: var(--tq-panel, #fff); color: var(--tq-text, #292824); font: inherit; font-size: 12.5px; line-height: 1.35; cursor: pointer; box-shadow: 0 2px 8px #39352d14; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-suggest-chip:hover, .tq-suggest-chip:focus-visible { border-color: #738275; outline: 0; }
-.tq-suggest-chip kbd { font: 10px/1 'Cascadia Mono', Consolas, monospace; padding: 2px 4px; border-radius: 4px; background: var(--tq-hover, #f1eee8); color: var(--tq-muted, #8f8b84); }
+/* WHAT HE CAN PICK AS HE TYPES (SuggestChips): a list fixed over the page by his caret, never in the flow - the box and the chat do not move for it */
+.tq-suggest { position: fixed; z-index: 1400; display: flex; flex-direction: column; max-height: min(320px, 45vh); overflow-y: auto; padding: 4px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 10px; background: var(--tq-panel, #fff); box-shadow: 0 8px 24px #39352d24; }
+.tq-suggest-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }
+.tq-suggest-row.on { background: var(--tq-hover, #f1eee8); }
+.tq-suggest-kind { flex: 0 0 auto; min-width: 52px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--tq-muted, #8f8b84); }
+.tq-suggest-row[data-tq-kind=action] .tq-suggest-kind { color: #5f7a63; }
+.tq-suggest-row[data-tq-kind=person] .tq-suggest-kind { color: #5a6f86; }
+.tq-suggest-label { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-suggest-sub { flex: 1 1 auto; min-width: 0; color: var(--tq-muted, #8f8b84); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-suggest-row kbd { flex: 0 0 auto; margin-left: auto; font: 10px/1 'Cascadia Mono', Consolas, monospace; padding: 2px 4px; border-radius: 4px; background: var(--tq-panel, #fff); color: var(--tq-muted, #8f8b84); border: 1px solid var(--tq-border, #d5d0c7); }
+/* ...and a token: the words of a thing he picked, drawn as a chip on a layer behind the box's own text (TokenLayer) - the text is the box's */
+.tq-aui-input { position: relative; z-index: 1; }
+.tq-tok-layer { position: absolute; z-index: 0; box-sizing: border-box; margin: 0; border: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tq-tok { border-radius: 4px; background: rgba(111, 138, 110, .2); box-shadow: 0 0 0 1px rgba(111, 138, 110, .2); }
+.tq-tok[data-tq-token=person] { background: rgba(90, 111, 134, .2); box-shadow: 0 0 0 1px rgba(90, 111, 134, .2); }
+.tq-tok[data-tq-token=task], .tq-tok[data-tq-token=file], .tq-tok[data-tq-token=note] { background: rgba(150, 125, 70, .2); box-shadow: 0 0 0 1px rgba(150, 125, 70, .2); }

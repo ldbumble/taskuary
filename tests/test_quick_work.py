@@ -129,6 +129,9 @@ def test_more_mail_after_the_session_ended_carries_the_conversation_on():
         new = {**mail(body='Erin Blake: also, can Gail Moreno come?', external_id='q2')}
         mid = s.list_messages(tid)[0]['MessageId']
         with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(senders, 'wrote_to', return_value=True):
+            # ...its reply settled first: under one still waiting for his Send it wakes nobody (the owner, 2026-12-03: what comes in under
+            # a waiting card waits by the box, and is heard once the card is settled - tests/test_core_scenarios.py)
+            s.decide_review(s.pending_review(tid, 'draft_reply')['ReviewId'], 'rejected', None, 'owner')
             assert ingest._carry_on(s, tid, new, mid, {'intent': 'task', 'kind': 'general'}, 'triage')
         general.OPENING.discard(tid)
     assert spawn.call_args[0][0] is ingest._continue_general

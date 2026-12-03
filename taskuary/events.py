@@ -103,13 +103,23 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     upto = top(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
     rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
-    return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
+    # ...and under whatever is new, where the task's job stands (taskstate.job): one fact of the task, on every road a turn is told by
+    if (told := render(rows[-FRESH_N:] if fresh else rows, fresh)):
+        from . import taskstate
+        told = '\n\n'.join(x for x in (told, taskstate.job(store, tid)) if x)
+    return told, upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 
 
 def messages_after(store, tid: int, upto: int) -> set:
     "The message ids put on task `tid` after event `upto`: the next turn's to hear, never in this turn's brief as well."
     return {_row(r).get('mid') for r in store._rows("SELECT * FROM event WHERE TaskId=? AND Kind='message' AND Id>?", (int(tid), upto))}
+
+
+def came_after(store, tid: int, rids) -> set:
+    "The messages (their ids) the ledger took after the first of the cards `rids` was raised - by its own order, never a clock's second."
+    first = [r['i'] for rid in rids if (r := store._one("SELECT MIN(Id) AS i FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ?", (int(tid), f'card:{int(rid)}:%'))) and r['i']]
+    return messages_after(store, tid, min(first)) if first else set()
 
 
 # ---- the one renderer: each event in its fixed shape, plain fact -------------------------------------------------------------------------
@@ -257,9 +267,12 @@ def card(store, r: dict) -> None:
     passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
                                                          "ORDER BY Id DESC LIMIT 1", (tid,))
     by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
+    # ...UP AGAIN only where it had stopped waiting (his live task, 2026-12-03: each card's second write, a beat after it was raised, read
+    # "up for his press again" - it had never been anything else)
+    came_back = bool(olds) and (olds[-1].get('state') != 'pending' or bool(olds[-1].get('error')))
     body = dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
-                back=bool(olds) and v['state'] == 'pending' and not v['error'], **_went(store, r, v))
+                back=came_back and v['state'] == 'pending' and not v['error'], **_went(store, r, v))
     if olds and _card(olds[-1]) == _card(body): return
     # ...ITS OWN CALL'S, where a turn at work wrote it - NEVER WHAT AN INPUT GREYED (walk 25, 2026-11-26: his press marks the task at work before
     # his line is heard, so the greying that line did was filed as the turn's own and never said - it answered "waiting for your Send" over a

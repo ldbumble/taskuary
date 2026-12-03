@@ -527,9 +527,11 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     from .conversation import _mail
     tid = int(tid)
     mails = {str(x['MessageId']): x for x in _mail(store, tid)} if any(k == 'mail' for k, _ in new) else {}
-    # ...each heard as every input is (_chain): one an arrival already carries is in the chat there, never again on its own
+    # ...each heard as every input is (_chain): one the chat already holds - an arrival of its own, written as it came in (came_in), or on
+    # another's chain - is in the chat there, never again (the thirty-message burst: ten written as they landed, then all ten once more as the
+    # chain of the one the turn heard last)
     if mails:
-        for k in _carried(store._rows(f"SELECT Body FROM chatlog WHERE TaskId=? AND Kind='arrival' AND {CARRIES}", (tid,))): mails.pop(k[2:], None)
+        for k in mail_in(store, tid): mails.pop(k[2:], None)
         foot = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
         mails = {str(x['MessageId']): b for x, b in _chain(store, [mails[r] for k, r in new if k == 'mail' and r in mails
                                                                     and (mails[r].get('Channel') or '') != OWN], foot)}
@@ -1201,6 +1203,10 @@ def _unjoin(store, tid: int, rows: list) -> None:
 
 TRIAGE_HOLD = 60.0               # seconds a message still in triage holds later ones by the box (came_in)
 def card_waits(store, tid: int) -> bool: return card_from(store, tid) is not None
+def _card_rows(store, tid: int) -> list:
+    "The review rows of the cards of the one line that wait in task `tid`'s chat."
+    from . import cardqueue, proposals
+    return [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (int(tid),)) if cardqueue.in_line(r) and not proposals.passed(r)]
 def card_from(store, tid: int, foot: float = None):
     """Does a card stand waiting for his press in task `tid`'s chat - a card of the one line (cardqueue.in_line) the chat has not
     moved past (proposals.passed). Never worked out again from the thread: a message that came in since has not moved the chat past the card -
@@ -1208,8 +1214,7 @@ def card_from(store, tid: int, foot: float = None):
     None: what came in BEFORE it is the thread it was raised on, written above it as ever (a task first opened with its card waiting)."""
     from . import cardqueue, proposals
     from .conversation import ep
-    rows = store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (int(tid),))
-    if (at := [ep(r.get('DraftAt') or r['CreatedAt']) or 0. for r in rows if cardqueue.in_line(r) and not proposals.passed(r)]): return min(at)
+    if (at := [ep(r.get('DraftAt') or r['CreatedAt']) or 0. for r in _card_rows(store, tid)]): return min(at)
     # ...EVERY KIND OF CARD THAT WAITS ON HIM, ONE RULE (walk 8, 2026-12-03: by the box at a reply card, chat bubbles under a hand-off's): its
     # agent's question, and a step on a page handed to him, are cards with no review row (taskstate.standing)
     from . import taskstate
@@ -1252,7 +1257,18 @@ def came_in(store, tid: int) -> None:
     if not new: return
     # ...NOR UNDER A CARD THAT WAITS FOR HIS PRESS (locked rule 10: "only his own line may come after it"; walk 7b, 2026-12-03: two messages
     # drawn under a waiting hand-off card): it waits by the box, as under a turn at work, and stands in the chat once the card is settled
-    if (w := card_from(store, tid, foot)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) <= w]      # ...asked only where something came in; a stamp is a whole second: one of the card's own second came before it
+    # ...BY WHAT THE RECORDS HOLD, never a clock's second (a message of the card's own second came before it or after it): once the card
+    # stands in a chat that holds its thread, whatever is found waits; a chat with none of its thread written yet (a task first opened with
+    # its card waiting) writes the thread the card was raised on - what the ledger took before the card (events.came_after) - never sixty
+    # chips by the box. A card with no row of its own (his question) is measured by when it was asked
+    if (w := card_from(store, tid, foot)) is not None:      # ...asked only where something came in
+        from . import events
+        rids = [r['ReviewId'] for r in _card_rows(store, tid)]
+        if store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Kind='card' AND (State IN ('pending','offer') OR Key IN (%s)) AND EXISTS "
+                      "(SELECT 1 FROM chatlog a WHERE a.TaskId=chatlog.TaskId AND a.Kind='arrival') LIMIT 1" % (','.join('?' * len(rids)) or "''"),
+                      (tid, *(f'r:{x}' for x in rids))): return
+        late = events.came_after(store, tid, rids)
+        new = [x for x in new if x['MessageId'] not in late and (rids or _when(x.get('CreatedAt') or x.get('SentAt')) < w)]
     if not new: return
     # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
     # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)

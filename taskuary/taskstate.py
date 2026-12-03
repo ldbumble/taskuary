@@ -62,6 +62,22 @@ def went(store, tid: int) -> dict:
     return {'at': a, 'reply': bool(sent.get('MessageId') or sent.get('AnswersMid'))} if a >= b else {'at': b, 'reply': bool(own['re'])}
 
 
+def job(store, tid: int) -> str:
+    """WHERE THE TASK'S JOB STANDS, AS ONE FACT FROM THE RECORDS (the owner, 2026-12-03: his agent "should see the TASK's status at all times"
+    - job met or not, the reply sent or not; his live task: he asked about a reply that waited, his line set its card aside, and its agent
+    answered him and raised nothing - he had to ask for the email again). The task's, never a card's: the chat is a transcript, and a card it
+    moved past has no status to follow. What went is `went`, the rail's own read. '' on a closed task and one nobody reads a reply on."""
+    from .ingest import is_ours
+    from .wrapup import reads_reply_row
+    if (store.get_task(int(tid)) or {}).get('Status') in (None, 'done', 'dropped'): return ''
+    at = lambda m: str(m.get('SentAt') or m.get('CreatedAt') or '').replace('T', ' ')[:19]
+    if not (rows := [m for m in store.list_messages(int(tid)) if not is_ours(m) and reads_reply_row(store, m)]): return ''
+    m, w = max(rows, key=at), went(store, int(tid))
+    who = m.get('FromName') or m.get('FromEmail') or 'the person who wrote'
+    if w.get('reply') and w['at'] >= at(m): return f"WHERE THIS TASK STANDS: a reply went from it ({w['at'][5:16]}), after {who}'s newest message."
+    return f"WHERE THIS TASK STANDS: no reply to {who}'s newest message ({at(m)[5:16]}) has gone from it."
+
+
 def open_question(store, tid: int) -> dict | None:
     """THE AGENT'S OPEN QUESTION, AS SAVED WITH THE TASK (the owner, 2026-11-07: an idled-out agent's question vanished from the chip, the rail
     and the Assistant though nobody answered it): its run's own recorded ask, open until the owner speaks - whether its process is alive or

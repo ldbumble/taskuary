@@ -830,8 +830,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={past ? "passed" : stepRow ? "waiting" : gone ? "done" : st.live ? "waiting" : "not-done"} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
       fields={fields} press={stepRow || pressRow} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}
-      before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? "Waiting for your press - the next step of putting this up"
-          : pageOpen(page) ? "Your step on the page, open beside this card" : <>Your step on the page, not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}: {step.what}
+      before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
+          : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
         : null} why={stepRow ? "" : cardWhy(row)}
       tail={st.live && !gone && row?.connect && <Typography data-tq-not-connected="" sx={{ fontSize: 11.5, color: FAINT }}>{row.connect.says}{post

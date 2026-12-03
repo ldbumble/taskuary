@@ -15,13 +15,14 @@ export const proposalFrom = (review) => {
 // WHAT HE NEEDS TO KNOW TO PRESS IS ON THE CARD (the owner, 2026-11-27: "only say things if it needs me in the card"): the agent's `why` for it -
 // a letter's kept on its review (DraftWhy), an act's in what it proposes. Drawn by the card that does not say it in its lead
 // ...AND ITS LINKS ARE ITS SOURCES, NUMBERED AT THE CARD'S FOOT (the owner, 2026-12-01: "sources are on top not on bottom and they should be
-// numbered or name section sources. fix this on all cards"): a markdown link stands in the note as its words and its number, a bare address as
-// its number; each is listed once under Sources. Read by the link's grammar, never by what the words mean. -> {words, sources: [{n, title, url}]}
+// numbered or name section sources. fix this on all cards"): a markdown link stands in the note as its words, a bare address as its site - never
+// a marker (walk 4, 2026-12-03: "Use @alex on [1] for Mastodon" read as a footnote nobody wrote); each is listed once under Sources. Read by the
+// link's grammar, never by what the words mean. -> {words, sources: [{n, title, url}]}
 const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)\]]+[^\s)\].,;:!?])/g;
 export const whySources = (text) => {
   const sources = [], at = (title, url) => { let s = sources.find((x) => x.url === url);
     if (!s) sources.push(s = { n: sources.length + 1, title: title || url.replace(/^https?:\/\/(www\.)?/, ""), url }); return s.n; };
-  const words = String(text || "").replace(LINK, (_, t, u, bare) => (bare ? `[${at("", bare)}]` : `${t} [${at(t, u)}]`));
+  const words = String(text || "").replace(LINK, (_, t, u, bare) => sources[at(t, u || bare) - 1].title);
   // ...a note that is only its links says nothing the Sources list does not: no words over the card
   return { words: /[A-Za-z]{2}/.test(String(text || "").replace(LINK, "")) ? words.trim() : "", sources };
 };

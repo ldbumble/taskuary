@@ -2796,7 +2796,7 @@ def _assistant_payload(task_id: int, session=None):
         # ...WHO IT GOES OUT AS, never the network again (walk 28: "X (Twitter) · X" - the card's own default name stood where a person belongs)
         name = str((c or {}).get('Name') or '')
         # ...and what it IS (card.view: done, failed, set aside and why - his no is "dismissed", what Taskuary set aside is not)
-        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'OwnerEdit', 'Versions')}, **card.settled_cols(r), 'post': p, 'view': card.view(store, r),
+        cards.append({**{k: r.get(k) for k in ('ReviewId', 'Status', 'CreatedAt', 'DecidedAt', 'Reason', 'OwnerEdit', 'Versions')}, **card.settled_cols(r), 'post': p, 'view': card.kept(store, task_id).get(r['ReviewId']) or card.view(store, r),
                       'ActRetry': 1 if again else None, 'after': at_turn(r.get('CreatedAt')),
                       'network': _proposals.POSTS.get(p['type']) or title,
                       'as': who or (name if name.casefold() not in (title.casefold(), str(act['card']).casefold()) else ''),

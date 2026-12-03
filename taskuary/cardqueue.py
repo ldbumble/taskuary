@@ -550,7 +550,7 @@ def screen(store, tid: int, skip=()) -> str:
             continue
         # ...EACH SETTLED CARD IN ITS CARD'S OWN SENTENCE (card.view - the one the desk and the phone say; the owner, 2026-12-02: "Yes, one
         # wording"), whose decision his no was beside it (locked rule 2)
-        v = card.view(store, r) if r else {'state': 'done', 'mark': 'approved', 'words': 'Done.'}
+        v = (card.kept(store, tid).get(r['ReviewId']) or card.view(store, r)) if r else {'state': 'done', 'mark': 'approved', 'words': 'Done.'}
         at = clock(r.get('DecidedAt')) if r else ''
         if v['state'] == 'set_aside': str(r.get('DecidedAt') or '') >= grey_since and greyed(r, n)
         elif v['state'] in ('done', 'failed') and not (v['mark'] == 'dismissed' and r.get('DecidedBy') in card.TAKERS):

@@ -396,8 +396,46 @@ def drawn(r) -> dict:
 
 
 def view_of(store, rid) -> dict | None:
-    "Review `rid`'s view, read once while nothing is written (cardqueue.fresh): the chat asks it of every card it draws, at every poll."
+    "Review `rid`'s view, read once while nothing is written (cardqueue.fresh): the chat asks it of every card that still waits, at every poll."
     return cq.fresh(store, ('view', int(rid)), lambda: (rv := store.get_review(int(rid))) and view(store, rv))
+
+
+# ── A SETTLED CARD IS WRITTEN ONCE, WHERE IT STOOD (the owner, 2026-12-02: "Once we are past cards old cards mean nothing. we don't need status..
+# once the next turn goes or it's clicked it's settled" / "we can have visuals yes but otherwise straight transcripts"). Its view as it settled
+# - words, mark, result, error, and what went (his edit, locked rule 11) - goes into its row of the task's chat log, and every surface reads it
+# from there: nothing works out a card that is over again (a task of sixty cards read each one's moved-past, queue and why on every open).
+# Every road that settles a review - his press, his no, the chat moving past it, its agent taking it back, a set's last tab - writes the review,
+# and the review's write puts its card (store._poke_review -> chatlog.advance), which settles it here: one door, whatever road came to it.
+SETTLED = ('done', 'failed', 'set_aside', 'withdrawn')
+def final(store, rows: list, on: bool = False) -> dict | None:
+    """{review id: its view and what went} of a card of review rows `rows` (one, or a card of many) once every row of it is over - else None.
+    Not over yet: a Send that may still have gone (doubt), an act whose failed press he may still Try again (proposals.retryable), and one whose
+    agent is not told of its failure yet (general.failed adds that to its error) - unless the chat went on past it (`on`)."""
+    from .general import AGENT_TOLD
+    from .proposals import retryable
+    out = {}
+    for r in (x for x in rows if x):
+        v = view(store, r, set())
+        if v['state'] not in SETTLED or doubt(r): return None
+        if v['state'] == 'failed' and (r.get('ActRetry') == 1 and retryable(store, r) or not on and r.get('ActError') and AGENT_TOLD not in str(r['ActError'])): return None
+        out[str(r['ReviewId'])] = {**v, 'went': r.get('FinalText') or r.get('DraftText') or ''}
+    return out or None
+
+
+def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
+    "Write card `key`'s settled view (final) into task `tid`'s chat, once: from then on it is drawn as stored. -> whether it settled now."
+    from . import chatlog
+    return bool((f := final(store, rows, on)) and chatlog.update(store, tid, key, final=f, step=None))
+
+
+def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k != 'went'}       # ...a kept card's view, as every view is sent
+def kept(store, tid) -> dict:
+    "{review id: its settled view} of every card task `tid`'s chat holds settled (settle) - one read for all of them."
+    def read():
+        try: rows = store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='card' AND Body LIKE '%\"final\"%'", (int(tid),))
+        except Exception: return {}                   # ...a store with no chat log (MemoryStore): nothing is kept
+        return {int(k): shown(v) for r in rows for k, v in (json.loads(r['Body'] or '{}').get('final') or {}).items()}
+    return cq.fresh(store, ('kept', int(tid)), read) if tid else {}
 
 
 def view_set(store, rows: list) -> dict:
@@ -411,14 +449,17 @@ def view_set(store, rows: list) -> dict:
 def views(store, rows: list, past=(), q: dict = None) -> list:
     """Review rows, each with its `view` beside its raw fields - what the server sends wherever it sends review rows. -> the same list. `past`:
     rows the chat has moved past, greyed from this read on as they will read once its agent hears it (proposals.written_past). `q`: the task's
-    line (cardqueue.state) where the caller read it already - its moved-past and queued rows are the task's off-table, never read again."""
+    line (cardqueue.state) where the caller read it already - its moved-past and queued rows are the task's off-table, never read again. A
+    settled card's view is the one its chat keeps (kept), never worked out again."""
     from .proposals import SET_ASIDE
     offs = {int(rows[0]['TaskId']): set(q['past']) | set(q['queued'])} if q is not None and rows and rows[0].get('TaskId') else {}
+    keeps = {}
     off = lambda t: offs[t] if t in offs else offs.setdefault(t, store.off_table(t) if t else set())
+    keep = lambda t: keeps[t] if t in keeps else keeps.setdefault(t, kept(store, t))
     for r in rows or []:
         if not (r and r.get('ReviewId')): continue
         if r['ReviewId'] in past: r.update(Status='superseded', DecideNote=SET_ASIDE)
-        r['view'] = view(store, r, off(r.get('TaskId')))
+        r['view'] = keep(r.get('TaskId')).get(r['ReviewId']) or view(store, r, off(r.get('TaskId')))
     return rows
 
 

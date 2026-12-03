@@ -52,6 +52,27 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
     return {'end': 'needs_him' if asks or signing or cards else 'working' if woke else 'done', 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
 
 
+def opening(steps: list) -> bool:
+    """Did a turn of `steps` say its words only BEFORE its work - nothing after its first step (its own plumbing, conversation.machinery, is no
+    step)? Then those words are its opening - "I'll check..." - and no answer. Words after work began are what it found, wherever its card
+    and its end_turn come after them (words first, the card at the turn's end). False for a turn that did no work: its words are all of it."""
+    from .conversation import machinery
+    began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
+    return began is not None and not any(_spoken(s) for s in steps[began + 1:])
+def _spoken(s: dict) -> bool: return s.get('k') == 'said' and bool(str(s.get('text') or '').strip())
+def _ends(s: dict) -> bool: return s.get('k') == 'tool' and str(s.get('name') or '').rsplit('__', 1)[-1] == 'end_turn'
+def past_end(steps: list) -> set:
+    """A TURN ENDS AT ITS end_turn, ON EVERY ROAD (a Codex chat, 2026-12-02: it said where things stood, called end_turn, and two seconds later
+    wrote a second message saying it again - two lines). The places in `steps` of words it wrote after its last end_turn, with nothing done
+    since, where it had said its answer before it: the turn's record, never a second line. Silent until then, its last words are its one line."""
+    from .conversation import machinery
+    if (e := next((i for i in range(len(steps) - 1, -1, -1) if _ends(steps[i])), None)) is None: return set()
+    if not any(map(_spoken, steps[:e])) or opening(steps[:e]): return set()
+    after = steps[e + 1:]
+    if any(s.get('k') == 'tool' and not machinery(s) for s in after): return set()
+    return {i for i, s in enumerate(after, e + 1) if s.get('k') == 'said'}
+
+
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
     "The files the turn filed as answer `rid` wrote, kept as it left them; the tasks sharing them told; its steps kept under it."
     from . import outputs, sessionrecord, sharedfiles

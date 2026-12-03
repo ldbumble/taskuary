@@ -331,8 +331,11 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None) ->
             # answer only what they did not say is drawn under them (`tail`) - the answer itself kept whole, as he copies it - each message's
             # opener said once (conversation._said)
             from .conversation import _said, unsaid
-            x['steps'] = _said(x['steps'])
-            if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'])
+            # ...AND ITS END IS ITS end_turn (turnend.past_end): what it wrote after, having said its answer, is its record - never drawn, and
+            # never drawn again as the answer's tail
+            past = turnend.past_end(x['steps']); after = [s for i, s in enumerate(x['steps']) if i in past]
+            x['steps'] = _said([s for i, s in enumerate(x['steps']) if i not in past])
+            if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'] + after)
             # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
             if any(s.get('took') for s in x['steps']): x['text'] = ''; x.pop('summary', None); x.pop('tail', None)
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
@@ -907,17 +910,8 @@ def flush(store, tid: int) -> None:
 
 
 def opened_only(store, tid: int) -> bool:
-    """Did the newest turn say its words only BEFORE its work - nothing after its first step (its own plumbing, conversation.machinery, is no
-    step)? Then those words are its opening - "I'll check..." - and no answer. Words after work began are what it found, wherever its card
-    and its end_turn come after them (words first, the card at the turn's end). False for a turn that did no work: its words are all of it."""
-    from .conversation import machinery
-    steps = _newest_steps(store, tid)
-    began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
-    return began is not None and not any(_spoken(s) for s in steps[began + 1:])
-def spoke(store, tid: int) -> bool:
-    "Did the newest turn say words of its own that stand as its answer - any, and not only an opening before its work (opened_only)?"
-    return any(_spoken(s) for s in _newest_steps(store, tid)) and not opened_only(store, tid)
-def _spoken(s: dict) -> bool: return s.get('k') == 'said' and bool(str(s.get('text') or '').strip())
+    "Did the newest turn of task `tid` say its words only BEFORE its work (turnend.opening)?"
+    return turnend.opening(_newest_steps(store, tid))
 def _newest_steps(store, tid: int) -> list:
     "The steps of task `tid`'s newest turn, its held-back words written first (flush)."
     if not store or not tid: return []

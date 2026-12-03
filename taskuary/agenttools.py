@@ -1541,12 +1541,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
-        # ...AND WHAT IT DRAWS, SAID AS IT IS (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a second message
-        # saying again what it had said before the call): its words in this turn are its answer in his chat; only a turn without them draws `did`
-        from . import chatlog
-        drawn = ('Your words in this turn are its answer in his chat; this summary is its record on the task.' if chatlog.spoke(store, tid) else
-                 "You said nothing else in this turn: your `did` is drawn as its line in his chat.")
-        return f'Kept. {drawn}' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        # ...AND ITS ANSWER IS WHAT WAS KEPT, NOTHING MORE (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a
+        # second message): the turn ends at this call - what it writes after is the turn's record, never a second line (turnend.past_end)
+        return 'Kept.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
     if name == 'ask_owner':
         from . import cardqueue, proposals, workerstate
         if a.get('withdraw') is True:

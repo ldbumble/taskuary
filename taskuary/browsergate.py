@@ -1601,6 +1601,9 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     if 'fields' in p and (form := form_state(sid)) and (now := holds({'fields': form_fields(sid, form)})) != (was := holds(p)):
         raise RuntimeError(f"{p.get('name') or p.get('site') or 'the page'} no longer holds what this card showed ({was or 'nothing filled in'}) - it holds "
                            f"{now or 'nothing filled in'} now, so nothing was pressed. {AGAIN}")
+    # ...AND ITS OWN POST WHERE THAT IS WHAT IT WAS (walk 5: the agent's own Post click, held and approved, read "Ran on the page" with no link
+    # and no picture): the words its composer holds are marked before (sitepost.mark), read after (own_post)
+    words = '' if p.get('card') else composed(sid)
     # ...WHERE THE AGENT RAN IT: `upload @e5 ./resume.pdf` approved ran from the server's own folder, and its relative path named another file
     rc, said = (run or (lambda s, a: _run(s, a, 60, 'act', **({'cwd': p['cwd']} if p.get('cwd') else {}))))(sid, args)
     said = ' '.join(str(said or '').split())[-600:]
@@ -1638,7 +1641,26 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
         fl, ran = cardqueue.in_flight(store, tid), went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
         if fl and not is_post(cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
         elif fl and ran is None: cardqueue.went_up(store, fl, seen=False)
-    return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now}
+    return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now, **own_post(sid, words, p)}
+
+
+# ...IS A POST WHERE THE COMPOSER'S WORDS WENT UP: what its composer held before the act, its words gone from every box after and a new post
+# carrying them (sitepost.seen) - read by the page's structure, never a control's words. Its result is a post's (cardqueue.went_result): the
+# card reads "Posted on <site>", its link, whether its picture went - the one shape every road that puts a post up keeps
+def composed(sid: str) -> str:
+    "The words the composer of session `sid`'s page holds, marked where they already stand - '' where it has no composer or none."
+    from . import signin, sitepost
+    def go(c):
+        if c and (w := str(c.js(sitepost.WORDS) or '').strip()): sitepost.mark(c, w)
+        else: w = ''
+        return w
+    return str(signin.looking(sid, go, '') or '')
+def own_post(sid: str, words: str, p: dict) -> dict:
+    "The result of the held act on session `sid`'s page as a post, where `words` its composer held went up - else {}."
+    from . import cardqueue, signin, sitepost
+    if not words or not (s := signin.looking(sid, lambda c: sitepost.seen(c, words), {}) or {}).get('up'): return {}
+    files = [_name(f.get('v')) for f in p.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file' and f.get('v')]
+    return cardqueue.went_result(s.get('link') or '', True if files else None, files[0] if files else '')
 
 
 # THE OWNER'S NO IS SAID AS THEIRS, AND ONCE (agent walk 2, 2026-11-10): Reject on a held push reached the agent as the adapter's "User

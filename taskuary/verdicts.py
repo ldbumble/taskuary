@@ -786,7 +786,10 @@ def _row_ended(store, tid: int, actor: str) -> str:
     if owed: return general.approved(store, tid, '', '', actor, review=owed['ReviewId'])
     # ...and a word of Taskuary's that wakes it, kept while the cards waited (events.note `wake`: his I'm done on a page)
     from . import events
-    return general.to_agent(store, tid, '', actor, pressed=True) if events.wake_owed(store, tid) else ''
+    if events.wake_owed(store, tid): return general.to_agent(store, tid, '', actor, pressed=True)
+    # ...and nobody woken, the browser its last turn left under the cards closes (browserview.row_over)
+    from . import browserview
+    browserview.row_over(store, tid); return ''
 
 
 def _reply_waiting(store, tid):

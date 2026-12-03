@@ -56,6 +56,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
     # ...AND ITS BROWSER CLOSES AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs - a posted page, a portal's last page -
     # stood open until the next turn began, if one ever did) - where a card or a step still waits only its stray tabs go (browserview.done_with)
     if end == 'done': threading.Thread(target=browserview.done_with, args=(store, tid, sid), daemon=True, name=f'tidy-end-{tid}').start()
+    elif cards and sid: browserview.LEFT[int(tid)] = sid             # ...under a card: it closes once his press ends the row (browserview.row_over)
     return {'end': end, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
 
 

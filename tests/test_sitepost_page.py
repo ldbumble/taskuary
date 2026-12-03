@@ -3,6 +3,7 @@ composer with no <form> fell through unseen; a send was matched by its label, a 
 words' first 80 characters). Invented networks' composers, drawn in a headless Chrome, and his pressed card put up on each by the real road
 (sitepost.run): the page is read by its structure alone. Skipped where no Chrome is installed."""
 import json, os, shutil, threading, subprocess, tempfile, time, urllib.parse, urllib.request
+from types import SimpleNamespace
 from unittest import mock
 import pytest
 
@@ -105,3 +106,69 @@ def test_a_form_composer_takes_its_title_by_structure_and_its_one_submit(page):
 def test_a_post_whose_page_turns_into_a_sign_in_is_sent_and_not_seen_and_its_agent_checks_it(page):
     v, told = put_up(page(LOGIN), X('Gail Moreno joins the finance team on Monday.'))
     assert (v['state'], v['post']) == ('handed', 'unconfirmed') and len(told) == 1 and 'does not show the post' in told[0], (v, told)
+
+
+# ...a composer whose Post leads to the post's own page (a route change, as X's does): the post there carries no link of its own
+ROUTED = FORMLESS.replace("document.getElementById('feed').prepend(a); box.innerText = ''; send.disabled = true;",
+                          "history.pushState({}, '', '/@alex/2'); document.body.innerHTML = '<article><p></p></article>'; "
+                          "document.querySelector('p').innerText = box.innerText;")
+
+
+def test_a_post_whose_send_leads_to_its_own_page_has_that_page_as_its_link(page, allow_test_port):
+    """Walk 5: X's Post led to /@alex/2 and the card read "Posted" with no link. The page the send went to, carrying the new post, is its link."""
+    import http.server
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(ROUTED.encode())
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); port = allow_test_port(srv.server_address[1])
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        c = page('<p>blank</p>'); c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/compose'})
+        end = time.time() + 10
+        while time.time() < end and not c.js("!!document.getElementById('box')"): time.sleep(.05)
+        v, told = put_up(c, X('The ledger export now rounds totals to cents.'))
+        assert (v['state'], v['post'], v['url'], told) == ('done', 'posted', f'http://127.0.0.1:{port}/@alex/2', []), (v, told)
+    finally: srv.shutdown()
+
+
+def test_a_tab_put_up_on_its_card_wakes_nobody_while_another_tab_of_its_card_waits(page):
+    """Walk 5: X's tab of four went up on the card and its agent was woken - its job unmet - while Bluesky, LinkedIn and Reddit still waited:
+    it wrote under the card. A set is one action card: its one wake comes once every tab is settled."""
+    from taskuary import card, cardqueue, general
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger change', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'The posts are set up.', 'on_you': [], 'nothing_left': False}))
+    x, li = X('The ledger export now rounds totals to cents.'), {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The ledger export now rounds totals to cents.'}
+    rid, other = [s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Batch': 'b1', 'DraftText': json.dumps(p)}) for p in (x, li)]
+    s.decide_review(rid, 'approved', json.dumps({**x, 'result': {'browser': True, 'posting': 'https://social.example/compose', 'sid': 'run1'}}), 'owner')
+    told, c = [], page(FORMLESS)
+    kept = SimpleNamespace(**{k: getattr(c, k) for k in ('js', 'call', 'enter', 'fields')}, close=lambda: None)
+    with mock.patch.object(sitepost, 'opened', lambda sid, pg: kept), mock.patch.object(sitepost, 'WENT_WAIT', 3), \
+         mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: told.append(said) or 'told'), mock.patch.object(browserview, 'done_with', lambda *a: True):
+        sitepost.run(s, rid)
+    assert card.view(s, s.get_review(rid))['post'] == 'posted' and s.get_review(other)['Status'] == 'pending'
+    assert told == [], f'a tab put up on its card woke the agent while another tab waited: {told}'
+
+
+def test_the_agents_own_held_post_click_that_sent_its_composer_reads_as_the_post_it_was(page):
+    """Walk 5: the agent's own Post click, held by the browser gate and approved, read "Ran on the page" - no link, no picture. Where the
+    composer's words left it and a new post carries them, its card is that post: Posted on the site, with its picture, its link. A click that
+    sent nothing (Draft: the words still in the box) stays a click."""
+    from taskuary import browsergate, card, signin
+    from taskuary.store import MemoryStore
+    c, words = page(FORMLESS), 'The ledger export now rounds totals to cents.'
+    c.js(f"(() => {{ const b = document.getElementById('box'); b.innerText = {json.dumps(words)}; b.dispatchEvent(new Event('input')); }})()")
+    act = {'action': 'browser_act', 'name': 'Hearth', 'site': 'social.example', 'what': 'click the "Share" button', 'fields': [{'t': 'file', 'v': 'C:/files/ledger.png'}]}
+    with mock.patch.object(signin, 'looking', lambda sid, f, default=None: f(c)):
+        assert browsergate.composed('run1') == words
+        c.js("document.querySelector('.bar button:nth-of-type(3)').click()")                     # ...Draft: nothing sent
+        assert browsergate.own_post('run1', words, act) == {}
+        c.js("document.getElementById('send').click()")
+        got = browsergate.own_post('run1', words, act)
+    assert got == {'browser': True, 'done': 'posted', 'url': 'https://social.example/p/2', 'picture': True, 'image': 'ledger.png'}, got
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger change', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(act)})
+    s.decide_review(rid, 'approved', json.dumps({**act, 'result': {'performed': act['what'], **got}}), 'owner')
+    v = card.view(s, s.get_review(rid))
+    assert (v['post'], v['url'], v['words']) == ('posted', 'https://social.example/p/2', 'Posted on Hearth with its picture - https://social.example/p/2.'), v

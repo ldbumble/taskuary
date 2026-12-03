@@ -268,6 +268,16 @@ test("the tab shown follows its page: a move on it renames it, never the tabs be
   assert.equal(moved(now, "http://127.0.0.1:8080/device"), now, "the same page is no change");
 });
 
+test("an untitled page's address-as-title from before a move never names the tab (walk 5: localhost:18742/code on /device)", () => {
+  // Chrome titles an untitled page by its address, and its tab list can still carry the last page's as the page moves on (a form's POST and
+  // redirect, a route changed in place): that is no title - the tab reads by its host
+  const [t] = tabList({ tabs: [{ tabId: "t1", url: "http://localhost:18742/device", title: "localhost:18742/code", active: true }] });
+  assert.equal(t.name, "localhost:18742");
+  const [u] = tabList({ tabs: [{ tabId: "t1", url: "http://localhost:18742/device", title: "Payworth - confirm this device", active: true }] });
+  assert.equal(u.name, "Payworth - confirm this device", "a real title still names it");
+  assert.equal(moved([t], "http://localhost:18742/code")[0].name, "localhost:18742", "and back on /code, never the stale title kept for it");
+});
+
 // Round-3 walk 2: after a reload the chat's width went 811 -> 361 -> 811 -> 361 px - the step handed again under a page already on his screen hid
 // it until the fresh read answered. A page on his screen stays; one never shown still waits for its read (the browser audit, 2026-11-15)
 test("a chat's page on his screen stays while its step is read afresh; one never shown waits for that read", () => {

@@ -519,6 +519,8 @@ export const resultOf = (review) => {
 export const outcomeOf = (review) => {
   const v = viewOf(review);
   if (v.state === "handed") return { mark: "handed", label: "✓ Handed to the agent", line: v.words.replace(/^Handed to the agent - /, ""), url: "" };
+  // ...an act of the agent's that put a post up reads as the post it was (cardqueue.went_result: walk 5, its own Post click read "Ran on the page")
+  if (v.post === "posted" && v.mark === "approved") return { mark: "approved", label: `✓ ${v.words.replace(/ - https?:\/\/\S+?(?=\.?$|\. )/, "").replace(/\.$/, "")}`, url: v.url, line: "" };
   const done = resultOf(review), p = done && proposalPresentation(review), title = p?.lead || p?.title || "";
   const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   // ...what it did where that is more than its title; else where, for a step held on a page or in a folder - a tool run's sentence names its place

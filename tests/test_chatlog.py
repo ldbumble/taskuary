@@ -1531,7 +1531,8 @@ def test_a_card_stays_where_it_was_raised_whatever_comes_after_it():
     chatlog.put(s, tid, 'turn', 't:9', {'started': 2e9}, state='working')
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Looking at Reddit again.'})
     with mock.patch.object(general, 'working', return_value=True): got = chat(s, tid)
-    assert got == [ask, 'Three posts are set up.', card('pending'), 'Looking at Reddit again.'], got
+    # ...locked rule 10: nothing of the agent's is drawn after a card that waits - what it says then is kept, and drawn under it once it is settled
+    assert got == [ask, 'Three posts are set up.', card('pending')], got
     chatlog.update(s, tid, 't:9', state='done')
     for r in (x, reddit, li): s.decide_review(r, 'rejected', None, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'All three were turned down.')

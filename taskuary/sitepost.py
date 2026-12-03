@@ -45,10 +45,18 @@ AT = "((i) => { " + DEEP + r""" const b = deepAll('[data-tq-send="' + i + '"]')[
 # them, and the first post carrying them that is new - its own permalink, else none
 _HELD = r""" const boxes = deepAll('textarea, input, [contenteditable]').filter((e) => e.isConnected && !(e.parentElement && e.parentElement.isContentEditable));
   const held = boxes.some((e) => bare(e.isContentEditable ? e.innerText : e.value).includes(bare(words)));"""
-MARK = "((words) => { " + COMPOSER + r""" carrying(words).forEach((e) => e.setAttribute('data-tq-was', '')); return true; })"""
+# ...AND A PAGE IT WENT TO AFTER THE SEND IS ITS LINK where the post carries none of its own (walk 5: X's Post led to /@alex/2, the card read
+# "Posted" with no link): the address before the press is kept on the document (data-tq-at) - a new document, or another address, is a move
+MARK = "((words) => { " + COMPOSER + r""" carrying(words).forEach((e) => e.setAttribute('data-tq-was', ''));
+  document.documentElement.setAttribute('data-tq-at', location.href); return true; })"""
 SEEN = "((words) => { " + COMPOSER + _HELD + r"""
   const fresh = held ? null : carrying(words).find((e) => !e.hasAttribute('data-tq-was'));
-  return { held, fresh: !!fresh, link: fresh ? permalink(fresh) : '' }; })"""
+  const at = document.documentElement.getAttribute('data-tq-at'), moved = at !== location.href && /^https?:/.test(location.href);
+  return { held, fresh: !!fresh, link: fresh ? permalink(fresh) || (moved ? location.href : '') : '' }; })"""
+
+
+# ...the words its composer holds now, by its structure (the words box COMPOSER finds)
+WORDS = "(() => { " + COMPOSER + r""" const w = wordsBox(); return w ? String(w.isContentEditable ? w.innerText : w.value || '') : ''; })()"""
 
 
 def pick(before: dict, now: dict) -> list:
@@ -191,7 +199,10 @@ def _run(store, rid: int) -> None:
     if s.get('held'): return _left(store, rid, f"after its Post was pressed {net}'s composer still holds the words, so it may not have gone", typed=True)
     if s['up'] and cq.went_up(store, store.get_review(int(rid)) or {}, s.get('link') or '', pic):
         from . import general
-        general.approved(store, tid, '', '', 'owner', review=int(rid))          # ...wakes its agent only where a step follows (card.carries_on)
+        # ...wakes its agent only where a step follows (card.carries_on), and only once nothing of the task waits for his press (locked rule 3:
+        # a set is one action card - walk 5: X's tab went up and woke it under Bluesky, LinkedIn and Reddit still waiting); the press that ends
+        # the row is owed that one wake then (verdicts._row_ended: cardqueue.unheard)
+        if cq.row_over(store, tid): general.approved(store, tid, '', '', 'owner', review=int(rid))
         cq.bring_back(store, tid)                                              # ...the tabs it moved off its card stand again
         browserview.done_with(store, tid, sid)                                 # ...and with nothing left waiting, its browser closes
         return

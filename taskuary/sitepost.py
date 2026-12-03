@@ -55,6 +55,10 @@ SEEN = "((words) => { " + COMPOSER + _HELD + r"""
   return { held, fresh: !!fresh, link: fresh ? permalink(fresh) || (moved ? location.href : '') : '' }; })"""
 
 
+# ...the words its composer holds now, by its structure (the words box COMPOSER finds)
+WORDS = "(() => { " + COMPOSER + r""" const w = wordsBox(); return w ? String(w.isContentEditable ? w.innerText : w.value || '') : ''; })()"""
+
+
 def pick(before: dict, now: dict) -> list:
     "The controls that send the composer: a form's submit controls; on a page with no form, the ones its words turned on (off before, on now)."
     if (now or {}).get('form'): return list(now.get('list') or [])

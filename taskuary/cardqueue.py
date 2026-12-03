@@ -92,7 +92,11 @@ def went_up(store, r: dict, url: str = '', picture=None, seen: bool = True) -> b
     if not seen: return store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**p['result'], 'acted': time.strftime('%Y-%m-%d %H:%M:%S'), **more}}))
     got = {k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin', 'left')}
     from .card import went_said
-    return _settle(store, r, {**got, 'browser': True, 'done': POSTED, **more}, lambda: went_said(store, r, {**got, **more}))
+    return _settle(store, r, {**got, **went_result(url, picture if p.get('image') else None)}, lambda: went_said(store, r, {**got, **more}))
+def went_result(url: str = '', picture=None, image: str = '') -> dict:
+    "What a post that went up keeps on its card, whichever road put it up: posted, its link, whether its picture went (None: not known), its file."
+    return {'browser': True, 'done': POSTED, **({'url': url} if url else {}), **({'picture': bool(picture)} if picture is not None else {}),
+            **({'image': image} if image else {})}
 def _settle(store, r: dict, result: dict, said=None) -> bool:
     """THE ONE SETTLE OF WHAT CAME OF A PRESS HANDED ON (done, went_up): `result` - and WHEN it went, by the clock it went on, never his press's
     (walk 27: "Done 9:11 PM" for a post the site took at 9:14) - on its card, on the record (ledger.py), the to-do it does ticked (card.went)
@@ -415,6 +419,7 @@ def tab(store, r: dict) -> str:
     "A tab's name: the network its post goes to ('LinkedIn'), else what its act is by its own name or words ('Push')."
     from .proposals import POSTS
     if (net := POSTS.get(_p(r).get('type'))): return net
+    if _p(r).get('action') == 'browser_act' and (site := _p(r).get('name') or _p(r).get('site')): return str(site)      # ...the agent's own post on a page
     if (n := own_name(r)): return n
     w = what(store, {'rids': [r['ReviewId']], 'rows': [{**r, 'Batch': None}]})
     w = w[4:] if w.startswith('the ') else w

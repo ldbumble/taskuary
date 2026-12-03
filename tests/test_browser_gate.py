@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import browsergate as bg, browserview, gate, hooks, proposals, verdicts
+from taskuary import browsergate as bg, browserview, gate, hooks, proposals, sitepost, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
 
@@ -557,7 +557,7 @@ class Holding(unittest.TestCase):
             # ...the page opened again is a stand-in that answers `slow` seconds after the browser opens: loading, with none of its controls drawn
             up, ran, typed, at = [], [], [], []
             ready = lambda: bool(at) and time.time() >= at[0] + slow
-            js = lambda e: ('complete' if ready() else 'loading') if e == 'document.readyState' else CHECKOUT if e == 'location.href' else typed.append((e, ready()))
+            js = lambda e: ('complete' if ready() else 'loading') if e == 'document.readyState' else CHECKOUT if e == 'location.href' else None if e == sitepost.WORDS else typed.append((e, ready()))
             page = SimpleNamespace(js=js, close=lambda: None)
             with mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: {'open': bool(up), 'url': CHECKOUT if up else ''}), \
                     mock.patch.object(browserview, 'start', side_effect=lambda sid, url: up.append(url) or at.append(time.time()) or True), \

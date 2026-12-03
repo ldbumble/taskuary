@@ -2497,7 +2497,10 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     from . import card, cardqueue, conversation
     q = cardqueue.state(store, task_id)
     settled = card.kept_rows(store, task_id)
-    d['reviews'] = [r for r in d['reviews'] if not cardqueue.obsolete_read(store, task_id, r)]
+    # ...ONE ROW A REVIEW, the settled one where a card settled between the two reads (walk 8, 2026-12-03: a set's tabs sent live and settled in
+    # one answer - the page drew each tab twice, and kept them until it was read again)
+    over = {r['ReviewId'] for r in settled}
+    d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in over and not cardqueue.obsolete_read(store, task_id, r)]
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]

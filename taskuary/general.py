@@ -123,9 +123,10 @@ def wait_line(store, tid: int, text: str, files=None, line_id=None) -> int:
 CUT = f'_Cut short when Taskuary restarted - {CARRY_ON}._'
 CUT_ON = '_Cut short when Taskuary restarted._'
 def cut_line(store, tid: int) -> str:
-    """The sentence a cut turn ends on: where his lines wait by the box they carry on by themselves (run_kept, waitroom.deliver), and where a
-    card of it waits his press is the way on - so nothing is asked of him."""
-    return CUT_ON if waiting_lines(store, tid) or waiting_row(store, int(tid)) else CUT
+    """The sentence a cut turn ends on: where his lines wait by the box they carry on by themselves (run_kept, waitroom.deliver) - so nothing
+    is asked of him. WHERE A CARD OF IT WAITS THERE IS NO LINE (the owner, 2026-12-03: "No line, card just waits" - locked rules 7 and 10:
+    walk 7b drew "Cut short ..." under the waiting card): the card is the way on, and his press wakes its agent (card.unmet)."""
+    return '' if waiting_row(store, int(tid)) else CUT_ON if waiting_lines(store, tid) else CUT
 def carried_on(store, tid: int) -> None:
     """A CUT TURN THE SESSION CARRIED ON FROM TELLS HIM TO TYPE NO MORE (walk 38: "type to carry on" stood over the answer the agent gave after
     his press on the held card woke it): its line is CUT_ON once a turn after it begins."""
@@ -137,7 +138,7 @@ def say_cut(store, tid: int) -> int:
     """A CODING turn the restart cut (terminal.release_task): what it had got to is its session's own record, so the sentence is one quiet
     line of the chat under it - a chat's turn carries it in its own words (keep_cut_turns)."""
     from .sessionrecord import NOTE_ACTOR
-    return store.add_comment(tid, NOTE_ACTOR, ASSISTANT_TYPE, cut_line(store, tid).strip('_'))
+    return store.add_comment(tid, NOTE_ACTOR, ASSISTANT_TYPE, line.strip('_')) if (line := cut_line(store, tid)) else 0
 # A TURN THAT STOPPED BEFORE ITS ANSWER LEAVES ITS ASK OWED, SAID AS A FACT (walk 8, 2026-11-23: a turn failed mid sign-up, and the Try again turn -
 # a fresh conversation - was told "THE LAST MESSAGE, WHICH YOU ANSWERED", and none of what the failed turn had done: the address it made, that the
 # password was already saved). The newest answer a failure or a cut is no answer: the next turn hears what that turn did, from its own steps
@@ -146,6 +147,10 @@ def stopped_turn(store, tid: int) -> dict | None:
     c = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == ASSISTANT_TYPE), None)
     body = str((c or {}).get('Body') or '').rstrip()
     return c if c and (failed_line(body)[1] or body.endswith((CUT, CUT_ON))) else None
+def cut_turn(store, tid: int) -> bool:
+    "Did a restart cut a turn of task `tid` that its agent has not been told of yet - its `stopped` event (file_turn) still owed to it?"
+    from . import events
+    return any(e['kind'] == 'stopped' and e.get('cut') for e in events.pending(store, tid))
 def keep_cut_turns(store) -> list:
     "Every turn a restart cut, filed on its open task: [task ids]."
     from . import sessionrecord
@@ -295,7 +300,7 @@ def file_turn(store, tid: int, trace: list, line: str) -> int:
     trace's), its files, and one closing line. One road for both: the chat draws it where it stood, and the agent reads it next turn."""
     from . import sessionrecord
     words = sessionrecord.said(trace)
-    rid = store.add_comment(tid, 'assistant', ASSISTANT_TYPE, f'{words}\n\n{line}' if words else line)
+    rid = store.add_comment(tid, 'assistant', ASSISTANT_TYPE, f'{words}\n\n{line}' if words and line else words or line)
     try: sessionrecord.keep_account(tid, rid, trace)      # ...what it did, for the turn after it (its `stopped` event)
     except Exception as e: logger.debug(f'task {tid}: the account of the stopped turn was not kept - {e}')
     # ...its steps under it where they can be written: one that cannot (a full disk) stopped the restart's loop, and every cut turn after it
@@ -308,7 +313,7 @@ def file_turn(store, tid: int, trace: list, line: str) -> int:
         except Exception as e: logger.debug(f'task {tid}: the files of the cut turn were not kept with it - {e}')
     # ...AND IT IS AN EVENT ON THE TASK (events.py): the turn after it hears that its ask is still owed, why it stopped, what it did and made
     from . import events
-    try: events.add(store, tid, 'stopped', f'stopped:{rid}', why=failed_line(line)[1] or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid), made=made_line(tid))
+    try: events.add(store, tid, 'stopped', f'stopped:{rid}', why=failed_line(line)[1] or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid), made=made_line(tid), cut=not failed_line(line)[1])
     except Exception as e: logger.warning(f'task {tid}: the stopped turn was not written as an event - {e}')
     return rid
 def run_kept(store, tid: int) -> bool:

@@ -5173,6 +5173,10 @@ class SQLiteStore:
             self._bump_snapshots()
             from . import events                 # ...one event on the task: what its agent hears of it (events.py)
             events.arrived(self, mid, task_id)
+            # ...AND IT IS IN ITS TASK'S CHAT AS IT LANDS, never only once somebody reads the task (chatlog.came_in, by the log's own worker): a
+            # chat written by its readers drew a message where the first read after it found it, not where it came
+            from . import chatlog
+            chatlog.advance_soon(self, task_id, whole=True)
             self._poke('feed-changed', 'task-changed', message_id=mid, task_id=task_id)
         else:
             self._poke('feed-changed', message_id=mid)
@@ -7330,7 +7334,8 @@ class SQLiteStore:
         for a in self._rows('SELECT a.* FROM attachment a JOIN message m ON m.MessageId=a.MessageId WHERE m.TaskId=? ORDER BY a.AttachmentId',
                             (task_id,)): atts.setdefault(a['MessageId'], []).append(a)
         reviews = self._rows('SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject FROM review rv '
-                             'LEFT JOIN message m ON m.MessageId=rv.MessageId WHERE rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept '
+                             'LEFT JOIN message m ON m.MessageId=COALESCE(rv.AnswersMid, rv.MessageId) '      # ...the message it ANSWERS, as every reader (_REVIEW_FROM)
+                             'WHERE rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept '
                              'WHERE TaskId=? AND ?) ORDER BY rv.ReviewId DESC', (task_id, task_id, live))
         # ...and a reply to a promise's own mail answers whom it was made to, not its author: "sends this to Alex Doyle" was the owner
         if (p := self.promised_in(t)) and any(r.get('MessageId') == p['MessageId'] for r in reviews):

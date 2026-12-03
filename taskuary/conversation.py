@@ -286,8 +286,14 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     refs = []
     if turn or standing:
         since = _since(store, tid) - 1
+        # ...AND EVERY MESSAGE THE CHAT DOES NOT HOLD YET, HOWEVER LONG AGO IT CAME (the owner's live task, 2026-12-03: a Teams message made a
+        # task, Taskuary's own note was filed before the agent's first turn, and `since` then read the message as older than the hand-over - it
+        # was drawn only once the turn was over, under all of it): a turn never begins above a message that came before it
+        from . import chatlog
+        drawn = chatlog.mail_in(store, tid)
         # ...a mail by when it CAME (came): a mail held up on its way was placed by its Date, above the line he typed before it came
-        refs += [((0, x['T'], x['MessageId']) if x['MessageId'] <= first else (1, *came(x)), 'mail', str(x['MessageId'])) for x in _mail(store, tid) if x['T'] >= since]
+        refs += [((0, x['T'], x['MessageId']) if x['MessageId'] <= first else (1, *came(x)), 'mail', str(x['MessageId'])) for x in _mail(store, tid)
+                 if x['T'] >= since or f"m:{x['MessageId']}" not in drawn]
         # ...a press stands where he made it (his stop is drawn the moment it is pressed): the lines that waited enter under it
         refs += [((0, ep(p[1]), i), 'press', str(p[0])) for i, p in enumerate(general.presses(store, tid)) if ep(p[1]) >= since]
     refs += [((1, *came(x)), 'line', str(x.get('LineId') or '')) if isinstance(x, dict) else ((2, i), 'line', str(x))

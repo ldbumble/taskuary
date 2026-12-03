@@ -577,7 +577,8 @@ def review_connect(store, r: dict, memo: dict = None) -> dict | None:
             k = None if c.get('Active') else str(c.get('Type') or '').lower() or None
     # ...a bare review row (rv.*) carries no Channel: the mail it answers says it
     else:
-        m = store.get_message(r['MessageId']) if r.get('MessageId') and not (r.get('Channel') or p.get('channel')) else None
+        from .continuity import answers
+        m = store.get_message(mid) if (mid := answers(r)) and not (r.get('Channel') or p.get('channel')) else None
         k = None if p.get('kind') in OWN_ROAD else str(r.get('Channel') or p.get('channel') or (m or {}).get('Channel') or '').lower()
         # ...a reply on a channel that takes none here (a ticket, a report) has nothing to connect; an act's own connection always has
         # (the card round, 2026-11-18: a tracker comment's card had Post lit with its tracker never connected)

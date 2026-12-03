@@ -73,7 +73,9 @@ def draft_channel(store, rid) -> str:
     try: env = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): env = {}
     if not isinstance(env, dict) or env.get('kind') in ('zoho_invoice', 'calendar'): return ''      # outbound.OWN_ROAD
-    m = (store.get_message(r['MessageId']) if r.get('MessageId') else None) or {}
+    # ...the message it ANSWERS (continuity.answers - one field for every reader): the newest line on the thread may be another channel's
+    from .continuity import answers
+    m = (store.get_message(mid) if (mid := answers(r)) else None) or {}
     return str(m.get('Channel') or env.get('channel') or '')
 
 

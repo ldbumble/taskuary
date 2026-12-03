@@ -7941,7 +7941,8 @@ def set_review_envelope(rid: int, body: EnvelopeBody):
         except ValueError as e: raise HTTPException(422, str(e))
         store.audit('review', rid, 'envelope', ACTOR, detail={'to': env['to']})
         return env
-    m = store.get_message(rv.get('MessageId')) if rv.get('MessageId') else None
+    from .continuity import answers
+    m = store.get_message(mid) if (mid := answers(rv)) else None
     if not m or str(m.get('Channel') or '').lower() != 'email': raise HTTPException(422, 'only an email reply has a recipient envelope')
     env = store.review_envelope(rid) or outbound.reply_envelope(store, m) or {}
     if body.mode: env = outbound.reply_envelope(store, m, mode=body.mode) or env

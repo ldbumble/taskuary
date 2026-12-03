@@ -275,7 +275,8 @@ def lines(store, tid, asks: bool = True) -> list:
         if c['kind'] == SEND:
             d = json.loads(r.get('Deliver') or '{}') if str(r.get('Deliver') or '').startswith('{') else {}
             to = ', '.join(d['to']) if isinstance(d.get('to'), list) else str(d.get('to') or '')
-            to = to or str((store.get_message(r['MessageId']) or {}).get('FromEmail') or '') if r.get('MessageId') else to
+            from .continuity import answers
+            to = to or str((store.get_message(mid) or {}).get('FromEmail') or '') if (mid := answers(r)) else to
             what, held = f"{'an email' if r.get('Kind') == 'slot' else 'a reply'}{' to ' + to if to else ''}", r.get('Status') == 'held'
             says = (f"an email this task owes still waits for your {S}" if r.get('Kind') == 'slot' else
                     'a reply held while the agent worked comes back for your Send' if held else f'another reply still waits for your {S}')
@@ -413,7 +414,7 @@ def view_of(store, rid) -> dict | None:
 SETTLED = ('done', 'failed', 'set_aside', 'withdrawn')
 def final(store, rows: list, on: bool = False) -> dict | None:
     """{review id: its view, its review as it settled (`row`: what went is its FinalText, his edit - locked rule 11), the words it stood with
-    while it waited (`was`, drawn) and - a post's - its card (post)} of a card of review rows `rows` (one, or a card of many) once every row
+    while it waited (`was`, drawn) and - a post's - its card (`card`: post)} of a card of review rows `rows` (one, or a card of many) once every row
     of it is over - else None. Not over while the chat has not gone on past it (`on`): a Send that may still have gone (doubt), an act whose
     failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door."""
     from .proposals import retryable
@@ -425,7 +426,7 @@ def final(store, rows: list, on: bool = False) -> dict | None:
         if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
         out[str(r['ReviewId'])] = {**v, 'row': _as_drawn(store, r), **({'was': w} if (w := drawn(r).get('was')) else {}),
-                                   **({'post': c} if (c := post(store, r)) else {})}
+                                   **({'card': c} if (c := post(store, r)) else {})}
     return out or None
 
 
@@ -450,8 +451,14 @@ def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
     return bool((f := final(store, rows, on)) and chatlog.keep(store, tid, key, f))
 
 
-KEPT = ('row', 'was', 'post')            # ...what a settled card keeps beside its view
-def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in KEPT}       # ...a kept card's view, as every view is sent
+# ...ONE SHAPE FOR WHAT CAME OF A CARD (walk 7b, 2026-12-03: a held click that settled kept its view's `post` - a state, 'posted' - under the
+# name a post's card was kept by, and every reader of the posts spread a string: TypeError, 142 times): a view's `post` is always the state
+# (cardqueue.post_state), a post's card is kept as `card` - one kept before then, under `post` as a dict, is read as it was written (_post_card)
+KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside its view
+def _post_card(f: dict): return f.get('card') or (f['post'] if isinstance(f.get('post'), dict) else None)
+def shown(f: dict) -> dict:
+    "A kept card's view, as every view is sent."
+    return {k: v for k, v in (f or {}).items() if k not in KEPT and not (k == 'post' and isinstance(v, dict))}
 SETTLED_RIDS = 'SELECT ReviewId FROM kept WHERE TaskId=?'        # ...the reviews whose card is over (chatlog.keep), by column
 def _kept(store, tid) -> dict:
     "{review id: what its settled card keeps (final)} on task `tid` - its chat's View, the one copy; one read for all of them."
@@ -494,7 +501,7 @@ def posts(store, tid) -> list:
     tid = int(tid)
     live = [{**c, 'view': view(store, r)} for r in store._rows(f"SELECT * FROM review WHERE TaskId=? AND Kind='action' AND ReviewId NOT IN ({SETTLED_RIDS}) "
                                                                "ORDER BY ReviewId", (tid, tid)) if (c := post(store, r))]
-    return sorted([*({**v['post'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('post')), *live], key=lambda c: c['ReviewId'])
+    return sorted([*({**c, 'view': shown(v)} for v in _kept(store, tid).values() if (c := _post_card(v))), *live], key=lambda c: c['ReviewId'])
 
 
 def view_set(store, rows: list) -> dict:
@@ -620,9 +627,12 @@ def met(store, tid, since: str = ''):
     if not isinstance(summ, dict) or not isinstance(summ.get('nothing_left'), bool) or str((last or {}).get('CreatedAt') or '') < since: return None
     return summ['nothing_left']
 def unmet(store, tid) -> bool:
-    "Did task `tid`'s agent's last turn end saying its goal is not met, with no turn of it at work now?"
-    from . import taskstate
-    return met(store, tid) is False and not taskstate.working(store, int(tid))
+    """Did task `tid`'s agent's last turn end with its goal not met, with no turn of it at work now? Said so by the turn (met) - or never said,
+    because a restart cut it (walk 7b, 2026-12-03: held at its card through a restart, his press then ran the act and nobody was woken - the
+    turn that was to go on with the call's answer was gone): a turn cut before its end left its job unmet (locked rules 3 and 7)."""
+    from . import general, taskstate
+    if taskstate.working(store, int(tid)): return False
+    return met(store, tid) is False or general.cut_turn(store, tid)
 
 
 def _standing(store, tid) -> tuple:

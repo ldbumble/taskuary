@@ -732,14 +732,14 @@ def left_on_him(store, tid: int, out: list, ask: dict = None, letters: str = Non
             waits = (ask and ask.get('turn') == x['id']) or letters == x['id'] or any(c.get('status') == 'pending' for c in x.get('cards') or [])
             under = any(y['kind'] in ('line', 'arrival') for y in out[i + 1:])
             if waits and not under:
-                if was is None: update(store, tid, x['id'], on_you_kept=KEPT_WAITS)
+                if was is None: update(store, tid, x['id'], on_you_kept=KEPT_WAITS); x['on_you_kept'] = KEPT_WAITS      # ...this read's item as the next read's
                 continue
             if not sm and len(out) == i + 1: continue
             # ...SETTLED FROM WHAT IS STILL OWED (the real walk, 2026-11-19: "Press Send on the notes to Erin and Marcus" drawn under one sent and
             # one not-sent card): a turn that waited on his press or answer left THAT on him - its cards and question say it, and once they are
             # settled nothing of it is owed; its to-do is never drawn late over what is done
             was = '1' if mine and mine != said and not waits and was != KEPT_WAITS else ''
-            update(store, tid, x['id'], on_you_kept=was)
+            update(store, tid, x['id'], on_you_kept=was); x['on_you_kept'] = was
         if was and was != KEPT_WAITS: x['on_you'], said = True, mine
 
 
@@ -1198,6 +1198,21 @@ def _unjoin(store, tid: int, rows: list) -> None:
         _poke(store, tid)
 
 
+def card_waits(store, tid: int) -> bool:
+    """Does a card stand waiting for his press in task `tid`'s chat - by the chat's own rows, as he sees it: a card drawn pending that no line of
+    his came after (waits_from). Never worked out again from the thread: a message that came in since has not moved the chat past the card -
+    it waits by the box until the card is settled."""
+    rows = store._rows("SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN ('line','arrival','press')) "
+                       "ORDER BY Id", (int(tid),))
+    return waits_from(rows)[0] != float('inf')
+
+
+def mail_in(store, tid: int) -> set:
+    "The keys (m:<id>) of the messages task `tid`'s chat holds: each arrival's own, and the ones it carries as its chain."
+    rows = store._rows(f"SELECT Key, CASE WHEN {CARRIES} THEN Body END AS Body FROM chatlog WHERE TaskId=? AND Kind='arrival'", (int(tid),))
+    return {r['Key'] for r in rows} | _carried(rows)
+
+
 @_safe
 def came_in(store, tid: int) -> None:
     """WHAT CAME IN WHILE NOTHING WORKED is appended at the foot as it is found (a turn at work hears it at its end - `heard` - and until then
@@ -1211,6 +1226,9 @@ def came_in(store, tid: int) -> None:
         foot = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
     if (js := [r for r in rows if r['Key'][:2] == 'j:']): _unjoin(store, tid, js); return came_in(store, tid)
     if _live(store, tid): return
+    # ...NOR UNDER A CARD THAT WAITS FOR HIS PRESS (locked rule 10: "only his own line may come after it"; walk 7b, 2026-12-03: two messages
+    # drawn under a waiting hand-off card): it waits by the box, as under a turn at work, and stands in the chat once the card is settled
+    if card_waits(store, tid): return
     have = {r['Key'] for r in rows} | _carried(rows)
     # ...AND WHAT A STRANGER WROTE TOO, the moment it is held (the Codex walk's judge, 2026-11-19: a failing CI build hidden 13 minutes behind
     # Trust, then drawn out of order): in its place, in time order - the hold's line and its Trust stand beside it; no agent hears it until then
@@ -1222,7 +1240,10 @@ def came_in(store, tid: int) -> None:
     # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
     # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)
     opener(store, tid, above=True)
-    for x, b in _chain(store, new, foot): put(store, tid, 'arrival', f"m:{x['MessageId']}", b, src=f"message:{x['MessageId']}")
+    # ...IN THE ORDER THEY CAME (walk 7b, 2026-12-03: a mail and a Teams line of one second, the Teams line drawn first - triage finished it
+    # first): by when the store took each (conversation.came - its second, then its id), never by when triage put it here
+    from .conversation import came
+    for x, b in _chain(store, sorted(new, key=came), foot): put(store, tid, 'arrival', f"m:{x['MessageId']}", b, src=f"message:{x['MessageId']}")
 
 
 # ── THE CARDS (stage 5, D): advance is the only writer of card rows ───────────────────────────────────────────────────────────────────
@@ -1711,8 +1732,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     task = store.get_task(tid) or {'TaskId': tid}
     drawn = {x['id'] for x in out}
     led = {(r['Kind'], r['Ref']) for r in store._rows('SELECT Kind, Ref FROM heard WHERE TaskId=?', (tid,))}
-    held = set((hold_ or {}).get('mids') or [])
-    pend, waits = [], _waits_from(store, tid) is not None
+    pend = []
     for c in store.list_comments(tid, internal=True):
         k = c.get('LineId') or f"c:{c['CommentId']}"
         # ...AND ONE A TURN HAS TAKEN BUT ITS HAND-OVER HAS NOT YET WRITTEN INTO THE CHAT (store.take_lines, then hear): still by the box -
@@ -1720,13 +1740,13 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         taken = c.get('ActorType') == general.USER_TYPE and c.get('LineId') and c.get('Actor') != general.BRIEF_ACTOR
         if k in drawn or not (c.get('ActorType') == WAITING_TYPE and ('line', c.get('LineId') or '') not in led or taken): continue
         pend.append({'id': k, 'kind': 'line', 'at': c['CreatedAt'], **general.his_line(c), '_k': came(c)})
-    # ...AND A MESSAGE THE HAND-OVER HAS HEARD BUT NOT YET WRITTEN INTO THE CHAT, as his line taken (above): still by the box - heard between this
-    # read's chat and this, it was in neither (Windows CI: "m:N left the waiting room and is nowhere", the flood and the delayed mail)
+    # ...AND EVERY MESSAGE OF THE TASK THE CHAT DOES NOT HOLD IS BY THE BOX - no condition (walk 7b, 2026-12-03: "m:8 left the waiting room and
+    # is nowhere" - by the box only while a turn worked, a line waited or it was held, so between two of those it was in neither place): a
+    # message is in the chat or by the box, by construction
     drawn |= {f"m:{e.get('mid')}" for x in out if x.get('kind') == 'arrival' for e in x.get('earlier') or []}
     for x in _mail(store, tid):
         k = f"m:{x['MessageId']}"
         if (x.get('Channel') or '') == OWN or k in drawn: continue
-        if ('mail', str(x['MessageId'])) not in led and not (at_work or ending or x['MessageId'] in held or waits): continue
         pend.append({'id': k, 'kind': 'arrival', **general.mail_row(store, x), 'joined': stamp(x['T']), '_k': came(x)})
     pend.sort(key=lambda p: p.pop('_k'))
     live = general._live_of(tid)

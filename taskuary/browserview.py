@@ -689,6 +689,14 @@ def done_with(store, tid: int, sid: str) -> bool:
     except Exception as e: logger.debug(f"task {tid}: its browser was not closed as its work ended - {e}"); return False
 
 
+# ...AND ONE LEFT OPEN UNDER A CARD CLOSES ONCE THAT CARD IS SETTLED (walk 5: the page a post went up on stood open after his last press - the
+# turn had ended under the card, and nothing ended after it): the turn's end keeps its browser (turnend), the press that ends the row closes it
+LEFT: dict = {}                 # task id -> the browser its last turn ended with, under a card that still waited
+def row_over(store, tid: int) -> None:
+    "Nothing of task `tid` waits for his press any more: the browser its last turn left under a card closes, off the caller's thread (done_with)."
+    if sid := LEFT.pop(int(tid), None): threading.Thread(target=done_with, args=(store, int(tid), sid), daemon=True, name=f'tidy-row-{tid}').start()
+
+
 def tidy_soon(store, tid: int, sid: str) -> None:
     "put_away, off the caller's thread - a coding CLI's turn beginning (hooks: UserPromptSubmit), whose hook must answer at once."
     threading.Thread(target=put_away, args=(store, tid, sid), daemon=True, name=f'tidy-tabs-{tid}').start()

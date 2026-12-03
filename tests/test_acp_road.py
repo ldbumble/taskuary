@@ -476,6 +476,15 @@ def test_codex_s_config_flags_become_its_session_config():
                    'mcp_servers.mail.disabled_tools': ['send_email']}
 
 
+def test_taskuarys_own_tools_never_raise_codexs_approval_prompt():
+    """A Codex chat, 2026-12-02: its session logged 'Allow the taskuary MCP server to run tool "end_turn"?' before the call - Codex's own MCP
+    approval, put through the ACP permission road for a tool of ours that only ends the turn. Taskuary's own server is trusted at launch (the
+    key and its values as Codex 0.170 parses them: auto | prompt | writes | approve); a write of ours is still only ever its card."""
+    from taskuary import agenttools
+    cfg = agents.codex_acp_config(agenttools.codex_args(7))
+    assert cfg[f'mcp_servers.{agenttools.SERVER}.default_tools_approval_mode'] == 'approve', cfg
+
+
 # ── a CLI whose reads no command line can keep works only on the held road (the owner, 2026-11-16) ────────────────────────────
 # Codex quick work - a look with no hands, on `codex exec` - listed the owner's Documents folder and nobody was asked: even its read-only
 # sandbox reads the whole disk, and its only way to act alone was --dangerously-bypass-approvals-and-sandbox

@@ -908,14 +908,21 @@ def opened_only(store, tid: int) -> bool:
     """Did the newest turn say its words only BEFORE its work - nothing after its first step (its own plumbing, conversation.machinery, is no
     step)? Then those words are its opening - "I'll check..." - and no answer. Words after work began are what it found, wherever its card
     and its end_turn come after them (words first, the card at the turn's end). False for a turn that did no work: its words are all of it."""
-    if not store or not tid: return False
     from .conversation import machinery
+    steps = _newest_steps(store, tid)
+    began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
+    return began is not None and not any(_spoken(s) for s in steps[began + 1:])
+def spoke(store, tid: int) -> bool:
+    "Did the newest turn say words of its own that stand as its answer - any, and not only an opening before its work (opened_only)?"
+    return any(_spoken(s) for s in _newest_steps(store, tid)) and not opened_only(store, tid)
+def _spoken(s: dict) -> bool: return s.get('k') == 'said' and bool(str(s.get('text') or '').strip())
+def _newest_steps(store, tid: int) -> list:
+    "The steps of task `tid`'s newest turn, its held-back words written first (flush)."
+    if not store or not tid: return []
     flush(store, tid)
     with store.lock:
         t = store.cx.execute("SELECT Id FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-        steps = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id", (t['Id'],))] if t else []
-    began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
-    return began is not None and not any(s.get('k') == 'said' and str(s.get('text') or '').strip() for s in steps[began + 1:])
+        return [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id", (t['Id'],))] if t else []
 
 
 # ── HOW MUCH OF THE WORK IS SHOWN: the one place the detail setting is applied ──────────────────────────────────────────────────────────

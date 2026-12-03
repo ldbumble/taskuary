@@ -99,6 +99,7 @@ def moved_on(w, ids, first):
     assert [t['name'] for ts in got['queue']['sets'].values() for t in ts if t['rid'] in new] == [names[i] for i in rest]
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 @pytest.mark.parametrize('shape', list(SHAPES))
 def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape):
     ids = a_set(w); w.says('Three posts are set up below.')

@@ -106,7 +106,7 @@ def went_up(store, r: dict, url: str = '', picture=None, seen: bool = True) -> b
     from . import card, chatlog, ledger
     from .proposals import finished_without
     ledger.went(store, r['ReviewId']); card.went(store, r); finished_without(store, int(r['TaskId']), r['ReviewId'])
-    chatlog.went(store, int(r['TaskId']), r['ReviewId'], card.went_said(store, r, got))     # ...a card already over is never rewritten: a new line
+    chatlog.went(store, int(r['TaskId']), r['ReviewId'], card.went_said(store, r, {**got, **more}))     # ...a card already over is never rewritten: a new line
     return True
 
 

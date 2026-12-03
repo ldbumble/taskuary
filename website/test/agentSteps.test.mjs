@@ -134,9 +134,10 @@ test("a failed or still-running call says so on its row", () => {
   assert.deepEqual(steps.map((s) => s.status), ["error", "running"]);
 });
 
-// A BAD CARD IS NEVER SHOWN (locked rule 1; the hold probe, 2026-12-01: "asked for your yes, could not set up the step for your yes" for a
-// malformed propose the agent fixed at once): the refusal and its fix are the agent's - no row of it in his chat, whichever way it came back
-test("a card-raising call Taskuary refused is no row of his chat; the card that stood is", () => {
+// A REFUSED CALL IS NEVER SHOWN (locked rule 1; the hold probe, 2026-12-01: "asked for your yes, could not set up the step for your yes" for a
+// malformed propose the agent fixed at once; walk 3, 2026-12-03: "could not show you 'Payworth payroll schedule'"): the refusal and its fix are
+// the agent's - no row of it in his chat, whichever tool and whichever way it came back
+test("a call of Taskuary's own it refused is no row of his chat; what was done is", () => {
   const call = (id, name, args) => ({ type: "tool_call", name, detail: { tool_call_id: id, args } });
   const steps = stepsOf([
     call("a", "mcp__taskuary__propose", { kind: "system", type: "run_tool" }),
@@ -144,6 +145,9 @@ test("a card-raising call Taskuary refused is no row of his chat; the card that 
     call("b", "mcp__taskuary__ask_owner", { question: "" }), { type: "error", name: "mcp__taskuary__ask_owner", error: "a question needs words" },
     call("c", "mcp__taskuary__propose", { kind: "system", type: "sql" }),
     { type: "tool_result", name: "c", detail: { result: JSON.stringify({ ok: true, review: 7 }) } },
+    call("d", "mcp__taskuary__show", { title: "Payworth payroll schedule", root: "t", elements: { t: { type: "table" } } }),
+    { type: "tool_result", name: "d", detail: { result: "elements.t.props.rows must be a list", is_error: true } },
+    call("e", "mcp__taskuary__keep_card", { review: 7 }), { type: "tool_result", name: "e", detail: { result: JSON.stringify({ ok: false, why: "no such card" }) } },
   ]);
   assert.deepEqual(steps.map((s) => [s.summary, s.status]), [["Asked for your yes", "done"]]);
 });
@@ -500,7 +504,7 @@ test("a show that failed and then drew a view under another title is made good",
   const parts = turnParts([call("v1", view("Monthly Vendor Spend")), done("v1", "elements.c.props.data must be rows", true),
     call("v2", view("Total Monthly Vendor Spend")), done("v2", `Shown in the owner's chat. ${MARK}${JSON.stringify(view("Total Monthly Vendor Spend"))}`)]);
   assert.equal(parts.filter((p) => p.type === "view").length, 1, "the chart is drawn");
-  assert.deepEqual(parts.flatMap((p) => (p.type === "work" ? p.steps : [])).map((s) => s.status), ["recovered"]);
+  assert.deepEqual(parts.flatMap((p) => (p.type === "work" ? p.steps : [])).map((s) => s.status), [], "its refused try is the agent's, no row of his");
 });
 
 // WALK 18 (Codex): a turn whose one step was a PowerShell line read "1 step - ran $p = '..\..\..\attachments\…'; Add-Type -Assem…" on its fold -
@@ -549,7 +553,7 @@ test("a step line is plain words: no tool name as a title, no empty query, and w
   assert.deepEqual(parts.map((p) => p.type), ["work", "said", "work", "said", "work", "said"], "filed as it was at work: every word where it was said");
   assert.deepEqual(turnParts(trace, { live: true }).map((p) => p.id), parts.map((p) => p.id), "the same parts, live and filed");
   const steps = parts.flatMap((p) => (p.type === "work" ? p.steps : []));
-  assert.equal(steps.find((s) => s.tool === "show").status, "recovered", "the failed try is the same step as the one that worked");
+  assert.equal(steps.filter((s) => /show/.test(s.tool)).length, 1, "the refused try is the agent's: only the show that worked is a row");
   assert.doesNotMatch(foldLine(parts), /show'|mcp__|for ,|for $/);
   assert.match(foldLine(parts), /^\d+ steps - searched your mail/);
 });
@@ -563,8 +567,7 @@ test("a step's line is written from what it gave back: a refused show never read
     { type: "tool_call", name: "mcp__taskuary__show", detail: { tool_call_id: "w", args: { title: "Run sheet", root: "t", elements: { t: { type: "table" } } } } },
     { type: "tool_result", name: "w", detail: { result: "shown" } },
   ]);
-  assert.deepEqual(steps.map((s) => [s.status, s.summary]), [["error", "Could not show you 'Print Run Cost Comparison'"],
-    ["error", "Could not mark the reply as not needed"], ["done", "Showed you 'Run sheet'"]]);
+  assert.deepEqual(steps.map((s) => [s.status, s.summary]), [["done", "Showed you 'Run sheet'"]], "the refusals are the agent's: his chat shows what was done");
 });
 
 // A COMMAND AT WORK IS THE ROW IT WILL BE (the owner, 2026-11-23: "on everything mode on agent it flashes black for the commands then closes

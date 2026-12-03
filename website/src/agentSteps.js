@@ -344,19 +344,19 @@ const OWN = {
   proposereply: (a) => OWN.propose({ ...a, kind: "reply" }),
   proposeemail: (a) => OWN.propose({ ...a, kind: "email" }),
   proposepost: (a) => OWN.propose({ ...a, kind: "post" }),
-  replynotneeded: () => ({ kind: "plan", summary: "Marked the reply as not needed", tried: "Could not mark the reply as not needed" }),
-  signform: () => ({ kind: "edit", summary: "Filled in and signed a form", tried: "Could not fill in the form" }),
-  drawimage: () => ({ kind: "edit", summary: "Drew a picture", tried: "Could not draw the picture" }),
+  replynotneeded: () => ({ kind: "plan", summary: "Marked the reply as not needed" }),
+  signform: () => ({ kind: "edit", summary: "Filled in and signed a form" }),
+  drawimage: () => ({ kind: "edit", summary: "Drew a picture" }),
   // ...a post by the network's own card title ("X (Twitter)" is X), the catalogue's - never a second list of names here
   propose: (a) => { const k = a.kind || (a.network ? "post" : "");
-    if (k === "reply") return { kind: "edit", summary: "Drafted a reply", tried: "Could not set up the reply" };
-    if (k === "email") return { kind: "edit", summary: "Drafted an email", tried: "Could not set up the email" };
-    if (k !== "post") return { kind: "plan", summary: "Asked for your yes", tried: "Could not set up the step for your yes" };
+    if (k === "reply") return { kind: "edit", summary: "Drafted a reply" };
+    if (k === "email") return { kind: "edit", summary: "Drafted an email" };
+    if (k !== "post") return { kind: "plan", summary: "Asked for your yes" };
     const w = String(a.network || "").trim(), card = CATALOGUE.find((c) => c.type === w.toLowerCase()), n = card ? card.title.replace(/\s*\(.*\)\s*$/, "") : clip(w, 30);
-    return { kind: "edit", summary: n ? `Drafted a post for ${n}` : "Drafted a post", tried: n ? `Could not set up the post for ${n}` : "Could not set up the post" }; },
+    return { kind: "edit", summary: n ? `Drafted a post for ${n}` : "Drafted a post" }; },
   // ...a view by what it shows - its own title, the file it put up, its kind - never "a view" (the walk, 2026-11-17: "Showing you a view")
   show: (a) => { const el = a.elements?.[a.root] || {}, t = a.title || el.props?.title, fs = [a.files || []].flat().filter(Boolean);
-    return { kind: "plan", tried: t ? `Could not show you ${quoted(t)}` : "Could not show it", summary: t ? `Showed you ${quoted(t)}` : fs.length ? `Showed you ${baseName(fs[0])}${fs.length > 1 ? `, and ${fs.length - 1} more` : ""}`
+    return { kind: "plan", summary: t ? `Showed you ${quoted(t)}` : fs.length ? `Showed you ${baseName(fs[0])}${fs.length > 1 ? `, and ${fs.length - 1} more` : ""}`
       : SHOWN[el.type] ? `Showed you ${SHOWN[el.type]}` : "Laid it out for you" }; },
   // ...and where it works (repochoice.py): the one line the chat shows for the agent's pick - "Working in northwind/ledger - <why>"
   userepo: (a) => { const w = String(a.path_or_name || "").trim(), at = /[\\/]/.test(w) && !/^[\w.-]+\/[\w.-]+$/.test(w) ? baseName(w) : w;
@@ -377,21 +377,21 @@ const OWN = {
   notelead: () => ({ kind: "plan", summary: "Told the Advisor something it noticed" }),
   proposeland: () => ({ kind: "plan", summary: "Set up how the work lands" }),
   withdrawdraft: () => ({ kind: "plan", summary: "Took back something it had set up" }),
-  keepcard: () => ({ kind: "plan", summary: "Brought back a card as it was", tried: "Could not bring the card back" }),
+  keepcard: () => ({ kind: "plan", summary: "Brought back a card as it was" }),
   answerinvite: (a) => ({ kind: "edit", summary: a.answer ? `Set up the answer to the invite (${clip(a.answer, 20)})` : "Set up the answer to the invite",
-    tried: "Could not set up the answer to the invite" }),
-  setupmeeting: () => ({ kind: "edit", summary: "Set up a meeting", tried: "Could not set up the meeting" }),
-  share: () => ({ kind: "edit", summary: "Set up a share", tried: "Could not set up the share" }),
+  }),
+  setupmeeting: () => ({ kind: "edit", summary: "Set up a meeting" }),
+  share: () => ({ kind: "edit", summary: "Set up a share" }),
   // ...and the tools the prompt rebuild made of its protocols (2026-11-23): its one question, the skills it reads, a step it hands him
   // ...its `withdraw` takes the question BACK (walk 19, S7: "asked you a question" over a turn that had withdrawn it - no question drawn)
-  askowner: (a) => (a.withdraw === true ? { kind: "plan", summary: "Took back its question" } : { kind: "plan", summary: "Asked you a question", tried: "Could not ask you" }),
+  askowner: (a) => (a.withdraw === true ? { kind: "plan", summary: "Took back its question" } : { kind: "plan", summary: "Asked you a question" }),
   // ...and ONE HE NAMED IS THE SKILL THE TURN USED, a row of its own kind (walk 25, 2026-11-26: read among "read 3 files", and no AI's words
   // said which skill did the job): never counted with the files, and first on the turn's one line (chatStream.foldLine)
   // ...by the tool's own `skill` as by `name` (round 36: a call made exactly as the tool says read "Read your skills"); `skill` is the name it asked
   // for, which the chat links to that skill where it is one of his (skillLinks.skillTurn)
   skills: (a) => { const n = a.skill || a.name; return n ? { kind: "skill", summary: `Read your skill ${quoted(n)}`, skill: String(n) } : { kind: "read", summary: "Read your skills" }; },
   routines: (a) => { const n = a.routine || a.name; return { kind: "read", summary: n ? `Read your routine ${quoted(n)}` : "Read your routines" }; },
-  handover: () => ({ kind: "page", summary: "Handed you a step on the page", tried: "Could not hand you the step" }),
+  handover: () => ({ kind: "page", summary: "Handed you a step on the page" }),
 };
 // ...AND AN AI CARD'S OWN HANDS (apiagent.py) in the words the CLI's take (design round 5, 2026-11-19: the API walk read "Used browser open on ..."):
 // its browser through the browser's own grammar, the sign-up and its tool finder by what they did
@@ -401,12 +401,12 @@ const API_HANDS = {
   browsersignup: () => ({ kind: "page", summary: "Sent the sign-up form", browser: true }),
   findtools: () => ({ kind: "plan", summary: "Looked for the right tool" }),
 };
-// A STEP'S LINE IS WRITTEN FROM WHAT IT GAVE BACK (HIPAA walk 6: a `show` refused for its spec read "showed you 'Print Run Cost Comparison'"):
-// one of Taskuary's own tools that answered {ok: false} did not do it, and a failed step says what it could not do (`tried`), never what it did
-// A BAD CARD IS NEVER SHOWN (locked rule 1): a call of ours that raises a card for him, answered with a refusal, is the agent's to fix - told
-// the exact fix, and no row of his chat (one never answered is not a refusal) (the hold probe, 2026-12-01: "could not set up the step for your yes" over a card the agent raised right after)
+// A REFUSED CALL IS THE AGENT'S, NEVER A ROW OF HIS CHAT (locked rule 1: a bad card is never shown; HIPAA walk 6: a `show` refused for its spec
+// read "showed you 'Print Run Cost Comparison'"; the hold probe, 2026-12-01, and walk 3, 2026-12-03: "could not set up the step for your yes",
+// "could not show you 'Payworth payroll schedule'" over what the agent fixed at once). One of Taskuary's own tools that answered with a refusal
+// - {ok: false}, an error - did nothing: the agent was told the exact fix, and his chat shows only what was done. One never answered is no refusal
 const CARD_CALLS = new Set(["propose", "proposereply", "proposeemail", "proposepost", "askowner", "handover"]);
-const badCard = (s) => s.status === "error" && !s.never && s.own && CARD_CALLS.has(key(String(s.tool || "").split("__").pop()));
+const refused = (s) => s.status === "error" && !s.never && s.own;
 // ...said for what it is, never what it would do (the visual check, 2026-12-01: "clicked on the page" over a held Submit that had not clicked)
 export const HELD_SAY = "Held for your press";
 const refusedOwn = (out) => { try { const j = JSON.parse(String(out || "")); return !!j && typeof j === "object" && j.ok === false; } catch { return false; } };
@@ -610,7 +610,6 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       // as something gone wrong (the desktop stress test, 2026-11-03); a call the server marked as put to the owner says how it stands (`state`)
       step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : "error");
       if (step.status === "held") step.summary = HELD_SAY;
-      if (step.status === "error" && step.tried) [step.did, step.summary] = [step.summary, step.tried];
       if (step.kind === "mail" && step.q !== undefined) { const n = countOf(step.output); if (n !== null) step.count = n; }
     } else if (e.type === "progress" && e.detail) {
       const name = String(e.name || "");
@@ -630,7 +629,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       // failure as a note of its own, "⚠ Exit code 127 ⏎ which: no python3 in (...a PATH 600 characters long)", red under "Ran which python3")
       const call = e.name && [...byId.values()].reverse().find((s) => s.tool === e.name && s.status !== "error");
       // ...whichever comes first: the chat hands a turn's results in after its calls (chatStream.turnParts), so the result never undoes it
-      if (call) { call.status = "error"; call.erred = String(e.detail?.result || e.error || ""); call.output = call.erred || call.output; if (call.tried && !call.did) [call.did, call.summary] = [call.summary, call.tried]; continue; }
+      if (call) { call.status = "error"; call.erred = String(e.detail?.result || e.error || ""); call.output = call.erred || call.output; continue; }
       // ...A TOOL'S REFUSAL IS THE AGENT'S (design round 5, 2026-11-19: a tick refused for a missing argument stood in the chat as "⚠ ``` `item`
       // was not given Next: call tick again ... The input schema is: {...}"): one a call of this turn names - a plumbing call no row stands
       // for, or one already failed - reaches the agent only; he sees at most its row, retried
@@ -639,7 +638,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       steps.push({ id: `error-${steps.length}`, kind: "error", summary: `⚠ ${forOwner(e.detail?.result || e.error, ownTool(e.name)) || "Taskuary could not answer."}`, detail: "", status: "error" });
     }
   }
-  for (let i = steps.length - 1; i >= 0; i -= 1) if (badCard(steps[i])) steps.splice(i, 1);
+  for (let i = steps.length - 1; i >= 0; i -= 1) if (refused(steps[i])) steps.splice(i, 1);
   // A RETRY THAT WORKED IS NO FAILURE (the stress test, 2026-11-02): the agent's own retried steps wore red "failed" though it recovered.
   // A failed call the same step later did without error is `recovered` - a quiet word; red stays for a failure nothing made good
   steps.forEach((s, i) => { if (s.status === "error" && "raw" in s

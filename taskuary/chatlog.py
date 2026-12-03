@@ -1199,12 +1199,12 @@ def _unjoin(store, tid: int, rows: list) -> None:
 
 
 def card_waits(store, tid: int) -> bool:
-    """Does a card stand waiting for his press in task `tid`'s chat - by the chat's own rows, as he sees it: a card drawn pending that no line of
-    his came after (waits_from). Never worked out again from the thread: a message that came in since has not moved the chat past the card -
+    """Does a card stand waiting for his press in task `tid`'s chat - a card of the one line (cardqueue.in_line) the chat has not
+    moved past (proposals.passed). Never worked out again from the thread: a message that came in since has not moved the chat past the card -
     it waits by the box until the card is settled."""
-    rows = store._rows("SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN ('line','arrival','press')) "
-                       "ORDER BY Id", (int(tid),))
-    return waits_from(rows)[0] != float('inf')
+    from . import cardqueue, proposals
+    rows = store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (int(tid),))
+    return any(cardqueue.in_line(r) and not proposals.passed(r) for r in rows)
 
 
 def mail_in(store, tid: int) -> set:

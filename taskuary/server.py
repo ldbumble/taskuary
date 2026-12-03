@@ -5524,6 +5524,16 @@ def press_review(st, rid: int, body: DecideBody):
         # ...against the thread as the store holds it: what came in arrives by the mail's own poll, never a poll his press waits on (the code
         # judge, 2026-12-03: a Send's poll was 73 of its statements, and a sync behind refused his press)
         moved, latest = context_moved(st, rv)
+        # ...AN AGENT'S CARD GOES ON THIS PRESS, AS SHOWN (the owner, 2026-12-03: what comes in while a card waits is a pending input by the
+        # box - he has seen it - "once the card is settled it enters the transcript in its place and the agent hears it"; locked rule 2: a
+        # press executes exactly what was shown): the first press said "nothing was sent" and the second sent the same words. It stands
+        # against the thread as it is now, and its agent hears what came in once it is settled (verdicts._row_ended)
+        if moved and rv.get('TaskId'):
+            from . import general as _g, operations as _ops
+            from .wrapup import agent_drafted as _agent
+            if _agent(rv) or _g._last_said(st, rv['TaskId'])[0]:
+                st.pin_review_context(rid, rv['MessageId'], _ops.message_revision(st, rv['TaskId']))
+                rv, moved = st.get_review(rid) or rv, False
         if moved:
             # The click does not send (PW-239): the context materially changed - a new inbound line, a triage
             # update - so the owner is interrupted with what arrived. Their own edit is kept for comparison, the

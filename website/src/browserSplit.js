@@ -153,7 +153,9 @@ export const moved = (tabs, url) => (url && (tabs || []).some((t) => t.active &&
 const named = (t) => {
   const url = String(t.url || ""), at = url.split("#")[0], now = String(t.title || "").trim();
   let host = ""; try { host = new URL(url).host; } catch { /* not an address */ }
-  const bare = (x) => !x || x === host || url.includes(x);
+  // ...and an address is never a title (walk 5: the tab read "localhost:18742/code" on /device): Chrome titles an untitled page by its address,
+  // and its tab list can still carry the last page's as the page moves on - a form's POST and redirect, a route changed in place
+  const bare = (x) => !x || x === host || url.includes(x) || !!host && x.startsWith(`${host}/`) || /^[a-z][a-z0-9+.-]*:\/\//i.test(x);
   if (!bare(now)) TITLES.set(at, now);
   const title = bare(now) ? TITLES.get(at) || "" : now;
   // ...a page reached by a bare address with no title of its own reads by its address without the port (never "127.0.0.4:18811")

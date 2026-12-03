@@ -2,6 +2,67 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.41 - 2026-12-03
+
+- A task's age is its arrival on every surface: a routine's run that reopened it, never its creation
+- Under his post card only the composer's own send is the post: Video or Photo leaves the card untouched
+- A finished turn puts its tabs away as it ends, on every road
+- A step handed to him ends only on his I'm done; its card says only what Taskuary did
+- An answer the agent read is never handed on again; the row and the header draw the newer read
+- One closing line: end_turn says what it draws; Taskuary's own tools skip Codex's approval prompt
+- What came of a card is said once in the call's answer
+- His press on Post via the browser is the site's own Post, done on the card; what went up is kept on the tab that holds its words
+- A post card's footer says what its press does; the canned picture line is gone; after the press it shows posting, then what came of it
+- A sign-in is said on the card of the step it served, never a chat line under it
+- A settled card is written once into the chat where it stood, and drawn as stored
+- A task's read asks its connections and sources once, and its open is held to 420 statements
+- A post that went up with its picture says so on its card, from the record
+- A step's card frames it once: the step is its own words
+- Work over with nothing waiting: the task's browser closes, the tab worked too
+- The browser pane's tab follows its page
+- A turn ends at its end_turn: words after it are its record, one closing line drawn
+- The chat's read carries the task's status, so a raised card never reads "working"
+- The Tasks list reads the reopens of the tasks it lists, not the whole audit
+- A settled card is a View column of its chat row: the one copy, read by nothing else, written by its review's own write
+- A task's read and its chat poll ask the connections once (readonce), not a store cache
+- An answer is marked delivered when its call returns it; no watch thread, no canned line
+- The row and the header draw the task's one status, the newest the server said
+- The post road reads a composer by its structure, and "posted" only once the page shows it
+- A restart in the middle of a post moves it on to its agent, never "posting" for good
+- A settled card is sent and drawn as its View keeps it: the task read reads reviews only for cards still open
+- The chat's read says the task's status only where the chat moved under a list the page holds; statement bounds to today's counts
+- A lone read takes no BEGIN/ROLLBACK; a set-aside card keeps its why from the one input that set it aside
+- A refused call of Taskuary's own is the agent's, never a row of his chat
+- A settled card is written once: its review id a column, nothing nulls its View, what comes later is a new line
+- A settled tab card shows the tab settled last; a chat opens on its waiting card; a page shown stays through a re-read
+- Walk 3 F1-F3: a tab posted on its card keeps the others; a wake waits for the cards; his no wakes nobody for a told failure
+- A Send is checked against the thread as stored: no mail poll at his press
+- The pane's label follows the page on every navigation, client-side route changes too
+- A post is found, sent and confirmed by the page's structure, never by a label
+- A page step's card says only what that step did, never "signed in" before the site says so
+- The post card reads the server's post state, never its sentences
+- A press reads its line once: From and signature once, no model, what went drawn whole; bounds to Send 300, Approve 200, Dismiss 150, line 400
+- core-round3: a post's going-up line names its link; the set-siblings hand-off shapes keep a composer with no send
+- A saved sign-in is typed only on the exact origin it was kept on
+- An answer awaiting its model's receipt is told and kept in one write, and read again at a turn's start and at startup
+- The chat poll answers from one name; what the agent says after end_turn is drawn; a settled tab's step is never its own card
+- A press's outcome is whole before its card settles: one settle for a post's result, told-fact before the keep
+- A restart mid-post says what is true: nothing pressed while it waited on his sign-in or was writing, unknown only once Post was pressed; only that post's sign-in is closed
+- No model built to judge a Send with no words
+- A card says each thing once: its page step in one sentence, the agent's note without footnote markers, a post's state the server's alone
+- A refused sign-in leaves the hand-over open; a task with a browser lists its tools
+- A held call's answer reads his no as "rejected", never "done"; two hand-off tests stand on a computer with no browser
+- A post whose send leads to its own page has that page as its link
+- A tab moved to the card below says so on its card, never Not posted
+- An address is never a tab's title: the pane's tab reads the page it is on
+- A tab put up on its card wakes nobody while another tab of it waits
+- The browser a turn left under a card closes once his last press ends the row
+- One status object for every surface, and one arrival
+- What he heard is written in one statement; Send and his line bounds back to measured + 10%
+- The agent's words written under a card that waits are kept, and drawn once it is settled
+- The agent's own Post click he approved reads as the post it put up
+- The page's reject and approve call decide() with the two args it takes since the press stopped carrying background
+
 ## 0.4.6.40 - 2026-12-02
 
 - A turn's end is filed on one road, whichever agent ran it

@@ -925,6 +925,15 @@ TRUST_INPUTS = (
     # tests/test_origin.py watches every judgement's reads so this list cannot drift again
     ('agentchannel', ''), ('route', 'MessageId, VerdictJson'), ('attachment', ''),
 )
+# WHAT A TASK'S CHAT IS READ FROM (chatlog.serve): (table, the task a row belongs to, which rows). A write to any of them, from any process,
+# moves that task's chatlog_task.Rev - the name its chat poll answers "unchanged" by in one statement (chatlog.stamp). A table read by the chat
+# and missing here serves a stale chat to a page that holds it
+CHAT_INPUTS = (
+    ('chatlog', '{r}.TaskId', ''), ('comment', '{r}.TaskId', ''), ('review', '{r}.TaskId', ''), ('message', '{r}.TaskId', ''),
+    ('route', '{r}.TaskId', ''), ('heard', '{r}.TaskId', ''), ('kept', '{r}.TaskId', ''), ('task', '{r}.TaskId', ''),
+    ('worker_event', '{r}.TaskId', ''), ('origin_hold', '{r}.TaskId', ''), ('audit', '{r}.EntityId', "{r}.EntityType='task'"),
+    ('setting', 'CAST(substr({r}.Name, 9) AS INTEGER)', "{r}.Name LIKE 'landing:%'"),
+)
 PROCESSING_DIRTY_SETTINGS = (
     'feed_days', 'funnel_hours', 'funnel_mutes', 'owner_email', 'team_domains', 'processing_membership_rules',
     'reply_channels',            # read into a reply card's display backing (funnel_presentation): a change must move the stamp
@@ -1640,6 +1649,13 @@ class SQLiteStore:
                     cond = '' if cols != 'blind' else f' WHEN {blind(row)}' + (' AND OLD.Value IS NOT NEW.Value' if action == 'UPDATE' else '')
                     self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS trust_gen_{table}_{action.lower()} AFTER {action}{of} ON {table}{cond}
                         BEGIN UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='trust'; END''')
+            for table, of, only in CHAT_INPUTS:
+                for action in ('INSERT', 'UPDATE', 'DELETE'):
+                    rs = {'INSERT': ['NEW'], 'DELETE': ['OLD'], 'UPDATE': ['NEW', 'OLD']}[action]
+                    body = ' '.join(f"INSERT INTO chatlog_task (TaskId, Rev) SELECT {of.format(r=r)}, 1 WHERE {of.format(r=r)} IS NOT NULL"
+                                    f"{' AND ' + only.format(r=r) if only else ''}{f' AND OLD.{of[4:]} IS NOT NEW.{of[4:]}' if r == 'OLD' and action == 'UPDATE' and of.startswith('{r}.') else ''}"
+                                    " ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1;" for r in rs)
+                    self.cx.execute(f'CREATE TRIGGER IF NOT EXISTS chat_rev_{table}_{action.lower()} AFTER {action} ON {table} BEGIN {body} END')
             setting_names = ','.join("'" + name + "'" for name in PROCESSING_DIRTY_SETTINGS)
             self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS processing_dirty_setting_insert
                 AFTER INSERT ON setting WHEN NEW.Name IN ({setting_names}) BEGIN
@@ -2849,7 +2865,9 @@ class SQLiteStore:
                   'DELETE FROM session_resume WHERE TaskId=?',
                   # ...and its worker's events: a question it asked stayed open, and a deleted task still raised its toast (email walk 2026-10-29)
                   'DELETE FROM worker_event WHERE TaskId=?',
-                  'DELETE FROM task WHERE TaskId=?'):
+                  # ...and its chat: its log, its settled cards, the answers awaiting its model's receipt - and, last, its name (CHAT_INPUTS)
+                  'DELETE FROM chatlog WHERE TaskId=?', 'DELETE FROM kept WHERE TaskId=?', 'DELETE FROM awaiting WHERE TaskId=?',
+                  'DELETE FROM task WHERE TaskId=?', 'DELETE FROM chatlog_task WHERE TaskId=?'):
             self._exec(q, (task_id,))
         self._bump_snapshots()
         self._poke('feed-changed', 'task-changed', task_id=task_id)

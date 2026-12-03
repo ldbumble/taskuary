@@ -331,6 +331,8 @@ async def _lifespan(_app):
     threading.Thread(target=quick_forever, daemon=True).start()   # the chat clock, never behind a slow sync
     threading.Thread(target=doorway_forever, daemon=True).start()  # the assistant chat, answered as fast as it is typed
     waitroom.watch(store)          # notes queued for a working agent land when it stops
+    from . import agenttools
+    threading.Thread(target=agenttools.confirm_all, args=(store,), daemon=True).start()   # an answer its model never received, before the restart
     from . import reasonnet
     reasonnet.watch(store)         # Reason Network: held messages and replies, while its card is on (reasonnet.py)
     from . import asks
@@ -2863,12 +2865,6 @@ def _revisioned(got, rev: str = ''):
         return [calm(x) for x in v] if isinstance(v, list) else v
     import hashlib
     name = got.get('rev') or hashlib.sha1(json.dumps(calm(got), default=str, sort_keys=True).encode()).hexdigest()[:16]
-    # ...AND A TURN'S MOMENT IS PART OF IT (the owner, 2026-11-22: "Waiting for the agent to start" for 39 s): a chat's `rev` names its log, and
-    # whether the turn at work is still starting, or what it is writing, is read fresh off its session (chatlog._now) - so the page asked every
-    # 3 s, was told "same", and drew "Waiting" for 15 s after its agent was at work
-    if got.get('rev') and (live := [(x.get('opening'), x.get('doing')) for x in got.get('items') or [] if isinstance(x, dict) and x.get('kind') == 'turn'
-                                    and (x.get('opening') or x.get('doing'))]):
-        name = f"{name}~{hashlib.sha1(json.dumps(live, default=str).encode()).hexdigest()[:8]}"
     return {'rev': name, 'same': True} if rev and rev == name else {**got, 'rev': name}
 
 @app.get('/api/tasks/{task_id}/assistant')
@@ -2889,13 +2885,16 @@ def _left_now(task_id: int) -> None:
 def conversation_list(task_id: int, rev: str = '', level: str = ''):
     """THE TASK'S CHAT, ONE LOG FOR EVERY KIND OF AGENT (chatlog.serve): what the page draws, in order, and what waits by the box.
     `rev`: the list the page already holds - unchanged, only its name comes back. `level`: how much of the work it shows, the chat's own
-    choice (summary, steps, everything) - else its kind's setting."""
-    from . import chatlog
+    choice (summary, steps, everything) - else its kind's setting.
+    A POLL READS ONE NAME (chatlog.stamp): unchanged, that is the answer; changed, only what moved from the list the page holds is sent
+    (funnel_presentation.since - the page applies it, chatStream.applySince); a first open reads it whole."""
+    from . import chatlog, funnel_presentation
     from .readonce import once
-    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     _left_now(task_id)
-    with once(): got = chatlog.serve(store, task_id, level or None, rev)
-    return _revisioned(got, rev)
+    if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
+    if rev and rev == name: return {'rev': name, 'same': True}
+    with once(): got = chatlog.serve(store, task_id, level or None, rev, catch=not rev)
+    return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.post('/api/tasks/{task_id}/assistant/session')
 def assistant_session(task_id: int, body: AssistantSessionBody = None):

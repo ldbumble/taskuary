@@ -1671,3 +1671,17 @@ def test_the_chats_read_says_the_tasks_status_with_the_card_it_draws():
     got = chatlog.serve(s, tid, 'everything', held['rev'])
     assert any(c.get('status') == 'pending' for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])), got['items']
     assert got['State']['on_you'] and not got['State']['working'], got['State']
+
+
+def test_a_tabs_sign_in_step_settled_with_its_card_is_never_drawn_again_as_a_card_of_its_own():
+    """Walk 4 (2026-12-03): the Mastodon tab's sign-in step was pressed on the card; once its last tab settled, the step was drawn again under it
+    as its own "Done" card. A step stands on the card it belongs to - a tab of a settled card too - never as a card of its own."""
+    s, tid = world()
+    tabs = one_call(s, tid, [{'action': 'run_tool', 'type': t, 'text': 'The export rounds to cents.'} for t in ('x_post', 'mastodon_post')])
+    chatlog.advance(s, tid)
+    step = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'Sign in to Mastodon',
+                         'DraftText': json.dumps({'action': 'page_step', 'card': tabs[1], 'text': 'Sign in to Mastodon'})})
+    for r in tabs: s.decide_review(r, 'approved', None, 'owner')
+    s.decide_review(step, 'approved', None, 'owner')
+    chatlog.advance(s, tid); chatlog.advance(s, tid)
+    assert not chatlog.get(s, tid, f'r:{step}'), [(x['kind'], x['id']) for x in chatlog.read(s, tid, 'everything')['items']]

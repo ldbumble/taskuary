@@ -153,14 +153,14 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
 
 
-def _codex_turn(said: str, after: str = ''):
+def _codex_turn(said: str, after: str = '', retry: bool = False):
     """A Codex chat turn as codex-acp sends it: its words (if any), its end_turn call, then (`after`) a second message of its own two seconds
     later -> (the lines the page draws for the turn, the call's answer)."""
     from taskuary import conversation
     s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
     conversation.hear(s, tid, turn=True)
     if said: chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': said}})
-    end = {'did': 'Your reply to Erin went out; the scope waits on her answer.', 'nothing_left': False}
+    end = {'did': 'Your reply to Erin went out; the scope waits on her answer.', 'nothing_left': False, **({'retry': True} if retry else {})}
     chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': 'e1', 'kind': 'execute', 'title': 'mcp.taskuary.end_turn',
                                         'status': 'in_progress', 'rawInput': {'server': 'taskuary', 'tool': 'end_turn', 'arguments': end}})
     told = agenttools.call(s, tid, 'end_turn', end, {})
@@ -170,19 +170,27 @@ def _codex_turn(said: str, after: str = ''):
             chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm2', 'content': {'type': 'text', 'text': after}})
     turnend.file(s, tid, 'cx1', 'acp', after or said, answer=True)       # ...acp.prompt hands over what it said after its last call
     t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][-1]
+    _codex_turn.turn = t
     return [x['text'] for x in t['steps'] if x['k'] == 'said'] + ([t['tail']] if t.get('tail') else []), told
 
 
 SAID, AGAIN = 'I see you sent the reply to Erin. The next step depends on her answer about the scope.', 'Erin has the reply; her answer on the scope is next.'
 @pytest.mark.parametrize('said,after,drawn', [
-    (SAID, AGAIN, [SAID]),                      # ...the live shape: words, end_turn, a second message - its record, never a second line
+    (SAID, AGAIN, [SAID, AGAIN]),               # ...the live shape on Codex: words, end_turn, its final message - both, in order
     (SAID, '', [SAID]),
     ('', AGAIN, [AGAIN]),                       # ...silent until its end_turn: its last words are its one line
     ('', '', ['Your reply to Erin went out; the scope waits on her answer.'])])     # ...silent: the summary, once
-def test_a_turn_has_one_closing_line_whatever_it_writes_after_its_end_turn(said, after, drawn):
-    """The live shape (a Codex chat, 2026-12-02): after his Send the agent said where things stood, called end_turn, and two seconds later wrote a
-    second message (its own, by its message id) saying it again. end_turn is the turn's end: what it writes after is the turn's record, and the
-    chat draws one closing line - its words, or where it said none, its summary."""
+def test_what_the_agent_says_around_its_end_turn_is_drawn_and_its_summary_only_where_it_said_nothing(said, after, drawn):
+    """Walk 4 (real Codex, 2026-12-03): on Codex the message after end_turn IS the answer, and the chat hid it - no closing line, even after a
+    reload. The chat draws what the agent says, in order, wherever its end_turn came; where it said nothing, its summary, once."""
     lines, told = _codex_turn(said, after)
     assert lines == drawn, lines
     assert told == _codex_turn('', '')[1], 'end_turn answers with what it kept, the same whatever the turn wrote around it'
+
+
+def test_a_turn_that_asks_to_be_tried_again_ends_on_its_own_words_never_a_bare_try_again():
+    """Walk 4's posting walk: one network refused the post; the agent ended its turn asking for a retry and then said what went and what did not.
+    Its words were hidden, and the chat ended on a bare "Try again" under the card. They are its last line now, and Try again stands under them."""
+    lines, _ = _codex_turn(SAID, AGAIN, retry=True)
+    assert lines[-1] == AGAIN, lines
+    assert (_codex_turn.turn.get('summary') or {}).get('retry'), 'its Try again stands under its words'

@@ -93,8 +93,11 @@ def display_revision(payload: dict) -> str:
 # full home - for a press that moved one row. Each rail as sent is kept by its display_revision; a page that names the one it holds (`since`)
 # is answered with what differs from it, which it applies to what it holds (website/src/funnelPile.js applyRail). The rail is still built
 # whole, by its one road - this only says it shorter. A revision not kept (a restart, another tab's many reads) is answered whole.
+# ...AND A TASK'S CHAT THE SAME WAY (chatlog.stamp; the judge, round 3: a changed poll sent the whole chat): its rows by `id`, applied by the
+# page's one applySince
 KEEP = 8                                    # rails kept a store: two tabs, each with a read in flight, and room
-_SENT = weakref.WeakKeyDictionary()         # store -> {display_revision: the rail as sent}, oldest first
+SPACES = 64                                 # the chats kept a store, the newest read: one per task a page has open
+_SENT = weakref.WeakKeyDictionary()         # store -> {'rail' | ('chat', tid): {its revision: what was sent}, oldest first}
 _SENT_LOCK = threading.Lock()
 
 
@@ -120,30 +123,33 @@ def _tail_key(o): return o[0] if isinstance(o, list) and o else None
 _MISSING = object()
 
 
-def since(store, rail: dict, rev: str | None = None) -> dict:
+def since(store, rail: dict, rev: str | None = None, space='rail', field='display_revision', key=None, transient=None) -> dict:
     """The rail as sent to a page holding `rev`: whole when it holds none this store kept; else {'since': rev, 'same': <nothing moved>,
-    'set': fields that differ, 'drop': fields gone, 'items' / 'tail': rows that differ (_keyed)}. `rail` is kept for the next read."""
-    now = rail.get('display_revision')
+    'set': fields that differ, 'drop': fields gone, 'items' / 'tail': rows that differ (_keyed)}. `rail` is kept for the next read.
+    A task's chat is said the same way: `space` ('chat', tid), named by `field` 'rev', its rows by `key` (their id)."""
+    now, key, transient = rail.get(field), key or _row_key, _TRANSIENT_PILE_FIELDS if transient is None else transient
     if not now: return rail
     with _SENT_LOCK:
-        book = _SENT.setdefault(store, {})
+        books = _SENT.setdefault(store, {})
+        book = books.pop(space, None) or {}; books[space] = book
+        for k in [k for k in books if k != 'rail'][:-SPACES]: books.pop(k, None)
         base = book.get(rev) if rev else None
         book.pop(now, None); book[now] = rail
         for k in list(book)[:-KEEP]: book.pop(k, None)
     if base is None: return rail
-    out, put = {'since': rev, 'display_revision': now, 'same': rev == now}, {}
+    out, put = {'since': rev, field: now, 'same': rev == now}, {}
     for k, v in rail.items():
         # ...the read's own stamps always: the page's copy of a revision may be an earlier read of it than the one kept here
-        if k in _TRANSIENT_PILE_FIELDS:
-            if k != 'display_revision': put[k] = v
+        if k in transient or k == field:
+            if k != field: put[k] = v
             continue
         # ...and the same revision is the same rows and words (display_revision)
         if out['same'] or (b := base.get(k, _MISSING)) == v: continue
-        if k == 'items' and isinstance(b, list) and isinstance(v, list) and (d := _keyed(b, v, _row_key)) is not None: out['items'] = d
+        if k == 'items' and isinstance(b, list) and isinstance(v, list) and (d := _keyed(b, v, key)) is not None: out['items'] = d
         elif (k == 'fyi_tail' and isinstance(b, dict) and isinstance(v, dict) and {**b, 'rows': None} == {**v, 'rows': None}
               and (d := _keyed(b.get('rows') or [], v.get('rows') or [], _tail_key)) is not None): out['tail'] = d
         else: put[k] = v
-    return {**out, 'set': put, 'drop': sorted(k for k in {*base, *_TRANSIENT_PILE_FIELDS} if k not in rail)}
+    return {**out, 'set': put, 'drop': sorted(k for k in {*base, *transient} if k not in rail)}
 
 
 def _ids(item: dict) -> dict[str, set]:

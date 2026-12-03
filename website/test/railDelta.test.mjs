@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
-import { applyRail, railBook, refreshPilePresentation } from "../src/funnelPile.js";
+import { applyRail, applySince, railBook, refreshPilePresentation } from "../src/funnelPile.js";
 
 const { cases } = JSON.parse(readFileSync(new URL("./railDelta.cases.json", import.meta.url), "utf8"));
 
@@ -45,4 +45,16 @@ test("the book names the newest rail and takes answers said against any it still
   // ...and one said against a rail it no longer keeps is null
   book.take(steps[2].rail); book.take({ ...steps[3].rail });
   assert.strictEqual(book.take(steps[4].said), null);
+});
+
+// ...A TASK'S CHAT THE SAME WAY (chatlog.stamp; funnel_presentation.since with space ('chat', tid), field "rev", rows by id): the list the
+// page holds, with what moved put on it, is the list read whole - a row changed in place, one appended, one gone, a field set and one dropped
+test("a chat poll's answer, put on the list held, is the chat read whole", () => {
+  const held = { rev: "7.3.0..", working: true, pending: [{ id: "c:9" }], items: [{ id: "l-1", kind: "line" }, { id: "t:1", kind: "turn", state: "working" }, { id: "n-1", kind: "note" }] };
+  const whole = { rev: "7.5.0..", pending: [], items: [{ id: "l-1", kind: "line" }, { id: "t:1", kind: "turn", state: "done" }, { id: "l-2", kind: "line" }], State: { on_you: true } };
+  const said = { since: "7.3.0..", rev: "7.5.0..", same: false, set: { pending: [], State: { on_you: true } }, drop: ["working"],
+    items: { rows: { "t:1": whole.items[1], "l-2": whole.items[2] }, order: [[0, 2], "l-2"] } };
+  assert.deepStrictEqual(applySince(held, said, "rev", (o) => o?.id), whole);
+  assert.strictEqual(applySince({ ...held, rev: "another" }, said, "rev", (o) => o?.id), null, "said against a list not held: read it whole");
+  assert.strictEqual(applySince(held, whole, "rev", (o) => o?.id), whole, "a whole list is the list");
 });

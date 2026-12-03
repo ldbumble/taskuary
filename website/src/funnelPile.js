@@ -89,12 +89,18 @@ const keyedApply = (old, d, key) => {
   const keys = d.order ? d.order.flatMap((e) => (Array.isArray(e) ? old.slice(e[0], e[0] + e[1]).map(key) : [e])) : old.map(key);
   return keys.map(row);
 };
-export const applyRail = (base, data) => {
+// ...A TASK'S CHAT THE SAME WAY (chatlog.stamp): named by `rev`, its rows by `id` - applySince(base, data, "rev", (o) => o?.id)
+export const applySince = (base, data, field = "display_revision", key = (o) => o?.key) => {
   if (!data || !("since" in data)) return data || null;
-  if (!base || base.display_revision !== data.since) return null;
-  const out = { ...base, ...(data.set || {}), display_revision: data.display_revision };
+  if (!base || base[field] !== data.since) return null;
+  const out = { ...base, ...(data.set || {}), [field]: data[field] };
   for (const k of data.drop || []) delete out[k];
-  if (data.items) out.items = keyedApply(base.items || [], data.items, (o) => o?.key);
+  if (data.items) out.items = keyedApply(base.items || [], data.items, key);
+  return out;
+};
+export const applyRail = (base, data) => {
+  const out = applySince(base, data);
+  if (!out || !("since" in (data || {}))) return out;
   if (data.tail) out.fyi_tail = { ...base.fyi_tail, rows: keyedApply(base.fyi_tail?.rows || [], data.tail, (o) => o?.[0]) };
   return out;
 };

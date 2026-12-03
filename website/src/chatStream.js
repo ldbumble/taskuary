@@ -50,6 +50,7 @@ export const withCards = (steps, cards) => {
 export const underCards = (steps, cards) => {
   const out = new Set(), ids = (steps || []).map((s) => s.id);
   for (const c of cards || []) {
+    for (const id of c.under || []) out.add(id);       // ...what it said while a card that stays waited (chatlog.read `under`), settled or not
     if (c.raised === undefined || (c.raised === c.after && c.status !== "pending")) continue;
     const from = c.raised === null ? 0 : ids.indexOf(c.raised) + 1, to = c.status === "pending" || c.after === undefined ? ids.length : ids.indexOf(c.after) + 1;
     if (from > 0 || c.raised === null) (steps || []).slice(from, to).forEach((s) => s.k === "said" && out.add(s.id));

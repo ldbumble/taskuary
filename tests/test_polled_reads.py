@@ -39,6 +39,40 @@ class PolledReadsAnswerUnchanged(unittest.TestCase):
             self.assertFalse(after.get('same'), path)
             self.assertNotEqual(after['rev'], before, path)
 
+    def test_a_changed_chat_poll_sends_only_what_moved_and_the_list_held_with_it_is_the_list_read_whole(self):
+        """The judge, round 3: every chat poll ran the catch-up and sent the whole list. A poll names the list it holds: a write from any road
+        (a message, his line, a comment no poke announces) is a new name, and the answer is what moved from that list - applied as the page
+        applies it (funnelPile.applySince), it is the list read whole."""
+        from taskuary import chatlog, funnel_presentation as fp
+        tid, path = made(), None
+        path = f'/api/tasks/{tid}/conversation'
+        held = c.get(path).json()
+        def apply(base, d):
+            if 'since' not in d: return d
+            assert base['rev'] == d['since']
+            out = {**{k: v for k, v in base.items() if k not in d['drop']}, **d['set'], 'rev': d['rev']}
+            if 'items' in d:
+                was, keys = {o['id']: o for o in base['items']}, [o['id'] for o in base['items']]
+                if 'order' in d['items']: keys = [x for e in d['items']['order'] for x in (keys[e[0]:e[0] + e[1]] if isinstance(e, list) else [e])]
+                out['items'] = [d['items']['rows'].get(k, was.get(k)) for k in keys]
+            return out
+        writes = [lambda: store.add_message({'TaskId': tid, 'ExternalId': f'fx-poll-{tid}', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                                             'ToEmail': 'alex@northwind.example', 'Subject': 'And one more thing', 'SentAt': '2026-11-10 09:00:00', 'BodyText': 'Also the sheet.', 'Status': 'routed'}),
+                  lambda: store.add_comment(tid, 'Alex Doyle', general.WAITING_TYPE, 'Send her the sheet too'),
+                  lambda: chatlog.put(store, tid, 'note', 'n-poll', {'text': 'Taskuary checked the connection.'})]
+        for w in writes:
+            w()
+            for _ in range(5):          # ...what the poll asked the worker to catch up is a write of its own: the next poll brings it
+                chatlog.settled(10)
+                said = c.get(path, params={'rev': held['rev']}).json()
+                if said.get('same'): break
+                self.assertIn('since', said, 'the list the page held was kept')
+                whole = fp._SENT[store][('chat', tid)][said['rev']]
+                self.assertLess(len(json.dumps(said, default=str)), len(json.dumps(whole, default=str)))
+                held = apply(held, said)
+                self.assertEqual(json.loads(json.dumps(held, default=str)), json.loads(json.dumps({**whole, 'rev': said['rev']}, default=str)))
+            self.assertEqual(said, {'rev': held['rev'], 'same': True})
+
     def test_only_a_task_page_opened_starts_what_its_chats_first_turn_will_read(self):
         """The first turn's prompt waited seconds on the judgement of what is known about its task (context.recall). The task page's own first
         read (`opened`) starts it (general.warm); a prefetch, a rail card's read and a poll - none of them an open - start nothing."""

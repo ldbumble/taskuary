@@ -759,6 +759,62 @@ def test_an_answer_given_in_a_code_cell_outlives_a_restart_before_its_turn_ends(
     s.close()
 
 
+@pytest.mark.parametrize('crash', ['in delivered, before its row', 'in confirm, before the hand-on'])
+def test_an_answer_awaiting_its_models_receipt_survives_a_crash_at_any_point(tmp_path, monkeypatch, crash):
+    """The judge, round 3: delivered marked the answer told and only then kept its row - a crash between lost it; confirm took the row off
+    before handing it on - a crash between lost it too. Told and kept are one write; the fact is written before the row goes; a turn that
+    begins after the restart is told it (conversation.hear), never one turn late, and the startup reads every task's (confirm_all)."""
+    from taskuary import agenttools, conversation, events
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 'taskuary.db'))
+    tid = s.create_task({'Title': 'Ledger notes', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    monkeypatch.setattr(agenttools, 'rollout_of', lambda turn: (tmp_path / 'codex-home', 'thr-9'))
+    n = events.note(s, tid, 'He picked Thursday at ten.')
+    class Crash(Exception): pass
+    if crash.startswith('in delivered'):
+        class Home:
+            def __str__(self): raise Crash()
+        monkeypatch.setattr(agenttools, 'rollout_of', lambda turn: (Home(), 'thr-9'))
+        with pytest.raises(Crash): agenttools.delivered(s, tid, [([n], 'He picked Thursday at ten.', object())])
+        assert not s._rows('SELECT * FROM awaiting'), 'nothing half written'
+        assert any(e['id'] == n for e in events.pending(s, tid)), 'and still untold: its next turn has it'
+        return s.close()
+    agenttools.delivered(s, tid, [([n], 'He picked Thursday at ten.', object())])
+    assert not any(e['id'] == n for e in events.pending(s, tid)) and s._rows('SELECT * FROM awaiting'), 'told, and awaiting its receipt, together'
+    with mock.patch.object(events, 'add', side_effect=Crash()):
+        with pytest.raises(Crash): agenttools.confirm(s, tid, None)
+    s.close(); s = SQLiteStore(str(tmp_path / 'taskuary.db'))                # ...the app restarts
+    conversation.hear(s, tid, turn=True)                                       # ...his next turn begins
+    told = events.take(s, tid)[0]
+    assert told.count('He picked Thursday at ten.') == 1, told
+    s.close()
+
+
+def test_a_card_pass_that_fails_still_runs_the_one_it_was_asked_for(monkeypatch):
+    """The judge, round 3: a write that asked the card pass to go again while it ran was lost when the pass raised - nothing re-ran it."""
+    from taskuary import chatlog
+    s = MemoryStore(); tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    ran, asked = [], []
+    def boom(st, t):
+        ran.append(1)
+        if len(ran) == 1: chatlog.advance(st, t); raise RuntimeError('a pass that failed')
+    monkeypatch.setattr(chatlog, '_advance', boom); monkeypatch.setattr(chatlog, 'advance_soon', lambda st, t: asked.append(t))
+    chatlog.advance(s, tid)
+    assert asked == [tid], 'the write it was asked for is put by the worker'
+
+
+def test_a_deleted_task_leaves_no_chat_behind():
+    from taskuary import chatlog
+    s = MemoryStore(); tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    chatlog.put(s, tid, 'note', 'n-1', {'text': 'Taskuary checked the connection.'})
+    s.cx.execute('INSERT INTO kept (ReviewId, TaskId, Card) VALUES (?,?,?)', (991, tid, 1))
+    s.cx.execute("INSERT INTO awaiting (TaskId, Said) VALUES (?, 'He picked Thursday.')", (tid,)); s.cx.commit()
+    s.delete_task(tid)
+    for t in ('chatlog', 'kept', 'awaiting', 'chatlog_task'):
+        assert not s._rows(f'SELECT * FROM {t} WHERE TaskId=?', (tid,)), t
+    assert chatlog.stamp(s, tid) is None, 'a page still polling it is told it is gone'
+
+
 @pytest.mark.parametrize('gone', [True, False])
 def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gone):
     """The call's own request gone by the time his answer came (the CLI dropped it): what came of it was never delivered, so it stays untold and

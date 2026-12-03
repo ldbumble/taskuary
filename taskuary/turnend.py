@@ -67,19 +67,6 @@ def opening(steps: list) -> bool:
     began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
     return began is not None and not any(_spoken(s) for s in steps[began + 1:])
 def _spoken(s: dict) -> bool: return s.get('k') == 'said' and bool(str(s.get('text') or '').strip())
-def _ends(s: dict) -> bool: return s.get('k') == 'tool' and str(s.get('name') or '').rsplit('__', 1)[-1] == 'end_turn'
-def past_end(steps: list) -> set:
-    """A TURN ENDS AT ITS end_turn, ON EVERY ROAD (a Codex chat, 2026-12-02: it said where things stood, called end_turn, and two seconds later
-    wrote a second message saying it again - two lines). The places in `steps` of words it wrote after its last end_turn, with nothing done
-    since, where it had said its answer before it: the turn's record, never a second line. Silent until then, its last words are its one line."""
-    from .conversation import machinery
-    if (e := next((i for i in range(len(steps) - 1, -1, -1) if _ends(steps[i])), None)) is None: return set()
-    if not any(map(_spoken, steps[:e])) or opening(steps[:e]): return set()
-    after = steps[e + 1:]
-    if any(s.get('k') == 'tool' and not machinery(s) for s in after): return set()
-    return {i for i, s in enumerate(after, e + 1) if s.get('k') == 'said'}
-
-
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
     "The files the turn filed as answer `rid` wrote, kept as it left them; the tasks sharing them told; its steps kept under it."
     from . import outputs, sessionrecord, sharedfiles
@@ -143,6 +130,6 @@ def close_row(store, tid: int, key: str, state: str) -> bool:
     from . import chatlog
     with store.lock:
         if not ((row := chatlog._row(store, tid, key)) and close_row_(store, row, state)): return False
-        chatlog._bump(store, tid); store.cx.commit()
+        store.cx.commit()
     chatlog._poke(store, tid)
     return True

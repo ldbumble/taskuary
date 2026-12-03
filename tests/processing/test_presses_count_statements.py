@@ -90,7 +90,9 @@ def _count(s, monkeypatch, press) -> int:
 # Open 405, poll 103 (2026-12-03, view-once): which card is over is the kept table's column, never json_each over every View
 # Send ~290, Approve <200, Dismiss ~120-140, his first line ~180 (2026-12-03, press-once): a lone read takes no BEGIN/ROLLBACK, a set-aside's why
 # is kept as it is set aside, no mail poll and no model at a press, the From and signature read once, what went drawn once it is written whole
-BOUND = {'open': 412, 'poll': 108, 'send': 300, 'approve': 200, 'dismiss': 150, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+# Open 147, the chat's first open 51, a poll that moved 98 (its status read with it) and one that did not 2 (2026-12-03, poll-by-rev): a poll reads
+# its one name (chatlog.stamp), never the catch-up; Send ~326: every write to what a chat reads moves its name (store.CHAT_INPUTS triggers)
+BOUND = {'open': 162, 'poll': 108, 'poll same': 3, 'chat open': 56, 'send': 330, 'approve': 200, 'dismiss': 150, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
          'line': 400, 'next line': 175, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 
@@ -101,11 +103,17 @@ def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
 
 
 def test_the_chat_poll_reads_no_row_per_line(desk, monkeypatch):
+    """A first open reads the chat whole; a poll reads its one name (chatlog.stamp) and, where it moved, the chat without catching it up - never
+    a row per line. The judge, round 3: every poll, unchanged too, ran 51 statements, its catch-up and the whole chat."""
     s, tid, *_ = desk
-    rev = c.get(f'/api/tasks/{tid}/conversation').json()['rev']
-    n = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}/conversation').raise_for_status())
-    same = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}/conversation', params={'rev': rev}).raise_for_status())
-    assert n < BOUND['poll'] and same < BOUND['poll'], f'the chat poll ran {n} statements, {same} unchanged'
+    path = f'/api/tasks/{tid}/conversation'
+    first = _count(s, monkeypatch, lambda: c.get(path).raise_for_status())
+    rev = c.get(path).json()['rev']
+    same = _count(s, monkeypatch, lambda: c.get(path, params={'rev': rev}).raise_for_status())
+    s.add_comment(tid, 'Alex Doyle', general.WAITING_TYPE, 'And the sheet for Erin')
+    moved = _count(s, monkeypatch, lambda: c.get(path, params={'rev': rev}).raise_for_status())
+    assert same <= BOUND['poll same'], f'an unchanged chat poll ran {same} statements'
+    assert moved < BOUND['poll'] and first < BOUND['chat open'], f'the chat poll ran {moved} statements where it moved, its first open {first}'
 
 
 @pytest.mark.parametrize('verb', ['send', 'approve', 'dismiss'])
@@ -242,7 +250,7 @@ def _rail(**q):
     return json.loads(r.content), len(r.content)
 
 
-def _sent(s, rev): from taskuary import funnel_presentation; return json.loads(json.dumps(funnel_presentation._SENT[s][rev], default=str))
+def _sent(s, rev): from taskuary import funnel_presentation; return json.loads(json.dumps(funnel_presentation._SENT[s]['rail'][rev], default=str))
 
 
 def test_an_unchanged_rail_read_answers_same(desk):

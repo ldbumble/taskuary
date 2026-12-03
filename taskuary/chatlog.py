@@ -1382,7 +1382,7 @@ def _advance(store, tid: int) -> None:
     for rid, u in first.items():
         if f"r:{rid}" not in keys and (rv := by.get(rid)):
             put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
-                parent=_foot_of(store, tid, rv) if cardqueue.waited(store, tid, rid) else _turn_of(store, tid, rv), state='pending', src=f"review:{rid}")
+                parent=_foot_of(store, tid, rv, live=cardqueue.waited(store, tid, rid)), state='pending', src=f"review:{rid}")
     for rid in own:
         if f"r:{rid}" not in keys: put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
     # ...its step on the card it is the next press of only: pressed, that card is done; taken back or moved past, the card is as it was
@@ -1425,14 +1425,16 @@ def _turn_of(store, tid: int, rv: dict):
     return (_turn_at(store, tid, rv.get('DraftAt') or rv.get('CreatedAt')) or {}).get('Id')
 
 
-def _foot_of(store, tid: int, rv: dict):
+def _foot_of(store, tid: int, rv: dict, live: bool = True):
     """WHERE A CARD THAT WAITED BEHIND ANOTHER COMES (cardqueue.waited): at the chat's foot - in its own turn where that turn is still at work and
     is the foot, else on its own (the fold walk, 2026-12-02: a letter queued behind one he dropped came up as a row of its own, and the turn that
-    raised both was closed above it and went on in a new row under it, "working" under a card that waited - one turn split by its own card)."""
+    raised both was closed above it and went on in a new row under it, "working" under a card that waited - one turn split by its own card).
+    EVERY CARD FIRST DRAWN WAITING COMES SO (walk 8, 2026-12-03: one raised while a press hung was never written down as queued, and was drawn in
+    its turn, above the line he had typed since): in its turn only while that turn is the foot (`live` False: at work or ended), else under it all."""
     t = _turn_of(store, tid, rv)
     with store.lock:
         foot = store.cx.execute("SELECT Id, Kind, State FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-    return t if t and foot and foot['Id'] == t and foot['Kind'] == 'turn' and foot['State'] in LIVE else None
+    return t if t and foot and foot['Id'] == t and foot['Kind'] == 'turn' and (not live or foot['State'] in LIVE) else None
 
 
 def _before(step_at, raised) -> bool:

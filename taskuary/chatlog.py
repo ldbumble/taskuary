@@ -1252,7 +1252,7 @@ def came_in(store, tid: int) -> None:
     if not new: return
     # ...NOR UNDER A CARD THAT WAITS FOR HIS PRESS (locked rule 10: "only his own line may come after it"; walk 7b, 2026-12-03: two messages
     # drawn under a waiting hand-off card): it waits by the box, as under a turn at work, and stands in the chat once the card is settled
-    if (w := card_from(store, tid, foot)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) < w]      # ...asked only where something came in
+    if (w := card_from(store, tid, foot)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) <= w]      # ...asked only where something came in; a stamp is a whole second: one of the card's own second came before it
     if not new: return
     # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
     # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)

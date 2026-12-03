@@ -12,7 +12,7 @@ The little AI is a fallback, never a gate: asked once (job 'rank', light gear) o
 words read as a description ("the dynamo billing person"), and it may only pick from the known people - an address it invents
 is dropped. No AI connected is plain matching only.
 """
-import json, math, re, time
+import json, math, re, time, weakref
 from loguru import logger
 from . import shipped
 
@@ -80,6 +80,32 @@ def known(store, channel: str = 'email') -> list:
     from .ingest import owner_addresses
     own = {a.lower() for a in owner_addresses(store)}
     return [r for e, r in out.items() if e not in own]
+
+
+# EVERYONE KNOWN, READ ONCE WHILE NOTHING IT READS MOVED (2026-12-03: a task's read named each card's recipient - calwrite.name_of - and each
+# name read everyone again, ~45 ms of a whole mailbox's senders a card; a task with thirteen cards took 0.3 s, polled every 3 s). What known
+# reads - mail, settings, the cards - moves change_gen 'trust' (store.TRUST_INPUTS); the mail Taskuary sent is the ledger's newest row.
+_KEPT = weakref.WeakKeyDictionary()      # store -> (mark, {address: row}, {name: [rows]})
+
+
+def _name(n) -> str: return ' '.join(str(n or '').split()).lower()
+
+
+def _mark(store):
+    try: return tuple(store._one("SELECT (SELECT Gen FROM change_gen WHERE Tbl='trust') AS g, (SELECT MAX(LedgerId) FROM ledger) AS l").values())
+    except Exception: return None        # ...no such table yet: read afresh every time
+
+
+def index(store) -> tuple:
+    """({address: row}, {name: [rows]}) of everyone known on email (known) - the one read calwrite.name_of names people from."""
+    mark, got = _mark(store), _KEPT.get(store)
+    if got and mark is not None and got[0] == mark: return got[1], got[2]
+    by, names = {}, {}
+    for r in known(store, 'email'):
+        by.setdefault(r['to'], r)
+        if r.get('name'): names.setdefault(_name(r['name']), []).append(r)
+    _KEPT[store] = (mark, by, names)
+    return by, names
 
 
 def _colleagues(store) -> list:

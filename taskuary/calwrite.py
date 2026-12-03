@@ -769,12 +769,11 @@ def name_of(store, addr: str) -> str:
     "Erin Blake", the address out of sight. Where another address carries the same name, it is that address's only when this one alone is
     vouched for (peoplesearch.known: one he wrote to, the org chart's, the directory's); else the address is said."""
     from . import peoplesearch
-    try: ps = peoplesearch.known(store, 'email')
-    except Exception: ps = []
-    hit, a = next((r for r in ps if r['to'] == str(addr or '').lower() and r.get('name')), None), str(addr or '').lower()
-    if not hit: return addr
-    n = ' '.join(hit['name'].split()).lower()
-    rivals = [r for r in ps if r['to'] != a and ' '.join(str(r.get('name') or '').split()).lower() == n]
+    try: by, names = peoplesearch.index(store)
+    except Exception: by, names = {}, {}
+    a = str(addr or '').lower()
+    if not (hit := by.get(a)) or not hit.get('name'): return addr
+    rivals = [r for r in names.get(peoplesearch._name(hit['name']), ()) if r['to'] != a]
     return hit['name'] if not rivals or (hit.get('vouched') and not any(r.get('vouched') for r in rivals)) else addr
 
 

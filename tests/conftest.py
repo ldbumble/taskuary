@@ -551,7 +551,13 @@ def isolated_runtime_boundaries():
     _spawn.drop_temp(_TEST_ROOT)
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    # Under pytest-xdist each worker imports this module and allocates its OWN _TEST_ROOT, while the controller hands it a basetemp
+    # under the controller's root: every tmp_path then sat outside the root the guards above allow, and git init / python -I on it
+    # were refused. A worker's tmp_path lives under its own root - the guards keep their strictness, the harness keeps to them.
+    if os.environ.get('PYTEST_XDIST_WORKER'):
+        config.option.basetemp = str(_TEST_ROOT / 'pytest')
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')

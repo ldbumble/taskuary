@@ -48,7 +48,7 @@ def activate(s, *types):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        funnel.invalidate(); server._NOTICED.clear()
+        funnel.invalidate(); server._NOTICED.clear(); server._QUICK_LAST.clear(); server._QUICK_LAST_STORE.clear()   # a worker's earlier poll is not this test's
         self.s = MemoryStore(); activate(self.s, 'teams', 'slack')
         p = mock.patch.object(server, 'store', self.s); p.start(); self.addCleanup(p.stop)
 

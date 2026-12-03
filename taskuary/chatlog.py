@@ -225,7 +225,8 @@ def shown(store, tid: int, said: str) -> bool:
     from . import live, session_artifacts
     from .viewspec import MARK
     flush(store, tid); logged(store, tid)
-    ref = f'{time.time_ns()}'
+    from .events import _ns
+    ref = f'{_ns()}'                    # ...never made twice: two shows in one tick of Windows' clock were one step
     n = step(store, tid, SHOWN, ref, {'k': 'tool', 'name': 'show', 'text': '', 'output': said, 'status': 'completed'}, state='completed')
     if not get(store, tid, f's:{SHOWN}:{ref}'): return False
     if MARK in said:
@@ -481,7 +482,8 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     answered = lines and all(store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Kind='turn' AND Key LIKE ? LIMIT 1", (tid, f't:{r}:%')) for r in lines)
     if not any(k == 'turn' for k, _ in new) and lines and not answered and not (open_turn(store, tid) or {}).get('State') in LIVE:
         if (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
-        put(store, tid, 'turn', f't:{time.time_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, state='starting', src='heard', at=at)
+        from .events import _ns
+        put(store, tid, 'turn', f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, state='starting', src='heard', at=at)
 
 
 def _live(store, tid: int):

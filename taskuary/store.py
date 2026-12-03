@@ -4585,8 +4585,14 @@ class SQLiteStore:
                     if active:
                         self.cx.commit()
                         return self._processing_backfill_summary(cur, active, 'already_active')
-                    if self._processing_reconcile_status_cursor(cur)['pending']:
-                        raise ValueError('processing membership must be reconciled before activation')
+                    if (st := self._processing_reconcile_status_cursor(cur))['pending']:
+                        # ...a write since the census that it never reads (a task's origin, judged and kept by the chat's worker - release-40 CI:
+                        # it landed between the census and this) is settled here as the census's own skip settles it; anything it reads is not
+                        from .processing_membership import census_current
+                        if st['conflicts'] or not census_current(cur):
+                            raise ValueError('processing membership must be reconciled before activation')
+                        cur.execute('''UPDATE processing_reconcile_state SET AttemptedGeneration=DirtyGeneration,
+                            ReconciledGeneration=DirtyGeneration WHERE Singleton=1''')
                 prior = cur.execute("SELECT Completion FROM processing_migration WHERE Version=?", (str(version),)).fetchone()
                 if prior and prior[0] == 'complete':
                     self.cx.commit()

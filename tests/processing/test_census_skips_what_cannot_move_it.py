@@ -91,3 +91,24 @@ def test_every_column_the_census_reads_is_watched(store):
         read = cols & named - {k for t, k in keys.items() if t != table and k not in pm.CENSUS_INPUTS[table]}
         assert read <= set(pm.CENSUS_INPUTS[table]), f'{table}: {read - set(pm.CENSUS_INPUTS[table])} read but not watched'
     assert set(pm.UNGROUPED_MESSAGE_STATUS) and {'Status', 'TaskId'} <= set(pm.CENSUS_INPUTS['message']), 'ungrouped_message_sql reads these'
+
+
+def test_activation_settles_a_write_the_census_does_not_read_and_refuses_one_it_does(store):
+    """Release-40 CI: the chat's worker judged a task's origin and kept it (UPDATE task SET Origin) between the census and the activation
+    that follows it, and activation raised "must be reconciled". A write the census never reads is settled there, as its own skip does."""
+    tid = store.create_task({'Title': 'Thread', 'Kind': 'reply', 'Status': 'open'}, 'fixture')
+    store.reconcile_processing_membership()
+    store._exec("UPDATE task SET Origin='stranger', OriginWhy='not on your domain' WHERE TaskId=?", (tid,))
+    assert _status(store)['pending']
+    store.activate_processing_reads(fixed_now='2026-12-02 20:00:00', live_state=[])
+    assert not _status(store)['pending'] and store.processing_reads_active()
+
+
+def test_activation_still_refuses_a_write_the_census_reads(tmp_path):
+    s = SQLiteStore(str(tmp_path / 'refuse.db'))
+    tid = s.create_task({'Title': 'Thread', 'Kind': 'reply', 'Status': 'open'}, 'fixture')
+    s.reconcile_processing_membership()
+    s.add_message({'TaskId': tid, 'ExternalId': 'n1', 'Channel': 'email', 'Subject': 'new', 'BodyText': 'x',
+                   'SentAt': '2026-10-28 08:00:00', 'Status': 'routed'})
+    with pytest.raises(ValueError, match='reconciled before activation'):
+        s.activate_processing_reads(fixed_now='2026-12-02 20:00:00', live_state=[])

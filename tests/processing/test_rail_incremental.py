@@ -33,6 +33,7 @@ def mail(s, n, *, tid=None, sent=None):
 
 
 def read(s, *, days=14, now=NOW):
+    from taskuary import chatlog; chatlog.settled()     # ...the chat log's card worker writes on its own time (a task's judged origin): done before the rail is read
     s.reconcile_processing_membership()
     return s.processing_inventory_snapshot(fixed_now=now.isoformat(), live_state=[], display_only=True, history_days=days)
 
@@ -409,7 +410,8 @@ def _world(db):
 
 
 def _cards(db):
-    from taskuary import processing_unread
+    from taskuary import processing_unread, chatlog
+    chatlog.settled()                                   # ...the chat log's card worker writes on its own time (a task's judged origin)
     db.reconcile_processing_membership()
     return json.loads(json.dumps(processing_unread.build(db, now=NOW, live_state=[], include_read=True)['items'], sort_keys=True, default=str))
 

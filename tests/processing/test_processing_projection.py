@@ -87,6 +87,7 @@ def seed_projection(path):
     store.set_ideas_message([idea["IdeaId"]], message_id)
     store.set_brief(message_id, json.dumps({"ideas": [{"id": idea["IdeaId"]}]}))
     store.set_setting("owner_email", "owner@example.test", "fixture")
+    from taskuary import chatlog; chatlog.settled()     # ...the chat log's card worker writes on its own time (a task's judged origin): done before the views are compared
     result = store.backfill_processing("projection-v1", fixed_now=NOW)
     assert result["status"] == "complete"
     target = store.resolve_processing_target(

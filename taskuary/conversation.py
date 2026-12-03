@@ -291,7 +291,9 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     refs += [((1, *came(x)), 'line', str(x.get('LineId') or '')) if isinstance(x, dict) else ((2, i), 'line', str(x))
              for i, x in enumerate(lines) if x]
     refs = [(k, r) for _, k, r in sorted(refs, key=lambda x: x[0]) if r]
-    if turn: refs += [('turn', ns := str(time.time_ns()))] + ([('own', ns)] if own else [])
+    # ...a key never made twice (events._ns - Windows CI: two turns begun in one tick of its clock were one, the second never heard)
+    from .events import _ns
+    if turn: refs += [('turn', ns := str(_ns()))] + ([('own', ns)] if own else [])
     if not refs: return 0
     n = 0
     with store.lock:

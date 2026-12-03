@@ -1635,6 +1635,19 @@ def test_every_turn_set_done_says_when_it_ended():
     assert all(json.loads(r['Body']).get('ended') for r in done), rows
 
 
+def test_two_turns_begun_in_one_tick_of_the_clock_are_two(monkeypatch):
+    """Windows CI (Python 3.12, a clock that ticks in milliseconds): the next turn began in the tick the first did, its key was the first's,
+    and it was never heard - the turn split by an arrival stood "starting" for good."""
+    from taskuary import conversation
+    s, tid = world()
+    monkeypatch.setattr(time, 'time_ns', lambda: 1_796_265_092_033_513_700)
+    conversation.hear(s, tid, turn=True)
+    chatlog.put(s, tid, 'arrival', 'm:1', {'at': time.time() + 1, 'text': 'a mail came in while it worked'})
+    conversation.hear(s, tid, turn=True)
+    rows = s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
+    assert [r['State'] for r in rows][-1] in ('starting', 'working') and sum(r['State'] == 'done' for r in rows) >= 2, rows
+
+
 def test_the_card_queued_behind_the_first_comes_at_the_foot_of_the_same_turn_never_under_a_new_one():
     """The fold walk, 2026-12-02 (the owner: "no typing above or below cards while waiting"): the agent raised a letter to Erin, then one to
     Gail queued behind it; his Don't send on Erin's brought Gail's to the foot - and the turn at work was closed there and went on in a new row

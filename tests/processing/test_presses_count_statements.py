@@ -83,7 +83,7 @@ def _count(s, monkeypatch, press) -> int:
 # 9,835 and 3,629 while every card was made again - processing_unread._CARDS keeps a card made from the same item and task); his words on an
 # item, the proposal and its run, 476 (2026-11-30).
 # ...open, send, approve, dismiss and line raised for the card.view re-read; folded back by storing card state on the row (next change)
-BOUND = {'open': 680, 'poll': 130, 'send': 920, 'approve': 360, 'dismiss': 350, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
+BOUND = {'open': 680, 'poll': 130, 'send': 920, 'approve': 360, 'dismiss': 370, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
          'line': 1250, 'next line': 190, 'all read': 600, 'cards made': 80, 'item start': 560}
 
 

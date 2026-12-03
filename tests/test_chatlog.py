@@ -366,11 +366,11 @@ def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Opening the registrar to check the domain.'})
-    s.audit('task', tid, 'signin_fill', 'owner', detail={'site': 'registrar.example', 'ok': True, 'saved': True})
+    s.audit('task', tid, 'offer', 'owner', detail={'offer': 'Renew registrar.example for a year'})       # ...his sign-in is its card's (pagestep.fact)
     with mock.patch.object(general, 'working', return_value=True):
         got = chatlog.serve(s, tid, 'everything')
     note = next(x for x in got['items'] if x['kind'] == 'press')
-    assert note['text'].startswith('You signed in to registrar.example - saved for next time'), note
+    assert note['text'].startswith('You accepted the offer: Renew registrar.example'), note
     assert [x['kind'] for x in got['items']].index('press') > [x['kind'] for x in got['items']].index('turn'), 'under the turn it came during'
     assert not [p for p in got['pending'] if p['kind'] == 'press'], got['pending']
 

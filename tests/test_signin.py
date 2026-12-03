@@ -695,10 +695,9 @@ class TheOwnerSignsInOnThePage(Asking):
         again = (signin.pending(self.s, self.tid) or {}).get('request_id')
         self.assertEqual((again, signin.ask_site(again)), ('signin:bank.example~2', 'bank.example'))
         ws.record(self.s, self.tid, 'sess1', 'answered', request_id=again, text='Signed in', source='owner')
-        # ...and his sign-in is one line of the chat in his voice, saying it is kept and where to remove it
+        # ...and his sign-in is no line of the chat: its step's card says it (pagestep.fact)
         from taskuary import general
-        self.assertEqual([m['content'][0]['text'] for m in general.press_lines(self.s, self.tid)],
-                         ['You signed in to bank.example - saved for next time (remove it under Settings → Agent permissions → Saved sign-ins).'])
+        self.assertEqual(general.press_lines(self.s, self.tid), [])
         row = signin.saved(self.s, 'bank.example')
         self.assertEqual((vault.unseal(row['User']), vault.unseal(row['Secret'])), (USER, PW))
         self.assertEqual(signin.extra_of(row), {'Account code': 'NW-0042'})          # ...and the other box it typed, by its label
@@ -725,6 +724,20 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertEqual(self.s.get_review(step)['Status'], 'approved', 'the card shows his press')
         self.assertEqual([c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('ActorType') == general.USER_TYPE], [])
         self.assertEqual(general.press_lines(self.s, self.tid), [])
+
+    def test_his_sign_in_on_the_page_is_said_on_the_steps_card_never_a_line_under_it_while_it_waits(self):
+        """The recorded re-walk, 2026-12-02: "You signed in to <host> - saved for next time" stood as a chat line under the step's card while
+        it still waited - before his I'm done. The sign-in is no line of the chat: once the step is over, its card says it, kept and where."""
+        from taskuary import card, chatlog, general, pagestep
+        sess = self.chat(); p = self.ask(sess); pagestep.sync(self.s, self.tid)
+        step = pagestep.card_of(self.s, self.tid, p['request_id'])['ReviewId']
+        signin._audit(self.s, self.tid, 'bank.example', 'page', True, saved=True)          # ...the page went past the sign-in (watch)
+        self.assertEqual(general.press_lines(self.s, self.tid), [], 'no line under the card that waits')
+        self.assertFalse([x for x in chatlog.read(self.s, self.tid, 'everything')['items'] if x['kind'] == 'press'])
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), mock.patch.object(signin, 'keep_typed', return_value=''):
+            self.assertTrue(card.press(self.s, step, 'approve')['ok'])
+        got = json.loads(self.s.get_review(step)['FinalText'])['result']
+        self.assertTrue(got['fact'].startswith('Signed in to bank.example - saved for next time (remove it under'), got)
 
     def test_a_password_the_site_refused_is_not_kept_and_another_sites_form_is_not_heard(self):
         sess = self.chat(); p = self.ask(sess)

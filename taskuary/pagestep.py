@@ -70,8 +70,22 @@ def sync(store, tid: int) -> None:
     from . import browsergate, browserview, signin
     how = {e['RequestId']: str(e.get('Text') or '') for e in ws.events(store, int(tid)) if e['Kind'] == 'answered'}
     for c in gone:
-        ok = how.get(json.loads(c['DraftText']).get('request')) in (browserview.TURN_DONE, browsergate.MOVED_ON, signin.DONE)
-        store.decide_review(c['ReviewId'], 'approved' if ok else 'superseded', None, 'taskuary', note=DONE_ON_PAGE if ok else GONE)
+        p = json.loads(c['DraftText'])
+        ok = how.get(p.get('request')) in (browserview.TURN_DONE, browsergate.MOVED_ON, signin.DONE)
+        f = fact(store, tid, c) if ok else ''
+        store.decide_review(c['ReviewId'], 'approved' if ok else 'superseded', json.dumps({**p, 'result': {'fact': f}}) if f else None, 'taskuary',
+                            note=DONE_ON_PAGE if ok else GONE)
+
+
+# A SIGN-IN IS SAID ON THE CARD OF THE STEP IT SERVED (the recorded re-walk, 2026-12-02: "You signed in to <host> - saved for next time" stood as
+# a chat line under that card while it still waited, and before his I'm done): never a line of the chat, its result once the step is over
+def fact(store, tid: int, c: dict) -> str:
+    "What came of the sign-in on step card `c`, as its result says it ('Signed in to bank.example - saved for next time (...)'), else ''."
+    from .general import _signed_in
+    rows = store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='signin_fill' AND CreatedAt>=? ORDER BY Id DESC",
+                       (int(tid), str(c.get('CreatedAt') or '')))
+    d = next((d for r in rows if (d := json.loads(r['Detail'] or '{}')).get('ok')), None)
+    return (lambda w: w[:1].upper() + w[1:] + '.')(_signed_in(d)) if d else ''
 
 
 def front(store, tid: int) -> dict | None:
@@ -121,7 +135,8 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     signin = ws.ask_of(rid)['ask'] == 'signin'
     out = ws.answer(store, int(tid), rid, DONE if signin else '', 'owner', press=not signin)
     if not out.get('delivered') and out.get('state') != 'resolved': raise RuntimeError(out.get('why') or 'the agent could not be told')
-    return {'performed': f"told the agent: {browserview.TURN_DONE}"}
+    f = fact(store, tid, store.get_review(c) or {}) if (c := card_id(store, tid, rid)) else ''
+    return {'performed': f"told the agent: {browserview.TURN_DONE}", **({'fact': f} if f else {})}
 
 
 def declined(store, tid: int, p: dict) -> None:

@@ -17,3 +17,8 @@ def kept(key, make):
     if (m := _ONCE.get()) is None: return make()
     if key not in m: m[key] = make()
     return m[key]
+
+
+def connectors(store) -> list:
+    "Every connection card, secrets left out (store.list_connectors) - once per `once` block (a task's read asked it ~40 times). Read only."
+    return kept(('connectors', id(store)), store.list_connectors)

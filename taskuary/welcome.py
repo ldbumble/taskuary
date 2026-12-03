@@ -64,6 +64,16 @@ def working(store) -> list:
     return [t for t in store.list_tasks(status='in_progress')
             if DOCK_TAG not in str(t.get('Tags') or '') and (t['TaskId'] in runs or taskstate.working(store, t['TaskId']))]
 
+def live(store) -> list:
+    """The tasks with a LIVE session or a headless run, at work or parked - what Quit stops and what holds the computer awake (awake), as
+    against what is being worked right now (working). Fold B moved working to taskstate and awake with it: a parked agent stopped holding
+    sleep, and an update read a task with one session still working beside a parked one as idle (release-40 CI)."""
+    from . import terminal
+    on = {getattr(t, 'task_id', None) for t in list(terminal.SESSIONS.values()) if getattr(t, 'alive', False)}
+    try: on |= {r.get('TaskId') for r in store.running_runs()}
+    except Exception as e: logger.debug(f'welcome: no runs read - {e}')
+    return [t for t in store.list_tasks(status='in_progress') if t['TaskId'] in on and DOCK_TAG not in str(t.get('Tags') or '')]
+
 def _refs(tasks: list) -> str:
     from .store import task_ref
     r = [task_ref(t['TaskId']) for t in tasks]

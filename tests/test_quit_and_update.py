@@ -19,7 +19,8 @@ def working_store():
     s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
     tid = s.create_task({'Title': 'Reconcile the Northwind ledger', 'Summary': 'x'}, 'owner')
     s.update_task(tid, {'Status': 'in_progress'}, 'agent:coding')
-    return s, tid, mock.patch.dict(terminal.SESSIONS, {'s1': mock.Mock(task_id=tid, alive=True)}, clear=True)
+    # ...an agent at work: its session's own word says it is not waiting (taskstate.working reads it - the fold, 2026-12-02)
+    return s, tid, mock.patch.dict(terminal.SESSIONS, {'s1': mock.Mock(task_id=tid, alive=True, busy=True, waiting=mock.Mock(return_value=False))}, clear=True)
 
 
 class LiveWorkIsCountedOnce(unittest.TestCase):

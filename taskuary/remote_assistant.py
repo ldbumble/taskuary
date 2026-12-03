@@ -2580,7 +2580,10 @@ def run_state(store, item: dict | None) -> dict:
 
 def agent_state(item: dict | None, store=None) -> str:
     "The agent's line on the card, in run_state's words - '' where no agent's state is to say (the header says the task's)."
-    rs = run_state(store, item)
+    rs, it = run_state(store, item), item or {}
+    # ...a row with no task behind it says an agent's state only where the row is an agent's: a notice read "Coding agent · fyi" (release-40 CI)
+    if not (store is not None and str(it.get('tid') or '').isdigit()) and not ({rs['key'], it.get('kind'), it.get('lane')} & {*AGENT_CARD_LANES, 'agent', 'agentdone'}):
+        return ''
     return '' if rs['key'] in ('yours', 'theirs', 'closed', 'dropped', 'held', 'answered', 'watching') else rs['word']
 
 

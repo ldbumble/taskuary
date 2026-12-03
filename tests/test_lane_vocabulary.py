@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from taskuary import funnel
+from taskuary import funnel, lanes
 
 ROOT = Path(__file__).resolve().parents[1]
 VOCAB = json.loads((ROOT / 'taskuary' / 'lanes.json').read_text(encoding='utf-8'))
@@ -23,7 +23,7 @@ VOCAB = json.loads((ROOT / 'taskuary' / 'lanes.json').read_text(encoding='utf-8'
 def test_the_python_tables_are_the_file():
     assert funnel.LANES == tuple(l['key'] for l in VOCAB['lanes'])
     for lane in VOCAB['lanes']:
-        assert funnel.LANE_WORDS[lane['key']] == (lane['word'], lane['role'])
+        assert lanes.word(lane['key']) == lane['word']        # ...the one table, lanes.word (the fold, 2026-12-02: funnel.LANE_WORDS went)
         assert funnel.LANE_MARKS[lane['key']] == lane['mark']
     assert set(funnel.KIND_MARKS) == {k['key'] for k in VOCAB['kinds']}
 
@@ -54,6 +54,6 @@ def test_the_pipe_summary_counts_in_the_counting_word():
 
 def test_a_lane_label_still_reads_as_the_row_does():
     """The label on a card, and the `lanes` array the rail is sent, use the row's own word."""
-    assert funnel.LANE_WORDS['report'][0] == 'report'
+    assert lanes.word('report') == 'report'
 
 

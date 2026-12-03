@@ -9,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import channels, concierge, funnel, general, llm as llm_mod, messengers, \
+from taskuary import channels, concierge, funnel, general, lanes, llm as llm_mod, messengers, \
     remote_assistant, server, terminal
 from taskuary.store import MemoryStore
 
@@ -701,7 +701,7 @@ class CardParityTests(unittest.TestCase):
                         'why': 'handed to an agent, not started yet'}}
         text = remote_assistant.turn_text(out)
         # the lane's word heads the card; why it waits is the move's to say
-        self.assertTrue(text.startswith(f'⏳ {funnel.LANE_WORDS["queued"][0]}'), text)
+        self.assertTrue(text.startswith(f'⏳ {lanes.word("queued")}'), text)
         self.assertIn('Why it has not started: handed to an agent, not started yet', text)
 
     def test_a_body_that_looks_like_our_own_numbering_cannot_hijack_the_reply(self):

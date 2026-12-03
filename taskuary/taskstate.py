@@ -475,7 +475,11 @@ def at_work(store, tid, session: dict = None) -> bool:
     for the task is `working`, which no card waiting on him is."""
     from . import general
     if general.starting(int(tid)): return True
-    return general.working(store, int(tid)) if session is None else bool(session.get('alive', True)) and not session.get('waiting') or general.owed(store, int(tid))
+    if session is None: return general.working(store, int(tid))
+    # ...a session row that does not say whether it waits is waiting once quiet long enough (terminal.IDLE_WAITING), as the rail reads it
+    from .terminal import IDLE_WAITING
+    waits = session.get('waiting') if session.get('waiting') is not None else (session.get('idle') or 0) >= IDLE_WAITING
+    return bool(session.get('alive', True)) and not waits or general.owed(store, int(tid))
 
 
 def status(store, t: dict, session=None, queued=None, key: str = None, said_: bool = False) -> dict:

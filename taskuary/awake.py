@@ -16,7 +16,7 @@ POLL = 20.0                 # seconds between looks - sleep is held minutes at a
 def live(store) -> tuple:
     """(agents, workflow runs) working right now. A workflow run whose worker is already a live session counts once, as the agent."""
     from . import welcome, workflows
-    agents = {t['TaskId'] for t in welcome.working(store)}
+    agents = {t['TaskId'] for t in welcome.live(store)}
     with workflows._LOCK: flows = set(workflows._STARTING) - agents
     return len(agents), len(flows)
 
@@ -47,7 +47,7 @@ def holding(store) -> tuple:
     parked = {t.task_id for t in ss if _parked(t)} - {t.task_id for t in ss if not _parked(t)}
     try: parked -= {r.get('TaskId') for r in store.running_runs()}
     except Exception: pass
-    agents = sorted(t['TaskId'] for t in welcome.working(store) if t['TaskId'] not in parked)
+    agents = sorted(t['TaskId'] for t in welcome.live(store) if t['TaskId'] not in parked)
     with workflows._LOCK: flows = sorted(set(workflows._STARTING) - set(agents) - parked)
     return agents, flows
 

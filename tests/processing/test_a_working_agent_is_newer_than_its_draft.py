@@ -54,9 +54,11 @@ def store(tmp_path):
     s.close()
 
 
-def test_a_working_agent_is_the_status_not_its_draft(store):
+def test_a_draft_waiting_for_his_press_is_the_status_while_the_agent_works_on(store):
+    # ...REVISED by the owner's task 1536 (2026-12-02: "agent working" over a card that waited for his press, steps running beside it): a card
+    # waiting on him outranks the agent's other steps (taskstate.working - nothing is working while a card waits on him; test_one_status)
     tid = drafted(store)
-    assert lane(store, tid, session(tid, waiting=False)) == 'working'
+    assert lane(store, tid, session(tid, waiting=False)) == 'approve'
 
 
 def test_the_reply_is_ready_again_once_the_session_ends(store):
@@ -78,5 +80,6 @@ def test_the_agent_card_still_knows_a_reply_waits_behind_it(store):
         funnel.invalidate(); funnel.forget_states()
         with mock.patch('taskuary.terminal.live_sessions', return_value=live):
             items = funnel.build(store, live_state=live, keep_surfaced=True)['items']
-        agent = next(i for i in items if i.get('tid') == tid and i['kind'] == 'agent')
-        assert agent.get('reply_pending')
+        # ...the task's row: the reply itself where it leads (his press is the move), else the agent's card carrying it
+        row = next(i for i in items if i.get('tid') == tid)
+        assert row['kind'] == 'review' and row['lane'] == 'approve' or row['kind'] == 'agent' and row.get('reply_pending'), row

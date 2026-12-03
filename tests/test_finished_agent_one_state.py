@@ -16,8 +16,9 @@ from taskuary import funnel, origin, server, terminal, workerstate
 from taskuary.store import SQLiteStore
 from taskuary.testing import Factory
 
-# case -> (taskstate's key, the rail's lane, the agent step's story)
-WANT = {'finished-reply': ('approve', 'approve', 'finished'), 'finished': ('agentdone', 'yours', 'finished'),
+# case -> (taskstate's key, the rail's lane, the agent step's story) - the task's State is taskstate.status, one dict every reader shows (the
+# fold, 2026-12-02); a WhatsApp reply nothing here can send reads "draft to copy" (unsendable), under the rail's approve lane
+WANT = {'finished-reply': ('unsendable', 'approve', 'finished'), 'finished': ('agentdone', 'yours', 'finished'),
         'failed': ('stopped', 'stopped', 'failed'), 'stopped': ('saved', 'saved', 'left'), 'no-hook-exit': ('stopped', 'stopped', 'left')}
 
 
@@ -64,20 +65,20 @@ class FinishedAgentOneStateTests(unittest.TestCase):
 
     def test_every_reader_names_one_state_for_each_ending(self):
         self.maxDiff = None
-        got = {case: (self.tasks[tid]['State'], self.pile.get(tid, {}).get('lane'), (funnel.agent_story(self.s, tid) or {}).get('kind'))
+        got = {case: (self.tasks[tid]['State']['key'], self.pile.get(tid, {}).get('lane'), (funnel.agent_story(self.s, tid) or {}).get('kind'))
                for case, tid in self.w.items()}
         self.assertEqual(got, WANT)
 
     def test_the_page_reads_the_list_state_and_no_live_session(self):
         for case, tid in self.w.items():
             d = self.detail[tid]
-            self.assertEqual(d.get('state'), self.tasks[tid]['State'], case)
+            self.assertEqual(d.get('State'), self.tasks[tid]['State'], case)
             self.assertFalse((d.get('session') or {}).get('alive'), case)
 
     def test_no_reader_says_an_agent_is_working(self):
         for case, tid in self.w.items():
             item = self.pile.get(tid, {})
-            self.assertNotIn(self.tasks[tid]['State'], ('working', 'blocked'), case)
+            self.assertNotIn(self.tasks[tid]['State']['key'], ('working', 'blocked'), case)
             self.assertNotIn(item.get('lane'), ('working', 'blocked'), case)
             self.assertNotIn('is working on this', str(item.get('why') or ''), case)
 

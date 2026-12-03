@@ -259,14 +259,30 @@ def _install_fresh_routes(app, store):
         funnel._SOURCES["at"] = 0
         return {"messageId": mid, "sourceId": sid, "key": f"report:{mid}"}
 
+    # ...A BIG HOME'S SLOW READ (the owner's live app, 2026-12-03: a task's read took 7-18 s): `secs` added to every read of a task's detail
+    slow = {"secs": 0.0}
+    @app.post("/api/fixture/slow-reads")
+    def fixture_slow_reads(body: dict = Body(...)):
+        slow["secs"] = float(body.get("secs") or 0); return {"secs": slow["secs"]}
+    @app.middleware("http")
+    async def slow_reads(request, call_next):
+        import asyncio, re
+        if slow["secs"] and request.method == "GET" and re.fullmatch(r"/api/tasks/\d+", request.url.path): await asyncio.sleep(slow["secs"])
+        return await call_next(request)
+
     @app.post("/api/fixture/incoming")
     def fixture_incoming(body: dict = Body(...)):
-        "A mail from anyone (`from_email`, `from_name`, `subject`, `body`) taken in on the real arrival road, triage and all - a site's code, a vendor's answer."
+        """A mail from anyone (`from_email`, `from_name`, `subject`, `body`) taken in on the real arrival road, triage and all - a site's code, a vendor's answer.
+        `conversation`: on that thread (a reply on a task's own); `verdict`: triage scripted to it, no model."""
+        import contextlib, json
+        from unittest import mock
         from taskuary import server
         ext = f"fx-in:{time.time()}"
-        return ingest.ingest_message(store, {"external_id": ext, "channel": "email", "subject": body.get("subject") or "", "body": body.get("body") or "", "conversation_id": ext,
-                                             "from_name": body.get("from_name") or "", "from_email": body["from_email"], "to": ["alex@northwind.example"],
-                                             "source_name": "alex@northwind.example"}, llm=server._llm())
+        llm = (lambda *a, **k: json.dumps(body["verdict"])) if body.get("verdict") else server._llm()
+        with mock.patch.object(ingest, "_spawn") if body.get("verdict") else contextlib.nullcontext():
+            return ingest.ingest_message(store, {"external_id": ext, "channel": "email", "subject": body.get("subject") or "", "body": body.get("body") or "",
+                                                 "conversation_id": body.get("conversation") or ext, "from_name": body.get("from_name") or "", "from_email": body["from_email"],
+                                                 "to": ["alex@northwind.example"], "source_name": "alex@northwind.example"}, llm=llm)
 
     @app.post("/api/fixture/press-page")
     def fixture_press_page(body: dict = Body(...)):

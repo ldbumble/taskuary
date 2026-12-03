@@ -663,6 +663,21 @@ def put_away(store, tid: int, sid: str) -> list:
     except Exception as e: logger.debug(f"task {tid}: the tabs its last turn left were not closed - {e}"); return []
 
 
+# ...AND WHEN THE WORK IS OVER AND NOTHING OF THE TASK WAITS ON HIM, ITS BROWSER CLOSES WHOLE (the recorded re-walk, 2026-12-02: the posted page
+# and a portal's last page stood open after the turn ended - tidy keeps the tab worked). Its last frame and sign-ins are kept (close); the next
+# turn that browses opens it again. Where a card or a step still waits, or a turn is at work, only the tabs left behind go (put_away).
+def done_with(store, tid: int, sid: str) -> bool:
+    "The turn on task `tid` is over: every tab of session `sid`'s browser closes where nothing of the task waits. True when it closed."
+    from . import browsergate, card, general
+    try:
+        if sid in FILLING or not state(sid, fresh=True).get('open'): return False
+        if general.at_work(tid) or browsergate.owner_tabs(store, tid, sid) or any(c['state'] == 'pending' for c in card.waiting(store, tid)):
+            put_away(store, tid, sid); return False
+        close(sid, tid); logger.info(f'browser {sid}: closed with its tabs - the work on task {tid} is over')
+        return True
+    except Exception as e: logger.debug(f"task {tid}: its browser was not closed as its work ended - {e}"); return False
+
+
 def tidy_soon(store, tid: int, sid: str) -> None:
     "put_away, off the caller's thread - a coding CLI's turn beginning (hooks: UserPromptSubmit), whose hook must answer at once."
     threading.Thread(target=put_away, args=(store, tid, sid), daemon=True, name=f'tidy-tabs-{tid}').start()

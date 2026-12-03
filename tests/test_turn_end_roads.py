@@ -79,7 +79,7 @@ def _run(road, shape):
     real = turnend.file
     def spy(*a, **k): got.update(real(*a, **k)); return got
     put = []
-    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.put_away', lambda st, t, sid: put.append(sid) or []):
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.done_with', lambda st, t, sid: put.append(sid) or False):
         sid = ROADS[road](s, tid, said, woken)
         end = time.time() + 2
         while got.get('end') == 'done' and not put and time.time() < end: time.sleep(.01)

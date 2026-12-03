@@ -147,6 +147,7 @@ def _run(store, rid: int) -> None:
         from . import general
         general.approved(store, tid, '', '', 'owner', review=int(rid))          # ...wakes its agent only where a step follows (card.carries_on)
         cq.bring_back(store, tid)                                              # ...the tabs it moved off its card stand again
+        browserview.done_with(store, tid, sid)                                 # ...and with nothing left waiting, its browser closes
 
 
 def _type(c, k: str, words: str) -> bool:

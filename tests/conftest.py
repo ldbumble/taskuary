@@ -441,9 +441,16 @@ def isolated_runtime_boundaries():
         files = [Path(x) for x in command[1:] if Path(x).is_absolute()]
         return command[1:] == ['-version'] or (bool(files) and all(f.resolve().is_relative_to(_TEST_ROOT) for f in files))
 
+    def chrome_own(argv) -> bool:
+        "A headless Chrome on a profile of this run's own temp root, no page but a blank one (tests/test_sitepost_page.py: the composer scripts on a real page)."
+        command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
+        prof = [x.split('=', 1)[1] for x in command if x.startswith('--user-data-dir=')]
+        return ('--headless=new' in command and command[-1] == 'about:blank' and len(prof) == 1 and Path(prof[0]).resolve().is_relative_to(_TEST_ROOT)
+                and all(x.startswith('--') for x in command[1:-1]))
+
     def allowed_process(argv, kwargs) -> bool:
         return (reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
-                or spawn_own(argv) or ffmpeg_own(argv))
+                or spawn_own(argv) or ffmpeg_own(argv) or chrome_own(argv))
 
     def guarded_popen(argv, *args, **kwargs):
         if allowed_process(argv, kwargs): return real_popen(argv, *args, **kwargs)
@@ -535,7 +542,8 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
-    config.addinivalue_line('markers', 'site_post: the test drives sitepost.start itself, its page stood in for (no_site_post)')
+    config.addinivalue_line('markers', 'site_post: the test stands the composer page in itself (composer_page)')
+    config.addinivalue_line('markers', 'no_browser: a post pressed for the browser takes the road of a computer with no browser (composer_page)')
     config.addinivalue_line('markers', f'timeout(seconds): raise the hard limit (default {TIMEOUT}s) - past it the test is named, every thread dumped, the run ended')
 
 
@@ -956,12 +964,20 @@ def no_real_chrome(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_site_post(request, monkeypatch):
-    """A post pressed for the browser is put up on its card by Taskuary (sitepost) only where a browser is on the computer: a test has none, so
-    the press moves on to its agent - the road a computer with no browser takes. The tests of the post itself stand in for the page."""
+def composer_page(request, monkeypatch):
+    """A post pressed for the browser is put up on its card by Taskuary (sitepost) - in a test, on an invented composer page (testing.Composer)
+    answering its scripts as a page would, so every test, tests/contract among them, runs the road a computer with a browser takes (the code
+    judge, 2026-12-02), in line. Its words go in, but the page has no one control that sends them: what is left moves on to the agent at once
+    (locked rule 2) - the road these tests follow from there. `no_browser`: a computer with none. `site_post`: the test stands its page in."""
+    from types import SimpleNamespace
+    from taskuary import sitepost, testing
+    monkeypatch.setattr(sitepost, 'SEND_WAIT', 0); monkeypatch.setattr(sitepost, 'WENT_WAIT', 0)
     if request.node.get_closest_marker('site_post'): return
-    from taskuary import sitepost
-    monkeypatch.setattr(sitepost, 'start', lambda store, rid: False)
+    if request.node.get_closest_marker('no_browser'): monkeypatch.setattr(sitepost, 'can', lambda: False); return
+    monkeypatch.setattr(sitepost, 'can', lambda: True)
+    monkeypatch.setattr(sitepost, 'opened', lambda sid, page: testing.Composer(at=page, sends=0))
+    inline = lambda target, args=(), **k: SimpleNamespace(start=lambda: target(*args))
+    monkeypatch.setattr(sitepost, 'threading', SimpleNamespace(Thread=inline))
 
 
 @pytest.fixture(autouse=True)

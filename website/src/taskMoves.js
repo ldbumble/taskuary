@@ -9,6 +9,11 @@
 // stays on the task its result stands greyed beside Reopen ("✓ Done"), where it used to vanish with Mark done the moment the closed row drew
 import { pressWord } from "./pressResult.js";
 const CLOSED = "the task is closed - reopen it first";
+// EVERY BUTTON DOES SOMETHING OR SAYS WHY ON ITSELF (the owner, 2026-12-03: "Trust <sender>" was pressed and no request was sent at all): a
+// move the page gave no handler for is never drawn pressable over nothing - it stands greyed, saying so. test/movesWired.test.mjs holds every
+// state of the toolbar to it
+export const NOT_WIRED = "this button is not connected to anything on this page - nothing would happen";
+export const wired = (v) => (v.disabled || v.result || typeof v.run === "function" ? v : { ...v, disabled: true, why: NOT_WIRED });
 const LIVE = "an agent is working - Mark done stops it and closes the task";
 // ...AND AN ITEM TASKUARY MADE (madeTask.js: a report, a dashboard, an Advisor idea) is drawn by the same page with ITS moves, from this same
 // builder, in one order: its own move (an idea's Connect, a failed run's Run it again), Pause, Make it a task, Remind me, Not for me - the words
@@ -27,9 +32,11 @@ export const calMoves = (cal, run, w, off = {}) => (!cal ? [] : cal.invite ? [
   { id: "accept_invite", group: "decide", tone: "p", unblocks: true, label: w.label("accept_invite"), run: run.accept, title: w.hint("accept_invite") },
   { id: "decline_invite", group: "decide", tone: "p", unblocks: true, label: w.label("decline_invite"), run: run.decline, title: w.hint("decline_invite") },
   { id: "propose_time", group: "decide", tone: "s", label: w.label("propose_time"), run: run.propose, title: w.hint("propose_time") },
-] : [{ id: "find_time", group: "decide", tone: "s", label: w.label("find_time"), run: run.find, title: w.hint("find_time") }]).map((v) => ({ ...v, ...off }));
+] : [{ id: "find_time", group: "decide", tone: "s", label: w.label("find_time"), run: run.find, title: w.hint("find_time") }]).map((v) => wired({ ...v, ...off }));
 export function taskMoves(s, run, w) {
-  if (s.made) return madeMoves(s.made);
+  return s.made ? madeMoves(s.made) : ownMoves(s, run, w).map(wired);
+}
+function ownMoves(s, run, w) {
   const off = (why) => (why ? { disabled: true, why } : {}), shut = off(s.closed ? CLOSED : "");
   return [
     // A TASK HELD FOR A SENDER HE HAS NOT TRUSTED IS UNBLOCKED BY ONE PRESS, LIT ON THE ROW (walk 14, 2026-11-24: opened from the rail its Trust sat in

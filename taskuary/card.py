@@ -413,15 +413,18 @@ def view_of(store, rid) -> dict | None:
 # Every road that settles a review - his press, his no, the chat moving past it, its agent taking it back, a set's last tab - writes the review,
 # and the review's write puts its card (store._poke_review -> chatlog.advance), which settles it here: one door, whatever road came to it.
 SETTLED = ('done', 'failed', 'set_aside', 'withdrawn')
-def final(store, rows: list, on: bool = False) -> dict | None:
+def final(store, rows: list, on: bool = False, past=()) -> dict | None:
     """{review id: its view, its review as it settled (`row`: what went is its FinalText, his edit - locked rule 11), the words it stood with
     while it waited (`was`, drawn) and - a post's - its card (`card`: post)} of a card of review rows `rows` (one, or a card of many) once every row
     of it is over - else None. Not over while the chat has not gone on past it (`on`): a Send that may still have gone (doubt), an act whose
-    failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door."""
-    from .proposals import retryable
+    failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door.
+    `past`: the rows the chat moved past (cardqueue.state) - over for good from that beat (locked rule 10), kept as they stood then: one
+    left to be read again drew its buttons anew as its channel changed (walk 8, 2026-12-03: "Connect email" became "Send" on a greyed card)."""
+    from .proposals import SET_ASIDE, retryable
     from .verdicts import pressing
     out = {}
     for r in (x for x in rows if x):
+        if r['ReviewId'] in past and r.get('Status') == 'pending': r = {**r, 'Status': 'superseded', 'DecideNote': SET_ASIDE}      # ...as every read says it (views)
         v = view(store, r, set())
         # ...nor while its press is still at work on it (verdicts.decide): what came of it - its agent told - is part of it
         if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
@@ -446,10 +449,10 @@ def _as_drawn(store, r: dict) -> dict:
     return out
 
 
-def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
+def settle(store, tid, key: str, rows: list, on: bool = False, past=()) -> bool:
     "Write card `key`'s settled view (final) into task `tid`'s chat: from then on it is drawn as stored. -> whether it settled now."
     from . import chatlog
-    return bool((f := final(store, rows, on)) and chatlog.keep(store, tid, key, f))
+    return bool((f := final(store, rows, on, past)) and chatlog.keep(store, tid, key, f))
 
 
 # ...ONE SHAPE FOR WHAT CAME OF A CARD (walk 7b, 2026-12-03: a held click that settled kept its view's `post` - a state, 'posted' - under the

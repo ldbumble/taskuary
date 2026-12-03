@@ -1340,7 +1340,7 @@ def _advance(store, tid: int) -> None:
     def settle(k, r, rv):
         rids = {*(r.get('b', {}).get('rids') or ()), rv['ReviewId']}
         rs = [y for y in by.values() if y['ReviewId'] in rids or rv.get('Batch') and y.get('Batch') == rv['Batch']]
-        settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']))
+        settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']), past=q['past'])
     bare = lambda c: {k: v for k, v in c.items() if k != 'status'}      # ...where a card stands is its row's State, never a copy in its body
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
     for k, r in list(rows.items()):

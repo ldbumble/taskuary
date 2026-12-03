@@ -102,6 +102,17 @@ def needs_owner(ask: dict | None, acts: list = (), sid: str = '') -> bool:
     return False
 
 
+def owner_page(need: bool, sid: str = '') -> dict | None:
+    """THE PAGE HE HAS A PART ON, as the browser's own read says it ({open, url}: browserview.state), and the live session it is on (`sid`) -
+    in the payload that says he has one (needs_owner), so the task's first paint already holds it beside the chat (walk 6: after a reload the
+    chat drew at its whole width, and narrowed to its half 0.5-5 s later, once the page's session list and the view's own first read of the
+    browser answered). None where he has no part on a page of a live session."""
+    if not (need and sid): return None
+    from . import browserview
+    st = browserview.state(sid)
+    return {'open': bool(st.get('open')), 'url': str(st.get('url') or ''), 'sid': str(sid)}
+
+
 def _chat_resting(store, t: dict) -> str | None:
     "An open chat task with no live agent: 'blocked' while its question is open, 'agentdone' once it has answered, else None."
     from .general import ASSISTANT_TYPE, handles, is_dock

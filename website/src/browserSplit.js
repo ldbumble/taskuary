@@ -191,6 +191,13 @@ export const showsBrowser = (open, url) => !!open && !isBlankPage(url);
 // -> 811 -> 361 px as the same step was handed again under a page already shown); a coding canvas keeps the view once seen (`kept`)
 export const pageShown = ({ quiet, need, fresh, was, mine, kept, open, url }) =>
   showsBrowser(open, url) ? (quiet ? (need && (fresh || was)) || mine : true) : !quiet && kept;
+// ...WHAT THE VIEW READS OF ITS BROWSER: its own read once one of this session's answered (`read`, its `sid`; `fresh` once it answered the step
+// handed last) - until then the page the payload that says `need` carries (taskstate.owner_page), read for that step. Walk 6: after a reload
+// the chat drew whole, and narrowed to its half 0.5-5 s on, when the view's first read answered - the first paint is final. -> {browser, fresh}
+export const paneRead = ({ sid, read, need, page, readFor, handed }) => {
+  const own = !!sid && read?.sid === sid, seeded = !own && !!need && !!page;
+  return { browser: seeded ? page : read || { open: false, url: "" }, fresh: own ? readFor === handed : seeded };
+};
 
 // WHO SHAPES THE PAGE. Every tab watching one session used to set its viewport - a phone and a desktop on
 // the same task fought, and the desktop's page came back phone-shaped between black bars (2026-10-02).

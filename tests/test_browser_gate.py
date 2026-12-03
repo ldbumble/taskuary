@@ -1281,6 +1281,16 @@ def test_under_his_card_only_the_composers_own_send_is_its_post_even_where_the_j
     assert click('@e11') == {} and acted(), "the form's own Post is his card's act"
 
 
+def test_a_post_that_went_up_with_its_picture_says_so_from_the_record():
+    """The recorded re-walk, 2026-12-02: the post went up on Mastodon with its picture, and its card read only "Posted on Mastodon" and its
+    link - though what came of it (went_up) kept that the picture went. The card says it from that record, as it says when it did not."""
+    from taskuary import card, cardqueue
+    s = MemoryStore(); tid = Factory(s).task('Post the ledger export change')
+    rid, post = _x_card(s, tid, 'The ledger export now rounds totals to cents.', image='ledger-export.png'); _pressed(s, rid, post)
+    assert cardqueue.went_up(s, s.get_review(rid), 'https://x.example/northwind/status/7', True)
+    assert card.view(s, s.get_review(rid))['words'] == 'Posted on X with its picture - https://x.example/northwind/status/7.'
+
+
 def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_road_put_it_up():
     """His live app, 2026-12-02 (task 1514): the Reddit tab read "the agent stopped without finishing it" while that very post stood on the
     site - its Post ran under his press, its words left the box, and the agent's turn ended without saying its goal was met. Whichever road

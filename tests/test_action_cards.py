@@ -311,7 +311,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(page.clicked, 1, 'the one control that sends the form, pressed once')
         v = self.view()
         self.assertEqual((v['state'], v['url']), ('done', 'https://www.reddit.example/r/strollers/comments/1/'))
-        self.assertEqual(v['words'], 'Posted on Reddit - https://www.reddit.example/r/strollers/comments/1/.')
+        self.assertEqual(v['words'], 'Posted on Reddit with its picture - https://www.reddit.example/r/strollers/comments/1/.')
         self.assertEqual(self.woken, [], 'never handed to the agent to hand back to him')
 
     def test_not_signed_in_the_sign_in_is_his_step_on_that_card_and_the_post_goes_on_by_itself_after_it(self):

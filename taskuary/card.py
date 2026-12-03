@@ -341,8 +341,8 @@ def did(store, c: dict, verb: str = None) -> str:
 # once its act ran under his press, posted while its agent checks it went ("otherwise just end yes")
 HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Posted - the agent is checking it went.', "Nothing is posted until the site's own Post goes."
 def went_said(store, r: dict, g: dict) -> str:
-    "A post that went up, as its tab keeps it (cardqueue.went_up): where, its link, and its picture where it did not go with it."
-    return (f"Posted on {cq.tab(store, r) or 'the site'}" + (f" - {g['url']}" if g.get('url') else '')
+    "A post that went up, as its tab keeps it (cardqueue.went_up): where, with its picture where that is known, its link - and where it is not on it."
+    return (f"Posted on {cq.tab(store, r) or 'the site'}" + (' with its picture' if g.get('picture') is True else '') + (f" - {g['url']}" if g.get('url') else '')
             + ('. Its picture is not on it' if g.get('picture') is False else '') + '.')
 def _handed(store, r: dict) -> str:
     got = cq._pressed(r).get('result') or {}

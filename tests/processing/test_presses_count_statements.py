@@ -82,9 +82,10 @@ def _count(s, monkeypatch, press) -> int:
 # search 150, Reply ~264, his first line ~575 and his next one ~150; All read, next and the rail after it 353 and 41 cards made (2026-11-29:
 # 9,835 and 3,629 while every card was made again - processing_unread._CARDS keeps a card made from the same item and task); his words on an
 # item, the proposal and its run, 476 (2026-11-30).
-# ...open, send, approve, dismiss and line raised for the card.view re-read; folded back by storing card state on the row (next change)
-BOUND = {'open': 680, 'poll': 130, 'send': 920, 'approve': 360, 'dismiss': 370, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
-         'line': 1250, 'next line': 190, 'all read': 600, 'cards made': 80, 'item start': 560}
+# Open 405, poll 103, Send ~863, Approve ~340, Dismiss ~326, his first line ~1149 (2026-12-02): a settled card is its chat row's View
+# (card.settle), never worked out again, and a task's read asks the connections once (readonce) - open was 627.
+BOUND = {'open': 440, 'poll': 115, 'send': 900, 'approve': 360, 'dismiss': 350, 'rail': 60, 'rebuilt': 10_000, 'search': 180, 'reply': 320,
+         'line': 1200, 'next line': 190, 'all read': 600, 'cards made': 80, 'item start': 560}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):

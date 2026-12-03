@@ -384,7 +384,7 @@ def test_a_closed_task_s_hold_is_judged_once(restarted, monkeypatch):
 
 
 # ...a full rail build (a connection's card written) after writes no rule reads: judged on 0.4.6.13 every open task's hold again
-FULL_AFTER_UNREAD = 34_000      # raised for the card.view re-read; folded back by storing card state on the row (next change)
+FULL_AFTER_UNREAD = 32_000      # ~31,300 on 2026-12-02 with settled cards kept (card.settle): the rail reads reviews of its own
 
 
 def test_a_full_rail_build_after_writes_no_rule_reads_judges_no_hold_again(restarted, monkeypatch):

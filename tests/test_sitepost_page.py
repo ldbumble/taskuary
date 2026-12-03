@@ -9,7 +9,9 @@ import pytest
 
 from taskuary import browserview, sitepost
 
-pytestmark = pytest.mark.site_post
+import sys
+# ...a real Chrome on the macOS CI runner hangs a whole shard (faulthandler at 120 s, the shard's other tests never run); Windows and Linux drive it
+pytestmark = [pytest.mark.site_post, pytest.mark.skipif(sys.platform == 'darwin' and bool(os.environ.get('CI')), reason='headless Chrome hangs on the macOS runner')]
 BAR = """<button type="button" aria-label="Add photo"><input type="file" style="display:none">+</button>
 <button type="button" aria-haspopup="menu">Emoji</button>"""
 FEED = """<section id="feed"><article><p>The ledger export now rounds totals to cents.</p><a href="https://social.example/p/1"><time>May 2</time></a></article></section>"""

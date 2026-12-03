@@ -73,6 +73,7 @@ ALLOWED_WRITES = (
     r'^/api/tasks/\d+$',                               # ...and change it
     r'^/api/tasks/\d+/(comments|waitroom|not-a-task|assistant/(session|messages|stream|cancel|seen))$',
     r'^/api/prompt-(image|file)$',                     # a picture or a file for a prompt: saved in the demo's own home
+    r'^/api/suggest$',                                 # the box's suggestions: an answer from the demo's script, nothing written
     r'^/api/messages/\d+/(file|promote|read)$',        # the triage verdicts: the whole funnel
     r'^/api/reviews?/\d+/(hold|drop|edit)$',           # ...but never /send
     # ...and a card's verdict, judged by its VERB in the handler (refuse_verdict): the page puts a card down by the road it sends one
@@ -382,6 +383,7 @@ def brain(seed: int = 0, store=None):
         text = str(user or '')
         if str(system or '').startswith(TILE_SAYS): return _tile(text)
         if str(system or '').startswith('You ARE '): return _draft(text)       # responder.SYSTEM: the owner's own reply
+        if str(system or '').startswith(SUGGEST_SAYS): return _suggest(text)
         # ...a report asked for (issue.draft): the tool's own words say where its button is - the canned lines are about the list
         if 'You looked up issue.draft and it says:' in text:
             return ('That is drafted - the button under this opens it, with names and mail taken out, for you to read and submit on GitHub.'
@@ -399,6 +401,29 @@ def brain(seed: int = 0, store=None):
         said = pick.choice(CANNED)
         return said.format(list=_list_line(store if store is not None else _store())) if '{list}' in said else said
     return llm
+
+
+# THE BOX'S SUGGESTIONS, FROM A SCRIPT (suggest.py): read off the facts the call carries - a person the words name, then the open task
+# that names them, a connected system, a shape - so the demo's chips are the demo world's, the same for everyone who types the same
+SUGGEST_SAYS = 'You suggest how the owner'
+
+
+def _suggest(text):
+    facts = dict(l.split(': ', 1) for l in text.splitlines() if ': ' in l and l.split(': ', 1)[0].isupper())
+    box = next((l.split(': ', 1)[1] for l in text.splitlines() if l.startswith('BOX (')), '')
+    said = {w.lower() for w in re.findall(r'[A-Za-z]{3,}', box)}
+    people = [p.split(' <')[0].strip() for p in facts.get('PEOPLE', '').split('; ') if p.strip()]
+    tasks = [re.sub(r'^#\d+ ', '', t) for t in facts.get('OPEN TASKS', '').split('; ') if t.strip()]
+    conns = [c.split(' (')[0] for c in facts.get('CONNECTED', '').split('; ') if c.strip()]
+    out = []
+    who = next((p for p in people if p and p.split()[0].lower() in said), '')
+    if who:
+        if len(who.split()) > 1 and who.split()[-1].lower() not in said: out.append(who.split(' ', 1)[1])
+        out += [f'about {t}' for t in tasks if who.split()[0].lower() in t.lower()][:1]
+    out += [f'about {t}' for t in tasks if said & {w.lower() for w in re.findall(r'[A-Za-z]{4,}', t)}][:1]
+    if conns: out.append(f'from {conns[0]}')
+    out.append('as a short table')
+    return json.dumps({'chips': list(dict.fromkeys(out))[:4]})
 
 
 # A SENTENCE ON A DASHBOARD, ANSWERED FROM A SCRIPT (compose.TILE_SYSTEM): the demo reads no sentence, so every one is drawn as the

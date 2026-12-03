@@ -1000,6 +1000,8 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # a sound in the app and the browser's own desktop notification - each its own switch
                     'hand_sound': 'chime', 'hand_desktop': '1',
                     'calendar_enabled': '1',      # a reply about time reads the owner's calendar first
+                    # suggestions under the prompt box as he types (suggest.py): on, from his own quick model; Intent-1 only once set up
+                    'suggest_on': '1', 'suggest_engine': 'own', 'intent1_key': '', 'intent1_url': '',
                     # optional semantic search over the knowledge base (kbembed.py). OFF: nothing is embedded or imported.
                     'kb_semantic': '0', 'kb_embed_url': 'http://127.0.0.1:11434', 'kb_embed_model': 'nomic-embed-text',
                     'kb_semantic_min': '0.5',

@@ -63,9 +63,11 @@ def _fix(store, kind: str, oid) -> str:
 def settings(store) -> list:
     """Every knob the schema names, with its value in the schema's words. Keys the schema does not
     know (bookkeeping: ingest_status, per-task cursors) are not settings and are left out."""
+    from .suggest import SECRET
     vals, out = store.get_settings(), []
     for key, meta in settings_schema.knobs().items():
         v = vals.get(key, '')
+        if key in SECRET: v = 'set' if v else ''           # a key is said as set or not, never read out
         out.append({'key': key, 'group': meta['group'], 'label': meta['label'], 'type': meta['type'], 'value': str(v or ''),
                     'said': settings_schema.describe(key, v)})
     return out

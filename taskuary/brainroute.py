@@ -26,9 +26,9 @@ from .kinds import ASSISTANT
 from .timewords import clock
 
 # What a call is FOR. Closed: a new call site picks one of these, and an AST test fails a build_llm without it.
-JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work')
+JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work', 'suggest')
 # the one-message jobs on triage's card: read, judge, write - none of them can act, so asking again cannot do anything twice
-ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report')
+ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report', 'suggest')
 # ...and THE ADVISOR THINKS ON THE NORMAL MODEL (the owner, 2026-11-24): its look runs where general work does - the general agent's AI at
 # its normal gear, and in Auto the AI the owner set for normal work (by_level) - never triage's quick sorting model
 NORMAL = ('advisor',)
@@ -36,7 +36,8 @@ NORMAL = ('advisor',)
 ESCALATES = ('triage', 'draft', 'summary', 'judge', 'advisor', 'rank', 'memory')
 JOB_WORDS = {'triage': 'triage', 'draft': 'a redraft', 'summary': 'a summary', 'advisor': 'the Advisor', 'memory': 'memory',
              'rank': 'ranking', 'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding',
-             'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report'}
+             'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report',
+             'suggest': 'suggestions as you type'}
 
 
 class Route(NamedTuple):
@@ -303,7 +304,7 @@ def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
 TIERS = ('light', 'standard', 'strong')
 GEAR_OF = {'light': 'light', 'standard': 'main', 'strong': 'strong'}
 DEFAULT_RULES = [
-    {'id': 'quick-jobs', 'when': {'job': ['triage', 'rank', 'memory', 'summary']}, 'use': {'tier': 'light'}},
+    {'id': 'quick-jobs', 'when': {'job': ['triage', 'rank', 'memory', 'summary', 'suggest']}, 'use': {'tier': 'light'}},
     {'id': 'hard-work', 'when': {'job': ['draft', 'general', 'coding'], 'difficulty': ['hard']}, 'use': {'tier': 'strong'}},
     # ...and general work triage judged QUICK runs on the brain's quick gear - a lookup or a short answer does not need the big model
     # (the owner, 2026-11-05: "haiku or sonnet instead of opus for regular agent stuff based off triage complexity"). In Auto only
@@ -783,7 +784,8 @@ def cap_left(store) -> bool:
 
 # ── what Settings shows: the mode line, the rules as sentences, the cap line, the recent routes ───────────────────────────────
 PLURAL = {'triage': 'triage', 'draft': 'redrafts', 'summary': 'summaries', 'advisor': 'the Advisor', 'memory': 'memory', 'rank': 'ranking',
-          'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports'}
+          'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports',
+          'suggest': 'suggestions as you type'}
 USE_WORDS = {'light': 'the quick model', 'standard': "the card's own model", 'strong': 'the strong model'}
 
 

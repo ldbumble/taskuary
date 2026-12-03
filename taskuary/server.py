@@ -5381,6 +5381,18 @@ def people_search(q: str = '', channel: str = 'email', ai: bool = False):
     from . import peoplesearch
     return peoplesearch.search(store, q[:120], channel, ai=ai)
 
+class SuggestBody(BaseModel):
+    text: str = ''
+    where: str = 'box'
+    task_id: int | None = None
+
+@app.post('/api/suggest')
+def suggest_chips(body: SuggestBody):
+    """Up to four ways to finish what is in the prompt box (suggest.py): {chips: [{text, insert}], ms, engine}. It only answers -
+    nothing is sent, run or written; the box takes a chip's `insert` as his words, and Enter sends the box."""
+    from . import suggest
+    return suggest.chips(store, body.text, body.where[:20], body.task_id)
+
 @app.get('/api/send-targets')
 def send_targets():
     """Where a report is allowed to be sent: the live channels, and the destinations known on
@@ -12714,11 +12726,14 @@ def settings():
     from .repochoice import FOLDERS_KEY, default_folders
     # ...a blank folder list means the usual homes for code that exist on THIS machine, so that is what it shipped as here
     shipped = lambda k: '\n'.join(default_folders()) if k == FOLDERS_KEY else DEFAULT_SETTINGS.get(k)
-    return {'data': [{**r, 'Default': shipped(r['Name'])} for r in rows]}
+    # ...a secret knob reads back as whether it is set, never its value (suggest.SECRET: the Intent-1 key)
+    from .suggest import SECRET
+    masked = lambda r: {**r, 'Value': '••••••' if r.get('Value') else ''} if r['Name'] in SECRET else r
+    return {'data': [{**masked(r), 'Default': shipped(r['Name'])} for r in rows]}
 
 @app.patch('/api/settings')
 def set_setting(body: SettingBody):
-    from . import aidefaults, settings_schema
+    from . import aidefaults, settings_schema, suggest, vault
     if why := settings_schema.refuse(body.name, body.value): raise HTTPException(422, why)
     prev = store.get_setting(body.name)
     # the owner's name and address go through the one door that also turns them into {{owner}} tokens in the docs - set here
@@ -12726,7 +12741,12 @@ def set_setting(body: SettingBody):
     if body.name == 'owner_name' and str(body.value or '').strip(): store_mod.set_owner(store, str(body.value).strip(), None, ACTOR)
     elif body.name == 'owner_email': store_mod.set_owner(store, (store.get_setting('owner_name') or '').strip(), str(body.value or ''), ACTOR)
     elif body.name in aidefaults.MODEL_OF: aidefaults.keep_model(store, body.name, body.value, ACTOR)   # a model, with the brain it is for
+    elif body.name in suggest.SECRET:          # ...sealed by the OS where it can be (vault), and never written into the audit
+        if str(body.value or '').startswith('••'): return {'ok': True}              # the mask read back unchanged
+        store.set_setting(body.name, vault.seal(str(body.value or '').strip()) if str(body.value or '').strip() else '', ACTOR)
+        prev, body.value = ('set' if prev else ''), ('set' if str(body.value or '').strip() else '')
     else: store.set_setting(body.name, body.value, ACTOR)
+    if body.name in suggest.WORLD_KNOBS: suggest.forget()
     store.audit('setting', 0, 'set', ACTOR, detail={'key': body.name, 'from': prev, 'to': body.value})   # as the chat's setting.set does
     if body.name == hub_agents.DEV_MODE: live_bus.emit(live_bus.FEED)
     # the share-only listener follows its switch and its port at once (sharing.sync_listener)

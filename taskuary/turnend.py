@@ -16,8 +16,11 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
     `drafted`: a letter this answer wrote; `worded`: it asks with the marker; `none_said`: its words where it said none; `closing`: its close
     marker's sentence; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record); `judge`: one that ended
     short is read by the turn judge; `failed`: said, never woken. -> {end: needs_him|done|working, filed, cards, reply, summ}."""
-    from . import browserview, card, general, hooks, selfclose, terminal, workerstate as ws
+    from . import agenttools, browserview, card, general, hooks, selfclose, terminal, workerstate as ws
     s = s if s is not None else terminal.SESSIONS.get(sid)
+    # ...AN ANSWER ITS MODEL WAS GIVEN IN A CODE CELL IS TOLD ONCE ITS RECORD SHOWS IT RECEIVED IT (agenttools.confirm) - else its next turn has it
+    try: agenttools.confirm(store, tid, s)
+    except Exception as e: logger.warning(f'task {tid}: whether its model received the answers its calls were given was not read - {e}')
     reply, summ = general.read_summary(store, tid, general.with_marks(tid, reply), drafted)        # its marks: end_turn's summary
     reply = general.could_not(s, reply or none_said) if s is not None else reply or none_said     # its silence's question, after a wake
     reply, asks = selfclose.asked_inline(reply) if worded else (reply, [])

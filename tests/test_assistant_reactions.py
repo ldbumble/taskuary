@@ -1153,13 +1153,12 @@ class PipeTruthTests(unittest.TestCase):
         self.assertEqual([i['kind'] for i in rows], ['review'])            # one row, and it is the draft
         self.assertEqual(rows[0]['more'], 1)                               # ...which says how much it stands for
 
-    def test_a_draft_the_thread_moved_past_leaves_the_ask_on_the_rail(self):
-        # ...written before her follow-up, with no agent to hear it (the 2026-11-13 ruling): not "ready to send" - and the thread still has
-        # its one row, the ask that is owed, never none
+    def test_a_draft_written_before_her_follow_up_stands_as_shown_and_the_thread_keeps_its_one_row(self):
+        # ...written before her follow-up: her mail waits by the box and moves the chat past nothing (the owner, 2026-12-03 - greyed by it,
+        # the draft could not be pressed and nothing ever heard her) - the thread has its one row, the draft, never none
         s, tid, rid, rows = self._drafted_then_followed(drafted_h=4)
-        self.assertEqual(proposals.written_past(s, tid), {rid})
-        self.assertEqual([(i['kind'], i['tid']) for i in rows], [('asked', tid)])
-        self.assertTrue(rows[0]['unread'])
+        self.assertEqual(proposals.written_past(s, tid), set())
+        self.assertEqual([i['kind'] for i in rows], ['review'])
 
     def test_a_stopped_agent_gives_the_task_back(self):
         s, tid, mid, item = ResponseTests()._asked()

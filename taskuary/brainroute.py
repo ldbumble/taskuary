@@ -134,14 +134,14 @@ def why_for_task(store, task_id) -> str:
 
 def judged(store, task) -> dict:
     """{difficulty, sure, data_class, by} - triage's judgements on this task, or the owner's correction of them; '' / None where no
-    verdict gave one. Standard and ordinary are what an unjudged task reads as: nothing steps up on a judgement nobody made.
-    How hard and how sure are his alone (store.judge_task, 2026-11-23): a row triage wrote - an old one, or one written again - reads
-    as unjudged here, the one reader, so a 'quick' nobody but triage gave never puts his agent on the light gear."""
+    verdict gave one. Standard and ordinary are what an unjudged task reads as - a task he started himself with no level among them:
+    nothing steps up on a judgement nobody made. The level (difficulty) is his correction where he made one, else triage's
+    (store.judge_task), and picks the AI Settings > AI routing gives it (choose). How sure is his alone."""
     tid = task.get('TaskId') if isinstance(task, dict) else task
     try: j = store.task_judged(int(tid)) if str(tid or '').isdigit() else {}
     except Exception: j = {}
     his = j.get('By') == 'owner'
-    return {'difficulty': his and j.get('Difficulty') or '', 'sure': None if not his or j.get('Sure') is None else bool(j['Sure']),
+    return {'difficulty': j.get('Difficulty') or '', 'sure': None if not his or j.get('Sure') is None else bool(j['Sure']),
             'data_class': j.get('DataClass') or '', 'by': j.get('By') or ''}
 
 

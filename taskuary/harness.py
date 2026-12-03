@@ -511,6 +511,11 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     quick, normal, hard = gears(f'{model}@{e}' if e else model, strong)
     chosen = split_pick(chosen)[0] if chosen else ''
     d, label = folder(cid), f'{(store.get_connector(cid) or {}).get("Name") or t} (card {cid})'
+    # ...WRITTEN ONCE PER WHAT IT SAYS (2026-12-03): every brain lookup asks whether a card runs here (why_not), and each built Codex's whole
+    # catalogue, read both files back and compared them - a sixth of a task open's server time. The same card, binary and settings, with its
+    # files as they were left, is the same row
+    key = (h, _stamp(cmd), json.dumps(cfg, sort_keys=True, default=str), model, base, strong, chosen, label, str(d), relay.token(srv, cid))
+    if (hit := _ROWS.get(cid)) and hit[0] == key and hit[1] == _mtimes(hit[2]): return dict(hit[3])
     if h == 'codex':
         home = d / 'codex'; home.mkdir(exist_ok=True)
         window = int(cfg.get('context_window') or 1_000_000)
@@ -537,7 +542,16 @@ def row(store, name: str, chosen: str = '') -> dict | None:
                'OPENCODE_DISABLE_CLAUDE_CODE': '1'}         # the owner's ~/.claude prompts and skills are not read into a card's agent
     env[KEY_ENV] = relay.token(srv, cid)
     prof = {'cmd': cmd, 'args': preset_args(h), 'model': normal, 'light_model': quick, 'strong_model': hard, 'env': env, 'card': cid}
-    return {'Name': name, 'Kind': 'general', 'Runner': 'cli', 'Config': json.dumps(prof)}
+    out = {'Name': name, 'Kind': 'general', 'Runner': 'cli', 'Config': json.dumps(prof)}
+    files = [home / 'config.toml', home / 'models.json'] if h == 'codex' else [f]
+    if (m := _mtimes(files)): _ROWS[cid] = (key, m, files, out)
+    return dict(out)
+
+
+_ROWS: dict = {}                         # card -> (what its row was made of, its files' mtimes, those files, the row)
+def _mtimes(files) -> tuple:
+    try: return tuple(os.stat(p).st_mtime_ns for p in files)
+    except OSError: return ()
 
 
 def line(store, c: dict) -> dict | None:

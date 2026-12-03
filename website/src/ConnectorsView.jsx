@@ -836,6 +836,13 @@ const META = {
       "Paste it under Credentials. Test asks Jev one real question and reports the confidence it came back with — there is no completion to run.",
       `Then pick it under ${placeName("sorting")} → Where reports go. It appears in no other AI picker, on purpose.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
+  subq: { group: "AI — agents & models", channel: "ai", srcLabel: null,
+    fields: [["model (blank = subq-snap-latest)", "model"]], secretLabel: "API key",
+    desc: "SubQ's Snap — answers typed questions with calibrated probabilities instead of words. It can decide where a finished report goes and order what you pick as you type; it cannot write either.",
+    howto: ["Create a key at console.subq.ai → API keys.",
+      "Paste it under Credentials. Test asks Snap one real question and reports the confidence and how long it took — or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
+      `Then pick it under ${placeName("sorting")} → Where reports go. It appears in no other AI picker, on purpose.`,
+      "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   ollama: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["base_url (default http://127.0.0.1:11434)", "base_url"], ["model — required, e.g. llama3.2 / qwen2.5", "model"]],
     secretLabel: "API key (optional — a local server rarely needs one)",
@@ -2848,8 +2855,7 @@ function SyncNow({ conn, mine, sync, reload }) {
   );
 }
 
-// ONE CONNECTION'S OWN CARD, by its kind (connectSetup.cardKind) - the Connections page's, and the one a card's Connect brings up under it
-// (ConnectSetup, `inline`). `onConnected`: its Test passed or its sign-in came back - the card that asked goes on.
+// ONE CONNECTION'S OWN CARD, by its kind (connectSetup.cardKind) - the Connections page's. `onConnected`: its Test passed or its sign-in came back - the card that asked goes on.
 // A SIGN-IN THE SYSTEM TURNED DOWN SAYS SO ON THE CARD (the owner, 2026-11-25: the bell said it, the card did not): the server's state
 // (connectorcatalog.signed_out, the bell's own fact) heads the card, and its own sign-in - the button or the token box - is lit, till it works
 export const LAPSED_LINE = "Sign-in expired - sign in again";
@@ -3699,7 +3705,7 @@ function OAuthConnect({ conn, meta, reload, onConnected }) {
     return () => { clearInterval(id); clearTimeout(stop); };
   }, [busy, load]);
   const [url, setUrl] = useState("");   // the sign-in page that opened in another tab - a blocked popup needs it again
-  // ...and a sign-in that came back while it was waiting is the card's press (ConnectSetup): never a card that opened signed in already
+  // ...and a sign-in that came back while it was waiting is the card's press: never a card that opened signed in already
   const was = useRef(null);
   useEffect(() => { const now = !!st?.connected; if (now) setBusy(false); if (now && was.current === false) onConnected?.(); if (st) was.current = now; }, [st?.connected]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Teller Connect is a script on THIS page, not a redirect: it opens the bank's sign-in in a

@@ -8,7 +8,7 @@ from unittest import mock
 from taskuary import (agenttools, card, cardqueue, events, general, landing, proposals, selfclose, sessionrecord, shellgate as sg, terminal as term,
                       verdicts, waitroom, workerstate as ws)
 from taskuary.store import MemoryStore
-from taskuary.testing import Factory
+from taskuary.testing import Factory, ran_by
 
 HELD = r'C:\work\ledger'
 SAID = 'https://github.com/northwind/ledger/pull/12#issuecomment-1'
@@ -48,7 +48,7 @@ class HeldStep(unittest.TestCase):
         [self.rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
 
     def approve(self, sess):
-        run = mock.patch.object(sg.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout=SAID, stderr=''))
+        run = ran_by(lambda *a, **k: SimpleNamespace(returncode=0, stdout=SAID, stderr=''))
         with mock.patch('taskuary.workerstate._live', return_value=sess), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), run, \
              mock.patch.object(term, 'stranger_now', return_value=''):
             out = verdicts.decide(self.s, self.rv, 'approve')
@@ -603,7 +603,7 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         said = []
         no = SimpleNamespace(returncode=1, stdout=b'rejected', stderr=b'')
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: said.append(text)), mock.patch.object(sg, 'mid_turn', return_value=''), \
-             mock.patch.object(sg.os.path, 'isdir', lambda p: True), mock.patch('taskuary.spawn.run', lambda *a, **k: no):
+             mock.patch.object(sg.os.path, 'isdir', lambda p: True), ran_by(lambda *a, **k: no):
             sg.approve_steps(self.s, rids, verdicts.decide)
         self.assertEqual(len(said), 1, said); self.assertEqual(self.s.waiting_notes(tid), [], 'the card told it - never a second note')
 
@@ -631,7 +631,7 @@ class AFailedSendIsHandedBack(unittest.TestCase):
              mock.patch.object(general, 'to_agent', side_effect=lambda st, tid, said, actor='owner', **k: heard.append(said) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', cc=['ray@northwind.example'])
         self.assertTrue(out['ok'], out)
-        said = told_with(self.s, self.tid, *heard).split(f'Card rv{self.rid} ')[-1]      # ...what became of the card, as the send left it
+        said = told_with(self.s, self.tid, *heard).split(f'Card rv{self.rid} ')[-1].split(chr(10) * 2)[0]      # ...what became of the card, as the send left it (under it, where the task's job stands: taskstate.job)
         self.assertIn('gail@northwind.example', said); self.assertIn('ray@northwind.example', said)
         self.assertNotIn('erin', said.lower())
 
@@ -844,7 +844,8 @@ class TheChatMovedOn(unittest.TestCase):
 
     def test_a_mail_greys_only_the_cards_it_bears_on(self):
         """THE OWNER, 2026-11-23, narrowing the rule above: a chat line from one colleague greyed another's ready reply card, and its agent
-        redrafted it for nothing. A message greys the cards to whom it is from, or on its own thread; everyone else's stand live."""
+        redrafted it for nothing. AND 2026-12-03: what comes in while a card waits is by the box and the card goes on his press as shown -
+        nobody else's message greys a card, the one it answers neither (greyed, it could not be pressed and nothing ever heard her)."""
         from taskuary import conversation
         rid, act = self.reply_to_gail(), self.closeout()
         paula = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'p-1', 'ConversationId': 'chat-paula', 'Channel': 'teams', 'Subject': '',
@@ -855,11 +856,9 @@ class TheChatMovedOn(unittest.TestCase):
         self.assertTrue(conversation.heard(self.s, self.tid, 'mail', [paula]))
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g-1', 'ConversationId': 'th-gail', 'Channel': 'email', 'Subject': 'RE: Deploy',
                             'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold it until Friday.', 'Status': 'routed'})
-        self.assertEqual(proposals.written_past(self.s, self.tid), {rid}, "Gail wrote again: her reply greys, the close-out stands")
-        conversation.hear(self.s, self.tid, turn=True)
-        self.assertTrue(proposals.passed(self.s.get_review(rid))); self.assertEqual(self.s.get_review(act)['Status'], 'pending')
+        self.assertEqual(proposals.written_past(self.s, self.tid), set(), "Gail wrote again: her reply stands lit, as shown")
         general.wait_line(self.s, self.tid, 'hold everything', line_id='l-hold')                    # ...his own line redirects the whole task
-        self.assertEqual(proposals.written_past(self.s, self.tid), {act})
+        self.assertEqual(proposals.written_past(self.s, self.tid), {rid, act})
 
     # ONE SENTENCE FOR A GREYED CARD ON EVERY SURFACE (2026-11-17): his own answer to the sender read "you wrote again", and a press on a card
     # the sender's new mail moved past was refused with "set aside when you moved on" - the chat, the press and the page said three things
@@ -874,13 +873,14 @@ class TheChatMovedOn(unittest.TestCase):
                             'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'BodyText': 'Done - see attached.', 'Status': 'routed'})
         self.assertEqual(proposals.passed_why(self.s, self.s.get_review(rid)), 'Not sent - you answered Gail Moreno yourself')
 
-    def test_a_press_on_a_card_the_sender_wrote_past_is_refused_with_the_same_sentence(self):
+    def test_a_press_on_a_card_the_sender_wrote_under_is_never_refused_as_moved_past(self):
+        # ...the owner, 2026-12-03: her mail waits by the box, and it greys nothing. This reply no agent wrote, on a task none worked, is
+        # checked against the thread as ever (verdicts.context_moved) - an agent's goes on the press (verdicts.stands)
         rid = self.reply_to_gail()
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g-1', 'ConversationId': 'th-1', 'Channel': 'email', 'Subject': 'Deploy',
                             'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold the deploy until Friday.', 'Status': 'routed'})
         out = verdicts.decide(self.s, self.s.get_review(rid), 'approve')
-        self.assertEqual(out['send_error'], 'Not sent - Gail Moreno wrote again after it')
-        self.assertEqual(out['send_error'], proposals.passed_why(self.s, self.s.get_review(rid)))
+        self.assertTrue(out.get('stale')); self.assertNotIn('passed', out); self.assertEqual(self.s.get_review(rid)['Status'], 'pending')
 
     def test_the_landing_question_greys_by_the_same_rule(self):
         landing._save(self.s, self.tid, {'start': 'abc', 'cwd': HELD, 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': '2026-11-16 09:00:00'}})

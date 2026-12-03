@@ -62,6 +62,34 @@ def went(store, tid: int) -> dict:
     return {'at': a, 'reply': bool(sent.get('MessageId') or sent.get('AnswersMid'))} if a >= b else {'at': b, 'reply': bool(own['re'])}
 
 
+def job(store, tid: int, told: str = '') -> str:
+    """WHERE THE TASK'S JOB STANDS, AS ONE FACT FROM THE RECORDS (the owner, 2026-12-03: his agent "should see the TASK's status at all times"
+    - job met or not, the reply sent or not; his live task: he asked about a reply that waited, his line set its card aside, and its agent
+    answered him and raised nothing - he had to ask for the email again). The task's, never a card's: the chat is a transcript, and a card it
+    moved past has no status to follow. Whatever the job is - a reply, a post, a hand-off, a to-do - the same three reads: what went back to
+    whoever wrote (`went`, the rail's own read), what his presses did (the ledger's done cards, in the card's one sentence), and the to-dos
+    still open. '' on a closed task."""
+    import json
+    from .ingest import is_ours
+    from .wrapup import reads_reply_row
+    tid = int(tid)
+    if (store.get_task(tid) or {}).get('Status') in (None, 'done', 'dropped'): return ''
+    at, out = lambda m: str(m.get('SentAt') or m.get('CreatedAt') or '').replace('T', ' ')[:19], []
+    if (rows := [m for m in store.list_messages(tid) if not is_ours(m) and reads_reply_row(store, m)]):
+        m, w = max(rows, key=at), went(store, tid)
+        who = m.get('FromName') or m.get('FromEmail') or 'the person who wrote'
+        out.append(f"a reply went from it ({w['at'][5:16]}), after {who}'s newest message" if w.get('reply') and w['at'] >= at(m) else
+                   f"no reply to {who}'s newest message ({at(m)[5:16]}) has gone from it")
+    done = [b for r in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' ORDER BY Id", (tid,)) if (b := json.loads(r['Body'] or '{}')).get('state') == 'done']
+    # ...a press whose card's own line is in what this turn is told already (`told`) is said there, once: read twice, a press reads as done twice
+    if (said := [x for b in done[-JOB_DONE:] if (x := str(b.get('said') or '').strip()) and x not in told]): out.append('his presses did: ' + ' '.join(said))
+    elif not done: out.append('no press of his has done anything on it yet')
+    if (todo := [i['text'] for i in store.task_checklist(tid) if not i.get('done')]):
+        out.append(f"{len(todo)} to-do{'s' if len(todo) > 1 else ''} open: " + '; '.join(' '.join(str(x).split())[:120] for x in todo[:JOB_DONE]))
+    return 'WHERE THIS TASK STANDS: ' + '. '.join(x.rstrip('.') for x in out) + '.'
+JOB_DONE = 3                    # ...the newest of what was done, and the first of what is open: the task's own record holds the rest
+
+
 def open_question(store, tid: int) -> dict | None:
     """THE AGENT'S OPEN QUESTION, AS SAVED WITH THE TASK (the owner, 2026-11-07: an idled-out agent's question vanished from the chip, the rail
     and the Assistant though nobody answered it): its run's own recorded ask, open until the owner speaks - whether its process is alive or

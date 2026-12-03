@@ -40,8 +40,9 @@ def page(allow_test_port):
     from taskuary import signin
     prof = tempfile.mkdtemp(prefix='tq-composer-')
     for k in ('APPDATA', 'LOCALAPPDATA'): os.makedirs(os.environ[k], exist_ok=True)      # ...Chrome reads a home without them as its default one
+    # ...--no-proxy-server: a page on this computer, never a system proxy looked up first (macOS CI timed out navigating to it)
     p = subprocess.Popen([exe, '--headless=new', '--remote-debugging-port=0', f'--user-data-dir={prof}', '--no-first-run', '--no-default-browser-check',
-                          'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                          '--no-proxy-server', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     try:
         said = []                                                                        # ...its own word of where it listens
         threading.Thread(target=lambda: said.extend(l for l in p.stderr), daemon=True).start()
@@ -124,7 +125,7 @@ def test_a_post_whose_send_leads_to_its_own_page_has_that_page_as_its_link(page,
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); port = allow_test_port(srv.server_address[1])
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        c = page('<p>blank</p>'); c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/compose'})
+        c = page('<p>blank</p>'); c.call('Page.navigate', {'url': f'http://127.0.0.1:{port}/compose'}, timeout=30)
         end = time.time() + 10
         while time.time() < end and not c.js("!!document.getElementById('box')"): time.sleep(.05)
         v, told = put_up(c, X('The ledger export now rounds totals to cents.'))

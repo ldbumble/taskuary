@@ -10,7 +10,7 @@ from html import unescape
 from datetime import datetime, timedelta
 from loguru import logger
 
-from . import msauth, net, remotemcp, spawn, teamsweb
+from . import decide, msauth, net, remotemcp, spawn, teamsweb
 from .timewords import plural
 from . import shipped
 requests = net      # pooled Session + (connect, read) timeouts; the name keeps patches of channels.requests.get biting
@@ -429,13 +429,10 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
                                    + ' - if this is a box you RDP into, PS remoting may need enabling: '
                                      'run Enable-PSRemoting -Force on it once (elevated)')
             detail = f"remote run OK on {(p.stdout or '').strip() or host} (your Windows credentials)"
-        elif c['Type'] == 'typesafe':
-            # not llm.test_ai: that asks for a completion, and this model has no completions. One
+        elif decide.is_decision(c['Type']):
+            # not llm.test_ai: that asks for a completion, and a decision model has no completions. One
             # real typed question is the only proof the key works.
-            from . import jev
-            got = jev.ask(c['Secret'] or '', 'A scheduled check ran and came back clean.',
-                          {'ok': ('is this a clean result?', 'nothing is wrong in it')})
-            detail = f"Jev answered: {got['ok'][1]:.2f} confident"
+            detail = decide.test(c)
         elif c['Type'] in AI_TYPES:
             from .llm import test_ai
             detail = test_ai(store, cid)

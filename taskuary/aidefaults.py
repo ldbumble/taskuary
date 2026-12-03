@@ -275,9 +275,10 @@ def _resolve(store, cfg, slot_key: str) -> dict:
                             "was a setting")
             return out
         row = store.get_connector(int(value[10:])) if value.startswith('connector:') and value[10:].isdigit() else None
-        if row is not None and row['Type'] == 'typesafe':
-            out.update(display=row['Name'] or 'TypeSafe Jev', ready=bool(row['Active'] and row['HasSecret']),
-                       default_hint='jev-latest', owner=f"the {row['Name']} card", kind='decision',
+        from . import decide
+        if row is not None and decide.is_decision(row['Type']):
+            out.update(display=decide.label(row), ready=bool(row['Active'] and row['HasSecret']),
+                       default_hint=decide.provider(row['Type'])['model'], owner=f"the {row['Name']} card", kind='decision',
                        owner_link=f"connector:{row['ConnectorId']}",
                        note='' if row['Active'] and row['HasSecret'] else 'paste a key on its card first')
             return out
@@ -424,9 +425,10 @@ def judge_options(store) -> list:
     The brains themselves are not repeated here: the page already has /api/brains and its values
     are the ones `llm.build_llm` accepts, so a second builder is a second thing to keep in step."""
     out = [{'value': '', 'label': "the report's own brain", 'kind': 'auto', 'ready': True}]
+    from . import decide
     out += [{'value': f"connector:{c['ConnectorId']}", 'kind': 'decision', 'ready': bool(c['HasSecret']),
-             'label': f"{c['Name'] or 'TypeSafe Jev'} — decisions only, no text"}
-            for c in store.list_connectors() if c['Type'] == 'typesafe' and c['Active']]
+             'label': f"{decide.label(c)} — decisions only, no text"}
+            for c in decide.cards(store)]
     return out
 
 

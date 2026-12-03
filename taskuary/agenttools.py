@@ -74,6 +74,9 @@ TOOLS = {
     'my_task': ('read', "This task's brief: title, summary, status and checklist with each to-do's id. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
                              "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'words': _STR}, ('words',)), ('GET', '/api/search')),
+    'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
+                          "(each with how it ended and the repository it was worked in) and his repositories, each with what it is and how to "
+                          "open it more. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
     'person': ('read', "Who a name or address is in the owner's mail and what the owner has had with them: their address, what the record "
                        "holds on them, their other tasks with the owner newest first - open and closed, each with its ref (TQ-0123), its "
                        "title, the subject they asked it under, where it stands or the day it closed, and its last message's date - and their "
@@ -326,7 +329,11 @@ ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': 
 # stranger's words too - each tool here is one a stranger's text could have it call to no harm: it moves only this task's own clock, sends
 # nothing, reads nothing of the owner's (stranger_config's token is the task's own, guard.stranger_denied). Search is NOT here: it reads the
 # owner's other tasks and mail, which a stranger's session never sees (server._owner_history refuses it on this task whoever asks)
-STRANGER_TOOLS = ('remind', 'check_back')
+# ...AND THE ONE CARD TOOL (the owner, 2026-12-03: "Never hide things.. All cards should work the same.."): its letter is a card raised by
+# `propose`, held at that call until his press, as every session's is - never a mark in its answer, filed once the turn was over. Nothing goes
+# before his press, and what it may put on a card is what its token may already reach (guard.STRANGER_DOORS): a reply, an email
+STRANGER_TOOLS = ('remind', 'check_back', 'propose')
+STRANGER_CLIS = ('claude',)                 # the CLIs a stranger's session is wired on (stranger_args)
 
 
 # ...THE OLD NAMES OF THE ONE REVIEW TOOL, for a session whose history still calls them: each is propose with its kind, never listed
@@ -375,7 +382,7 @@ CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
     'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
-    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, pull requests',
+    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, pull requests', 'past_work': 'Hub notes, past tasks, repositories',
     'person': 'who someone is, what he has had with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
     'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems, their operations',
@@ -1385,6 +1392,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
                          **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {})} for h in got.get('hits', [])][:40])
                     + (f'\n\n{done}' if done else ''), fence_it=True)
+    if name == 'past_work':
+        from . import context
+        q = ' '.join(str(a.get('query') or '').split())
+        if not q: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
+        got = context.search_past(store, tid, q)
+        if not any(got.values()):
+            return answer(done=f"Nothing in his Hub notes, tasks or repositories bears on {q!r}.",
+                          next='search again with other words - a name, a system, a key word - or search_messages for his mail')
+        more = {'hub': 'each note is whole here', 'tasks': 'search_tasks with a ref reads that task', 'repos': 'use_repo with its name opens its checkout'}
+        return _out(_j({k: {'found': v, 'more': more[k]} for k, v in got.items() if v}), fence_it=True)
     if name == 'person':
         from . import ledger, people
         who = people.resolve(store, a.get('name', ''))
@@ -2215,9 +2232,30 @@ def _config(f, headers: dict, task_id) -> str:
 def stranger_args(cli: str, task_id, argv: list = ()) -> list:
     """What a stranger's Claude session adds for STRANGER_TOOLS: our server alone (its auto mode already carries --strict-mcp-config, so none
     of the owner's own MCP servers ride with it). Other CLIs run a stranger's task with no tools of ours, as before."""
-    if cli != 'claude' or not str(task_id or '').isdigit() or '--mcp-config' in argv: return []
+    if cli not in STRANGER_CLIS or not str(task_id or '').isdigit() or '--mcp-config' in argv: return []
     try: return ['--mcp-config', stranger_config(task_id)]
     except Exception as e: logger.warning(f'stranger tools not wired into task {task_id}: {e}'); return []
+
+
+def card_argv(cli: str, task_id, argv: list) -> list:
+    """A read-only launch (clis.READONLY: a stranger's task on a CLI with no reviewer, the owner's 'look things up only') with its one way to
+    put something before him: our server alone, on the task's own token (terminal.stranger_env) - so it is served STRANGER_TOOLS and its
+    card tool opens guard.STRANGER_DOORS, whoever wrote the task. Every tool of the CLI's own stays off, and the owner's MCP servers with
+    them. `argv` unchanged for a CLI our server is not wired into (general.REPLY_TOOL_CLIS): its answer is its words."""
+    from . import guard
+    from .general import REPLY_TOOL_CLIS
+    if cli not in REPLY_TOOL_CLIS or not str(task_id or '').isdigit(): return list(argv)
+    try:
+        if cli == 'claude':
+            # ...its own tools stay off (--tools ''); `--disallowedTools mcp__*` gives way to our server alone, its three tools allowed by name
+            out, it = [], iter(argv)
+            for a in it:
+                if a == '--disallowedTools' and 'mcp__*' in str(nxt := next(it, '')).split(','): continue
+                out += [a] if a != '--disallowedTools' else [a, nxt]
+            return [*out, '--mcp-config', stranger_config(task_id), '--strict-mcp-config', '--allowedTools', ','.join(f'mcp__{SERVER}__{t}' for t in STRANGER_TOOLS)]
+        return [*argv, '-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', 'mcp_servers.%s.env_http_headers={"X-Taskuary-Token"="%s"}' % (SERVER, guard.AGENT_ENV),
+                '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
+    except Exception as e: logger.warning(f'the card tool was not wired into task {task_id}: {e}'); return list(argv)
 
 
 def codex_args(task_id) -> list:

@@ -10,7 +10,7 @@ from unittest import mock
 
 from taskuary import agenttools, card, events, general, proposals, shellgate as sg, terminal as term, turnend, verdicts
 from taskuary.store import MemoryStore, task_ref
-from taskuary.testing import Factory
+from taskuary.testing import Factory, ran_by
 
 
 def next_turn(s, tid) -> str: return events.take(s, tid)[0]      # what the agent's next turn is told
@@ -234,7 +234,7 @@ class APressThatFailed(Acts):
     def test_a_held_step_that_failed_says_so_on_its_row(self):
         sg.check(self.s, self.tid, 'run1', 'git push origin fix-export', 'Bash', HELD)
         [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
-        run = mock.patch.object(sg.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=1, stdout='', stderr='remote: Permission to northwind/ledger denied'))
+        run = ran_by(lambda *a, **k: SimpleNamespace(returncode=1, stdout='', stderr='remote: Permission to northwind/ledger denied'))
         with mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), run:
             self.assertFalse(verdicts.decide(self.s, rv, 'approve')['ok'])
         self.assertIn('Permission to northwind/ledger denied', self.s.get_review(rv['ReviewId'])['ActError'])
@@ -290,7 +290,7 @@ class AnApprovedHeldStepWakesItsAgent(Acts):
 
     def press(self, verb, told):
         ses = SimpleNamespace(send_prompt=lambda text, **kw: told.append((text, kw)))
-        run = mock.patch.object(sg.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout=SAID, stderr=''))
+        run = ran_by(lambda *a, **k: SimpleNamespace(returncode=0, stdout=SAID, stderr=''))
         with mock.patch('taskuary.workerstate._live', return_value=None), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), run, \
              mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'handles', return_value=True):
             self.assertTrue(verdicts.decide(self.s, self.rv, verb)['ok'])

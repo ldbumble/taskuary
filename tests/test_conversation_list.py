@@ -863,17 +863,18 @@ class TheList(unittest.TestCase):
         got = self.list()
         self.assertEqual([(c['review'], c['status'], c['was']['text'][:25]) for c in got['items'][-1]['cards']], [(rid2, 'withdrawn', 'Hi Gail, Leeds it is. Alex'[:25])])
 
-    def test_a_reply_draft_the_sender_writes_past_greys_in_its_place_and_the_turn_that_hears_her_drafts_under_her_mail(self):
-        """The rail walk, 2026-11-12: the sender wrote again, and the draft to refresh stood ABOVE her new mail, live. From the frame her mail
-        is drawn the old draft is greyed where it stood; the turn that hears her settles it and its new draft is its last thing, under her."""
+    def test_under_a_reply_draft_the_senders_mail_waits_by_the_box_and_the_turn_that_hears_her_drafts_under_her_mail(self):
+        """The rail walk, 2026-11-12: the sender wrote again, and the draft to refresh stood ABOVE her new mail, live. The owner, 2026-12-03:
+        what comes in while a card waits is by the box, and the card stands lit as shown - greyed by her mail it could not be pressed, and
+        nothing ever heard her. His line moves the chat past it; the turn that hears her drafts anew, its last thing, under her."""
         from taskuary import proposals, wrapup
         self.say('Draft it.', 'l-one'); self.rest()
         rid = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, which city? Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']
         next_second()
         self.mail('Actually - can we make it Leeds?')
         got = self.list()
-        self.assertEqual([(x['kind'], [(c['review'], c['status']) for c in x.get('cards') or []]) for x in got['items']][-2:],
-                         [('turn', [(rid, 'passed')]), ('arrival', [])])
+        self.assertEqual([(x['kind'], [(c['review'], c['status']) for c in x.get('cards') or []]) for x in got['items']][-1:], [('turn', [(rid, 'pending')])])
+        self.assertFalse(proposals.written_past(self.s, self.tid))
         self.brain.delay = HOLD; self.say('Answer her.', 'l-two', wait=False); self.at_work()
         self.assertTrue(proposals.passed(self.s.get_review(rid)))
         rid2 = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, Leeds is fine. Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']

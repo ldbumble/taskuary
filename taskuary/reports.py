@@ -1634,7 +1634,8 @@ def judge_for(store, cfg: dict, default_llm, learned: str = ''):
     if not pick: return default_llm
     cid = pick[10:] if pick.startswith('connector:') else ''
     row = store.get_connector(int(cid)) if cid.isdigit() else None
-    if not row or row['Type'] != 'typesafe':
+    from . import decide
+    if not row or not decide.is_decision(row['Type']):
         # An ordinary brain picked for this job answers the same booleans through the same prompt.
         # It comes back wearing the judge's contract rather than as a raw brain, so `decide_for`
         # never has to guess which of the two kinds of thing it was handed.
@@ -1647,18 +1648,17 @@ def judge_for(store, cfg: dict, default_llm, learned: str = ''):
 
     def judge(state: str, ask: list, cfg_: dict):
         """None means this judge did not answer, which `decide` turns into an unjudged run."""
-        from . import jev
         full = store.get_connector(row['ConnectorId'], with_secret=True)
         # The instruction says what the decision IS and how to read the run; the criterion stays the
         # owner's own sentence, word for word, so `see the prompt` shows what is actually sent.
         # ...and for the lines that would make a task or ring the owner, what they said they do not care about (judge_memory)
         qs = {l: (f'Decide whether to {LINE_SAYS[l]}. {EVIDENCE_RULE}' + (memory_rule(learned) if l in ('triage', 'alert') else ''),
                   route_of(cfg_, l)[1]) for l in ask}
-        try: got = jev.ask(full['Secret'] or '', state, qs)
+        try: got = decide.ask_card(full, state, qs)
         except Exception as e:
             logger.warning(f'the routing judge failed, so the run reaches the owner: {e}')
             return None
-        # the probability is recorded and not thresholded twice - jev.YES already picked the line,
+        # the probability is recorded and not thresholded twice - decide.YES already picked the line,
         # and a second knob here would be the confidence gate this deliberately does not have
         logger.info('routing judge: ' + ', '.join(f'{l}={p:.2f}' for l, (_b, p) in got.items()))
         return {l: b for l, (b, _p) in got.items()}

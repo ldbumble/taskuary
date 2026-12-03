@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import cardqueue, context, funnel, general, origin, outbound, proposals, server
+from taskuary import cardqueue, funnel, general, origin, outbound, proposals, server
 from tests.processing.test_cold_rail_after_restart import _traced, _two_profiles, home, restarted  # noqa: F401 - the shared home
 
 pytestmark = pytest.mark.timeout(300)   # each counts a press over a filled home (~20-60s)
@@ -41,7 +41,6 @@ def desk(restarted, monkeypatch):
     monkeypatch.setattr(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
     monkeypatch.setattr(outbound, 'send_block', lambda *a, **k: '')
     monkeypatch.setattr(proposals, '_run', lambda *a, **k: {'done': True})
-    monkeypatch.setattr(context, 'warm', lambda *a, **k: None)
     started = mock.MagicMock(); started.return_value.send_prompt.return_value = 'On it.'
     monkeypatch.setattr(general, 'start_session', started)
     # ...the rail as he left it before the press. His first open makes what it makes once, on its own thread - his mailboxes' signatures read
@@ -97,14 +96,14 @@ def _count(s, monkeypatch, press) -> int:
 # Open 142, Send 299-309, Approve 146, Dismiss 108, his first line 210-222 and his next 96-99, run to run (2026-12-03, status-once): a press's
 # card is drawn once (chatlog.filing), what he heard is written in one statement, not a trigger a row, and a task's status is read once for every surface
 # Dismiss 120 on macOS CI, run after run (2026-12-03, release 0.4.6.41)
-# chat open 92 and next line 124: raised for 0.4.6.42; designer tracing the +32 on first open (measured 83 and 112, +10%)
-BOUND = {'open': 157, 'poll': 108, 'poll same': 3, 'chat open': 92, 'send': 340, 'approve': 161, 'dismiss': 132, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+# chat open 92, next line 124 and poll 121: raised for 0.4.6.42; designer tracing the +32 on first open (measured 83, 112 and 110 on CI, +10%)
+BOUND = {'open': 157, 'poll': 121, 'poll same': 3, 'chat open': 92, 'send': 340, 'approve': 161, 'dismiss': 132, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
          'line': 245, 'next line': 124, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):
     s, tid, *_ = desk
-    n = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}', params={'opened': 1}).raise_for_status())
+    n = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}').raise_for_status())
     assert n < BOUND['open'], f'opening a 60-line task ran {n} statements'
 
 

@@ -637,9 +637,10 @@ def _catalog_args() -> list:
     return [x for i, x in enumerate(a) if str(x).startswith(keys) or i + 1 < len(a) and str(a[i + 1]).startswith(keys)]
 
 
-def test_his_codex_is_handed_a_catalogue_where_every_model_calls_our_tools_directly():
+def test_his_codex_is_handed_a_catalogue_where_every_model_calls_our_tools_directly(tmp_path, monkeypatch):
     from taskuary import agenttools
     from taskuary.climodels import codex_home
+    monkeypatch.setenv('CODEX_HOME', str(tmp_path / '.codex'))     # ...its own: a catalogue left in the shared home is every later test's Codex
     codex_home().mkdir(parents=True, exist_ok=True)
     (codex_home() / 'models_cache.json').write_text(json.dumps({'models': [CODE_CELL, {**CODE_CELL, 'slug': 'gpt-other'}]}), encoding='utf-8')
     args = dict(x.split('=', 1) for x in _catalog_args()[1::2])

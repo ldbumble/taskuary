@@ -55,6 +55,21 @@ def context_moved(store, rv: dict):
     return bool(rv.get('Stale') or moved), latest
 
 
+def stands(store, rv: dict) -> tuple:
+    """`context_moved` for a press: AN AGENT'S CARD GOES ON HIS PRESS, AS SHOWN (the owner, 2026-12-03: what comes in while a card waits is a
+    pending input by the box - he has seen it - "once the card is settled it enters the transcript in its place and the agent hears it";
+    locked rule 2): the first press said "nothing was sent" and the second sent the same words. It is pinned to the thread as it is now, and
+    its agent hears what came in once it is settled (_row_ended). -> (the row, moved, the newest material inbound message)."""
+    moved, latest = context_moved(store, rv)
+    if moved and rv.get('TaskId'):
+        from . import general, operations
+        from .wrapup import agent_drafted
+        if agent_drafted(rv) or general._last_said(store, rv['TaskId'])[0]:
+            store.pin_review_context(rv['ReviewId'], rv['MessageId'], operations.message_revision(store, rv['TaskId']))
+            return store.get_review(rv['ReviewId']) or rv, False, latest
+    return rv, moved, latest
+
+
 def _own_lines(store, rv: dict):
     """The task's material inbound lines (store.last_material_inbound_on_task's rule) that bear on this reply - on the thread of the
     message it answers, or from someone it goes to - oldest first. None where the reply has no thread to measure by."""
@@ -969,7 +984,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     # the phone road land through this one door, so neither can send yesterday's wording
     if (verb_in in ('approve', 'edit') and rv.get('Kind') != 'action' and rv.get('TaskId')
             and rv.get('DeliveryState') not in ('unknown', 'sending')):
-        moved, _latest = context_moved(store, rv)
+        rv, moved, _latest = stands(store, rv)
         if moved:
             if not rv.get('Stale'): store.mark_review_stale(rid)
             return {'ok': False, 'status': 'pending', 'sent': None, 'stale': True,

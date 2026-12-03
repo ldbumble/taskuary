@@ -96,24 +96,20 @@ class FeedbackRoutingTests(unittest.TestCase):
     def test_an_edited_drafts_note_becomes_a_writing_instruction_in_style_md_not_triage_learning(self):
         s = store(); tid, mid, rid = thread(s)
         s.update_review_draft(rid, 'Here it is.\n\nBest, Alex', None)
-        events = []
-        with mock.patch.object(learning, 'learn_from', side_effect=lambda st, ev, *a, **k: events.append(ev)), \
-             mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['dana@vendor.example']}):
+        with mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['dana@vendor.example']}):
             out = verdicts.decide(s, s.get_review(rid), 'edit', 'Attached. Best, Alex', 'shorter, and never say "please find attached"')
         self.assertTrue(out['ok'])
         style = s.get_doc('style')
         self.assertIn('## Owner notes', style); self.assertIn('never say "please find attached"', style)
         self.assertNotIn('quokka', style.split('## Owner notes')[1])                  # appended outside the generated block, once
-        self.assertTrue(events); self.assertNotIn('please find attached', events[0])  # triage learning keeps the verdict, not the writing note
+        self.assertIn('[edited]', learning.gather(s, '2000-01-01'))                   # ...the press asks no model: the reflection reads the verdict
         self.assertIn('quokka', s.get_doc('style'))                                   # nothing of the owner's own lines lost
 
     def test_a_rejections_note_stays_triage_feedback(self):
         s = store(); tid, mid, rid = thread(s)
         s.update_review_draft(rid, 'Here it is.', None)
-        events = []
-        with mock.patch.object(learning, 'learn_from', side_effect=lambda st, ev, *a, **k: events.append(ev)):
-            verdicts.decide(s, s.get_review(rid), 'reject', None, 'this never needed a reply - it is a notification')
-        self.assertIn('never needed a reply', events[0]); self.assertNotIn('notification', s.get_doc('style') or '')
+        verdicts.decide(s, s.get_review(rid), 'reject', None, 'this never needed a reply - it is a notification')
+        self.assertIn('never needed a reply', learning.gather(s, '2000-01-01'));       # ...read by the reflection, never a model at the press self.assertNotIn('notification', s.get_doc('style') or '')
 
     def test_an_old_writing_note_moves_into_style_once(self):
         """The notes page is gone (2026-10-27): a writing note saved there is the drafter's, so it moves to STYLE.md's Owner notes -

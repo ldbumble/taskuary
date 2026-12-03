@@ -865,6 +865,7 @@ def _quote(x, n) -> str: return '"' + _cut(' '.join(str(x or '').split()), n) + 
 PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - put away until then" if d.get('to') else 'took the reminder off',
            'watch': lambda d: 'chose Watch it - it is under Watching until the thread moves', 'unwatch': lambda d: 'stopped watching it - it is back under Tasks',
            'stopped_turn': lambda d: 'stopped the agent',       # the x on a turn at work (stop_turn)
+           'run_stopped': lambda d: 'stopped what its card kept running',      # Stop on a held command's card (serve.stop)
            # ...who does it, changed to an agent (server.update_task): the change wrote no row of its own, and the task said only what the
            # change taught - "You routing learned." (the owner, 2026-11-11)
            'ai_switched': lambda d: f"handed this to {d.get('to') or 'another AI'}",     # the AI picked at the task's head (server._take_ai)
@@ -1529,13 +1530,6 @@ def reads_hub(task: dict | None) -> bool:
     return not is_dock(task) and (task or {}).get('SourceRef') not in ('connector:setup', SETUP_REF)
 
 
-def warm(store, tid: int, task: dict | None) -> None:
-    "A chat's next turn will read what is known about its task: that judgement starts now, behind the caller (context.warm)."
-    if handles(task) and reads_hub(task):
-        from . import context
-        context.warm(store, tid)
-
-
 def dock_task(store, actor='owner') -> tuple[dict, bool]:
     """Return the one durable guide conversation shared by desktop and remote chat."""
     raw = store.get_setting('assistant_dock_task_id')
@@ -2198,8 +2192,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # facts as a coding session: how the business works, decisions, ownership, people and traps.
     # API-backed assistants cannot run taskuary's voting commands, so hand them the facts without
     # advertising controls they do not have; CLI sessions receive the action line separately.
-    # ...on a task, what the Hub knows that bears on it is the brief's own (context.recall, in WHAT THE HUB KNOWS below): this block is the
-    # guide's chat alone, which has no task to recall for
+    # ...on a task, the Hub is the agent's own read (past_work): this block is the guide's chat alone
     from . import handbook as hub
     hub_query = '' if not dock else ' '.join([
         str(task.get('Title') or ''), str(task.get('Summary') or ''),
@@ -3112,8 +3105,11 @@ class GeneralSession:
             if told and run.startswith('cli:'): late.append(capabilities.fact(self.store, 'all' if hands else 'look', self.pick))
             # ...ITS TOOLS ARE HOW IT ACTS (agenttools.session_args: Claude and Codex, with hands, on the owner's task): each says how it is used.
             # A session with none of Taskuary's tools writes its acts as marks in its answer instead (marker_lines) - its only road
-            tooled = hands and _cli_of_pick(self.store, run) in REPLY_TOOL_CLIS and _origin_of(self.store, self.task_id) != 'stranger'
-            markers = '' if tooled or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
+            from .agenttools import STRANGER_CLIS
+            tooled = hands and _cli_of_pick(self.store, run) in (STRANGER_CLIS if _origin_of(self.store, self.task_id) == 'stranger' else REPLY_TOOL_CLIS)
+            # ...and one launched to read only has its card tool where its CLI is wired for it (agenttools.card_argv)
+            carded = tooled or (run.startswith('cli:') and _cli_of_pick(self.store, run) in REPLY_TOOL_CLIS)
+            markers = '' if carded or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
             # ...and only what it was told is read off its answer as its acts (_file): words are no question from a session with ask_owner
             self.worded = bool(markers) and not api_hands
             if self.worded: system = f'{system}\n\n{markers}'
@@ -3196,7 +3192,7 @@ class GeneralSession:
             # classifying one message. The dock is the Assistant's own chat and keeps the quick
             # gear it shares with triage (aidefaults). See the 2026-09-16 spec.
             build_args['gear'] = 'light' if is_dock(self.store.get_task(self.task_id)) else 'main'
-            # ...ONE AGENT, its gear the router's (brainroute): triage judges no difficulty, so only the owner's own correction on the task moves it
+            # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
             from . import apiagent
@@ -3947,7 +3943,6 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
     if (h := origin.keeps_him(store, tid)): return {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}
-    warm(store, tid, t)               # ...what is known about the task is judged while the line is kept and the turn starts (context.warm)
     # ...A TASK HE TYPES INTO IS HIS TO END (selfclose.claim, as a session he opened): its agent answers and waits - told to close the task when
     # finished, a coding agent spent a plain question's answer on wrapping up (the recorded walk, 2026-11-11)
     if not handles(t):

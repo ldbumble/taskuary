@@ -515,7 +515,7 @@ export const resultOf = (review) => {
   const set = p.action === "settings" ? settingRows(p).map((x) => `${x.label}: ${rowSaid(x)}`.replace(/\s+/g, " ")).join(" · ") : "";
   // ...and what came of a step on the page where the server says it (pagestep.fact: his sign-in, kept for next time) - on the card, never a chat line
   const what = String(r.fact || p.about || p.what || set || r.performed || r.commented || r.closed || r.merged || (r.task || r.source ? r.said : "") || "").trim();
-  return { said: `Approved · ${VERB[p.action] || "done"}`, what, url, command: String(p.command || "") };
+  return { said: `Approved · ${VERB[p.action] || "done"}`, what, url, command: String(p.command || ""), ...(r.run ? { run: String(r.run) } : {}) };
 };
 // WHAT A PRESS DID, ON EVERY CARD THAT TOOK ONE, FROM ONE FUNCTION (the card gallery, 2026-11-25: a settings card he approved read "✓ Approved"
 // and nothing of what changed; a tracker move "✓ Approved · Where NW-12 · jira move" - while a declared act's card read "✓ Commented"): its mark
@@ -592,6 +592,8 @@ export const heldCard = (reviews) => {
       : pressed === "failed" ? `${n > 1 ? `${ran.length} of ${n} ran, step ${k} failed` : "it failed"} - the agent was told and goes on from there`
       : pressed === "dismissed" ? "nothing was run" : ran.length ? `${ran.length} of ${n} ran` : "",
     url: ran.map((s) => s.result?.url).filter(Boolean).at(-1) || "",
+    // ...what his press KEPT RUNNING for the task (serve.py: a server): its card reads it live - running, its link, its output, Stop
+    run: ran.map((s) => s.result?.run).filter(Boolean).at(-1) || "", tid: rs[0]?.TaskId,
     error: !bad ? "" : n > 1 ? `Step ${k} failed: ${why}` : `It failed: ${why}` };
 };
 // ...and once pressed it stays in the turn, pressed, until the owner writes again (general.press_lines draws it as a line from then on)

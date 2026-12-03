@@ -110,8 +110,13 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
         spawn.reset_mock()
         try: ingest.ingest_message(s, wa('w2', 'great - and can you bring the budget sheet?', stamp(-60)), llm=llm)
         finally: general.OPENING.discard(tid)
-    assert [c[0][0].__name__ for c in spawn.call_args_list] == ['_replan_general']           # the agent is woken to answer it
-    from taskuary import events
+    # ...under the reply that waits for his Send it waits by the box and wakes nobody (the owner, 2026-12-03); his press settles the card, and
+    # the one wake that follows is the agent's to answer her with
+    assert '_replan_general' not in [c[0][0].__name__ for c in spawn.call_args_list]
+    from taskuary import events, verdicts
+    with mock.patch.object(general, 'to_agent', return_value='told') as told:
+        assert verdicts.decide(s, s.get_review(rid), 'reject', None, None, 'owner')['ok']
+    told.assert_called_once()
     said = events.take(s, tid)[0]          # ...each as it happened: the draft, then her new line under it - never "written for" the newer one
     assert said.index(f'Card rv{rid} ') < said.index('budget sheet'), said
 

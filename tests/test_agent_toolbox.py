@@ -6,7 +6,7 @@ import json, re, unittest
 import pytest
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import agents, agenttools, config, guard, server, viewspec
+from taskuary import agents, agenttools, clis, config, guard, server, viewspec
 from taskuary.reports import REGISTRY
 from taskuary.store import MemoryStore
 
@@ -290,6 +290,36 @@ class TheServer(unittest.TestCase):
         self.assertIn(f'{len(words):,}', rest)                       # ...the whole file's length, past what is kept of it
         self.assertTrue(words[:attachtext.KEEP_CHARS].endswith(rest.removeprefix(agenttools.DONE).split('⟧')[0].lstrip('⟦')))      # ...the rest of what is kept, to its end
 
+    def test_a_strangers_session_raises_its_letter_as_a_card_and_no_other_card(self):
+        """The owner, 2026-12-03: "Never hide things.. All cards should work the same.." - a stranger's session wrote its letter as a mark in its
+        answer, filed once the turn was over; it raises it with the one card tool now. What its token may reach is unchanged: a reply or an
+        email waits for his press, any other card is refused with the reason."""
+        theirs = self.s.create_task({'Title': 'A quote for the roof', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
+        self.s.add_message({'TaskId': theirs, 'Channel': 'email', 'ExternalId': 'roof-1', 'ConversationId': 'roof', 'Subject': 'A quote for the roof',
+                            'FromName': 'Ray Colton', 'FromEmail': 'ray@vendor.example', 'SourceName': 'alex@northwind.example',
+                            'BodyText': 'Can you confirm the address?', 'Status': 'routed', 'Direction': 'in'})
+        st = {'X-Taskuary-Token': guard.stranger_token(SRV, theirs)}
+        r = rpc(theirs, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'reply', 'text': 'Hi Ray - 12 Harbor Road. Alex'}}, headers=st).json()['result']
+        self.assertFalse(r.get('isError'), r)
+        rv = self.s.pending_review(theirs, 'draft_reply')
+        self.assertTrue(rv and 'Harbor Road' in rv['DraftText'] and rv['Status'] == 'pending', rv)
+        before = len(self.s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (theirs,)))
+        for a in ({'kind': 'setting', 'changes': {'general_agent_hands': 'cli'}}, {'kind': 'system', 'type': 'sql', 'text': 'DELETE FROM task'}):
+            r = rpc(theirs, 'tools/call', {'name': 'propose', 'arguments': a}, headers=st).json()['result']
+            self.assertTrue(r['isError'], r); self.assertEqual(len(self.s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (theirs,))), before)
+
+    def test_a_read_only_launch_keeps_its_card_tool_and_nothing_else(self):
+        """A stranger's task on a CLI with no reviewer, and his own set to look things up only, launched with every tool off - so their letter was
+        a mark in their answer. They keep the read-only floor and get our server alone, on the task's own token; any other CLI is untouched."""
+        a = agenttools.card_argv('claude', self.tid, clis.readonly_args('claude', ['-p', '--dangerously-skip-permissions']))
+        self.assertEqual(a[a.index('--tools') + 1], ''); self.assertNotIn('mcp__*', a); self.assertNotIn('--dangerously-skip-permissions', a)
+        self.assertTrue(a[a.index('--mcp-config') + 1].endswith(f'TQ-{self.tid}.stranger.mcp.json')); self.assertIn('--strict-mcp-config', a)
+        self.assertEqual(set(a[a.index('--allowedTools') + 1].split(',')), {f'mcp__taskuary__{t}' for t in agenttools.STRANGER_TOOLS})
+        x = agenttools.card_argv('codex', self.tid, clis.readonly_args('codex', ['exec', '--full-auto']))
+        self.assertEqual(x[x.index('--sandbox') + 1], 'read-only'); self.assertTrue(any(f'/api/mcp?task={self.tid}' in s for s in x))
+        self.assertFalse(any(guard.TASK_ENV in s for s in x))              # ...the task's own token is its proof, never the shared one's
+        self.assertEqual(agenttools.card_argv('gemini', self.tid, ['-p']), ['-p'])
+
     def test_another_tasks_proof_is_refused(self):
         other = self.s.create_task({'Title': 'Someone else', 'Status': 'open'}, 'owner')
         r = c.post(f'/api/mcp?task={other}', headers=hdr(self.tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
@@ -304,7 +334,7 @@ class TheServer(unittest.TestCase):
         r = rpc(theirs, 'tools/list', headers=st)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual({t['name'] for t in r.json()['result']['tools']}, set(agenttools.STRANGER_TOOLS))
-        for name in ('search_tasks', 'search_messages', 'propose_reply', 'my_task'):
+        for name in ('search_tasks', 'search_messages', 'withdraw_draft', 'my_task'):
             r = rpc(theirs, 'tools/call', {'name': name, 'arguments': {'words': 'renewal'}}, headers=st).json()
             self.assertTrue(r['result']['isError'] and 'no tool named' in r['result']['content'][0]['text'], r)
         # ...with no day, on a task with no reminder, nothing is "taken off": it says what to give
@@ -559,6 +589,17 @@ class TheServer(unittest.TestCase):
         self.assertNotIn('person_tasks', agenttools.TOOLS, 'one tool for who a person is')
         cfg = json.loads(Path(agenttools.claude_config(self.tid)).read_text(encoding='utf-8'))['mcpServers'][agenttools.SERVER]
         self.assertNotIn('alwaysLoad', cfg, "a server-wide alwaysLoad: false would defer every tool, the per-tool flag too")
+
+    def test_past_work_is_listed_through_the_door_and_reads_the_hub_by_its_words(self):
+        """The owner, 2026-12-03: "hub notes should just be a tool call no?" - no model picks them before a start; the agent finds the tool
+        through find_tools and reads the Hub, his tasks and repositories with it."""
+        from taskuary import handbook
+        from tests import fake_embed
+        handbook.post(self.s, 'Renewal uplifts above 5% need Gail', 'Gail Moreno signs off any vendor uplift above 5%.', 'vendors', 'decision', 'agent')
+        text, err = tool(self.tid, 'find_tools', query='past_work')
+        self.assertFalse(err, text); self.assertIn('past_work', text)
+        with fake_embed.no_embedder(): text, err = tool(self.tid, 'past_work', query='vendor uplift')
+        self.assertFalse(err, text); self.assertIn('Gail Moreno signs off any vendor uplift above 5%.', text)
 
     def test_past_figures_reads_what_the_app_already_knows_in_numbers(self):
         """The owner, 2026-11-24: a renewal's agent asked him for last year's seat count while the signed renewal sat in his mail. The figures

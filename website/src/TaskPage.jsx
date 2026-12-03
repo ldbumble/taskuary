@@ -11,6 +11,7 @@ import SwitchAi from "./SwitchAi.jsx";
 import { switchChoices } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
+import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { canSend, cannotStart, draftCanSend, useCapabilities } from "./capabilities.js";
@@ -645,6 +646,7 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
 // `made`: an item Taskuary made - a report's run, a dashboard, an Advisor idea - read into a task's record (madeTask.js): this same page draws it,
 // its Came from the item's source, its chat the prompt that asked and the run that answered, its box the item's start, its row the item's moves
 // (taskMoves). Nothing is read for it here: the record is the item's, and opening it starts nothing
+let reposHeld = null;            // { at, list }: the GitHub repositories a task's page offers, read once a minute at most
 export default function TaskPage({ taskId: asked, made = null, listRow = null, onListChanged, onSelect, onClose, onFinish, walkLeave = null, onReminded, onLeave, onStay, onOpenTask,
   onChanged, autostart, onAutostarted, active = true, openAct, onActOpened, canvas = false,
   onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, saidDay = null, saidHand = null, litMove = "" }) {
@@ -679,9 +681,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const hasTranscript = !!detail?.transcript;
   const detailTaskStatus = detail?.task?.Status;
   useEffect(() => {
-    api.get("/api/sources").then(({ data }) => setRepos(
-      (data.data || []).filter((x) => x.Channel === "github" && x.Active).map((x) => x.Address)
-    )).catch(() => {});
+    // ...the repositories as last read, a minute at most - never read again beside every task's chat as it opens
+    if (reposHeld && Date.now() - reposHeld.at < 60000) { setRepos(reposHeld.list); return; }
+    api.get("/api/sources").then(({ data }) => { const list = (data.data || []).filter((x) => x.Channel === "github" && x.Active).map((x) => x.Address);
+      reposHeld = { at: Date.now(), list }; setRepos(list); }).catch(() => {});
   }, []);
   const stale = (id) => selRef.current !== id;
   const { agents, kinds, brainModels, generalBrains, codingOptions, agentsRead } = useAgents();
@@ -756,9 +759,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       // again and its calming poll counts the read as unchanged. Only while the page draws exactly what the server last said (an edit made
       // here in place is not that, and the next read puts the server's word back)
       const held = servedDetail.current, rev = held && held.data === detailNow.current && held.id === id ? held.data.rev : "";
-      // ...and the page's first read of a task says it was OPENED: its chat's next turn starts being prepared (server: general.warm)
-      const opened = held?.id !== id;
-      const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : opened ? { opened: 1 } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
+      const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
       if (stale(id)) return;
       // ...and "nothing new" is the fresh word too: what stands is the server's, pressable
       if (data?.same) { setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }
@@ -1657,6 +1658,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...and IT SAYS IT IS WORKING (the owner, 2026-10-27: "when you hit trust this sender it does not spin, it just hangs there"): the press
   // spins and both presses grey until the task has been read again with the sender trusted - one press, never two
   const [trusting, setTrusting] = useState(null);
+  useEffect(() => { setTrusting(null); }, [selected]);     // ...one task's Trust still out never holds the next task's back
   const trustPress = async (scope) => {
     if (trusting) return;
     const word = scope === "org" ? strangerLine(detail)?.trustOrg : strangerLine(detail)?.trust;
@@ -1664,7 +1666,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...A TRUST THAT STARTED NO AGENT SAYS WHY, AND THE WAY ON, WHERE HE LOOKS (locked rule 13, the owner 2026-11-30): a task only watched has
     // nothing held to start - its line (server.task_trust `said`) stands in the Agent section, opened as Send to agent opens it, over its box
     try {
-      const out = await runOperation(api, "task.trust", selected, scope ? { scope } : undefined);
+      const out = await trustTask(selected, scope);
       if (out?.said) setToAgent(selected);
       setChatRead((n) => n + 1); await loadDetail(selected); loadTasks(); onChanged?.();
     }
@@ -1760,14 +1762,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                             <Tooltip title={strangerLine(detail).why}><span>{strangerLine(detail).text}</span></Tooltip>
                             {/* ...pressable LOOKS pressable (the owner, 2026-10-27: "trust has to be clickable like a pill"): small round buttons */}
                             {!trustBoxed && strangerLine(detail).trust && <>{" "}
-                            <Button size="small" variant="outlined" data-tq-trust="" sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("")}
+                            <Button size="small" variant="outlined" data-tq-trust="" {...TRUST_PRESS} sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("")}
                               startIcon={trusting === "person" ? <CircularProgress size={11} color="inherit" /> : null}>
                               {strangerLine(detail).trust}
                             </Button>
                             {/* ...or their whole organisation (the owner, 2026-10-22: "hit trust domain and then all users from that domain are
                                 good"): everyone at that domain, Teams organisation or Slack workspace, from now on (senders.trust_org) */}
                             {strangerLine(detail).trustOrg && <>{" "}
-                            <Button size="small" variant="outlined" data-tq-trust-org="" sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("org")}
+                            <Button size="small" variant="outlined" data-tq-trust-org="" {...TRUST_PRESS} sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("org")}
                               startIcon={trusting === "org" ? <CircularProgress size={11} color="inherit" /> : null}>
                               {strangerLine(detail).trustOrg}
                             </Button></>}</>}
@@ -2126,12 +2128,15 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...A PRESS ON A KEPT COPY IS HELD, NEVER LOST (keptPress.js): taken where it landed, and run on the fresh read's same move once that is drawn
   const keptRef = useRef(null);
   const elOf = (b) => ({ verb: b.getAttribute("data-tq-verb") || "", text: b.textContent, card: b.closest("[data-tq-review-card]")?.getAttribute("data-tq-review-card") || "",
-    disabled: !!b.disabled || b.getAttribute("aria-disabled") === "true" });
+    now: b.hasAttribute("data-tq-trust-press") || b.getAttribute("data-tq-verb") === "trust", disabled: !!b.disabled || b.getAttribute("aria-disabled") === "true" });
+  // ...held only where it will run (keptPress.holds), and the fresh read it waits for asked NOW - never left to a poll that a calm page does not make
   const holdKept = (e) => {
     const b = fromKept && e.target.closest?.("button, [role=button], a[href]");
-    if (!b) return;
+    const key = b && keptKey(elOf(b), selected);
+    if (!key) return;
     e.preventDefault(); e.stopPropagation();
-    keptRef.current = keptKey(elOf(b), selected);
+    keptRef.current = key;
+    loadDetail(selected);
   };
   useEffect(() => {
     const key = keptRef.current;
@@ -2288,7 +2293,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // 2026-11-18: "just keep it with buttons but the buttons grayed out once you moved on") - never a pressed card's "Dismissed", no reason line
   const letterOf = Object.fromEntries((detail?.checklist || []).filter((i) => i.out).map((i) => [i.rid, i]));
   const passedCards = heldGroups(allReviews.filter(isPassed)).map((g) => { const r = g.reviews[0];
-    return { key: `passed:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, record: true, node: g.held ? <HeldSteps reviews={g.reviews} past />
+    return { key: g.held || r.Kind === "slot" ? `passed:${r.ReviewId}` : `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, record: true, node: g.held ? <HeldSteps reviews={g.reviews} past />
       : r.Kind === "slot" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} past /> : <ReviewDecision review={r} past /> }; });
   const decidedAsks = allReviews.filter((r) => decidedAsk(r) && !isCardReview(r));       // ...pressed, each stays its card in its turn
   const { asks: askCards, past: pressedCards } = splitHeld(allReviews.filter((r) => !isPassed(r)), [...asks, ...decidedAsks]), kept = askCards.flatMap((g) => (g.held ? g.reviews : [])).filter((r) => r.Status !== "pending");
@@ -2302,19 +2307,23 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...AND A DRAFT THE AGENT REPLACED stays a dimmed record where it stood (the owner, 2026-11-10: "it should go gray and then it should generate
   // new email action box under it"): by its time, as it stood while it waited (agentSummary.draftHome), the new card in the turn that wrote it
   const sentBox = sentStands(sentHere, inTurns);
-  const replacedCards = allReviews.filter(isReplaced).map((r) => ({ key: `replaced:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true,
+  const replacedCards = allReviews.filter(isReplaced).map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true,
     node: <ReviewDecision review={r} past /> }));
   // ...AND EVERY OTHER REPLY THAT DID NOT GO, the same: greyed in the turn that wrote it (walk 6, 2026-11-23: a second block drew the newest one
   // after the chat, under everything, with a live "Bring it back to send" - over a letter whose words had already gone out as an email)
-  const unsentCards = allReviews.filter((r) => isUnsentReply(r) && !isPassed(r) && !isReplaced(r)).map((r) => ({ key: `unsent:${r.ReviewId}`,
+  const unsentCards = allReviews.filter((r) => isUnsentReply(r) && !isPassed(r) && !isReplaced(r)).map((r) => ({ key: `rv:${r.ReviewId}`,
     at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true, node: <ReviewDecision review={r} past /> }));
   // ...AND THE REPLY THAT WAITS IS A CARD OF ITS TURN like every other (the one log, stage 8: the log places it - chatlog.advance - and the
   // page's own placing of it, under a turn it guessed or loose at the foot, is gone): drawn where its row stands, by its review
-  const replyNode = inTurns && pendingReview && replyCardShown(pendingReview) ? [{ key: `reply:${pendingReview.ReviewId}`, at: pendingReview.CreatedAt || "",
-    rid: pendingReview.ReviewId, waits: true, node: <Box data-tq-review={pendingReview.ReviewId}><ReviewDecision review={pendingReview} closeout={closeoutRv}
+  // ...ONE NODE FROM ITS DRAFT TO WHATEVER CAME OF IT (the owner, 2026-12-03: "All cards never change size from when they're rendered ever
+  // regardless of what you press, move on etc."): waiting, sent, set aside or replaced, a reply is the one card under the one key (`rv:`), so
+  // the card he pressed is the card that says Sent and the card his line greys - drawn by a second component per state, it was taken down and
+  // built again at another height, and the chat jumped under it
+  const replyNode = inTurns && pendingReview && replyCardShown(pendingReview) ? [{ key: `rv:${pendingReview.ReviewId}`, at: pendingReview.CreatedAt || "",
+    rid: pendingReview.ReviewId, waits: true, node: <ReviewDecision review={pendingReview} closeout={closeoutRv}
       went={sentHere?.id === pendingReview.ReviewId ? sentHere : null} toRow={inRow} onSent={sent}
       why={rec?.state === "draft_ready" ? rec.why || "" : ""}
-      onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /></Box> }] : [];
+      onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /> }] : [];
   const turnCards = [...replyNode, ...passedCards, ...batches.map((rs) => ({ key: `batch:${rs[0].Batch}`, at: rs[0].CreatedAt || "", rid: rs[0].ReviewId, waits: true, steps: true,
       node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> })), ...replacedCards, ...unsentCards, ...pressedCards.map((g) => ({ key: g.key, at: g.at, rid: g.reviews[0].ReviewId,
       node: g.held ? <HeldSteps reviews={g.reviews} onChanged={decided} /> : <PassedCard reviews={g.reviews} /> })),
@@ -2328,9 +2337,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, letter: true,
         node: <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} onChanged={decided} /> })),
     ...allReviews.filter((r) => r.Kind !== "action" && r.Kind !== "slot" && WENT.includes(r.Status) && r.ReviewId !== sentBox?.id)
-      .map((r) => ({ key: `sent:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, node: <SentReview {...sentCardOf(r)} /> }))];
+      .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, node: <ReviewDecision review={r} went={sentHere?.id === r.ReviewId ? sentHere : null} /> }))];
   // ...the reply that went is that card in its turn, so the chat's cards say it no second time - no "What was sent", no To over it
-  const sentCarded = !!sentReview && turnCards.some((c) => c.key === `sent:${sentReview.ReviewId}`);
+  const sentCarded = !!sentReview && turnCards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
   // ...the reply in it only once it is written (replyCardShown): a reply owed that nobody wrote is the agent's to draft - never an empty box
   // in the chat. A to-do no agent has touched (no turns) keeps its card over its box: there it is the way in
   const chatReview = !inTurns ? pendingReview : null;        // ...in a chat with turns the reply is its turn's card (replyNode)

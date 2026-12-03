@@ -691,7 +691,7 @@ def template(s) -> str: return ' '.join(_VARYING.sub('#', str(s or '').lower()).
 def notice_template(subject, body) -> tuple: return template(norm_subject(subject)), template(body)
 
 
-READINGS = ('summary', 'checklist', 'reword', 'offer', 'offer_is_reply', 'difficulty', 'sure', 'goal', 'done_when')
+READINGS = ('summary', 'checklist', 'reword', 'offer', 'offer_is_reply', 'sure', 'goal', 'done_when')
 def reused_verdict(store, msg: dict) -> dict | None:
     who, cls, meta = str(msg.get('from_email') or '').strip().lower(), msg.get('sender_class'), msg.get('mail_meta') or {}
     if not who or cls not in ('automated', 'bulk') or msg.get('idea_context'): return None
@@ -706,7 +706,7 @@ def reused_verdict(store, msg: dict) -> dict | None:
     except ValueError: return None
     if len({v.get('intent') for v in vs}) != 1 or vs[0].get('intent') not in REUSABLE: return None
     if store._one('SELECT 1 x FROM correction WHERE lower(Sender)=? AND CreatedAt>=? LIMIT 1', (who, str(same[-1]['CreatedAt'] or ''))): return None
-    # ...never the readings an older verdict carried (summary, to-dos, offer, difficulty): triage routes and names, the agent reads the rest
+    # ...never the readings an older verdict carried (summary, to-dos, offer): triage routes and names, the agent reads the rest
     v = {k: x for k, x in vs[0].items() if k not in ('notes', 'notes_applied', 'related_message_ids', 'existing_task_id', 'same_as', *READINGS)}
     return {**v, 'title': str(msg.get('subject') or v.get('title') or '')[:200], 'reused': True,
             'why': f"filed as the last {REUSE_AFTER} like it from {who} were - their verdict reused, no AI call ({str(v.get('why') or '')[:120]})"}
@@ -3514,16 +3514,18 @@ def _spawn(fn, *args, **kw):
     if fn is _auto_general: general.OPENING.add(args[1])
     # ...and so is an input handed to a chat agent (general.HANDED), from the hand-over until its pass is through - the burst it waits for
     # (PASS_GATHER), the idled agent it starts again - as a typed line is from the press (the owner, 2026-11-13: "it's like typing")
-    elif fn in (_pass_general, _replan_pass) and general.handles(args[0].get_task(args[1]) or {}):
+    # ...a coding agent's too (the owner, 2026-12-03: his Trust handed a coding task its mail and nothing said it was starting for five seconds)
+    elif fn in (_pass_general, _pass_coding, _replan_pass):
+        gen = general.handles(args[0].get_task(args[1]) or {})
+        mid = None if gen or fn is _pass_general else (args[2] or {}).get('message_id')
+        if (typed := isinstance(mid, int)):
+            with _TYPING_CV: _TYPING.setdefault(args[1], []).append(mid)
         general.hand(args[1])
         def fn(*a, _f=fn, **k):
             try: _f(*a, **k)
-            finally: general.hand(a[1], -1)
-    elif fn in (_pass_coding, _replan_pass) and isinstance(mid := (args[2] or {}).get('message_id'), int):
-        with _TYPING_CV: _TYPING.setdefault(args[1], []).append(mid)
-        def fn(*a, _f=fn, **k):
-            try: _f(*a, **k)
-            finally: _typed(a[1], mid)
+            finally:
+                general.hand(a[1], -1)
+                if typed: _typed(a[1], mid)
     threading.Thread(target=fn, args=args, kwargs=kw, daemon=True).start()
 
 

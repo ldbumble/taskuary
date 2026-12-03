@@ -351,6 +351,18 @@ class AForwardIsNotTheAnswer(unittest.TestCase):
                     if c['review'] == rid)
         self.assertEqual(card['status'], 'passed')                      # greyed as every card an input moved past, until its agent hears it
 
+    def test_her_draft_stands_greyed_though_his_forward_came_before_the_log_put_it(self):
+        """macOS CI: the forward landed before the log's worker had put her draft - drawn by nobody, it was gone from the chat. A card moved
+        past before its row was written stands where it was raised, greyed, as one that stood does."""
+        from unittest import mock
+        from taskuary import chatlog, conversation, ingest
+        with mock.patch.object(chatlog, 'advance_soon', lambda *a, **k: None), mock.patch.object(ingest, '_spawn'):
+            s, tid, rid = self._world(['gail@northwind.example'])
+        got = conversation.items(s, tid)
+        self.assertEqual([(x['kind'], x.get('status')) for x in got['items']], [('arrival', None), ('card', 'passed')])
+        self.assertEqual(got['items'][1]['review'], rid)
+        self.assertEqual(conversation.flow_breaks(conversation.items(s, tid), got), [])
+
     def test_with_no_agent_to_hear_it_her_reply_goes_to_an_agent_to_write(self):
         """The reply was the arrival writer's - no agent conversation on the task, so none hears his forward. Greyed as moved past (the chat
         moved on), with nothing at work and nothing lit, it was a dead end. The reply owed goes to an agent to write, as an arrival's does."""

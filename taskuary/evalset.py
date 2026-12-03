@@ -377,10 +377,10 @@ def jev_state(c: dict, thread: dict, soul: str = '', learned: str = '', notes=()
             "PAST VERDICTS on related mail:\n" + ('\n'.join(f'- {n}' for n in notes) or '(none)') + f"\n\nTHE MESSAGE:\n{msg}")
 
 
-def evaluate_jev(store, cases: list, key: str, notes: str = 'asof', learned: bool = True, verbose=True) -> dict:
+def evaluate_jev(store, cases: list, key: str, notes: str = 'asof', learned: bool = True, verbose=True, kind: str = 'typesafe') -> dict:
     """The same cases through the decision model, told what evaluate tells the chat brain: SOUL, LEARNED and the past verdicts
     ('asof' = only those on file when the message arrived)."""
-    from . import jev
+    from . import decide
     from .ingest import others_on_thread, owner_addresses, relevant_notes
     from . import memory
     mine, conf, rows = owner_addresses(store), Counter(), []
@@ -391,7 +391,7 @@ def evaluate_jev(store, cases: list, key: str, notes: str = 'asof', learned: boo
         thread = others_on_thread(thread_store(c), msg, mine)
         src = store if notes == 'today' else _AsOf(store, c.get('sent_at')) if notes == 'asof' else None
         ns, _ = relevant_notes(src, [msg['from_email'] or ''], f"{msg['subject']} {msg['body']}"[:4000], subject=msg['subject']) if src else ([], 0)
-        try: r = jev.triage(key, jev_state(c, thread, soul, lrn, ns))
+        try: r = decide.triage(key, jev_state(c, thread, soul, lrn, ns), kind=kind)
         except Exception as e: print(f"  ERR {c['id']}: {e}"); continue
         conf[(c['label'], r['intent'])] += 1
         rows.append({'id': c['id'], 'label': c['label'], 'got': r['intent'], 'ok': r['intent'] == c['label'], 'kind': r['kind'], 'p': r['p'],
@@ -446,10 +446,11 @@ def run(store, what: str, home: Path, share_to=None, llm=None):
         print(f'{len(cases)} anonymised cases -> {p}  (review it before it leaves the machine)')
         return p
     if what == 'jev':
-        row = next((c for c in store.list_connectors() if c['Type'] == 'typesafe' and c['Active']), None)
-        if not row: raise SystemExit(f"no active TypeSafe Jev connector - add one under {words.name('ai')} first")
+        from . import decide
+        row = decide.picked(store)
+        if not row: raise SystemExit(f"no decision-model card with a key (TypeSafe Jev or SubQ Snap) - add one under {words.name('ai')} first")
         key, strong = store.get_connector(row['ConnectorId'], with_secret=True)['Secret'] or '', [c for c in cases if not c['weak']]
-        out = {k: evaluate_jev(store, strong, key, **kw) for k, kw in {'asof': dict(notes='asof'), 'bare': dict(notes='none', learned=False)}.items()}
+        out = {k: evaluate_jev(store, strong, key, kind=row['Type'], **kw) for k, kw in {'asof': dict(notes='asof'), 'bare': dict(notes='none', learned=False)}.items()}
         Path(home, 'eval').mkdir(parents=True, exist_ok=True); (Path(home) / 'eval' / 'jev_last.json').write_text(json.dumps(out, indent=1, default=str), encoding='utf-8')
         return out
     if what in ('evaluate', 'ablate'):

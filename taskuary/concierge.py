@@ -4247,6 +4247,9 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
             terminal.close(s.sid)
             store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
     except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
+    # ...and what his press kept running for it (a server, serve.py) ends with it: nothing of a closed task's runs on
+    from . import serve
+    serve.stop_task(tid)
     if note and not closed: store.add_comment(tid, actor, 'human', note)
     if not closed: store.update_task(tid, {'Status': status}, actor)
     # ...and a start in flight for a line of his is over with it: the turn it was opening was stopped by the close, and the mark it left read

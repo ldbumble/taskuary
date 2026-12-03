@@ -116,7 +116,7 @@ test("a bulk job is the same card with its rows, its press doing them all", asyn
 test("a reply that went is the same card, its press row turned to what the press did - in place, no second card", async () => {
   const { card, sent } = await P, html = card(reply({ Status: "approved", FinalText: "Thanks Erin - the plans are attached.", DecidedAt: "2026-11-24 09:05:00" }));
   assert.equal(one(html), 1); assert.match(html, /data-tq-act-state="sent"/); assert.match(html, /data-tq-pressed="sent"/);
-  assert.doesNotMatch(html, /<textarea/, "its words stand as they went"); assert.equal(press(html).length, 0);
+  assert.match(html, /<textarea[^>]*readonly/i, "its words stand as they went, in the box they stood in, only read"); assert.equal(press(html).length, 0);
   assert.equal(one(sent({ id: 31, text: "Thanks", channel: "email", to: "Erin Blake", subject: "Re: Plans" })), 1, "the record of a send is the same card");
 });
 
@@ -233,12 +233,14 @@ test("a sent email keeps its files and no Attach", async () => {
 });
 
 // ...AND A PRESS THAT OPENS SOMETHING UNDER ITS CARD SAYS SO (data-tq-opens-under), so the chat keeps the card where it stood (GeneralWorkspace's
-// fold) - Connect on a network not set up drew its setup under the card, and the chat jumped to the setup's foot
-test("Connect and a bulk row's Open are presses that open under what was pressed", async () => {
+// fold): a bulk row's Open. CONNECT OPENS NOTHING IN ITS CARD (the owner, 2026-12-03: it opens the connection's own page, as from Settings - its
+// setup under the card took a 442 px post to 1088)
+test("a bulk row's Open is a press that opens under what was pressed; Connect opens nothing in its card", async () => {
   const { card, bulk } = await P;
   const post = act({ action: "run_tool", type: "linkedin_post", network: "LinkedIn", text: "Three tools, compared." }, { connect: { label: "Connect LinkedIn", href: "#connector=linkedin", says: "LinkedIn isn't connected" },
     Connect: { label: "Connect LinkedIn", href: "#connector=linkedin", says: "LinkedIn isn't connected" } });
-  assert.match(card(post), /<button[^>]*data-tq-opens-under=""[^>]*>(?:<span[^>]*>.*?<\/span>)?Connect LinkedIn/);
+  assert.match(card(post), /<button[^>]*data-tq-act-connect=""[^>]*>(?:<span[^>]*>.*?<\/span>)?Connect LinkedIn/);
+  assert.doesNotMatch(card(post), /<button[^>]*data-tq-opens-under=""[^>]*>(?:<span[^>]*>.*?<\/span>)?Connect LinkedIn/);
   const letter = (id) => reply({ ReviewId: id, Kind: "slot", Batch: "b1", MessageId: null, Deliver: JSON.stringify({ channel: "email", to: [`owner${id}@vendor.example`], subject: "Renewal" }) });
   assert.match(bulk([letter(1), letter(2), letter(3)]), /<button[^>]*data-tq-opens-under=""[^>]*aria-expanded="true"[^>]*>Hide/);
 });

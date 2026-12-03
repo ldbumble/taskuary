@@ -5,6 +5,10 @@
 // it - Taskuary's own tools over /api/mcp, files made in its folder (fixture_gallery.py) - then opened on the real task page in Chrome and shot
 // wide, narrow and dark, and the presses a card has pressed (a tick, Open, Send, a press that fails, Connect, Download all). The shots are for
 // looking at: README.txt beside them says what each shape was answered, which buttons stood, and what the page said that it should not.
+// SIZE=1: EVERY CARD KEEPS ITS BOX (the owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless of what you
+// press, move on etc.") - each shape seeded afresh for each way a card is settled (his press, a second press, his no, his line past it, a
+// press that fails, a restart then his press), every painted frame read: each card's height from its first draw, and where the chat stood.
+// SIZE.txt is the table: kind x settle -> each card's heights seen, frames in which the last card's foot stood below the view, moves up.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -272,8 +276,8 @@ try {
   await api("/api/fixture/outbox", { delay: 0.6 });
   await fx("world", { connect: ["linkedin"], lands: ["linkedin_post"], github: true, delay: 0.4 });
   await mkdir(OUT, { recursive: true });
-  const made = {};
-  for (const [k, f] of Object.entries(SHAPES)) {
+  const made = {}, SIZE = !!process.env.SIZE;
+  for (const [k, f] of Object.entries(SIZE ? {} : SHAPES)) {
     if (ONLY.length && !ONLY.includes(k)) continue;
     try { made[k] = await f(); } catch (e) { said.push(`${k}: NOT SEEDED - ${e.message}`); }
   }
@@ -378,6 +382,55 @@ try {
     return out.join(" | ");
   };
   const flush = () => writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n");
+  if (SIZE) {
+    // ...each card's box in every painted frame, by the node itself (a card built again under another node is another row: `gone`, `new`)
+    const watch = () => page.evaluate(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"); if (!v) return false;
+      v.scrollTop = v.scrollHeight; const ids = new WeakMap(); let n = 0; window.__sz = { cards: {}, frames: 0, off: 0, ups: 0, top: v.scrollTop, under: 0 };
+      const tick = () => { const z = window.__sz; if (!z || z.stop) return; z.frames++;
+        const cs = [...v.querySelectorAll(".tq-turn-frame")].filter((c) => !c.parentElement.closest(".tq-turn-frame"));
+        for (const c of cs) { if (!ids.has(c)) ids.set(c, ++n); const k = ids.get(c), h = Math.round(c.getBoundingClientRect().height);
+          const e = z.cards[k] ||= { what: (c.getAttribute("data-tq-review-kind") || [...c.attributes].map((a) => a.name).find((a) => /^data-tq-/.test(a)) || "frame").replace("data-tq-", ""), hs: [], first: z.frames, last: 0 };
+          if (h && e.hs[e.hs.length - 1] !== h) e.hs.push(h); e.last = z.frames; }
+        if (v.scrollTop < z.top - 1) z.ups++; z.top = v.scrollTop; { const b = cs.length && cs[cs.length - 1].getBoundingClientRect().bottom; if (b && b > v.getBoundingClientRect().bottom + 2) z.off++; }
+        // ...and nothing of the agent's under a card that waits: the last waiting card's foot against the chat's last drawn thing
+        requestAnimationFrame(() => setTimeout(tick, 0)); }; requestAnimationFrame(() => setTimeout(tick, 0)); return true; });
+    const took = () => page.evaluate(() => { const z = window.__sz; if (!z) return null; z.stop = true; return z; });
+    const line = async () => { const b = await page.$("[placeholder^=\"Message the agent\"]") || await page.$("[data-tq-task-page] [data-tq-composer] textarea"); if (!b) return "NO BOX";
+      await b.click(); await page.keyboard.type("Hold it - the numbers changed."); await page.keyboard.press("Enter"); return "typed his line"; };
+    const NO = /^(Dismiss|Don.t \w+.*|Not now|Reject|Skip|No)$/;
+    // ...what settles a card of this shape by his yes: its own presses, as the gallery presses them
+    const yes = async (t) => { const out = []; await t.before?.();
+      for (const [re, name, wait = 3500] of t.press || []) { out.push(re === null ? "waited" : typeof re === "function" ? await re(page) : await press(re)); await sleep(wait); }
+      await t.after?.(); return out.join(", ") || "nothing to press"; };
+    const SETTLES = { press: yes, twice: async (t) => { const a = await yes(t); const last = (t.press || []).filter(([re]) => re instanceof RegExp).pop();
+        const b = last ? await press(last[0]) : ""; await sleep(2500); return `${a}; again: ${b}`; },
+      no: async () => { const d = await press(NO); await sleep(3500); return d; },
+      line: async () => { const d = await line(); await sleep(6000); return d; },
+      fails: async (t) => { await api("/api/fixture/outbox", { fail: "The mailbox refused the message: 550 mailbox unavailable." });
+        await fx("world", { refuse: Object.fromEntries(["linkedin_post", "jira_comment", "jira_move", "quickbooks_bill", "bluesky_post"].map((k) => [k, "The service refused it: 503."])) }).catch(() => {});
+        const d = await yes(t); await api("/api/fixture/outbox", { delay: 0.6 }); await fx("world", { lands: ["linkedin_post", "jira_comment", "jira_move", "quickbooks_bill"] }).catch(() => {}); return d; },
+      restart: async (t) => { await fx("down", { taskId: t.taskId }); await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); await watch(); await sleep(400); return `restarted; ${await yes(t)}`; } };
+    const KINDS = (process.env.KINDS || "email,reply,replyversions,chatreply,post,postbrowser,postset,postline,reddit,push,comment,jira,qbobill,syswrite,settings,skill,bulk,bulkposts,line,shell,handover,signin,"
+      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
+    const table = ["kind | settle | what was done | cards: heights seen (px) | frames | off the foot | moves up | verdict"];
+    for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
+      if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;
+      let row = `${k} | ${sn} | `;
+      try { const t = await SHAPES[k](); await open(t.taskId, 1440, "light");
+        if (!(await watch())) throw new Error("no chat"); await sleep(500);
+        await page.screenshot({ path: path.join(OUT, `${k}-${sn}-0.png`), captureBeyondViewport: false });
+        const did = await f(t); const z = await took();
+        await page.screenshot({ path: path.join(OUT, `${k}-${sn}-1.png`), captureBeyondViewport: false });
+        // ...a card taken down with another standing in its box from the next frame, at its height: the same footprint, built again
+        const again = (c) => Object.values(z.cards).some((n) => n !== c && n.first >= c.last && n.first <= c.last + 3 && n.hs.length === 1 && n.hs[0] === c.hs[c.hs.length - 1]);
+        const cards = Object.entries(z.cards).map(([id, c]) => `${c.what}#${id} ${c.hs.join(">")}${c.first > 3 ? " (new)" : ""}${c.last < z.frames - 2 ? (again(c) ? " (built again, same box)" : ` (GONE at frame ${c.last})`) : ""}${c.first > 3 ? ` from frame ${c.first}` : ""}`);
+        const bad = Object.values(z.cards).some((c) => c.hs.length > 1 || (c.last < z.frames - 2 && !again(c))) || z.ups || z.off;
+        row += `${String(did).slice(0, 90)} | ${cards.join("; ") || "none"} | ${z.frames} | ${z.off} | ${z.ups} | ${bad ? "MOVES" : "same"}`;
+      } catch (e) { row += `NOT RUN - ${e.message.slice(0, 160)}`; }
+      table.push(row); console.log(row); await writeFile(path.join(OUT, "SIZE.txt"), table.join("\n") + "\n");
+    }
+    said.push(...table);
+  }
   for (const [k, t] of Object.entries(made)) {
     said.push(`${k}  (task ${t.taskId})`, ...t.said);
     // ...and where each of its cards stands in the store as the page is opened: a card greyed on the screen is one something settled

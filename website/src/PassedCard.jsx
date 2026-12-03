@@ -14,9 +14,11 @@ import { safeHref } from "./shownPages.js";
 // ...greyed, every control in it off at once - a disabled fieldset turns off each button, box and field under it, and `inert` the links drawn
 // as text too: no press, no focus, no Tab stop. Once: a card inside one (a bulk card's rows) is greyed by it, never twice as faint
 const Within = React.createContext(false);
-const GREY = { border: 0, margin: 0, padding: 0, minWidth: 0, opacity: 0.6, filter: "grayscale(1)", pointerEvents: "none" };
-export const MovedPast = ({ on, children }) => { const inside = React.useContext(Within); return !on || inside ? children
-  : <Within.Provider value><fieldset disabled inert="" data-tq-moved-past="" aria-disabled="true" style={GREY}>{children}</fieldset></Within.Provider>; };
+// ...GREYED WHERE IT STANDS, THE SAME CARD (the owner, 2026-12-03: a card never changes size, whatever came of it): the frame is there from the
+// card's first draw, plain, and greying only turns it off - put around the card as it greyed, the card under it was taken down and built again
+const PLAIN = { border: 0, margin: 0, padding: 0, minWidth: 0 }, GREY = { ...PLAIN, opacity: 0.6, filter: "grayscale(1)", pointerEvents: "none" };
+export const MovedPast = ({ on, children }) => { const inside = React.useContext(Within); return inside ? children
+  : <Within.Provider value={!!on}><fieldset {...(on ? { disabled: true, inert: "", "data-tq-moved-past": "", "aria-disabled": "true" } : {})} style={on ? GREY : PLAIN}>{children}</fieldset></Within.Provider>; };
 
 // the press a card took, drawn pressed: "approved" | "dismissed" (| "failed", the held steps') - or any other with its own `label` (a reply's
 // "✓ Sent", a landing's "✓ Pushed"). A MARK, NEVER A BUTTON (the owner, 2026-11-11: "a card that cannot be pressed shows no button" - the card
@@ -36,7 +38,7 @@ export default function PassedCard({ reviews }) {
   // ...and what its press did, in the act's own word and one line (reviewProposal.outcomeOf - the one every pressed card reads)
   const o = outcomeOf(r);
   return (
-    <Artifact data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} sx={{ px: 1.5, py: 1.25 }}>
+    <Artifact box={r.ReviewId} data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} sx={{ px: 1.5, py: 1.25 }}>
       <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>
         {rs.length > 1 ? `${title} - ${rs.length} steps` : title}</Typography>
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}

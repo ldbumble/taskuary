@@ -91,107 +91,65 @@ def _known_world():
     return s, tid, old
 
 
-class RecallTests(unittest.TestCase):
-    def setUp(self): context._recalled.clear()
+class PastWorkToolTests(unittest.TestCase):
+    """THE OWNER'S PAST WORK IS A TOOL CALL, NEVER A PRELOAD (the owner, 2026-12-03: "hub notes should just be a tool call no?"). A light model
+    picked the Hub notes, closed tasks and repository a task might need before every start (~14K tokens a pick). Now no start asks a model
+    anything about it, and the agent's past_work tool finds them by meaning, else by their words - with no model call inside it either."""
 
-    def test_the_brief_leads_with_the_hub_notes_past_tasks_and_repository_this_task_is_about(self):
-        s, tid, old = _known_world()
-        calls = []
-        with fake_embed.reads(PORTAL, calls): text = context.build(s, tid)
-        self.assertIn(context.KNOWN_HEAD, text)
-        known = text.split(context.KNOWN_HEAD, 1)[1].split('\n## ', 1)[0]
-        self.assertIn('Likely repository: northwind/portal - earlier tasks on the same thing worked in it (TQ-%04d)' % old, known)
-        self.assertIn('the ledger db table pay_people', known)                       # the Hub note, its body's gist with it
-        self.assertIn('TQ-%04d Blank payroll portal login for a new hire' % old, known)
-        self.assertIn('no job code in pay_people', known)                             # ...and how it ended
-        self.assertNotIn('Month-end close', known); self.assertNotIn('Ledger close ran late', known)
-        self.assertLess(text.index(context.KNOWN_HEAD), text.index('## About the owner'))     # read first, before the background
-        self.assertEqual(len(calls), 1)                                               # one judgement for every list
-        with fake_embed.reads(PORTAL, calls): context.build(s, tid); context.for_prompt(s, tid)
-        self.assertEqual(len(calls), 1)                                               # ...made once per task, every turn reuses it
-
-    def test_a_task_closed_between_two_picks_adds_a_line_at_the_end_so_the_next_pick_reads_the_rest_from_the_cache(self):
-        """The pick's lists are the head of its prompt (textsim.pick). Newest first, the close between two tasks' picks put a line at the
-        top of the closed tasks and renumbered every one under it - each pick a new prompt (8% of a week's 'rank' tokens cached)."""
-        s, tid, old = _known_world()
-        for i in range(30): _closed(s, f'Vendor statement {i} reconciled', 'ray@northwind.example', 'Matched.', days=30 - i)
-        calls = []
-        with fake_embed.reads(PORTAL, calls): context.recall(s, tid)
-        new = _closed(s, 'Trainly seats added for the new starter', 'gail@northwind.example', 'Added.', days=0)
-        context._recalled.clear()
-        with fake_embed.reads(PORTAL, calls): context.recall(s, tid)
-        a, b = (c.rpartition('\n\nTHE TASK:\n')[0] for c in calls)
-        common = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a))
-        self.assertGreaterEqual(common, 0.95 * len(a))
-        self.assertTrue(b.endswith('Trainly seats added for the new starter'), 'the new close is the last line')
-        with mock.patch.object(context, 'DONE_POOL', 10): pool = context.past_pool(s)
-        self.assertEqual([d['TaskId'] for d in pool][-2:], [pool[-2]['TaskId'], new])
-        self.assertEqual(len(pool), 10, 'the newest ten, from the day the tenth closed')
-
-    def test_the_general_agent_reads_it_too_and_never_the_best_voted_notes_on_other_things(self):
-        from taskuary import general
-        s, tid, old = _known_world()
-        with fake_embed.reads(PORTAL): user = general._prompt(s, tid)[1]
-        self.assertIn('Already known about this', user); self.assertIn('northwind/portal', user); self.assertIn('pay_people', user)
-        self.assertNotIn('Month-end close', user)
-
-    def test_with_embeddings_the_same_picks_come_from_meaning(self):
-        s, tid, old = _known_world()
-        with fake_embed.meaning(PORTAL): rc = context.recall(s, tid)
-        self.assertEqual(rc['past'], [old]); self.assertEqual(rc['repo'], 'northwind/portal')
-        self.assertEqual([p['Title'] for p in rc['hub']], ['Payroll portal logins are created from the ledger db table pay_people'])
-
-    def test_no_ai_and_no_embedder_recalls_nothing_rather_than_guessing(self):
-        s, tid, old = _known_world()
+    def no_rank(self, asked=None):
+        "Every model built is recorded by its job (`asked`) - and a 'rank' one is an error a caller cannot swallow."
         from taskuary import llm
-        with fake_embed.no_embedder(), mock.patch.object(llm, 'build_llm', return_value=None): text = context.build(s, tid)
-        self.assertNotIn(context.KNOWN_HEAD, text); self.assertNotIn('Month-end close', text)
+        asked = [] if asked is None else asked
+        def build_llm(*a, job=None, **k):
+            asked.append(job)
+            if job == 'rank': raise AssertionError('a model was asked to rank what the agent might need')
+            return lambda *a, **k: 'Pay_people has no job code for the hire.'
+        return mock.patch.object(llm, 'build_llm', build_llm)
 
-    def test_the_judgement_starts_when_the_line_is_taken_and_the_turn_waits_on_that_one(self):
-        """A FIRST TURN WAITED ON ITS OWN RECALL (speed round, 2026-11-18): the one light model call that reads the closed tasks' titles ran
-        inside the turn, before the CLI was handed its prompt - ~3 s of ~4 on a store of a few hundred tasks. It starts as the owner's line
-        is taken (general.warm); the turn's brief waits on that same judgement. Asserted on the order of what happened, never on time:
-        the judgement was already under way when the turn asked for it, and the model was asked once."""
-        import threading
-        from taskuary import general, llm, terminal
+    def test_an_agent_start_makes_no_rank_model_call_and_the_brief_preloads_nothing(self):
+        from taskuary import general, repochoice, terminal
         s, tid, old = _known_world()
         s._exec('UPDATE task SET Kind=? WHERE TaskId=?', ('general', tid))       # ...a chat, whose prompt reads the brief (context.for_prompt)
-        context._recalled.clear(); context._judging.clear()                      # ...nothing judged before the line
-        row = s.get_connector_by_type('openai')
+        row = s.get_connector_by_type('openai')                                    # ...with an AI connected, which the old pick asked
         s.save_connector({'ConnectorId': row['ConnectorId'], 'Active': 1, 'Secret': 'sk-test', 'Name': 'Work model', 'ConfigJson': '{"model":"gpt-test"}'}, 'owner')
-        ranked, asked, turn = [], [], threading.current_thread().name
-        pick = fake_embed.reader(PORTAL)
-        def rank(system, user, **k): ranked.append(threading.current_thread().name); return pick(system, user, **k)
-        def build_llm(*a, job=None, **k): return rank if job == 'rank' else (lambda *a, **k: 'Pay_people has no job code for the hire.')
-        real = context.recall
-        def recall(*a, **k):
-            asked.append(bool(getattr(context, '_judging', None)) or bool(context._recalled))   # under way (or made) as the turn asks?
-            return real(*a, **k)
-        with fake_embed.no_embedder(), mock.patch.object(llm, 'build_llm', build_llm), mock.patch.object(context, 'recall', recall), \
-             mock.patch.dict(terminal.SESSIONS, {}, clear=True):
+        asked = []
+        with fake_embed.no_embedder(), self.no_rank(asked), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
             general.take_line(s, tid, 'Why does the new hire still show blank logins?')
             user = general._prompt(s, tid)[1]
-        self.assertTrue(asked, 'the turn read what is known about its task')
-        self.assertTrue(asked[0], 'the turn asked for the judgement before anything had started it')
-        self.assertEqual(len(ranked), 1, f'the titles were read {len(ranked)} times')
-        self.assertNotEqual(ranked[0], turn, 'the judgement ran in the turn itself')
-        self.assertIn('pay_people', user)                                           # ...and the brief carries its picks
+            text = context.build(s, tid)
+            hints = repochoice.block(s, tid, 'C:/scratch/TQ')
+        import time; time.sleep(0.3)                                               # ...nothing judging behind the turn either
+        self.assertNotIn('rank', asked)
+        for said in (text, user, hints):
+            self.assertNotIn('Already known about this', said); self.assertNotIn('pay_people', said)
 
-    def test_the_judgements_kept_are_bounded(self):
-        with mock.patch.object(context, 'RECALL_KEPT', 3):
-            for i in range(5): context._keep(('s', i, 'about', ''), context.NOTHING, 60)
-        self.assertEqual([k[1] for k in context._recalled], [2, 3, 4])
-
-    def test_a_strangers_task_recalls_nothing(self):
+    def test_it_finds_a_hub_note_and_a_closed_task_by_their_words_with_no_model_and_no_embedder(self):
         s, tid, old = _known_world()
-        s._exec('UPDATE task SET OriginBase=? WHERE TaskId=?', ('stranger', tid))
-        with fake_embed.reads(PORTAL): self.assertEqual(context.recall(s, tid), context.NOTHING)
+        with fake_embed.no_embedder(), self.no_rank(): said = agenttools_call(s, tid, 'payroll portal login')
+        self.assertIn('Payroll portal logins are created from the ledger db table pay_people', said)     # the Hub note, whole
+        self.assertIn('not the 2023 archive copy', said)
+        self.assertIn('"ref": "TQ-%04d"' % old, said); self.assertIn('Blank payroll portal login for a new hire', said)   # the closed task...
+        self.assertIn('no job code in pay_people', said)                                                # ...how it ended
+        self.assertIn('northwind/portal', said)                                                         # ...and where it was worked
+        self.assertNotIn('Month-end close', said); self.assertNotIn('Ledger close ran late', said)
 
-    def test_the_coding_seed_names_the_likely_repository_among_its_hints(self):
+    def test_with_embeddings_it_finds_them_by_meaning(self):
         s, tid, old = _known_world()
-        from taskuary import repochoice
-        with fake_embed.reads(PORTAL): block = repochoice.block(s, tid, 'C:/scratch/TQ')
-        self.assertIn('northwind/portal - earlier tasks on the same thing worked in it', block.split('What Taskuary knows', 1)[1])
+        with fake_embed.meaning(PORTAL), self.no_rank(): said = agenttools_call(s, tid, 'new hire record in the portal')
+        self.assertIn('pay_people', said); self.assertIn('TQ-%04d' % old, said); self.assertIn('northwind/portal', said)
+        self.assertNotIn('Month-end close', said)
+
+    def test_a_store_with_no_history_answers_nothing_found_with_the_way_on(self):
+        s = _store()
+        tid = s.create_task({'Title': 'Brand new thing', 'Kind': 'general', 'OriginBase': 'owner'}, 't')
+        from taskuary import agenttools
+        with fake_embed.no_embedder(), self.no_rank(): said = agenttools_call(s, tid, 'payroll portal login')
+        self.assertIn('Nothing', said); self.assertIn(agenttools.NEXT_STEP, said)
+
+
+def agenttools_call(s, tid, query):
+    from taskuary import agenttools
+    return agenttools.call(s, tid, 'past_work', {'query': query}, {})
 
 
 class FileTests(unittest.TestCase):

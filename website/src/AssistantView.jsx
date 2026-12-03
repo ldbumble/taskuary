@@ -35,7 +35,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { useBeat } from "./pressResult.js";
-import { aheadChat, aheadTask, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -2125,7 +2125,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     }
     // ...no rail rides along (a light answer, 2026-11-06): the rail on screen takes the walk's word from it - the same object in the ref and
     // the state, so a read the press took off stays off (the hold in `leaving`) - and the rail is read behind it, never waited on
-    else { const p = withWalk(pileRef.current, data.walk); if (p !== pileRef.current) { pileRef.current = p; setPile(p); } loadPile(true); }
+    // ...once the row it opened has had its own read (taskDetail.afterRead): built beside it, that rail held the task's own read up
+    else { const p = withWalk(pileRef.current, data.walk); if (p !== pileRef.current) { pileRef.current = p; setPile(p); }
+      if (card?.tid) afterRead(card.tid).then(() => loadPileRef.current?.(true)); else loadPile(true); }
   }, [holdPile, loadPile, putOnTable, say]);
 
   // a line of the assistant's own that needs no turn

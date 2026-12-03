@@ -187,6 +187,21 @@ def test_a_failed_post_is_over_once_the_chat_moves_past_it_and_its_going_up_afte
     assert w.s._one('SELECT COUNT(*) AS n FROM kept WHERE ReviewId=?', (a,))['n'] == 1
 
 
+def test_a_post_that_goes_up_is_said_once_whenever_the_chats_worker_settles_its_card(w, monkeypatch):
+    """The code judge, 2026-12-03: went_up wrote the post's result, the chat's worker settled its card on that write (drawn posted), and only
+    then was the card read as over - so a second line said it again; read before the worker ran, none. Over before the write: one line, on
+    the card none; over by the write: on the card, no line - whichever beat the worker runs on."""
+    from taskuary import cardqueue, chatlog
+    a = w.post(); w.says('Set up for your press.'); w.read()
+    p = json.loads(w.s.get_review(a)['DraftText'])
+    w.s._exec("UPDATE review SET Status='approved', DecidedAt=datetime('now'), FinalText=? WHERE ReviewId=?", (json.dumps({**p, 'result': {'browser': True, 'told': 1}}), a))
+    w.s._review_changed(a); chatlog.settled(10)
+    monkeypatch.setattr(chatlog, 'advance_soon', lambda st, t: chatlog.advance(st, t))     # ...the worker at its quickest: on the write itself
+    assert cardqueue.went_up(w.s, w.s.get_review(a), url='https://social.example/p/2')
+    assert w.s._one('SELECT View FROM chatlog WHERE TaskId=? AND Key=?', (w.tid, f'r:{a}'))['View'], 'over by the write: settled posted'
+    assert not w.s._one('SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Key=?', (w.tid, f'n:went{a}')), 'said on its card, never a line again'
+
+
 def test_a_second_pass_never_runs_beside_the_one_at_work_and_the_one_at_work_goes_once_more(w, monkeypatch):
     import threading
     from taskuary import chatlog

@@ -170,10 +170,9 @@ def keep(store, tid: int, key: str, view: dict) -> bool:
 
 
 def went(store, tid: int, rid: int, said: str) -> None:
-    """What came of review `rid` after its card settled (a post that went up once the chat had moved past it: cardqueue.went_up) is a new line at
-    the chat's foot, `said` - the settled card is never written again. Nothing where its card is not over yet: it says so itself as it settles."""
-    if store._one('SELECT 1 AS x FROM kept WHERE ReviewId=?', (int(rid),)):
-        put(store, tid, 'note', f'n:went{int(rid)}', {'at': time.time(), 'text': said}, src=f'review:{int(rid)}')
+    """What came of review `rid` after its card settled (a post that went up once the chat had moved past it: cardqueue._settle) is a new line at
+    the chat's foot, `said` - the settled card is never written again."""
+    put(store, tid, 'note', f'n:went{int(rid)}', {'at': time.time(), 'text': said}, src=f'review:{int(rid)}')
 
 
 def update(store, tid: int, key: str, state=None, **patch) -> bool:

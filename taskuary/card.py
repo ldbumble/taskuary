@@ -417,10 +417,12 @@ def final(store, rows: list, on: bool = False) -> dict | None:
     of it is over - else None. Not over while the chat has not gone on past it (`on`): a Send that may still have gone (doubt), an act whose
     failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door."""
     from .proposals import retryable
+    from .verdicts import pressing
     out = {}
     for r in (x for x in rows if x):
         v = view(store, r, set())
-        if v['state'] not in SETTLED: return None
+        # ...nor while its press is still at work on it (verdicts.decide): what came of it - its agent told - is part of it
+        if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
         out[str(r['ReviewId'])] = {**v, 'row': _as_drawn(store, r), **({'was': w} if (w := drawn(r).get('was')) else {}),
                                    **({'post': c} if (c := post(store, r)) else {})}

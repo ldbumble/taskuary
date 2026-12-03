@@ -8,7 +8,7 @@ from unittest import mock
 
 from taskuary import hooks, presspolicy as pp, proposals, shellgate as sg, verdicts
 from taskuary.store import MemoryStore
-from taskuary.testing import Factory
+from taskuary.testing import Factory, ran_by
 
 
 class Reading(unittest.TestCase):
@@ -144,7 +144,7 @@ class Holding(unittest.TestCase):
     def ran(self, rc, said):
         calls = []
         def run(argv, cwd=None, **kw): calls.append((argv, cwd)); return SimpleNamespace(returncode=rc, stdout=said, stderr='')
-        return calls, mock.patch.object(sg.subprocess, 'run', run)
+        return calls, ran_by(run)
 
     def test_approve_runs_that_command_in_that_folder_and_tells_the_agent(self):
         self.held(); [rv] = self.pending()
@@ -302,7 +302,7 @@ class Hook(unittest.TestCase):
         self.assertTrue(out['wait']); [rv] = self.held(); self.assertEqual(json.loads(rv['DraftText'])['wait'], out['wait'])
         self.assertFalse(any(a['Action'] == 'shell_act_asked' for a in self.s._rows('SELECT * FROM audit')), 'never put to the pane')
         self.press('approve')
-        with mock.patch.object(sg.subprocess, 'run', side_effect=AssertionError('Taskuary ran it - the call itself was to')):
+        with mock.patch('taskuary.serve.run', side_effect=AssertionError('Taskuary ran it - the call itself was to')):
             got = hooks.pressed(self.push, out['wait'], out)
         self.assertEqual(got['hookSpecificOutput']['permissionDecision'], 'allow')
         end = time.time() + 5
@@ -322,7 +322,7 @@ class Hook(unittest.TestCase):
         presswait._W.clear()                                                        # ...the app restarted under the card
         [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'"); calls = []
         run = lambda argv, cwd=None, **kw: calls.append(argv) or SimpleNamespace(returncode=0, stdout='main -> main', stderr='')
-        with mock.patch.object(sg.subprocess, 'run', run), mock.patch.object(sg.os.path, 'isdir', lambda p: True):
+        with ran_by(run), mock.patch.object(sg.os.path, 'isdir', lambda p: True):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         self.assertEqual(len(calls), 1); self.assertEqual(calls[0][-1], 'git push origin main')
 
@@ -336,7 +336,7 @@ class Hook(unittest.TestCase):
         again = self.hook(self.push)
         self.assertEqual(again.get('wait'), out['wait'], 'the call made again waits on its standing card'); self.assertEqual(len(self.held()), 1)
         self.press('approve')
-        with mock.patch.object(sg.subprocess, 'run', side_effect=AssertionError('Taskuary replayed it beside the call')):
+        with mock.patch('taskuary.serve.run', side_effect=AssertionError('Taskuary replayed it beside the call')):
             got = hooks.pressed(self.push, again['wait'], again)
         self.assertEqual(got['hookSpecificOutput']['permissionDecision'], 'allow')
 
@@ -351,7 +351,7 @@ class Hook(unittest.TestCase):
         self.assertEqual(presswait.wait(out['wait'], gone=lambda: True), (None, ''), 'the other waiter gives up')
         self.assertTrue(presswait.live(out['wait']), 'still waited on')
         [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
-        with mock.patch.object(sg.subprocess, 'run', side_effect=AssertionError('Taskuary replayed it beside the call')):
+        with mock.patch('taskuary.serve.run', side_effect=AssertionError('Taskuary replayed it beside the call')):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
         th.join(5)
         self.assertEqual(got['w'][0], presswait.APPROVED)

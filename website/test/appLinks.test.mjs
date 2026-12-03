@@ -61,3 +61,12 @@ test("a report's run linked by an answer opens on the table as a Search pick doe
   assert.equal(linkName("[Open the Vendor mailbox](#connector=339)", "#connector=339"), "the Vendor mailbox");
   assert.equal(linkName("[Open items over 90 days](#msg=7)", "#msg=7"), "Open items over 90 days", "a name that starts with the word keeps it");
 });
+
+// A SERVER HIS PRESS KEPT RUNNING (serve.py) is linked as the web is: http://localhost:<its port> opens in the browser, never as a path of
+// this app's own - the app on another port of the same computer is another site
+test("a local server's link on another port is the web's road, not the app's", () => {
+  const here = { origin: "http://127.0.0.1:8765" };
+  assert.equal(linkRoad("http://localhost:3456/", here), "outside");
+  assert.equal(linkRoad("http://127.0.0.1:3456/", here), "outside");
+  assert.equal(linkRoad("http://127.0.0.1:8765/#settings", here), "page");
+});

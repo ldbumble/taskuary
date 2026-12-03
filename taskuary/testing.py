@@ -432,3 +432,14 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
+
+def ran_by(run):
+    """serve.run - the runner of a pressed command - as a test's stand-in for subprocess.run answers it: the command ran to its end (its exit
+    code, what it printed) and nothing was kept running."""
+    from unittest import mock
+    from .shellgate import text
+    def go(argv, cwd='', tid=None, timeout=300, command=''):
+        r = run(argv, cwd=cwd, timeout=timeout)
+        return r.returncode, text(r.stdout) + text(r.stderr), None
+    return mock.patch('taskuary.serve.run', go)

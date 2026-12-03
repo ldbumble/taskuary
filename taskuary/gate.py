@@ -61,8 +61,23 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(wall(never, NEVER_INSTEAD))
+    reads = [*reads, *outside(tid, cmd, cwd)]
     if pp.decide([*reads, *(shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else [])])[0] == pp.RUN: return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=reads, argv=argv, waits=waits)
+
+
+# ── A COMMAND ITS SANDBOX REFUSED (agents.sandbox_fact: no network, no port, none of his sign-in - read off the sandbox's own error codes) is
+# remembered on its task; the same command asked again - outside the sandbox - is his one card (presspolicy 'outside_sandbox'), and his press
+# runs it by the one runner (shellgate.perform -> serve.run): a server stays up for the task, its link on the card ─────────────────────────
+_SANDBOXED: dict = collections.defaultdict(set)
+def _line(cmd) -> str: return ' '.join(str(cmd or '').split())
+def sandboxed(tid, cmd) -> None:
+    "This task's command `cmd` (a call's line, as tool_of reads it) met its sandbox's own refusal."
+    if str(tid or '').isdigit() and (c := _line(cmd)): _SANDBOXED[str(tid)].add(c)
+def outside(tid, cmd, at: str = '') -> list:
+    "The act of running `cmd` outside the sandbox that refused it on this task - [] for any other command."
+    if not (c := _line(cmd)) or c not in _SANDBOXED.get(str(tid or ''), ()): return []
+    return [pp.act('outside_sandbox', f'run `{c[:120]}` outside the sandbox', tool=(c.split() or ['?'])[0], key=f'outside|{at}|{c}')]
 
 
 def judge(store, tid: int, sid: str, cmd: str, cwd: str = '', brain=None) -> str:
@@ -286,7 +301,8 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
     reads, never = readgate.judge(store, tid, paths, cwd, w, replaces=over) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
     if never: return REFUSED, wall(never, NEVER_INSTEAD)
-    todo = pp.held((shellgate.acts(t['command'], cwd, shellgate.began(store, tid)) if t['command'] else []) + reads)
+    out_ = outside(tid, t['command'], cwd)
+    todo = pp.held((shellgate.acts(t['command'], cwd, shellgate.began(store, tid)) if t['command'] else []) + reads + out_)
     if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
@@ -294,7 +310,10 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     how, said = pp.answer(store, int(tid), todo, cwd)
     if how == 'dismissed': return REFUSED, said
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
-                paths=paths, write=w, replaces=over, waits=bool(ctx.get('waits')))
+                paths=paths, write=w, replaces=over,
+                # ...one its sandbox refused is run by Taskuary at his press (serve.run - a server kept up), never let back into the sandbox's
+                # own run: the call waits at the card it raised, and hears what came of it (answerer: _settled)
+                waits=bool(ctx.get('waits')) and not out_)
     if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own'}.get(
         how, 'the owner approved the same earlier in this task')
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)

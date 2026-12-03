@@ -8,7 +8,7 @@ from unittest import mock
 from taskuary import (agenttools, card, cardqueue, events, general, landing, proposals, selfclose, sessionrecord, shellgate as sg, terminal as term,
                       verdicts, waitroom, workerstate as ws)
 from taskuary.store import MemoryStore
-from taskuary.testing import Factory
+from taskuary.testing import Factory, ran_by
 
 HELD = r'C:\work\ledger'
 SAID = 'https://github.com/northwind/ledger/pull/12#issuecomment-1'
@@ -48,7 +48,7 @@ class HeldStep(unittest.TestCase):
         [self.rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
 
     def approve(self, sess):
-        run = mock.patch.object(sg.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout=SAID, stderr=''))
+        run = ran_by(lambda *a, **k: SimpleNamespace(returncode=0, stdout=SAID, stderr=''))
         with mock.patch('taskuary.workerstate._live', return_value=sess), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), run, \
              mock.patch.object(term, 'stranger_now', return_value=''):
             out = verdicts.decide(self.s, self.rv, 'approve')
@@ -603,7 +603,7 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         said = []
         no = SimpleNamespace(returncode=1, stdout=b'rejected', stderr=b'')
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: said.append(text)), mock.patch.object(sg, 'mid_turn', return_value=''), \
-             mock.patch.object(sg.os.path, 'isdir', lambda p: True), mock.patch('taskuary.spawn.run', lambda *a, **k: no):
+             mock.patch.object(sg.os.path, 'isdir', lambda p: True), ran_by(lambda *a, **k: no):
             sg.approve_steps(self.s, rids, verdicts.decide)
         self.assertEqual(len(said), 1, said); self.assertEqual(self.s.waiting_notes(tid), [], 'the card told it - never a second note')
 

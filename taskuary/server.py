@@ -2280,6 +2280,24 @@ def worker_status(task_id: int):
     from . import workerstate as ws
     return ws.status(store, task_id)
 
+# WHAT HIS PRESS KEPT RUNNING (serve.py: a server a held command started) - its card reads it here: running, its link, its output's tail; Stop
+@app.get('/api/tasks/{task_id}/runs/{run}')
+def task_run(task_id: int, run: str):
+    from . import serve
+    st = serve.state(run)
+    if not st.get('gone') and str(st.get('tid')) != str(task_id): raise HTTPException(404, 'not a run of this task')
+    return st
+
+@app.post('/api/tasks/{task_id}/runs/{run}/stop')
+def task_run_stop(task_id: int, run: str, request: Request):
+    from . import serve
+    _owner_only(request, "stopping what runs is the owner's")
+    st = serve.state(run)
+    if not st.get('gone') and str(st.get('tid')) != str(task_id): raise HTTPException(404, 'not a run of this task')
+    stopped = serve.stop(run)
+    if stopped: store.audit('task', task_id, 'run_stopped', ACTOR, 'human', {'run': run})
+    return {**serve.state(run), 'stopped_now': stopped}
+
 @app.post('/api/tasks/{task_id}/worker/answer')
 def worker_answer(task_id: int, body: WorkerAnswerBody):
     """Deliver an answer to ONE outstanding request of the run that asked it (PW-139/141): once; 409 when it is

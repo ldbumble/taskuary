@@ -455,11 +455,10 @@ def settle(store, tid, key: str, rows: list, on: bool = False, past=()) -> bool:
     return bool((f := final(store, rows, on, past)) and chatlog.keep(store, tid, key, f))
 
 
-# ...ONE SHAPE FOR WHAT CAME OF A CARD (walk 7b, 2026-12-03: a held click that settled kept its view's `post` - a state, 'posted' - under the
-# name a post's card was kept by, and every reader of the posts spread a string: TypeError, 142 times): a view's `post` is always the state
-# (cardqueue.post_state), a post's card is kept as `card` - one kept before then, under `post` as a dict, is read as it was written (_post_card)
+# ...a post's card is kept as `card`, beside the view's own `post` (where it stands: walk 6, kept over it as `post`, every settled post read
+# only "Posted" - its picture and link gone from its words); one settled before keeps its card under `post`, read as the card all the same
 KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside its view
-def _post_card(f: dict): return f.get('card') or (f['post'] if isinstance(f.get('post'), dict) else None)
+def kept_card(f: dict) -> dict | None: return (f or {}).get('card') or (p if isinstance(p := (f or {}).get('post'), dict) else None)
 def shown(f: dict) -> dict:
     "A kept card's view, as every view is sent."
     return {k: v for k, v in (f or {}).items() if k not in KEPT and not (k == 'post' and isinstance(v, dict))}
@@ -507,7 +506,7 @@ def posts(store, tid) -> list:
     tid = int(tid)
     live = [{**c, 'view': view(store, r)} for r in store._rows(f"SELECT * FROM review WHERE TaskId=? AND Kind='action' AND ReviewId NOT IN ({SETTLED_RIDS}) "
                                                                "ORDER BY ReviewId", (tid, tid)) if (c := post(store, r))]
-    return sorted([*({**c, 'view': shown(v)} for v in _kept(store, tid).values() if (c := _post_card(v))), *live], key=lambda c: c['ReviewId'])
+    return sorted([*({**c, 'view': shown(v)} for v in _kept(store, tid).values() if (c := kept_card(v))), *live], key=lambda c: c['ReviewId'])
 
 
 def view_set(store, rows: list) -> dict:

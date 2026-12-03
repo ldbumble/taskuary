@@ -1533,6 +1533,16 @@ def test_the_chat_payload_says_whether_he_is_needed_on_the_page():
         assert chatlog.beside(s, tid, [], False, None)['needsOwner'] is False
 
 
+def test_the_payload_that_says_he_is_needed_on_a_page_carries_that_page():
+    """Walk 6: after a reload the chat drew at its whole width, and narrowed to its half a beat later, once the page's session list and the
+    view's own read of the browser answered. The payload that says he has a part on a page carries that page and its live session, so the
+    first paint already stands beside it; none where he has no part, or no live session."""
+    from taskuary import browserview, taskstate
+    with mock.patch.object(browserview, 'state', lambda sid, fresh=False: {'open': True, 'url': 'https://portal.vendor.example/login', 'port': 9}):
+        assert taskstate.owner_page(True, 'gal1') == {'open': True, 'url': 'https://portal.vendor.example/login', 'sid': 'gal1'}
+        assert taskstate.owner_page(False, 'gal1') is None and taskstate.owner_page(True, '') is None
+
+
 def test_a_press_of_done_is_told_as_a_press_never_as_a_sign_in():
     """Round 3, 2026-11-22: I'm done pressed on a sign-up page with nothing typed told the agent "the owner signed in on the page themselves".
     Seen on the page, he signed in; only pressed, the agent is told he pressed, and looks before it goes on."""

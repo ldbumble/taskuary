@@ -12,7 +12,7 @@ import {
   parseMessage,
   ratioFromPointer,
   shortUrl,
-  showsBrowser, pageShown,
+  showsBrowser, pageShown, paneRead,
   toPage,
   viewportFor,
   viewportMoved,
@@ -287,4 +287,18 @@ test("a chat's page on his screen stays while its step is read afresh; one never
   assert.equal(pageShown({ ...at, fresh: true, was: false }), true);
   assert.equal(pageShown({ ...at, need: false, fresh: true, was: true }), false, "his part over: it goes");
   assert.equal(pageShown({ ...at, quiet: false, need: false, fresh: false, was: false, open: false, kept: true }), true, "the canvas keeps its last view");
+});
+
+// Walk 6 (the third round of it): after a reload the chat drew at 811 px and narrowed to 361 a beat later, when the view's own read of the
+// browser answered. Until a read of its session answers, the page the payload carries is its read, for the step handed - the first paint is final
+test("a page he has a part on stands from the first paint, read from the payload until the view's own read answers", () => {
+  const page = { open: true, url: "https://portal.vendor.example/login", sid: "s1" }, closed = { open: false, url: "" };
+  const first = paneRead({ sid: "s1", read: closed, need: true, page, readFor: -1, handed: 1 });
+  assert.deepEqual(first, { browser: page, fresh: true });
+  assert.equal(pageShown({ quiet: true, need: true, was: false, mine: false, kept: false, ...first, open: first.browser.open, url: first.browser.url }), true, "shown at once");
+  const own = { open: true, url: "https://portal.vendor.example/code", sid: "s1" };
+  assert.deepEqual(paneRead({ sid: "s1", read: own, need: true, page, readFor: 1, handed: 1 }), { browser: own, fresh: true }, "its own read, once it answered, is the read");
+  assert.equal(paneRead({ sid: "s1", read: own, need: true, page, readFor: 1, handed: 2 }).fresh, false, "a step handed since waits for its read");
+  assert.deepEqual(paneRead({ sid: "s1", read: closed, need: false, page: null, readFor: -1, handed: 0 }), { browser: closed, fresh: false }, "no part of his: as before");
+  assert.equal(paneRead({ sid: "s2", read: own, need: true, page: { ...page, sid: "s2" }, readFor: 1, handed: 1 }).browser.sid, "s2", "another session's read is not this one's");
 });

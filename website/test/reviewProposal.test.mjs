@@ -346,8 +346,15 @@ test("a card's note keeps its words, never a marker, and its links become number
   assert.equal(whySources("Use @alex on http://127.0.0.1:18741 for Mastodon.").words, "Use @alex on 127.0.0.1:18741 for Mastodon.", "a bare address reads as its site");
   assert.deepEqual(got.sources.map((s) => [s.n, s.title, s.url]), [[1, "Current criteria", "https://www.sec.example/criteria"],
     [2, "Exam notice", "https://www.sec.example/notice"], [3, "the composer", "https://forum.example/submit"]]);
-  assert.deepEqual(whySources("See https://a.example/x and [again](https://a.example/x).").sources.map((s) => s.n), [1], "one address is one source");
+  assert.deepEqual(whySources("See [it](https://a.example/x) and [again](https://a.example/x).").sources.map((s) => s.n), [1], "one address is one source");
   assert.equal(whySources("[Rules](https://a.example) · [Notice](https://b.example)").words, "", "a note of links only is its Sources list, said once");
+  // ...A BARE ADDRESS IN ITS PROSE IS NO SOURCE (walk 6: "Mastodon destination is @alex on http://127.0.0.1:18741." made a "Sources: 1.
+  // 127.0.0.1:18741" footnote on every tab) - only links it cited: a link written as one, a note of links alone, or its own Sources list
+  const bare = whySources("Reddit destination is r/accounting. Mastodon destination is @alex on http://127.0.0.1:18741.");
+  assert.deepEqual(bare, { words: "Reddit destination is r/accounting. Mastodon destination is @alex on 127.0.0.1:18741.", sources: [] });
+  const listed = whySources("Rates rose twice this year. Sources: https://a.example/rates, [the notice](https://b.example/n)");
+  assert.equal(listed.words, "Rates rose twice this year.");
+  assert.deepEqual(listed.sources.map((s) => [s.n, s.url]), [[1, "https://a.example/rates"], [2, "https://b.example/n"]], "its own Sources list is its sources");
   assert.equal(whySources("https://a.example · https://b.example").words, "", "a note of bare links only is no words: its links are its sources");
   assert.deepEqual(whySources("Erin needs a yes by Thursday."), { words: "Erin needs a yes by Thursday.", sources: [] }, "no links: as it was");
 });

@@ -1247,9 +1247,11 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
             or failed agent's Result, for as long as it stayed open (the agents walk, 2026-10-26) */}
         {/* ...a coding agent's browser is its session's too, shown only while he is needed on its page (the recorded coding walk, 2026-11-12:
             the agent asked to be signed in, and with no chat session to name, no page was ever shown him) */}
-        <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
+        {/* ...and the live session of the page he has a part on (taskstate.owner_page) before the page's session list is read: drawn whole first,
+            the chat narrowed to its half a beat later (walk 6) */}
+        <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || (needNow && (conv.list || data)?.page?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
           stack taskId={task.TaskId} held={pageBars(turn, viewActs).held} turn={turn} onDecided={decidedOnView}
-          onPage={pageOnIs} quiet={chat} need={needNow}>{thread}</SessionPane>
+          onPage={pageOnIs} quiet={chat} need={needNow} page={(conv.list || data)?.page}>{thread}</SessionPane>
       </Box>
     </Box>
   );

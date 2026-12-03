@@ -1,0 +1,11 @@
+1
+00:00:00,000 --> 00:00:13,800
+New's box (demo world). Chips come from a stand-in model: the demo's scripted suggester, answering after ~150 ms - not a real AI.
+
+2
+00:00:13,800 --> 00:00:23,100
+A task's chat box: chips drawn above the box. Chips from the stand-in model.
+
+3
+00:00:23,100 --> 00:00:40,700
+Settings > Assistant: "Suggestions as you type" and "Suggestions come from" - Intent-1 picked, its key field shown, then back to own AI.

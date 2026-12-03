@@ -590,6 +590,17 @@ class TheServer(unittest.TestCase):
         cfg = json.loads(Path(agenttools.claude_config(self.tid)).read_text(encoding='utf-8'))['mcpServers'][agenttools.SERVER]
         self.assertNotIn('alwaysLoad', cfg, "a server-wide alwaysLoad: false would defer every tool, the per-tool flag too")
 
+    def test_past_work_is_listed_through_the_door_and_reads_the_hub_by_its_words(self):
+        """The owner, 2026-12-03: "hub notes should just be a tool call no?" - no model picks them before a start; the agent finds the tool
+        through find_tools and reads the Hub, his tasks and repositories with it."""
+        from taskuary import handbook
+        from tests import fake_embed
+        handbook.post(self.s, 'Renewal uplifts above 5% need Gail', 'Gail Moreno signs off any vendor uplift above 5%.', 'vendors', 'decision', 'agent')
+        text, err = tool(self.tid, 'find_tools', query='past_work')
+        self.assertFalse(err, text); self.assertIn('past_work', text)
+        with fake_embed.no_embedder(): text, err = tool(self.tid, 'past_work', query='vendor uplift')
+        self.assertFalse(err, text); self.assertIn('Gail Moreno signs off any vendor uplift above 5%.', text)
+
     def test_past_figures_reads_what_the_app_already_knows_in_numbers(self):
         """The owner, 2026-11-24: a renewal's agent asked him for last year's seat count while the signed renewal sat in his mail. The figures
         the app already holds - a vendor's charges (the Advisor's own spend read, one road) and the numbers its mail states - with dates and ids."""

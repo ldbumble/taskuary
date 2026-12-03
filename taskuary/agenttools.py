@@ -74,6 +74,9 @@ TOOLS = {
     'my_task': ('read', "This task's brief: title, summary, status and checklist with each to-do's id. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
                              "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'words': _STR}, ('words',)), ('GET', '/api/search')),
+    'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
+                          "(each with how it ended and the repository it was worked in) and his repositories, each with what it is and how to "
+                          "open it more. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
     'person': ('read', "Who a name or address is in the owner's mail and what the owner has had with them: their address, what the record "
                        "holds on them, their other tasks with the owner newest first - open and closed, each with its ref (TQ-0123), its "
                        "title, the subject they asked it under, where it stands or the day it closed, and its last message's date - and their "
@@ -379,7 +382,7 @@ CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
     'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
-    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, pull requests',
+    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, pull requests', 'past_work': 'Hub notes, past tasks, repositories',
     'person': 'who someone is, what he has had with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
     'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems, their operations',
@@ -1389,6 +1392,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
                          **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {})} for h in got.get('hits', [])][:40])
                     + (f'\n\n{done}' if done else ''), fence_it=True)
+    if name == 'past_work':
+        from . import context
+        q = ' '.join(str(a.get('query') or '').split())
+        if not q: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
+        got = context.search_past(store, tid, q)
+        if not any(got.values()):
+            return answer(done=f"Nothing in his Hub notes, tasks or repositories bears on {q!r}.",
+                          next='search again with other words - a name, a system, a key word - or search_messages for his mail')
+        more = {'hub': 'each note is whole here', 'tasks': 'search_tasks with a ref reads that task', 'repos': 'use_repo with its name opens its checkout'}
+        return _out(_j({k: {'found': v, 'more': more[k]} for k, v in got.items() if v}), fence_it=True)
     if name == 'person':
         from . import ledger, people
         who = people.resolve(store, a.get('name', ''))

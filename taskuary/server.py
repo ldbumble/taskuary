@@ -2571,8 +2571,6 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
     tr = store.last_transcript(task_id)
     rs = _resumable(task_id)[0]
     from . import assistant, concierge, general, origin, workflows
-    # ...and OPENING A TASK IS READING IT (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything
-    # else"): what its chat's next turn will read is judged when a line is kept and the turn starts (general.warm), never on a look
     # ...and whether its channel can carry a reply, as /api/reviews says: without it a Teams draft offered Send, and
     # the press came back "not sent" instead of the card offering Copy & close from the start
     full = d.get('messages') or []

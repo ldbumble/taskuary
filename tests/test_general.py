@@ -146,12 +146,12 @@ class SharedSessionTests(unittest.TestCase):
                       'Ask the operations owner before fixing the date.', 'customer-launch',
                       'decision', 'agent')
         from tests import fake_embed
-        from taskuary import context
-        context._recalled.clear()
+        from taskuary import agenttools
         with fake_embed.reads({'launch': ['launch']}): _system, user = general._prompt(store, tid)
-        self.assertIn(context.KNOWN_HEAD, user)          # what bears on this task, read for it (context.recall) - one block, not two
-        self.assertNotIn('FROM HUB', user)
-        self.assertIn('Customer launches need operations approval', user)
+        # ...never preloaded (a model's pick before every start): the agent reads the Hub with its own tool when it needs it
+        self.assertNotIn('Customer launches need operations approval', user); self.assertNotIn('FROM HUB', user)
+        with fake_embed.no_embedder():
+            self.assertIn('Customer launches need operations approval', agenttools.call(store, tid, 'past_work', {'query': 'customer launch date'}, {}))
         self.assertNotIn('taskuary --upvote', user)  # an API assistant has no shell for this
 
 

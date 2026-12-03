@@ -12,8 +12,7 @@ The file lives under Taskuary's own home (~/.taskuary/context/TQ-0244.md), never
 a stray file in a shared checkout gets staged by somebody (commit 8abb175 exists because it did),
 and a .gitignore in every repo is not ours to write. The seed points at it: "read this first".
 """
-import json, re, threading
-from concurrent.futures import Future, TimeoutError as FutureTimeout
+import json, re
 from datetime import datetime, timedelta
 from loguru import logger
 
@@ -50,13 +49,13 @@ def alike(store, query: str, rows: list, k: int = None) -> dict:
     return {int(key.split(':', 1)[1]): sim for key, sim in got or []}
 
 
-def past_work(store, msgs: list, title: str = '', repo: str = None, limit: int = PAST, near=None) -> list:
-    """Closed tasks that touch this one - same sender, a title and summary alike in meaning (`near`: recall's pick, else embeddings), or
+def past_work(store, msgs: list, title: str = '', repo: str = None, limit: int = PAST) -> list:
+    """Closed tasks that touch this one - same sender, a title and summary alike in meaning (embeddings), or
     the same repo - newest first, each with the report its session ended on. [] when the hub has no history."""
     senders = {(m.get('FromEmail') or '').lower() for m in msgs if m.get('FromEmail')}
     by_sender = {r['TaskId'] for r in store.done_tasks_from(senders)} if senders else set()
     done = store.list_tasks(status='done')[:DONE_POOL]
-    near = set(near) if near is not None else alike(store, '\n'.join([title or ''] + [str(m.get('Subject') or '') for m in msgs]), done, limit)
+    near = alike(store, '\n'.join([title or ''] + [str(m.get('Subject') or '') for m in msgs]), done, limit)
     out = []
     for t in done:
         why = ('the same sender' if t['TaskId'] in by_sender
@@ -76,43 +75,12 @@ def _past_row(store, t: dict, why: str) -> dict:
 DONE_POOL = 400          # the closed tasks a past-work read looks among, newest first
 
 
-# WHAT IS ALREADY KNOWN ABOUT THIS, BEFORE THE AGENT EXPLORES (the owner, 2026-11-16: "great example of terrible memory. It should know to
-# look in [the app] without spending a bunch of tokens"). An agent on a new hire's record in an internal app ran twelve minutes through
-# the databases and found a stale copy before it asked for the app's checkout - while the Hub held sixty notes on that app, ten closed
-# tasks had settled the same kind of case in its repository, and the repository map named it. None of it reached the agent: with no
-# embedder the Hub block was its four best-voted posts on other things, past work came only from the same sender, and its own Hub search
-# matched only a post carrying the whole query. Now one judgement of meaning (textsim.pick: embeddings, else one light model call over
-# the titles) picks the few Hub notes, closed tasks and the repository this task is about, once per task, and the brief leads with them
-RECALL_HUB, RECALL_PAST, RECALL_LINE, RECALL_TTL = 5, 5, 220, 6 * 3600
-RECALL_RETRY, RECALL_KEPT, RECALL_WAIT = 120, 512, 0.5    # an open does not ask again for 2 min after a judgement failed; at most this many are kept
-_recalled: dict = {}             # (task, what it is about) -> (until, picks, made): every turn rebuilds the brief, the judgement is made once
-# ...AND IT IS MADE BEFORE THE TURN ASKS FOR IT (speed round, 2026-11-18): on a store with a few hundred closed tasks the one light model call
-# that reads their titles took ~3 s of the ~4 s before a first turn's prompt was handed to its CLI. warm() starts that same judgement when
-# the owner's line is taken or its task page is opened, and the turn's recall() waits on the one in flight for the same key instead of asking again
-_judging: dict = {}              # the same key -> the Future of the judgement in flight
-_judging_lock = threading.Lock()
+# THE OWNER'S PAST WORK IS ONE READ AWAY, NEVER PRELOADED (the owner, 2026-12-03: "hub notes should just be a tool call no?"). A light model
+# picked the Hub notes, closed tasks and repository a task might be about before every start - ~14K tokens a pick, and seconds a first turn
+# waited on - and the brief led with them. The agent searches them itself when its work needs them (agenttools past_work): alike in meaning
+# where an embedder runs, else carrying the words asked, and never a model call
 _REPO_TAG = re.compile(r'(?:^|[\s,])(?:agent-|triage-)?repo:([^\s,]+)')
-PAST_LIST = 'closed tasks, by title'
-REPO_LIST = "the owner's repositories and what each is"
-NOTHING = {'hub': [], 'past': [], 'repo': '', 'why': ''}
-
-
-def recall(store, tid: int, msgs: list = None, repo: str = None, wait: float = None) -> dict:
-    """{'hub': [post rows], 'past': [task ids], 'repo': name or '', 'why': how the repo was found} - what is already known that bears on
-    this task. NOTHING on a stranger's task (the Hub and the owner's past work are company fact) and where nothing can judge.
-    `wait`: at most this long, else NOTHING now - the judgement goes on behind, kept for the next read (an agent's turn: build)."""
-    f = _judgement(store, tid, msgs, repo, now=True, behind=wait is not None)
-    try: return f.result(timeout=wait)
-    except FutureTimeout: return NOTHING
-
-
-def warm(store, tid: int) -> None:
-    """Start the judgement the brief's next recall (build) will ask for, behind the caller: claimed here, so that recall waits on it.
-    Nothing where no AI is connected to make it - read off the settings, never by building a brain (which records its route)."""
-    from . import capabilities
-    try:
-        if textsim.available(store) or capabilities.has_ai(store): _judgement(store, tid, brief_messages(store, tid), None, now=False)
-    except Exception as e: logger.debug(f'context: nothing warmed for task {tid} - {e}')
+FOUND, FOUND_CHARS = 6, 600
 
 
 def brief_messages(store, tid: int) -> list:
@@ -121,102 +89,39 @@ def brief_messages(store, tid: int) -> list:
     return [m for m in heard(store, tid, store.list_messages(tid)) if m.get('Status') != 'context']     # ...never a line held for his Trust
 
 
-def _judgement(store, tid, msgs, repo, now: bool, behind: bool = False) -> Future:
-    """The Future of recall's picks for what the task is about now: the one kept, the one in flight, or a new one - run here (`now`) or
-    behind the caller. Keyed by what it ranks, so a judgement made for other words is never the answer."""
-    from . import origin
-    done = Future()
-    if origin.of_task(store, tid)[0] == 'stranger': done.set_result(NOTHING); return done
-    t = store.get_task(tid) or {}
-    msgs = msgs if msgs is not None else store.list_messages(tid)
-    # ...its subjects, each said once, and none the title already says: a task the owner opened gets its own row under its title as its first
-    # session opens (ownwork.ensure) - the same words, and a key of its own, so a judgement warmed before it was never the turn's
-    subjects = dict.fromkeys(x for m in msgs if (x := str(m.get('Subject') or '').strip()) and x != str(t.get('Title') or '').strip())
-    about = '\n'.join([task_text(t), *subjects])
-    key = (id(store), int(tid), about, repo or '')
-    with _judging_lock:
-        # ...a judgement that could not be made is held against the next WARM only: a turn asks again, the model may be back
-        if (had := _recalled.get(key)) and datetime.now().timestamp() < had[0] and (had[2] or not now): done.set_result(had[1]); return done
-        if (going := _judging.get(key)): return going
-        _judging[key] = done
-    def judge():
-        # ...a judgement that could not be made (no AI to answer, a model that failed) is NOTHING, kept a short while: a page opened again and
-        # again does not ask a failing model each time (a turn does - above)
-        try: out = _judge(store, tid, about, repo)
-        except Exception as e: logger.info(f'context: nothing recalled for task {tid} - {e}'); out = None
-        _keep(key, out or NOTHING, RECALL_TTL if out else RECALL_RETRY, bool(out))
-        done.set_result(out or NOTHING)
-        with _judging_lock: _judging.pop(key, None)
-    if now and not behind: judge()
-    else: threading.Thread(target=judge, daemon=True, name=f'recall-{tid}').start()
-    return done
+def _found(store, query: str, items: list, k: int = FOUND) -> list:
+    """The keys of [(key, text)] that bear on `query`, best first: alike in meaning (textsim), then those carrying most of its words - the
+    store's own literal search, a word at a time."""
+    from .routing import tokens
+    near = [key for key, _ in textsim.rank(store, query, items, k) or []]
+    ws = [w for w in dict.fromkeys(tokens(query)) if len(w) > 2]
+    need = min(2, len(ws))
+    have = sorted(((n, i, key) for i, (key, text) in enumerate(items) if (n := sum(w in str(text).lower() for w in ws)) >= need > 0), key=lambda x: (-x[0], x[1]))
+    return list(dict.fromkeys(near + [key for *_, key in have]))[:k]
 
 
-def _keep(key, out: dict, ttl: int, made: bool = True) -> None:
-    "Keep a judgement `ttl` seconds - the oldest let go past RECALL_KEPT: a long-running app opens thousands of tasks."
-    with _judging_lock:
-        _recalled.pop(key, None); _recalled[key] = (datetime.now().timestamp() + ttl, out, made)
-        while len(_recalled) > RECALL_KEPT: _recalled.pop(next(iter(_recalled)))
-
-
-def past_pool(store, tid=None) -> list:
-    """The closed tasks recall's pick reads, in the order they closed, from the day the DONE_POOL-th newest closed: a close adds a line at the
-    end and the window's front moves once a day, so the next pick reads the list from the provider's cache (newest first, every close
-    renumbered all of it)."""
-    at = lambda d: str(d.get('ClosedAt') or d.get('UpdatedAt') or '')
-    done = sorted((d for d in store.list_tasks(status='done') if d['TaskId'] != tid), key=lambda d: (at(d), d['TaskId']))
-    if len(done) > DONE_POOL: day = at(done[-DONE_POOL])[:10]; done = [d for d in done if at(d)[:10] >= day]
-    return done
-
-
-def _judge(store, tid, about: str, repo) -> dict | None:
-    "The picks for `about`, or None where nothing could judge (textsim.pick)."
-    from . import handbook
-    hub = store.lore_posts(limit=store.LORE_POOL, sort='top') if handbook.enabled(store) else []
-    done = past_pool(store, tid)
+def search_past(store, tid: int, query: str) -> dict:
+    """{'hub': [...], 'tasks': [...], 'repos': [...]} - the owner's past work that bears on `query`: Hub notes whole, open and closed tasks
+    with how each ended and where it was worked, and his repositories - of `tid`'s profile alone (workstreams.sees)."""
+    from . import handbook, workstreams
     from .repochoice import known
-    try: repos = [] if repo else known(store)
-    except Exception as e: logger.debug(f'context: no repositories to recall - {e}'); repos = []
-    # ...the least often changing list first - the repositories, the Hub, then the closed tasks a close adds to: the cached head (textsim.pick)
-    got = textsim.pick(store, about, {'repo': [(f"repo:{r['repo']}", f"{r['repo']}: {r['about']}") for r in repos],
-                                      'hub': [(f"lore:{p['LoreId']}", handbook.entry_line(p)) for p in hub],
-                                      'past': [(f"task:{d['TaskId']}", d.get('Title') or '') for d in done]},
-                       RECALL_HUB, about={'hub': handbook.HUB_LIST, 'past': PAST_LIST, 'repo': REPO_LIST}, task_id=tid)
-    if got is None: return None
-    by = {f"lore:{p['LoreId']}": p for p in hub}
-    past = [int(k.split(':', 1)[1]) for k in got['past']][:RECALL_PAST]
-    # ...the repository: where the closed tasks on the same thing were worked (a fact each kept), else the one the model read as its home
-    tags = {d['TaskId']: str(d.get('Tags') or '') for d in done}
-    worked = [m.group(1) for i in past if (m := _REPO_TAG.search(tags.get(i, '')))]
-    top = max(dict.fromkeys(worked), key=worked.count) if worked else ''
-    pick = top or next((k.split(':', 1)[1] for k in got['repo']), '')
-    why = (f"earlier tasks on the same thing worked in it ({', '.join(task_ref(i) for i in past if f'repo:{top}' in tags.get(i, ''))})" if top
-           else 'what the repository map says it is' if pick else '')
-    return {'hub': [by[k] for k in got['hub'] if k in by], 'past': past, 'repo': '' if repo else pick, 'why': why}
-
-
-KNOWN_HEAD = '## Already known about this - start from it before you explore'
-def render_known(store, rc: dict, past: list) -> str:
-    """The brief's first read after the mail: the likely repository, the Hub notes and the closed tasks on the same thing, a line each,
-    with where to read more. '' when nothing is known."""
-    lines = []
-    if r := rc.get('repo'):
-        from .repochoice import known
-        k = next((x for x in known(store) if x['repo'] == r), {})
-        lines.append(f"Likely repository: {r} - {rc.get('why')}" + (f"; checkout {k['path']}" if k.get('path') else '')
-                     + (f". It is: {_short(k['about'], 160)}" if k.get('about') else ''))
-    if rc.get('hub'):
-        lines.append('From the Hub (notes earlier work left - check them; run_system {"type": "hub_search", "query": "<words>"} reads one whole):')
-        lines += [f"- #{p['LoreId']} {_short(hub_line(p), RECALL_LINE)}" for p in rc['hub']]
-    if past:
-        lines.append('Closed tasks on the same thing and how they ended (search_tasks with the ref reads more):')
-        lines += [f"- {r['ref']} {r['title']} (closed {r['closed']}): {_short(r['report'], RECALL_LINE) or 'no report was written'}" for r in past]
-    return f'{KNOWN_HEAD}\n' + '\n'.join(lines) if lines else ''
-
-
-def hub_line(p: dict) -> str:
-    from .handbook import entry_line
-    return entry_line(p) + (f" - {p['Body']}" if p.get('Body') else '')
+    hub = store.lore_posts(limit=store.LORE_POOL, sort='top') if handbook.enabled(store) else []
+    by_hub = {f"lore:{p['LoreId']}": p for p in hub}
+    ts = [t for t in store.list_tasks() if t['TaskId'] != int(tid) and t.get('Status') != 'dropped' and workstreams.sees(store, tid, t['TaskId'])][:DONE_POOL]
+    by_task = {f"task:{t['TaskId']}": t for t in ts}
+    try: repos = known(store)
+    except Exception as e: logger.debug(f'context: no repositories to search - {e}'); repos = []
+    by_repo = {f"repo:{r['repo']}": r for r in repos}
+    def task(t):
+        worked = _REPO_TAG.search(str(t.get('Tags') or ''))
+        return {'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '', 'status': t.get('Status') or '',
+                'when': str(t.get('ClosedAt') or t.get('UpdatedAt') or '')[:10], **({'worked_in': worked.group(1)} if worked else {}),
+                **({'ended': _short(e, FOUND_CHARS)} if (e := _report(store, t['TaskId'])) else {})}
+    return {'hub': [{'id': p['LoreId'], 'topic': p.get('Topic') or '', 'title': p.get('Title') or '', 'says': p.get('Body') or ''}
+                    for k in _found(store, query, [(k, f"{p.get('Topic') or ''} {p.get('Title') or ''}\n{p.get('Body') or ''}") for k, p in by_hub.items()]) for p in [by_hub[k]]],
+            'tasks': [task(by_task[k]) for k in _found(store, query, [(k, task_text(t)) for k, t in by_task.items()])],
+            'repos': [{'repo': r['repo'], **({'checkout': r['path']} if r['path'] else {}), **({'is': _short(r['about'], 200)} if r['about'] else {})}
+                      for k in _found(store, query, [(k, f"{r['repo']}: {r['about']}") for k, r in by_repo.items()]) for r in [by_repo[k]]]}
 
 
 RECENT_DAYS = 3          # how far back a closure still speaks to an arrival (the owner, 2026-09-22:
@@ -803,10 +708,6 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     try: came = came_in(store, tid)
     except Exception as e: logger.debug(f'context: what came in skipped - {e}'); came = ''
     if came: parts.append(came)
-    # ...an agent's turn waits on it only a moment (timed on New, 2026-11-22: the ranking held the first turn 2-3 s before its agent began):
-    # what is known lands in the turn after, never in place of a start
-    try: rc = recall(store, tid, msgs, repo, wait=RECALL_WAIT if general else None)
-    except Exception as e: logger.debug(f'context: nothing recalled for task {tid} - {e}'); rc = NOTHING
     # WHO THE OWNER IS (SOUL.md + JOB.md), the same background the general assistant reads (brief.background) - here, not in the
     # seed, which a terminal types and must keep short (the owner, 2026-10-14)
     # ...never on a stranger's task (origin.py): who the owner is is what a planted line would ask for
@@ -825,10 +726,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
         except Exception as e:
             logger.debug(f'context: dossier skipped - {e}'); dos = ''
         if dos: parts.append('## What the hub knows about this sender and topic\n' + dos)
-    # ...the closed tasks recall judged to be on the same thing lead the brief; the rest of past work (the same sender, the same repo) follows
-    if (known := render_known(store, rc, [_past_row(store, store.get_task(i) or {'TaskId': i}, 'the same subject') for i in rc['past']])):
-        parts.insert(2 if came else 1, known)
-    past = [r for r in past_work(store, msgs, t.get('Title') or '', repo, near=None if rc is NOTHING else ()) if r['tid'] not in rc['past']]
+    past = past_work(store, msgs, t.get('Title') or '', repo)
     if past: parts.append('## Past work that touches this (closed tasks and how they ended)\n' + render_past(past))
     # ...and how the last run on THIS task ended: a coding seed carries it as PREVIOUS SESSION RESULT, the general agent had only
     # its own chat - a run another brain made on the task was invisible to it

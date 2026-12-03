@@ -56,18 +56,9 @@ def handed(r: dict) -> bool:
 
 def done(store, tid: int, said: str) -> list:
     """The act a press handed to the agent, done: its own final press ran (browsergate.perform) - the oldest handed card on task `tid` settles
-    with `said` as its result, and the line moves on. -> its review id, or []."""
-    if not (r := in_flight(store, tid)): return []
-    p = json.loads(r['FinalText'])
-    # ...and WHEN it went, by the clock it went on - never his press's (walk 27: "Done 9:11 PM" for a post the site took at 9:14), which a
-    # later Post for it is answered with (browsergate.posted)
-    store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**p['result'], 'done': str(said or 'done')[:300], 'at': time.strftime('%Y-%m-%d %H:%M:%S')}}))
-    from . import card, ledger
-    ledger.went(store, r['ReviewId'])                    # ...it went live: on the record (ledger.py), as an act its card ran is
-    card.went(store, r)                                  # ...and the to-do it does is ticked, as any card's that went
-    from .proposals import finished_without
-    finished_without(store, tid, r['ReviewId'])          # ...and a step held on its road that it went without is over with it: nothing pending, no button
-    return [r['ReviewId']]
+    with `said` as its result (_settle), and the line moves on. -> its review id, or []."""
+    r = in_flight(store, tid)
+    return [r['ReviewId']] if r and _settle(store, r, {**_pressed(r)['result'], 'done': str(said or 'done')[:300]}) else []
 
 
 def posting(r: dict) -> bool:
@@ -96,17 +87,28 @@ def went_up(store, r: dict, url: str = '', picture=None, seen: bool = True) -> b
     card reads done, whatever it read before (handed, failed). `seen` False: its Post was sent and its words left the composer, but the page
     does not show it - `acted`, still handed, and its agent's check settles it (unfinished). -> True where written."""
     if not r or posted(r) or not seen and not handed(r): return False
-    from .browsergate import OVERCOME
-    p, now = _pressed(r) or _p(r), time.strftime('%Y-%m-%d %H:%M:%S')
+    p = _pressed(r) or _p(r)
     more = {**({'url': url} if url else {}), **({'picture': bool(picture)} if picture is not None and p.get('image') else {})}
-    if not seen: return store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**p['result'], 'acted': now, **more}}))
+    if not seen: return store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**p['result'], 'acted': time.strftime('%Y-%m-%d %H:%M:%S'), **more}}))
     got = {k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin', 'left')}
-    final = json.dumps({**p, 'result': {**got, 'browser': True, 'done': POSTED, 'at': now, **more}})
-    if not (store.review_result(r['ReviewId'], final) or store.review_overcome(r['ReviewId'], final, OVERCOME)): return False
+    from .card import went_said
+    return _settle(store, r, {**got, 'browser': True, 'done': POSTED, **more}, lambda: went_said(store, r, {**got, **more}))
+def _settle(store, r: dict, result: dict, said=None) -> bool:
+    """THE ONE SETTLE OF WHAT CAME OF A PRESS HANDED ON (done, went_up): `result` - and WHEN it went, by the clock it went on, never his press's
+    (walk 27: "Done 9:11 PM" for a post the site took at 9:14) - on its card, on the record (ledger.py), the to-do it does ticked (card.went)
+    and a step held on its road that it went without over with it (finished_without). A card already over is never rewritten: what came of it
+    is a new line, `said()` (chatlog.went) - read in the write's own lock, so the chat's worker settles the card before it (a line) or after
+    it (on the card), never both and never neither (the code judge, 2026-12-03: 0 or 1 notes by the race). -> True where written."""
     from . import card, chatlog, ledger
+    from .browsergate import OVERCOME
     from .proposals import finished_without
-    ledger.went(store, r['ReviewId']); card.went(store, r); finished_without(store, int(r['TaskId']), r['ReviewId'])
-    chatlog.went(store, int(r['TaskId']), r['ReviewId'], card.went_said(store, r, {**got, **more}))     # ...a card already over is never rewritten: a new line
+    rid, p = r['ReviewId'], _pressed(r) or _p(r)
+    final = json.dumps({**p, 'result': {**result, 'at': time.strftime('%Y-%m-%d %H:%M:%S')}})
+    with store.lock:
+        over = bool(store._one('SELECT 1 AS x FROM kept WHERE ReviewId=?', (int(rid),)))
+        if not (store.review_result(rid, final) or store.review_overcome(rid, final, OVERCOME)): return False
+    ledger.went(store, rid); card.went(store, r); finished_without(store, int(r['TaskId']), rid)
+    if over and said: chatlog.went(store, int(r['TaskId']), rid, said())
     return True
 
 

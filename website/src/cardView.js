@@ -29,9 +29,6 @@ const stateOfRow = (r) => {
 const errorOf = (r) => { const d = r?.DeliveryState, why = String(r?.Reason || "").replace(/^Not sent:\s*/, "").trim();
   return String(r?.ActError || "") || (d === "failed" ? why || "the send was refused" : d === "unknown" ? why || "the provider has not confirmed it" : ""); };
 export const HANDING = "Handing it over to the agent…";
-// ...a post he pressed for the browser, by its state (cardqueue.post_state) - its words are the server's alone
-const postOf = (r) => { const g = result(r);
-  return g.done === "posted" ? "posted" : !handedRow(r) ? "" : g.posting ? "posting" : g.acted ? "unconfirmed" : g.told ? "handed" : "handing"; };
 // ...a row read by those rules: the demo world's, a test's - and what a press answered before the next read brings its view
 export const built = (r) => {
   if (!r) return EMPTY;
@@ -40,7 +37,7 @@ export const built = (r) => {
   const waits = state === "pending" && r.Status === "pending";
   return { id: r.ReviewId, state, verb, words: "", mark, error: errorOf(r), url: String(result(r).url || ""), presses: [],
     waits, lit: waits, aside: moved ? "Moved to the card below" : mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",
-    doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || ""), post: postOf(r) };
+    doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || ""), post: "" };      // ...where a post he pressed stands is the server's alone (cardqueue.post_state)
 };
 const asideOf = (r) => ({ "not needed - the agent finished without it": "Not needed - the agent finished without it",
   "replaced by the routine's next run": "Replaced by the routine's next run - nothing of it was done" })[r.DecideNote] || "";

@@ -124,18 +124,24 @@ def resume(store, tid: int, rid: str) -> bool:
 
 # A RESTART IN THE MIDDLE OF A POST (locked rule 7): the thread that put it up is gone, and its card would read "posting" for good - one that
 # waited on his sign-in too, its browser closed under the step (the code judge, 2026-12-02). As Taskuary starts, each post still posting moves
-# on to its agent at once, with what is left - whether its Post went is for its check to settle - and a sign-in it waited on is closed with it
-RESTARTED = 'Taskuary restarted while it was putting it up, so whether its Post went is not known'
+# on to its agent at once, with what is left, said as it stood (the code judge, 2026-12-03: "whether its Post went is not known" of one that
+# only waited on his sign-in): pressed (its `sent`, written before the click) and not known, or nothing pressed - and the sign-in it waited on,
+# that post's own (its browser, its step card), is closed with it; another's stays his
+RESTARTED = {'signin': 'Taskuary restarted while it waited on your sign-in, so nothing was pressed',
+             'sent': 'Taskuary restarted after its Post was pressed, so whether it went is not known',
+             'writing': 'Taskuary restarted while it was writing it in the composer, so nothing was pressed'}
 def sweep(store) -> list:
     "Every post left posting by a process that is gone, moved on to its agent (_left), the sign-in it waited on closed. -> their ids."
     from . import pagestep, workerstate as ws
     rows = [r for r in store._rows("SELECT * FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND FinalText LIKE '%\"posting\"%'") if cq.posting(r)]
     for r in rows:
-        tid = int(r['TaskId'])
-        if cq._pressed(r)['result'].get('signin'):
-            for q in ws.open_requests(ws.events(store, tid)):
-                if str(q['RequestId']).startswith(signin.PREFIX): ws.record(store, tid, q['Sid'], 'answered', request_id=q['RequestId'], text=RESTARTED)
-        _left(store, r['ReviewId'], RESTARTED); pagestep.sync(store, tid)
+        tid, res = int(r['TaskId']), cq._pressed(r)['result']
+        why = RESTARTED['signin' if res.get('signin') else 'sent' if res.get('sent') else 'writing']
+        own = lambda q: q['Sid'] == res.get('sid') and ((c := pagestep.card_id(store, tid, q['RequestId'])) is None
+                                                        or str(cq._p(store.get_review(c) or {}).get('card')) == str(r['ReviewId']))
+        for q in ws.open_requests(ws.events(store, tid)) if res.get('signin') else ():
+            if str(q['RequestId']).startswith(signin.PREFIX) and own(q): ws.record(store, tid, q['Sid'], 'answered', request_id=q['RequestId'], text=why)
+        _left(store, r['ReviewId'], why); pagestep.sync(store, tid)
     return [r['ReviewId'] for r in rows]
 
 
@@ -177,7 +183,7 @@ def _run(store, rid: int) -> None:
         if len(sends) != 1: return _left(store, rid, f"{net}'s page has no one control that sends what was written, so nothing was pressed", typed=True)
         if sends[0]['off']: return _left(store, rid, f"{net}'s Post stayed greyed for {SEND_WAIT:.0f} s, so nothing was pressed", typed=True)
         if not (at := c.js(f'({AT})({json.dumps(sends[0]["i"])})')): return _left(store, rid, f"{net}'s Post left the page before it was pressed", typed=True)
-        mark(c, words)
+        mark(c, words); _note(store, rid, sent=True)          # ...pressed from here: a restart now cannot say nothing went (RESTARTED)
         _click(c, at['x'], at['y'])
         end = time.time() + WENT_WAIT
         while not (s := seen(c, words))['up'] and time.time() < end: time.sleep(.5)

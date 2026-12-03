@@ -528,6 +528,14 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         self.assertIn('The agent was told', card._error(self.s.get_review(rv['ReviewId'])), 'the card says who moves next (ActTold)')
         self.assertEqual(events.take(self.s, tid)[0], '', "told once: nothing of it is past its cursor")
 
+    def test_a_failed_press_settles_with_its_agent_told_whenever_the_chats_worker_runs(self):
+        """The code judge, 2026-12-03: the failure settled its card at once (no Try again) and the agent was told after - a worker quick enough
+        kept the card without "the agent was told", for good. The press's outcome is whole before its card can settle."""
+        from taskuary import card, chatlog
+        tid = self.coding_ended(); rv = self.card(tid, 'INSERT INTO ledgr (id, amount) SELECT 1, 9.5')
+        with mock.patch.object(chatlog, 'advance_soon', lambda st, t: chatlog.advance(st, t)): self.assertTrue(self.press(rv).get('told'))
+        self.assertIn('The agent was told', card.kept(self.s, tid)[rv['ReviewId']]['error'])
+
     def test_the_agents_new_card_is_the_way_past_and_its_yes_is_told_it_went(self):
         tid = self.coding_ended(); self.press(self.card(tid, 'INSERT INTO ledgr (id, amount) SELECT 1, 9.5'))
         out = self.press(self.card(tid, 'INSERT INTO ledger (id, amount) SELECT 1, 9.5'))

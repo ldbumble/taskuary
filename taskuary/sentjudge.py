@@ -177,8 +177,7 @@ def judge(store, llm=None, days: int = DAYS) -> int:
 def judge_text(store, body: str, subject: str = '', to: str = '', llm=None) -> dict | None:
     """One message about to leave or just sent (asks.watch_reply), judged on its words alone: {'asks_them', 'promise',
     'what', 'due'} or None when there is no brain or it did not answer. Never on a button's thread - callers background it."""
-    llm = _brain(store, llm)
-    if llm is None or not str(body or '').strip(): return None
+    if not str(body or '').strip() or (llm := _brain(store, llm)) is None: return None       # ...no words, no model built for them
     from .triage import own_words
     item = (f"[m0] sent {datetime.now().strftime('%a %d %b %Y')} to {to or 'them'} re \"{' '.join(str(subject or '').split())[:90]}\":\n"
             f"  \"{' '.join(own_words(str(body)).split())[:WORDS]}\"")

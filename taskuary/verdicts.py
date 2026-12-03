@@ -203,7 +203,8 @@ def content_envelope(row) -> dict:
     return {k: v for k, v in _envelope(row).items() if k not in ('delivery', 'attempted_at', 'attempts')}
 
 
-_RUNNING, _RUNNING_LOCK = set(), threading.Lock()   # action reviews whose act is running right now (one server process per home)
+_RUNNING, _RUNNING_LOCK, _TELLING = set(), threading.Lock(), set()   # action reviews whose act is running right now (one server process per
+# home) - and of them, those whose act failed and whose agent's wake is being decided (decide)
 def pressing(rid) -> bool:
     """Whether review `rid`'s own press is running now (_claim_act): no other road settles it under that press - it is the press's to mark,
     once it has run (walk 37: the page its click left greyed it mid-press, and the press that went read back "already replaced")."""
@@ -682,7 +683,15 @@ def _post_with_closeout(store, closeout: dict, reply: dict, text: str, actor: st
 QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 
-def decide(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bool = False, **kw) -> dict:
+def decide(store, rv: dict, verb_in: str, *a, **kw) -> dict:
+    """_pressed, and a press that failed keeps its claim (pressing) until its agent's wake is decided (general.failed): its card settles once,
+    whole, with whether its agent was told (the code judge, 2026-12-03: kept before the wake, it lacked it for good)."""
+    try: return _pressed(store, rv, verb_in, *a, **kw)
+    finally:
+        if (rid := rv.get('ReviewId')) in _TELLING:
+            with _RUNNING_LOCK: _TELLING.discard(rid); _RUNNING.discard(rid)
+            store._review_changed(rid)
+def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bool = False, **kw) -> dict:
     """_decide, and a yes that went wakes the task's agent where its last turn said it waits on that Send (general.follow_up).
     `closes`: Send and close - the task's close, through its one gate, as the send went (out['shut']).
     `always`: his "Always approve this step" on a routine's write card - it runs now, and that step of that routine as saved runs unpressed
@@ -1025,7 +1034,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 try: out = proposals.close_pr(store, rv, actor)
                 except Exception as e:
                     store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'Closing the pull request did not go: {_said(e)}')   # Taskuary's line, never his
-                    store.review_act_failed(rid, str(e), actor)
+                    _TELLING.add(rid); store.review_act_failed(rid, str(e), actor)
                     return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': str(e)[:300], 'act_failed': True}
                 if not store.decide_review(rid, 'rejected', None, actor, 'closed the pull request without merging'): return _delivery_busy(store, rid)
                 proposals.settle(store, rv, 'approve', actor)       # answered, like a merge - the task stays open for Mark done
@@ -1045,7 +1054,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     auth, cid = ran and _status(e) == 401, str(proposals._draft(rv).get('connector_id') or '')
                     if auth and cid.isdigit(): store.touch_connector(int(cid), error=str(e) if _status(RuntimeError(str(e))) == 401 else f'401 Unauthorized - {e}')
                     again = ran and (proposals.passing(e) or auth) and not rv.get('ActRetry')
-                    store.review_act_failed(rid, str(e), actor, retry=again)     # the card says it after a reload, and its agent hears it (general.failed)
+                    _TELLING.add(rid); store.review_act_failed(rid, str(e), actor, retry=again)     # the card says it after a reload, and its agent hears it (general.failed)
                     if again and proposals.left(rv, final, fields):
                         typed = str(final or '').strip()
                         store.hold_review_edit(rid, {**his_edit(rv), **({'text': typed} if typed and not typed.startswith('{') else {}), **({'fields': fields} if fields else {})})
@@ -1073,7 +1082,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             proposals.settle(store, rv, verb, actor)
             return {'ok': True, 'status': VERB2STATUS[verb], 'sent': None, 'send_error': None}
         finally:
-            _RUNNING.discard(rid)
+            if rid not in _TELLING: _RUNNING.discard(rid)
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):

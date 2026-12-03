@@ -49,3 +49,18 @@ test("the row standing across a scroller's top edge is found - a line-sized box,
   const clear = node(204, 22, section);
   assert.equal(rowAcross(p, clear), null, "a row wholly below the edge is not cut");
 });
+
+// THE CARD HELD WHERE HE SEES IT, WHEN WHAT IS UNDER IT GOES (the intent-box recording, Settings > Assistant: Intent-1's key and address
+// taken off under the picker at the foot of the page - the body clamped and the picker slid 83px down under the pointer)
+test("a body too short to put the held card back is given exactly the room it lacks, and none once it has enough", async () => {
+  const { slackFor } = await import("../src/inView.js");
+  // the card held at 531, the rows under it taken off: the body is 1057 tall in a 609 view - it reaches 448, 83 short
+  assert.equal(slackFor({ want: 531, scrollHeight: 1057, clientHeight: 609, slack: 0 }), 83);
+  // ...the rows come back: 1238 tall, plus the 83 it was given, reaches 629 - the room goes
+  assert.equal(slackFor({ want: 531, scrollHeight: 1321, clientHeight: 609, slack: 83 }), 0);
+  assert.equal(slackFor({ want: 200, scrollHeight: 1238, clientHeight: 609, slack: 0 }), 0, "room enough: nothing added");
+  const av = (await import("node:fs")).readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "utf8");
+  assert.match(av, /room\(slackFor\(\{ want, scrollHeight: el\.scrollHeight, clientHeight: el\.clientHeight, slack \}\)\)/);
+  assert.match(av, /const release = \(\) => \{ pin\.current = false; remember\(\); \};/, "his press: held from where he sees it then");
+  assert.match(av, /const bar = \(e\) => \{ if \(e\.target === el\) own\(\); else release\(\); \};/);
+});

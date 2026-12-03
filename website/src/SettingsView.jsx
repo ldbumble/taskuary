@@ -46,7 +46,7 @@ import { RecentlyDeleted, UndoLine, removeNow } from "./Removed.jsx";
 import { normalizeBrainOptions } from "./brainOptions.js";
 import { recordRow, workingTable } from "./workingNumbers.js";
 import { mailboxChoices, mailboxValue } from "./ruleMailbox.js";
-import { ABOUT_SECTIONS, AUDIT_SECTIONS, onePage, secId, pageId, scrollToSection, sectionOffset, SCROLL_TOP } from "./settingsMap.js";
+import { ABOUT_SECTIONS, AUDIT_SECTIONS, knobRows, onePage, secId, pageId, scrollToSection, sectionOffset, SCROLL_TOP } from "./settingsMap.js";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import DocsView, { OPERATOR_DOCS } from "./DocsView.jsx";
 import LinesSetting from "./LinesSetting.jsx";
@@ -417,6 +417,9 @@ const defaultNote = (s, m) => {
 const hidden = (name) => !KNOB_META[name] || HIDDEN.has(name) || isState(name)
   || name.startsWith("owner_") || name.endsWith("_seeded");   // owner_* = About you
 const meta = (name) => KNOB_META[name] || { group: "Other", label: name, type: "auto" };
+// ...a select as wide as its longest choice: picking a shorter one never narrows it, so the row's words do not rewrap under the pointer
+const optionWord = (m, o) => (m.optionLabels && m.optionLabels[o]) || String(o).replaceAll("_", " ");
+const selectWidth = (m) => `min(320px, max(140px, calc(${Math.max(0, ...(m.options || []).map((o) => optionWord(m, o).length))} * 0.6em + 44px)))`;
 
 const SECTION_HELP = {
   policies: { title: "Mail rules — what always wins over the AI",
@@ -673,9 +676,9 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
       );
     }
     if (m.type === "select") return (
-      <Select size="small" value={s.Value} onChange={(e) => saveSetting(s.Name, e.target.value)} sx={{ minWidth: 140, fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
+      <Select size="small" value={s.Value} onChange={(e) => saveSetting(s.Name, e.target.value)} sx={{ width: selectWidth(m), fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
         {m.options.map((o) => <MenuItem key={o} value={o} sx={{ fontSize: 12.5 }}>
-          {(m.optionLabels && m.optionLabels[o]) || o.replaceAll("_", " ")}
+          {optionWord(m, o)}
         </MenuItem>)}
       </Select>
     );
@@ -790,7 +793,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
             <Box key={g} sx={{ mb: 4.5 }}>
               <SectionHead page="config" name={g} />
               {panels[g]}
-              {rowsOf(g).map(knobRow)}
+              {knobRows(rowsOf(g), meta, only?.knob).map(knobRow)}
               {after[g]}
             </Box>
           ))}

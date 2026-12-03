@@ -1,11 +1,11 @@
 // THE CHIPS BY EVERY PROMPT BOX (suggest.js): drawn over the page beside the box, never in the flow - the box and the chat never move
 // for them, and no card around the box clips them - and only for the words now in the box. No spinner, nothing while it asks: chips
-// come, or nothing does. Toward the larger side of the window: under a box in its top half (New's), over one in its bottom half (a
-// chat's, over the foot of the conversation - never over the bar under the box).
+// come, or nothing does. Toward the larger side of the window: under a box in its top half (New's, clear of its card's edge), over one in
+// its bottom half (a chat's, over the foot of the conversation - never over the bar under the box) - suggest.placeChips.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import api from "./api.js";
-import { onChipKey, suggester, taken } from "./suggest.js";
+import { onChipKey, placeChips, rebase, suggester, taken } from "./suggest.js";
 
 // `text`: the words in the box; `put(words)`: set them (none: no suggestions); `where`: 'new' | 'task' | 'box'; `taskId` when the box is a task's
 export function useSuggest({ text = "", put = null, where = "box", taskId = null, focus = null } = {}) {
@@ -19,8 +19,10 @@ export function useSuggest({ text = "", put = null, where = "box", taskId = null
   useEffect(() => { if (put) s.typed(t); }, [s, t, !!put]);       // ...a box with nothing to put into asks nothing
   useEffect(() => () => s.cancel(), [s]);
   const chips = shown.for === t && hid !== t ? shown.chips : [];
-  const take = (c) => { put(taken(c)); focus?.(); }, hide = () => { setHid(t); s.cancel(); };
-  return { chips, take, hide, onKeyDownCapture: (e) => onChipKey(e, chips, take, hide) };
+  // ...a take leaves the others standing for the box it made, until that box's answer replaces them in place (suggest.rebase)
+  const take = (c) => { const box = taken(c); setShown({ chips: rebase(chips, c, t, box), for: box }); put(box); focus?.(); };
+  const hide = () => { setHid(t); s.cancel(); };
+  return { chips, take, hide, onKeyDownCapture: (e) => onChipKey(e, chips, take, hide, () => s.sent(t)) };
 }
 
 export function SuggestChips({ chips, take }) {
@@ -28,9 +30,12 @@ export function SuggestChips({ chips, take }) {
   useLayoutEffect(() => {
     if (!chips.length) return undefined;
     const place = () => {
-      const r = mark.current?.parentElement?.getBoundingClientRect(); if (!r) return;
-      const below = r.top + r.height / 2 < window.innerHeight / 2;        // ...toward the larger side of the window
-      setAt({ left: r.left + 8, width: Math.max(0, r.width - 16), ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
+      const box = mark.current?.parentElement; if (!box) return;
+      // ...the box's card: its nearest bordered frame (placeChips clears it, or stands by the box where that frame is the page)
+      let card = box.parentElement;
+      while (card && card !== document.body && !(parseFloat(getComputedStyle(card).borderBottomWidth) > 0)) card = card.parentElement;
+      const at = placeChips(box.getBoundingClientRect(), card && card !== document.body ? card.getBoundingClientRect() : null, window.innerHeight);
+      setAt((was) => (was && ["left", "width", "top", "bottom"].every((k) => was[k] === at[k]) ? was : at));
     };
     place(); window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };

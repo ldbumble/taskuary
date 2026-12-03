@@ -64,8 +64,8 @@ def test_external_merge_between_enumeration_and_projection_is_one_snapshot(tmp_p
 def test_failed_projection_closes_read_transaction_without_partial_inventory(tmp_path, monkeypatch):
     db, _, _, _, _ = seed(tmp_path / 'failed-inventory.db')
     try:
+        from taskuary import chatlog; chatlog.settled()     # ...the chat log's card worker writes on its own time: done before anything is compared
         before = db.processing_inventory_snapshot(fixed_now=NOW)
-        from taskuary import chatlog; chatlog.settled()     # ...the chat log's card worker writes on its own time: done before writes are counted
         changes = db.cx.total_changes
         original = processing_projection.processing_projection
         calls = 0
@@ -138,8 +138,8 @@ def test_uncatalogued_arrival_changes_coverage_without_getter_backfill(tmp_path)
         before = db.processing_inventory_snapshot(fixed_now=NOW)
         late = db.add_message({'Channel': 'email', 'SentAt': '2001-01-01T00:00:00Z',
                                'BodyText': 'Old source date, newly persisted arrival.'})
+        from taskuary import chatlog; chatlog.settled()     # ...the arrival's own chat-log write lands first, on its worker
         writes = db._writes
-        from taskuary import chatlog; chatlog.settled()
         changes = db.cx.total_changes
         after = db.processing_inventory_snapshot(fixed_now=NOW)
         assert db._writes == writes

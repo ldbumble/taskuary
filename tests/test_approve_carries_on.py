@@ -962,6 +962,7 @@ def test_the_screen_fact_says_what_waits_what_is_greyed_and_what_happened():
     assert 'post on Reddit' in said.split('Queued, NOT on his screen yet')[1].split('\n')[0] and said.count('Waiting for his press now') == 1, said
     assert 'the email to gail@northwind.example' in said.split('Sent')[1].split('\n')[0] and not re.search(r'\brv\d', said), said
     s._exec("UPDATE review SET CreatedAt='2000-01-01 00:00:01' WHERE ReviewId IN (?,?)", (x, reddit))
+    from taskuary import chatlog; chatlog.advance(s, tid); chatlog.settled()      # ...his screen drew them (Reddit kept behind X) before his line
     general.wait_line(s, tid, 'Give me a button for each', line_id='l-each')                 # ...his line greys both, the moment it is sent
     said = cardqueue.screen(s, tid)
     assert 'Waiting for his press now' not in said and 'Nothing waits for his press' in said, said

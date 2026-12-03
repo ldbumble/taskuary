@@ -168,6 +168,8 @@ def test_activation_rejects_dirty_generation_without_any_migration_or_receipt(db
     peer = SQLiteStore(db.cx.execute('PRAGMA database_list').fetchone()[2])
     try:
         peer.set_funnel_state(f'msg:{mid}', 'surfaced')
+        # ...the funnel write alone the census never reads (activation settles it); a write it reads must still refuse
+        peer._exec("UPDATE message SET Brief='moved since the census' WHERE MessageId=?", (mid,))
         with pytest.raises(ValueError, match='reconciled'):
             db.activate_processing_reads(fixed_now=NOW, live_state=[])
         assert not db.processing_reads_active()

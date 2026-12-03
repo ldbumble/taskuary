@@ -239,6 +239,21 @@ def test_a_card_his_line_greyed_is_told_to_the_turn_that_line_begins():
     assert 'a reply went from it' in events.take(s, tid)[0], events.take(s, tid)[0]
 
 
+def test_where_the_job_stands_is_said_of_any_job_from_the_records():
+    "A post, a to-do: no mail to answer, and the same fact - what his presses did, what is still open (the owner, 2026-12-03)."
+    from taskuary import taskstate
+    s = store(); tid = s.create_task({'Title': 'Announce the export fix', 'Kind': 'general', 'Status': 'in_progress'}, 't')
+    s.set_task_checklist(tid, ['Post the fix on LinkedIn'], 't')
+    assert taskstate.job(s, tid) == 'WHERE THIS TASK STANDS: no press of his has done anything on it yet. 1 to-do open: Post the fix on LinkedIn.', taskstate.job(s, tid)
+    post = {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The export rounds to cents now.'}
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+    s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'headline': '1 row', 'output': json.dumps([{'url': 'https://social.example/p/1'}])}}), 'owner')
+    events.pending(s, tid)
+    assert 'his presses did: ' in taskstate.job(s, tid) and 'https://social.example/p/1' in taskstate.job(s, tid), taskstate.job(s, tid)
+    s.update_task(tid, {'Status': 'done'}, 't')
+    assert taskstate.job(s, tid) == ''
+
+
 def test_what_a_pressed_card_did_is_said_in_words_and_a_post_for_the_browser_never_as_done():
     """The hold probe, 2026-12-01: the held call was told an X post for the browser "he approved it - it was done ({'browser': True})" before
     anything was posted, and a LinkedIn post's answer carried the connector's raw row dict. What came of a press is said as it is, in words."""

@@ -49,7 +49,7 @@ OPENAI_COMPATIBLE = {
     'nvidia_nim': ('https://integrate.api.nvidia.com/v1', ''),
     'sambanova':  ('https://api.sambanova.ai/v1', ''),
     'deepinfra':  ('https://api.deepinfra.com/v1/openai', ''),
-    # SubQ: its chat model on the OpenAI shape (docs.subq.ai, Chat Completions, preview); the same card also decides (jev.DECIDERS)
+    # SubQ: its chat model on the OpenAI shape (docs.subq.ai, Chat Completions, preview); the same card also decides (decide.py)
     'subq':       ('https://api.subq.ai/v1', 'subq-savant-latest'),
     'novita':     ('https://api.novita.ai/openai', ''),
     'hyperbolic': ('https://api.hyperbolic.ai/inference/v1', ''),

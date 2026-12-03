@@ -108,7 +108,7 @@ const GeneralWorkspace = lazyView(loadGeneral);
 import CanvasItem, { CANVAS_ITEM_HEIGHT, wordsCap } from "./CanvasItem.jsx";
 import { PaneMoves } from "./TaskRow.jsx";
 import ActionRow from "./ActionRow.jsx";
-import { floorOf } from "./inView.js";
+import { floorOf, slackFor } from "./inView.js";
 const CanvasBrowse = lazyView(() => import("./CanvasBrowse.jsx"));
 import { ROADS, roadOfCard } from "./timelineState.js";
 import { walkAdvances } from "./walkStep.js";
@@ -1996,11 +1996,18 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const liveOf = () => [...el.querySelectorAll(".tq-canvas-live, .tq-live-card")].pop() || null;
     const offOf = (c) => c.getBoundingClientRect().top - el.getBoundingClientRect().top;
     const remember = () => { const c = liveOf(); anchor.current = c ? { el: c, off: offOf(c) } : null; };
+    // ...and where what went away under it leaves the body too short to put it back (a row taken off at the foot of the page: the body
+    // clamps, and the row he just pressed slid down), the body is given the room it lacks under its last line, before the paint - taken
+    // back as soon as the page grows again or the hold lets go
+    const pad0 = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+    let slack = 0;
+    const room = (px) => { if (px !== slack) { slack = px; el.style.paddingBottom = px ? `${pad0 + px}px` : ""; } };
     const hold = () => {
       const a = anchor.current, c = liveOf();
-      if (!a || !c || a.el !== c || saidAfter(c, lastSaid(el))) return false;
-      const d = offOf(c) - a.off;
-      if (Math.abs(d) > 1) placeAt(el, el.scrollTop + d);
+      if (!a || !c || a.el !== c || saidAfter(c, lastSaid(el))) { room(0); return false; }
+      const want = el.scrollTop + offOf(c) - a.off;
+      room(slackFor({ want, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, slack }));
+      if (Math.abs(want - el.scrollTop) > 1) placeAt(el, want);
       return true;
     };
     const ro = new ResizeObserver(() => {
@@ -2020,16 +2027,20 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...and so is the owner's KEYBOARD (the 2026-10-19 UI walk): a card filled in by Tab and Enter snapped back to its top on Save -
     // 588px up, the button just pressed gone - because only a wheel or a finger let go of the pin. A key pressed in the thread, or
     // focus the keyboard moved into it (a Tab from the box below), is the owner working there; focus the app moves itself is not.
+    // ...and at his press, key or Tab in it, the card stands where he sees it then: held from there, never from where it stood before
+    // something scrolled it (the intent-box recording: a knob brought up by a link, a row taken off under the picker he pressed, and the card
+    // snapped back 181-430px to where it had stood before)
+    const release = () => { pin.current = false; remember(); };
     let keyAt = 0;
-    const key = () => { keyAt = Date.now(); }, typed = () => { pin.current = false; byHim = Date.now(); };
-    const tabbed = () => { if (Date.now() - keyAt < 800) pin.current = false; };
+    const key = () => { keyAt = Date.now(); }, typed = () => { release(); byHim = Date.now(); };
+    const tabbed = () => { if (Date.now() - keyAt < 800) release(); };
     // the scrollbar: a press on the body itself, not on a line in it. A press ON a line is the owner working there, as a key is: a
     // Connections step header or switch snapped the card back to its top on every click, the thing pressed gone (the UI audit, 2026-10-21)
-    const bar = (e) => { if (e.target === el) own(); else pin.current = false; };
+    const bar = (e) => { if (e.target === el) own(); else release(); };
     document.addEventListener("keydown", key, true); el.addEventListener("keydown", typed); el.addEventListener("focusin", tabbed);
     el.addEventListener("pointerdown", bar);
     return () => {
-      ro.disconnect(); el.removeEventListener("wheel", own); el.removeEventListener("touchmove", own); el.removeEventListener("scroll", atEnd);
+      room(0); ro.disconnect(); el.removeEventListener("wheel", own); el.removeEventListener("touchmove", own); el.removeEventListener("scroll", atEnd);
       document.removeEventListener("keydown", key, true); el.removeEventListener("keydown", typed); el.removeEventListener("focusin", tabbed);
       el.removeEventListener("pointerdown", bar);
     };

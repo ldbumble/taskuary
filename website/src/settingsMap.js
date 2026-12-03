@@ -35,3 +35,21 @@ export const sectionOffset = (id) => {
 // named like the chip, to press again - the walk, 2026-11-15). Every section but the ones that hold several: Configuration's groups, a
 // shelf of documents, Memory's own list.
 export const onePage = (section, shelves = {}) => !!section && !["config", "memory"].includes(section) && !shelves[section];
+
+// THE ROWS OF ONE GROUP, AS DRAWN. The server lists knobs by name; a knob whose schema names another `under` it is drawn right after that one
+// (its own knobs after it in turn), and one with `when` only while the knob it is under holds that value - so the suggestions switch, its
+// engine and Intent-1's key and address stand together, the key only once Intent-1 is picked. `asked` (a link's knob) is drawn whatever.
+export function knobRows(rows, meta, asked = null) {
+  const by = new Map(rows.map((r) => [r.Name, r])), kids = new Map();
+  const parent = (r) => { const u = meta(r.Name)?.under; return u && u !== r.Name && by.has(u) ? u : null; };
+  for (const r of rows) { const u = parent(r); if (u) kids.set(u, [...(kids.get(u) || []), r]); }
+  const out = [], seen = new Set();
+  const put = (r) => {
+    if (seen.has(r.Name)) return; seen.add(r.Name);
+    const m = meta(r.Name) || {}, u = parent(r);
+    if (u && m.when !== undefined && String(by.get(u).Value ?? "") !== String(m.when) && r.Name !== asked) return;
+    out.push(r); for (const k of kids.get(r.Name) || []) put(k);
+  };
+  for (const r of rows) if (!parent(r)) put(r);
+  return out;
+}

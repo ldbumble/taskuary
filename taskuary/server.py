@@ -648,6 +648,7 @@ class AssistantSessionBody(BaseModel):
 class AssistantMessageBody(AssistantSessionBody):
     text: str; attachments: list[str] = []
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
+    picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
 class DecideBody(BaseModel):
     verb: str; final_text: str | None = None; note: str | None = None
     cc: list[str] | None = None      # loop somebody in on this answer (email only)
@@ -1469,6 +1470,7 @@ class StartBody(BaseModel):
     images: list[str] = []           # ...the files on his box: saved uploads only (prompt_images)
     pick: str = ''                   # ...and the AI he chose on its chooser (SwitchAi), '' for Auto: `cli:<key>` / `connector:<id>`
     model: str = ''
+    picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
 
 @app.post('/api/start')
 def start_from_words(body: StartBody):
@@ -1476,13 +1478,13 @@ def start_from_words(body: StartBody):
     task made and its agent at work. Its answer went through the Assistant's model, which picked a form: "send me this every Monday" with a
     CSV landed on an empty SQL report, and a code fix was refused "No coding tool is connected" behind Developer mode. The agent does the
     kind with its tools; a start that cannot happen is the 422 every start door answers, with its way past it (StartRefused)."""
-    from . import concierge
+    from . import concierge, general
     words = str(body.text or '').strip()
     if not words: raise HTTPException(422, 'say what the agent should do')
     # ...ON THE AI HE PICKED (the owner, 2026-11-24: "in New I asked for a certain model ... the agent did not start with it"): the task
     # header's chooser, checked the same way (_ready_ai), the session opened on it. His words are the agent's, never read here for a model
     if body.pick: _ready_ai(body.pick)
-    try: made = concierge.handoff_task(store, words, 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',
+    try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',
                                        pick=body.pick or None, model=body.model or None)
     except ValueError as e: _start_refused(None, None, e)
     return {'taskId': made['taskId'], 'ref': made['ref'], 'started': bool(made.get('started')), 'joined': bool(made.get('joined'))}
@@ -3054,12 +3056,17 @@ def _say(task_id: int, body, **kw):
     "A typed line on the one road (general.take_line), as the chat's doors send it - his words straight to the agent, nothing fetched first."
     from . import general
     chat = general.handles(store.get_task(task_id))
-    out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', files=body.attachments, line_id=_line_id(body),
+    text = general.with_picked(body.text, _picked(body, task_id))
+    out = general.to_agent(store, task_id, text, ACTOR, frm='owner', files=body.attachments, line_id=_line_id(body),
                             **({k: v for k, v in (('connector_id', body.connector_id), ('model', body.model), ('pick', body.pick)) if v} if chat else {}), **kw)
     # ...a line KEPT, no turn taken (a held stranger's task: take_line's {'kept', 'held'}) is a chat's (no session, no reply) - both chat doors
     # unpacked the dict as (session, reply) and died on 'kept'.info(), his line drawn with an error under it while it waited behind Trust
     return (None, '') if chat and kw.get('wait', True) and isinstance(out, dict) else out
 def _line_id(body): return (getattr(body, 'line_id', None) or '')[:80] or None
+def _picked(body, task_id=None) -> str:
+    "The facts his picks carry (suggest.facts), each read again from the store - '' for none."
+    from . import suggest
+    return suggest.facts(store, (getattr(body, 'picked', None) or [])[:40], task_id) if getattr(body, 'picked', None) else ''
 
 @app.post('/api/tasks/{task_id}/assistant/browser')
 def assistant_browser(task_id: int):
@@ -5413,6 +5420,23 @@ def people_search(q: str = '', channel: str = 'email', ai: bool = False):
     someone ("the dynamo billing person"); the pickers ask for it on its own, after the plain answer, so typing never waits on it."""
     from . import peoplesearch
     return peoplesearch.search(store, q[:120], channel, ai=ai)
+
+class SuggestBody(BaseModel):
+    text: str = ''
+    where: str = 'box'
+    task_id: int | None = None
+    caret: int | None = None             # where his caret stands in `text` (None: at its end)
+    rank: bool = False                   # a pause in his typing: the decision model orders the things, and his words' engine is asked
+    picked: list[dict] = []              # the tokens already in the box ({kind, id}): never offered again
+    skip: list[list[int]] = []           # ...and where they stand ([start, end)): their words are never matched
+
+@app.post('/api/suggest')
+def suggest_chips(body: SuggestBody):
+    """What he can pick under the prompt box as he types (suggest.py): {chips: [{kind, id, label, sub, span, score} | {kind: word, insert}],
+    ms, ranker, engine}. It only answers - nothing is sent, run or written; a pick is a token in his box, and Enter sends his line with it."""
+    from . import suggest
+    return suggest.chips(store, body.text, body.where[:20], body.task_id, caret=body.caret, rank=body.rank, picked=body.picked[:40],
+                         skip=body.skip[:40])
 
 @app.get('/api/send-targets')
 def send_targets():
@@ -12729,11 +12753,17 @@ def settings():
     from .repochoice import FOLDERS_KEY, default_folders
     # ...a blank folder list means the usual homes for code that exist on THIS machine, so that is what it shipped as here
     shipped = lambda k: '\n'.join(default_folders()) if k == FOLDERS_KEY else DEFAULT_SETTINGS.get(k)
-    return {'data': [{**r, 'Default': shipped(r['Name'])} for r in rows]}
+    # ...a secret knob reads back as whether it is set, never its value (suggest.SECRET: the Intent-1 key)
+    from . import suggest
+    from .suggest import SECRET
+    masked = lambda r: {**r, 'Value': '••••••' if r.get('Value') else ''} if r['Name'] in SECRET else r
+    # ...and what holds for a knob on this install now (suggest.knob_notes: the decision model refused under HIPAA AI, or no card to rank with)
+    notes = suggest.knob_notes(store)
+    return {'data': [{**masked(r), 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
 
 @app.patch('/api/settings')
 def set_setting(body: SettingBody):
-    from . import aidefaults, settings_schema
+    from . import aidefaults, settings_schema, suggest, vault
     if why := settings_schema.refuse(body.name, body.value): raise HTTPException(422, why)
     prev = store.get_setting(body.name)
     # the owner's name and address go through the one door that also turns them into {{owner}} tokens in the docs - set here
@@ -12741,7 +12771,12 @@ def set_setting(body: SettingBody):
     if body.name == 'owner_name' and str(body.value or '').strip(): store_mod.set_owner(store, str(body.value).strip(), None, ACTOR)
     elif body.name == 'owner_email': store_mod.set_owner(store, (store.get_setting('owner_name') or '').strip(), str(body.value or ''), ACTOR)
     elif body.name in aidefaults.MODEL_OF: aidefaults.keep_model(store, body.name, body.value, ACTOR)   # a model, with the brain it is for
+    elif body.name in suggest.SECRET:          # ...sealed by the OS where it can be (vault), and never written into the audit
+        if str(body.value or '').startswith('••'): return {'ok': True}              # the mask read back unchanged
+        store.set_setting(body.name, vault.seal(str(body.value or '').strip()) if str(body.value or '').strip() else '', ACTOR)
+        prev, body.value = ('set' if prev else ''), ('set' if str(body.value or '').strip() else '')
     else: store.set_setting(body.name, body.value, ACTOR)
+    if body.name in suggest.WORLD_KNOBS: suggest.forget()
     store.audit('setting', 0, 'set', ACTOR, detail={'key': body.name, 'from': prev, 'to': body.value})   # as the chat's setting.set does
     if body.name == hub_agents.DEV_MODE: live_bus.emit(live_bus.FEED)
     # the share-only listener follows its switch and its port at once (sharing.sync_listener)

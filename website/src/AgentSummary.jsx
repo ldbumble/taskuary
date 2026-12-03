@@ -14,6 +14,7 @@ import { MicButton } from "./ui.jsx";
 import { senderName } from "./personName.js";
 import { AttachRow, IMAGE_ACCEPT, INLINE_CHIPS, fileChips, fileState, useSendWhenUp } from "./promptImages.jsx";
 import { DIM, FAINT, INK } from "./theme.jsx";
+import { SuggestChips, useSuggest } from "./SuggestChips.jsx";
 
 // ...a chatbot's answer, split into sections to read (the owner, 2026-11-05): a short bold heading over each, no rules, no boxes but the email's
 const HEAD = { display: "block", color: INK, fontSize: 13.5, fontWeight: 700, mt: 1.5, mb: 0.25 };
@@ -93,10 +94,15 @@ export default function AgentSummary({ summary, reviews = [], checklist = [], ac
 // from, the files), the words, the mic, the box's own buttons (`extra`: a Terminal toggle, a stop), Send. The paperclip and the mic are not
 // props to leave out. `root`: the form element (assistant-ui's Composer root in the general chat), `input` and `send` the box's own; `onFiles`
 // takes what the paperclip picked, `accept` narrows it, `onMic` the words dictated
+// `suggest`: { text, put, where, taskId, picks } - the words in the box and how to set them: a list under his caret of things he can pick
+// (SuggestChips) - Tab or a click puts one in as a token, Esc hides it. Picking only edits his words; Enter sends the box, its tokens in
+// `picks.list` for the door that sends it (usePicks; a door without it is offered words alone)
 export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachBusy = false, attachTitle = "Attach a file - or paste or drop one here",
-  chips = null, input, onMic, extra = null, send }) {
-  const Root = root, pick = useRef(null);
-  return <Root className="tq-aui-composer" data-tq-one-box="" {...rootProps}>
+  chips = null, input, onMic, extra = null, send, suggest = null }) {
+  const Root = root, pick = useRef(null), sg = useSuggest(suggest || undefined);
+  return <Root className="tq-aui-composer" data-tq-one-box="" {...rootProps} onKeyDownCapture={(e) => { if (!sg.onKeyDownCapture(e)) rootProps.onKeyDownCapture?.(e); }}
+    onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sg.hide(); rootProps.onBlurCapture?.(e); }}>
+    <SuggestChips sg={sg} />
     <Tooltip title={attachBusy ? "Uploading…" : attachTitle}><span>
       <IconButton size="small" className="tq-aui-attach" data-tq-box-attach="" aria-label={attachTitle.replace(/ - .*/, "")} disabled={attachBusy} onClick={() => pick.current?.click()}
         sx={{ width: 30, height: 30, p: 0, color: "var(--tq-secondary, #6e685f)" }}><AttachFileIcon sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
@@ -114,8 +120,10 @@ export const micInto = (put) => (t) => put((w) => (w.trim() ? `${w.trimEnd()} ${
 // ...a task's chat before its first agent, an item's Agent tab, the coding chat: words in a textarea, files through usePromptImages
 // (`chips`: what it goes with; `cannot`: why a file cannot go; `extra`: the box's own buttons; `emptyOk`: Send with nothing typed - the item alone
 // is the job; `onSend` null: a box whose press is the form's own (RunForm's Start), so Enter adds nothing and no Send is drawn)
+// `where`/`taskId`: what the box's suggestions are for (OneBox.suggest) - every box that sends has them; `picks` (usePicks) where its door
+// carries the things he picks to the agent
 export function PromptBox({ text, setText, pics, busy = false, onSend = null, placeholder, label = "", title, chips = null, inputRef = null, cannot = null,
-  boxAttrs = {}, sendAttrs = {}, extra = null, sendOff = false, emptyOk = false, autoFocus = false }) {
+  boxAttrs = {}, sendAttrs = {}, extra = null, sendOff = false, emptyOk = false, autoFocus = false, where = "box", taskId = null, picks = null }) {
   const empty = !emptyOk && !(text.trim() || pics.imgs.length || pics.busy), any = !!(chips || pics.imgs.length || pics.busy || pics.err);
   const { go, waiting } = useSendWhenUp(pics, () => onSend?.()), spin = busy || waiting;
   return <OneBox rootProps={{ "data-tq-prompt-box": "", onSubmit: (e) => { e.preventDefault(); go(); }, ...pics.drop, style: { flexShrink: 0, minWidth: 0 } }}
@@ -124,7 +132,7 @@ export function PromptBox({ text, setText, pics, busy = false, onSend = null, pl
     input={<Box component="textarea" className="tq-aui-input" ref={inputRef} {...boxAttrs} rows={1} value={text} disabled={busy} autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); go(); } }}
       placeholder={placeholder} aria-label={label} />}
-    onMic={micInto(setText)} extra={extra}
+    onMic={micInto(setText)} extra={extra} suggest={onSend && !busy ? { text, put: setText, where, taskId, picks } : null}
     send={onSend && <button type="submit" className="tq-aui-send" {...sendAttrs} aria-label={label} title={title} disabled={spin || empty || sendOff}>
       {spin ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : <SendIcon fontSize="small" />}</button>} />;
 }

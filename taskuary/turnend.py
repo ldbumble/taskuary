@@ -49,7 +49,11 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     general.file_summary(store, tid, summ, rid)
     cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
-    return {'end': 'needs_him' if asks or signing or cards else 'working' if woke else 'done', 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
+    end = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
+    # ...AND THE TABS IT OPENED ARE PUT AWAY AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs stood open until the next
+    # turn began, if one ever did) - a tab handed to him or held for his press stays (browserview.tidy)
+    if end == 'done': threading.Thread(target=browserview.put_away, args=(store, tid, sid), daemon=True, name=f'tidy-end-{tid}').start()
+    return {'end': end, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
 
 
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:

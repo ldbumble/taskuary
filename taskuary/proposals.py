@@ -1156,7 +1156,8 @@ def inputs_since(store, tid: int, after: float = 0.) -> list:
     mail = [x for x in conversation._mail(store, int(tid)) if x['T'] > after and ('mail', str(x['MessageId'])) not in led]
     if not mail: return out
     mine = general.went_from_here(store, int(tid))
-    held = {str(m) for m in (origin.hold(store, int(tid)) or {}).get('mids') or ()}
+    # ...the hold judged only where a sender's mail could be held: his own Send come back (Own) is no stranger's (a Send judged it again, ~20 reads)
+    held = {str(m) for m in (origin.hold(store, int(tid)) or {}).get('mids') or ()} if any(not x.get('Own') for x in mail) else set()
     return out + [(x['T'], x, None) for x in mail if not (mine(x) if x.get('Own') else str(x['MessageId']) in held)]
 
 

@@ -45,12 +45,13 @@ def is_email(store, rv: dict, msg: dict = None) -> bool:
     return str(env.get('channel')).lower() == 'email'
 
 
-def for_review(store, rv: dict, msg: dict = None, memo: dict = None) -> str:
-    """The block that goes under this review when it is sent - '' for chat, an invite, a proposal, or with the switch off."""
+def for_review(store, rv: dict, msg: dict = None, memo: dict = None, box: str = None) -> str:
+    """The block that goes under this review when it is sent - '' for chat, an invite, a proposal, or with the switch off. `box`: where it
+    leaves from (outbound.leaves_from), where the caller read it already."""
     from .responder import signature_for
     if msg is None and (rv or {}).get('MessageId'): msg = store.get_message(rv['MessageId'])
     if not is_email(store, rv, msg): return ''
-    box = outbound.leaves_from(store, rv)
+    box = box or outbound.leaves_from(store, rv)
     k = str(box or '').lower()
     if memo is not None and k in memo: return memo[k]
     sig = signature_for(store, box)
@@ -65,13 +66,14 @@ def unsigned(text: str, sig: str) -> str:
     return t[:-len(s)].rstrip() if s and t.endswith(s) else t
 
 
-def as_sent(store, rv: dict, text: str, msg: dict = None) -> str:
-    """The text as it goes out: an email's words as plain text (chatformat.plain_text: Markdown left in the box went out as stars and
-    hashes), the block under them as it stands - nothing added, so a sign-off of the owner's own is the last line; chat untouched."""
+def as_sent(text: str, sig: str, email: bool) -> str:
+    """The text as it goes out, `sig` its block (for_review): an email's words as plain text (chatformat.plain_text: Markdown
+    left in the box went out as stars and hashes), the block under them as it stands - nothing added, so a sign-off of the owner's own is the
+    last line; chat untouched."""
     from .chatformat import plain_text
     t = str(text or '').rstrip()
-    if not t.strip() or not is_email(store, rv, msg): return str(text or '')
-    body = unsigned(t, for_review(store, rv, msg))
+    if not t.strip() or not email: return str(text or '')
+    body = unsigned(t, sig)
     return (plain_text(body) or body) + t[len(body):]
 
 

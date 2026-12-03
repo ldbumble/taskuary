@@ -87,8 +87,10 @@ def _count(s, monkeypatch, press) -> int:
 # Open 405, poll 103 (unchanged 103), Send 899-908, Approve 256-325, Dismiss 299-383 (its card's worker, run to run), Reply 274-285, his
 # first line 1236 and his next 162, All read 344, his words on an item 496, rail served 27 (2026-12-03): settled cards drawn from their View,
 # the task read reading only open reviews; the chat's read says the task's status only where the chat moved under a list the page holds
-BOUND = {'open': 420, 'poll': 110, 'send': 915, 'approve': 345, 'dismiss': 370, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
-         'line': 1250, 'next line': 175, 'all read': 380, 'cards made': 80, 'item start': 520}
+# Send ~290, Approve <200, Dismiss ~120-140, his first line ~180 (2026-12-03, press-once): a lone read takes no BEGIN/ROLLBACK, a set-aside's why
+# is kept as it is set aside, no mail poll and no model at a press, the From and signature read once, what went drawn once it is written whole
+BOUND = {'open': 420, 'poll': 110, 'send': 300, 'approve': 200, 'dismiss': 150, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+         'line': 400, 'next line': 175, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):

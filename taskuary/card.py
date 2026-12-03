@@ -362,8 +362,8 @@ def view(store, r: dict, off=None) -> dict:
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
     c = of_review(store, r); st = c['state']
-    if off is None: off = store.off_table(r['TaskId']) if r.get('TaskId') and hasattr(store, 'off_table') else set()
-    waits = st == 'pending' and r.get('Status') == 'pending' and r['ReviewId'] not in off
+    waits = st == 'pending' and r.get('Status') == 'pending' and r['ReviewId'] not in (       # ...the task's read only for a card that may wait
+        off if off is not None else store.off_table(r['TaskId']) if r.get('TaskId') and hasattr(store, 'off_table') else ())
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else 'moved' if cq.moved(r) else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),

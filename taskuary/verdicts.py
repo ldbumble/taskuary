@@ -4,7 +4,7 @@ FAILS returns the review to the queue wearing the error, so nothing looks finish
 never left the machine. The corrections feed LEARNED.md (an edit shows how the owner
 writes, a reject what should never have been drafted).
 """
-import contextvars, hashlib, json, re, threading
+import contextlib, contextvars, hashlib, json, re, threading
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from pathlib import Path
 
@@ -331,7 +331,7 @@ def _refuses(e):
     return send
 
 
-def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None):
+def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None, box=None):
     """Claim, send or reconcile, persist the outcome, then settle the task.
 
     Review status stays pending until delivery is confirmed. The durable claim and
@@ -365,7 +365,7 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
     # a NEW email on a task leaves from the one mailbox answer (outbound.from_box) - not the first Outlook card, which sent a second mailbox's
     # business out under the first one's address; where every mailbox is another profile's the send fails as any send does: kept on its card, with its fix
     if outgoing and not env.get('kind') and str(env.get('channel') or '').lower() == 'email' and not env.get('mailbox'):
-        try: box = outbound.from_box(store, rv.get('TaskId'))
+        try: box = box or outbound.from_box(store, rv.get('TaskId'))      # ...read once for the press (its card's signature read it: leaves_from)
         except outbound.Fixable as e: box, send_fn = None, _refuses(e)
         if box: env['mailbox'] = box
     # ...A FILE THAT CAME ON THE TASK'S MAIL GOES ONLY WHILE THAT MAIL IS STILL THE TASK'S (agenttools.mail_file): checked at the door it was
@@ -495,7 +495,8 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
             if rv.get('TaskId'): store.add_comment(rv['TaskId'], actor, 'human', f'NOT SENT - {error}. The approved text is kept as the draft.')
             store.audit('review', rid, 'delivery_failed', actor, detail={'error': error[:200]})
             return {'ok': not outgoing, 'status': 'pending', 'sent': None, 'send_error': error, 'send_fix': fix, 'delivery': 'failed'}
-        return confirmed(sent)
+        from .chatlog import filing          # ...what went is written whole, then drawn once: the card read again per write of it (the code judge, 2026-12-03)
+        with filing(store, rv['TaskId']) if rv.get('TaskId') else contextlib.nullcontext(): return confirmed(sent)
     finally:
         if not finished:
             # KeyboardInterrupt, cancellation and failed bookkeeping cannot turn an
@@ -879,7 +880,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     `reply_text` on a close-out is ONE press for the task's last two acts (the owner, 2026-09-27: "shouldn't we
     combine this? meaning reply on close?"): the merge/close runs first, and only when it succeeded does the task's
     pending reply go out with this text - a refused merge sends nothing. Each lands through its own verdict below."""
-    from . import learning, outbound
+    from . import outbound
     reviewed = rv
     store.recover_review_deliveries(rv['ReviewId'])
     rv = store.get_review(rv['ReviewId']) or rv
@@ -984,7 +985,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         # the signature is an empty box, the owner's words are compared with the draft above it, and what goes is what the box held -
         # signing again here put the block under his own "Thanks, Alex" (2026-11-17)
         from . import signatures
-        sig = signatures.for_review(store, rv)
+        sig = signatures.for_review(store, rv, box=(box := outbound.leaves_from(store, rv)))
         if sig and (final_text or '').strip() and not signatures.unsigned(final_text, sig).strip(): final_text = ''
         if sig and not (final_text or '').strip() and not signatures.unsigned(rv.get('DraftText'), sig).strip():
             return {'ok': False, 'status': 'pending', 'sent': None, 'empty': True,
@@ -992,9 +993,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         final = final_text if (final_text or '').strip() or (cal and final_text is not None) else rv.get('DraftText')
         bare = lambda t: signatures.unsigned(t, sig).strip()
         verb = 'edit' if bare(final) != bare(_drafted(rv)) else 'approve'
-        if final is not None: final = signatures.as_sent(store, rv, final)     # ...an email as plain text (chatformat.plain_text)
+        if final is not None: final = signatures.as_sent(final, sig, bool(sig) or signatures.is_email(store, rv))     # ...an email as plain text (chatformat.plain_text)
     else:
-        final, verb = None, verb_in
+        final, verb, box = None, verb_in, None
     # a PROPOSAL is not a draft reply: approving it RUNS the action the agent asked for
     # (proposals.execute re-validates - the approval never grants the permission), and
     # nothing is ever sent to a sender for it
@@ -1076,7 +1077,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):
-        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject)
+        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject, box=box)
         if not result.get('ok') or result.get('send_error'): return result
         sent, send_err = result.get('sent'), None
         # A confirmed edit still teaches the owner's voice below.
@@ -1101,14 +1102,13 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if result is None and verb in ('approve', 'edit') and rv.get('TaskId') and not send_err:
         _settle_task_after_sent_reply(store, rv, actor, False)
     store.audit('review', rid, verb, actor, detail={'kind': rv.get('Kind'), 'sent': bool(sent)})
-    # ...A CORRECTION TEACHES BY THE BACKGROUND REFLECTION (learning.reflect reads his verdicts: the draft against what went, his notes): the press
-    # counts it toward the next one and asks no model (the code judge, 2026-12-03: a Dismiss built one) - an EDIT's note is about the wording, and
-    # goes to STYLE.md as a writing instruction (PW-061), never from a draft to someone in a PERSONAL workstream (the owner, 2026-11-01)
-    if verb in ('edit', 'reject', 'no_reply') and not cal:
+    # ...A CORRECTION TEACHES BY THE BACKGROUND REFLECTION: his verdict is one of his episodes (episodes.own_verdicts - the draft against what
+    # went, his note), which learning.reflect reads; the press asks no model (the code judge, 2026-12-03: a Dismiss built one). An EDIT's note is
+    # about the wording: STYLE.md takes it (PW-061), never from a draft to someone in a PERSONAL workstream (the owner, 2026-11-01)
+    if verb == 'edit' and note and not cal:
         from .episodes import personal
-        if verb == 'edit' and note and not personal(store, {'tid': rv.get('TaskId')}, (store.get_message(rv['MessageId']) if rv.get('MessageId') else None) or {}):
+        if not personal(store, {'tid': rv.get('TaskId')}, (store.get_message(rv['MessageId']) if rv.get('MessageId') else None) or {}):
             from . import responder
             try: responder.style_feedback(store, note, actor)
             except Exception as e: logger.warning(f'style feedback not saved: {e}')
-        learning.noted(store)
     return result or {'ok': True, 'status': VERB2STATUS[verb], 'sent': sent, 'send_error': None}

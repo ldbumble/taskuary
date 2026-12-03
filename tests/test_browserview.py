@@ -267,6 +267,30 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(cast[:2], ['H1', {'type': 'input_keyboard', 'eventType': 'keyDown', 'key': 'a', 'text': 'a'}])
         self.assertEqual(self.fake.got, [{'type': 'ack', 'seq': 7}], "the agent's frame is acked and dropped; his keys never reach its tab")
 
+    def test_the_tab_cast_to_him_says_where_its_page_went_on_every_navigation(self):
+        """Walk 2, 2026-12-03: the pane's label stayed /code on the /device page - his tab's own cast sent frames only, never where the page
+        went. Its top frame's navigations, and a route the page changes in place, are said to the view as the stream says them (`url`)."""
+        from taskuary import signin
+        sent, calls = [], []
+        evs = [{'method': 'Page.frameNavigated', 'params': {'frame': {'id': 'H1', 'url': 'https://login.example/device'}}},
+               {'method': 'Page.frameNavigated', 'params': {'frame': {'id': 'f2', 'parentId': 'H1', 'url': 'https://ads.example/x'}}},
+               {'method': 'Page.navigatedWithinDocument', 'params': {'frameId': 'H1', 'url': 'https://login.example/device/confirm'}}]
+        class Tab:
+            async def send(self, raw): calls.append(json.loads(raw)['method'])
+            def __aiter__(self): return self._it()
+            async def _it(self):
+                for e in evs: yield json.dumps(e)
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+        class View:
+            async def send_text(self, m): sent.append(json.loads(m))
+        with mock.patch.object(bv, 'pages', return_value=[{'id': 'H1', 'webSocketDebuggerUrl': 'ws://127.0.0.1:1/devtools/page/H1'}]), \
+             mock.patch('websockets.connect', lambda *a, **k: Tab()):
+            asyncio.run(bv._cast(View(), 'r9', 'H1', asyncio.Queue()))
+        self.assertIn('Page.enable', calls)
+        self.assertEqual(sent, [{'type': 'url', 'url': 'https://login.example/device'}, {'type': 'url', 'url': 'https://login.example/device/confirm'}])
+        self.assertEqual(bv.LAST['r9']['url'], 'https://login.example/device/confirm')
+
     def test_his_tab_is_the_open_tab_a_step_waits_on_him_in(self):
         from taskuary import browsergate
         ts = [{'id': 'A2', 'url': 'https://www.linkedin.example/feed'}, {'id': 'H1', 'url': 'https://x.example/login'}]

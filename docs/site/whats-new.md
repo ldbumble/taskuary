@@ -2,6 +2,32 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.40 - 2026-12-02
+
+- A turn's end is filed on one road, whichever agent ran it
+- The desktop window's text can be selected and copied again
+- A stop is one record on every road, and a refused file is said to him in his words
+- Every tool answers in one shape, and a wrong call is handed the call that works
+- WhatsApp: a message WhatsApp handed over reaches Taskuary even when it never says it finished handing over what waited
+- WhatsApp bridge on Baileys 7.0.0: acks and offline hand-over as WhatsApp Web does them
+- A refused call's next step is a call its kind and its system take
+- Sends and writes go one road each: hand-off is a card, one From, one write table
+- HIPAA AI has defaults: its quick alias for quick and normal work, its hard alias for hard
+- One view of a card: card.view owns its state, words, mark and waits
+- An issue act on a trusted repo goes by his one trust switch, from the shell and his card tool alike
+- A turn heard as his Stop lands is stopped: the stop check and the write are one hold of the lock
+- A turn heard as his Stop lands is stopped: the stop check and the write are one hold of the lock (as on master)
+- A difficulty triage wrote no longer puts an agent on the light gear
+- One status per task: taskstate.status is the State every row, header, phone and count reads
+- The API agent's own hands show their output in the chat as an ACP agent's do
+- The router's level for one turn is no pick of his and never begins a fresh conversation
+- A restarted agent's replay says its reply job as the task stands now, not an older build's brief
+- One wording: the agent hears each card in the sentence his screens show
+- A chat task whose agent waits on his card wears the hand, on the rail and in the header
+- A card the chat moved past says it is passed, never waiting, though drawn as it stood
+- A drafted email he drops is said by its card, never a line under the next card too
+- A card queued behind another comes at the foot of its own turn, never splitting it
+
 ## 0.4.6.39 - 2026-12-02
 
 - A task's read and the rail's rebuild no longer read the mailbox row by row

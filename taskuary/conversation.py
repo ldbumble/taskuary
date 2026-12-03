@@ -21,6 +21,7 @@ Ids never change once given, so the page keys by them and a turn that ends, or a
 import contextlib, functools, json, re, threading, time
 from datetime import datetime
 from pathlib import Path
+from loguru import logger
 
 INF = float('inf')
 
@@ -276,8 +277,12 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     stamp is no finer - by the order the store took them in: a line knows the newest message that was there when it was typed (came).
     ...AND NEVER ABOVE WHAT WAS DRAWN: what was on the task before his oldest waiting line was typed stood in the chat already - from that
     line on, what comes in waits by the box with it (items) - so those keep the order they stood in, ahead of the rest."""
-    from . import general
+    from . import agenttools, general
     tid, now = int(tid), time.time()
+    # ...a turn begins told what its model never received of the turn before (agenttools.unreceived): a restart between left it awaiting
+    if turn:
+        try: agenttools.unreceived(store, tid)
+        except Exception as e: logger.warning(f'task {tid}: what its model received last turn was not read - {e}')
     rows = [x for x in lines if isinstance(x, dict)]
     first = min((_after(x.get('Body')) for x in rows), default=INF)
     # (where, kind, name) - where: (0, when it joined, id) it stood drawn | (1, its second, the newest message before it, kind, place) | (2, n) sent now

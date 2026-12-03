@@ -13,7 +13,7 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
-import contextlib, json, re, time
+import contextlib, hashlib, json, re, time
 from loguru import logger
 
 from .proposals import NETWORKS
@@ -740,17 +740,33 @@ def delivered(store, tid, given: list, gone: bool = False) -> None:
     from . import events
     for ids, said, turn in given or ():
         if gone: handed_on(store, tid, ids=ids); continue
-        events.commit(store, tid, ids=ids)
-        if turn is not None and (road := rollout_of(turn)) is not None:
-            store._exec('INSERT INTO awaiting (TaskId, Said, Home, Thread) VALUES (?,?,?,?)', (int(tid), said, str(road[0]), road[1]))
-def confirm(store, tid, s=None) -> None:
-    """At task `tid`'s turn's end: each answer given in a code cell its turn's record does not show its model received, handed on as a fact, once.
-    A conversation named only as its first turn ends is read off the session ending it (`s`)."""
+        road = rollout_of(turn) if turn is not None else None
+        # ...TOLD AND AWAITING IN ONE WRITE (the judge, round 3: told first, a crash before the row lost the answer for good)
+        with store.lock, store._undone():
+            events.commit(store, tid, ids=ids, hold=True)
+            if road is not None: store.cx.execute('INSERT INTO awaiting (TaskId, Said, Home, Thread) VALUES (?,?,?,?)', (int(tid), said, str(road[0]), road[1]))
+            store.cx.commit()
+def unreceived(store, tid, s=None) -> list:
+    """Each answer given in a code cell on task `tid` that its model's record does not show it received, made a fact for the agent (an event
+    untold, its next turn's input) and taken off `awaiting` - the fact first, so a crash between the two says it again, never not at all
+    (its key: once). Read as a turn ends (confirm), as the next begins and at startup (a restart between: told at its next turn, not one late).
+    A conversation named only as its first turn ends is read off the session ending it (`s`). -> the facts' event ids."""
     from . import events
+    out = []
     for r in store._rows('SELECT * FROM awaiting WHERE TaskId=? ORDER BY Id', (int(tid),)):
+        if not received(r['Home'], r['Thread'] or s is not None and (rollout_of(s) or ('', ''))[1] or '', r['Said']):
+            key = f"awaiting:{r['Id']}:{hashlib.sha1(r['Said'].encode()).hexdigest()[:12]}"
+            if (n := events.add(store, int(tid), 'note', key=key, text=r['Said'].strip()) if r['Said'].strip() else None): out.append(n)
         store._exec('DELETE FROM awaiting WHERE Id=?', (r['Id'],))
-        if received(r['Home'], r['Thread'] or s is not None and (rollout_of(s) or ('', ''))[1] or '', r['Said']): continue
-        if (n := events.note(store, int(tid), r['Said'])): handed_on(store, tid, ids=[n])
+    return out
+def confirm(store, tid, s=None) -> None:
+    "At task `tid`'s turn's end: each answer its model never received (unreceived) handed on, once."
+    if (ns := unreceived(store, tid, s)): handed_on(store, tid, ids=ns)
+def confirm_all(store) -> None:
+    "At startup: every task's answers a restart left awaiting their model's receipt (confirm)."
+    for r in store._rows('SELECT DISTINCT TaskId FROM awaiting'):
+        try: confirm(store, r['TaskId'])
+        except Exception as e: logger.warning(f"task {r['TaskId']}: what its model received before the restart was not read - {e}")
 def _came_of(store, tid, rids, land, said_, gone, turn=None):
     "What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now."
     from . import events, presswait
@@ -1548,7 +1564,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
         # ...AND ITS ANSWER IS WHAT WAS KEPT, NOTHING MORE (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a
-        # second message): the turn ends at this call - what it writes after is the turn's record, never a second line (turnend.past_end)
+        # second message): nothing in it asks for more words - what it writes after is drawn like any words it says
         return 'Kept.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
     if name == 'ask_owner':
         from . import cardqueue, proposals, workerstate

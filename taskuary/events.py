@@ -75,8 +75,9 @@ def _held(store, tid: int, rows) -> set:
     return {r['Id'] for r in rows if r['Kind'] == 'message' and _body(r).get('mid') in w}
 
 
-def commit(store, tid: int, upto: int = None, ids=()) -> None:
-    """The agent has them: the cursor moves to `upto`, and `ids` past it - handed to a turn at work (steer) - are kept as told."""
+def commit(store, tid: int, upto: int = None, ids=(), hold: bool = False) -> None:
+    """The agent has them: the cursor moves to `upto`, and `ids` past it - handed to a turn at work (steer) - are kept as told. `hold`: written
+    in the caller's own transaction, under the store's lock it holds - it commits."""
     at, told = _cursor(store, tid)
     # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so his
     # Trust hands it to the next turn, once
@@ -86,7 +87,7 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
     with store.lock:
         store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=excluded.Upto, Told=excluded.Told',
                          (int(tid), at, json.dumps(sorted(told))))
-        store.cx.commit()
+        if not hold: store.cx.commit()
 
 
 def card_heard(store, tid: int, rid: int) -> bool:

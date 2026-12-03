@@ -779,7 +779,8 @@ def rollout_of(s):
     from . import harness
     from .climodels import codex_home
     s = getattr(s, 's', s)
-    road = s.road() if callable(getattr(s, 'road', None)) else f"cli:{getattr(s, 'cli', '')}"
+    try: road = s.road() if callable(getattr(s, 'road', None)) else f"cli:{getattr(s, 'cli', '')}"
+    except AttributeError: return None          # ...a session not set up as one (no brain picked yet): no Codex record to read
     if (cid := harness.card_id(road)) is not None:
         return (home, str(getattr(s, 'cli_sid', '') or '')) if (home := harness.folder(cid) / 'codex').is_dir() else None
     if road != 'cli:codex': return None

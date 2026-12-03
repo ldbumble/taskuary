@@ -414,7 +414,8 @@ def view_of(store, rid) -> dict | None:
 # and the review's write puts its card (store._poke_review -> chatlog.advance), which settles it here: one door, whatever road came to it.
 SETTLED = ('done', 'failed', 'set_aside', 'withdrawn')
 def final(store, rows: list, on: bool = False) -> dict | None:
-    """{review id: its view, what went and - a post's - its card (post)} of a card of review rows `rows` (one, or a card of many) once every row
+    """{review id: its view, its review as it settled (`row`: what went is its FinalText, his edit - locked rule 11), the words it stood with
+    while it waited (`was`, drawn) and - a post's - its card (post)} of a card of review rows `rows` (one, or a card of many) once every row
     of it is over - else None. Not over while the chat has not gone on past it (`on`): a Send that may still have gone (doubt), an act whose
     failed press he may still Try again (proposals.retryable). A later write of a row settles it again (chatlog.advance), by this same door."""
     from .proposals import retryable
@@ -423,8 +424,23 @@ def final(store, rows: list, on: bool = False) -> dict | None:
         v = view(store, r, set())
         if v['state'] not in SETTLED: return None
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
-        out[str(r['ReviewId'])] = {**v, 'went': r.get('FinalText') or r.get('DraftText') or '', **({'post': c} if (c := post(store, r)) else {})}
+        out[str(r['ReviewId'])] = {**v, 'row': _as_drawn(store, r), **({'was': w} if (w := drawn(r).get('was')) else {}),
+                                   **({'post': c} if (c := post(store, r)) else {})}
     return out or None
+
+
+def _as_drawn(store, r: dict) -> dict:
+    """Review `r` as the page draws its card once it is over: its own fields, the tab it stood under in a set, and the mailbox and signature
+    a letter showed - read once, as it settled. Nothing only a live card asks (can it send, its Connect, where a press moves it)."""
+    out = dict(r)
+    from .conversation import DRAFTS
+    if r.get('Batch') and (tabs := cq.sets(store, r['TaskId']).get(r['Batch'])): out['Tab'] = next((t['name'] for t in tabs if t['rid'] == r['ReviewId']), None)
+    if r['Kind'] in (*DRAFTS, 'slot'):
+        from loguru import logger
+        from . import outbound, signatures
+        try: out['From'], out['Signature'] = outbound.shown_from(store, r), signatures.for_review(store, r)
+        except Exception as e: logger.debug(f"review {r['ReviewId']}: its mailbox and signature not kept with its card - {e}")
+    return out
 
 
 def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
@@ -433,7 +449,8 @@ def settle(store, tid, key: str, rows: list, on: bool = False) -> bool:
     return bool((f := final(store, rows, on)) and chatlog.keep(store, tid, key, f))
 
 
-def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in ('went', 'post')}       # ...a kept card's view, as every view is sent
+KEPT = ('row', 'was', 'post')            # ...what a settled card keeps beside its view
+def shown(f: dict) -> dict: return {k: v for k, v in (f or {}).items() if k not in KEPT}       # ...a kept card's view, as every view is sent
 SETTLED_RIDS = "SELECT CAST(j.key AS INTEGER) FROM chatlog c, json_each(c.View) j WHERE c.TaskId=? AND c.Kind='card' AND c.View IS NOT NULL"
 def _kept(store, tid) -> dict:
     "{review id: what its settled card keeps (final)} on task `tid` - its chat's View, the one copy; one read for all of them."
@@ -445,6 +462,9 @@ def _kept(store, tid) -> dict:
 def kept(store, tid) -> dict:
     "{review id: its settled view} of every card task `tid`'s chat holds settled (settle)."
     return {k: shown(v) for k, v in _kept(store, tid).items()}
+def kept_rows(store, tid) -> list:
+    "Every review of task `tid` whose card settled, as it settled (its View's `row`), with its view: the page draws these, never the review."
+    return [{**v['row'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('row')]
 
 
 # A POST'S CARD (a tool a catalogue card declares an action view for - a post, a tracker comment: connectorcatalog.action_for): what ActionCard

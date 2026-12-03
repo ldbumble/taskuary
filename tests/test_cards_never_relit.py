@@ -122,7 +122,11 @@ def test_a_settled_card_is_drawn_as_it_settled_whatever_its_row_says_after(w):
     w.s._exec("UPDATE review SET Status='superseded', ActError='the site refused it', DecideNote='failed' WHERE ReviewId=?", (a,))
     assert _views(w.read())[a] == was, 'a card that is over is drawn as it settled, never worked out again'
     got = c.get(f'/api/tasks/{w.tid}', headers=OWNER).json()
-    assert next(r for r in got['reviews'] if r['ReviewId'] == a)['view'] == was, 'the task read says the same'
+    row = next(r for r in got['reviews'] if r['ReviewId'] == a)
+    assert row['view'] == was, 'the task read says the same'
+    assert row['Status'] != 'superseded' and not row.get('ActError'), 'and sends the card as it settled - its View - never its review read again'
+    body = json.loads(w.s._one('SELECT Body FROM chatlog WHERE TaskId=? AND Key=?', (w.tid, f'r:{a}'))['Body'])
+    assert not {'decided', 'was', 'status', 'step'} & set(body), f'how it settled is its View alone, never a copy in its body: {body}'
 
 
 def test_opening_a_task_reads_no_row_per_settled_card(w, monkeypatch):

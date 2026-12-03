@@ -2491,7 +2491,11 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     if not d: raise HTTPException(404, 'task not found')
     from . import cardqueue, conversation
     q = cardqueue.state(store, task_id)
-    d['reviews'] = [r for r in d['reviews'] if not cardqueue.obsolete_read(store, task_id, r)]
+    # ...A CARD THAT IS OVER IS SENT AS ITS CHAT KEEPS IT (card.kept_rows: the owner, 2026-12-02, "the chat is a straight transcript; past cards
+    # mean nothing"): its review as it settled, with its view - never read again. Only the reviews of cards still open are read below
+    from . import card
+    settled = card.kept_rows(store, task_id); gone = {r['ReviewId'] for r in settled}
+    d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in gone and not cardqueue.obsolete_read(store, task_id, r)]
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]
@@ -2505,7 +2509,6 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
         d['reviews'] = [r for r in d['reviews'] if r.get('Status') != 'pending' or r['ReviewId'] in past_]
     # ...and each card as it IS (card.views: the one view every surface draws) - what the chat moved past greyed in place from this read on,
     # as it will read once its agent hears that (proposals.written_past)
-    from . import card
     card.views(store, d['reviews'], past=q['past'], q=q)
     # ...and WHAT WAITS ON HIM, card by card, in the order the page brings them (card.waiting - the one answer to "a card waits")
     d['waits'] = [{k: c.get(k) for k in ('id', 'kind', 'sort', 'state', 'rids', 'front', 'what')} for c in card.waiting(store, task_id)]
@@ -2521,7 +2524,7 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     # the press came back "not sent" instead of the card offering Copy & close from the start
     full = d.get('messages') or []
     routes = d.get('routes') or []
-    if not whole: _cut_messages(d, {r.get('MessageId') for r in d['reviews']} | {m['MessageId'] for m in full if m.get('Danger')})
+    if not whole: _cut_messages(d, {r.get('MessageId') for r in d['reviews'] + settled} | {m['MessageId'] for m in full if m.get('Danger')})
     memo, sigs, here = {}, {}, {m['MessageId']: m for m in full}
     many = len(outbound.mailboxes(store)) > 1
     for r in d.get('reviews') or []:
@@ -2529,6 +2532,7 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
         r['Connect'] = _review_connect(memo, r)
         r['Signature'] = signatures.for_review(store, r, here.get(r.get('MessageId')), memo=sigs)     # what goes under it: the reply box shows it
         r['From'], r['Moves'] = outbound.shown_from(store, r, many), hub_ws.press_moves(store, r)      # ...and where his press moves its task
+    d['reviews'] = sorted(d['reviews'] + settled, key=lambda r: r['ReviewId'])      # ...the settled ones beside them, each as it settled
     # the owner's own mail has nobody behind it to answer (wrapup.from_owner): the page's Reply doors read this, never a guess
     from .ingest import own_addresses, row_recipients
     from .wrapup import from_owner, reads_reply_row

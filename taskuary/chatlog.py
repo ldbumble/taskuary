@@ -159,7 +159,8 @@ def keep(store, tid: int, key: str, view: dict) -> bool:
     j = json.dumps(view, default=str, sort_keys=True)
     with store.lock:
         if not (old := _row(store, tid, key)) or old.get('View') == j: return False
-        b = {k: v for k, v in json.loads(old['Body'] or '{}').items() if k not in ('step', 'status')}
+        # ...its body keeps what it is (its review, its kind, where it stood); how it settled - when, the words it stood with - is its View's
+        b = {k: v for k, v in json.loads(old['Body'] or '{}').items() if k not in ('step', 'status', 'decided', 'was')}
         store.cx.execute('UPDATE chatlog SET View=?, Body=?, Rev=Rev+1 WHERE Id=?', (j, json.dumps(b, default=str), old['Id']))
         _bump(store, tid); store.cx.commit()
     _poke(store, tid)
@@ -261,7 +262,8 @@ def _drawn(r: dict) -> bool:
     if r['Kind'] != 'card': return True
     if r['State'] == 'held': return False
     b = json.loads(r['Body'] or '{}')
-    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not b.get('was') and r['State'] not in ('pending', 'approved', 'edited', 'sent'))
+    was = b.get('was') or r.get('View') and (json.loads(r['View']).get(str(b.get('review'))) or {}).get('was')      # ...a settled one's, its View's
+    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not was and r['State'] not in ('pending', 'approved', 'edited', 'sent'))
 
 
 def _item(r: dict) -> dict:
@@ -271,7 +273,8 @@ def _item(r: dict) -> dict:
         # ...a settled card is drawn as it settled (card.settle): its view as kept, never worked out again
         if r.get('View') and (v := json.loads(r['View']).get(str(b.get('review')))):
             from .card import shown
-            b['view'] = shown(v)
+            b['view'], b['decided'] = shown(v), (v.get('row') or {}).get('DecidedAt')
+            if v.get('was'): b['was'] = v['was']
     # ...a card carries what it said (`was`) only while that is what it shows (card.drawn): one he pressed is its pressed card
     if r['Kind'] == 'card' and b.get('was') and b.get('status') not in ('passed', 'withdrawn', 'pending', 'rejected'): b.pop('was')
     return {**b, 'id': r['Key'], 'kind': r['Kind'], **({'state': r['State']} if r['State'] is not None else {}), 'at': b.get('at', r['At'])}
@@ -1164,8 +1167,16 @@ def came_in(store, tid: int) -> None:
 
 
 # ── THE CARDS (stage 5, D): advance is the only writer of card rows ───────────────────────────────────────────────────────────────────
+_ADVANCING, _ADV_LOCK = {}, threading.Lock()
 @_safe
 def advance(store, tid: int, rids=()) -> None:
+    "One pass at a time per task (_advance): a read's and the worker's, side by side, wrote the same card from two snapshots - one settled it under the other."
+    with _ADV_LOCK: lk = _ADVANCING.setdefault((id(store), int(tid)), threading.Lock())
+    got = lk.acquire(timeout=10)            # ...never held for good by a caller that holds the store's lock (advance_soon's fallback)
+    try: return _advance(store, tid, rids)
+    finally:
+        if got: lk.release()
+def _advance(store, tid: int, rids=()) -> None:
     """The cards on task `tid` (cardqueue.state) into the log: each card that waits is put as a pending card where it was raised (_turn_of)
     - its call is held at it (presswait), so nothing of its agent's is written under it while it waits; a card that stood is updated in place
     as it is pressed, withdrawn or moved past, never moved. Every card is of the one line (cardqueue.in_line): one waits on his screen.

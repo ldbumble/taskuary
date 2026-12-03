@@ -29,7 +29,10 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
 from taskuary import spawn as _spawn
-_TEST_ROOT = Path(_spawn.own_temp('taskuary_pytest_')).resolve()
+# ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
+# the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his. And
+# never inside the TMPDIR an xdist controller hands its workers: a worker's root nested in it made Chrome's socket path too long to start
+_TEST_ROOT = Path(_spawn.own_temp('taskuary_pytest_', '/var/tmp' if os.name != 'nt' and os.access('/var/tmp', os.W_OK) else None)).resolve()
 _TASKUARY_HOME = _TEST_ROOT / 'taskuary'
 _USER_HOME = _TEST_ROOT / 'user'
 _TEMP_HOME = _TEST_ROOT / 'tmp'
@@ -551,7 +554,13 @@ def isolated_runtime_boundaries():
     _spawn.drop_temp(_TEST_ROOT)
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    # Under pytest-xdist each worker imports this module and allocates its OWN _TEST_ROOT, while the controller hands it a basetemp
+    # under the controller's root: every tmp_path then sat outside the root the guards above allow, and git init / python -I on it
+    # were refused. A worker's tmp_path lives under its own root - the guards keep their strictness, the harness keeps to them.
+    if os.environ.get('PYTEST_XDIST_WORKER'):
+        config.option.basetemp = str(_TEST_ROOT / 'pytest')
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')

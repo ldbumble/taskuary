@@ -65,7 +65,10 @@ def agree(s, tid, key, word=None, working=None, lane='yours'):
     assert head['key'] == key, head
     if word is not None: assert head['word'] == word, head
     assert head['word'] == lanes.word(key) or key in ('theirs', 'chat_ready') or head['word'] in (lanes.word('chat_ready'), lanes.word('chat_done')), head
-    assert {**got['row']['State'], 'at': 0} == {**head, 'said': '', 'at': 0}, ('rail', got['row'])     # the rail's row leaves `said` to a surface that shows it; each read its own `at`
+    one = taskstate.status_of(s, tid)
+    # ...the one object, as every surface carries it - `rev` the write mark each read was at (a first read writes what it judged, origin.hold)
+    assert {**got['row']['State'], 'rev': 0} == {**one, 'rev': 0}, ('rail', got['row'])
+    assert {k: v for k, v in one.items() if k not in ('rev', 'open')} == {**head, 'said': ''}, ('one', one)   # ...`said` only where a surface shows it
     assert funnel.lane_word(got['row']) == head['word'], 'the row says its State in a sentence'
     assert (got['phone']['key'], got['phone']['word']) == (head['key'], head['word']), ('phone', got['phone'])
     if got['assistant'] is not None: assert got['assistant'] == head['word'], ('assistant', got['assistant'])
@@ -125,6 +128,28 @@ def test_agentdone_reads_agent_finished_everywhere():
     got = surfaces(s, tid)
     if got['header']['key'] == 'agentdone': agree(s, tid, 'agentdone', lanes.word('agentdone'), working=False)
     else: pytest.skip(f"this shape reads {got['header']['key']} on this road")
+
+
+def test_every_surface_carries_the_one_status_object(monkeypatch):
+    """THE LIST, THE TASK'S READ, ITS CHAT, THE RAIL'S ROW AND THE PHONE CARRY ONE OBJECT (the code judge, round 3: three server sayers, each its
+    own read, stamped `at` and arbitrated on the page - the rail waved while the header said "agent working"). One function says it once; a
+    card raised moves it in the same write, and every surface then carries the new one, its `rev` (the store's write mark) higher."""
+    from taskuary import server
+    with sends():
+        s = MemoryStore(); tid = task(s); at_work(s, tid)
+        monkeypatch.setattr(server, 'store', s)
+        def every():
+            row = funnel.one_state(s, {'items': [{'tid': tid, 'key': f'task:{tid}', 'kind': 'task', 'lane': 'yours', 'title': 'Export'}]})['items'][0]
+            return {'list': next(t['State'] for t in server.tasks()['data'] if t['TaskId'] == tid), 'page': server._task_detail(tid)['State'],
+                    'chat': chatlog.serve(s, tid, known='an older list')['State'], 'rail': row['State'], 'phone': remote_assistant.run_state(s, {'tid': tid})}
+        every()                                              # ...a first read keeps what it judged (origin.hold): a write of its own
+        got = every()
+        assert all(v == got['list'] for v in got.values()), got
+        was = got['list']
+        push_card(s, tid)                                    # ...its push held for his press while the agent works on
+        every(); got = every()
+        assert all(v == got['list'] for v in got.values()), got
+        assert was['working'] and not got['list']['working'] and got['list']['on_you'] and got['list']['rev'] > was['rev'], (was, got['list'])
 
 
 # ── the readings laid over a key ─────────────────────────────────────────────────────────────────────────────────────────────────────────

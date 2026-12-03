@@ -83,13 +83,12 @@ export const stateStatus = (key) => {
   return m ? said(key, m, key === "working") : null;
 };
 
-// THE TASK'S ONE STATUS ON THIS PAGE (the code judge, 2026-12-02): every read that carries the server's status for a task - its rail row's
-// `State`, its own detail's - hands it here, and the newest by the server's own stamp (`at`, when taskstate.status read it) is the one every
-// surface draws. Nothing else is weighed: no read's age as asked, no live session over it.
+// THE TASK'S ONE STATUS ON THIS PAGE (the code judge, round 3): the server says it once (taskstate.statuses) and every read carries that one
+// object - the rail row's `State`, the task's, its chat's. The page draws the newest by its `rev`, the store's write mark it was read at.
 const statuses = new Map();
 export const noteStatus = (tid, s) => {
   const id = Number(tid), was = statuses.get(id);
-  if (id && s?.key && (!was || (Number(s.at) || 0) >= (Number(was.at) || 0))) statuses.set(id, s);
+  if (id && s?.key && !((Number(was?.rev) || 0) > (Number(s.rev) || 0))) statuses.set(id, s);
   return statuses.get(id) || s || null;
 };
 export const statusOf = (tid, s = null) => (tid ? noteStatus(tid, s) : s);

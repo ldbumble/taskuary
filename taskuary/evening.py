@@ -325,7 +325,7 @@ def owed(store, t: dict, since: str) -> str:
     what he turned down in the window."""
     from . import taskstate
     tid = int(t['TaskId']); now = taskstate.said(taskstate.standing(store, tid))
-    try: word = taskstate.status(store, t)['word']
+    try: word = taskstate.status_of(store, t['TaskId'])['word']
     except Exception: word = str(t.get('Status') or 'open')
     bits = ['' if now.startswith(word) else word, now]
     from . import ledger

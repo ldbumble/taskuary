@@ -54,8 +54,16 @@ class ReopenedArrivesNow(unittest.TestCase):
         self.assertEqual(next(i for i in rail(self.s) if i.get('tid') == self.back)['arrived_at'], before)
 
     def test_funnel_stamps_the_same_arrival_for_a_row_without_one(self):
-        self.assertEqual(processing_unread.came_back(self.s, self.back, self.s.list_messages(self.back)), self.rows[self.back]['arrived_at'])
-        self.assertIsNone(processing_unread.came_back(self.s, self.quiet, self.s.list_messages(self.quiet)))
+        for tid in (self.back, self.quiet):
+            self.assertEqual(processing_unread.arrival(self.s, self.s.get_task(tid), self.s.list_messages(tid)), self.rows[tid]['arrived_at'])
+
+    def test_the_tasks_list_says_the_rails_arrival(self):
+        """ONE ARRIVAL (the code judge, round 3: three of them - the list's, the rail's and the page's): the Tasks list aged a reopened task from
+        the reopen itself where the rail aged it from the line that reopened it."""
+        from taskuary import server
+        with mock.patch.object(server, 'store', self.s), mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+            got = {t['TaskId']: t['ArrivedAt'] for t in server.tasks()['data']}
+        for tid in (self.back, self.quiet): self.assertEqual(str(got[tid]), str(self.rows[tid]['arrived_at']), tid)
 
 
 class OneReopen(unittest.TestCase):

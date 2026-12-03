@@ -486,7 +486,7 @@ export const withOpened = (pile, cur, gone = []) => {
   const lane = cur.lane || (cur.closed ? "yours" : "working"), since = cur.since || cur.when || cur.arrived_at || new Date().toISOString();
   // ...its number, its mark (his own work unless it says where it came from) and a line of what it is - the server's row says the same a beat later
   const ref = cur.ref || `TQ-${String(cur.tid).padStart(4, "0")}`, channel = cur.channel || "own", why = cur.why || (cur.closed ? "closed" : "starting");
-  return { ...pile, items: [...pile.items, { ...cur, lane, since, ref, channel, why, opened: true, order_band: 2, deferred: false, watching: false, settling: false }] };
+  return { ...pile, items: [...pile.items, { ...cur, lane, since, arrived_at: cur.arrived_at || since, ref, channel, why, opened: true, order_band: 2, deferred: false, watching: false, settling: false }] };
 };
 export const asPressed = (items, { leaving = null, continuing = null, read = null } = {}) => { const gone = [].concat(leaving ?? []).filter(Boolean);
   return !gone.length && !continuing && !read?.length ? items
@@ -547,7 +547,7 @@ const soonest = (a, b) => (Date.parse(String(backAt(a) || "").replace(" ", "T"))
 // the walk's clock for a row (funnel.order_key): when it ARRIVED - never its newest activity, or a reply or an agent moved it (the
 // owner, 2026-10-22: "set by time, oldest to newest and then never move") - oldest first inside every section, reports too (2026-10-22:
 // "reports should go oldest first like everything else")
-const walkAt = (i) => Date.parse(String(i?.arrived_at || i?.sort_at || i?.since || i?.when || "").replace(" ", "T")) || 0;
+const walkAt = (i) => Date.parse(String(i?.arrived_at || "").replace(" ", "T")) || 0;
 // ...and a TIE IN THE SAME SECOND by ids that never change - the task number, then the row's first message, then the key - the server's
 // own rule (funnel.place_id), line for line. A row put back by arrival alone went after every row of its second while the server had
 // it before them: two dashboards filed together swapped and were drawn over each other as the rail moved (the dead-end walk's SWAP,
@@ -572,10 +572,9 @@ export const placeOrder = (a, b) => {
 // ...and the age the rail's gutter says is that same clock, so the column reads in the order the rows are drawn
 // (the last message was tried on 2026-10-22: placed by arrival, labelled by its newest mail, the column read 1d, 1d, 2h, 1d, 2h - a
 // user reported the tasks out of order; the owner, 2026-10-23, chose the arrival)
-export const arrivedAt = (i) => i?.arrived_at || i?.since || i?.when;
 // ...and a reply never moves the row nor changes that age; the age's hover says both clocks (the owner, 2026-10-23). The "+N" it wore
 // beside the age for the replies since it was last opened is gone (2026-10-26): what came in since is read inside the task.
-export const ageHover = (i) => [arrivedAt(i) && `arrived ${fmtDateTime(arrivedAt(i))}`, i?.last_at && `last message ${ago(i.last_at)}`]
+export const ageHover = (i) => [i?.arrived_at && `arrived ${fmtDateTime(i.arrived_at)}`, i?.last_at && `last message ${ago(i.last_at)}`]
   .filter(Boolean).join(" · ") || undefined;
 // ...and the line under its title is the newest message, who said it and what
 export const latestLine = (i) => (i?.latest?.text ? [i.latest.who, i.latest.text].filter(Boolean).join(": ") : "");
@@ -584,7 +583,7 @@ export const latestLine = (i) => (i?.latest?.text ? [i.latest.who, i.latest.text
 // after it arrived - and a meeting's, which is when it starts. ...never one BEFORE it (his live app, 2026-12-02: a routine's task, made three
 // days before and reopened by this morning's run, read "3d ago" under the title - its creation, not its arrival)
 export const subLine = (i, why = "", now) => {
-  const gutter = band(arrivedAt(i), now), after = (at) => !arrivedAt(i) || (minsSince(at, now) ?? 0) < (minsSince(arrivedAt(i), now) ?? 0);
+  const gutter = band(i?.arrived_at, now), after = (at) => !i?.arrived_at || (minsSince(at, now) ?? 0) < (minsSince(i.arrived_at, now) ?? 0);
   const other = (at) => (at && after(at) && band(at, now) !== gutter ? ago(at, now) : "");
   return (latestLine(i) ? [latestLine(i), other(i.last_at)] : [why, i?.kind === "meeting" ? age(i.when, now) : other(i?.since || i?.when)]).filter(Boolean).join(" · ");
 };

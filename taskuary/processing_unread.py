@@ -646,27 +646,32 @@ def arrived_at(store, card, task, view, allowed):
     The card's own time is its NEWEST activity - the last mail on the thread, its agent's start or question - and ordering by it moved
     a row each time one of those happened (the owner, 2026-10-22: "set by time, oldest to newest and then never move")."""
     tid = card.get('tid')
-    t = task if tid and task.get('TaskId') == tid else (store.get_task(tid) or {}) if tid else {}
+    msgs = [m for m in view.get('messages') or [] if not allowed or m.get('MessageId') in allowed]
+    if tid: return arrival(store, task if task.get('TaskId') == tid else store.get_task(tid) or {'TaskId': tid}, msgs) \
+        or card.get('sort_at') or card.get('since') or card.get('when')
     idea = next((i for i in view.get('ideas') or [] if i.get('IdeaId') == card.get('idea')), None) if card.get('idea') else None
-    # ...each message by its Date header, and by when it reached us: a header set ahead of the clock is not when it arrived (not_ahead)
-    sent = [str(x) for m in view.get('messages') or [] if not allowed or m.get('MessageId') in allowed for x in (m.get('SentAt'), m.get('CreatedAt')) if x]
-    # the earlier of the task's creation and its first message: triage makes a task a little after the mail that asked for it
-    seen = [str(x) for x in (t.get('CreatedAt'), *((idea.get('CreatedAt') or idea.get('FirstSeen'),) if idea and not t else ()), *sent) if x]
-    if tid and (back := came_back(store, tid, [m for m in view.get('messages') or [] if not allowed or m.get('MessageId') in allowed])): return back
-    from .funnel import not_ahead
-    return min(not_ahead(seen), key=funnel_time) if seen else card.get('sort_at') or card.get('since') or card.get('when')
+    return _first([idea.get('CreatedAt') or idea.get('FirstSeen')] if idea else [], msgs) or card.get('sort_at') or card.get('since') or card.get('when')
 
 
-def came_back(store, tid, msgs):
-    """A CLOSED task that new mail or chat reopened arrives again, with the line that reopened it: its creation is not its arrival.
-    TQ-0021, made two months before, came back on a chat this morning and the rail read "68d" on the row on the table. The line is the
-    newest one in before the reopen (its SentAt, the rail's clock); the reopen's own time when none is. Later replies are +N, never a move."""
-    at = getattr(store, 'reopened_at', None) and store.reopened_at(int(tid))
-    if not at: return None
+_REOPENED = object()
+def arrival(store, t: dict, msgs, reopened=_REOPENED) -> str | None:
+    """WHEN TASK `t` ARRIVED - THE ONE CLOCK OF ITS AGE, on the rail (its place, funnel.order_key), the Tasks list and a task opened by name:
+    the earlier of its creation and its first message (`msgs`: its mail) - triage makes a task a little after the mail that asked for it.
+    A CLOSED task that new mail or chat reopened arrives again, with the line that reopened it: its creation is not its arrival. TQ-0021,
+    made two months before, came back on a chat this morning and the rail read "68d" on the row on the table. The line is the newest one in
+    before the reopen (its SentAt, the rail's clock); the reopen's own time when none is. Later replies are +N, never a move. `reopened`: when
+    it was last reopened where the caller read it (store.reopens), else it is read here."""
+    at = (store.reopened_at(int(t['TaskId'])) if hasattr(store, 'reopened_at') else None) if reopened is _REOPENED else reopened
+    if not at: return _first([t.get('CreatedAt')], msgs)
     cut = funnel_time(str(at))
     ins = [m for m in msgs if m.get('SentAt') and m.get('Direction', 'in') != 'out' and funnel_time(str(m.get('CreatedAt') or m['SentAt'])) <= cut]
     line = str(max(ins, key=lambda m: funnel_time(str(m['SentAt'])))['SentAt']) if ins else ''
     return line if line and funnel_time(line) <= cut else str(at)        # a Date header ahead of the reopen is the sender's clock
+def _first(own, msgs) -> str | None:
+    "The earliest of `own` and of each message by its Date header and by when it reached us - a header set ahead of the clock is not when it arrived (not_ahead)."
+    from .funnel import not_ahead
+    seen = [str(x) for x in own if x] + [str(x) for m in msgs for x in (m.get('SentAt'), m.get('CreatedAt')) if x]
+    return min(not_ahead(seen), key=funnel_time) if seen else None
 
 
 def funnel_time(stamp):

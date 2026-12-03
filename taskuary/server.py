@@ -1355,14 +1355,17 @@ def tasks(status: str = None, active: bool = False, q: str = None):
     # read it left the rail and every list with it
     rail = _rail_tids() | store.worked_today_task_ids()
     ts = store.list_tasks(status, active_only=active, q=q, also=rail)
-    back = store.reopens(t['TaskId'] for t in ts)      # ...its age is its ARRIVAL, as on the rail: a routine's run or mail that reopened it (processing_unread.came_back)
+    states = taskstate.statuses(store, ts, list(sessions.values()), qs)
+    # ...its age is its ARRIVAL, as on the rail (processing_unread.arrival): its first mail, or the line that reopened it
+    from .processing_unread import arrival
+    back, mail = store.reopens(t['TaskId'] for t in ts), store.task_mail_stamps(t['TaskId'] for t in ts)
     return {'data': [{**t, 'ref': task_ref(t['TaskId']), 'Skill': _skill_brief(t, books), 'OnWorkToday': t['TaskId'] in rail,
-                      'ArrivedAt': max(x for x in (t.get('CreatedAt'), back.get(t['TaskId'])) if x) if t.get('CreatedAt') else back.get(t['TaskId']),
+                      'ArrivedAt': arrival(store, t, mail.get(t['TaskId'], ()), back.get(t['TaskId'])),
                       'Session': sessions.get(t['TaskId']),
                       'Queued': _queued_info(qs.get(t['TaskId'])), 'Waiting': wc.get(t['TaskId'], 0),
                       'HadAgent': t['TaskId'] in agented,
                       # what the task IS right now - the one status the list's chip, the Board's column, the rail and the header draw (T1-T9)
-                      'State': taskstate.status(store, t, sessions.get(t['TaskId']), qs.get(t['TaskId']))}
+                      'State': states.get(t['TaskId'])}
                      for t in ts]}
 
 
@@ -2598,12 +2601,12 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
             # on a free agent slot: the Agent section says "Starting…" or "Waiting its turn" at once, not when the session first speaks (2026-11-04)
             'starting': task_id in general.OPENING,
             'queued': _queued_info(store.get_dispatch(task_id)),
+            # ...and ITS STATUS, said once (taskstate.status_of): the header's pill draws it as the rail, the phone and the bell say it - and
+            # whether anything runs for it now (State.working), the one fact the header's "agent working" reads
+            'State': (S := _task_status(task_id, d)),
             # ...and what the task IS, the list's own State (taskstate): the table opens a task with no list row, and without it an
             # agent's own close read "stopped and saved" and opened on Close out (the owner, 2026-10-21)
-            'state': (st := _task_state(task_id, d, session)),
-            # ...and ITS STATUS, said once (taskstate.status): the header's pill draws it as the rail, the phone and the bell say it - and
-            # whether anything runs for it now (State.working), the one fact the header's "agent working" reads
-            'State': _task_status(task_id, d, session, st),
+            'state': (st := (S or {}).get('state')),
             # ...and what a watch on it waits for, in its one line (watch.line - the chip's hover and the rail's row say the same)
             'watch': watch.line(store, d['task']),
             # ...and its "back when ..." alone, for a page that already leads with the why (taskLayout.aboutOf)
@@ -2657,21 +2660,13 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
             'onCard': _gen_on_card(task_id)}, rev)
 
 
-def _task_state(task_id: int, d: dict, session=None):
-    """taskstate.state for one task's page, from the detail already read - its latest review and run as the list row carries them."""
+def _task_status(task_id: int, d: dict):
+    """The task's one status (taskstate.statuses) for its page, from the detail already read - its latest review and run as the list row carries
+    them. None where it could not be read (the page then reads its own)."""
     try:
         rv = (d.get('reviews') or [{}])[0]
         rn = max(d.get('runs') or [{}], key=lambda r: r.get('RunId') or 0)
-        t = {**d['task'], 'ReviewStatus': rv.get('Status'), 'RunStatus': rn.get('Status')}
-        return taskstate.state(store, t, session, store.get_dispatch(task_id))
-    except Exception as e:
-        logger.debug(f'task {task_id}: state skipped - {e}'); return None
-
-
-def _task_status(task_id: int, d: dict, session=None, key=None):
-    "taskstate.status for one task's page, from the state already read - None where it could not be read (the page then reads its own)."
-    if not key: return None
-    try: return taskstate.status(store, d['task'], session, store.get_dispatch(task_id), key=key)
+        return taskstate.statuses(store, [{**d['task'], 'ReviewStatus': rv.get('Status'), 'RunStatus': rn.get('Status')}]).get(task_id)
     except Exception as e:
         logger.debug(f'task {task_id}: status skipped - {e}'); return None
 
@@ -2858,11 +2853,11 @@ def _revisioned(got, rev: str = ''):
     """ONE ANSWER TO "UNCHANGED" FOR EVERY POLLED READ (the conversation's `rev`, now the task's own read and the chat's state): `rev` is the
     name of what the page holds - when it is still the answer, only that name comes back (`same`), not 5-9 KB the page already draws. A live
     session's idle clock and screen lines are outside the name: they move on every read of a working agent, and the page draws them over its
-    own socket (the page's calming poll leaves them out the same way). So is a status's stamp (taskstate.status `at`): when it was read."""
+    own socket (the page's calming poll leaves them out the same way). So is a status's write mark (taskstate.statuses `rev`)."""
     if not isinstance(got, dict): return got
     def calm(v):
         if isinstance(v, dict):
-            return {k: calm(x) for k, x in v.items() if not ('sid' in v and k in ('idle', 'tail') or k == 'at' and 'on_you' in v)}
+            return {k: calm(x) for k, x in v.items() if not ('sid' in v and k in ('idle', 'tail') or k == 'rev' and 'on_you' in v)}
         return [calm(x) for x in v] if isinstance(v, list) else v
     import hashlib
     name = got.get('rev') or hashlib.sha1(json.dumps(calm(got), default=str, sort_keys=True).encode()).hexdigest()[:16]
@@ -5585,8 +5580,12 @@ def press_review(st, rid: int, body: DecideBody):
                                       else 'I refreshed it with the latest context' + (f' - it now answers {moved_to}' if moved_to else '')
                                       + '; review it and approve again.' if draft and str(now.get('DraftText') or '') != str(rv.get('DraftText') or '')
                                       else f"Press {buttons.label('redraft')} to write it with the latest context before approving."))}
-    return land(st, rv, body.verb, body.final_text, body.note, ACTOR, cc=body.cc, reply_text=body.reply_text, anyway=body.anyway, fields=body.fields,
-                bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always)
+    # ...ITS CARD DRAWN ONCE, AS THE PRESS LEFT IT (chatlog.filing): its claim, its send and its settle each moved the card, and the chat's worker
+    # drew it once, twice or three times between them - a Send cost 315 to 377 statements, run to run
+    from .chatlog import filing
+    with (filing(st, rv['TaskId']) if rv.get('TaskId') else contextlib.nullcontext()):
+        return land(st, rv, body.verb, body.final_text, body.note, ACTOR, cc=body.cc, reply_text=body.reply_text, anyway=body.anyway, fields=body.fields,
+                    bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always)
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.
 # The owner's alone: no agent door (guard.AGENT_WRITES) lists it

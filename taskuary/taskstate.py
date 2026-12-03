@@ -15,7 +15,10 @@ open task whose last run said it finished (workerstate.ended).
 And ONE RECORD under it (TaskState, the spine audit 2026-11-09): what is true of a task's agent - the facts, read once - and the
 rules over them, which the rail, All, the page's story and this key had each written out for themselves.
 """
+import contextlib, json, time, weakref
 from functools import cached_property
+
+from loguru import logger
 
 from . import funnel, workerstate
 from .card import waiting_row
@@ -483,8 +486,8 @@ def at_work(store, tid, session: dict = None) -> bool:
 
 
 def status(store, t: dict, session=None, queued=None, key: str = None, said_: bool = False) -> dict:
-    """{key, word, hint, mark, spins, working, on_you, column, said} for task `t` - what every surface draws and says as its status, sent as
-    `State` on every task and rail row: `working` something runs for it now, `on_you` it is his move, `column` its Board column, `said` where
+    """{key, word, hint, mark, spins, working, on_you, column, state, said} for task `t` - what every surface draws and says as its status, sent as
+    `State` on every task and rail row: `working` something runs for it now, `on_you` it is his move, `column` its Board column, `state` its key before its words (state), `said` where
     it stands in one line. `key`: the
     state already read for this very reading (state), else it is read here. `said` is read only where a surface shows it (said_): it reads
     the task's whole story, ~40 ms a row."""
@@ -493,11 +496,69 @@ def status(store, t: dict, session=None, queued=None, key: str = None, said_: bo
     if queued is None and t.get('TaskId') and hasattr(store, 'get_dispatch'): queued = store.get_dispatch(int(t['TaskId']))
     k = key or state(store, t, session, queued)
     out = _status(store, t, k, queued)
-    # ...`at`, WHEN IT WAS READ (the code judge, 2026-12-02): the rail row and the header each held a read of it and drew whichever they took
-    # for newer - one status per task on the page now, the newest the server said by this stamp (railStatus.statusOf)
-    import time
-    return {**out, 'working': out['key'] == 'working', 'on_you': lanes.key_on_you(out['key']), 'column': column(out['key']), 'at': time.time(),
+    return {**out, 'working': out['key'] == 'working', 'on_you': lanes.key_on_you(out['key']), 'column': column(out['key']), 'state': k,
             'said': said(standing(store, t['TaskId'], k)) if said_ and t.get('TaskId') else ''}
+
+
+# ONE STATUS PER TASK, ONE OBJECT FOR EVERY SURFACE (the code judge, round 3: the list, the task's read, its chat and the rail each read it
+# apart, and the page arbitrated between them by when each was read): every surface asks status_of / statuses, which keep the status read
+# until a write touches its task (store.rail_touched_tasks over the dirty rows, any process's) or what no table holds moves (_moment). Each
+# carries `rev`, the store's write mark it was read at - the page draws the one with the highest, never weighs anything else.
+_KEPT = weakref.WeakKeyDictionary()      # store -> {'mark': dirty-row top, 'by': {tid: (its moment, when, its status)}}
+
+
+def _kept(store):
+    "The statuses read before that no write since can have moved, each for funnel.PILE_EVERY at most - and the write mark now."
+    top, touched = funnel._rail_top(store), getattr(store, 'rail_touched_tasks', None)
+    if top is None or not callable(touched): return {}, None
+    was = _KEPT.setdefault(store, {'mark': top, 'by': {}})
+    if top != was['mark']:
+        try: gone = touched(was['mark'], top)
+        except Exception as e: logger.debug(f'taskstate: what the writes touched was not read - {e}'); gone = None
+        if gone is None: was['by'] = {}
+        else:
+            for tid in gone: was['by'].pop(int(tid), None)
+        was['mark'] = top
+    old = time.time() - funnel.PILE_EVERY
+    for tid in [k for k, v in was['by'].items() if v[1] < old]: was['by'].pop(tid, None)
+    return was['by'], top
+
+
+def _session(tid: int):
+    "Its live session's info as TaskState.live reads it, None with none."
+    return TaskState(None, tid=tid).live
+
+
+def _moment(tid: int, live) -> str:
+    "What no table holds and its status reads: its live session as the rail reads it (funnel._attention), a start in flight, a routine at work, a call held at a card."
+    from . import general, presswait, workflows
+    return json.dumps([funnel._attention(live) if live else None, general.starting(tid), workflows.at_work(tid), presswait.held_keys()],
+                      sort_keys=True, default=str)
+
+
+def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
+    """{tid: status} of `tasks` (ids, or the rows the caller holds), each the one object every surface draws (status), read once until its
+    task moves. `observed`: the live sessions where the caller holds them (funnel.observe), else each is read here; `queued`: the dispatch
+    rows by task where held."""
+    kept, top = _kept(store)
+    out, rows = {}, {int(x['TaskId'] if isinstance(x, dict) else x): x if isinstance(x, dict) else None for x in tasks}
+    with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
+        for tid, t in rows.items():
+            live = next((o for o in observed if o.get('taskId') == tid), None) if observed is not None else _session(tid)
+            sig = _moment(tid, live)
+            if (got := kept.get(tid)) and got[0] == sig: out[tid] = got[2] and dict(got[2]); continue
+            t = t or store.get_task(tid)
+            try: st = {**status(store, t, live, queued.get(tid) if queued is not None else None), 'rev': top or 0, 'open': t.get('Status') not in ('done', 'dropped')} if t else None
+            except Exception as e: logger.debug(f'taskstate: the status of task {tid} was not read - {e}'); out[tid] = None; continue
+            # ...kept only while no write landed since the mark it was read at: one that did may have been missed by it
+            if top is not None and (_KEPT.get(store) or {}).get('mark') == top: kept[tid] = (sig, time.time(), st)
+            out[tid] = st and dict(st)
+    return out
+
+
+def status_of(store, tid) -> dict | None:
+    "The status of task `tid` (statuses) - the list's, the task read's, its chat's, the rail's and the phone's one object."
+    return statuses(store, [tid]).get(int(tid))
 
 
 def _status(store, t: dict, k: str, queued) -> dict:

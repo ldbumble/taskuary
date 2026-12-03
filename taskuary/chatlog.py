@@ -1551,7 +1551,7 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # - read only where the chat moved under a list the page holds (`known`): a first read rides with the task's own, which says it, and what
     # changes his status without a line of the chat is the rail's and the task read's to say - an unchanged poll asks nothing more
     if known and name != known:
-        try: body['State'] = taskstate.status(store, store.get_task(tid) or {'TaskId': tid})
+        try: body['State'] = taskstate.status_of(store, tid)
         except Exception as e: logger.debug(f'task {tid}: its status was not read with its chat - {e}')
     return {'rev': name, **body}
 

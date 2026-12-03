@@ -29,6 +29,16 @@ def test_general_working_is_read_by_taskstate_only():
     assert not seen, f'read taskstate.working instead: {seen}'
 
 
+def test_a_tasks_status_is_carried_as_the_one_object():
+    """Every surface carries the one status object (taskstate.statuses / status_of): the list, the task's read, its chat, the rail and the phone
+    each called taskstate.status with a session and a moment of their own, and the page arbitrated between them by when each was read (the code
+    judge, round 3)."""
+    seen = [f'{p.name}:{n.lineno}' for p, tree in _modules() if p.name != 'taskstate.py' for n in ast.walk(tree)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'status' and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == 'taskstate']
+    assert not seen, f'carry taskstate.status_of / statuses instead: {seen}'
+
+
 def test_no_module_keeps_its_own_task_state_words():
     """A task's state words come from taskstate.status (lanes.json through lanes.word): the phone kept "handed over, not started", the rail
     a LANE_WORDS table, the presentation a _LANE_WORDS one, the Assistant "nobody is on it" - and each drifted from the header."""

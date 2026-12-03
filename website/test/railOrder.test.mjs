@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageHover, arrivedAt, bandsOf, inOrder, isUrgent, latestLine, nextMarkerKey } from "../src/funnelPile.js";
+import { ageHover, bandsOf, inOrder, isUrgent, latestLine, nextMarkerKey } from "../src/funnelPile.js";
+import { fmtDateTime } from "../src/dates.js";
 import { summarize } from "../src/walkSummary.js";
 
 // THE RAIL IS ONE FIXED ORDER (the owner, 2026-10-22: "set by time, oldest to newest and then never move ... on the table should
@@ -21,8 +22,8 @@ test("a task pulled onto the table from outside the pile is drawn in its place, 
 test("the gutter's age is the arrival the rows are ordered by, not the newest activity", () => {
   // the owner's screenshot: 19h, 17h, 11h, <30m and then 1h - the working task's age was its agent's start
   const working = task("task:4", 26, { lane: "working", since: at(1), when: at(0.2) });
-  assert.equal(arrivedAt(working), working.arrived_at);
-  assert.equal(arrivedAt({ since: "a", when: "b" }), "a");
+  // ...the server's arrival (funnel.one_state sends every row's `arrived_at`): the page draws it, never its agent's start
+  assert.ok(ageHover(working).startsWith(`arrived ${fmtDateTime(working.arrived_at)}`));
 });
 
 // REPORTS GO OLDEST FIRST LIKE EVERY OTHER SECTION (the owner, 2026-10-22: "reports should go oldest first like everything else"), and
@@ -54,7 +55,7 @@ const local = (h) => { const d = new Date(Date.now() - h * 3600e3); return new D
 
 test("a row with replies since it was opened keeps its arrival age", () => {
   const row = task("task:4", 26, { new_n: 3, last_at: local(2) });
-  assert.equal(arrivedAt(row), row.arrived_at, "a reply changed the age");
+  assert.ok(ageHover(row).startsWith(`arrived ${fmtDateTime(row.arrived_at)} · `), "a reply changed the age");
 });
 
 test("the age's hover says when it arrived and when its last message came", () => {

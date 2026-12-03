@@ -151,10 +151,8 @@ def _arrival(store, item: dict):
     """A task opened by name that is not on the rail is placed under Tasks by its arrival (funnelPile.pulledRow is the page's mirror)."""
     tid = item.get('tid')
     if not tid: return item.get('arrived_at')
-    t = store.get_task(int(tid)) or {}
-    msgs = store.list_messages(int(tid)) if hasattr(store, 'list_messages') else []
-    stamps = [x for x in (t.get('CreatedAt'), *(m.get('SentAt') for m in msgs[:1])) if x]
-    return min(stamps, key=lambda s: funnel._activity_time(s) or funnel.datetime.max) if stamps else item.get('arrived_at')
+    from .processing_unread import arrival
+    return arrival(store, store.get_task(int(tid)) or {'TaskId': int(tid)}, store.list_messages(int(tid))) or item.get('arrived_at')
 
 
 def _tuple(at): return tuple(at) if at is not None else None

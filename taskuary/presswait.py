@@ -127,6 +127,12 @@ def _held_now() -> list:
     return [r for r, gs in got if any(_on(g) for g in gs)]
 
 
+def held_keys() -> list:
+    "Every card a call waits on now and every token a call waits through - what no table holds of a call held at a card (taskstate._moment)."
+    with _LOCK: toks = [str(t) for t, w in _W.items() if w['n'] > 0]
+    return sorted(map(str, _held_now())) + sorted(toks)
+
+
 def hold(rids, settled, gone=None, timeout: float = None) -> bool:
     """Wait while the cards `rids` stand: True once `settled()` says every one of them is, False when the wait ended first (`gone()`: the
     call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on."""

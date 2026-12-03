@@ -1560,75 +1560,36 @@ def present(store, payload: dict) -> dict:
 # its lane is what it says about that, never the task's state (the release CI: a chase on a slipped thread was refused as "not slipped")
 ARRIVAL_WORDS = ('asked', 'time', 'report', 'fyi', 'broken', 'unjudged')
 OWN_WORDS = ('forgotten', 'goal', 'goal_slipped', 'goal_fresh', 'mine', 'withdrawn', 'answered')
-_STATES = weakref.WeakKeyDictionary()    # store -> {'mark': dirty-row top, 'by': {tid: (its session's signature, when, its status)}}
-
-
-def _kept_states(store) -> dict:
-    """The task states read before that no write since can have moved (store.rail_touched_tasks), each for PILE_EVERY at most - the age
-    a cached pile may already have. ONE TASK RE-PRESENTED PER CHANGE (the load run, 2026-11-24): every write anywhere re-read every task's
-    state for the rail, a 2,000-line chat's alone ~1 s, and a busy home's rail took 35 s at p95."""
-    top, touched = _rail_top(store), getattr(store, 'rail_touched_tasks', None)
-    if top is None or not callable(touched): return {}, None
-    was = _STATES.setdefault(store, {'mark': top, 'by': {}})
-    if top != was['mark']:
-        try: gone = touched(was['mark'], top)
-        except Exception as e: logger.debug(f'funnel: what the writes touched was not read - {e}'); gone = None
-        if gone is None: was['by'] = {}
-        else:
-            for tid in gone: was['by'].pop(int(tid), None)
-        was['mark'] = top
-    old = time.time() - PILE_EVERY
-    for tid in [k for k, v in was['by'].items() if v[1] < old]: was['by'].pop(tid, None)
-    return was['by'], top
-
-
-def _kept_at(store): return (_STATES.get(store) or {}).get('mark')
-
-
-def _session_sig(observed, tid) -> str:
-    return json.dumps(sorted((json.dumps(_attention(t), sort_keys=True, default=str) for t in observed or () if t.get('taskId') == tid)))
-
-
 def one_state(store, payload: dict, observed=_OBSERVE) -> dict:
     from . import taskstate
     payload = {**payload, 'items': [dict(i) for i in payload.get('items') or []],                  # ...the cached build is never written to
                **({'current': dict(payload['current'])} if isinstance(payload.get('current'), dict) else {})}
     rows = [*payload['items'], *([payload['current']] if 'current' in payload and payload['current'] is not None else [])]
-    seen, (kept, top) = {}, _kept_states(store)
+    # ...and EVERY ROW SAYS WHEN IT ARRIVED (arrived - the clock its place and its age are read by): the page draws it, never works one out
+    for i in rows:
+        if not i.get('arrived_at') and (at := i.get('sort_at') or i.get('since') or i.get('when')): i['arrived_at'] = at
     # ...each read off the live session the rail shows (observe), as the list reads the one it holds (server: live_sessions)
     if not rows: observed = ()
     elif observed is _OBSERVE:
         try: observed = observe()
-        except Exception: observed, kept = (), {}                     # unobservable: every state is read afresh
-    # ...each task's state read in one sitting: the settings, the owner and SOUL it asks (a stranger's hold judged again, senders.known) read once
-    # for every row, never once a row - as the rail's own build holds them (processing_unread.build)
-    with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
-        for i in rows:
-            tid = i.get('tid') or (int(str(i.get('key'))[6:]) if str(i.get('key') or '').startswith('agent:') and str(i['key'])[6:].isdigit() else None)
-            # ...a row that is not the task's own - an Advisor idea, a follow-up on somebody quiet - says its own thing, never the task's state
-            if not tid or i.get('kind') in ('idea', 'followup') or i.get('idea'): continue
-            if tid not in seen:
-                sig = _session_sig(observed, int(tid))
-                if (got := kept.get(int(tid))) and got[0] == sig: seen[tid] = dict(got[2]) if got[2] else None
-                else:
-                    at, t = time.time(), store.get_task(int(tid))
-                    live = next((o for o in observed or () if o.get('taskId') == int(tid)), None)
-                    try: seen[tid] = taskstate.status(store, t, live) if t and t.get('Status') not in ('done', 'dropped') else None
-                    except Exception as e: logger.debug(f'funnel: the state of task {tid} was not read - {e}'); seen[tid] = None; at = 0
-                    # ...kept only while no write landed since the mark it was read at: one that did may have been missed by it
-                    if _kept_at(store) == top: kept[int(tid)] = (sig, at, dict(seen[tid]) if seen[tid] else None)
-            st = seen[tid]
-            # ...THE ROW WEARS ITS TASK'S STATE, `State` (taskstate.status - the header's, the phone's, the Advisor's): only the arrival's own words
-            # that say more than "on you" (a person asked, a meeting, a report) and a row that is not the task's own word stay the rail's
-            if not st or i.get('lane') in OWN_WORDS or (st['key'] == 'yours' and i.get('lane') in ARRIVAL_WORDS): continue
-            # ...A CHAT AGENT DONE FOR NOW is the chat's done row, as an idled agent's is (the card gallery, 2026-11-25: "on you" off the row's lane)
-            if st['key'] == 'chat_done' and i.get('lane') in ('yours', 'queued') and (t := store.get_task(int(tid))):
-                i.update({k: v for k, v in chat_done(store, t).items() if k in ('kind', 'lane', 'who', 'why', 'chat_done')})
-            # ...A TASK HE ANSWERED WITH NO AGENT ON IT is its own row under Tasks, no ask standing on it, an urgent one's shade neither (walk 25)
-            elif st['key'] == 'answered' and i.get('lane') in ('yours', 'asked', 'time'):
-                i.pop('urgent_request', None); i.update(lane='yours', answered=True, why=st.get('hint') or i.get('why') or '')
-            elif st['key'] in LANES: i['lane'] = st['key']
-            i['State'] = st
+        except Exception: observed = None                              # unobservable: each is read as its task's read reads it
+    # ...a row that is not the task's own - an Advisor idea, a follow-up on somebody quiet - says its own thing, never the task's state
+    tid_of = lambda i: i.get('tid') or (int(str(i.get('key'))[6:]) if str(i.get('key') or '').startswith('agent:') and str(i['key'])[6:].isdigit() else None)
+    own = [(i, int(tid)) for i in rows if (tid := tid_of(i)) and not (i.get('kind') in ('idea', 'followup') or i.get('idea'))]
+    seen = taskstate.statuses(store, [tid for _, tid in own], observed)
+    for i, tid in own:
+        st = seen.get(tid) if (seen.get(tid) or {}).get('open') else None          # ...a closed task's row keeps the rail's own word
+        # ...THE ROW WEARS ITS TASK'S STATE, `State` (taskstate.status - the header's, the phone's, the Advisor's): only the arrival's own words
+        # that say more than "on you" (a person asked, a meeting, a report) and a row that is not the task's own word stay the rail's
+        if not st or i.get('lane') in OWN_WORDS or (st['key'] == 'yours' and i.get('lane') in ARRIVAL_WORDS): continue
+        # ...A CHAT AGENT DONE FOR NOW is the chat's done row, as an idled agent's is (the card gallery, 2026-11-25: "on you" off the row's lane)
+        if st['key'] == 'chat_done' and i.get('lane') in ('yours', 'queued') and (t := store.get_task(int(tid))):
+            i.update({k: v for k, v in chat_done(store, t).items() if k in ('kind', 'lane', 'who', 'why', 'chat_done')})
+        # ...A TASK HE ANSWERED WITH NO AGENT ON IT is its own row under Tasks, no ask standing on it, an urgent one's shade neither (walk 25)
+        elif st['key'] == 'answered' and i.get('lane') in ('yours', 'asked', 'time'):
+            i.pop('urgent_request', None); i.update(lane='yours', answered=True, why=st.get('hint') or i.get('why') or '')
+        elif st['key'] in LANES: i['lane'] = st['key']
+        i['State'] = st
     return payload
 
 

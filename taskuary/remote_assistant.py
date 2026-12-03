@@ -2568,7 +2568,7 @@ def run_state(store, item: dict | None) -> dict:
     if not t:
         k = it.get('kind') if it.get('kind') in lanes.WORD else it.get('lane') or ''
         return {'key': k, 'word': lanes.word(k)}
-    st = it.get('State') or taskstate.status(store, t)
+    st = it.get('State') or taskstate.status_of(store, int(tid))
     if st['key'] == 'working': return st
     try: failed = ws.ended(store, int(tid), live_too=True) == 'failed'
     except Exception as e:

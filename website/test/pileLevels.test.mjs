@@ -84,15 +84,15 @@ test("the row on the table stays in the band it was opened from", async () => {
 // rows a day younger. Since 2026-10-21 every open task is under Tasks in the walk's order, its agent working or not
 test("a working agent's task is under Tasks in its place, and a pinned row sits where the walk's order puts it", async () => {
   const { bandsOf } = await import("../src/funnelPile.js");
-  const rows = [{ key: "t", tid: 7, lane: "working", order_band: 2, since: "2026-10-19 08:00:00", why: "An agent is working on this; nothing needs you" },
-    { key: "a", lane: "yours", order_band: 2, since: "2026-10-19 20:00:00" }, { key: "b", lane: "yours", order_band: 2, since: "2026-10-20 09:00:00" }];
+  const rows = [{ key: "t", tid: 7, lane: "working", order_band: 2, since: "2026-10-19 08:00:00", arrived_at: "2026-10-19 08:00:00", why: "An agent is working on this; nothing needs you" },
+    { key: "a", lane: "yours", order_band: 2, since: "2026-10-19 20:00:00", arrived_at: "2026-10-19 20:00:00" }, { key: "b", lane: "yours", order_band: 2, since: "2026-10-20 09:00:00", arrived_at: "2026-10-20 09:00:00" }];
   const bands = (pin) => Object.fromEntries(bandsOf(rows, pin).map((b) => [b.level, b.items.map((i) => i.key)]));
   assert.deepEqual(bands({ key: "t", level: "task" }), { task: ["t", "a", "b"] });
   assert.deepEqual(bands(null), { task: ["t", "a", "b"] }, "no section of its own, wherever it is opened from");
   // a row pinned from For later sits in Tasks by its age - first here, a day older than both - never appended at the end
-  const later = [...rows.slice(1), { key: "l", lane: "yours", order_band: 2, deferred: true, since: "2026-10-19 07:00:00" }];
+  const later = [...rows.slice(1), { key: "l", lane: "yours", order_band: 2, deferred: true, since: "2026-10-19 07:00:00", arrived_at: "2026-10-19 07:00:00" }];
   assert.deepEqual(bandsOf(later, { key: "l", level: "task" }).find((b) => b.level === "task").items.map((i) => i.key), ["l", "a", "b"]);
-  const mid = [...rows.slice(1), { key: "m", lane: "yours", order_band: 2, deferred: true, since: "2026-10-20 01:00:00" }];
+  const mid = [...rows.slice(1), { key: "m", lane: "yours", order_band: 2, deferred: true, since: "2026-10-20 01:00:00", arrived_at: "2026-10-20 01:00:00" }];
   assert.deepEqual(bandsOf(mid, { key: "m", level: "task" }).find((b) => b.level === "task").items.map((i) => i.key), ["a", "m", "b"]);
   // ...and a task pulled onto the table by name with its agent working keeps the agent's lane - and its ring - under Tasks
   const { pulledRow, levelOf } = await import("../src/funnelPile.js");

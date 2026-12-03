@@ -232,19 +232,19 @@ test("a chat task's waiting move wears the hand, waving, on the rail and in the 
 });
 
 // THE RECORDED WALKS, 2026-12-02: his press on a card - the header's read said "agent working" while the rail's older one still waved; a card
-// raised - the header waved while the rail still spun. One status per task: the newest the server said (its `at`), whichever read brought it.
+// raised - the header waved while the rail still spun. One status per task: the newest the server said (its `rev`), whichever read brought it.
 test("the row and the header draw the task's one status - the newest the server said, whichever read brought it", () => {
   forgetStatuses();
   const waving = { key: "blocked", word: "waiting for your input", mark: "👋", spins: false }, at = { key: "working", word: "agent working", spins: true };
   for (const [tid, was, now] of [[41, waving, at], [42, at, waving]]) {
-    const row = { lane: was.key, kind: "task", tid, chat: true, State: { ...was, at: 100 } };
+    const row = { lane: was.key, kind: "task", tid, chat: true, State: { ...was, rev: 100 } };
     assert.equal(railStatus(row).key, was.key, "the row's own while nothing newer was said");
-    noteStatus(tid, { ...now, at: 200 });                              // ...the task's own read lands (taskDetail.noteRead)
+    noteStatus(tid, { ...now, rev: 200 });                              // ...the task's own read lands (taskDetail.noteRead)
     assert.equal(railStatus(row).key, now.key, `${was.key} -> ${now.key}: the row draws the newer status`);
     assert.deepEqual(taskStatus({ chat: true, rail: row, state: was.key, live: { alive: true, waiting: !was.spins } }), railStatus(row),
       `${was.key} -> ${now.key}: the header draws the same one`);
-    assert.equal(railStatus({ ...row, State: { ...was, at: 150 } }).key, now.key, "an older read landing later never takes it back");
-    assert.equal(railStatus({ ...row, State: { ...was, at: 300 } }).key, was.key, "a newer one does");
+    assert.equal(railStatus({ ...row, State: { ...was, rev: 150 } }).key, now.key, "an older read landing later never takes it back");
+    assert.equal(railStatus({ ...row, State: { ...was, rev: 300 } }).key, was.key, "a newer one does");
   }
   forgetStatuses();
 });

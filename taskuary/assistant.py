@@ -1551,12 +1551,12 @@ def in_flight(store) -> list:
     live = {}
     try: live = {t['taskId']: task_kinds.shown(t) for t in term.live_sessions(tail=0) if t.get('taskId')}
     except Exception: pass
-    out = []
-    for t in store.list_tasks(active_only=True):
-        if t.get('Status') not in ('open', 'in_progress', 'waiting'): continue
+    out, ts = [], [t for t in store.list_tasks(active_only=True) if t.get('Status') in ('open', 'in_progress', 'waiting')]
+    states = taskstate.statuses(store, ts)
+    for t in ts:
         tid = t['TaskId']
         agent = live.get(tid) or (task_kinds.SHOWN if t.get('RunStatus') == 'running' else None)
-        st = taskstate.status(store, t)
+        if not (st := states.get(tid)): continue
         out.append({'tid': tid, 'ref': task_ref(tid), 'title': _short(t.get('Title'), 90),
                     'kind': t.get('Kind') or '', 'agent': agent or '', 'state': st['word'], 'hot': st['working'] or st['on_you']})
     out.sort(key=lambda r: (not r['hot'],))

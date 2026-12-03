@@ -58,7 +58,7 @@ class CloseoutRounds(unittest.TestCase):
     def test_a_reopen_press_is_not_an_arrival(self):
         concierge.close_task(self.s, self.tid, 'owner')
         self.s.update_task(self.tid, {'Status': 'open'}, 'owner')
-        self.assertIsNone(self.s.reopened_at(self.tid), "the rail's clock moves only for new mail (processing_unread.came_back)")
+        self.assertIsNone(self.s.reopened_at(self.tid), "the rail's clock moves only for new mail (processing_unread.arrival)")
 
     def test_a_task_closed_before_the_ledger_keeps_its_close(self):
         self.s.update_task(self.tid, {'Status': 'done'}, 'owner')

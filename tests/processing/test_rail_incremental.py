@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from taskuary import funnel, terminal, processing_rail
+from taskuary import funnel, taskstate, terminal, processing_rail
 from taskuary.store import SQLiteStore
 
 NOW = datetime(2026, 9, 17, 12, 0, 0)
@@ -317,7 +317,7 @@ def test_a_change_to_one_task_re_presents_only_that_task_and_equals_a_full_rebui
     db.add_comment(tids[2], 'coding', 'agent', 'Working on it.')
     got = funnel.pile(db)
     assert asked == [tids[2]], 'only the task written to is presented again'
-    funnel._STATES.clear(); funnel.invalidate()
+    taskstate._KEPT.clear(); funnel.invalidate()
     assert shown(got) == shown(funnel.pile(db, force=True))
 
 
@@ -333,7 +333,7 @@ def _shown(p): return [(i['key'], i['lane'], i.get('status')) for i in p['items'
 
 
 def _same_as_cold(db, got):
-    funnel._STATES.clear(); funnel.invalidate()
+    taskstate._KEPT.clear(); funnel.invalidate()
     assert _shown(got) == _shown(funnel.pile(db, force=True))
 
 

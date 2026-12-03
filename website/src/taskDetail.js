@@ -120,7 +120,7 @@ export function noteRead(tid, data, at = now()) {
 }
 // ...AND ITS CHAT'S READ CARRIES IT TOO (the recorded re-walk, 2026-12-02: the chat drew a card waiting while the rail and the header, read apart,
 // said "agent working" for 0.4 s): the status the server read with what the chat draws (chatlog.serve `State`) joins the task's one status
-// (railStatus.statusOf, newest by its `at`), and the rows drawing it draw again where it changed
+// (railStatus.statusOf, newest by its `rev`), and the rows drawing it draw again where it changed
 export function noteState(tid, State) {
   const id = Number(tid), was = statusOf(id), s = noteStatus(id, State);
   if (s !== was && (s?.key !== was?.key || !!s?.working !== !!was?.working)) watchers.forEach((f) => f(id));

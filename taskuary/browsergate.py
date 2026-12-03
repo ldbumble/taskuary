@@ -1655,10 +1655,19 @@ def composed(sid: str) -> str:
         else: w = ''
         return w
     return str(signin.looking(sid, go, '') or '')
+STILL_HELD = 4.0                 # seconds a held act is watched for its composer to let its words go (own_post)
 def own_post(sid: str, words: str, p: dict) -> dict:
     "The result of the held act on session `sid`'s page as a post, where `words` its composer held went up - else {}."
     from . import cardqueue, signin, sitepost
-    if not words or not (s := signin.looking(sid, lambda c: sitepost.seen(c, words), {}) or {}).get('up'): return {}
+    if not words: return {}
+    # ...READ AS THE CARD'S OWN POST IS (sitepost: the page after its send is given WENT_WAIT to show the post): one look the moment the click
+    # returned found the words still leaving the composer, and the card read "Ran on the page" over a post that stood on the site a second
+    # later (walk 7b, 2026-12-03). While the words still sit in their box it may be no Post at all - that is given STILL_HELD, no longer
+    import time
+    look = lambda: signin.looking(sid, lambda c: sitepost.seen(c, words), {}) or {}
+    t0, s = time.time(), look()
+    while not s.get('up') and time.time() - t0 < (STILL_HELD if s.get('held') else sitepost.WENT_WAIT): time.sleep(.5); s = look()
+    if not s.get('up'): return {}
     files = [_name(f.get('v')) for f in p.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file' and f.get('v')]
     return cardqueue.went_result(s.get('link') or '', True if files else None, files[0] if files else '')
 

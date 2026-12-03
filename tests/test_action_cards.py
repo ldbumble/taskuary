@@ -231,6 +231,7 @@ class TheOwnersWords(unittest.TestCase):
         for bad in ({'title': '  '}, {'subreddit': 'prams'}):
             with self.assertRaises(ValueError): self.press('A short history.', bad)
 
+    @pytest.mark.no_send
     def test_post_via_the_browser_hands_the_agent_the_title_he_left(self):
         from taskuary import general
         with mock.patch.object(general, 'to_agent', return_value='woke') as to:
@@ -266,14 +267,14 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(self.P)})
         (d := outputs.folder(self.tid)).mkdir(parents=True, exist_ok=True); (d / 'prams.png').write_bytes(b'\x89PNG')
 
-    def press(self, page, signin_form=False):
+    def press(self, page):
         from taskuary import browserview, general, pagestep, signin, sitepost
         inline = type('T', (), {'__init__': lambda t, target, args, **k: setattr(t, 'go', lambda: target(*args)), 'start': lambda t: t.go()})
         self.woken, self.asked = [], []
         with mock.patch.object(sitepost.threading, 'Thread', inline), mock.patch.object(browserview, 'installed', return_value=True), \
              mock.patch.object(browserview, 'start', return_value=True), mock.patch.object(browserview, 'navigate', lambda sid, u: u), \
              mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://www.reddit.example/login'}), \
-             mock.patch.object(signin, 'connect', return_value=page), mock.patch.object(signin, 'signin_form', return_value=signin_form), \
+             mock.patch.object(signin, 'connect', return_value=page), \
              mock.patch.object(signin, 'needs', lambda *a, **k: self.asked.append(k.get('what'))), mock.patch.object(pagestep, 'sync', lambda *a: None), \
              mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: self.woken.append(said) or 'told'):
             out = proposals.via_browser(self.s, self.rid, 'A short history.\nWith pictures.', 'owner', {'title': 'Strollers, then and now'})
@@ -303,7 +304,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         real = sitepost._run
         def run(store, rid):
             real(store, rid); page.signed_in = True            # ...he signs in on the page: the composer is there next time
-        with mock.patch.object(sitepost, '_run', run): self.press(page, signin_form=True)
+        with mock.patch.object(sitepost, '_run', run): self.press(page)
         self.assertEqual(self.asked, ['Sign in to Reddit'])
         self.assertEqual((self.view()['state'], page.clicked, self.woken), ('done', 1, []), 'posted after his sign-in, nobody woken')
 
@@ -336,6 +337,20 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
         self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED, woken[0])
         self.assertEqual(sitepost.sweep(self.s), [], 'once')
+
+    def test_a_restart_while_a_post_waits_on_his_sign_in_moves_it_on_and_closes_the_sign_in(self):
+        """The code judge, 2026-12-02: the sweep skipped a post waiting on his sign-in - after a restart its browser was gone under the step, the
+        card read "posting" and the sign-in stood open for a page nobody could reach. It moves on to its agent like any post the restart cut."""
+        from taskuary import card, general, sitepost, workerstate as ws
+        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'browser': True, 'posting': 'https://www.reddit.example/r/strollers/submit',
+                                                                                   'sid': f'post{self.tid}', 'signin': True}}), 'owner')
+        ws.record(self.s, self.tid, f'post{self.tid}', 'input_needed', request_id='signin:reddit.example', text='Sign in to Reddit', source='api')
+        woken = []
+        with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: woken.append(said) or 'told'):
+            self.assertEqual(sitepost.sweep(self.s), [self.rid])
+        self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
+        self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED, woken[0])
+        self.assertEqual(ws.open_requests(ws.events(self.s, self.tid)), [], 'the sign-in it waited on is closed with it')
 
     def test_what_cannot_be_done_on_the_card_moves_on_to_its_agent_at_once_with_what_is_left(self):
         from taskuary import card, cardqueue

@@ -29,22 +29,22 @@ const stateOfRow = (r) => {
 const errorOf = (r) => { const d = r?.DeliveryState, why = String(r?.Reason || "").replace(/^Not sent:\s*/, "").trim();
   return String(r?.ActError || "") || (d === "failed" ? why || "the send was refused" : d === "unknown" ? why || "the provider has not confirmed it" : ""); };
 export const HANDING = "Handing it over to the agent…";
-const handedSaid = (r) => { const g = result(r);
-  return g.acted ? "Sent - not yet seen on the site; the agent is checking it went." : !g.told ? `${HANDING} Nothing is posted until the site's own Post goes.`
-    : `Handed to the agent - it puts this up on ${(({ network, type }) => network || actionFor(type)?.title)(parse(r?.FinalText)) || r?.Tab || "the site"} in the browser, with these words. Nothing is posted until the site's own Post goes.`; };
+// ...a post he pressed for the browser, by its state (cardqueue.post_state) - its words are the server's alone
+const postOf = (r) => { const g = result(r);
+  return g.done === "posted" ? "posted" : !handedRow(r) ? "" : g.posting ? "posting" : g.acted ? "unconfirmed" : g.told ? "handed" : "handing"; };
 // ...a row read by those rules: the demo world's, a test's - and what a press answered before the next read brings its view
 export const built = (r) => {
   if (!r) return EMPTY;
   const state = stateOfRow(r), verb = ["done", "handed"].includes(state) ? VERBS[r.Status] ?? null : null, moved = r.Status === "superseded" && r.DecideNote === MOVED;
   const mark = state === "done" ? (verb === "no" ? "dismissed" : "approved") : moved ? "moved" : MARKS[state] || "";
   const waits = state === "pending" && r.Status === "pending";
-  return { id: r.ReviewId, state, verb, words: state === "handed" ? handedSaid(r) : "", mark, error: errorOf(r), url: String(result(r).url || ""), presses: [],
+  return { id: r.ReviewId, state, verb, words: "", mark, error: errorOf(r), url: String(result(r).url || ""), presses: [],
     waits, lit: waits, aside: moved ? "Moved to the card below" : mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",
-    doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || "") };
+    doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || ""), post: postOf(r) };
 };
 const asideOf = (r) => ({ "not needed - the agent finished without it": "Not needed - the agent finished without it",
   "replaced by the routine's next run": "Replaced by the routine's next run - nothing of it was done" })[r.DecideNote] || "";
-const EMPTY = { id: null, state: "", verb: "", words: "", mark: "", error: "", url: "", presses: [], waits: false, lit: false, aside: "", doubt: false, send: "" };
+const EMPTY = { id: null, state: "", verb: "", words: "", mark: "", error: "", url: "", presses: [], waits: false, lit: false, aside: "", doubt: false, send: "", post: "" };
 
 // ── THE VIEW, and what each surface reads of it ──
 export const viewOf = (r) => r?.view || built(r);
@@ -64,12 +64,11 @@ export const triesAgain = (row) => isFailed(row) && row?.ActRetry === 1;
 // WHERE AN ACT'S CARD STANDS (ActionCard): waiting on the press, gone with its words and link, or not gone (`live` false: a caller that only
 // reads it) - each in the act's own words from its catalogue (wordsOf), keyed on the press it took
 export const actState = (row, live = true) => {
-  const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {});
-  // ...a post handed to its agent for the site says so, in the server's words (card._handed) - never "Posted" before anything went up
-  if (v.state === "handed") return { done: true, handing: v.words.startsWith(HANDING), said: v.words, url: "" };
-  // ...and one Taskuary puts up on the card itself (sitepost) says it is posting, then what came of it - its link, its picture - as its view keeps it
-  if (v.state === "pressed" && v.posting) return { done: true, posting: true, said: v.words || "Posting in the browser…", url: "" };
-  if (v.mark === "approved") return { done: true, said: v.posted ? v.words : w.done, url: v.url };
+  const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {}), post = v.post || "";
+  // ...A POST HE PRESSED FOR THE BROWSER STANDS WHERE ITS STATE SAYS (card.view `post`), in the server's words - posting on its card (sitepost),
+  // handing or handed to its agent, sent and not yet seen - never "Posted" before it went up, and never read off its words (the code judge, 2026-12-02)
+  if (["posting", "handing", "handed", "unconfirmed"].includes(post) || v.state === "handed") return { done: true, post: post || "handing", said: v.words, url: "" };
+  if (v.mark === "approved") return { done: true, ...(post ? { post } : {}), said: post === "posted" && v.words || w.done, url: v.url };
   if (v.state === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };

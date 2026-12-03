@@ -61,12 +61,13 @@ test("waiting is live only on the newest turn; done keeps its words and link; an
   assert.deepEqual(stateOf(done, false), { done: true, said: "Posted", url: "https://www.linkedin.com/feed/update/x" });
   assert.equal(stateOf(row("approved", { ...POST, publish: "draft" })).said, "Saved as a draft");
   assert.equal(stateOf(row("rejected"), true).said, "Not posted · dismissed");
-  // ...handed for the site: "Handed" only once the agent has it (the owner, 2026-12-02: "Never leave user hanging..")
+  // ...handed for the site: "handed" only once the agent has it (the owner, 2026-12-02: "Never leave user hanging..") - by its state, never its words
   const via = (result) => cardOf(rv(POST, { Status: "approved", FinalText: JSON.stringify({ ...POST, result: { browser: true, ...result } }) }));
-  assert.equal(stateOf(via({})).handing, true);
-  assert.match(stateOf(via({ told: "2026-12-02 09:00:00" })).said, /^Handed to the agent/);
-  // ...and once its Post ran under his press, posted while its agent checks it went (the owner, 2026-12-02: "otherwise just end yes")
-  assert.equal(stateOf(via({ told: "2026-12-02 09:00:00", acted: "2026-12-02 09:01:00" })).said, "Sent - not yet seen on the site; the agent is checking it went.");
+  assert.equal(stateOf(via({})).post, "handing");
+  assert.equal(stateOf(via({ posting: "https://www.linkedin.com/feed" })).post, "posting");
+  assert.equal(stateOf(via({ told: "2026-12-02 09:00:00" })).post, "handed");
+  // ...and once its Post ran under his press, sent and not yet seen while its agent checks it went (the owner, 2026-12-02: "otherwise just end yes")
+  assert.equal(stateOf(via({ told: "2026-12-02 09:00:00", acted: "2026-12-02 09:01:00" })).post, "unconfirmed");
 });
 
 

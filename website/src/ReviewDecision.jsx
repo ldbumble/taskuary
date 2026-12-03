@@ -768,7 +768,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const viaBrowser = async () => {
     setBusy("browser"); setErr("");
     try { const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
-      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view || { ...viewOf(given), state: "handed", mark: "handed", words: "", waits: false, lit: false } });
+      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view || { ...viewOf(given), state: "handed", mark: "handed", words: "", waits: false, lit: false, post: data.posting ? "posting" : "handing" } });
       else setErr(data?.why || "It could not be handed over.");
       onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
@@ -814,14 +814,14 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       run: () => { try { navigator.clipboard?.writeText(text); setCopied(true); } catch { /* the words stay on the card */ } } }, dismiss]
     : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
       title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } }, dismiss];
-  const stepRow = step && gone && !past && (st.posting || st.said.startsWith("Handed")) ? [
+  const stepRow = step && gone && !past && ["posting", "handed"].includes(st.post) ? [
     { id: "approve", label: step.press === "done" ? "I'm done" : btn("approve", "action"), tone: "p", spin: busy === "step:approve", disabled: !!busy, run: () => decideStep("approve"), attrs: { "data-tq-act-step": step.review } },
     { ...dismiss, run: () => decideStep("reject") }] : null;
-  // ...handed only once the agent has it (stateOf): his press answered, the row not yet saying so, it is still being handed over
-  // ...or, where Taskuary puts it up on the card itself (sitepost), posting until the card says what came of it
-  const handed = !!st.said?.startsWith("Handed"), handing = !st.posting && (st.handing || (done?.browser && !handed));
-  const after = stepRow ? null : gone && st.posting ? { working: true, label: st.said }
-    : gone && handing ? { working: true, label: HANDING }
+  // ...by its post's state (stateOf): Taskuary putting it up on the card (sitepost), working until the card says what came of it; handed only
+  // once the agent has it - his press answered, the row not yet saying so, it is still being handed over
+  const handed = st.post === "handed";
+  const after = stepRow ? null : gone && st.post === "posting" ? { working: true, label: st.said || "Posting in the browser…" }
+    : gone && st.post === "handing" ? { working: true, label: HANDING }
     : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : handed ? "Handed to the agent" : st.said}`,
     line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }

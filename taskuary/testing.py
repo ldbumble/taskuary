@@ -358,8 +358,8 @@ class Composer:
     """An invented network's composer page, as DevTools reads it - each of sitepost's scripts answered as such a page would, so a test runs
     the post road itself (the code judge, 2026-12-02: the tests' stand-in sent every post down the no-browser road). A title box, a box of
     many lines, a file box and its send controls. `signed_in` False: no box for the words. `sends`: how many controls send it. `form` False:
-    a page with no form, whose Post the words turn on. `keeps`: the words stay in the box after the Post. `shows` False: the page after the
-    Post does not show it. The real scripts are run against a real page by tests/test_sitepost_page.py."""
+    a page with no form, whose Post the words turn on. `keeps`: the words stay in the box after the Post. `shows` False: no new post carries
+    them after it. `went`: the new post's permalink. The real scripts are run against a real page by tests/test_sitepost_page.py."""
     def __init__(self, signed_in=True, sends=1, keeps=False, form=True, shows=True, at='https://social.example/compose', went='https://social.example/p/1'):
         self.signed_in, self.sends, self.keeps, self.form, self.shows, self.at, self.went = signed_in, sends, keeps, form, shows, at, went
         self.typed, self.files, self.clicked, self.key = {}, [], 0, ''
@@ -370,9 +370,10 @@ class Composer:
         if e.startswith(f'({sp.FOCUS})'): self.key = took(sp.FOCUS); self.typed[self.key] = ''; return True
         if e.startswith(f'({sp.READ})'): return self.typed.get(took(sp.READ))
         if e.startswith(f'({sp.AT})'): return {'x': 40, 'y': 300}
-        if e.startswith(f'({sp.SHOWN})'):
-            held = not self.clicked or self.keeps
-            return {'href': self.went if self.clicked and not self.keeps else self.at, 'held': held, 'shown': not held and self.shows}
+        if e.startswith(f'({sp.MARK})'): return True
+        if e.startswith(f'({sp.SEEN})'):
+            held = not self.clicked or self.keeps; fresh = not held and self.shows
+            return {'held': held, 'fresh': fresh, 'link': self.went if fresh else ''}
         if e == sp.FILES: return len(self.files)
         if e == sp.SENDS: return {'form': self.form, 'list': [{'i': str(i), 'off': not self.form and not self.typed.get('words')} for i in range(self.sends)]}
         raise AssertionError(f'a script the page was not asked: {e[:80]}')

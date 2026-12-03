@@ -435,13 +435,8 @@ def on_signin_page(sid: str, conn=None) -> bool:
 def shows_signin(sid: str, conn=None):
     """Does the page show a box only a sign-in has - a password or a one-time code? None when it cannot be read. A box that merely reads as a
     user name is no sign-in (walk 11, 2026-11-23: a post's title box was, and the saved user name went into it and the post was sent)."""
-    try:
-        c = conn or connect(sid)
-        try: f = c.fields('') or {}
-        finally:
-            if conn is None: c.close()
-    except Exception: return None
-    return bool(f.get('top') and (f.get('password') or code_step(f)))
+    f = fields_of(sid, conn)
+    return None if f is None else bool(f.get('top') and (f.get('password') or code_step(f)))
 
 
 def set_aside(store, tid: int, sid: str) -> bool:
@@ -454,24 +449,24 @@ def set_aside(store, tid: int, sid: str) -> bool:
     return spoke >= 0 and any(str(r.get('RequestId') or '').startswith(PREFIX) for r in ws.open_requests(evs[:spoke]))
 
 
-def signin_form(sid: str) -> bool:
-    "Does the page show a sign-in form Taskuary can fill - a password box, or a user box it names (FIELDS `named`)? True where it cannot be read: the fill reads it again."
+# ONE PAGE READER (the code judge, 2026-12-02: each classifier of one page step opened its own DevTools connection): `looking` opens one and
+# every reader of that step reads through it; the page's sign-in boxes (FIELDS) are read once and each question asked of what came back
+def looking(sid: str, f, default=None):
+    "f(the DevTools connection to session `sid`'s page), on one connection - `default` where the page cannot be read."
     try:
         c = connect(sid)
-        try: return signing(c)
+        try: return f(c)
         finally: c.close()
-    except Exception: return True
+    except Exception as e: logger.debug(f'signin: the page of {sid} could not be read - {e}'); return default
+def fields_of(sid: str, conn=None) -> dict | None:
+    "The page's sign-in boxes as FIELDS reads them - None where it cannot be read. `conn`: the connection the step already holds."
+    if conn is None: return looking(sid, lambda c: c.fields('') or {})
+    try: return conn.fields('') or {}
+    except Exception: return None
+def form_in(f) -> bool: return bool(f.get('password') or (f.get('user') and f.get('named')))      # ...a sign-in form Taskuary can fill
 def signing(c) -> bool:
-    "signin_form, for the page connection `c` is on."
-    f = c.fields('') or {}; return bool(f.get('password') or (f.get('user') and f.get('named')))
-
-
-def on_password_page(sid: str) -> bool:
-    try:
-        c = connect(sid)
-        try: return bool((c.fields('') or {}).get('password'))
-        finally: c.close()
-    except Exception: return False
+    "Does the page connection `c` is on show a sign-in form Taskuary can fill - a password box, or a user box it names (FIELDS `named`)?"
+    return form_in(c.fields('') or {})
 
 
 def holds_password(sid: str, conn=None) -> bool:
@@ -485,15 +480,9 @@ def holds_password(sid: str, conn=None) -> bool:
     except Exception: return True
 
 
-def asks_code(sid: str, conn=None) -> bool:
-    "Is the page the browser is on asking for a sign-in code? False whenever it cannot be read."
-    try:
-        c = conn or connect(sid)
-        try: f = c.fields('') or {}
-        finally:
-            if conn is None: c.close()
-    except Exception: return False
-    return bool(f.get('top') and code_step(f))
+def asks_code(sid: str, conn=None, f=None) -> bool:
+    "Is the page the browser is on asking for a sign-in code? False whenever it cannot be read. `f`: its boxes, already read (fields_of)."
+    return bool((f := f if f is not None else fields_of(sid, conn)) and f.get('top') and code_step(f))
 
 
 # A CODE STEP, BY THE PAGE'S OWN SHAPE: the box it marks as a one-time code, or a code split over a row of small numeric boxes - one per
@@ -588,10 +577,11 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     def ask(said=None): _ask(store, tid, sid, site, rid, said or text, watch)
     # ...ONLY A SIGN-IN THAT CAN GO IN (usable): a password a sign-up only sent is no sign-in, and the agent's own named step stands
     row, last = usable(store, site), _TRIED.get((tid, site), 0)
+    f = fields_of(sid) if row else {}                    # ...the page read once for every question asked of it here
     # ...A PAGE WITH NO SIGN-IN FORM ON IT - a code, a device check, a step of the agent's own naming - is his step at once, in the agent's words
     # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
     # "took the saved sign-in and asks for a code" with nothing typed). Only a page with a password box or a user box it names is filled
-    if row and not _code_of(row.get('Totp')) and (not signin_form(sid) or (last and _now() - last < AGAIN and asks_code(sid) and not on_password_page(sid))):
+    if row and not _code_of(row.get('Totp')) and (f is not None and not form_in(f) or (last and _now() - last < AGAIN and asks_code(sid, f=f) and not (f or {}).get('password'))):
         # ...and the turn that made a code page ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
         if last and _now() - last < AGAIN and ended and _chat(sid):
             from . import conversation
@@ -648,7 +638,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True):
         # ...A PAGE THAT ASKS ONLY THE CODE, and none is kept: nothing of the saved sign-in is typed - the code is his, said in one line
         # (the owner's own sign-in, 2026-11-14: the agent asked again on the code page, the saved sign-in was tried on it, "there is no
         # sign-in form", and the task read "the saved sign-in was not used")
-        if ask and not code and asks_code(sid) and not on_password_page(sid): return _ready_code(store, tid, sid, site) or ask()
+        if ask and not code and asks_code(sid, f=(f := fields_of(sid))) and not (f or {}).get('password'): return _ready_code(store, tid, sid, site) or ask()
         typing(store, tid, site, sid)
         got = fill(sid, site, user, pw, **({'code': code} if code else {}), **({'extra': ex} if ex else {})) or {}
         _used(store, site, tid, confirm=False)
@@ -1144,11 +1134,12 @@ DEEP = r'''const deepAll = (sel) => { const out = []; const walk = (r) => { r.qu
     if (e.matches(sel)) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return out; };
   const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
   const hostOf = (e) => { const r = e.getRootNode(); return r && r.host ? r.host : null; };'''
-# A COMPOSER, READ BY ITS STRUCTURE ALONE - ONE SCRIPT FOR EVERY ROAD THAT WRITES OR SENDS ONE (sitepost, and FORM's `sends` for browsergate): its
-# words box is the largest box of many lines; its title box an input the page marks as one (its name, id, autocomplete, aria-label, <label for>);
-# its scope the form the words are in - else, as on X's, which has none, the nearest box round them that holds a control; its send controls a
-# form's submit controls, else the controls of that scope that are no menu, no toggle and no file picker. Never a control's own words
-# (the code judge, 2026-12-02: a formless composer fell through; the title was "the box before the words"; a send was matched by its label)
+# A COMPOSER, READ BY ITS STRUCTURE ALONE - ONE SCRIPT FOR EVERY ROAD THAT WRITES, SENDS OR LOOKS FOR A POST (sitepost; browsergate.went): its
+# words box is the largest box of many lines; its scope the form the words are in - else, as on X's, which has none, the nearest box round them
+# that holds a control; its title box the one single-line box of that scope before the words (of several, the one the page requires); its send
+# controls a form's submit controls, else the controls of that scope that are no menu, no toggle and no file picker; a post on the page the
+# leaf-most element outside every box that carries its words, its permalink the link round it or the dated link of its own article. Never a
+# control's or a box's own words (the code judge, 2026-12-02: a send was matched by its label, a title by /title|subject/)
 COMPOSER = DEEP + r'''
   const seen = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 2 && r.height > 2; };
   const writable = (e) => seen(e) && !e.disabled && !e.readOnly;
@@ -1160,7 +1151,6 @@ COMPOSER = DEEP + r'''
     || e.getAttribute('role') === 'textbox' && e.getAttribute('aria-multiline') === 'true';
   const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
   const wordsBox = () => deepAll('textarea, [contenteditable], [role=textbox]').filter((e) => writable(e) && many(e)).sort((a, b) => area(b) - area(a))[0] || null;
-  const said = (e) => String(e.tagName === 'TEXTAREA' ? e.value : e.innerText || '').trim();
   const CTL = 'button, input[type=submit], input[type=image], [role=button]';
   const plain = (b, w) => seen(b) && !within(w, b) && !b.hasAttribute('aria-haspopup') && !b.hasAttribute('aria-pressed') && !b.querySelector('input[type=file]');
   const scopeOf = (w) => { const f = formOf(w); if (f) return f;
@@ -1169,8 +1159,17 @@ COMPOSER = DEEP + r'''
   const sendsOf = (w) => { const f = formOf(w);
     if (f) return { form: true, list: deepIn(f, CTL).filter((b) => b.type === 'submit' && formOf(b) === f && seen(b)) };
     return { form: false, list: deepIn(scopeOf(w), CTL).filter((b) => plain(b, w)) }; };
-  const marks = (e) => [e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), ...[...(e.labels || [])].map((l) => l.htmlFor ? l.htmlFor + ' ' + l.innerText : '')].join(' ');
-  const titleBox = (w) => deepIn(scopeOf(w), 'input').filter((e) => writable(e) && ['text', ''].includes(e.type) && /title|subject|headline/i.test(marks(e)))[0] || null;
+  const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const titleBox = (w) => { const ts = deepIn(scopeOf(w), 'input').filter((e) => writable(e) && ['text', ''].includes(e.type) && before(e, w));
+    const req = ts.filter((e) => e.required || e.getAttribute('aria-required') === 'true'); return (req.length === 1 ? req : ts.length === 1 ? ts : [])[0] || null; };
+  const bare = (x) => String(x || '').replace(/\s+/g, '');
+  const boxy = (e) => e.isContentEditable || /^(TEXTAREA|INPUT|SELECT|SCRIPT|STYLE|TEMPLATE|NOSCRIPT|TITLE)$/.test(e.tagName);
+  const carrying = (words) => { const want = bare(words); if (!want) return [];
+    const all = deepAll('body *').filter((e) => !boxy(e) && seen(e) && bare(e.textContent).includes(want));
+    return all.filter((e) => !all.some((x) => x !== e && within(e, x))); };
+  const permalink = (e) => { const a = e.closest('a[href]'); if (a) return a.href;
+    const box = e.closest('article, [role=article], li'), own = box && [...box.querySelectorAll('a[href]')].find((l) => l.querySelector('time') || l.rel === 'bookmark');
+    return own ? own.href : ''; };
   const fileBox = (w) => { const mine = deepIn(scopeOf(w), 'input[type=file]'), all = deepAll('input[type=file]'); return (mine.length ? mine : all.length === 1 ? all : [])[0] || null; };'''
 FIELDS = r'''(want) => {
   ''' + DEEP + r'''
@@ -1543,7 +1542,7 @@ def scope(c) -> int | None:
 # box the page marks autocomplete=new-password, or a password typed twice - its structure, never its words), and the boxes the agent filled - by
 # name, never a password or a card's - so a held card can fill the page again. FORM_PW, the password itself, is read only to seal it (pressing), never kept elsewhere
 # ...and `multi`: the focus is in a box of many lines (a text area, an editable region) - where the browser's own Enter adds a line and sends no form
-FORM = "(() => { " + COMPOSER + r"""
+FORM = "(() => { " + DEEP + r"""
   const vis = (e) => { const r = e.getBoundingClientRect(); return !e.disabled && r.width > 2 && r.height > 2; };
   const ins = deepAll('input, select, textarea').filter(vis), texty = (e) => ['text', 'email', 'tel', ''].includes(e.type);
   const user = ins.find((e) => texty(e) && e.value && """ + NAMED + r""".test([e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), e.placeholder].join(' ')));
@@ -1551,12 +1550,7 @@ FORM = "(() => { " + COMPOSER + r"""
     && (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value));
   const pv = deepAll('input[type=password]').filter((e) => !!e.value), fs = deepAll('form');
   const at = deepActive();
-  // ...the controls that SEND the form his words are in (browsergate.sends_form): its submit controls, by the page's structure (COMPOSER) -
-  // and where his words are in no form, none: a page that names no send has no click that is the post (the code judge, 2026-12-02)
-  const w = deepAll('textarea, [contenteditable], [role=textbox]').filter((e) => vis(e) && many(e) && said(e)).sort((a, b) => area(b) - area(a))[0];
-  const sent = w ? sendsOf(w) : { form: false, list: [] };
-  const sends = (sent.form ? sent.list : []).map((b) => String(b.getAttribute('aria-label') || b.innerText || b.value || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 10);
-  return { href: location.href, sends, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
+  return { href: location.href, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
            multi: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable),
            typed: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable) ? String(at.tagName === 'TEXTAREA' ? at.value : at.innerText).slice(0, 4000) : '',
            pw: pv.length > 0, password: ins.some((e) => e.type === 'password'), pay: ins.some((e) => /^cc-/.test(e.autocomplete || '')),

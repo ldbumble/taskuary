@@ -737,7 +737,20 @@ class TheOwnerSignsInOnThePage(Asking):
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), mock.patch.object(signin, 'keep_typed', return_value=''):
             self.assertTrue(card.press(self.s, step, 'approve')['ok'])
         got = json.loads(self.s.get_review(step)['FinalText'])['result']
-        self.assertTrue(got['fact'].startswith('Signed in to bank.example - saved for next time (remove it under'), got)
+        # ...and it says only what that step did (walk 2, 2026-12-03: a code step's card read "Signed in to localhost." while the site's device
+        # check still waited): the page moved past its form and what he typed was kept - never "signed in", which only the site's own end says
+        self.assertTrue(got['fact'].startswith('Kept the bank.example sign-in you typed for next time (remove it under'), got)
+        self.assertNotIn('igned in', got['fact'])
+
+    def test_a_step_past_its_form_with_nothing_kept_says_nothing_of_a_sign_in_on_its_card(self):
+        "Walk 2, 2026-12-03: the code step went past its form (a device check came next) - its card read \"Signed in to localhost.\""
+        from taskuary import card, pagestep
+        sess = self.chat(); p = self.ask(sess); pagestep.sync(self.s, self.tid)
+        step = pagestep.card_of(self.s, self.tid, p['request_id'])['ReviewId']
+        signin._audit(self.s, self.tid, 'bank.example', 'page', True, saved=False)         # ...the code went in; the device check is next
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), mock.patch.object(signin, 'keep_typed', return_value=''):
+            self.assertTrue(card.press(self.s, step, 'approve')['ok'])
+        self.assertNotIn('igned in', json.dumps(json.loads(self.s.get_review(step)['FinalText'] or '{}')))
 
     def test_a_password_the_site_refused_is_not_kept_and_another_sites_form_is_not_heard(self):
         sess = self.chat(); p = self.ask(sess)

@@ -32,8 +32,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -68,8 +67,7 @@
     "aside": "",
     "doubt": true,
     "send": "sending",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -91,21 +89,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv3",
-    "state": "done",
-    "verb": "yes",
-    "words": "Sent the reply to Erin Blake.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv3",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Sent the reply to Erin Blake."
    }
   }
  },
@@ -127,21 +123,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv4",
-    "state": "done",
-    "verb": "no",
-    "words": "Not sent: the reply to Erin Blake - nothing went.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv4",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Not sent: the reply to Erin Blake - nothing went."
    }
   }
  },
@@ -163,21 +157,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv5",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it. Nothing of the reply to Erin Blake was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv5",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it. Nothing of the reply to Erin Blake was done."
    }
   }
  },
@@ -199,21 +191,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv6",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - the reply to Erin Blake will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv6",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - the reply to Erin Blake will not go."
    }
   }
  },
@@ -235,21 +225,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv7",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv7",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went."
    }
   }
  },
@@ -271,21 +259,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv8",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv8",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went."
    }
   }
  },
@@ -322,8 +308,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -345,21 +330,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv10",
-    "state": "done",
-    "verb": "yes",
-    "words": "Approved do it.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv10",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Approved do it."
    }
   }
  },
@@ -381,21 +364,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv11",
-    "state": "done",
-    "verb": "no",
-    "words": "Dismissed: do it - nothing ran.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv11",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Dismissed: do it - nothing ran."
    }
   }
  },
@@ -417,21 +398,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv12",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it. Nothing of do it was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv12",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it. Nothing of do it was done."
    }
   }
  },
@@ -453,21 +432,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv13",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - do it will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv13",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - do it will not go."
    }
   }
  },
@@ -489,21 +466,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv14",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past do it; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv14",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past do it; nothing went."
    }
   }
  },
@@ -525,21 +500,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv15",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past do it; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv15",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past do it; nothing went."
    }
   }
  },
@@ -576,8 +549,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -612,8 +584,7 @@
     "aside": "",
     "doubt": true,
     "send": "sending",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -635,21 +606,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv18",
-    "state": "done",
-    "verb": "yes",
-    "words": "Approved do it.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv18",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Approved do it."
    }
   }
  },
@@ -671,21 +640,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv19",
-    "state": "done",
-    "verb": "no",
-    "words": "Dismissed: do it - nothing ran.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv19",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Dismissed: do it - nothing ran."
    }
   }
  },
@@ -707,21 +674,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv20",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it; his LinkedIn connection: Not set up (Reconnect on its card in Connections). Nothing of do it was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv20",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it; his LinkedIn connection: Not set up (Reconnect on its card in Connections). Nothing of do it was done."
    }
   }
  },
@@ -743,21 +708,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv21",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - do it will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv21",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - do it will not go."
    }
   }
  },
@@ -779,21 +742,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv22",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past do it; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv22",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past do it; nothing went."
    }
   }
  },
@@ -815,21 +776,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv23",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past do it; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv23",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past do it; nothing went."
    }
   }
  },
@@ -866,8 +825,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -889,21 +847,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv25",
-    "state": "done",
-    "verb": "yes",
-    "words": "Approved held before it ran.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv25",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Approved held before it ran."
    }
   }
  },
@@ -925,21 +881,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv26",
-    "state": "done",
-    "verb": "no",
-    "words": "Dismissed: held before it ran - nothing ran.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv26",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Dismissed: held before it ran - nothing ran."
    }
   }
  },
@@ -961,21 +915,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv27",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it. Nothing of held before it ran was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv27",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it. Nothing of held before it ran was done."
    }
   }
  },
@@ -997,21 +949,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv28",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - held before it ran will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv28",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - held before it ran will not go."
    }
   }
  },
@@ -1033,21 +983,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv29",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past held before it ran; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv29",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past held before it ran; nothing went."
    }
   }
  },
@@ -1069,21 +1017,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv30",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past held before it ran; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv30",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past held before it ran; nothing went."
    }
   }
  },
@@ -1120,8 +1066,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -1143,21 +1088,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv32",
-    "state": "done",
-    "verb": "yes",
-    "words": "Approved northwind/ledger#7.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv32",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Approved northwind/ledger#7."
    }
   }
  },
@@ -1179,21 +1122,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv33",
-    "state": "done",
-    "verb": "no",
-    "words": "Dismissed: northwind/ledger#7 - nothing ran.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv33",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Dismissed: northwind/ledger#7 - nothing ran."
    }
   }
  },
@@ -1215,21 +1156,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv34",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it. Nothing of northwind/ledger#7 was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv34",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it. Nothing of northwind/ledger#7 was done."
    }
   }
  },
@@ -1251,21 +1190,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv35",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - northwind/ledger#7 will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv35",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - northwind/ledger#7 will not go."
    }
   }
  },
@@ -1287,21 +1224,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv36",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past northwind/ledger#7; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv36",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past northwind/ledger#7; nothing went."
    }
   }
  },
@@ -1323,21 +1258,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv37",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past northwind/ledger#7; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv37",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past northwind/ledger#7; nothing went."
    }
   }
  },
@@ -1374,8 +1307,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -1410,8 +1342,7 @@
     "aside": "",
     "doubt": true,
     "send": "sending",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -1433,21 +1364,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv40",
-    "state": "done",
-    "verb": "yes",
-    "words": "Sent the email to ray@northwind.example.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv40",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Sent the email to ray@northwind.example."
    }
   }
  },
@@ -1469,21 +1398,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv41",
-    "state": "done",
-    "verb": "no",
-    "words": "Not sent: the email to ray@northwind.example - nothing went.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv41",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Not sent: the email to ray@northwind.example - nothing went."
    }
   }
  },
@@ -1505,21 +1432,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv42",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it. Nothing of the email to ray@northwind.example was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv42",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it. Nothing of the email to ray@northwind.example was done."
    }
   }
  },
@@ -1541,21 +1466,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv43",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - the email to ray@northwind.example will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv43",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - the email to ray@northwind.example will not go."
    }
   }
  },
@@ -1577,21 +1500,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv44",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv44",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
    }
   }
  },
@@ -1613,21 +1534,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv45",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv45",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
    }
   }
  },
@@ -1664,8 +1583,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": ""
    }
   }
  },
@@ -1687,21 +1605,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv47",
-    "state": "done",
-    "verb": "yes",
-    "words": "Approved do it.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv47",
+    "lit": false,
+    "mark": "approved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Approved do it."
    }
   }
  },
@@ -1723,21 +1639,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv48",
-    "state": "done",
-    "verb": "no",
-    "words": "Dismissed: do it - nothing ran.",
-    "mark": "dismissed",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv48",
+    "lit": false,
+    "mark": "dismissed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Dismissed: do it - nothing ran."
    }
   }
  },
@@ -1759,21 +1673,19 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "id": "rv49",
-    "state": "failed",
-    "verb": null,
-    "words": "The press failed - the site refused it; his X (Twitter) connection: Not set up (Reconnect on its card in Connections). Nothing of do it was done.",
-    "mark": "failed",
-    "error": "the site refused it",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "the site refused it",
+    "id": "rv49",
+    "lit": false,
+    "mark": "failed",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it; his X (Twitter) connection: Not set up (Reconnect on its card in Connections). Nothing of do it was done."
    }
   }
  },
@@ -1795,21 +1707,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv50",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Taken back - do it will not go.",
-    "mark": "withdrawn",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv50",
+    "lit": false,
+    "mark": "withdrawn",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - do it will not go."
    }
   }
  },
@@ -1831,21 +1741,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv51",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past do it; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
+    "error": "",
+    "id": "rv51",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past do it; nothing went."
    }
   }
  },
@@ -1867,21 +1775,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv52",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past do it; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv52",
+    "lit": false,
+    "mark": "aside",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past do it; nothing went."
    }
   }
  },
@@ -1916,8 +1822,7 @@
     "aside": "",
     "doubt": false,
     "send": "",
-    "posting": false,
-    "posted": false
+    "post": "handed"
    }
   }
  },
@@ -1939,21 +1844,19 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv54",
-    "state": "withdrawn",
-    "verb": null,
-    "words": "Moved to the card below - do it comes back once the work on the tab pressed is over.",
-    "mark": "moved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Moved to the card below",
     "doubt": false,
+    "error": "",
+    "id": "rv54",
+    "lit": false,
+    "mark": "moved",
+    "presses": [],
     "send": "",
-    "posting": false,
-    "posted": false
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Moved to the card below - do it comes back once the work on the tab pressed is over."
    }
   }
  }

@@ -28,8 +28,9 @@ test("a command's own line that starts like a next step is kept, and only Taskua
   assert.equal(whyFailed("Next: run the migrations first"), "Why: Next: run the migrations first");
   const failedStep = (name) => stepsOf([{ type: "tool_call", name, detail: { tool_call_id: "c1", args: {} } },
     { type: "tool_result", name, detail: { tool_call_id: "c1", result: `the step went wrong\n${NEXT_STEP}call it again`, is_error: true } }])[0];
-  const own = ["mcp__taskuary__share", "taskuary__propose_land", "read_message", "share", "propose_land", "remind"].map((n) => failedStep(n));
-  for (const st of own) assert.equal(whyFailed(st.detail, st.own), "Why: → the step went wrong", st.raw);
+  // ...a refusal of Taskuary's own is the agent's, no row of his (walk 3, 2026-12-03) - its why read without the next step where it is read
+  for (const n of ["mcp__taskuary__share", "taskuary__propose_land", "read_message", "share", "propose_land", "remind"]) assert.equal(failedStep(n), undefined, n);
+  assert.equal(whyFailed(`the step went wrong\n${NEXT_STEP}call it again`, true), "Why: the step went wrong");
   for (const n of ["Bash", "mcp__github__create_pr", "run_command"]) { const st = failedStep(n); assert.equal(whyFailed(st.detail, st.own), `Why: ${NEXT_STEP}call it again`, n); }
 });
 
@@ -43,11 +44,8 @@ test("a failed call's own note on the general road says what happened, never the
     { k: "error", name: "Bash", text: `make: *** [all] Error 2 ⏎ ${NEXT_STEP}run the migrations first` },
     { k: "error", text: "the agent stopped in the middle of its turn" }];
   const steps = turnParts(eventsOf(kept, false)).flatMap((p) => p.steps || []);
-  // ...a failure its call names is that call's own step, failed, its words behind it (design round 4, 2026-11-19) - read without the next step
-  const own = steps.filter((s) => s.kind !== "error");
-  assert.deepEqual(own.map((s) => s.status), ["error", "error"]);
-  for (const s of own) assert.doesNotMatch(whyFailed(s.detail, s.own), new RegExp(NEXT_STEP.trim()));
-  assert.match(whyFailed(own[1].detail, own[1].own), /no saved message m999/);
+  // ...a refusal of Taskuary's own its call names is the agent's: no row of his chat (walk 3, 2026-12-03)
+  assert.deepEqual(steps.filter((s) => s.kind !== "error"), []);
   const notes = steps.filter((s) => s.kind === "error").map((s) => s.summary);
   assert.deepEqual(notes, [`⚠ make: *** [all] Error 2 ⏎ ${NEXT_STEP}run the migrations first`, "⚠ the agent stopped in the middle of its turn"]);
 });

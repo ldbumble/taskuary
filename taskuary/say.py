@@ -103,6 +103,9 @@ def owner(e: dict) -> str:
     if k == 'signin':
         site = e.get('site') or 'the site'
         if not e.get('ok'): return f"tried to {'sign up on' if e.get('signup') else 'sign in to'} {site} - it did not go in"
+        # ...his own sign-in on the page says only what that step did - what he typed, kept - never "signed in": a page past its form is no
+        # sign-in through (walk 2, 2026-12-03: a code step's card read "Signed in to localhost." over the device check still to come)
+        if e.get('how') == 'page': return f"kept the {site} sign-in you typed for next time (remove it under {e['where']})" if e.get('saved') and e.get('where') else ''
         return f"{'signed up on' if e.get('signup') else 'signed in to'} {site}" + (f" - saved for next time (remove it under {e['where']})" if e.get('saved') and e.get('where') else '')
     if k == 'signup_failed':
         why = ' '.join(str(e.get('why') or '').split())

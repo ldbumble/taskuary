@@ -418,6 +418,13 @@ def to_cdp(m: dict) -> tuple | None:
     return INPUT[m['type']], {**{k: v for k, v in m.items() if k not in ('type', 'eventType')}, 'type': m.get('eventType')}
 
 
+def went_to(r: dict, tab: str) -> str:
+    "The address tab `tab`'s DevTools event `r` says its page is now at - a top-frame navigation, or a route its page changed in place - else ''."
+    p = r.get('params') or {}
+    if r.get('method') == 'Page.frameNavigated': f = p.get('frame') or {}; return '' if f.get('parentId') else str(f.get('url') or '')
+    return str(p.get('url') or '') if r.get('method') == 'Page.navigatedWithinDocument' and p.get('frameId') == tab else ''
+
+
 async def _cast(ws, sid: str, tab: str, inbox):
     "Tab `tab`'s own screencast to the view, as agent-browser's frames read, and the view's input and acks to that tab - until cancelled."
     import asyncio, websockets
@@ -429,12 +436,16 @@ async def _cast(ws, sid: str, tab: str, inbox):
             async def call(method, params=None):
                 nonlocal n
                 n += 1; await cd.send(json.dumps({'id': n, 'method': method, 'params': params or {}}))
-            await call('Page.bringToFront')
+            await call('Page.enable'); await call('Page.bringToFront')
             await call('Page.startScreencast', {'format': 'jpeg', 'quality': 80, 'everyNthFrame': 1})
             async def frames():
                 nonlocal seq, owed
                 async for raw in cd:
                     r = json.loads(raw)
+                    # ...AND WHERE ITS PAGE WENT, as the stream says it (walk 2, 2026-12-03: the pane read /code on the /device page): its top
+                    # frame's navigations and a route the page changed in place
+                    if u := went_to(r, tab):
+                        out = json.dumps({'type': 'url', 'url': u}); remember(sid, out); await ws.send_text(out); continue
                     if r.get('method') != 'Page.screencastFrame': continue
                     p, seq = r.get('params') or {}, seq + 1
                     md = dict(p.get('metadata') or {}); md['timestamp'] = float(md.get('timestamp') or time.time()) * 1000   # agent-browser's ms

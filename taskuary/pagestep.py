@@ -80,12 +80,12 @@ def sync(store, tid: int) -> None:
 # A SIGN-IN IS SAID ON THE CARD OF THE STEP IT SERVED (the recorded re-walk, 2026-12-02: "You signed in to <host> - saved for next time" stood as
 # a chat line under that card while it still waited, and before his I'm done): never a line of the chat, its result once the step is over
 def fact(store, tid: int, c: dict) -> str:
-    "What came of the sign-in on step card `c`, as its result says it ('Signed in to bank.example - saved for next time (...)'), else ''."
+    "What came of the sign-in on step card `c`, as its result says it ('Kept the bank.example sign-in you typed for next time (...)'), else ''."
     from .general import _signed_in
     rows = store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='signin_fill' AND CreatedAt>=? ORDER BY Id DESC",
                        (int(tid), str(c.get('CreatedAt') or '')))
     d = next((d for r in rows if (d := json.loads(r['Detail'] or '{}')).get('ok')), None)
-    return (lambda w: w[:1].upper() + w[1:] + '.')(_signed_in(d)) if d else ''
+    return (lambda w: w and w[:1].upper() + w[1:] + '.')(_signed_in(d)) if d else ''
 
 
 def front(store, tid: int) -> dict | None:

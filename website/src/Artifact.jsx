@@ -21,9 +21,9 @@ import { isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
 import { whySources } from "./reviewProposal.js";
 
-export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, children, ...rest }) {
+export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, children, ...rest }) {
   return (
-    <Box component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
+    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
       {label != null && <Box data-tq-artifact-label="" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
@@ -57,13 +57,31 @@ export const CardSources = ({ sources }) => (!sources?.length ? null :
       {s.n}. {safeHref(s.url) ? <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener">{s.title}</a> : s.title}</Typography>)}
   </Box>);
 // `why`: the agent's note on the card - its words over the card, its links numbered as Sources at its foot (one road for every card)
+// A CARD KEEPS ITS BOX FOR LIFE (the owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless of what you
+// press, move on etc." - on Send his email card folded to three lines and a line of who it went to, and the chat scrolled around it). While
+// it waits its height is its own (his typing grows it); from the moment anything comes of it - going, sent, dismissed, set aside, failed - the
+// frame stands at the height it had, for every kind: what came of it is drawn in that footprint, scrolled inside it where it is longer.
+// -> [the frame's ref, the height to hold or 0]
+const useKeptBox = (waits) => {
+  const el = useRef(null), h = useRef(0), [kept, setKept] = useState(0);
+  useLayout(() => {
+    const e = el.current;
+    if (!e || !waits) { setKept(h.current); return undefined; }
+    setKept(0);
+    const fit = () => { h.current = e.offsetHeight; }, ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    fit(); ro?.observe(e); return () => ro?.disconnect();
+  }, [waits]);
+  return [el, kept];
+};
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, after = null, failed = "", under = null, items = null, barRef = null, onView = null, children, ...rest }) {
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
+  const [box, kept] = useKeptBox(state === "waiting" && !after && !failed);
   const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden), bulk = useContext(InBulk);
   return (
-    <Artifact data-tq-review-card={id} data-tq-review-kind={kind} data-tq-act-state={state} sx={{ px: 1.5, py: 1.25 }} {...rest}>
+    <Artifact frameRef={box} data-tq-review-card={id} data-tq-review-kind={kind} data-tq-act-state={state} {...(kept ? { "data-tq-kept-box": "" } : {})}
+      sx={{ px: 1.5, py: 1.25, ...(kept ? { boxSizing: "border-box", height: kept, overflowY: "auto" } : {}) }} {...rest}>
       {(title != null || face || choices.length > 0) && <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0 }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
@@ -183,10 +201,12 @@ function Press({ v, lit, anyLit }) {
 
 // ...what the press did, where its buttons stood: the press it took, drawn pressed, and where it went - one mark for every card (PressedButton)
 const After = ({ a }) => (
-  <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}>
+  <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0 }}>
     {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
       <CircularProgress size={11} color="inherit" />{a.label}</Typography> : <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
-    {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>
+    {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it */}
+    {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" title={a.line || undefined}
+      sx={{ fontSize: 12, color: DIM, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
       {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
         {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
   </Box>

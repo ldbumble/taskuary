@@ -116,7 +116,7 @@ test("a bulk job is the same card with its rows, its press doing them all", asyn
 test("a reply that went is the same card, its press row turned to what the press did - in place, no second card", async () => {
   const { card, sent } = await P, html = card(reply({ Status: "approved", FinalText: "Thanks Erin - the plans are attached.", DecidedAt: "2026-11-24 09:05:00" }));
   assert.equal(one(html), 1); assert.match(html, /data-tq-act-state="sent"/); assert.match(html, /data-tq-pressed="sent"/);
-  assert.doesNotMatch(html, /<textarea/, "its words stand as they went"); assert.equal(press(html).length, 0);
+  assert.match(html, /<textarea[^>]*readonly/i, "its words stand as they went, in the box they stood in, only read"); assert.equal(press(html).length, 0);
   assert.equal(one(sent({ id: 31, text: "Thanks", channel: "email", to: "Erin Blake", subject: "Re: Plans" })), 1, "the record of a send is the same card");
 });
 

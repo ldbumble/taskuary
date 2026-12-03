@@ -2269,7 +2269,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // 2026-11-18: "just keep it with buttons but the buttons grayed out once you moved on") - never a pressed card's "Dismissed", no reason line
   const letterOf = Object.fromEntries((detail?.checklist || []).filter((i) => i.out).map((i) => [i.rid, i]));
   const passedCards = heldGroups(allReviews.filter(isPassed)).map((g) => { const r = g.reviews[0];
-    return { key: `passed:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, record: true, node: g.held ? <HeldSteps reviews={g.reviews} past />
+    return { key: g.held || r.Kind === "slot" ? `passed:${r.ReviewId}` : `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, record: true, node: g.held ? <HeldSteps reviews={g.reviews} past />
       : r.Kind === "slot" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} past /> : <ReviewDecision review={r} past /> }; });
   const decidedAsks = allReviews.filter((r) => decidedAsk(r) && !isCardReview(r));       // ...pressed, each stays its card in its turn
   const { asks: askCards, past: pressedCards } = splitHeld(allReviews.filter((r) => !isPassed(r)), [...asks, ...decidedAsks]), kept = askCards.flatMap((g) => (g.held ? g.reviews : [])).filter((r) => r.Status !== "pending");
@@ -2283,19 +2283,23 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...AND A DRAFT THE AGENT REPLACED stays a dimmed record where it stood (the owner, 2026-11-10: "it should go gray and then it should generate
   // new email action box under it"): by its time, as it stood while it waited (agentSummary.draftHome), the new card in the turn that wrote it
   const sentBox = sentStands(sentHere, inTurns);
-  const replacedCards = allReviews.filter(isReplaced).map((r) => ({ key: `replaced:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true,
+  const replacedCards = allReviews.filter(isReplaced).map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true,
     node: <ReviewDecision review={r} past /> }));
   // ...AND EVERY OTHER REPLY THAT DID NOT GO, the same: greyed in the turn that wrote it (walk 6, 2026-11-23: a second block drew the newest one
   // after the chat, under everything, with a live "Bring it back to send" - over a letter whose words had already gone out as an email)
-  const unsentCards = allReviews.filter((r) => isUnsentReply(r) && !isPassed(r) && !isReplaced(r)).map((r) => ({ key: `unsent:${r.ReviewId}`,
+  const unsentCards = allReviews.filter((r) => isUnsentReply(r) && !isPassed(r) && !isReplaced(r)).map((r) => ({ key: `rv:${r.ReviewId}`,
     at: r.CreatedAt || "", rid: r.ReviewId, byRow: true, record: true, node: <ReviewDecision review={r} past /> }));
   // ...AND THE REPLY THAT WAITS IS A CARD OF ITS TURN like every other (the one log, stage 8: the log places it - chatlog.advance - and the
   // page's own placing of it, under a turn it guessed or loose at the foot, is gone): drawn where its row stands, by its review
-  const replyNode = inTurns && pendingReview && replyCardShown(pendingReview) ? [{ key: `reply:${pendingReview.ReviewId}`, at: pendingReview.CreatedAt || "",
-    rid: pendingReview.ReviewId, waits: true, node: <Box data-tq-review={pendingReview.ReviewId}><ReviewDecision review={pendingReview} closeout={closeoutRv}
+  // ...ONE NODE FROM ITS DRAFT TO WHATEVER CAME OF IT (the owner, 2026-12-03: "All cards never change size from when they're rendered ever
+  // regardless of what you press, move on etc."): waiting, sent, set aside or replaced, a reply is the one card under the one key (`rv:`), so
+  // the card he pressed is the card that says Sent and the card his line greys - drawn by a second component per state, it was taken down and
+  // built again at another height, and the chat jumped under it
+  const replyNode = inTurns && pendingReview && replyCardShown(pendingReview) ? [{ key: `rv:${pendingReview.ReviewId}`, at: pendingReview.CreatedAt || "",
+    rid: pendingReview.ReviewId, waits: true, node: <ReviewDecision review={pendingReview} closeout={closeoutRv}
       went={sentHere?.id === pendingReview.ReviewId ? sentHere : null} toRow={inRow} onSent={sent}
       why={rec?.state === "draft_ready" ? rec.why || "" : ""}
-      onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /></Box> }] : [];
+      onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /> }] : [];
   const turnCards = [...replyNode, ...passedCards, ...batches.map((rs) => ({ key: `batch:${rs[0].Batch}`, at: rs[0].CreatedAt || "", rid: rs[0].ReviewId, waits: true, steps: true,
       node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> })), ...replacedCards, ...unsentCards, ...pressedCards.map((g) => ({ key: g.key, at: g.at, rid: g.reviews[0].ReviewId,
       node: g.held ? <HeldSteps reviews={g.reviews} onChanged={decided} /> : <PassedCard reviews={g.reviews} /> })),
@@ -2309,9 +2313,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, letter: true,
         node: <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} onChanged={decided} /> })),
     ...allReviews.filter((r) => r.Kind !== "action" && r.Kind !== "slot" && WENT.includes(r.Status) && r.ReviewId !== sentBox?.id)
-      .map((r) => ({ key: `sent:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, node: <SentReview {...sentCardOf(r)} /> }))];
+      .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, node: <ReviewDecision review={r} went={sentHere?.id === r.ReviewId ? sentHere : null} /> }))];
   // ...the reply that went is that card in its turn, so the chat's cards say it no second time - no "What was sent", no To over it
-  const sentCarded = !!sentReview && turnCards.some((c) => c.key === `sent:${sentReview.ReviewId}`);
+  const sentCarded = !!sentReview && turnCards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
   // ...the reply in it only once it is written (replyCardShown): a reply owed that nobody wrote is the agent's to draft - never an empty box
   // in the chat. A to-do no agent has touched (no turns) keeps its card over its box: there it is the way in
   const chatReview = !inTurns ? pendingReview : null;        // ...in a chat with turns the reply is its turn's card (replyNode)

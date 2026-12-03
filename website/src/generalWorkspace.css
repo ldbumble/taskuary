@@ -204,3 +204,8 @@
 .tq-aui-fold-btn:focus-visible { outline: 2px solid var(--tq-secondary, #6e685f); outline-offset: 2px; border-radius: 3px; }
 /* ...and the turn's body adds no band of its own above and below what it holds */
 .tq-aui-chat .tq-aui-agent-body { padding: 2px 3px; }
+/* SUGGESTIONS AS HE TYPES (SuggestChips): fixed over the page beside the box, never in the flow - the box and the chat do not move for them */
+.tq-suggest { position: fixed; z-index: 1400; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.tq-suggest-chip { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 999px; background: var(--tq-panel, #fff); color: var(--tq-text, #292824); font: inherit; font-size: 12.5px; line-height: 1.35; cursor: pointer; box-shadow: 0 2px 8px #39352d14; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-suggest-chip:hover, .tq-suggest-chip:focus-visible { border-color: #738275; outline: 0; }
+.tq-suggest-chip kbd { font: 10px/1 'Cascadia Mono', Consolas, monospace; padding: 2px 4px; border-radius: 4px; background: var(--tq-hover, #f1eee8); color: var(--tq-muted, #8f8b84); }

@@ -132,3 +132,13 @@ export const watchReads = (f) => { watchers.add(f); return () => { watchers.dele
 // ...the newest read of a task as it was asked, and every read of one as it lands: the canvas fills its row's button from these, and asks nothing
 export const recRead = (tid) => reads.get(Number(tid)) || null;
 export const watchRecs = (f) => { recWatchers.add(f); return () => { recWatchers.delete(f); }; };
+// ...AND WHAT AN OPEN SETS GOING WAITS FOR THE TASK'S OWN READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the rail read
+// again behind a row opened (its +N read) was built on the server beside the task's own read and held it up seconds on a busy app - it goes
+// once that read has landed, or `ms` after, whichever is first
+export const afterRead = (tid, ms = 2500) => new Promise((done) => {
+  const id = Number(tid);
+  if (!id) { done(); return; }
+  let t = 0;
+  const off = watchRecs((i) => { if (i === id) { off(); clearTimeout(t); done(); } });
+  t = setTimeout(() => { off(); done(); }, ms);
+});

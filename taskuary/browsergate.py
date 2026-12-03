@@ -1001,10 +1001,13 @@ def covered(store, tid, pg: dict, i: int = 0) -> tuple:
 # ...AND HIS CARD'S ACT IS THE ONE THAT SENDS THE FORM HIS WORDS ARE IN (his live app, 2026-12-02: a click on the composer's Video button, held by the
 # judge, ran under his Reddit card and was taken for its Post - the card read posted while the words sat in the box). By the page's structure
 # (signin.FORM `sends`, the submit controls of that form), never a control's words: where the page names them, only a press on one is the card's
-# act; a key pressed is the form's own Enter. Where it names none (a composer with no form), every act his card covers counts, as before
+# act; a key pressed is the form's own Enter. Where it was read and names none (a composer with no form), no act is the post (the code judge, 2026-12-02:
+# "every covered click counts" took a formless page's Photo for its Post) - a post on such a page is put up on the card (sitepost)
 def sends_form(act: dict, pg: dict) -> bool:
     names = {' '.join(str(n).split()).lower() for n in pg.get('sends') or []}
-    if not names or act.get('verb') == 'press': return True
+    if 'sends' not in pg: return True                    # ...a page whose form was never read: the judge's verdict stands, as before
+    if not names: return False
+    if act.get('verb') == 'press': return True
     a = [str(x) for x in act.get('args') or []]
     name = control(act, pg).get('name') or next((a[i + 1] for i, x in enumerate(a[:-1]) if x == '--name'), '')     # ...a `find ... --name Post`
     return ' '.join(str(name).split()).lower() in names
@@ -1021,25 +1024,20 @@ def holding(store, tid, pg: dict) -> list:
     from .card import press_failed
     site, boxes = cat.site_card(_site(pg.get('url'))), {_norm(f.get('v')) for f in _written(pg)}
     if not (site and boxes and store and tid): return []
-    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited','superseded') ORDER BY ReviewId DESC", (int(tid),))
+    # ...read once, and only the posts a press handed or that failed since - never every row of the task at every click (the code judge, 2026-12-02)
+    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited','superseded') AND FinalText LIKE '%\"browser\"%' "
+                     "ORDER BY ReviewId DESC", (int(tid),))
     return [r for r in rs if (cardqueue.handed(r) or press_failed(r)) and proposals.is_post(p := cardqueue_card(r))
             and (cat.action_for(p.get('type')) or {}).get('card') == site['type'] and _norm(p.get('text') or p.get('body')) in boxes]
 def went(store, tid, sid, pg: dict) -> list:
-    """Page `pg`'s form was sent, the browser and the site said no error, and its words are in no box of the page now: each tab of his whose
-    words it held is up (cardqueue.went_up) - one his press handed and its agent still checks keeps where the page went and is done when that
-    turn ends (cardqueue.unfinished). A press that left the words in their box (the composer's Photo, a menu) put nothing up. -> what each now
-    reads, for its agent."""
-    from . import cardqueue, signin
-    from .card import went_said
+    """Page `pg`'s form was sent and the browser and the site said no error: each tab of his whose words it held is up (cardqueue.went_up, the one
+    writer of "posted") once the page shows them as its own (sitepost.confirmed) - else its agent's check settles it at its turn's end
+    (cardqueue.unfinished). A press that left the words in their box (the composer's Photo, a menu) put nothing up. -> the ids now posted."""
+    from . import cardqueue, sitepost
     if not (rs := holding(store, tid, pg)): return []
-    url, out, now = address(sid), [], {_norm(f.get('v')) for f in _written({'fields': signin.form_fields(sid)})}
-    for r in rs:
-        if _norm((p := cardqueue_card(r)).get('text') or p.get('body')) in now: continue
-        if cardqueue.handed(r):
-            store.review_result(r['ReviewId'], json.dumps({**p, 'result': {'acted': time.strftime('%Y-%m-%d %H:%M:%S'), **(p.get('result') or {}), 'went': True, 'url': url,
-                                                                           **({'picture': pic} if (pic := picture(pg, p)) is not None else {})}}))
-        elif cardqueue.went_up(store, r, url, picture(pg, p)): out.append(went_said(store, r, cardqueue_card(store.get_review(r['ReviewId'])).get('result') or {}))
-    return out
+    url = address(sid)
+    return [r['ReviewId'] for r in rs if sitepost.confirmed(sid, (p := cardqueue_card(r)).get('text') or p.get('body'))
+            and cardqueue.went_up(store, r, url, picture(pg, p))]
 
 
 def _written(pg: dict) -> list:
@@ -1335,17 +1333,15 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     # ...what the site did, after an act that can move the page: typing moves none, and its own read-back says what it did (one read, not three)
     out = outcome(sid, store, seen) if any(not typing(a) for a in acts(cmd)) or opens(cmd) else ''
     box = readback(sid, cmd) if rc == 0 and not out else ('', False)
-    said, sent = '', [a for a in acts(cmd) if a['verb'] in ('click', 'press')]
-    if store and tid and sent and (r := _acting(store, tid)) is not None:
-        p, what = cardqueue_card(r), cardqueue_card(r).get('network') or 'its'
+    sent = [a for a in acts(cmd) if a['verb'] in ('click', 'press')]
+    if store and tid and sent and (r := _acting(store, tid)) is not None and (rc != 0 or out):
         # ...one that failed is no act of the card's: it is not done, and never read as posted at the turn's end (cardqueue.unfinished)
-        if rc != 0 or out: store.review_result(r['ReviewId'], json.dumps({**p, 'result': {k: v for k, v in (p.get('result') or {}).items() if k != 'acted'}}))
-        said = (f"TASKUARY: the act for the {what} card did not go through{' - ' + out.splitlines()[0][:160] if out else ''}; the card is not done."
-                if rc != 0 or out else f"TASKUARY: the {what} card's act ran under his press - not confirmed yet; it is done when your turn ends.")
-    # ...AND WHAT IT PUT UP IS KEPT ON THE TAB THAT HOLDS ITS WORDS, whichever card that is (went)
-    if store and tid and sent and rc == 0 and not out and any(sends_form(a, pg := _PAGES.get(str(sid)) or {}) for a in sent):
-        said = '\n'.join(x for x in (said, *(f'TASKUARY: his card now reads "{w}"' for w in went(store, tid, sid, pg))) if x)
-    return '\n'.join(x for x in (out, said, did(sid, cmd, seen, rc, box)) if x)
+        p = cardqueue_card(r)
+        store.review_result(r['ReviewId'], json.dumps({**p, 'result': {k: v for k, v in (p.get('result') or {}).items() if k != 'acted'}}))
+    # ...AND WHAT IT PUT UP IS KEPT ON THE TAB THAT HOLDS ITS WORDS, whichever card that is, once the page shows it (went) - the agent reads its
+    # card's state in its tools' answers, never a line of Taskuary's here (the code judge, 2026-12-02)
+    if store and tid and sent and rc == 0 and not out and any(sends_form(a, pg := _PAGES.get(str(sid)) or {}) for a in sent): went(store, tid, sid, pg)
+    return '\n'.join(x for x in (out, did(sid, cmd, seen, rc, box)) if x)
 
 
 def did_of(output) -> str:
@@ -1656,12 +1652,15 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     store.audit('task', tid, 'browser_act_done', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what'), 'command': str(p.get('command') or '')[:300],
                                                           'said': now or said[-300:]})
     overcome(store, tid, p.get('site'), f"Done on a later try: {p.get('what') or p.get('command')}", command=str(p.get('command') or ''))
-    # ...and the act his earlier press handed the agent (a post's Post via the browser) is done now its own final press has run (cardqueue.done) -
-    # a post kept on the tab that holds its words, with where it went (went): his card whose press failed before reads posted too
+    # ...and the act his earlier press handed the agent is done now its own final press has run (cardqueue.done) - but a post is posted only once
+    # its page shows it (went: his card whose press failed before reads posted too); sent and not yet seen, its agent's check settles it
     if not p.get('signup'):
         went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
-        if (fl := cardqueue.in_flight(store, tid)) and (g := cardqueue_card(fl).get('result') or {}).get('went'): cardqueue.went_up(store, fl, g['url'], g.get('picture'))
-        else: cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
+        from .proposals import is_post
+        if not (fl := cardqueue.in_flight(store, tid)): pass
+        elif not is_post(g := cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
+        elif not (g.get('result') or {}).get('acted'):
+            store.review_result(fl['ReviewId'], json.dumps({**g, 'result': {**(g.get('result') or {}), 'acted': time.strftime('%Y-%m-%d %H:%M:%S')}}))
     return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now}
 
 
@@ -1894,9 +1893,7 @@ def done(store, tid: int, rid: str) -> bool:
     if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
     _DONE_AT[int(tid)] = time.time()
     store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
-    # ...a sign-in his press on a post card waited on: the post goes on, on the card (sitepost) - nothing for the agent to do
-    from . import sitepost
-    if not sitepost.resume(store, tid): _tell(store, tid, pressed_done(h.get('what'), shows=shows(h['sid'])), wake=True)
+    _tell(store, tid, pressed_done(h.get('what'), shows=shows(h['sid'])), wake=True)
     return True
 
 

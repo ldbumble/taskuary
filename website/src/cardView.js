@@ -30,7 +30,7 @@ const errorOf = (r) => { const d = r?.DeliveryState, why = String(r?.Reason || "
   return String(r?.ActError || "") || (d === "failed" ? why || "the send was refused" : d === "unknown" ? why || "the provider has not confirmed it" : ""); };
 export const HANDING = "Handing it over to the agent…";
 const handedSaid = (r) => { const g = result(r);
-  return g.acted ? "Posted - the agent is checking it went." : !g.told ? `${HANDING} Nothing is posted until the site's own Post goes.`
+  return g.acted ? "Sent - not yet seen on the site; the agent is checking it went." : !g.told ? `${HANDING} Nothing is posted until the site's own Post goes.`
     : `Handed to the agent - it puts this up on ${(({ network, type }) => network || actionFor(type)?.title)(parse(r?.FinalText)) || r?.Tab || "the site"} in the browser, with these words. Nothing is posted until the site's own Post goes.`; };
 // ...a row read by those rules: the demo world's, a test's - and what a press answered before the next read brings its view
 export const built = (r) => {

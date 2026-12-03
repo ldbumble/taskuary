@@ -434,7 +434,7 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
             sess = mock.Mock(sid='run-a', spec=['sid'])
             with mock.patch.object(workerstate, '_live', return_value=sess), mock.patch('taskuary.terminal.stranger_now', return_value=False), \
                  mock.patch('taskuary.terminal.type_into'), mock.patch.object(workerstate, 'record'):
-                signin._continue(mock.Mock(), 7, 'signin:portal.example', 'portal.example', 'owner')
+                signin._continue(mock.Mock(_rows=mock.Mock(return_value=[])), 7, 'signin:portal.example', 'portal.example', 'owner')    # ...no post waited on it
             browsergate.HANDS['turn:x'] = {'tid': 7, 'sid': 'run-b', 'kind': 'turn', 'site': 'portal.example'}
             with mock.patch.object(workerstate, 'open_requests', return_value=[]), mock.patch.object(workerstate, 'events', return_value=[]):
                 self.assertTrue(browsergate._close(mock.Mock(), 7, 'turn:x', 'done on the page'))

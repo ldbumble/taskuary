@@ -459,10 +459,12 @@ def signin_form(sid: str) -> bool:
     "Does the page show a sign-in form Taskuary can fill - a password box, or a user box it names (FIELDS `named`)? True where it cannot be read: the fill reads it again."
     try:
         c = connect(sid)
-        try: f = c.fields('') or {}
+        try: return signing(c)
         finally: c.close()
     except Exception: return True
-    return bool(f.get('password') or (f.get('user') and f.get('named')))
+def signing(c) -> bool:
+    "signin_form, for the page connection `c` is on."
+    f = c.fields('') or {}; return bool(f.get('password') or (f.get('user') and f.get('named')))
 
 
 def on_password_page(sid: str) -> bool:
@@ -1143,6 +1145,34 @@ DEEP = r'''const deepAll = (sel) => { const out = []; const walk = (r) => { r.qu
     if (e.matches(sel)) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return out; };
   const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
   const hostOf = (e) => { const r = e.getRootNode(); return r && r.host ? r.host : null; };'''
+# A COMPOSER, READ BY ITS STRUCTURE ALONE - ONE SCRIPT FOR EVERY ROAD THAT WRITES OR SENDS ONE (sitepost, and FORM's `sends` for browsergate): its
+# words box is the largest box of many lines; its title box an input the page marks as one (its name, id, autocomplete, aria-label, <label for>);
+# its scope the form the words are in - else, as on X's, which has none, the nearest box round them that holds a control; its send controls a
+# form's submit controls, else the controls of that scope that are no menu, no toggle and no file picker. Never a control's own words
+# (the code judge, 2026-12-02: a formless composer fell through; the title was "the box before the words"; a send was matched by its label)
+COMPOSER = DEEP + r'''
+  const seen = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 2 && r.height > 2; };
+  const writable = (e) => seen(e) && !e.disabled && !e.readOnly;
+  const up = (e) => e.parentNode || e.host || null;
+  const formOf = (e) => { if (e.form) return e.form; for (let n = e; n; n = up(n)) if (n.tagName === 'FORM') return n; return null; };
+  const within = (n, e) => { for (let x = e; x; x = up(x)) if (x === n) return true; return false; };
+  const deepIn = (n, sel) => deepAll(sel).filter((e) => within(n, e));
+  const many = (e) => e.tagName === 'TEXTAREA' || e.isContentEditable && !(e.parentElement && e.parentElement.isContentEditable)
+    || e.getAttribute('role') === 'textbox' && e.getAttribute('aria-multiline') === 'true';
+  const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+  const wordsBox = () => deepAll('textarea, [contenteditable], [role=textbox]').filter((e) => writable(e) && many(e)).sort((a, b) => area(b) - area(a))[0] || null;
+  const said = (e) => String(e.tagName === 'TEXTAREA' ? e.value : e.innerText || '').trim();
+  const CTL = 'button, input[type=submit], input[type=image], [role=button]';
+  const plain = (b, w) => seen(b) && !within(w, b) && !b.hasAttribute('aria-haspopup') && !b.hasAttribute('aria-pressed') && !b.querySelector('input[type=file]');
+  const scopeOf = (w) => { const f = formOf(w); if (f) return f;
+    for (let n = up(w); n && n !== document; n = up(n)) if (n.nodeType === 1 && deepIn(n, CTL).some((b) => plain(b, w))) return n;
+    return document.body; };
+  const sendsOf = (w) => { const f = formOf(w);
+    if (f) return { form: true, list: deepIn(f, CTL).filter((b) => b.type === 'submit' && formOf(b) === f && seen(b)) };
+    return { form: false, list: deepIn(scopeOf(w), CTL).filter((b) => plain(b, w)) }; };
+  const marks = (e) => [e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), ...[...(e.labels || [])].map((l) => l.htmlFor ? l.htmlFor + ' ' + l.innerText : '')].join(' ');
+  const titleBox = (w) => deepIn(scopeOf(w), 'input').filter((e) => writable(e) && ['text', ''].includes(e.type) && /title|subject|headline/i.test(marks(e)))[0] || null;
+  const fileBox = (w) => { const mine = deepIn(scopeOf(w), 'input[type=file]'), all = deepAll('input[type=file]'); return (mine.length ? mine : all.length === 1 ? all : [])[0] || null; };'''
 FIELDS = r'''(want) => {
   ''' + DEEP + r'''
   const vis = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect();
@@ -1514,7 +1544,7 @@ def scope(c) -> int | None:
 # box the page marks autocomplete=new-password, or a password typed twice - its structure, never its words), and the boxes the agent filled - by
 # name, never a password or a card's - so a held card can fill the page again. FORM_PW, the password itself, is read only to seal it (pressing), never kept elsewhere
 # ...and `multi`: the focus is in a box of many lines (a text area, an editable region) - where the browser's own Enter adds a line and sends no form
-FORM = "(() => { " + DEEP + r"""
+FORM = "(() => { " + COMPOSER + r"""
   const vis = (e) => { const r = e.getBoundingClientRect(); return !e.disabled && r.width > 2 && r.height > 2; };
   const ins = deepAll('input, select, textarea').filter(vis), texty = (e) => ['text', 'email', 'tel', ''].includes(e.type);
   const user = ins.find((e) => texty(e) && e.value && """ + NAMED + r""".test([e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), e.placeholder].join(' ')));
@@ -1522,12 +1552,11 @@ FORM = "(() => { " + DEEP + r"""
     && (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value));
   const pv = deepAll('input[type=password]').filter((e) => !!e.value), fs = deepAll('form');
   const at = deepActive();
-  // ...the controls that SEND the form his words are in (browsergate.sends_form): its submit buttons, by the page's structure - never their words
-  const formOf = (e) => { if (e.form) return e.form; for (let n = e; n; n = n.parentNode || n.host) if (n.tagName === 'FORM') return n; return null; };
-  const said = (e) => String(e.tagName === 'TEXTAREA' ? e.value : e.isContentEditable ? e.innerText : '').trim();
-  const held = new Set(deepAll('textarea, [contenteditable]').filter((e) => vis(e) && said(e)).map(formOf).filter(Boolean));
-  const sends = deepAll('button, input[type=submit], input[type=image]').filter((b) => b.type === 'submit' && held.has(formOf(b)))
-    .map((b) => String(b.getAttribute('aria-label') || b.innerText || b.value || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 10);
+  // ...the controls that SEND the form his words are in (browsergate.sends_form): its submit controls, by the page's structure (COMPOSER) -
+  // and where his words are in no form, none: a page that names no send has no click that is the post (the code judge, 2026-12-02)
+  const w = deepAll('textarea, [contenteditable], [role=textbox]').filter((e) => vis(e) && many(e) && said(e)).sort((a, b) => area(b) - area(a))[0];
+  const sent = w ? sendsOf(w) : { form: false, list: [] };
+  const sends = (sent.form ? sent.list : []).map((b) => String(b.getAttribute('aria-label') || b.innerText || b.value || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 10);
   return { href: location.href, sends, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
            multi: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable),
            typed: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable) ? String(at.tagName === 'TEXTAREA' ? at.value : at.innerText).slice(0, 4000) : '',

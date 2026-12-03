@@ -339,7 +339,7 @@ def did(store, c: dict, verb: str = None) -> str:
 # A PRESS THAT HANDED ITS ACT TO THE AGENT FOR A SITE (proposals.via_browser) SAYS WHERE THE HAND-OVER IS - never "Posted" before anything went up
 # (the owner, 2026-11-22), "Handed" only once the agent has it (its result's `told`; the owner, 2026-12-02: "Never leave user hanging.."), and
 # once its act ran under his press, posted while its agent checks it went ("otherwise just end yes")
-HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Posted - the agent is checking it went.', "Nothing is posted until the site's own Post goes."
+HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Sent - not yet seen on the site; the agent is checking it went.', "Nothing is posted until the site's own Post goes."
 def went_said(store, r: dict, g: dict) -> str:
     "A post that went up, as its tab keeps it (cardqueue.went_up): where, with its picture where that is known, its link - and where it is not on it."
     return (f"Posted on {cq.tab(store, r) or 'the site'}" + (' with its picture' if g.get('picture') is True else '') + (f" - {g['url']}" if g.get('url') else '')

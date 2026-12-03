@@ -328,11 +328,10 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),)):
         if not handed(r) or posting(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
         # ...ITS ACT RAN AND ITS AGENT CHECKED IT (the owner, 2026-12-02: "if something errored it it should continue. otherwise just end yes"):
-        # a turn that ends with its goal met (end_turn nothing_left), after the act its press covered (browsergate.covered: `acted`), settles it
-        # done - AND SO DOES A POST THE PAGE SHOWED GONE (browsergate.went: its form sent with no error, its words left the box), whatever that
-        # turn said of its goal (task 1514: "the agent stopped without finishing it" stood over a post that was up)
+        # a turn that ends with its goal met (end_turn nothing_left), after the act its press covered (browsergate.covered: `acted`) or its Post
+        # pressed on the card and not yet seen (sitepost), settles it done - the agent's check; a post the page showed is settled already (went_up)
         got = _pressed(r).get('result') or {}
-        if got.get('acted') and (got.get('went') or not ended and met(store, tid, got['acted']) is True):
+        if got.get('acted') and not ended and met(store, tid, got['acted']) is True:
             went_up(store, r, got.get('url') or '', got.get('picture')); continue
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])

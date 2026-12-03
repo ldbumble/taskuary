@@ -243,29 +243,10 @@ class TheOwnersWords(unittest.TestCase):
         self.assertEqual(self.s.get_review(rid)['Status'], 'pending')
 
 
-class Composer:
-    """An invented network's composer, as DevTools reads it (sitepost's scripts answered as a page would): a title box, a box of many lines, a
-    file box and one send control. `signed_in` False: no box for the words. `sends`: how many controls send its form."""
-    def __init__(self, signed_in=True, sends=1, keeps=False):
-        self.signed_in, self.sends, self.keeps, self.typed, self.files, self.clicked, self.key = signed_in, sends, keeps, {}, [], 0, ''
-    def js(self, e):
-        from taskuary import sitepost as sp
-        if e.startswith(f'({sp.PICK})'): return {'words': self.signed_in, 'title': self.signed_in}
-        if e.startswith(f'({sp.FOCUS})'): self.key = json.loads(e[len(sp.FOCUS) + 3:-1]); self.typed[self.key] = ''; return True
-        if e.startswith(f'({sp.READ})'): return self.typed.get(json.loads(e[len(sp.READ) + 3:-1]))
-        if e == sp.FILES: return len(self.files)
-        if e == sp.SEND: return {'n': self.sends, 'off': False, 'x': 40, 'y': 300}
-        if e == sp.WENT: return {'href': 'https://www.reddit.example/r/strollers/comments/1/' if self.clicked and not self.keeps else 'https://www.reddit.example/r/strollers/submit',
-                                 'held': not self.clicked or self.keeps}
-        raise AssertionError(f'a script the page was not asked: {e[:80]}')
-    def call(self, m, params=None, **k):
-        if m == 'Input.insertText': self.typed[self.key] += params['text']
-        elif m == 'Runtime.evaluate': return {'result': {'objectId': 'file-box'}}
-        elif m == 'DOM.setFileInputFiles': self.files += params['files']
-        elif m == 'Input.dispatchMouseEvent' and params['type'] == 'mouseReleased': self.clicked += 1
-        return {}
-    def enter(self): self.typed[self.key] += '\n'
-    def close(self): pass
+def Composer(**kw):
+    "The invented composer (taskuary.testing.Composer), on an invented subreddit."
+    from taskuary.testing import Composer as Page
+    return Page(at='https://www.reddit.example/r/strollers/submit', went='https://www.reddit.example/r/strollers/comments/1/', **kw)
 
 
 @pytest.mark.site_post
@@ -296,7 +277,9 @@ class HisPressIsTheSitesPost(unittest.TestCase):
              mock.patch.object(signin, 'needs', lambda *a, **k: self.asked.append(k.get('what'))), mock.patch.object(pagestep, 'sync', lambda *a: None), \
              mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: self.woken.append(said) or 'told'):
             out = proposals.via_browser(self.s, self.rid, 'A short history.\nWith pictures.', 'owner', {'title': 'Strollers, then and now'})
-            if self.asked: sitepost.resume(self.s, self.tid)
+            if self.asked:                                     # ...his I'm done on the sign-in step the post's card carries (pagestep: its `card`)
+                self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'page_step', 'request': 'signin:reddit.example', 'card': self.rid})})
+                sitepost.resume(self.s, self.tid, 'signin:reddit.example')
         return out
 
     def view(self):
@@ -324,9 +307,39 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(self.asked, ['Sign in to Reddit'])
         self.assertEqual((self.view()['state'], page.clicked, self.woken), ('done', 1, []), 'posted after his sign-in, nobody woken')
 
+    def test_a_composer_with_no_form_is_sent_by_the_control_its_words_turned_on(self):
+        """The code judge, 2026-12-02: X's composer has no <form>, and its post fell through to the agent typed and unsent. On a page with no
+        form the send is the one control the words turned on - read before the words and after, never by its label."""
+        page = Composer(form=False, sends=1)
+        self.press(page)
+        self.assertEqual((page.clicked, self.view()['state'], self.woken), (1, 'done', []))
+
+    def test_a_post_sent_but_not_seen_on_the_page_is_never_posted_its_agent_checks_it(self):
+        """The code judge, 2026-12-02: "Posted" was guessed from the page moving or the box emptying - a redirect to a sign-in read "Posted -
+        <url>". Posted is only what the page shows; sent and not seen, the card says so and its agent checks it."""
+        from taskuary import card
+        page = Composer(shows=False)
+        self.press(page)
+        v = card.view(self.s, self.s.get_review(self.rid))
+        self.assertEqual((page.clicked, v['state'], v['words']), (1, 'handed', card.POSTED_CHECKING))
+        self.assertEqual(len(self.woken), 1); self.assertIn('does not show the post', self.woken[0])
+
+    def test_a_restart_in_the_middle_of_a_post_moves_it_on_to_its_agent(self):
+        """Locked rule 7 (the code judge, 2026-12-02): a restart while Taskuary put the post up left its card "posting" for good - a dead end. As
+        Taskuary starts, a post still posting moves on to its agent at once, with what is left."""
+        from taskuary import card, general, sitepost
+        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'browser': True, 'posting': 'https://www.reddit.example/r/strollers/submit'}}), 'owner')
+        self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'pressed')
+        woken = []
+        with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: woken.append(said) or 'told'):
+            self.assertEqual(sitepost.sweep(self.s), [self.rid])
+        self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
+        self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED, woken[0])
+        self.assertEqual(sitepost.sweep(self.s), [], 'once')
+
     def test_what_cannot_be_done_on_the_card_moves_on_to_its_agent_at_once_with_what_is_left(self):
         from taskuary import card, cardqueue
-        for page, left in ((Composer(sends=0), 'no one control of its form that sends it'), (Composer(keeps=True), 'still holds the words')):
+        for page, left in ((Composer(sends=0), 'no one control that sends what was written'), (Composer(keeps=True), 'still holds the words')):
             self.setUp()
             self.press(page)
             self.assertEqual(len(self.woken), 1, 'its agent woken once')

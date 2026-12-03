@@ -1010,6 +1010,38 @@ def sends_form(act: dict, pg: dict) -> bool:
     return ' '.join(str(name).split()).lower() in names
 
 
+def _name(v) -> str: return re.split(r'[\\/]', str(v or ''))[-1]
+def picture(pg: dict, p: dict):
+    "Did the form of page `pg` hold post `p`'s picture as it was sent? None for a post with none."
+    return _name(p['image']) in {_name(f.get('v')) for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file'} if p.get('image') else None
+def holding(store, tid, pg: dict) -> list:
+    """His pressed post tabs on task `tid` - handed to its agent, or whose press failed since - for page `pg`'s site, whose words a box of it
+    held: the tab a send of that page puts up, whichever road sent it (cardqueue.went_up)."""
+    from . import cardqueue, connectorcatalog as cat, proposals
+    from .card import press_failed
+    site, boxes = cat.site_card(_site(pg.get('url'))), {_norm(f.get('v')) for f in _written(pg)}
+    if not (site and boxes and store and tid): return []
+    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited','superseded') ORDER BY ReviewId DESC", (int(tid),))
+    return [r for r in rs if (cardqueue.handed(r) or press_failed(r)) and proposals.is_post(p := cardqueue_card(r))
+            and (cat.action_for(p.get('type')) or {}).get('card') == site['type'] and _norm(p.get('text') or p.get('body')) in boxes]
+def went(store, tid, sid, pg: dict) -> list:
+    """Page `pg`'s form was sent, the browser and the site said no error, and its words are in no box of the page now: each tab of his whose
+    words it held is up (cardqueue.went_up) - one his press handed and its agent still checks keeps where the page went and is done when that
+    turn ends (cardqueue.unfinished). A press that left the words in their box (the composer's Photo, a menu) put nothing up. -> what each now
+    reads, for its agent."""
+    from . import cardqueue, signin
+    from .card import went_said
+    if not (rs := holding(store, tid, pg)): return []
+    url, out, now = address(sid), [], {_norm(f.get('v')) for f in _written({'fields': signin.form_fields(sid)})}
+    for r in rs:
+        if _norm((p := cardqueue_card(r)).get('text') or p.get('body')) in now: continue
+        if cardqueue.handed(r):
+            store.review_result(r['ReviewId'], json.dumps({**p, 'result': {'acted': time.strftime('%Y-%m-%d %H:%M:%S'), **(p.get('result') or {}), 'went': True, 'url': url,
+                                                                           **({'picture': pic} if (pic := picture(pg, p)) is not None else {})}}))
+        elif cardqueue.went_up(store, r, url, picture(pg, p)): out.append(went_said(store, r, cardqueue_card(store.get_review(r['ReviewId'])).get('result') or {}))
+    return out
+
+
 def _written(pg: dict) -> list:
     "The boxes of the page's form that hold words (never a file's box, a tick or a password)."
     return [f for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') not in ('file', 'checkbox', 'radio', 'hidden', 'password') and str(f.get('v') or '').strip()]
@@ -1121,7 +1153,8 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                 if not rc_[1]:
                     if sends_form(a, pg):
                         p = cardqueue_card(rc_[0])
-                        store.review_result(rc_[0]['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), 'acted': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+                        store.review_result(rc_[0]['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), 'acted': time.strftime('%Y-%m-%d %H:%M:%S'),
+                                                                                             **({'picture': pic} if (pic := picture(pg, p)) is not None else {})}}))
                     continue
                 v = {**v, 'why': f"{rc_[1]}, so his press on the card is no yes for it"}
         if not v['hold']: continue
@@ -1302,11 +1335,16 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     # ...what the site did, after an act that can move the page: typing moves none, and its own read-back says what it did (one read, not three)
     out = outcome(sid, store, seen) if any(not typing(a) for a in acts(cmd)) or opens(cmd) else ''
     box = readback(sid, cmd) if rc == 0 and not out else ('', False)
-    said = ''
-    if store and tid and any(a['verb'] in ('click', 'press') for a in acts(cmd)) and (r := _acting(store, tid)) is not None:
-        what = cardqueue_card(r).get('network') or 'its'
+    said, sent = '', [a for a in acts(cmd) if a['verb'] in ('click', 'press')]
+    if store and tid and sent and (r := _acting(store, tid)) is not None:
+        p, what = cardqueue_card(r), cardqueue_card(r).get('network') or 'its'
+        # ...one that failed is no act of the card's: it is not done, and never read as posted at the turn's end (cardqueue.unfinished)
+        if rc != 0 or out: store.review_result(r['ReviewId'], json.dumps({**p, 'result': {k: v for k, v in (p.get('result') or {}).items() if k != 'acted'}}))
         said = (f"TASKUARY: the act for the {what} card did not go through{' - ' + out.splitlines()[0][:160] if out else ''}; the card is not done."
-                if rc != 0 or out else f"TASKUARY: the {what} card's act ran under his press - not confirmed yet; it is done when your turn ends with its goal met.")
+                if rc != 0 or out else f"TASKUARY: the {what} card's act ran under his press - not confirmed yet; it is done when your turn ends.")
+    # ...AND WHAT IT PUT UP IS KEPT ON THE TAB THAT HOLDS ITS WORDS, whichever card that is (went)
+    if store and tid and sent and rc == 0 and not out and any(sends_form(a, pg := _PAGES.get(str(sid)) or {}) for a in sent):
+        said = '\n'.join(x for x in (said, *(f'TASKUARY: his card now reads "{w}"' for w in went(store, tid, sid, pg))) if x)
     return '\n'.join(x for x in (out, said, did(sid, cmd, seen, rc, box)) if x)
 
 
@@ -1618,8 +1656,12 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     store.audit('task', tid, 'browser_act_done', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what'), 'command': str(p.get('command') or '')[:300],
                                                           'said': now or said[-300:]})
     overcome(store, tid, p.get('site'), f"Done on a later try: {p.get('what') or p.get('command')}", command=str(p.get('command') or ''))
-    # ...and the act his earlier press handed the agent (a post's Post via the browser) is done now its own final press has run (cardqueue.done)
-    if not p.get('signup'): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
+    # ...and the act his earlier press handed the agent (a post's Post via the browser) is done now its own final press has run (cardqueue.done) -
+    # a post kept on the tab that holds its words, with where it went (went): his card whose press failed before reads posted too
+    if not p.get('signup'):
+        went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
+        if (fl := cardqueue.in_flight(store, tid)) and (g := cardqueue_card(fl).get('result') or {}).get('went'): cardqueue.went_up(store, fl, g['url'], g.get('picture'))
+        else: cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
     return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now}
 
 
@@ -1852,7 +1894,9 @@ def done(store, tid: int, rid: str) -> bool:
     if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
     _DONE_AT[int(tid)] = time.time()
     store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
-    _tell(store, tid, pressed_done(h.get('what'), shows=shows(h['sid'])), wake=True)
+    # ...a sign-in his press on a post card waited on: the post goes on, on the card (sitepost) - nothing for the agent to do
+    from . import sitepost
+    if not sitepost.resume(store, tid): _tell(store, tid, pressed_done(h.get('what'), shows=shows(h['sid'])), wake=True)
     return True
 
 

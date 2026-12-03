@@ -1281,6 +1281,58 @@ def test_under_his_card_only_the_composers_own_send_is_its_post_even_where_the_j
     assert click('@e11') == {} and acted(), "the form's own Post is his card's act"
 
 
+def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_road_put_it_up():
+    """His live app, 2026-12-02 (task 1514): the Reddit tab read "the agent stopped without finishing it" while that very post stood on the
+    site - its Post ran under his press, its words left the box, and the agent's turn ended without saying its goal was met. Whichever road
+    sends the form that holds a tab's words - the act his press covered, or the agent's later act he approved after the tab failed - what came
+    of it is kept on THAT tab: posted, its link, and that its picture did not go with it. The card's view reads it."""
+    from taskuary import card, cardqueue, general, signin
+    words, link = 'Harbor Bakery opens at 6 am on weekdays.', 'https://x.example/harborbakery/status/1'
+    box = [{'k': 'text', 't': 'textarea', 'f': 0, 'v': words}]
+    snap = '- textbox "Body" [ref=e9]\n- button "Photo" [ref=e10]\n- button "Post" [ref=e11]'
+    url = 'https://' + __import__('taskuary.connectorcatalog', fromlist=['x']).by_type('x')['hosts'][0] + '/compose/post'
+    pg = {'url': url, 'open': True, 'elements': snap, 'name': 'X', 'fields': box, 'sends': ['Post']}
+    page = {'url': url, 'fields': box}                                   # ...the page as it is now: the post's own page once it went
+    def sent(sid, *a): page.update(url=link, fields=[]); return 0, 'Done'
+    browser = [mock.patch.object(browserview, 'state', lambda sid, fresh=False: {'open': True, 'url': page['url']}),
+               mock.patch.object(signin, 'form_state', lambda sid: {'href': page['url'], 'fields': page['fields']}),
+               mock.patch.object(signin, 'acting', lambda *a, **k: None), mock.patch.object(bg, 'outcome', lambda *a, **k: ''),
+               mock.patch.object(bg, 'did', lambda *a, **k: ''), mock.patch.object(bg, '_tell', lambda *a, **k: None)]
+    def ends(s, tid, rid):
+        time.sleep(1.1)
+        s.audit('review', rid, general.TOLD, 'taskuary')
+        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Opened Reddit', 'nothing_left': False}))
+        cardqueue.turn_over(s, tid)
+    said = lambda s, rid: card.view(s, s.get_review(rid))
+    want = f'Posted on X - {link}. Its picture is not on it.'
+    # ...THE ACT HIS PRESS COVERED: its Post ran and the words left the box - the turn that ends saying nothing of it settles it posted
+    s = MemoryStore(); tid = Factory(s).task('Post the harbor opening')
+    rid, post = _x_card(s, tid, words, image='opening.png'); _pressed(s, rid, post)
+    speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Publish your post'}
+    ask = lambda brain, system, user, want=None, need=(), **kw: SimpleNamespace(data={'acts': [speaks for _ in re.findall(r'^ACT \d+:', user, re.M)]})
+    for m in browser: m.start()
+    try:
+        bg.SEEN.clear(); bg._PAGES['run1'] = pg
+        with mock.patch.object(bg, 'page', return_value=pg), mock.patch('taskuary.llm.ask_json', ask), mock.patch.object(bg, 'watch', None):
+            assert bg.check(s, tid, 'run1', "agent-browser click '@e11'", Brain(None)) == {}
+        sent('run1')
+        bg.after(s, tid, 'run1', "agent-browser click '@e11'", 0)
+        ends(s, tid, rid)
+        assert (said(s, rid)['state'], said(s, rid)['words'], said(s, rid)['url']) == ('done', want, link), said(s, rid)
+        # ...A TAB THAT FAILED, THEN THE SAME WORDS PUT UP BY THE AGENT'S NEXT ACT, HELD AND APPROVED: that tab reads posted
+        s = MemoryStore(); tid = Factory(s).task('Post the harbor opening')
+        rid, post = _x_card(s, tid, words, image='opening.png'); _pressed(s, rid, post)
+        page.update(url=url, fields=box); ends(s, tid, rid)
+        assert said(s, rid)['state'] == 'failed' and cardqueue.UNFINISHED in said(s, rid)['words'], said(s, rid)
+        assert _composer(s, tid, '@e11', box) != '' and len(held := _held(s, tid)) == 1, 'not his card any more: its Post waits for his press'
+        with mock.patch.object(bg, 'held_tab', return_value=''), mock.patch.object(bg, 'page', return_value={'url': url, 'elements': snap}):
+            bg._perform(s, tid, held[0], run=sent)
+        assert (said(s, rid)['state'], said(s, rid)['words'], said(s, rid)['url']) == ('done', want, link), said(s, rid)
+    finally:
+        for m in browser: m.stop()
+        bg._PAGES.pop('run1', None)
+
+
 def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leaves_the_page():
     """The same live failure: the agent clicked the composer's Video button, then opened another page - the words left the box with it, and the
     card read posted. The owner, 2026-12-02: "the agent should check that in backend and if something errored it it should continue. otherwise

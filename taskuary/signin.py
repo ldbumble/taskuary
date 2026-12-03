@@ -751,7 +751,9 @@ def signed_in_words(site: str, actor: str, code: bool = False) -> tuple[str, str
 def _continue(store, tid, rid, site, actor, code=False, words=None):
     """Tell the agent - the words it was promised, nothing else - and close the ask. Not workerstate.answer: that answers a pty's
     question with choices by its NUMBER, and "1" typed into a CLI's prompt is not "you are signed in"."""
-    from . import terminal as term, workerstate as ws
+    from . import sitepost, terminal as term, workerstate as ws
+    # ...a sign-in his press on a post card waited on: the ask closes and the post goes on, on the card - nothing for the agent to do
+    if sitepost.resume(store, tid, rid): return True
     # the receipt (2026-10-25): that a code went in too, so the owner knows the vault answered the site's second question
     sess, (did, said) = ws._live(tid), words or signed_in_words(site, actor, code)
     from . import browserview

@@ -535,6 +535,7 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
+    config.addinivalue_line('markers', 'site_post: the test drives sitepost.start itself, its page stood in for (no_site_post)')
     config.addinivalue_line('markers', f'timeout(seconds): raise the hard limit (default {TIMEOUT}s) - past it the test is named, every thread dumped, the run ended')
 
 
@@ -952,6 +953,15 @@ def no_real_chrome(request, monkeypatch):
     from taskuary import browserview
     monkeypatch.setattr(browserview, 'real_chrome', lambda sid: 0)
     monkeypatch.setattr(browserview, 'chrome_up', lambda sid: True)
+
+
+@pytest.fixture(autouse=True)
+def no_site_post(request, monkeypatch):
+    """A post pressed for the browser is put up on its card by Taskuary (sitepost) only where a browser is on the computer: a test has none, so
+    the press moves on to its agent - the road a computer with no browser takes. The tests of the post itself stand in for the page."""
+    if request.node.get_closest_marker('site_post'): return
+    from taskuary import sitepost
+    monkeypatch.setattr(sitepost, 'start', lambda store, rid: False)
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,360 @@
+<!doctype html>
+<!-- DESIGN MOCK, not the product: how choices could rise out of the prompt box as pills, and how Tab
+     turns a ghost pill into a chip inside his words. The box, the chat rows and the type are the app's
+     own (website/src/generalWorkspace.css, appTheme.css, fonts.css and AgentSummary.OneBox's markup);
+     only the .ip-* rules below are new. Invented people only (CLAUDE.md). Spec: NOTES.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt pills mock</title>
+<link rel="stylesheet" href="../../website/src/fonts.css">
+<link rel="stylesheet" href="../../website/src/appTheme.css">
+<link rel="stylesheet" href="../../website/src/generalWorkspace.css">
+<style>
+  /* ---- the frame around the chat: a stand-in for the app shell, light theme ---- */
+  /* MUI's CssBaseline, as the app has it: border-box everywhere (without it the box ran 16px past its panel) */
+  html { box-sizing: border-box; } *, *::before, *::after { box-sizing: inherit; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #f6f4f1; color: #262521; font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; font-size: 14px;
+    -webkit-font-smoothing: antialiased; }
+  .ip-top { height: 52px; display: flex; align-items: center; gap: 26px; padding: 0 22px; border-bottom: 1px solid #e1dcd5; background: #fffdfb; }
+  .ip-brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15.5px; }
+  .ip-logo { width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #7b6cf0, #5145d6); display: grid; place-items: center; }
+  .ip-nav { display: flex; gap: 22px; margin-left: 140px; font-size: 13.5px; font-weight: 500; color: #4d4a43; }
+  .ip-nav b { color: #262521; font-weight: 600; }
+  .ip-shell { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px; height: calc(100% - 53px); box-sizing: border-box; }
+  .ip-rail, .ip-task { background: #fffdfb; border: 1px solid #e1dcd5; border-radius: 12px; min-height: 0; }
+  .ip-rail { padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .ip-row { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid #e1dcd5; border-radius: 9px; font-size: 13px; color: #4d4a43; background: #fffdfb; }
+  .ip-row.on { border-color: #b9c7b8; box-shadow: inset 3px 0 0 #7d9a7c; }
+  .ip-row .ref, .ip-row .who { white-space: nowrap; flex: 0 0 auto; }
+  .ip-row .ref { font: 11px 'IBM Plex Mono', monospace; color: #8b877e; }
+  .ip-row .who { font-weight: 600; color: #262521; }
+  .ip-row .tag { margin-left: auto; font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 999px; border: 1px solid #cbd4dc; background: #e4e9ee; color: #41525f; white-space: nowrap; }
+  .ip-row .sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+  .ip-task { display: flex; flex-direction: column; overflow: hidden; }
+  .ip-head { padding: 14px 20px 12px; border-bottom: 1px solid #ece8e1; display: flex; align-items: baseline; gap: 10px; }
+  .ip-head .ref { font: 12px 'IBM Plex Mono', monospace; color: #8b877e; }
+  .ip-head .t { font-weight: 600; font-size: 15px; }
+  .ip-task .tq-aui-thread { flex: 1; min-height: 0; }
+  .ip-task .tq-aui-viewport { justify-content: flex-end; padding-bottom: 46px; }   /* the pill lane: always kept, so pills never cover the chat's last line and nothing moves when they come */
+
+  /* ---- NEW: the pills ---- */
+  :root {
+    --ip-ease: cubic-bezier(.2, .7, .2, 1);
+    --ip-in: 160ms; --ip-out: 120ms; --ip-move: 160ms;
+    /* kind tints: the app's own slate / sage / brass (theme.jsx STATUS) */
+    --ip-act-bg: #e4e9ee; --ip-act-bd: #cbd4dc; --ip-act-ink: #41525f;
+    --ip-per-bg: #e5ece2; --ip-per-bd: #c4d2c0; --ip-per-ink: #3f5943;
+    --ip-tsk-bg: #ede7da; --ip-tsk-bd: #d8ccb4; --ip-tsk-ink: #5f5440;
+  }
+  .tq-aui-footer { position: relative; }
+  /* the row floats over the chat's foot, 8px above the box: the box never moves or grows for it */
+  .ip-pills { position: absolute; left: 18px; right: 18px; bottom: calc(100% - 2px); height: 30px; pointer-events: none; }
+  .ip-pills-track { position: absolute; left: 44px; bottom: 0; display: flex; gap: 6px; align-items: center; pointer-events: auto; }
+  .ip-pill { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; box-sizing: border-box; padding: 0 11px 0 4px;
+    border-radius: 999px; border: 1px solid #e1dcd5; background: #fffdfb; color: #262521; font-size: 12.5px; font-weight: 500; white-space: nowrap;
+    box-shadow: 0 1px 2px rgb(38 37 33 / .06), 0 2px 6px rgb(38 37 33 / .05);
+    transition: background var(--ip-in) var(--ip-ease), border-color var(--ip-in) var(--ip-ease), box-shadow var(--ip-in) var(--ip-ease); }
+  .ip-pill .sub { font: 10.5px 'IBM Plex Mono', monospace; color: #8b877e; font-weight: 400; }
+  .ip-pill.hi { border-color: #9fb0bf; background: #f4f6f8; box-shadow: 0 0 0 3px rgb(85 105 122 / .13), 0 2px 6px rgb(38 37 33 / .06); }
+  .ip-key { display: none; font: 500 9.5px/1 'IBM Plex Mono', monospace; color: #55697a; border: 1px solid #cbd4dc; border-bottom-width: 2px; border-radius: 4px;
+    padding: 2px 4px 1px; margin-left: 2px; background: #fff; }
+  .ip-hint { position: absolute; right: 2px; bottom: 7px; font-size: 11px; color: #a09b92; white-space: nowrap; transition: opacity var(--ip-in) var(--ip-ease); }
+
+  /* the icon well: 20px in a pill, 14px in a chip */
+  .ip-ic { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; }
+  .ip-ic { line-height: 1; }
+  .ip-ic svg { width: 12px; height: 12px; display: block; }
+  .k-act .ip-ic { background: var(--ip-act-bg); color: var(--ip-act-ink); }
+  .k-tsk .ip-ic { background: var(--ip-tsk-bg); color: var(--ip-tsk-ink); font: 600 11px 'IBM Plex Mono', monospace; }
+  .k-per .ip-ic { color: #fff; font-size: 10px; letter-spacing: .02em; }
+  .ip-ic.li { background: #0a66c2 !important; color: #fff !important; border-radius: 5px; width: 18px; height: 18px; margin: 0 1px; font: 700 10.5px/1 'IBM Plex Sans', sans-serif; letter-spacing: -.02em; }
+
+  /* ---- in the box: text runs, chips, the ghost and the caret ---- */
+  .ip-field { flex: 1; min-width: 0; position: relative; font-size: 13px; line-height: 20px; padding: 5px 5px; white-space: pre; overflow: hidden;
+    color: var(--tq-text, #292824); cursor: text; }
+  .ip-field .ph { color: var(--tq-muted, #8f8b84); position: absolute; left: 5px; top: 5px; pointer-events: none; transition: opacity 90ms; }
+  /* inline-block, not flex: the chip's words then sit on his words' baseline, in the box and in the bubble alike */
+  .ip-chip { display: inline-block; height: 20px; box-sizing: border-box; padding: 0 7px 0 3px; margin: 0 1px; border-radius: 999px;
+    border: 1px solid; font-size: 12.5px; font-weight: 500; line-height: 18px; vertical-align: baseline; white-space: nowrap; }
+  .ip-chip .ip-ic, .ip-ghost .ip-ic { display: inline-grid; vertical-align: middle; position: relative; top: -1px; margin-right: 4px; }
+  .ip-chip .ip-ic { width: 14px; height: 14px; font-size: 8px; }
+  .ip-chip .ip-ic svg { width: 9px; height: 9px; }
+  .ip-chip .ip-ic.li { width: 13px; height: 13px; border-radius: 3px; font-size: 8px; }
+  .ip-chip.k-act { background: var(--ip-act-bg); border-color: var(--ip-act-bd); color: var(--ip-act-ink); }
+  .ip-chip.k-per { background: var(--ip-per-bg); border-color: var(--ip-per-bd); color: var(--ip-per-ink); }
+  .ip-chip.k-tsk { background: var(--ip-tsk-bg); border-color: var(--ip-tsk-bd); color: var(--ip-tsk-ink); }
+  .ip-chip.k-act .ip-ic, .ip-chip.k-tsk .ip-ic { background: transparent; }
+  .ip-chip.born { animation: ipBorn var(--ip-in) var(--ip-ease); }
+  @keyframes ipBorn { from { transform: scale(.86); opacity: .2; } to { transform: none; opacity: 1; } }
+  /* the ghost: what Tab would set down, outlined and muted, after the caret */
+  .ip-ghost { display: inline-block; height: 20px; box-sizing: border-box; padding: 0 4px 0 3px; margin-left: 4px; border-radius: 999px;
+    border: 1px dashed #c3bcb1; color: #9a958c; font-size: 12.5px; font-weight: 500; line-height: 18px; vertical-align: baseline; white-space: nowrap; background: transparent;
+    animation: ipGhost var(--ip-in) var(--ip-ease); }
+  .ip-ghost .ip-ic { width: 14px; height: 14px; font-size: 8px; background: #efece6 !important; color: #9a958c !important; }
+  .ip-ghost .ip-ic svg { width: 9px; height: 9px; }
+  .ip-ghost .ip-ic.li { width: 13px; height: 13px; border-radius: 3px; }
+  .ip-ghost .ip-key { display: inline-block; margin-left: 4px; vertical-align: 1px; line-height: 1; color: #a09b92; border-color: #d8d2c8; padding: 1px 3px 0; font-size: 9px; }
+  @keyframes ipGhost { from { opacity: 0; transform: translateX(-3px); } to { opacity: 1; transform: none; } }
+  /* the words the Tab choice would take over: a quiet wash, so he sees what it replaces */
+  .ip-src { background: #efe9dd; border-radius: 4px; box-shadow: 0 0 0 1px #efe9dd; transition: background var(--ip-in); }
+  .ip-caret { display: inline-block; width: 1.5px; height: 16px; margin: 0 -0.75px; background: #292824; vertical-align: -3px; position: relative; animation: ipBlink 1.06s steps(1) infinite; }
+  .ip-caret.typing { animation: none; }
+  @keyframes ipBlink { 50% { opacity: 0; } }
+  .tq-aui-composer.ip-focus { border-color: #c9c2b6; }
+
+  /* ---- his line in the chat: the chips come along, a size down ---- */
+  .tq-aui-user-bubble .ip-chip { height: 19px; line-height: 17px; font-size: 12px; }
+  .ip-line-in { animation: ipLine 180ms var(--ip-ease); }
+  @keyframes ipLine { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .tq-aui-agent .tq-aui-role .clock { font-weight: 400; color: #8b877e; margin-left: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; }
+
+  /* the caption strip for the video */
+  .ip-cap { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); }
+  .ip-cap:empty { display: none; }
+  #cap { position: fixed; top: 12px; right: 22px; padding: 6px 12px; border-radius: 999px; background: #262521; color: #fffdfb; font-size: 12.5px; font-weight: 500;
+    opacity: 0; transition: opacity 180ms; }
+  #cap.on { opacity: .9; }
+</style>
+</head>
+<body>
+<div class="ip-top">
+  <div class="ip-brand"><span class="ip-logo"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="3.5" r="2"/><circle cx="12" cy="20.5" r="2"/><circle cx="3.5" cy="12" r="2"/><circle cx="20.5" cy="12" r="2"/></svg></span>Taskuary</div>
+  <div class="ip-nav"><span>Board</span><b>Tasks</b><span>Review</span><span>Reports</span><span>Assistant</span><span>Hub</span><span>Connections</span><span>Settings</span></div>
+</div>
+<div class="ip-shell">
+  <div class="ip-rail">
+    <div class="ip-row on"><span class="ref">TQ-0042</span><span class="who">Gail Moreno</span><span class="sub">Q3 numbers for the review</span><span class="tag">asked you</span></div>
+    <div class="ip-row"><span class="ref">TQ-0031</span><span class="who">Erin Blake</span><span class="sub">Vendor review - Payworth</span><span class="tag">agent working</span></div>
+    <div class="ip-row"><span class="ref">TQ-0038</span><span class="who">Paula Vance</span><span class="sub">Q3 numbers close-out</span><span class="tag">agent working</span></div>
+    <div class="ip-row"><span class="ref">TQ-0027</span><span class="who">Ray Colton</span><span class="sub">Trainly seats for March</span><span class="tag">agent working</span></div>
+    <div class="ip-row"><span class="ref">TQ-0019</span><span class="who">Marcus Reed</span><span class="sub">org/app deploy note</span><span class="tag">agent working</span></div>
+  </div>
+  <div class="ip-task">
+    <div class="ip-head"><span class="ref">TQ-0042</span><span class="t">Q3 numbers for the vendor review</span></div>
+    <div class="tq-aui-thread tq-aui-chat">
+      <div class="tq-aui-viewport" id="chat">
+        <div class="tq-aui-message tq-aui-brief"><div class="tq-aui-arrived">
+          <div class="tq-aui-arrived-head">Gail Moreno · 9:12 AM</div>
+          <div class="tq-aui-arrived-subject">Q3 numbers before the vendor review?</div>
+          <div class="tq-aui-arrived-words">Hi Alex - can we get the Q3 spend numbers to Erin before Thursday's vendor review? She wants Payworth and Spendly side by side.</div>
+        </div></div>
+        <div class="tq-aui-message tq-aui-agent"><div class="tq-aui-role">Agent</div><div class="tq-aui-agent-body">
+          <div class="tq-md"><p style="margin:0;font-size:13.5px;line-height:1.55">I pulled the Q3 spend report - Payworth $41,200, Spendly $18,900. Erin runs the review; tell me how you want them to reach her.</p></div>
+        </div></div>
+      </div>
+      <div class="tq-aui-footer">
+        <div class="ip-pills" id="pills"><div class="ip-pills-track" id="track"></div><span class="ip-hint" id="hint" style="opacity:0"></span></div>
+        <!-- AgentSummary.OneBox: paperclip, the words, mic, Send - the same classes the app draws -->
+        <form class="tq-aui-composer" data-tq-one-box="" data-tq-prompt-box="" id="box" onsubmit="return false">
+          <span><button type="button" class="tq-aui-attach" aria-label="Attach an image" style="width:30px;height:30px;padding:0;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:#6e685f">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6z"/></svg></button></span>
+          <div class="ip-field tq-aui-input" id="field" aria-label="Message the agent"><span class="ph" id="ph">Message the agent - a name, a task or an act pulls it in</span><span id="runs"></span></div>
+          <button type="button" aria-label="Dictate" style="border:0;background:none;padding:4px;color:#6b5f45;display:grid;place-items:center;border-radius:50%">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3m5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72z"/></svg></button>
+          <button type="submit" class="tq-aui-send" id="send" aria-label="Send" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="cap"></div>
+
+<script>
+// ---------------- the stand-in world: what a pill can be ----------------
+const ICON = {
+  mail: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 4-8 5-8-5V6l8 5 8-5z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 16H5V10h14zM9 14H7v-2h2zm4 0h-2v-2h2zm4 0h-2v-2h2z"/></svg>',
+  reply: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2m6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z"/></svg>',
+};
+const P = (id, name, color) => ({ id, kind: 'per', label: name, keys: name.toLowerCase().split(' '), color });
+const ITEMS = [
+  { id: 'a-email', kind: 'act', label: 'Email', keys: ['email', 'mail'], icon: 'mail' },
+  { id: 'a-post', kind: 'act', label: 'Post on LinkedIn', keys: ['post', 'linkedin'], icon: 'li' },
+  { id: 'a-sched', kind: 'act', label: 'Schedule', keys: ['schedule', 'meet', 'call'], icon: 'cal' },
+  { id: 'a-reply', kind: 'act', label: 'Reply', keys: ['reply', 'answer'], icon: 'reply' },
+  { id: 'a-remind', kind: 'act', label: 'Remind me', keys: ['remind'], icon: 'bell' },
+  P('p-erin', 'Erin Blake', '#55697a'), P('p-gail', 'Gail Moreno', '#7d9a7c'), P('p-paula', 'Paula Vance', '#9a7b55'),
+  P('p-ray', 'Ray Colton', '#7b6a86'), P('p-marcus', 'Marcus Reed', '#8a6457'), P('p-omar', 'Omar Keller', '#5d7f80'),
+  { id: 't-0031', kind: 'tsk', label: "Erin's vendor review", ref: 'TQ-0031', keys: ['erin', "erin's", 'vendor', 'review'] },
+  { id: 't-0038', kind: 'tsk', label: 'Q3 numbers close-out', ref: 'TQ-0038', keys: ['q3', 'close-out'] },
+];
+const ORDER = { act: 0, per: 1, tsk: 2 };
+const icon = (it) => it.kind === 'per' ? `<span class="ip-ic" style="background:${it.color}">${it.label.split(' ').map((w) => w[0]).join('')}</span>`
+  : it.kind === 'tsk' ? '<span class="ip-ic">#</span>'
+  : it.icon === 'li' ? '<span class="ip-ic li">in</span>' : `<span class="ip-ic">${ICON[it.icon]}</span>`;
+const chipHtml = (it, born) => `<span class="ip-chip k-${it.kind}${born ? ' born' : ''}" contenteditable="false">${icon(it)}${esc(it.label)}</span>`;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+// ---------------- the box's model: runs of text and chips; the caret is always at the end ----------------
+const SLOW = () => window.SLOW || 1;   // the recorder plays the page slowed, to catch every frame of a transition
+let runs = [];                 // {t:'text', v} | {t:'chip', it}
+let sel = 0, shown = [], last = null, typingTimer = 0, bornId = null;
+
+function tail() { const r = runs.at(-1); return r && r.t === 'text' ? r.v : ''; }
+// what the words since the last chip ask for. Free words: the caret's word matches anything, the word before it an act only
+// ("email er" offers Email and Erin). '@' or '/' at a word's start is an explicit list: people, or acts, only.
+function query() {
+  const s = tail(), m = s.match(/(^|\s)([@/])(\S*)$/);
+  if (m) {
+    const kind = m[2] === '@' ? 'per' : 'act', q = m[3].toLowerCase(), start = s.length - m[2].length - m[3].length;
+    return ITEMS.filter((it) => it.kind === kind && (!q || it.keys.some((k) => k.startsWith(q)))).slice(0, 6)
+      .map((it) => ({ it, start, trig: true }));
+  }
+  const words = [...s.matchAll(/\S+/g)].map((w) => ({ v: w[0].toLowerCase(), start: w.index }));
+  const out = [], seen = new Set();
+  words.slice(-2).reverse().forEach((w, back) => {
+    if (w.v.length < 2) return;
+    if (back === 1 && !/\s\S*$/.test(s.slice(w.start))) return;
+    for (const it of ITEMS) {
+      if (seen.has(it.id) || (back === 1 && it.kind !== 'act')) continue;
+      if (it.keys.some((k) => k.startsWith(w.v))) { seen.add(it.id); out.push({ it, start: w.start }); }
+    }
+  });
+  return out.sort((a, b) => ORDER[a.it.kind] - ORDER[b.it.kind]).slice(0, 5);
+}
+
+function take(i) {
+  const c = shown[i]; if (!c) return false;
+  const s = tail(), before = s.slice(0, c.start), after = s.slice(c.start).replace(/^\S+\s?/, '');
+  runs.pop();
+  if (before) runs.push({ t: 'text', v: before });
+  runs.push({ t: 'chip', it: c.it });
+  runs.push({ t: 'text', v: ' ' + after });
+  bornId = c.it.id + ':' + runs.length;
+  sel = 0; render(true);
+  return true;
+}
+function backspace() {
+  const r = runs.at(-1); if (!r) return;
+  if (r.t === 'text') {
+    // a chip with only its own space after it goes whole: one press, the chip and that space
+    if (r.v === ' ' && runs.at(-2)?.t === 'chip') { runs.splice(-2, 2); }
+    else { r.v = r.v.slice(0, -1); if (!r.v) runs.pop(); }
+  } else runs.pop();
+  render();
+}
+function type(ch) {
+  const r = runs.at(-1);
+  // a chip brings its own space: a space typed straight after it is that space, never a second one
+  if (ch === ' ' && r?.t === 'text' && r.v === ' ' && runs.at(-2)?.t === 'chip') return;
+  if (r && r.t === 'text') r.v += ch; else runs.push({ t: 'text', v: ch });
+  render();
+}
+function empty() { return !runs.some((r) => r.t === 'chip' || r.v.trim()); }
+
+// ---------------- drawing ----------------
+const $ = (id) => document.getElementById(id);
+function render(justTook) {
+  const prev = shown.map((c) => c.it.id).join();
+  shown = query(); if (sel >= shown.length) sel = 0;
+  const same = prev === shown.map((c) => c.it.id).join();
+  if (!same && !justTook) sel = 0;
+  const lit = shown[sel];
+  // the field: text, chips, the wash on what the Tab choice replaces, the caret, then the ghost
+  let html = '';
+  runs.forEach((r, i) => {
+    if (r.t === 'chip') { html += chipHtml(r.it, bornId === r.it.id + ':' + (i + 2)); return; }
+    if (i === runs.length - 1 && lit) {
+      const s = r.v, a = lit.start, b = a + (s.slice(a).match(/^\S+/) || [''])[0].length;
+      html += esc(s.slice(0, a)) + `<span class="ip-src">${esc(s.slice(a, b))}</span>` + esc(s.slice(b));
+    } else html += esc(r.v);
+  });
+  html += `<span class="ip-caret${typingTimer ? ' typing' : ''}"></span>`;
+  if (lit) html += `<span class="ip-ghost k-${lit.it.kind}" data-for="${lit.it.id}">${icon(lit.it)}${esc(lit.it.label)}<span class="ip-key">${lit.trig ? '↵' : 'Tab'}</span></span>`;
+  // keep the ghost's entrance only when it changes
+  const oldGhost = $('runs').querySelector('.ip-ghost')?.dataset.for;
+  $('runs').innerHTML = html;
+  if (lit && oldGhost === lit.it.id) $('runs').querySelector('.ip-ghost').style.animation = 'none';
+  $('ph').style.opacity = runs.length ? 0 : 1;
+  $('send').disabled = empty();
+  drawPills();
+  bornId = null;
+}
+
+// the row: FLIP so a pill that stays glides to its new place, a new one rises in, a gone one fades where it stood
+const nodes = new Map();
+// rects are in zoomed px while a transform or an offset is in the element's own: the recorder plays the page at zoom 2
+const Z = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+function drawPills() {
+  const track = $('track'), before = new Map(), z = Z();
+  for (const [id, el] of nodes) before.set(id, el.getBoundingClientRect());
+  const want = shown.map((c) => c.it.id);
+  let gone = false;
+  for (const [id, el] of [...nodes]) if (!want.includes(id)) {
+    const r = before.get(id), box = $('pills').getBoundingClientRect();
+    el.style.position = 'absolute'; el.style.left = (r.left - box.left) / z + 'px'; el.style.top = (r.top - box.top) / z + 'px'; el.style.margin = 0;
+    $('pills').append(el);
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(4px) scale(.94)' }], { duration: 90, easing: 'ease-in', fill: 'forwards' })
+      .onfinish = () => el.remove();
+    nodes.delete(id); gone = true;
+  }
+  shown.forEach((c, i) => {
+    let el = nodes.get(c.it.id);
+    const fresh = !el;
+    if (fresh) {
+      el = document.createElement('span'); el.className = `ip-pill k-${c.it.kind}`;
+      el.innerHTML = `${icon(c.it)}${esc(c.it.label)}${c.it.ref ? `<span class="sub">${c.it.ref}</span>` : ''}`;
+      nodes.set(c.it.id, el);
+    }
+    el.classList.toggle('hi', i === sel);
+    if (track.children[i] !== el) track.insertBefore(el, track.children[i] || null);
+    if (fresh) el.animate([{ opacity: 0, transform: 'translateY(6px) scale(.96)' }, { opacity: 1, transform: 'none' }],
+      { duration: 160, delay: 30 * i + (gone ? 70 : 0), easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+  });
+  // move the ones that stayed
+  for (const [id, el] of nodes) {
+    const a = before.get(id); if (!a) continue;
+    const b = el.getBoundingClientRect(), dx = (a.left - b.left) / z;
+    if (Math.abs(dx) > .5) el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 160, delay: gone ? 70 : 0, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+  }
+  $('hint').style.opacity = shown.length ? 1 : 0;
+  if (shown.length) $('hint').textContent = shown[0].trig ? '↵ picks the lit one · ↑↓ move · Esc' : 'Tab takes the lit one · ↑↓ move · Esc';
+}
+
+// ---------------- the send: his line goes up with its chips, the working line under it at once ----------------
+function send() {
+  if (empty()) return;
+  const html = runs.map((r) => r.t === 'chip' ? chipHtml(r.it) : esc(r.v)).join('').trim();
+  const chat = $('chat');
+  const line = document.createElement('div');
+  line.className = 'tq-aui-message tq-aui-user ip-line-in';
+  const d = new Date(2026, 11, 3, 10, 42 + chat.querySelectorAll('.tq-aui-user').length);
+  line.innerHTML = `<div class="tq-aui-user-head">You · ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} AM</div><div class="tq-aui-user-bubble">${html}</div>`;
+  const turn = document.createElement('div');
+  turn.className = 'tq-aui-message tq-aui-agent ip-line-in';
+  const chips = runs.filter((r) => r.t === 'chip').map((r) => r.it);
+  const act = chips.find((c) => c.kind === 'act'), who = chips.filter((c) => c.kind === 'per').map((c) => c.label).join(' and ');
+  const doing = !act || !who ? 'Reading the task…' : act.id === 'a-email' ? `Drafting an email to ${who}…` : act.id === 'a-sched' ? `Finding a time for ${who}…` : `${act.label} - ${who}…`;
+  turn.innerHTML = `<div class="tq-aui-role">Agent<span class="clock">0s</span></div><div class="tq-aui-agent-body"><div class="tq-aui-thinking" role="status"><i></i><i></i><i></i><span class="tq-aui-working-line">${doing}</span></div></div>`;
+  chat.append(line, turn);
+  chat.scrollTop = chat.scrollHeight;
+  runs = []; sel = 0; render();
+  let s = 0; const clock = turn.querySelector('.clock'); const t = setInterval(() => { s++; clock.textContent = s + 's'; if (!turn.isConnected) clearInterval(t); }, 1000 * SLOW());
+}
+
+// ---------------- keys ----------------
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'Tab') { e.preventDefault(); take(sel); return; }
+  if (k === 'Enter') { e.preventDefault(); if (shown[sel]?.trig) take(sel); else send(); return; }
+  if (k === 'ArrowDown' || k === 'ArrowRight') { if (shown.length) { e.preventDefault(); sel = (sel + 1) % shown.length; render(true); } return; }
+  if (k === 'ArrowUp' || k === 'ArrowLeft') { if (shown.length) { e.preventDefault(); sel = (sel - 1 + shown.length) % shown.length; render(true); } return; }
+  if (k === 'Escape') { shown = []; drawPills(); return; }
+  if (k === 'Backspace') { e.preventDefault(); kick(); backspace(); return; }
+  if (k.length === 1) { e.preventDefault(); kick(); type(k); }
+});
+function kick() { clearTimeout(typingTimer); typingTimer = setTimeout(() => { typingTimer = 0; document.querySelector('.ip-caret')?.classList.remove('typing'); }, 500 * SLOW()); }
+document.getElementById('box').classList.add('ip-focus');
+// the recorder's second take starts on the chat as it opened
+const opening = $('chat').innerHTML;
+window.resetChat = () => { $('chat').innerHTML = opening; runs = []; sel = 0; render(); };
+window.caption = (t) => { const c = $('cap'); if (t) { c.textContent = t; c.classList.add('on'); } else c.classList.remove('on'); };
+render();
+</script>
+</body>
+</html>

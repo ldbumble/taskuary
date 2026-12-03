@@ -519,10 +519,9 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
             general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
         th.join(10)
     said, err = box['out']
-    # ...once as what came of the call: its `done` is that answer in the one shape (agenttools.answered, the fold), beside the record it was read from
-    import json as _json
-    got = _json.loads(said)
-    assert not err and got['came_of_it'].count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
+    got = json.loads(said)          # ...the reply the agent reads: his words once, in what came of the card; `done` names the act
+    assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
+    assert 'Approvals that wait for a press' in got['came_of_it'] and 'Approvals' not in got['done'], got
     from taskuary import events
     assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
 
@@ -702,12 +701,15 @@ def _rollout(home, thread: str, outputs=()):
 
 @pytest.mark.parametrize('road,rollout,told', [
     ('codex', 'its model gave up on the cell', 1), ('hipaa', 'its model gave up on the cell', 1), ('codex', 'its model read the cell', 0),
-    ('hipaa', 'its model read the cell', 0), ('codex', 'no rollout to read', 1), ('claude', 'no rollout to read', 0), ('api', 'no rollout to read', 0)])
+    ('hipaa', 'its model read the cell', 0), ('codex', 'no rollout to read', 1), ('claude', 'no rollout to read', 0), ('api', 'no rollout to read', 0),
+    ('codex', 'its model read the cell in its first turn', 0), ('hipaa', 'its model read the cell in its first turn', 0)])
 def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_the_agent_once(w, monkeypatch, tmp_path, road, rollout, told):
     """The owner, 2026-12-02: "it can't drop users ever". His answer came while the Codex turn still ran, but its model had stopped polling the
     cell its call ran in: the call took the answer and the model never received it. Once the turn is over, Codex's own rollout says whether
     an output it received carried the answer; where none did (or it cannot be read) the answer is handed on, once. A road whose calls answer
-    the model directly (Claude, the API loop) reads nothing and hands nothing on: what the call answered is what it heard (locked rule 4)."""
+    the model directly (Claude, the API loop) reads nothing and hands nothing on: what the call answered is what it heard (locked rule 4).
+    The recorded walks, 2026-12-02: a task's first turn names its conversation only as it ends - every answer its model had read there
+    reached it a second time, under a card that waited."""
     import threading
     from taskuary import agenttools, climodels, harness, presswait, terminal as term
     monkeypatch.setattr(climodels, 'codex_home', lambda: tmp_path / 'codex-home')
@@ -716,7 +718,8 @@ def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_t
     (tmp_path / 'card-7' / 'codex').mkdir(parents=True)
     home = tmp_path / 'card-7' / 'codex' if road == 'hipaa' else tmp_path / 'codex-home'
     with mock.patch.dict(term.SESSIONS, {}, clear=True):
-        s, end = _road(w, road); s.cli_sid = 'thr-9'
+        s, end = _road(w, road); first = 'first turn' in rollout; s.cli_sid = '' if first else 'thr-9'
+        if first: end = (lambda e: lambda: (s.__dict__.update(cli_sid='thr-9'), e()))(end)      # ...named as its first turn ends (general)
         term.SESSIONS['run1'] = s
         box = {}
         with mock.patch.object(general, 'waits', lambda st, x: False):
@@ -728,7 +731,7 @@ def test_an_answer_given_to_a_call_in_a_code_cell_its_model_never_read_reaches_t
             th.join(5)
         said, _err = box['out']
         assert 'Approvals that wait for a press' in said, said
-        if rollout != 'no rollout to read': _rollout(home, 'thr-9', [said] if rollout == 'its model read the cell' else [])
+        if rollout != 'no rollout to read': _rollout(home, 'thr-9', [said] if rollout.startswith('its model read the cell') else [])
         end()                                                                       # ...and its turn ends
         time.sleep(1.5)
     assert len(w.woken) == told, (road, rollout, w.woken)

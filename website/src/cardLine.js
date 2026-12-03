@@ -36,12 +36,7 @@ export const moveOn = (was, tabs, shown) => {
   return next ? next.key : null;
 };
 export const MOVE_AFTER = 900;     // ms his press's result shows on the tab he pressed before the next comes in
-// ...the frame's height while one tab slides out and the next in: the taller of the two, so neither is cut off mid-slide
-export const slideHeight = (from, to) => Math.max(from || 0, to || 0);
 // ...COUNTED FROM HIS PRESS'S OWN ANSWER (walk 31, the owner's live shape: Post on LinkedIn, then ~4 s on the posted pane before X came in): the
 // tabs are the chat's rows, which say a tab settled only once the chat is read again - the tab's card says it the moment its press answers
 // (`settled`: key -> {failed}), and the card reads that over its rows until they say it too
 export const withSettled = (tabs, settled) => (tabs || []).map((t) => (settled?.[t.key] && !t.done ? { ...t, done: true, ...(settled[t.key].failed ? { failed: true } : {}) } : t));
-// ...and the move is said to the chat around it (GeneralWorkspace, chatStream.topInto): the card's head - the tab row, the next tab's top - is
-// brought back into view where his press left it off-screen (walk 30: Post at the foot of a long LinkedIn pane, X and Reddit out of sight)
-export const LINE_MOVED = "tq-line-moved";

@@ -125,12 +125,3 @@ test("a tab whose press failed is marked so in the row, never ticked or crossed"
   assert.match(html, /data-tq-tab-state="failed"/);
 });
 
-// THE SCREEN WALK (2026-12-02): Post on a tall LinkedIn tab, and as X slid in the frame took X's shorter height - LinkedIn's press row cut off
-// mid-slide. Through the slide the frame is the taller of the two, whichever way it goes.
-test("a tab sliding to a shorter one keeps the frame at the taller height until it stands", async () => {
-  const { slideHeight } = await import("../src/cardLine.js");
-  assert.equal(typeof slideHeight, "function");
-  assert.equal(slideHeight(620, 380), 620);
-  assert.equal(slideHeight(380, 620), 620);
-  assert.equal(slideHeight(null, 400), 400);
-});

@@ -35,4 +35,9 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 /* ...but a dashboard, which is looked at: the chat's whole width (the owner, 2026-11-23: "Dashboards should take up most of the screen") */
 .tq-turn-frame.tq-turn-wide.tq-turn-wide { max-width: 100%; width: 100%; }
 .tq-turn-frame { box-sizing: border-box; margin: 8px 0; background: var(--tq-frame-bg);
-  border: 1px solid var(--tq-border, #e4e0d9); border-radius: 12px; box-shadow: var(--tq-frame-shadow); overflow: hidden; color: var(--tq-text, #262521); }
+  border: 1px solid var(--tq-border, #e4e0d9); border-radius: 12px; box-shadow: var(--tq-frame-shadow); overflow: clip;   /* ...clip, never hidden: a card's head sticks to the chat's top (Artifact), which a scroll box of the frame's own would stop */ color: var(--tq-text, #262521); }
+/* A CARD'S HEAD STAYS IN VIEW WHILE ANY OF THE CARD IS (the owner, 2026-12-03; walk 30: Post at the foot of a long pane, its tab row above the view,
+   nothing saying two more waited): its title row, or its row of tabs, sticks to the chat's top, and the chat never moves to show it. One head a
+   card: a card inside a card (a tab's, a bulk row's) scrolls with it */
+[data-tq-card-head], [data-tq-line-head] { position: sticky; top: 0; z-index: 2; background: var(--tq-frame-bg); padding-top: 4px; margin-top: -4px; }
+.tq-turn-frame .tq-turn-frame [data-tq-card-head] { position: static; }

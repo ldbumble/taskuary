@@ -17,9 +17,8 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, topInto, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
-import { LINE_MOVED } from "./cardLine.js";
 export { checkBackDue };
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -522,7 +521,7 @@ export const PressedLine = ({ line, name = "Agent" }) => <div className="tq-aui-
   <ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} />
 </div>;
 /* A DRAFT HE SAID NO TO says what he pressed, with its words, in its own place (answered cards stay greyed saying what was pressed) */
-const NotSent = ({ c }) => <Artifact className="tq-conv-past" data-tq-past-card={c.status} data-tq-past-review={c.review} role="note">
+const NotSent = ({ c }) => <Artifact box={c.review} className="tq-conv-past" data-tq-past-card={c.status} data-tq-past-review={c.review} role="note">
   {/* ...a letter is not sent; a step he turned down (a read of a folder, a push) is a no, never a send (walk 5: "Not sent - you said don't send ·
       read the folder Users") */}
   <div className="tq-conv-past-head">{c.what === "action" ? "You said no to this" : "Not sent - you said don't send"}</div>
@@ -749,25 +748,19 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...through the scroll the shrink itself makes (the browser pulls the view up to the new end, which read as "at the end" again) until the
     // observer has placed it
     let folding = false;
-    // ...AND SO IS ANY PRESS THAT OPENS SOMETHING UNDER IT (`data-tq-opens-under`: a card's Connect bringing its connection's setup up, a bulk
-    // row opened to review - the card gallery, 2026-11-25: Connect GitHub drew eight steps of setup and the chat, held at its end, jumped to
-    // "Remove connection" at the foot of them, the card he pressed a screen above)
+    // ...AND SO IS ANY PRESS THAT OPENS SOMETHING UNDER IT (`data-tq-opens-under`: a bulk row opened to review): held at its end, the chat jumped
+    // to the foot of what opened, the row he pressed a screen above
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = true; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
-    // ...AND A CARD WITH TABS THAT MOVED ON, ITS HEAD IN VIEW (cardLine LINE_MOVED, chatStream.topInto): where his press left it off the view, its
-    // head is brought to the view's top and held there as the pane under it changes height - one move; where it is in view, nothing moves
-    const moved = (e) => { const at = topInto(v, e.target); if (at == null) return;
-      mine(); stick.current = false; folding = true; v.scrollTop = at; mark = { el: e.target, off: e.target.getBoundingClientRect().top - v.getBoundingClientRect().top };
-      setTimeout(() => { folding = false; }, 600); };
     const scrolled = () => { if (folding) was = v.scrollTop; else on(); };
-    el.addEventListener("click", fold, true); el.addEventListener(LINE_MOVED, moved);
+    el.addEventListener("click", fold, true);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);
     const off = [[v, "wheel", mine], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
     opening.current = true; place(); hold();
     const settle = setTimeout(() => { opening.current = false; }, OPEN_HOLD);
-    return () => { clearTimeout(free); clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); el.removeEventListener(LINE_MOVED, moved); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    return () => { clearTimeout(free); clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted

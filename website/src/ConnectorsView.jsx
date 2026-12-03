@@ -2848,8 +2848,7 @@ function SyncNow({ conn, mine, sync, reload }) {
   );
 }
 
-// ONE CONNECTION'S OWN CARD, by its kind (connectSetup.cardKind) - the Connections page's, and the one a card's Connect brings up under it
-// (ConnectSetup, `inline`). `onConnected`: its Test passed or its sign-in came back - the card that asked goes on.
+// ONE CONNECTION'S OWN CARD, by its kind (connectSetup.cardKind) - the Connections page's. `onConnected`: its Test passed or its sign-in came back - the card that asked goes on.
 // A SIGN-IN THE SYSTEM TURNED DOWN SAYS SO ON THE CARD (the owner, 2026-11-25: the bell said it, the card did not): the server's state
 // (connectorcatalog.signed_out, the bell's own fact) heads the card, and its own sign-in - the button or the token box - is lit, till it works
 export const LAPSED_LINE = "Sign-in expired - sign in again";
@@ -3699,7 +3698,7 @@ function OAuthConnect({ conn, meta, reload, onConnected }) {
     return () => { clearInterval(id); clearTimeout(stop); };
   }, [busy, load]);
   const [url, setUrl] = useState("");   // the sign-in page that opened in another tab - a blocked popup needs it again
-  // ...and a sign-in that came back while it was waiting is the card's press (ConnectSetup): never a card that opened signed in already
+  // ...and a sign-in that came back while it was waiting is the card's press: never a card that opened signed in already
   const was = useRef(null);
   useEffect(() => { const now = !!st?.connected; if (now) setBusy(false); if (now && was.current === false) onConnected?.(); if (st) was.current = now; }, [st?.connected]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Teller Connect is a script on THIS page, not a redirect: it opens the bank's sign-in in a

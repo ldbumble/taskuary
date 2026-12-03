@@ -1,29 +1,27 @@
-"""Close-out and skill are TWO things (the owner, 2026-10-01): its close-out (the reply sent, the pull request merged or
-closed, the issue closed) and any skill proposal its agent left (approved or dismissed). A sent reply used to throw the
-undecided skill away as "no reply". Neither half closes the task, in either order - only the owner's Mark done does
-(2026-10-18: "sending and closing are two steps, never automatic")."""
+"""Close-out and another card are TWO things (the owner, 2026-10-01): its close-out (the reply sent, the pull request merged or
+closed, the issue closed) and any other card its agent left (approved or dismissed) - once a skill proposal, now a setting's. A sent reply
+used to throw the undecided card away as "no reply". Neither half closes the task, in either order - only the owner's Mark done does
+(2026-10-18: "sending and closing are two steps, never automatic"). A skill is no card any more (skill_learn.py)."""
 import json, unittest
 from taskuary import card
 from unittest import mock
 
-from taskuary import outbound, skills, proposals, verdicts
+from taskuary import outbound, proposals, verdicts
 from taskuary.store import MemoryStore
 
 SENT = {'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}
-BOOK = '# Monthly export fix\n\nWhen: the nightly export comes back empty.\n\n1. Re-run the view.\n'
 
 
 def finished():
-    """An agent finished: a reply to send and a skill to decide, both waiting on the owner."""
+    """An agent finished: a reply to send and a setting to decide, both waiting on the owner."""
     s = MemoryStore()
-    s.set_setting('playbooks_enabled', '1', 't')
     tid = s.create_task({'Title': 'Fix the nightly export', 'Kind': 'reply', 'Status': 'waiting'}, 'router')
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'm1', 'ConversationId': 'c1', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
                          'Subject': 'Export broken', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
                          'SentAt': '2026-09-30 09:00:00', 'BodyText': 'The nightly export is empty.', 'Status': 'routed'})
     reply = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Fixed - it runs tonight.'})
-    book = proposals.queue(s, tid, {'action': 'save_skill', 'slug': 'monthly-export-fix', 'text': BOOK, 'why': 'it recurs'}, 'coding')
-    assert book, 'the skill proposal was refused'
+    book = proposals.queue(s, tid, {'action': 'settings', 'changes': [{'name': 'poll_minutes', 'value': '5'}], 'why': 'the export lands early'}, 'coding')
+    assert book, 'the setting proposal was refused'
     return s, tid, reply, book['reviewId']
 
 
@@ -33,7 +31,7 @@ def send(s, rid):
 
 
 def decide_book(s, rid, verb):
-    with mock.patch.object(skills, 'write', return_value='monthly-export-fix'):
+    with mock.patch.object(proposals, 'execute', return_value={'said': 'saved'}):
         return verdicts.decide(s, s.get_review(rid), verb)
 
 
@@ -79,7 +77,7 @@ class OneLine(unittest.TestCase):
         from taskuary import cardqueue, concierge
         s, tid, reply, book = finished()
         self.assertEqual([u['rids'] for u in cardqueue.state(s, tid)['units']], [[reply], [book]])
-        self.assertEqual(card.may_close(s, tid), 'the skill')
+        self.assertTrue(card.may_close(s, tid))
         self.assertIn('not the last card', concierge.cannot({'tid': tid, 'kind': 'review', 'rid': reply, 'ref': 'TQ-1', 'draft': 'x'}, 'send_close', s))
         send(s, reply)
         self.assertEqual([u['rids'] for u in cardqueue.state(s, tid)['units']], [[book]], 'the skill still stands')
@@ -99,11 +97,11 @@ class OneLine(unittest.TestCase):
         tid = s.create_task({'Title': 'Weekly vendor check', 'Kind': 'general', 'Status': 'open'}, 't')
         s.add_comment(tid, 'owner', general.USER_TYPE, 'Check every vendor billed this week for a W-9 and a matching remit-to. ' * 6)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Checked Payworth, Spendly and Trainly: all on file, all matching. ' * 6)
-        llm = lambda *a, **k: json.dumps({'skill': {'slug': 'vendor-check', 'text': BOOK}})
+        llm = lambda *a, **k: json.dumps({'skill': {'slug': 'vendor-check', 'text': '# Vendor check'}})
         # ...no ending drafts one - his close's, a road's or the agent's own: the write-up that drafted it on his live app asks no such thing
         with mock.patch('taskuary.llm.build_llm', return_value=llm), mock.patch('taskuary.handbook.enabled', return_value=False):
             self.assertEqual(wrapup.wrap(s, tid, close=False, actor='assistant')['proposed'], [])
-        self.assertIsNone(card.pending(s, tid, 'skill'))
+        self.assertFalse(s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,)))
         concierge.close_task(s, tid, 'owner')
         self.assertEqual(s.get_task(tid)['Status'], 'done', 'his close stands')
-        self.assertIsNone(card.pending(s, tid, 'skill')); self.assertFalse(hasattr(proposals, 'hold_for_skill'))
+        self.assertFalse(s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,))); self.assertFalse(hasattr(proposals, 'hold_for_skill'))

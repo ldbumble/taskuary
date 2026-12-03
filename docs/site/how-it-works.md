@@ -219,8 +219,12 @@ around the edges — they are what the models are actually told.
 | `DIGEST.md` | The current morning brief | you |
 | Skills | One folder per kind of job with its `SKILL.md`: a name, a description of what the job is and when to use it, and how it is done | triage and every agent (the names and descriptions), and the agent that chooses one (the whole text) |
 
-Skills are the ones that grow. A kind of job — a card charge to post as a bill, a new hire to
-set up — gets its own skill when the agent that did it offers one as a card and you approve it.
+Skills are the ones that grow, by themselves. Once a task is over, Taskuary reads what the agent did and
+what you corrected — your lines, your edits to its drafts, what you turned down — and rewrites the skill
+the task used, or saves a new one for a kind of job that will come again (a card charge to post as a
+bill, a new hire to set up). No card asks you first: a quiet line at the foot of that task's chat says
+"Updated the skill … from your corrections" or "Saved a new skill …", with the change a press away and
+**Undo**.
 
 **Generate from history** on `TRIAGE.md`, `STYLE.md` and `JOB.md` bootstraps all of this from your
 last three months of mail: it compares what arrived with what you actually answered, reads how you

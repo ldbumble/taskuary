@@ -275,17 +275,8 @@ const demoReply = (taskId, asked) => {
     const text = "---\nname: prepare-updated-item-numbers\ndescription: Prepare updated numbers for an item. Use when someone requests the latest figures for an item.\n---\n"
       + "# Prepare updated item numbers\n\n1. Identify the item and the reporting period.\n2. Gather the latest figures from the connected reporting source.\n"
       + "3. Compare them with the previous period.\n4. Draft a summary with its sources for the owner's review.\n";
-    const reviews = (state["/api/reviews"] ||= { data: [] }).data;
-    let review = reviews.find((r) => r.TaskId === Number(taskId) && r.Kind === "action");
-    if (!review) {
-      review = { ReviewId: ++nextId, TaskId: Number(taskId), Kind: "action", Status: "pending", Title: task.Title,
-        DraftText: JSON.stringify({ action: "save_skill", slug: "prepare-updated-item-numbers", text, why: "Scripted skill setup example" }),
-        Reason: "Review the example skill before saving it", CreatedAt: new Date().toISOString() };
-      reviews.unshift(review);
-      state["/api/tasks/detail"][String(taskId)].reviews.push(review);
-    }
     const preview = text.replace(/^---\n[\s\S]*?\n---\n/, "");
-    return `Here is the scripted example draft. In your own Taskuary, your AI adapts it to your answers and connections.\n\n${preview}\nThe draft is on the task (rv${review.ReviewId}) for you to edit. Nothing is saved to your real workspace from this demo.`;
+    return `Here is the scripted example skill. In your own Taskuary, your AI adapts it to your answers and connections, and it is saved to Skills.\n\n${preview}\nNothing is saved to your real workspace from this demo.`;
   }
   if (task?.SourceRef !== "assistant:dock") return REPLIES[assistantBox(taskId).messages.length % REPLIES.length];
   // the guide answers its suggestions by their exact words and nothing else (DOCK_PROMPTS) - it never reads what was typed for meaning

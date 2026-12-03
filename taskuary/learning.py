@@ -247,18 +247,22 @@ def reflect(store, llm=None) -> bool:
     put_offs(store)
     for k, v in (('learn_pending', '0'), ('learn_reflect_failed', ''), ('learn_last_reflect', datetime.now().isoformat(sep=' ', timespec='seconds'))):
         store.set_setting(k, v, 'reflect')
-    for mod in ('people_pages', 'skill_facts'):                # ...and what the window's outcomes name gets its page and its proposal
-        try:
-            import importlib
-            if (done := importlib.import_module(f'.{mod}', __package__).refresh(store, llm)): logger.info(f"{mod}: {', '.join(done)}")
-        except Exception as e: logger.warning(f'{mod} skipped: {e}')
+    try:                                                       # ...and what the window's outcomes name gets its page
+        from . import people_pages
+        if (done := people_pages.refresh(store, llm)): logger.info(f"people_pages: {', '.join(done)}")
+    except Exception as e: logger.warning(f'people_pages skipped: {e}')
     logger.info('the memory reflected')
     return True
 
 
 def reflect_if_due(store) -> bool:
     """Startup and the clock: reflect when REFLECT_AT corrections queued, once a day when one did, or once a day when EPISODE_AT episodes
-    of his own work came in. Never on silence, never on a day a reflection failed."""
+    of his own work came in. Never on silence, never on a day a reflection failed. Each task closed since the last look is read for his
+    skills first, on this same clock (skill_learn.run: one quiet pass, no card)."""
+    try:
+        from . import skill_learn
+        skill_learn.run(store)
+    except Exception as e: logger.warning(f'skill learning skipped: {e}')
     try: n = int(store.get_setting('learn_pending') or 0)
     except ValueError: n = 0
     if _failed_today(store): return False

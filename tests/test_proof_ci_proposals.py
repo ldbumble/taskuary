@@ -462,17 +462,6 @@ class ProposalTests(unittest.TestCase):
         s = MemoryStore()
         self.assertTrue(proposals.validate(s, ps[0])[0])           # ...a card for his press with the agents' push switch off (its default)
 
-    def test_a_refusal_names_the_switch_and_says_it_is_his_choice(self):
-        # a walk, 2026-11-18: "open_pr is not permitted - the owner has that switch off" named no switch, and the agent told the owner to "turn
-        # on pull requests under Policies" - a page of mail rules with no such switch. The refusal names the switch, as his choice
-        s = MemoryStore(); s.set_setting('playbooks_enabled', '0', 'owner')
-        p = {'action': 'save_skill', 'slug': 'refunds', 'text': '# Refunds\nwhen: a customer asks for a refund\nsteps: check the order, then refund it'}
-        ok, why = proposals.validate(s, p)
-        self.assertFalse(ok); self.assertIn('"Use skills" is off', why)
-        self.assertIn("the owner's choice", why); self.assertIn('nothing waits on it', why); self.assertNotIn('turns it on', why)
-        s.set_setting('playbooks_enabled', '1', 'owner')
-        self.assertTrue(proposals.validate(s, p)[0])
-
     def test_a_switch_no_card_may_turn_says_to_ask_for_the_act(self):
         # "agent_push_enabled is not a switch a proposal may touch" was the whole answer: refused, and nothing to ask with instead
         for c in ({'name': 'agent_push_enabled', 'value': True}, {'connector': 'github', 'name': 'agents_push', 'value': True}):

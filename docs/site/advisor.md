@@ -228,7 +228,7 @@ same decay: "a green PR from the coding agent is merged as it stands"; "when an 
 the PR, you say yes". Facts about other
 people ("Ray answers in three days and needs a second chase") and about kinds of work ("closing
 from a thread with an open question reopens 40%; ask first") go elsewhere: a page per person
-derived from the ledger, and work facts proposed into the skill they belong to (both below).
+derived from the ledger, and skills that learn from your corrections once a task is over (Reports → Skills).
 
 ## The one rule
 
@@ -247,5 +247,5 @@ ledger with its daily sweep and reflection reading it; the Advisor on the event,
 prompt-box pill and the notes in the clock menu; a page per person and a per-person day, with the
 slipped lane and its four answers; and triage naming which goal step a mail serves (the mail lands
 under that step, and may tick a box nobody holds), opening a goal for the open-ended ask with the
-planner proposing its steps, and work facts proposed into skills.
+planner proposing its steps.
 Next, kept in mind but not built: earned autonomy.

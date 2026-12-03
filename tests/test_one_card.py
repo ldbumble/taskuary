@@ -37,7 +37,6 @@ def every_kind(s):
     ids['held'] = act(s, tid, {'action': 'shell_act', 'what': 'push to northwind/ledger', 'command': 'git push', 'turn': 1}, 'held before it ran')
     ids['act'] = act(s, tid, {'action': 'save_routine', 'title': 'Weekly ledger', 'runs': 'weekly'})
     ids['closeout'] = act(s, tid, {'action': 'merge_pr', 'repo': 'northwind/ledger', 'number': 7}, 'finishing it: merge pull request #7')
-    ids['skill'] = act(s, tid, {'action': 'save_skill', 'slug': 'quarter-close', 'text': 'x'})
     return tid, ids
 
 

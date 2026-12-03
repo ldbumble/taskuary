@@ -1,14 +1,10 @@
-"""What the conversation offers under an answer is decided by what PRODUCED it (the owner, 2026-10-21): a skill drafted in the chat
-is approved in the chat."""
-import json
+"""What the conversation offers under an answer is decided by what PRODUCED it (the owner, 2026-10-21)."""
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import general, proposals, server
+from taskuary import general, server
 from taskuary.store import MemoryStore
-
-PB = '# Send our W-9\nwhen: a customer asks for our W-9\nuses: files\nsteps: attach it\nalone: all\nask first: bank details\ndone when: sent\n'
 
 
 def payload(s, tid):
@@ -21,16 +17,6 @@ def chat(s, **task):
     s.add_comment(tid, 'owner', general.USER_TYPE, 'How did vendor spend move?')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'It rose 8% on July.')
     return tid
-
-
-def test_a_skill_drafted_in_the_chat_is_handed_to_the_chat_with_its_approve():
-    s = MemoryStore(); tid = chat(s, SourceRef='assistant:skill')
-    made = proposals.queue(s, tid, {'action': 'save_skill', 'slug': 'new', 'text': PB}, 'assistant')
-    p = payload(s, tid)
-    assert [r['ReviewId'] for r in p['skillDrafts']] == [made['reviewId']]
-    assert json.loads(p['skillDrafts'][0]['DraftText'])['action'] == 'save_skill'
-    s.decide_review(made['reviewId'], 'rejected', None, 'owner', '')
-    assert payload(s, tid)['skillDrafts'] == []
 
 
 def test_an_agent_asking_from_a_terminal_on_a_general_task_has_its_question_in_the_canvas():

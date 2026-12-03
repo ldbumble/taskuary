@@ -335,7 +335,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: woken.append(said) or 'told'):
             self.assertEqual(sitepost.sweep(self.s), [self.rid])
         self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
-        self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED, woken[0])
+        self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED['writing'], woken[0])
         self.assertEqual(sitepost.sweep(self.s), [], 'once')
 
     def test_a_restart_while_a_post_waits_on_his_sign_in_moves_it_on_and_closes_the_sign_in(self):
@@ -345,12 +345,15 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'browser': True, 'posting': 'https://www.reddit.example/r/strollers/submit',
                                                                                    'sid': f'post{self.tid}', 'signin': True}}), 'owner')
         ws.record(self.s, self.tid, f'post{self.tid}', 'input_needed', request_id='signin:reddit.example', text='Sign in to Reddit', source='api')
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='signin:ledger.example', text='Sign in to the ledger', source='api')
         woken = []
         with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: woken.append(said) or 'told'):
             self.assertEqual(sitepost.sweep(self.s), [self.rid])
         self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
-        self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED, woken[0])
-        self.assertEqual(ws.open_requests(ws.events(self.s, self.tid)), [], 'the sign-in it waited on is closed with it')
+        self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED['signin'], woken[0])
+        self.assertNotIn('not known', woken[0], 'nothing was pressed: never said it may have gone (the code judge, 2026-12-03)')
+        self.assertEqual([q['RequestId'] for q in ws.open_requests(ws.events(self.s, self.tid))], ['signin:ledger.example'],
+                         "the sign-in it waited on is closed with it - the agent's own sign-in elsewhere stays his")
 
     def test_what_cannot_be_done_on_the_card_moves_on_to_its_agent_at_once_with_what_is_left(self):
         from taskuary import card, cardqueue

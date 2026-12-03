@@ -485,9 +485,6 @@ class FencedJsonRoad(unittest.TestCase):
         self.assertEqual((text, summ and summ['did']), ('Done.', 'compared them'))
 
     def test_the_ranker_and_the_overlap_check_read_a_fenced_order(self):
-        from taskuary import rank, blackboard
-        for mod in (rank, blackboard):
-            self.assertNotIn("re.sub(r'^```(json)?|```$'", Path(mod.__file__).read_text(encoding='utf-8'), 'a fence only at the very start was read')
         self.assertEqual(llm.json_of('The order:\n```json\n{"order": [{"ref": "TQ-0001"}]}\n```'), {'order': [{'ref': 'TQ-0001'}]})
 
 

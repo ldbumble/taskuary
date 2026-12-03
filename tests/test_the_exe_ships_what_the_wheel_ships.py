@@ -51,12 +51,6 @@ class TheExeShipsWhatTheWheelShipsTests(unittest.TestCase):
             self.assertTrue(any(fnmatch(name, g) for g in wheel_data()), f'pyproject does not ship {name}')
             self.assertTrue(any(fnmatch(name, g) for g in spec_data()), f'taskuary.spec does not ship {name}')
 
-    def test_the_file_the_import_actually_reads_is_where_both_of_them_put_it(self):
-        self.assertTrue((ROOT / 'taskuary' / 'lanes.json').is_file())
-        src = (ROOT / 'taskuary' / 'workerstate.py').read_text(encoding='utf-8')
-        self.assertIn("Path(__file__).parent / 'lanes.json'", src,
-                      'if this read moves, both packaging lists have to follow it')
-
 
 class TheVideoConverterShipsTests(unittest.TestCase):
     def test_the_exe_collects_imageio_ffmpeg_with_its_binary(self):

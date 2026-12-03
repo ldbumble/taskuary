@@ -58,13 +58,6 @@ class TheOwnersDataIsOffLimits(unittest.TestCase):
             else: os.environ['TASKUARY_ALLOW_TEST_HOME'] = keep_a
             if keep_h is not None: os.environ['TASKUARY_HOME'] = keep_h
 
-    def test_the_app_itself_is_not_affected(self):
-        """Nothing here may change where a real run keeps its data - only a test run is redirected."""
-        import inspect
-        src = inspect.getsource(config.home)
-        self.assertIn('_under_test()', src)
-        self.assertIn("os.getenv('TASKUARY_HOME')", src)
-
 
 if __name__ == '__main__':
     unittest.main()

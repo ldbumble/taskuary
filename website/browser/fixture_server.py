@@ -781,6 +781,10 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_EVALS") == "1":
         from evals.world import install as install_evals
         install_evals(app, store)
+    # ...the fold walk (fold-walk.mjs): the stand-in CLIs on a road, its turns scripted, never set in CI
+    if FRESH and os.environ.get("TASKUARY_FIXTURE_WALK") == "1":
+        from fixture_walk import install as install_walk
+        install_walk(app, store)
     if not FRESH:
         from fixture_changes import install_processing_changes
         install_processing_changes(app, store)

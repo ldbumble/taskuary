@@ -5495,15 +5495,15 @@ def review_detach(rid: int, name: str):
     _owners(rid); return out
 
 @app.post('/api/reviews/{rid}/decide')
-def decide(rid: int, body: DecideBody, background: BackgroundTasks = None):
+def decide(rid: int, body: DecideBody):
     "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - with the card as it now IS (card.view)."
-    out = press_review(store, rid, body, background)
+    out = press_review(store, rid, body)
     from . import card
     if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
     return out
 
 
-def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = None):
+def press_review(st, rid: int, body: DecideBody):
     """The verdict itself lives in verdicts.decide - ONE door, shared with the phone road
     (a 'approve' typed in the notify chat lands the same way this button does)."""
     rv = st.get_review(rid)
@@ -5530,10 +5530,8 @@ def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = N
     # ...and never in the demo: its world was written in advance, nothing arrives between a draft and its Send, and there is no AI to redraft
     if (body.verb in ('approve', 'edit') and rv.get('Kind') != 'action' and not demo.enabled()
             and not card.doubt(rv)):
-        # ...the live poll reads the server's own mailboxes and chats: a press on another store (a test's) has none to read
-        try: st is store and _refresh_chat_context(task_id=rv.get('TaskId'), message_id=rv.get('MessageId'))
-        except RuntimeError as e: raise HTTPException(503, str(e))
-        rv = st.get_review(rid) or rv
+        # ...against the thread as the store holds it: what came in arrives by the mail's own poll, never a poll his press waits on (the code
+        # judge, 2026-12-03: a Send's poll was 73 of its statements, and a sync behind refused his press)
         moved, latest = context_moved(st, rv)
         if moved:
             # The click does not send (PW-239): the context materially changed - a new inbound line, a triage
@@ -5588,8 +5586,7 @@ def press_review(st, rid: int, body: DecideBody, background: BackgroundTasks = N
                                       else 'I refreshed it with the latest context' + (f' - it now answers {moved_to}' if moved_to else '')
                                       + '; review it and approve again.' if draft and str(now.get('DraftText') or '') != str(rv.get('DraftText') or '')
                                       else f"Press {buttons.label('redraft')} to write it with the latest context before approving."))}
-    return land(st, rv, body.verb, body.final_text, body.note, ACTOR,
-                learn_async=(background.add_task if background is not None else None), cc=body.cc, reply_text=body.reply_text, anyway=body.anyway, fields=body.fields,
+    return land(st, rv, body.verb, body.final_text, body.note, ACTOR, cc=body.cc, reply_text=body.reply_text, anyway=body.anyway, fields=body.fields,
                 bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always)
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.

@@ -3,6 +3,7 @@
 that reaches a person waits as a proposal on the agent's own task; the owner's press runs it. The owner's own calls are unchanged.
 """
 import json, unittest
+import pytest
 from taskuary import card
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -462,6 +463,7 @@ def test_post_via_the_browser_hands_the_post_as_he_left_it_to_its_agent_once():
     assert proposals.via_browser(s, mail, 'x')['ok'] is False
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line_and_the_assistant():
     """Walk 6: three post cards in a line; Post via the browser on the LinkedIn one, and its agent was told "Done 7:31 AM: post to LinkedIn"
     in the very message asking it to go and post it, the X card came forward as if it had gone, and "what is waiting on me" left LinkedIn out.
@@ -495,6 +497,7 @@ def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
     assert proposals.validate(MemoryStore(), {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Three lines.', 'why': 'a post'})[0]
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_front_of_the_next_post():
     """His live app, 2026-11-23: three post cards (X, Reddit, LinkedIn); Post via the browser on X, the agent signed in and wrote the post, and the
     gate held its final Post for his press - queued behind Reddit and LinkedIn, so Reddit stood in front, the browser said nothing waited on him,
@@ -553,6 +556,7 @@ def test_a_tab_pressed_for_the_browser_wakes_its_agent_at_once_and_the_tab_left_
         assert not got['ok'] and got.get('act_failed') and len(woken) == 2, 'its failure is heard, once'
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_handed_post_that_cannot_go_is_taken_back_with_why_and_the_line_moves_on():
     """Walk 7, 2026-11-23: Post via the browser on the X card; there was no X account to sign in with. withdraw_draft answered "nothing unsent",
     the Reddit card behind it waited for good, and the agent ended on "the earlier X step is blocking it". A handed act its agent cannot do is

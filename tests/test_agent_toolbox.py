@@ -1241,6 +1241,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertTrue(out['ok'], out); self.assertEqual(len(ran), 1)
         self.assertEqual(ran[0]['text'], 'Three tools, compared.'); self.assertTrue(str(ran[0]['image_path']).endswith('tools-compared.png'))
 
+    @pytest.mark.no_send  # pins the hand-off road: a composer with no send
     def test_on_a_network_not_connected_it_is_the_browser_post_whose_final_post_waits(self):
         from taskuary import general, proposals
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='Three tools, compared.', link='https://northwind.example/compare')

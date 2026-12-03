@@ -524,7 +524,8 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         r = self.s.get_review(rv['ReviewId'])
         self.assertEqual(r['Status'], 'superseded', 'the card is over, its error kept - no Try again (the owner, 2026-11-16)')
         self.assertTrue(verdicts.decide(self.s, r, 'approve').get('already'), 'nothing on it presses again')
-        self.assertIn('The agent was told', r['ActError'])
+        from taskuary import card
+        self.assertIn('The agent was told', card._error(self.s.get_review(rv['ReviewId'])), 'the card says who moves next (ActTold)')
         self.assertEqual(events.take(self.s, tid)[0], '', "told once: nothing of it is past its cursor")
 
     def test_the_agents_new_card_is_the_way_past_and_its_yes_is_told_it_went(self):

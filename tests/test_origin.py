@@ -1,6 +1,6 @@
 """Where a task's words came from decides how much an agent working it may do. Worst wins; only the owner raises it."""
 import sqlite3, threading, pytest
-from taskuary import origin
+from taskuary import chatlog, origin
 from taskuary.store import MemoryStore, TRUST_INPUTS
 
 # A STORED HOLD IS JUDGED AGAIN ONLY WHEN A TABLE THE TRUST RULES READ IS WRITTEN (store.TRUST_INPUTS): a table they read and the list
@@ -27,6 +27,8 @@ def trust_reads_are_trust_inputs(monkeypatch):
                 if not any(inside.values()): store.cx.set_authorizer(lambda *a: sqlite3.SQLITE_OK)       # (None lifts it only from Python 3.11)
     monkeypatch.setattr(origin, '_judged', judged)
     yield
+    # the chat worker's catch-up may still be inside the wrapper: let it finish before the wrapper goes, or it holds the next test's store (a Mac shard hung 2 min)
+    chatlog.settled(10)
     assert not (miss := seen - {t for t, _ in TRUST_INPUTS} - NOT_INPUTS), f'the trust rules read {sorted(miss)} - add them to store.TRUST_INPUTS'
 
 

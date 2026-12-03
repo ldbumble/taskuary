@@ -3960,7 +3960,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...HEARD BEFORE IT IS KEPT (the owner, 2026-11-11: "dots above the prompt starting going"): keeping it tells every screen to read, and a
     # read between the two had his line by the box, unheard, with the answer above it marked at work
     from . import conversation
-    if rest: conversation.hear(store, tid, [line_id], standing=True)
+    if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [text, *(Path(f).name for f in files or ())] if x))
     try: wid = wait_line(store, tid, text, files, line_id)
     except Exception: answered(tid, every=True); conversation.unhear(store, tid, [line_id]); raise
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's

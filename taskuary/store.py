@@ -1350,6 +1350,8 @@ class SQLiteStore:
             if 'Batch' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Batch TEXT')
             # ...and THE VERSIONS OF ITS WORDS its agent gave for him to pick from (one call's `items` for one letter): one card, a pick on it
             if 'Versions' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Versions TEXT')
+            # ...and WHY THE CHAT MOVED PAST IT, said once as it is set aside, from the one input that did it (proposals.aside)
+            if 'AsideWhy' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN AsideWhy TEXT')
             # ...and THE AGENT'S OWN STEP AFTER HIS PRESS (`then`, card.raising): his press wakes it only where there is one (general.carries_on).
             # A card left pending under a turn whose summary said `after_press: send` keeps that, once
             if 'NextStep' not in rvcols:
@@ -2231,7 +2233,7 @@ class SQLiteStore:
         if (pin := getattr(_PINNED, 'at', None)) and pin[0] is self and q.lstrip()[:6].upper() == 'SELECT' and not self.lock._is_owned():
             return [dict(r) for r in pin[1].execute(q, p).fetchall()]
         if q.lstrip()[:6].upper() == 'SELECT' and self._off_writer():
-            with self._snapshot_read() as cur: return [dict(r) for r in cur.execute(q, p).fetchall()]
+            with self._reader() as cur: return [dict(r) for r in cur.execute(q, p).fetchall()]
         with self.lock: return [dict(r) for r in self.cx.execute(q, p).fetchall()]
     def _one(self, q, p=()):
         r = self._rows(q, p); return r[0] if r else None
@@ -4266,6 +4268,11 @@ class SQLiteStore:
         if self._rail_cx is None:
             with self._writer_reads(), self._processing_read() as cur: yield cur
             return
+        with self._reader(snapshot=True) as cur: yield cur
+    @contextlib.contextmanager
+    def _reader(self, snapshot: bool = False):
+        """A pooled reader connection's cursor. A lone SELECT is its own snapshot in WAL, so it is read with no BEGIN/ROLLBACK around it
+        (those were half of a press's statements); `snapshot` holds one across every read of the block."""
         with self._readers_lock:
             if self._closed: raise sqlite3.ProgrammingError('Cannot operate on a closed database.')
             cx = self._readers.pop() if self._readers else None
@@ -4276,10 +4283,10 @@ class SQLiteStore:
             cx.execute('PRAGMA busy_timeout=5000')
         cur = cx.cursor()
         try:
-            cur.execute('BEGIN')
+            if snapshot: cur.execute('BEGIN')
             yield cur
         finally:
-            try: cur.close(); cx.rollback(); keep = True
+            try: cur.close(); cx.in_transaction and cx.rollback(); keep = True
             except sqlite3.Error: keep = False
             with self._readers_lock:
                 if keep and not self._closed and len(self._readers) < READERS_KEPT: self._readers.append(cx); cx = None
@@ -5988,12 +5995,13 @@ class SQLiteStore:
             except Exception as e: logger.warning(f'review {rid}: sent, and not written to the ledger - {e}')
         if changed: self._review_changed(rid)
         return changed
-    def decide_review(self, rid, status, final, by, note=None, was=('pending', 'held')):
-        "`was`: the states it may be decided from - a draft the chat set aside ('superseded') is still the agent's to retire (verdicts.not_needed)."
+    def decide_review(self, rid, status, final, by, note=None, was=('pending', 'held'), why=None):
+        """`was`: the states it may be decided from - a draft the chat set aside ('superseded') is still the agent's to retire (verdicts.not_needed).
+        `why`: a card set aside, why (proposals.aside)."""
         with self.lock:
-            cur = self.cx.execute(f"UPDATE review SET Status=?, FinalText=?, DecidedBy=?, DecidedAt=?, DecideNote=? WHERE ReviewId=? "
+            cur = self.cx.execute(f"UPDATE review SET Status=?, FinalText=?, DecidedBy=?, DecidedAt=?, DecideNote=?, AsideWhy=? WHERE ReviewId=? "
                                   f"AND Status IN ({','.join('?' * len(was))}) AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'')<>'sent'",
-                                  (status, final, by, _now(), note, rid, *was))
+                                  (status, final, by, _now(), note, why, rid, *was))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)

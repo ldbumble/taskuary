@@ -264,9 +264,9 @@ def came(x: dict) -> tuple:
     return (int(ep(x.get('CreatedAt'))), _after(x.get('Body')), 1, x['CommentId'])
 
 
-def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing: bool = False, own: bool = False) -> int:
+def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing: bool = False, own: bool = False, said: str = '') -> int:
     """THE ONE HAND-OVER. Called ONCE at the moment a road gives the agent its input: `lines` - his lines it takes now, as they waited
-    (store.take_lines' rows), or the name (LineId) of one sent this moment; `turn` - a turn begins, and with it the agent is told everything
+    (store.take_lines' rows), or the name (LineId) of one sent this moment - its words `said`, not kept yet; `turn` - a turn begins, and with it the agent is told everything
     that came in or was pressed since its last one (its events, events.take), so those are heard here too, and the turn's own start is marked.
     `standing`: a line that begins a turn at the press - what already stood in the chat unheard is heard with it, before it, so nothing
     drawn moves under his line. `own`: the turn is his - his words a door filed itself, or his press (general.his_turn). Each input once,
@@ -317,11 +317,18 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     # ...each message greying only the cards it bears on (proposals.bears: to its sender, or on its thread); his line, every card
     joined = {str(x['MessageId']): x for x in _mail(store, tid)} if any(k == 'mail' for k, _ in new) else {}
     mails = [(joined[r]['T'], joined[r]) for k, r in new if k == 'mail' and r in joined]
-    if (line := any(k == 'line' for k, _ in new)) or mails:
+    if (line := [r for k, r in new if k == 'line']) or mails:
         from . import proposals
-        proposals.set_aside_drafts(store, tid, now if line else 0., mails)
+        proposals.set_aside_drafts(store, tid, now if line else 0., mails, line and _line_heard(store, tid, rows, line[-1], said, now))
     if n: store._poke('task-changed', task_id=tid)
     return n
+
+
+def _line_heard(store, tid: int, rows, lid: str, said: str, now: float) -> tuple:
+    "His line `lid` a hand-over heard, as (when he typed it, its words) - its row, else the words of one sent this moment, not kept yet (`said`)."
+    from .general import line_words
+    x = next((x for x in rows if str(x.get('LineId')) == lid), None) or store._one('SELECT * FROM comment WHERE TaskId=? AND LineId=?', (tid, lid))
+    return (ep(x['CreatedAt']), line_words(x)) if x else (now, said)
 
 
 def heard(store, tid: int, kind: str, refs) -> bool:

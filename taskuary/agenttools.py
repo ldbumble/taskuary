@@ -786,13 +786,16 @@ def received(home, thread: str, said: str) -> bool:
 CELL_SETTLE = 1.0                # seconds after its turn's end for Codex to have written the rollout through
 def read_in_cell(store, tid, turn, said: str) -> None:
     "Once `turn` is over, hand on `said` - the answer its call was given - where its Codex model never received it. Nothing on other roads."
-    if (road := rollout_of(turn)) is None: return
+    if rollout_of(turn) is None: return
     import threading
     from .workerstate import STOP
     def watch():
         while turn.alive and not STOP.is_set(): STOP.wait(0.5)
         time.sleep(CELL_SETTLE)
-        if received(*road, said): return
+        # ...ITS CONVERSATION READ ONCE THE TURN IS OVER (the recorded walks, 2026-12-02: every answer of a task's first turn handed on again,
+        # the model had read each): a first turn's conversation is named only as it ends (GeneralSession takes its brain's id then) - read at
+        # the call, it was none, no rollout was found, and the answer it had received went to the agent a second time
+        if (road := rollout_of(turn)) and received(*road, said): return
         logger.info(f'task {tid}: its Codex model never received the answer its call was given - handed on')
         handed_on(store, tid, said=f'Your call was answered after it had gone: {said}')
     threading.Thread(target=watch, daemon=True, name=f'cell-{tid}').start()

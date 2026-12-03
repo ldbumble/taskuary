@@ -11,12 +11,16 @@ NOT_INPUTS = {'origin_hold', 'change_gen', 'comment', 'chatlog', 'audit', 'sqlit
 @pytest.fixture(autouse=True)
 def trust_reads_are_trust_inputs(monkeypatch):
     seen, inside, real, lock = set(), {}, origin._judged, threading.Lock()
+    main = threading.get_ident()
     def read(a, t, c, db, trig):
         # ...a trigger's own bookkeeping is no rule's input, nor a read another thread made on the shared connection meanwhile (chatlog's catch-up)
         if a == sqlite3.SQLITE_READ and not trig and inside.get(threading.get_ident()): seen.add(t)
         return sqlite3.SQLITE_OK
     def judged(store, tid, closed=False):
         me = threading.get_ident()
+        # ...only the test's own thread is watched: the chat worker setting the shared connection's authorizer from its thread hung a shard
+        # (Mac and Windows CI, 120 s, the main thread waiting on the store's lock behind it)
+        if me != main: return real(store, tid, closed)
         with lock:
             if not any(inside.values()): store.cx.set_authorizer(read)
             inside[me] = inside.get(me, 0) + 1

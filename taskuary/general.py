@@ -3108,7 +3108,9 @@ class GeneralSession:
             # A session with none of Taskuary's tools writes its acts as marks in its answer instead (marker_lines) - its only road
             from .agenttools import STRANGER_CLIS
             tooled = hands and _cli_of_pick(self.store, run) in (STRANGER_CLIS if _origin_of(self.store, self.task_id) == 'stranger' else REPLY_TOOL_CLIS)
-            markers = '' if tooled or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
+            # ...and one launched to read only has its card tool where its CLI is wired for it (agenttools.card_argv)
+            carded = tooled or (run.startswith('cli:') and _cli_of_pick(self.store, run) in REPLY_TOOL_CLIS)
+            markers = '' if carded or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
             # ...and only what it was told is read off its answer as its acts (_file): words are no question from a session with ask_owner
             self.worded = bool(markers) and not api_hands
             if self.worded: system = f'{system}\n\n{markers}'

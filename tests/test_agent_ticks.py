@@ -89,14 +89,15 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
             general.start_session(self.s, self.tid, pick='cli:claude').send_prompt('Go ahead', pick='cli:claude')
         return seen['prompt']
 
-    def test_only_a_chat_with_no_shell_is_told_the_mark(self):
-        self.assertIn(selfclose.TICK_MARKER, self._turn('ok', 'look'))
-        self.assertNotIn(selfclose.TICK_MARKER, self._turn('ok', 'cli'))
+    def test_a_chat_on_a_wired_cli_is_told_no_mark_with_hands_or_without(self):
+        "One set to look things up only has its one card tool (agenttools.card_argv), so nothing it does is a mark in its answer."
+        for hands in ('look', 'cli'): self.assertNotIn(selfclose.TICK_MARKER, self._turn('ok', hands))
 
     def test_a_chat_is_told_one_road_for_an_email_by_the_tools_it_has(self):
         """The agent walk, 2026-11-10: one agent was handed the propose_email tool, the [[TASKUARY-DRAFT]] block and `taskuary --slot ...
         --draft` for the same email, and wrote it as a second email beside the line that asked for it. A session with Taskuary's tools
-        hears the tool, one without hears the block - and both read the id of the line the email fills."""
+        hears the tool - one set to look things up only too, by its one card tool (agenttools.card_argv; the owner, 2026-12-03: "All cards
+        should work the same") - never the block, and both read the id of the line the email fills."""
         vendor = self.ids['Confirm the renewal with the vendor']
         self.s.add_message({'TaskId': self.tid, 'Channel': 'email', 'Subject': 'Trainly renewal', 'FromName': 'Gail Moreno',
                             'FromEmail': 'gail@northwind.example', 'BodyText': 'Can you renew Trainly this week?', 'Status': 'routed'})
@@ -104,8 +105,7 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
         for said in (tooled, plain):
             self.assertIn(f'-> email to sales@vendor.example, slot {vendor} - to draft', said)
             for shell in ('taskuary --slot', 'taskuary --draft', 'taskuary --reply "'): self.assertNotIn(shell, said)
-        for mark in (selfclose.DRAFT_OPEN, selfclose.REPLY_OPEN): self.assertNotIn(mark, tooled)
-        self.assertIn(selfclose.DRAFT_LINE, plain); self.assertIn(selfclose.REPLY_LINE, plain)
+        for mark in (selfclose.DRAFT_OPEN, selfclose.REPLY_OPEN): self.assertNotIn(mark, tooled); self.assertNotIn(mark, plain)
         for tool in ('propose_email', 'propose_reply'): self.assertNotIn(tool, plain)
 
     def test_the_mark_ticks_the_box_and_leaves_the_reply(self):

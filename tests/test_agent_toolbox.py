@@ -6,7 +6,7 @@ import json, re, unittest
 import pytest
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import agents, agenttools, config, guard, server, viewspec
+from taskuary import agents, agenttools, clis, config, guard, server, viewspec
 from taskuary.reports import REGISTRY
 from taskuary.store import MemoryStore
 
@@ -307,6 +307,18 @@ class TheServer(unittest.TestCase):
         for a in ({'kind': 'setting', 'changes': {'general_agent_hands': 'cli'}}, {'kind': 'system', 'type': 'sql', 'text': 'DELETE FROM task'}):
             r = rpc(theirs, 'tools/call', {'name': 'propose', 'arguments': a}, headers=st).json()['result']
             self.assertTrue(r['isError'], r); self.assertEqual(len(self.s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (theirs,))), before)
+
+    def test_a_read_only_launch_keeps_its_card_tool_and_nothing_else(self):
+        """A stranger's task on a CLI with no reviewer, and his own set to look things up only, launched with every tool off - so their letter was
+        a mark in their answer. They keep the read-only floor and get our server alone, on the task's own token; any other CLI is untouched."""
+        a = agenttools.card_argv('claude', self.tid, clis.readonly_args('claude', ['-p', '--dangerously-skip-permissions']))
+        self.assertEqual(a[a.index('--tools') + 1], ''); self.assertNotIn('mcp__*', a); self.assertNotIn('--dangerously-skip-permissions', a)
+        self.assertTrue(a[a.index('--mcp-config') + 1].endswith(f'TQ-{self.tid}.stranger.mcp.json')); self.assertIn('--strict-mcp-config', a)
+        self.assertEqual(set(a[a.index('--allowedTools') + 1].split(',')), {f'mcp__taskuary__{t}' for t in agenttools.STRANGER_TOOLS})
+        x = agenttools.card_argv('codex', self.tid, clis.readonly_args('codex', ['exec', '--full-auto']))
+        self.assertEqual(x[x.index('--sandbox') + 1], 'read-only'); self.assertTrue(any(f'/api/mcp?task={self.tid}' in s for s in x))
+        self.assertFalse(any(guard.TASK_ENV in s for s in x))              # ...the task's own token is its proof, never the shared one's
+        self.assertEqual(agenttools.card_argv('gemini', self.tid, ['-p']), ['-p'])
 
     def test_another_tasks_proof_is_refused(self):
         other = self.s.create_task({'Title': 'Someone else', 'Status': 'open'}, 'owner')

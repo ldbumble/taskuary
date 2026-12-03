@@ -2239,6 +2239,27 @@ def stranger_args(cli: str, task_id, argv: list = ()) -> list:
     except Exception as e: logger.warning(f'stranger tools not wired into task {task_id}: {e}'); return []
 
 
+def card_argv(cli: str, task_id, argv: list) -> list:
+    """A read-only launch (clis.READONLY: a stranger's task on a CLI with no reviewer, the owner's 'look things up only') with its one way to
+    put something before him: our server alone, on the task's own token (terminal.stranger_env) - so it is served STRANGER_TOOLS and its
+    card tool opens guard.STRANGER_DOORS, whoever wrote the task. Every tool of the CLI's own stays off, and the owner's MCP servers with
+    them. `argv` unchanged for a CLI our server is not wired into (general.REPLY_TOOL_CLIS): its answer is its words."""
+    from . import guard
+    from .general import REPLY_TOOL_CLIS
+    if cli not in REPLY_TOOL_CLIS or not str(task_id or '').isdigit(): return list(argv)
+    try:
+        if cli == 'claude':
+            # ...its own tools stay off (--tools ''); `--disallowedTools mcp__*` gives way to our server alone, its three tools allowed by name
+            out, it = [], iter(argv)
+            for a in it:
+                if a == '--disallowedTools' and 'mcp__*' in str(nxt := next(it, '')).split(','): continue
+                out += [a] if a != '--disallowedTools' else [a, nxt]
+            return [*out, '--mcp-config', stranger_config(task_id), '--strict-mcp-config', '--allowedTools', ','.join(f'mcp__{SERVER}__{t}' for t in STRANGER_TOOLS)]
+        return [*argv, '-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', 'mcp_servers.%s.env_http_headers={"X-Taskuary-Token"="%s"}' % (SERVER, guard.AGENT_ENV),
+                '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
+    except Exception as e: logger.warning(f'the card tool was not wired into task {task_id}: {e}'); return list(argv)
+
+
 def codex_args(task_id) -> list:
     """Codex's own spelling (`-c mcp_servers.<name>...`, verified on codex-cli 0.164, 2026-10-25): the URL, and the headers read from
     the session's env (env_http_headers), so nothing secret is on the command line.

@@ -493,6 +493,12 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         scratch = reads['folder'] if reads else config.home() / 'scratch'
         scratch.mkdir(parents=True, exist_ok=True)
         prof['cwd'] = cwd or str(scratch)
+        # ...and AN AGENT'S CHAT SET TO LOOK THINGS UP ONLY keeps its one card tool (agenttools.card_argv; the owner, 2026-12-03: "All cards
+        # should work the same") on its task's own token - never the classifier, whose message is its prompt
+        if str(keep or '').startswith('general:') and str(task_id or '').isdigit() and not research:
+            from . import agenttools, terminal
+            prof['args'] = agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, prof['args'])
+            extra_env = terminal.stranger_env({**terminal.session_env(agent_name, task_id), **(extra_env or {})}, task_id)
     # The ACP road is for the general agent's tool-using runs only. `no_hands` is exactly the
     # classifier - triage and the drafter, one verdict with every tool off - and it keeps argv.
     # WHO WROTE THE TASK decides the flags (origin.py), here as in a pane: a stranger's run has the CLI's own reviewer, its
@@ -516,7 +522,9 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             from . import agenttools                    # ...and the owner's harmless tools, Remind me's among them (agenttools.STRANGER_TOOLS)
             prof['args'] = agenttools.insert(['', *prof['args']], agenttools.stranger_args(hub_agents.cli_of(prof, agent_name), task_id, prof['args']))[1:]
             prof['acp_ok'] = False      # the reviewer rides argv; ACP's own permission answer allows everything
-        elif stranger_mode == 'look': prof['args'], prof['acp_ok'] = clis.readonly_args(c, args), False     # its floor is argv's too
+        elif stranger_mode == 'look':                                  # its floor is argv's too, and its card tool rides it (agenttools.card_argv)
+            from . import agenttools
+            prof['args'], prof['acp_ok'] = agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, clis.readonly_args(c, args)), False
         if stranger_mode in ('auto', 'look'):
             prof['strict_env'], prof['cwd'] = True, sd
             # ...and its token is bound to this task, never the shared one a caller's session env carried (R28)

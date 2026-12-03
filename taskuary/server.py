@@ -250,6 +250,9 @@ async def _lifespan(_app):
     from . import flow as _flow
     try: _flow.keep_cut_runs(store)
     except Exception as e: logger.warning(f'routine runs cut by the restart not said: {e}')
+    # ...and a post the restart cut while Taskuary put it up on its card moves on to its agent (sitepost.sweep) - never "posting" for good
+    try: from . import sitepost as _sitepost; _sitepost.sweep(store)
+    except Exception as e: logger.warning(f'posts cut by the restart not handed on: {e}')
     # ...and which coding tasks run on an AI card is known again before anything reads a task (general.recall_cards)
     try: _general.recall_cards(store)
     except Exception as e: logger.warning(f'coding tasks on an AI card not recalled: {e}')

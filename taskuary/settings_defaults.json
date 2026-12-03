@@ -2,7 +2,7 @@
   "_": "The shipped default of every Settings knob that has one, for the docs build (website/tools/build-docs.mjs), which runs in node and cannot import store.py: store.DEFAULT_SETTINGS, plus the knobs whose fallback is a named constant in code. tests/test_settings_defaults_json.py fails when this copy is out of date and says how to regenerate it.",
   "defaults": {
     "suggest_on": "1",
-    "suggest_rank": "jev",
+    "suggest_rank": "decision",
     "suggest_engine": "none",
     "intent1_key": "",
     "intent1_url": "",

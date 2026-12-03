@@ -1000,8 +1000,8 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # a sound in the app and the browser's own desktop notification - each its own switch
                     'hand_sound': 'chime', 'hand_desktop': '1',
                     'calendar_enabled': '1',      # a reply about time reads the owner's calendar first
-                    # what he can pick under the prompt box as he types (suggest.py): on, ranked by Jev where he has its card; words only once he sets an engine
-                    'suggest_on': '1', 'suggest_rank': 'jev', 'suggest_engine': 'none', 'intent1_key': '', 'intent1_url': '',
+                    # what he can pick under the prompt box as he types (suggest.py): on, ranked by the decision model where he has its card; words only once he sets an engine
+                    'suggest_on': '1', 'suggest_rank': 'decision', 'suggest_engine': 'none', 'intent1_key': '', 'intent1_url': '',
                     # optional semantic search over the knowledge base (kbembed.py). OFF: nothing is embedded or imported.
                     'kb_semantic': '0', 'kb_embed_url': 'http://127.0.0.1:11434', 'kb_embed_model': 'nomic-embed-text',
                     'kb_semantic_min': '0.5',

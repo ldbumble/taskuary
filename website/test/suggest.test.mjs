@@ -75,7 +75,7 @@ test("the layer behind the words: each token its own piece, and a mark at the ca
 
 test("each change asks for the things at once, and once more after a pause for Jev's order - stale answers never drawn", async () => {
   const w = clockwork(), asked = [], drawn = [];
-  const s = suggester({ ...w, post: async (b) => { asked.push([b.text, b.rank]); return { chips: [b.rank ? ERIN : EMAIL], ranker: b.rank ? "jev" : "plain" }; },
+  const s = suggester({ ...w, post: async (b) => { asked.push([b.text, b.rank]); return { chips: [b.rank ? ERIN : EMAIL], ranker: b.rank ? "subq" : "plain" }; },
     show: (c, k, ranked) => drawn.push([k, c.map((x) => x.label), ranked]) });
   for (const t of ["e", "em", "email", "email e", "email er"]) { s.typed(t, t.length); await w.pass(40); }
   assert.deepEqual(asked, [["e", false], ["em", false], ["email", false], ["email e", false], ["email er", false]], "(a) at every change, no Jev while he types");

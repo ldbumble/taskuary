@@ -28,7 +28,7 @@ test("a knob under another sits right after it, and one shown only at a value is
   for (const [k, m] of Object.entries(schema.knobs)) if (m.under) assert.ok(schema.knobs[m.under], `${k}: under an unknown knob ${m.under}`);
   // ...and what ranks the list stands with them: Ranked by (TypeSafe Jev, or none), under the switch
   assert.ok(own.indexOf("suggest_rank") > own.indexOf("suggest_on") && own.indexOf("suggest_rank") - own.indexOf("suggest_on") <= 2);
-  assert.deepEqual(schema.knobs.suggest_rank.options, ["jev", "none"]);
+  assert.deepEqual(schema.knobs.suggest_rank.options, ["decision", "none"]);
   assert.deepEqual(schema.knobs.suggest_engine.options, ["none", "own", "intent1"], "words only from an engine he picks");
 });
 

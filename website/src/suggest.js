@@ -1,7 +1,7 @@
 // WHAT HE CAN PICK AS HE TYPES (the owner, 2026-12-03: "it's not just suggesting next word but also action cards, like email something ...
 // where you can select action or people while typing"): one controller behind every prompt box (AgentSummary.OneBox, SuggestChips).
 // Each change of his words or caret asks POST /api/suggest at once for the things the words under the caret may stand for (plain match on
-// the server, a few ms) and, after a pause in his typing (PAUSE ms), once more for the same things in TypeSafe Jev's order (suggest.py (b)).
+// the server, a few ms) and, after a pause in his typing (PAUSE ms), once more for the same things in the decision model's order (suggest.py (b)).
 // Typing again cancels both; only the answer for the box as it stands now is ever drawn, and a ranked answer is never overwritten by a
 // plain one. A pick is a TOKEN in his words - one unit - and nothing here sends, writes or runs: Enter sends his line, and the tokens in it
 // go with it as {kind, id, label} for the server to read again (suggest.facts).
@@ -125,7 +125,7 @@ export function suggester({ post, show, pause = PAUSE, clock = () => (typeof per
       flights = flights.filter((c) => c !== ctrl);
       if (mine !== seq) return;                                   // he typed on: this answer is nobody's
       if (String(r?.why || "").startsWith("off")) quietUntil = clock() + QUIET_MS;
-      if (!body.rank && ranked[k]) return;                         // ...a plain answer never overwrites Jev's order for the same box
+      if (!body.rank && ranked[k]) return;                         // ...a plain answer never overwrites the decision model's order for the same box
       if (body.rank) ranked = { [k]: true };
       const chips = Array.isArray(r?.chips) ? r.chips.filter((c) => c && c.kind && c.label) : [];
       keep({ ms: Math.round(clock() - at), server: r?.ms ?? null, ranker: r?.ranker || "", rank: !!body.rank, n: chips.length });

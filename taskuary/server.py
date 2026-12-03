@@ -5404,7 +5404,7 @@ class SuggestBody(BaseModel):
     where: str = 'box'
     task_id: int | None = None
     caret: int | None = None             # where his caret stands in `text` (None: at its end)
-    rank: bool = False                   # a pause in his typing: Jev orders the things, and his words' engine is asked
+    rank: bool = False                   # a pause in his typing: the decision model orders the things, and his words' engine is asked
     picked: list[dict] = []              # the tokens already in the box ({kind, id}): never offered again
     skip: list[list[int]] = []           # ...and where they stand ([start, end)): their words are never matched
 
@@ -12735,7 +12735,7 @@ def settings():
     from . import suggest
     from .suggest import SECRET
     masked = lambda r: {**r, 'Value': '••••••' if r.get('Value') else ''} if r['Name'] in SECRET else r
-    # ...and what holds for a knob on this install now (suggest.knob_notes: Jev refused under HIPAA AI, or no card to rank with)
+    # ...and what holds for a knob on this install now (suggest.knob_notes: the decision model refused under HIPAA AI, or no card to rank with)
     notes = suggest.knob_notes(store)
     return {'data': [{**masked(r), 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
 

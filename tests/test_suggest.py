@@ -239,7 +239,7 @@ def test_a_person_carries_the_real_address_and_at_narrows_to_people(w):
 
 def test_found_at_once_from_plain_data_with_no_model(w):
     with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model per keystroke')), \
-         mock.patch('taskuary.jev.ask', side_effect=AssertionError('no Jev per keystroke')):
+         mock.patch('taskuary.decide.ask', side_effect=AssertionError('no Jev per keystroke')):
         suggest.chips(w, 'email er')
         import time
         t0 = time.perf_counter()
@@ -270,7 +270,7 @@ def test_picking_writes_and_sends_nothing(w):
     assert count() == before
 
 
-# ---- Jev orders them ---------------------------------------------------------------------------------------------------------------
+# ---- the decision model orders them ---------------------------------------------------------------------------------------------------------------
 
 def jev_on(v):
     v.save_connector({'Type': 'typesafe', 'Name': 'TypeSafe Jev', 'Active': 1, 'Secret': 'ts-test'}, 't')
@@ -279,30 +279,30 @@ def jev_on(v):
 def test_jevs_probabilities_order_the_list(w):
     jev_on(w)
     seen = {}
-    def ask(key, state, questions, timeout=20):
+    def ask(key, state, questions, timeout=20, **kw):
         seen.update(key=key, state=state, questions=questions)
         p = {q: 0.01 for q in questions}
         for n, (_i, crit) in questions.items():
             if crit.endswith(': Erin Blake'): p[n] = 0.80
             if crit.endswith(': Email'): p[n] = 0.15
         return {n: (v >= 0.5, v) for n, v in p.items()}
-    with mock.patch('taskuary.jev.ask', side_effect=ask):
+    with mock.patch('taskuary.decide.ask', side_effect=ask):
         out = suggest.chips(w, 'email er', 'task', task_id=1, rank=True)
-    assert out['ranker'] == 'jev' and [(c['label'], c['score']) for c in out['chips']] == [('Erin Blake', 0.8), ('Email', 0.15)], 'under the floor: gone'
+    assert out['ranker'] == 'typesafe' and [(c['label'], c['score']) for c in out['chips']] == [('Erin Blake', 0.8), ('Email', 0.15)], 'under the floor: gone'
     assert seen['key'] == 'ts-test' and 'HE IS TYPING: email er' in seen['state'] and 'IN HIS TASK: Vendor review' in seen['state']
     assert 'He is reaching for the act: Email' in [c for _i, c in seen['questions'].values()]
     assert 'He is reaching for the person: Erin Blake' in [c for _i, c in seen['questions'].values()]
     # ...one pass a pause: the same words and things are not asked again
-    with mock.patch('taskuary.jev.ask', side_effect=AssertionError('asked twice')):
+    with mock.patch('taskuary.decide.ask', side_effect=AssertionError('asked twice')):
         assert [c['label'] for c in suggest.chips(w, 'email er', 'task', task_id=1, rank=True)['chips']] == ['Erin Blake', 'Email']
 
 
 def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(w):
     "He is writing words, not picking: Jev's no to every thing is no list - an empty list only ever comes from Jev's answer, never its failing."
     jev_on(w)
-    with mock.patch('taskuary.jev.ask', side_effect=lambda k, s, q, t=20: {n: (False, 0.01) for n in q}):
+    with mock.patch('taskuary.decide.ask', side_effect=lambda k, s, q, t=20, **kw: {n: (False, 0.01) for n in q}):
         out = suggest.chips(w, 'email er', rank=True)
-    assert out['chips'] == [] and out['ranker'] == 'jev'
+    assert out['chips'] == [] and out['ranker'] == 'typesafe'
 
 
 @pytest.mark.parametrize('how', ['slow', 'fails'])
@@ -314,7 +314,7 @@ def test_a_slow_or_failing_jev_keeps_the_plain_order(w, how):
         if how == 'slow': time.sleep(1.0); return {}
         raise RuntimeError('TypeSafe answered 503')
     t0 = time.perf_counter()
-    with mock.patch('taskuary.jev.ask', side_effect=ask):
+    with mock.patch('taskuary.decide.ask', side_effect=ask):
         out = suggest.chips(w, 'email er', rank=True)
     assert picks(out) == plain and out['ranker'] == 'plain' and time.perf_counter() - t0 < 0.9
     assert ('600 ms' if how == 'slow' else 'did not answer') in out['why']
@@ -323,19 +323,35 @@ def test_a_slow_or_failing_jev_keeps_the_plain_order(w, how):
 def test_hipaa_ai_refuses_jev_and_settings_says_so(w):
     jev_on(w)
     w.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
-    with mock.patch('taskuary.jev.ask', side_effect=AssertionError('a third party under HIPAA AI')):
+    with mock.patch('taskuary.decide.ask', side_effect=AssertionError('a third party under HIPAA AI')):
         out = suggest.chips(w, 'email er', rank=True)
     assert out['ranker'] == 'plain' and out['why'] == suggest.JEV_HIPAA and picks(out)[:2] == [('action', 'Email'), ('person', 'Erin Blake')]
     note = suggest.knob_notes(w)[suggest.RANK]
-    assert 'HIPAA AI' in note['Note'] and note['Unavailable'] == ['jev']
+    assert 'HIPAA AI' in note['Note'] and note['Unavailable'] == ['decision']
+
+
+def test_the_decision_card_picked_in_settings_ranks_subq_alike(w):
+    "Not Jev by name: the ranker is the decision-model card Settings picked - SubQ Snap through the same client, its address, its key."
+    jev_on(w)
+    w.save_connector({'Type': 'subq', 'Name': 'SubQ Snap', 'Active': 1, 'Secret': 'sq-test'}, 't')
+    sq = next(c for c in w.list_connectors() if c['Type'] == 'subq' and c['HasSecret'])
+    from taskuary.reports import JUDGE_AI
+    w.set_setting(JUDGE_AI, f"connector:{sq['ConnectorId']}", 't')
+    r = mock.Mock(status_code=200, text='')
+    r.json.side_effect = lambda: {'answers': {n: {'noul': 0.9 if 'Erin' in q['criteria']['true'] else 0.01}
+                                              for n, q in post.call_args[0][2]['questions'].items()}}
+    with mock.patch('taskuary.llm.post_retrying', return_value=r) as post:
+        out = suggest.chips(w, 'email er', rank=True)
+    assert post.call_args[0][0] == 'https://api.subq.ai/v1/systemone' and post.call_args[0][1]['Authorization'] == 'Bearer sq-test'
+    assert out['ranker'] == 'subq' and [c['label'] for c in out['chips']] == ['Erin Blake']
 
 
 def test_settings_names_jev_off_without_its_card_and_none_turns_it_off(w):
-    assert 'TypeSafe card' in suggest.knob_notes(w)[suggest.RANK]['Note']
+    assert 'decision-model card' in suggest.knob_notes(w)[suggest.RANK]['Note']
     jev_on(w)
     assert suggest.knob_notes(w) == {}
     w.set_setting(suggest.RANK, 'none', 't')
-    with mock.patch('taskuary.jev.ask', side_effect=AssertionError('he set none')):
+    with mock.patch('taskuary.decide.ask', side_effect=AssertionError('he set none')):
         assert suggest.chips(w, 'email er', rank=True)['ranker'] == 'plain'
 
 
@@ -383,9 +399,9 @@ def test_enter_carries_the_tokens_to_the_agent_on_both_doors():
 
 def test_a_bare_at_or_slash_keeps_its_whole_list_in_jevs_order(w):
     jev_on(w)
-    with mock.patch('taskuary.jev.ask', side_effect=lambda k, s, q, t=20: {n: (False, 0.02 + i / 100) for i, n in enumerate(q)}):
+    with mock.patch('taskuary.decide.ask', side_effect=lambda k, s, q, t=20, **kw: {n: (False, 0.02 + i / 100) for i, n in enumerate(q)}):
         out = suggest.chips(w, '@', rank=True)
-    assert out['ranker'] == 'jev' and [c['id'] for c in out['chips']] == ['ray@vendor.example', 'erin@northwind.example']
+    assert out['ranker'] == 'typesafe' and [c['id'] for c in out['chips']] == ['ray@vendor.example', 'erin@northwind.example']
 
 
 def test_the_bench_reads_his_world_and_only_asks_for_suggestions(capsys):

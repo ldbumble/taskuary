@@ -16,10 +16,11 @@ card for his press.
 TWO STEPS, NEVER A BLANK LIST:
 (a) `rank=False`, every keystroke: candidates by plain prefix match on the words under the caret, from pools read once and kept until his
     world changes - no model, a few ms. '@' narrows to people, '/' to actions; otherwise every kind, at most MAX_CHIPS.
-(b) `rank=True`, once per pause in his typing: the same candidates, ordered by TypeSafe's Jev (jev.ask - a decision model: one typed
-    question per candidate, calibrated probabilities in one parallel pass, its own door scrubs the state). Below FLOOR a chip goes - all of
-    them, and the list goes: he is writing, not picking. A Jev that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why` -
-    never an empty list for Jev's failing. Jev is a third party: refused while HIPAA AI is his engine.
+(b) `rank=True`, once per pause in his typing: the same candidates, ordered by the decision-model card picked in Settings
+    (decide.picked: TypeSafe Jev or SubQ Snap, through decide.ask - one typed question per candidate, calibrated probabilities in one
+    parallel pass, its own door scrubs the state). Below FLOOR a chip goes - all of them, and the list goes: he is writing, not picking.
+    A decision model that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why` - never an empty list for its failing. It is
+    a third party: refused while HIPAA AI is his engine.
 
 THE WORDS' ENGINES (`words`): OUR OWN AI (`own`) is the quick model through the one model road (llm.build_llm, job 'suggest', the light
 gear), handed his world as facts built once and kept until one of them changes (`world`). INTENT-1 (`intent1`) is MagicX's /api/suggest,
@@ -36,14 +37,14 @@ from . import shipped
 ON, ENGINE, KEY, URL, RANK = 'suggest_on', 'suggest_engine', 'intent1_key', 'intent1_url', 'suggest_rank'
 SECRET = (KEY,)                       # read back masked, saved sealed (server.settings / set_setting)
 WORLD_KNOBS = (ON, ENGINE, KEY, URL, RANK, 'owner_name', 'playbooks_enabled')   # a change to one forgets what was held
-ENGINES = ('none', 'own', 'intent1')  # what finishes his words: nothing unless he picks one (Jev cannot write words)
-RANKERS = ('jev', 'none')
+ENGINES = ('none', 'own', 'intent1')  # what finishes his words: nothing unless he picks one (a decision model cannot write words)
+RANKERS = ('decision', 'none')   # the decision-model card picked in Settings, or plain order
 HOSTED = 'https://api.ai-autocomplete.com'
 MIN_CHARS, MAX_CHARS, MAX_WORDS = 3, 400, 4
 MAX_CHIPS = 12                        # things in the list at most
 PER_KIND = {'action': 6, 'person': 6, 'task': 4, 'file': 3, 'note': 3}
 TIMEOUT = 4.0                         # a late answer is dropped by the page anyway: the box moved on
-JEV_WAIT, FLOOR = 0.6, 0.05           # Jev's answer is used only within this; a chip under FLOOR goes
+JEV_WAIT, FLOOR = 0.6, 0.05           # the decision model's answer is used only within this; a chip under FLOOR goes
 WORLD_CAP = 3500                      # characters of facts the quick model reads with each call
 CONTEXT_CAP = 2000                    # Intent-1's additional_context limit, compacted bytes
 SYSTEM = shipped.prompt('suggest')
@@ -51,7 +52,7 @@ SYSTEM = shipped.prompt('suggest')
 
 def on(store) -> bool: return str(store.get_setting(ON, '1') or '1') == '1'
 def engine(store) -> str: return e if (e := store.get_setting(ENGINE, 'none') or 'none') in ENGINES else 'none'
-def ranker(store) -> str: return r if (r := store.get_setting(RANK, 'jev') or 'jev') in RANKERS else 'jev'
+def ranker(store) -> str: return 'none' if store.get_setting(RANK, 'decision') == 'none' else 'decision'   # ...'jev', saved before SubQ, is 'decision'
 
 
 # ---- his world, as facts ------------------------------------------------------------------------------------------------------
@@ -209,7 +210,7 @@ def words(store, text: str, where: str = 'box', task_id=None, brain=None, post=N
 
 # ---- the things he can pick: pools read once, kept until his world changes -------------------------------------------------------
 # An act is found by its label, its card's name and the words of its kind - matched by the start of a word, nothing judged here: which
-# one he is reaching for is Jev's to weigh (b).
+# one he is reaching for is the decision model's to weigh (b).
 KIND_WORDS = {'email': ('email', 'mail', 'reply', 'send', 'write'), 'chat': ('message', 'chat', 'send', 'dm'),
               'post': ('post', 'share', 'publish'), 'tracker': ('issue', 'ticket', 'bug', 'comment'),
               'record': ('bill', 'pay', 'expense', 'invoice', 'record')}
@@ -345,7 +346,7 @@ def _fit(q: list, words) -> int:
 def candidates(store, text: str, caret: int = None, task_id=None, picked=(), skip=(), settled: bool = True) -> list:
     """(a): the things the words under the caret may stand for, plain order - a stronger and longer fit first, then the earlier words, then
     acts, people, tasks, files, notes - at most MAX_CHIPS (PER_KIND each). Each with its `span` and a plain `score` in 0..1.
-    `settled=False` (a keystroke, nothing narrowed): acts and people only - a task, file or note waits for his pause, where Jev weighs it (in
+    `settled=False` (a keystroke, nothing narrowed): acts and people only - a task, file or note waits for his pause, where the decision model weighs it (in
     prose a title came up under every word that started one, and went with the next key - the intent-box recording)."""
     caret = len(text) if caret is None else max(0, min(int(caret), len(text)))
     only, runs = under(text, caret, [tuple(x)[:2] for x in skip or () if len(tuple(x)) >= 2])
@@ -379,32 +380,32 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
     return [{**c, 'score': round(c['score'] / top, 2)} for c in out]
 
 
-# ---- (b) Jev orders them ----------------------------------------------------------------------------------------------------
-JEV_HIPAA = 'TypeSafe Jev is a third party - not used while HIPAA AI is your engine; suggestions keep their plain order'
-_JEV = ThreadPoolExecutor(max_workers=6, thread_name_prefix='suggest-jev')     # Jev's calls, and the words' engine beside them
+# ---- (b) the decision model orders them ---------------------------------------------------------------------------------------
+JEV_HIPAA = 'The decision model is a third party - not used while HIPAA AI is your engine; suggestions keep their plain order'
+NO_CARD = 'No decision-model card (TypeSafe Jev or SubQ Snap) with a key under Connections - the list keeps its plain order.'
+_JEV = ThreadPoolExecutor(max_workers=6, thread_name_prefix='suggest-rank')    # the decision model's calls, and the words' engine beside them
 ASK = 'Is the owner, typing the words in the state into his work assistant, reaching for this thing to put in them?'
 
 
-def jev_card(store) -> tuple:
-    "(the TypeSafe card with its key, '') to rank with, or (None, why not)."
-    if ranker(store) != 'jev': return None, 'plain order (Settings: Ranked by none)'
+def rank_card(store) -> tuple:
+    "(the decision-model card picked in Settings, with its key, '') to rank with, or (None, why not)."
+    from . import decide
+    if ranker(store) != 'decision': return None, 'plain order (Settings: Ranked by none)'
     if hipaa(store): return None, JEV_HIPAA
-    for c in store.list_connectors():
-        if c.get('Type') == 'typesafe' and c.get('Active'):
-            full = store.get_connector(int(c['ConnectorId']), with_secret=True) or {}
-            if full.get('Secret'): return full, ''
-    return None, 'no TypeSafe card with a key - plain order'
+    c = decide.picked(store)
+    full = (store.get_connector(int(c['ConnectorId']), with_secret=True) or {}) if c else {}
+    return (full, '') if full.get('Secret') else (None, NO_CARD)
 
 
 def knob_notes(store) -> dict:
-    """What holds for the knobs on this install now, for Settings: {name: {Note, Unavailable}} - Jev refused under HIPAA AI, or no card."""
-    why = JEV_HIPAA if hipaa(store) else '' if any(c.get('Type') == 'typesafe' and c.get('Active') and c.get('HasSecret')
-                                                    for c in store.list_connectors()) else 'No TypeSafe card with a key under Connections - the list keeps its plain order.'
-    return {RANK: {'Note': why + ('.' if why and not why.endswith('.') else ''), 'Unavailable': ['jev']}} if why else {}
+    """What holds for the knobs on this install now, for Settings: {name: {Note, Unavailable}} - the decision model refused under HIPAA AI, or no card."""
+    from . import decide
+    why = JEV_HIPAA if hipaa(store) else '' if decide.picked(store) else NO_CARD
+    return {RANK: {'Note': why + ('.' if why and not why.endswith('.') else ''), 'Unavailable': ['decision']}} if why else {}
 
 
 def state(store, text: str, task_id=None) -> str:
-    "What Jev reads: his line so far, and in a task its title and its newest message's subject and sender - short."
+    "What the decision model reads: his line so far, and in a task its title and its newest message's subject and sender - short."
     out = [f'HE IS TYPING: {text.strip()}']
     if task_id:
         try:
@@ -416,41 +417,41 @@ def state(store, text: str, task_id=None) -> str:
     return '\n'.join(out)
 
 
-_ASKING = threading.BoundedSemaphore(4)     # ...Jev calls in flight at once: a slow Jev never piles up a queue of stale pauses
+_ASKING = threading.BoundedSemaphore(4)     # ...decision-model calls in flight at once: a slow one never piles up a queue of stale pauses
 
 
 def order(store, text: str, task_id, things: list, ask=None) -> tuple:
-    "(things in Jev's order, 'jev', '') - or (things as they were, 'plain', why) where Jev is not his, errs or is slow."
+    "(things in the decision model's order, its card type, '') - or (things as they were, 'plain', why) where none is his, it errs or is slow."
     if not things: return things, 'plain', ''
-    card, why = jev_card(store)
+    card, why = rank_card(store)
     if not card: return things, 'plain', why
     st = state(store, text, task_id)
     key = (st, tuple(f"{c['kind']}:{c['id']}" for c in things))
     if (got := _RANKED.get(key)) is None:
-        from . import jev
+        from . import decide
         qs = {f'c{i}': (ASK, f"He is reaching for {SAID[c['kind']]}: {c['label']}") for i, c in enumerate(things)}
-        if not _ASKING.acquire(blocking=False): return things, 'plain', 'Jev is still answering earlier pauses - plain order'
-        try: fut = _JEV.submit(ask or jev.ask, card.get('Secret') or '', st, qs, 2)
+        if not _ASKING.acquire(blocking=False): return things, 'plain', 'the decision model is still answering earlier pauses - plain order'
+        try: fut = _JEV.submit(ask or decide.ask_card, card, st, qs, 2)
         except Exception: _ASKING.release(); raise
         fut.add_done_callback(lambda _f: _ASKING.release())
         try: got = {k: p for k, (_yes, p) in fut.result(timeout=JEV_WAIT).items()}
-        except Late: fut.cancel(); return things, 'plain', f'Jev took longer than {int(JEV_WAIT * 1000)} ms - plain order'
-        except Exception as e: return things, 'plain', f'Jev did not answer ({type(e).__name__}) - plain order'
+        except Late: fut.cancel(); return things, 'plain', f'{decide.label(card)} took longer than {int(JEV_WAIT * 1000)} ms - plain order'
+        except Exception as e: return things, 'plain', f'{decide.label(card)} did not answer ({type(e).__name__}) - plain order'
         if len(_RANKED) >= LAST_CAP: _RANKED.pop(next(iter(_RANKED)))
         _RANKED[key] = got
     scored = sorted(((float(got.get(f'c{i}', 0.0)), -i, c) for i, c in enumerate(things)), key=lambda x: x[:2], reverse=True)
     # ...a bare '@' or '/' asked for the whole list: ordered, nothing dropped
     whole = all(c.get('match') in TRIGGERS for c in things)
-    # ...and where Jev finds him reaching for none of them, there is no list: he is writing words, not picking
+    # ...and where the decision model finds him reaching for none of them, there is no list: he is writing words, not picking
     kept = [{**c, 'score': round(p, 2)} for p, _i, c in scored if whole or p >= FLOOR]
-    return kept, 'jev', ''
+    return kept, card['Type'], ''
 
 
 # ---- the answer ---------------------------------------------------------------------------------------------------------------
 
 def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: bool = False, picked=(), skip=(),
           brain=None, post=None, ask=None) -> dict:
-    """{chips, ms, ranker, engine, why?}. `rank=False`: (a) alone, at once. `rank=True` (a pause): (a) in Jev's order, and words from his
+    """{chips, ms, ranker, engine, why?}. `rank=False`: (a) alone, at once. `rank=True` (a pause): (a) in the decision model's order, and words from his
     engine if he set one - both asked together, neither waits on the other's road."""
     t0 = time.perf_counter()
     text = str(text or '')[:MAX_CHARS]

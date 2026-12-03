@@ -5,7 +5,7 @@ import json
 from unittest import mock
 import pytest
 from tests.contract.test_cards_stay_contract import OWNER, World, c, drawn, rows
-from taskuary import cardqueue, chatlog, general, terminal as term
+from taskuary import cardqueue, chatlog, general, taskstate, terminal as term
 
 WORDS = 'Published the Mastodon post; the rest are on the card.'
 
@@ -40,6 +40,7 @@ def test_words_written_while_a_card_waits_are_kept_and_drawn_under_it_once_it_is
     assert pushed == [{}], 'not pushed to the open chat under the card'
     assert WORDS not in said(w), 'kept while the card waits'
     assert WORDS not in said(w), 'a reload keeps it kept'
+    st = taskstate.status_of(w.s, w.tid); assert st['on_you'] and not st['working'], f'one status reads waiting on you meanwhile: {st}'
     while w.waiting(): w.press(w.waiting()[0], 'reject')
     got = said(w)
     assert got.count(WORDS) >= 1, 'drawn once the card is settled'

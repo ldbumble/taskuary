@@ -523,8 +523,9 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             prof['args'] = agenttools.insert(['', *prof['args']], agenttools.stranger_args(hub_agents.cli_of(prof, agent_name), task_id, prof['args']))[1:]
             prof['acp_ok'] = False      # the reviewer rides argv; ACP's own permission answer allows everything
         elif stranger_mode == 'look':                                  # its floor is argv's too, and its card tool rides it (agenttools.card_argv)
-            from . import agenttools
-            prof['args'], prof['acp_ok'] = agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, clis.readonly_args(c, args)), False
+            from . import agenttools                                   # ...an agent's chat only: a headless research run gets no tools at all
+            floor = clis.readonly_args(c, args)
+            prof['args'], prof['acp_ok'] = (floor if research else agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, floor)), False
         if stranger_mode in ('auto', 'look'):
             prof['strict_env'], prof['cwd'] = True, sd
             # ...and its token is bound to this task, never the shared one a caller's session env carried (R28)

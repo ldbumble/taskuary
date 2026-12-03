@@ -1410,9 +1410,10 @@ def _advance(store, tid: int) -> None:
     for k, r in rows.items():
         if k.count(':') == 1 and (want := steps.get(r['b'].get('review'))) != r['b'].get('step'): update(store, tid, k, step=want)
     # ...AND ONE HE PRESSED BEFORE ITS ROW WAS WRITTEN STILL STANDS (nothing he did vanishes): raised and pressed - or pressed and failed -
-    # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it
+    # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it.
+    # So does one his own mail moved past before the worker put it (q['past'], still pending): greyed where it stood, never gone
     for rid, rv in by.items():
-        if f'r:{rid}' in keys or rv['Status'] == 'pending' or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
+        if f'r:{rid}' in keys or rv['Status'] == 'pending' and rid not in q['past'] or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
         if cardqueue.obsolete_read(store, tid, rv): continue      # ...a held read the gate lets through now was never his to answer, answered or not
         # ...a card's own step stood on that card (settled or not - a tab of it too, kept: walk 4, the sign-in step drawn again as a card of its own
         # under the card whose last tab settled), never as one of its own
@@ -1421,7 +1422,7 @@ def _advance(store, tid: int) -> None:
         # and nothing is drawn above his newest line (the owner, 2026-12-02: "everything should queue"); its agent is told (cardqueue.screen)
         wt = cardqueue.waited(store, tid, rid)
         if wt and rv.get('DecidedBy') not in OWNER_ACTORS: continue
-        c = _card(rv)
+        c = _card(rv) if rv['Status'] != 'pending' else {**_card(rv), 'status': 'passed'}       # ...moved past, as a row that stood reads (above)
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent (card.drawn: greyed where it stood)
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
         put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')

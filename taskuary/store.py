@@ -1720,7 +1720,7 @@ class SQLiteStore:
                          ('xai', 'xAI Grok'),
                          ('gemini', 'Google Gemini'),
                          ('cohere', 'Cohere'),
-                         ('deepseek', 'DeepSeek'),
+                         ('deepseek', 'DeepSeek'), ('subq', 'SubQ'),
                          ('perplexity', 'Perplexity'),
                          ('fireworks_ai', 'Fireworks AI'), ('nvidia_nim', 'NVIDIA NIM'), ('sambanova', 'SambaNova'), ('deepinfra', 'DeepInfra'), ('novita', 'Novita AI'), ('hyperbolic', 'Hyperbolic'), ('bedrock', 'AWS Bedrock'),
                          ('hipaa_ai', 'HIPAA AI'),

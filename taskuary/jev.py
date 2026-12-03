@@ -15,13 +15,16 @@ from . import llm as llm_mod, redact
 
 API = 'https://api.typesafe.ai/v1/systemone'
 MODEL = 'jev-latest'
+# EVERY DECISION MODEL, ONE CLIENT: SubQ's Snap speaks the same API (POST .../systemone, `noul` questions, answers.{name}.noul) - only the
+# address, the default model and the name it signs its errors with differ. Keyed by the card's type; any card of these types decides.
+DECIDERS = {'typesafe': (API, MODEL, 'TypeSafe'), 'subq': ('https://api.subq.ai/v1/systemone', 'subq-snap-latest', 'SubQ')}
 YES = 0.5          # a probability is not a verdict until something picks a line; this is that line
 # What "no" looks like, described rather than negated. The caller supplies the `true` criterion; this
 # is the other side of it, and it has to describe a state the model can recognise on its own.
 FALSE = 'Nothing in the state described above matches that.'
 
 
-def ask(key: str, state: str, questions: dict, timeout: int = 20) -> dict:
+def ask(key: str, state: str, questions: dict, timeout: int = 20, kind: str = 'typesafe') -> dict:
     """Answer every question about one state, in one call: {name: (chose_yes, probability)}.
 
     `questions` is {name: (instructions, criterion)}. RAISES on anything that is not a clean answer -
@@ -29,13 +32,14 @@ def ask(key: str, state: str, questions: dict, timeout: int = 20) -> dict:
     alternative here is inventing an answer nobody gave.
     """
     if not questions: return {}
-    if not key: raise RuntimeError('no TypeSafe API key saved - paste one under Credentials')
+    api, model, who = DECIDERS[kind]
+    if not key: raise RuntimeError(f'no {who} API key saved - paste one under Credentials')
     # Every OTHER hosted call in the app is scrubbed at one seam - llm.build_llm wraps the brain it
     # returns (_Scrubbed). This road does not go through it, so it scrubs at its own door: a report
     # that came back carrying a password must not post one to a third party just because the thing
     # reading it answers in probabilities rather than words.
     state = redact.scrub(state)
-    body = {'model': MODEL, 'state': state,
+    body = {'model': model, 'state': state,
             'questions': {n: {'type': 'noul', 'instructions': i,
                               # the owner's own sentence is the whole `true` criterion, word for word,
                               # so what the card shows is what is sent. `false` was once that sentence
@@ -44,19 +48,19 @@ def ask(key: str, state: str, questions: dict, timeout: int = 20) -> dict:
                               # whatever the state says (measured on real runs, 2026-09-17).
                               'criteria': {'true': redact.scrub(c), 'false': FALSE}}
                           for n, (i, c) in questions.items()}}
-    r = llm_mod.post_retrying(API, {'Authorization': f'Bearer {key}',
+    r = llm_mod.post_retrying(api, {'Authorization': f'Bearer {key}',
                                     'Content-Type': 'application/json'}, body, timeout)
     if r.status_code != 200:
-        raise RuntimeError(f'TypeSafe answered {r.status_code}{llm_mod.tried(r)}: {str(r.text)[:200]}')
+        raise RuntimeError(f'{who} answered {r.status_code}{llm_mod.tried(r)}: {str(r.text)[:200]}')
     try: answers = (r.json() or {}).get('answers') or {}
     except (ValueError, json.JSONDecodeError) as e:
-        raise RuntimeError(f'TypeSafe sent something that is not JSON: {e}')
+        raise RuntimeError(f'{who} sent something that is not JSON: {e}')
     out = {}
     for name in questions:
         got = answers.get(name) or {}
         p = got.get('noul')
         if not isinstance(p, (int, float)) or isinstance(p, bool):
-            raise RuntimeError(f'TypeSafe did not answer {name!r} - got {sorted(answers) or "nothing"}')
+            raise RuntimeError(f'{who} did not answer {name!r} - got {sorted(answers) or "nothing"}')
         out[name] = (float(p) >= YES, float(p))
     return out
 
@@ -88,9 +92,9 @@ KIND = {
 }
 
 
-def triage(key: str, state: str, timeout: int = 20) -> dict:
+def triage(key: str, state: str, timeout: int = 20, kind: str = 'typesafe') -> dict:
     """{intent, kind, urgent, p} - a verdict with NO reason; the words are not this model's to write. `kind` is None unless intent is task."""
-    got = ask(key, state, {**TRIAGE, **KIND}, timeout)
+    got = ask(key, state, {**TRIAGE, **KIND}, timeout, kind)
     p = {k: v[1] for k, v in got.items()}
     intent = max(('task', 'reply_only', 'watch', 'fyi'), key=p.get)
     kind = max(('coding', 'general', 'manual'), key=p.get) if intent == 'task' else None

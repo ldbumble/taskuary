@@ -21,7 +21,7 @@ brain is normal and cheap; it is the light gear that keeps it cheap.
 import json, re
 from loguru import logger
 
-from . import climodels
+from . import climodels, jev
 from .kinds import ASSISTANT
 
 # One row per default. `gear` says WHICH of a CLI profile's two models this slot sets, and is
@@ -275,9 +275,9 @@ def _resolve(store, cfg, slot_key: str) -> dict:
                             "was a setting")
             return out
         row = store.get_connector(int(value[10:])) if value.startswith('connector:') and value[10:].isdigit() else None
-        if row is not None and row['Type'] == 'typesafe':
+        if row is not None and row['Type'] in jev.DECIDERS:
             out.update(display=row['Name'] or 'TypeSafe Jev', ready=bool(row['Active'] and row['HasSecret']),
-                       default_hint='jev-latest', owner=f"the {row['Name']} card", kind='decision',
+                       default_hint=jev.DECIDERS[row['Type']][1], owner=f"the {row['Name']} card", kind='decision',
                        owner_link=f"connector:{row['ConnectorId']}",
                        note='' if row['Active'] and row['HasSecret'] else 'paste a key on its card first')
             return out
@@ -426,7 +426,7 @@ def judge_options(store) -> list:
     out = [{'value': '', 'label': "the report's own brain", 'kind': 'auto', 'ready': True}]
     out += [{'value': f"connector:{c['ConnectorId']}", 'kind': 'decision', 'ready': bool(c['HasSecret']),
              'label': f"{c['Name'] or 'TypeSafe Jev'} — decisions only, no text"}
-            for c in store.list_connectors() if c['Type'] == 'typesafe' and c['Active']]
+            for c in store.list_connectors() if c['Type'] in jev.DECIDERS and c['Active']]
     return out
 
 

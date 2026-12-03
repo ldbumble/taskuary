@@ -1634,7 +1634,8 @@ def judge_for(store, cfg: dict, default_llm, learned: str = ''):
     if not pick: return default_llm
     cid = pick[10:] if pick.startswith('connector:') else ''
     row = store.get_connector(int(cid)) if cid.isdigit() else None
-    if not row or row['Type'] != 'typesafe':
+    from . import jev
+    if not row or row['Type'] not in jev.DECIDERS:
         # An ordinary brain picked for this job answers the same booleans through the same prompt.
         # It comes back wearing the judge's contract rather than as a raw brain, so `decide_for`
         # never has to guess which of the two kinds of thing it was handed.
@@ -1654,7 +1655,7 @@ def judge_for(store, cfg: dict, default_llm, learned: str = ''):
         # ...and for the lines that would make a task or ring the owner, what they said they do not care about (judge_memory)
         qs = {l: (f'Decide whether to {LINE_SAYS[l]}. {EVIDENCE_RULE}' + (memory_rule(learned) if l in ('triage', 'alert') else ''),
                   route_of(cfg_, l)[1]) for l in ask}
-        try: got = jev.ask(full['Secret'] or '', state, qs)
+        try: got = jev.ask(full['Secret'] or '', state, qs, kind=row['Type'])
         except Exception as e:
             logger.warning(f'the routing judge failed, so the run reaches the owner: {e}')
             return None

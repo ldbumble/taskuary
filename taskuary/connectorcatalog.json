@@ -4349,6 +4349,19 @@
       ]
     },
     {
+      "type": "subq",
+      "title": "SubQ",
+      "group": "AI — agents & models",
+      "planned": false,
+      "desc": "SubQ's models on one key: Savant writes (OpenAI-compatible chat), Snap decides - typed questions answered with calibrated probabilities, offered wherever a decision model can judge.",
+      "match": [
+        "subq",
+        "subquadratic",
+        "snap",
+        "savant"
+      ]
+    },
+    {
       "type": "deepseek",
       "title": "DeepSeek",
       "group": "AI — agents & models",

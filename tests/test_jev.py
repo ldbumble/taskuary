@@ -162,3 +162,32 @@ class TheWordingItIsGivenTests(unittest.TestCase):
         """`see the prompt` is only worth having if the card and the call cannot drift."""
         said = 'any unit under 70, and only on a weekday'
         self.assertEqual(self._body({'w': ('i', said)})['questions']['w']['criteria']['true'], said)
+
+
+class SubQDecidesOnTheSameRoad(unittest.TestCase):
+    "SubQ's Snap speaks Jev's API: the one client asks it by the card's type - its address, its model, its name on an error."
+    def test_a_subq_card_is_asked_at_subq_with_snap(self):
+        r = mock.Mock(status_code=200); r.json.return_value = {'answers': {'ok': {'type': 'noul', 'noul': 0.81}}}; r.text = ''
+        with mock.patch('taskuary.llm.post_retrying', return_value=r) as post:
+            out = jev.ask('sk-q', 'clean run', {'ok': ('clean?', 'nothing is wrong')}, kind='subq')
+        url, headers, body, _ = post.call_args[0]
+        self.assertEqual((url, body['model'], headers['Authorization']), ('https://api.subq.ai/v1/systemone', 'subq-snap-latest', 'Bearer sk-q'))
+        self.assertEqual(out, {'ok': (True, 0.81)})
+
+    def test_its_refusal_is_signed_subq(self):
+        r = mock.Mock(status_code=403, text='{"error":"model_not_allowed"}'); r.json.return_value = {}
+        with mock.patch('taskuary.llm.post_retrying', return_value=r), self.assertRaisesRegex(RuntimeError, r'^SubQ answered 403.*model_not_allowed'):
+            jev.ask('sk-q', 's', {'ok': ('i', 'c')}, kind='subq')
+
+    def test_the_same_card_writes_on_the_openai_shape(self):
+        from taskuary import llm
+        self.assertEqual(llm.OPENAI_COMPATIBLE['subq'], ('https://api.subq.ai/v1', 'subq-savant-latest'))
+        self.assertIn('subq', llm.AI_TYPES)
+
+    def test_a_subq_card_is_offered_where_a_decision_model_judges(self):
+        from taskuary import aidefaults
+        from taskuary.store import MemoryStore
+        s = MemoryStore()
+        cid = s.save_connector({'Type': 'subq', 'Name': 'SubQ', 'Active': 1, 'Secret': 'sk-q'}, 'owner')
+        cid = cid['ConnectorId'] if isinstance(cid, dict) else cid
+        self.assertIn(f'connector:{cid}', [o['value'] for o in aidefaults.judge_options(s)])

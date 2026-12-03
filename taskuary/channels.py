@@ -429,13 +429,17 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
                                    + ' - if this is a box you RDP into, PS remoting may need enabling: '
                                      'run Enable-PSRemoting -Force on it once (elevated)')
             detail = f"remote run OK on {(p.stdout or '').strip() or host} (your Windows credentials)"
-        elif c['Type'] == 'typesafe':
-            # not llm.test_ai: that asks for a completion, and this model has no completions. One
-            # real typed question is the only proof the key works.
+        elif c['Type'] in __import__('taskuary.jev', fromlist=['x']).DECIDERS:
+            # One real typed question is the only proof a decision key works (a decision model has no completions); a card that also
+            # writes (SubQ's chat model) is proved by a completion too
             from . import jev
+            t0 = time.time()
             got = jev.ask(c['Secret'] or '', 'A scheduled check ran and came back clean.',
-                          {'ok': ('is this a clean result?', 'nothing is wrong in it')})
-            detail = f"Jev answered: {got['ok'][1]:.2f} confident"
+                          {'ok': ('is this a clean result?', 'nothing is wrong in it')}, kind=c['Type'])
+            detail = f"{jev.DECIDERS[c['Type']][2]} decided: {got['ok'][1]:.2f} confident, {(time.time() - t0) * 1000:.0f} ms"
+            if c['Type'] in AI_TYPES:
+                from .llm import test_ai
+                detail += f'; {test_ai(store, cid)}'
         elif c['Type'] in AI_TYPES:
             from .llm import test_ai
             detail = test_ai(store, cid)

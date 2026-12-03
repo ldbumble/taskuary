@@ -1633,3 +1633,24 @@ def test_every_turn_set_done_says_when_it_ended():
     done = [r for r in rows if r['State'] == 'done']
     assert first['Key'] in [r['Key'] for r in done] and len(done) >= 2, rows
     assert all(json.loads(r['Body']).get('ended') for r in done), rows
+
+
+def test_the_card_queued_behind_the_first_comes_at_the_foot_of_the_same_turn_never_under_a_new_one():
+    """The fold walk, 2026-12-02 (the owner: "no typing above or below cards while waiting"): the agent raised a letter to Erin, then one to
+    Gail queued behind it; his Don't send on Erin's brought Gail's to the foot - and the turn at work was closed there and went on in a new row
+    under Gail's card, "working · Thinking..." under a card that waited. The turn is one turn: the card it raised comes at its foot, in it."""
+    from taskuary import cardqueue
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose', 'what': 'Write Erin'}, state='in_progress')
+    mail = lambda who: {'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'Origin': 'agent',
+                        'DraftText': json.dumps({'action': 'send_email', 'to': f'{who}@northwind.example', 'subject': 'Plans', 'text': f'Hi {who}, the plans.'})}
+    one = s.add_review(mail('erin')); chatlog.advance(s, tid)
+    chatlog.step(s, tid, 'sid1', 'call-2', {'k': 'tool', 'name': 'propose', 'what': 'Write Gail'}, state='in_progress')
+    two = s.add_review(mail('gail')); cardqueue.keep_queued(s, cardqueue.state(s, tid)); chatlog.advance(s, tid)
+    assert cardqueue.waited(s, tid, two), 'the second waited behind the first'
+    s.decide_review(one, 'rejected', None, 'owner'); chatlog.advance(s, tid)
+    items = chatlog.read(s, tid, 'everything')['items']
+    assert [x['kind'] for x in items] == ['turn'], [(x['kind'], x.get('id'), x.get('state')) for x in items]
+    assert [(c['review'], c['status']) for c in items[0]['cards']] == [(one, 'rejected'), (two, 'pending')], items[0]['cards']
+    assert items[0]['id'] == 't:1' and items[0].get('state') in ('working', 'starting', None), 'the turn at work is still the turn at work'

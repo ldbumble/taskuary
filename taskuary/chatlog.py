@@ -136,6 +136,11 @@ def _update(store, tid: int, old: dict, state, patch: dict) -> bool:
     with store.lock: return _update_(store, tid, old, state, patch)
 def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
     body = json.loads(old['Body'] or '{}')
+    # ...A CARD SETTLED IS WRITTEN ONCE (card.settle): nothing it holds moves after, by any road but its review's own write (advance: `rids`)
+    if old.get('View') and (state not in (None, old['State']) or any(body.get(k) != v for k, v in (patch or {}).items())):
+        msg = f"chatlog: {old['Key']} on task {tid} is a settled card - drawn as it settled, for good"
+        if _strict(): raise Frozen(msg)
+        logger.warning(msg); return False
     if (bad := _frozen(old['Kind'], old['State'], body, patch or {})):
         msg = f"chatlog: {old['Key']} on task {tid} keeps its {', '.join(bad)} - the record of what he saw"
         if _strict(): raise Frozen(msg)
@@ -146,6 +151,18 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
     _bump(store, tid)
+    return True
+
+
+def keep(store, tid: int, key: str, view: dict) -> bool:
+    "Card `key` is over: its view as it settled (card.final), the one copy its chat draws from then on - no step left on it. -> whether it changed."
+    j = json.dumps(view, default=str, sort_keys=True)
+    with store.lock:
+        if not (old := _row(store, tid, key)) or old.get('View') == j: return False
+        b = {k: v for k, v in json.loads(old['Body'] or '{}').items() if k not in ('step', 'status')}
+        store.cx.execute('UPDATE chatlog SET View=?, Body=?, Rev=Rev+1 WHERE Id=?', (j, json.dumps(b, default=str), old['Id']))
+        _bump(store, tid); store.cx.commit()
+    _poke(store, tid)
     return True
 
 
@@ -244,11 +261,17 @@ def _drawn(r: dict) -> bool:
     if r['Kind'] != 'card': return True
     if r['State'] == 'held': return False
     b = json.loads(r['Body'] or '{}')
-    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not b.get('was') and (b.get('status') or r['State']) not in ('pending', 'approved', 'edited', 'sent'))
+    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not b.get('was') and r['State'] not in ('pending', 'approved', 'edited', 'sent'))
 
 
 def _item(r: dict) -> dict:
     b = json.loads(r['Body'] or '{}')
+    if r['Kind'] == 'card':
+        b['status'] = r['State']                       # ...where a card stands is its row's State, its one copy
+        # ...a settled card is drawn as it settled (card.settle): its view as kept, never worked out again
+        if r.get('View') and (v := json.loads(r['View']).get(str(b.get('review')))):
+            from .card import shown
+            b['view'] = shown(v)
     # ...a card carries what it said (`was`) only while that is what it shows (card.drawn): one he pressed is its pressed card
     if r['Kind'] == 'card' and b.get('was') and b.get('status') not in ('passed', 'withdrawn', 'pending', 'rejected'): b.pop('was')
     return {**b, 'id': r['Key'], 'kind': r['Kind'], **({'state': r['State']} if r['State'] is not None else {}), 'at': b.get('at', r['At'])}
@@ -1142,12 +1165,13 @@ def came_in(store, tid: int) -> None:
 
 # ── THE CARDS (stage 5, D): advance is the only writer of card rows ───────────────────────────────────────────────────────────────────
 @_safe
-def advance(store, tid: int) -> None:
+def advance(store, tid: int, rids=()) -> None:
     """The cards on task `tid` (cardqueue.state) into the log: each card that waits is put as a pending card where it was raised (_turn_of)
     - its call is held at it (presswait), so nothing of its agent's is written under it while it waits; a card that stood is updated in place
-    as it is pressed, withdrawn or moved past, never moved. Every card is of the one line (cardqueue.in_line): one waits on his screen."""
+    as it is pressed, withdrawn or moved past, never moved. Every card is of the one line (cardqueue.in_line): one waits on his screen.
+    A card that is over (card.settle) is never read again - unless one of its reviews, `rids`, was written since: it is settled again."""
     from . import cardqueue
-    from .card import drawn as one
+    from .card import SETTLED_RIDS, drawn as one, settle as settle_card
     from .conversation import unwritten
     from .processing_unread import OWNER_ACTORS
     from .wrapup import OWNER_SID
@@ -1159,8 +1183,14 @@ def advance(store, tid: int) -> None:
     q = cardqueue.state(store, tid)
     if q['queued']: cardqueue.keep_queued(store, q)
     with store.lock:
-        rows = {r['Key']: dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
-    by = {r['ReviewId']: r for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))}
+        # ...A REVIEW WRITTEN AFTER ITS CARD SETTLED IS SETTLED AGAIN BY THE SAME DOOR (a post that failed and then went up - cardqueue's
+        # posted writer - told so as its review is written): its card is live for this pass only, never read as what it was before
+        if rids := [int(x) for x in rids or () if x]:
+            store.cx.execute(f"UPDATE chatlog SET View=NULL WHERE TaskId=? AND Kind='card' AND View IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(View) "
+                             f"WHERE CAST(key AS INTEGER) IN ({','.join('?' * len(rids))}))", (tid, *rids)); store.cx.commit()
+        rows = {r['Key']: dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NULL", (tid,))}
+        keys = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
+    by = {r['ReviewId']: r for r in store._rows(f'SELECT * FROM review WHERE TaskId=? AND ReviewId NOT IN ({SETTLED_RIDS}) ORDER BY ReviewId', (tid, tid))}
     # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
     # (the deleted reader drew it so; the log drew the first row as a card of its own)
     def _card(rv):
@@ -1178,7 +1208,7 @@ def advance(store, tid: int) -> None:
     for rid, u in first.items():
         if not (sp := cardqueue.step(u)): continue
         crow = rows.get(f"r:{rid}")
-        if f"r:{sp['ReviewId']}" in rows or bool(crow) and (json.loads(crow['Body'] or '{}').get('step') or {}).get('review') != sp['ReviewId'] \
+        if f"r:{sp['ReviewId']}" in keys or bool(crow) and (json.loads(crow['Body'] or '{}').get('step') or {}).get('review') != sp['ReviewId'] \
                 and not any(x['Status'] == 'pending' and not cardqueue._p(x).get('card') for x in u['rows']) and _line_under(store, tid, crow): own.add(sp['ReviewId'])
         else: steps[rid] = {'review': sp['ReviewId'], 'what': cardqueue.step_says(sp), 'card': cardqueue._p(sp).get('card'),
                             **({'press': 'done'} if cardqueue._p(sp).get('action') == pagestep.ACT else {}), **({'fill': True} if cardqueue._p(sp).get('fill') else {})}
@@ -1186,6 +1216,15 @@ def advance(store, tid: int) -> None:
     # ...one that came to the head after waiting behind another is put at the foot, even where a row of it was kept undrawn ('held') in its turn
     for rid in [r for r in first if (rows.get(f'r:{r}') or {}).get('State') == 'held' and cardqueue.waited(store, tid, r)]:
         with store.lock: store.cx.execute('DELETE FROM chatlog WHERE Id=?', (rows.pop(f'r:{rid}')['Id'],)); store.cx.commit()
+    # ...A CARD SETTLED IS OVER (card.settle): drawn as it settled, never read again. The chat went on past a card once anything stands under it
+    with store.lock:
+        foot = store.cx.execute(f"SELECT MAX(Id) AS i FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Kind IN ('turn',{','.join('?' * len(INPUTS))})",
+                                (tid, *INPUTS)).fetchone()['i'] or 0
+    def settle(k, r, rv):
+        rids = {*(json.loads(r['Body'] or '{}').get('rids') or ()), rv['ReviewId']}
+        rs = [y for y in by.values() if y['ReviewId'] in rids or rv.get('Batch') and y.get('Batch') == rv['Batch']]
+        settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']))
+    bare = lambda c: {k: v for k, v in c.items() if k != 'status'}      # ...where a card stands is its row's State, never a copy in its body
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
     for k, r in list(rows.items()):
         rv = by.get(json.loads(r['Body']).get('review'))
@@ -1207,7 +1246,7 @@ def advance(store, tid: int) -> None:
                 and (o := open_turn(store, tid)) and o['Id'] != r.get('Parent')):
             with store.lock:
                 store.cx.execute("UPDATE chatlog SET Key=?, State='passed', Body=?, Rev=Rev+1 WHERE Id=?",
-                                 (f"{k}:v{r['Id']}", json.dumps({**b, 'status': 'passed'}, default=str), r['Id']))
+                                 (f"{k}:v{r['Id']}", json.dumps(bare(b), default=str), r['Id']))
                 _bump(store, tid); store.cx.commit()
             rows.pop(k); continue
         # ...AND ONE WRITTEN IN THE TURN THAT RAISED IT READS ITS WORDS (walk 33, 2026-11-30: an email raised blank, written a beat later in the
@@ -1226,22 +1265,23 @@ def advance(store, tid: int) -> None:
             rows.pop(k); continue
         # ...and its words as its review now says them: the text a card kept while it waited is not the dismissed card's (a tracker comment
         # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
-        if st != r['State']: update(store, tid, k, state=st, status=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
+        if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
+        if st not in ('pending', 'held'): settle(k, r, rv)
     for rid, u in first.items():
-        if f"r:{rid}" not in rows and (rv := by.get(rid)):
-            put(store, tid, 'card', f"r:{rid}", {**_card(rv), 'rids': u['rids'], 'step': steps.get(rid), **({'status': 'pending'} if rid in steps else {})},
+        if f"r:{rid}" not in keys and (rv := by.get(rid)):
+            put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
                 parent=_foot_of(store, tid, rv) if cardqueue.waited(store, tid, rid) else _turn_of(store, tid, rv), state='pending', src=f"review:{rid}")
     for rid in own:
-        if f"r:{rid}" not in rows: put(store, tid, 'card', f"r:{rid}", {**_card(by[rid]), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
+        if f"r:{rid}" not in keys: put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
     # ...its step on the card it is the next press of only: pressed, that card is done; taken back or moved past, the card is as it was
     for k, r in rows.items():
         if k.count(':') == 1 and (want := steps.get(json.loads(r['Body'] or '{}').get('review'))) != json.loads(r['Body'] or '{}').get('step'): update(store, tid, k, step=want)
     # ...AND ONE HE PRESSED BEFORE ITS ROW WAS WRITTEN STILL STANDS (nothing he did vanishes): raised and pressed - or pressed and failed -
     # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it
     for rid, rv in by.items():
-        if f'r:{rid}' in rows or rv['Status'] == 'pending' or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
+        if f'r:{rid}' in keys or rv['Status'] == 'pending' or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
         if cardqueue.obsolete_read(store, tid, rv): continue      # ...a held read the gate lets through now was never his to answer, answered or not
-        if cardqueue._p(rv).get('card') in by: continue           # ...a card's own step stood on that card, never as one of its own
+        if (cd := cardqueue._p(rv).get('card')) and (cd in by or f'r:{cd}' in keys): continue     # ...a card's own step stood on that card (settled or not), never as one of its own
         # ...ONE QUEUED THAT NEVER CAME TO HIS SCREEN IS NEVER DRAWN - set aside, taken back or replaced while it waited, it was never his to see,
         # and nothing is drawn above his newest line (the owner, 2026-12-02: "everything should queue"); its agent is told (cardqueue.screen)
         wt = cardqueue.waited(store, tid, rid)
@@ -1249,7 +1289,8 @@ def advance(store, tid: int) -> None:
         c = _card(rv)
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent (card.drawn: greyed where it stood)
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
-        put(store, tid, 'card', f'r:{rid}', c, parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
+        put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
+        if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
 
 
 # ONE CALL'S CARD IS DRAWN ONCE IT IS FILED WHOLE (agenttools._many): its rows are filed one by one and share a Batch only at the end - drawn
@@ -1325,9 +1366,10 @@ def advance_soon(store, tid: int, rid: int = None) -> None:
     "The cards on task `tid` moved: put into the log by the one worker, never on the thread that wrote it."
     if getattr(store, '_closed', False) or getattr(store, '_closing', False): return
     try: ref = weakref.ref(store)
-    except TypeError: return advance(store, tid)                   # ...a store that cannot be held weakly is advanced where it was written
+    except TypeError: return advance(store, tid, (rid,))           # ...a store that cannot be held weakly is advanced where it was written
     with _SOON_LOCK:
-        _SOON[(id(store), int(tid))] = (ref, int(tid))
+        had = _SOON.get(k := (id(store), int(tid)))
+        _SOON[k] = (ref, int(tid), (had[2] if had else set()) | ({int(rid)} if rid else set()))     # ...and which of its reviews were written
         if not (_SOON_T[0] and _SOON_T[0].is_alive()):
             _SOON_T[0] = threading.Thread(target=_soon_loop, daemon=True, name='chatlog-cards'); _SOON_T[0].start()
     _SOON_GO.set()
@@ -1339,13 +1381,13 @@ def _soon_loop() -> None:
     while True:
         _SOON_GO.wait(); _SOON_GO.clear()
         with _SOON_LOCK: jobs = list(_SOON.values()); _SOON.clear()
-        for ref, tid in jobs:
+        for ref, tid, rids in jobs:
             st = ref()
             if st is None: continue
             with _SOON_RUN:
                 if getattr(st, '_closed', False) or getattr(st, '_closing', False): continue
                 _SOON_ON[0] = id(st)
-            try: advance(st, tid)
+            try: advance(st, tid, rids)
             finally:
                 with _SOON_RUN: _SOON_ON[0] = None; _SOON_RUN.notify_all()
             del st
@@ -1448,10 +1490,11 @@ def _serve(store, tid: int, level: str = None) -> dict:
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))
-    # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's
-    from .card import view_of
+    # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's - a settled
+    # one's as it settled (card.settle: its row carries it, an earlier version's is its review's kept one), only one still open worked out now
+    from .card import kept, view_of
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
-        if isinstance(c.get('review'), int) and (v := view_of(store, c['review'])): c['view'] = v
+        if isinstance(c.get('review'), int) and not c.get('view') and (v := kept(store, tid).get(c['review']) or view_of(store, c['review'])): c['view'] = v
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
     # ...AND THE TASK'S STATUS AS THIS VERY READ FINDS IT, read after what it draws (the recorded re-walk, 2026-12-02: for 0.4 s after a card was
     # raised the chat drew it waiting while the rail and the header, read apart, still said "agent working"): a card this read draws is in it

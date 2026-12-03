@@ -463,7 +463,8 @@ def send_probe(store, channel, mailbox: str = None) -> str:
         try: return json.loads(c.get('ConfigJson') or '{}')
         except ValueError: return {}
     kind = lambda c: str(c.get('Type') or '').lower()
-    cards = [c for c in store.list_connectors() if c.get('Active') and kind(c) in ('outlook', 'imap', *HOSTS)]
+    from .readonce import connectors
+    cards = [c for c in connectors(store) if c.get('Active') and kind(c) in ('outlook', 'imap', *HOSTS)]
     if mailbox:
         mine = [c for c in cards if str(_cfg(c).get('address') or _cfg(c).get('account') or '').lower() == str(mailbox).lower()]
         cards = mine or cards
@@ -521,8 +522,9 @@ def connect_fix(store, kind) -> dict | None:
     if not k: return None
     from .imapmail import HOSTS
     from . import connectorcatalog
-    cards = store.list_connectors()
-    live = {str(c.get('Type') or '').lower() for c in cards if c.get('Active')}
+    from .readonce import connectors
+    cards = connectors(store)
+    live ={str(c.get('Type') or '').lower() for c in cards if c.get('Active')}
     if k == 'email':
         # ...and a mailbox connected whose card cannot SEND (send_probe: no Mail.Send granted, no SMTP host) says so the same way, with its
         # fix: the reply card showed Copy alone, the reason only in Copy's hover, and nothing to press to get Send back

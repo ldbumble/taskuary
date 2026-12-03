@@ -66,10 +66,10 @@ export const triesAgain = (row) => isFailed(row) && row?.ActRetry === 1;
 export const actState = (row, live = true) => {
   const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {});
   // ...a post handed to its agent for the site says so, in the server's words (card._handed) - never "Posted" before anything went up
-  if (v.state === "handed") return { done: true, handing: !row?.post?.result?.told, said: v.words, url: "" };
-  // ...and one Taskuary puts up on the card itself (sitepost) says it is posting, then what came of it - its link, its picture - as the server keeps it
-  if (v.state === "pressed" && (v.posting || row?.post?.result?.posting)) return { done: true, posting: true, said: v.words || "Posting in the browser…", url: "" };
-  if (v.mark === "approved") return { done: true, said: v.went || row?.post?.result?.done === "posted" ? v.words : w.done, url: v.url || row?.post?.result?.url || "" };
+  if (v.state === "handed") return { done: true, handing: v.words.startsWith(HANDING), said: v.words, url: "" };
+  // ...and one Taskuary puts up on the card itself (sitepost) says it is posting, then what came of it - its link, its picture - as its view keeps it
+  if (v.state === "pressed" && v.posting) return { done: true, posting: true, said: v.words || "Posting in the browser…", url: "" };
+  if (v.mark === "approved") return { done: true, said: v.posted ? v.words : w.done, url: v.url };
   if (v.state === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };

@@ -610,7 +610,8 @@ CREATE TABLE IF NOT EXISTS shown (TaskId INTEGER, Key TEXT, Seq INTEGER, Host TE
 -- ONE LOG PER TASK (chatlog.py): each thing the chat draws, appended once, at the place it gets then (`Id`) - nothing renumbers, re-sorts or
 -- re-dates it; what can change (a turn's state, a card pressed) is updated in place (`State`, `Body`, `Rev`). Every card that waits stands
 CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Key TEXT NOT NULL, Kind TEXT NOT NULL, Parent INTEGER,
-  At REAL NOT NULL, Src TEXT, Body TEXT NOT NULL, State TEXT, Rev INTEGER NOT NULL DEFAULT 0, UNIQUE(TaskId, Key));
+  At REAL NOT NULL, Src TEXT, Body TEXT NOT NULL, State TEXT, Rev INTEGER NOT NULL DEFAULT 0, View TEXT, UNIQUE(TaskId, Key));
+-- ...and a card that is over, its view as it settled ({review id: view}, card.settle) - written once, drawn as it is; NULL while it is live
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
 DROP INDEX IF EXISTS one_live_card;
 CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT);
@@ -1265,6 +1266,9 @@ class SQLiteStore:
             # ...and Warn: its text read as an attempt to instruct an AI (batch.injections)
             for c in ('Sha', 'Propose', 'Fix', 'FixAt', 'FixLink', 'Trusted', 'Screen', 'Warn'):
                 if c not in bcols: self.cx.execute(f'ALTER TABLE batch_item ADD COLUMN {c} TEXT')
+            # a card that is over keeps its view as it settled (card.settle): the one copy its chat draws
+            if 'View' not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog)')}:
+                self.cx.execute('ALTER TABLE chatlog ADD COLUMN View TEXT')
             # a rule meant for one mailbox names it (policy.matches): blank, as every rule before it, is every mailbox
             if 'Mailbox' not in {r[1] for r in self.cx.execute('PRAGMA table_info(policy)')}:
                 self.cx.execute('ALTER TABLE policy ADD COLUMN Mailbox TEXT')

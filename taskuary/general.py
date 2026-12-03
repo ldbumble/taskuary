@@ -551,7 +551,8 @@ def provider_options(store) -> list:
         cmd = hub_agents.cli_of(conn, key)
         out.append({'id': f'cli:{key}', 'pick': f'cli:{key}', 'type': 'cli', 'cmd': cmd,
                     'label': name_of(cmd), 'model': conn.get('model') or '', 'connection': True})
-    for row in store.list_connectors():
+    from .readonce import connectors
+    for row in connectors(store):
         if row.get('Type') not in llm_mod.AI_TYPES or not row.get('Active'): continue
         if not row.get('HasSecret') and row.get('Type') != 'ollama': continue
         try: cfg = json.loads(row.get('ConfigJson') or '{}')

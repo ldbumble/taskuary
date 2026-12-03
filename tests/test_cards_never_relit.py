@@ -87,3 +87,108 @@ def test_a_card_his_line_greyed_is_still_told_after_the_turn_it_began_ends_a_sec
     w.read(); w.types('First something else - then we redo these.', 'l-redo')
     time.sleep(1.1); w.post(text='Something else entirely.'); w.says('That is set up.')
     assert 'Greyed for good' in cardqueue.screen(w.s, w.tid)
+
+
+# A SETTLED CARD IS WRITTEN ONCE, WHERE IT STOOD (the owner, 2026-12-02: "Once we are past cards old cards mean nothing. we don't need status..
+# once the next turn goes or it's clicked it's settled" / "we can have visuals yes but otherwise straight transcripts"): its view goes into the
+# chat's own row as it settles (card.settle), and every read after draws it as stored - only the card still waiting is worked out live.
+from tests.contract.test_cards_stay_contract import OWNER, c  # noqa: E402
+
+
+def _views(got) -> dict:
+    return {k['review']: k.get('view') for x in got['items'] for k in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
+
+
+def _asks(w, words) -> int:
+    "His line, and the turn it begins: what the agent raises next is raised in that turn. -> how many cards the task held before."
+    had = w.s._one('SELECT COUNT(*) AS n FROM review')['n']
+    w.types(words, f'l-ask-{had}'); return had
+
+
+def _dismissed(w, n):
+    "`n` separate cards, each raised by its own call and dismissed by his press, one after another (each the next in line once the last is)."
+    had = _asks(w, 'Post the portal notes.')
+    rids = [w.post(text=f'Portal note {had + i}.') for i in range(n)]; w.says('They are set up.')
+    for rid in rids: w.read(); w.press(rid, 'reject')
+    assert all(w.s.get_review(r)['Status'] == 'rejected' for r in rids)
+    return rids
+
+
+def test_a_settled_card_is_drawn_as_it_settled_whatever_its_row_says_after(w):
+    a = w.post(); w.says('Set up for your press.'); w.read()
+    assert w.press(a)['ok']
+    was = _views(w.read())[a]
+    assert was['state'] == 'done' and was['mark'] == 'approved'
+    w.s._exec("UPDATE review SET Status='superseded', ActError='the site refused it', DecideNote='failed' WHERE ReviewId=?", (a,))
+    assert _views(w.read())[a] == was, 'a card that is over is drawn as it settled, never worked out again'
+    got = c.get(f'/api/tasks/{w.tid}', headers=OWNER).json()
+    assert next(r for r in got['reviews'] if r['ReviewId'] == a)['view'] == was, 'the task read says the same'
+
+
+def test_opening_a_task_reads_no_row_per_settled_card(w, monkeypatch):
+    from taskuary import chatlog
+    from tests.processing.test_cold_rail_after_restart import _traced
+    def count():
+        chatlog.settled(10); w.read()                 # ...settled and drawn once; the open counted is the next
+        reads = _traced(w.s, monkeypatch); w.read(); n = len(reads)
+        for cx in (w.s.cx, w.s._rail_cx, *w.s._readers):
+            if cx is not None: cx.set_trace_callback(None)
+        return n
+    _dismissed(w, 2); two = count()
+    _dismissed(w, 18); twenty = count()
+    assert twenty - two < 12, f'twenty settled cards ran {twenty} statements, two {two}'
+
+
+def test_the_card_that_waits_is_live_and_its_press_works_beside_settled_ones(w):
+    _dismissed(w, 3)
+    _asks(w, 'Now the launch post.'); a = w.post(text='The ledger portal is live.'); w.says('Set up for your press.')
+    v = _views(w.read())[a]
+    assert v['state'] == 'pending' and v['waits'] and v['lit']
+    assert w.press(a)['ok'] and _views(w.read())[a]['mark'] == 'approved'
+
+
+def test_a_restart_keeps_every_settled_card_as_it_was_drawn(w, tmp_path):
+    from unittest import mock
+    from taskuary import server
+    from taskuary.store import SQLiteStore
+    rids = _dismissed(w, 3)
+    _asks(w, 'Now the launch post.'); a = w.post(); w.says('Set up for your press.')
+    before = w.read()
+    w._on.stop(); w.s.close()
+    w.s = SQLiteStore(str(tmp_path / 'taskuary.db')); w._on = mock.patch.object(server, 'store', w.s); w._on.start()
+    after = w.read()
+    assert [x['id'] for x in after['items']] == [x['id'] for x in before['items']]
+    assert {k: v for k, v in _views(after).items() if k in rids} == {k: v for k, v in _views(before).items() if k in rids}
+    assert _views(after)[a]['waits'] and w.press(a)['ok'], 'the card that waited still waits, and its press works'
+
+
+def test_a_failed_post_is_over_once_the_chat_moves_past_it_and_reads_posted_once_it_went_up(w):
+    """The shape of a post handed to its agent for the site: its turn ended unfinished (cardqueue.unfinished - failed, Try again lit), and the
+    agent's next look found it up (the posted writer, review_overcome). Live while he may still Try again; over once his line moves the chat
+    past it; and the write that says it went settles it again - the chat never reads failed over a post that went."""
+    from taskuary import card, chatlog
+    from taskuary.browsergate import OVERCOME
+    from taskuary.proposals import FAILED_NOTE
+    a = w.post(); w.says('Set up for your press.'); w.read()
+    assert w.press(a)['ok']
+    w.s._exec("UPDATE review SET Status='superseded', DecideNote=?, ActError='the agent stopped without finishing it', ActRetry=1 WHERE ReviewId=?", (FAILED_NOTE, a))
+    w.s._review_changed(a); chatlog.settled(10)
+    kept = lambda: w.s._one('SELECT View FROM chatlog WHERE TaskId=? AND Key=?', (w.tid, f'r:{a}'))['View']
+    assert _views(w.read())[a]['state'] == 'failed' and kept() is None, 'a failed press he may still Try again is live'
+    _asks(w, 'Leave it for now.'); w.read()
+    assert kept(), 'the chat went on past it: it is over, kept as it stood'
+    assert w.s.review_overcome(a, w.s.get_review(a)['DraftText'], OVERCOME); chatlog.settled(10)
+    v = _views(w.read())[a]
+    assert v['mark'] == 'approved' and v == card.view(w.s, w.s.get_review(a)), 'the chat says what the review says'
+
+
+def test_a_card_settled_before_its_view_was_kept_is_kept_the_first_time_its_task_opens(w):
+    "A task from an older build: its settled cards carry no view. The first open keeps each, once; the next writes nothing."
+    rids = _dismissed(w, 3); want = _views(w.read())
+    w.s._exec("UPDATE chatlog SET View=NULL WHERE TaskId=? AND Kind='card'", (w.tid,))
+    assert _views(w.read()) == want
+    n = w.s._one("SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (w.tid,))['n']
+    assert n == len(rids), 'each settled card kept again, once'
+    rev = w.s._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (w.tid,))['Rev']
+    w.read()
+    assert w.s._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (w.tid,))['Rev'] == rev, 'a second open writes nothing'

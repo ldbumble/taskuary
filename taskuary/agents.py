@@ -970,7 +970,8 @@ PICKED_ONLY = ('hipaa_ai',)
 def ready_connector(store) -> dict | None:
     """The first AI connector that can answer right now - what llm._build_llm runs for an empty pick. Never a PICKED_ONLY card."""
     from .llm import AI_TYPES
-    return next((c for c in store.list_connectors() if c['Type'] in AI_TYPES and c['Type'] not in PICKED_ONLY
+    from .readonce import connectors
+    return next((dict(c) for c in connectors(store) if c['Type'] in AI_TYPES and c['Type'] not in PICKED_ONLY
                  and c['Active'] and (c['HasSecret'] or c['Type'] == 'ollama')), None)
 
 

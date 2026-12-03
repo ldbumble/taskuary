@@ -172,7 +172,9 @@ def _job():
     return _JOB['h']
 
 WATCH_SH = ('l=" "; while read op t; do case $op in a) l="$l$t ";; d) l=$(printf %s "$l" | sed "s/ $t / /");; esac; done; '
-            'for t in $l; do kill -TERM -- "$t" 2>/dev/null; done; sleep 2; for t in $l; do kill -KILL -- "$t" 2>/dev/null; done')
+            'for t in $l; do kill -s TERM -- "$t" 2>/dev/null; done; sleep 2; for t in $l; do kill -s KILL -- "$t" 2>/dev/null; done')
+# ...`kill -s SIG --`, the one spelling every sh takes: dash (Debian's and Ubuntu's /bin/sh) refuses `kill -TERM -- -<group>` as "Illegal number",
+# so on Linux an app killed outright left every agent it started running
 def _watch(line: str):
     "POSIX: hand the watchdog one line (`a <target>` to end at our death, `d <target>` to forget), starting it on first use."
     with _TIE_LOCK:

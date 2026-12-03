@@ -29,7 +29,10 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
 from taskuary import spawn as _spawn
-_TEST_ROOT = Path(_spawn.own_temp('taskuary_pytest_')).resolve()
+# ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
+# the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his
+_TEST_ROOT = Path(_spawn.own_temp('taskuary_pytest_', '/var/tmp' if os.name != 'nt' and Path(tempfile.gettempdir()).resolve().is_relative_to('/tmp')
+                                  and os.access('/var/tmp', os.W_OK) else None)).resolve()
 _TASKUARY_HOME = _TEST_ROOT / 'taskuary'
 _USER_HOME = _TEST_ROOT / 'user'
 _TEMP_HOME = _TEST_ROOT / 'tmp'

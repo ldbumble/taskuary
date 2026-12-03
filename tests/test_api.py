@@ -455,6 +455,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.get('/api/tasks', params={'q': 'no such words here'}).json()['data'], [])
 
     def test_feed_304s_when_nothing_changed(self):
+        from taskuary import chatlog
+        chatlog.settled(10)             # ...an earlier test's cards, still being put by the chatlog worker, are a write between the two GETs
         r1 = c.get('/api/feed')
         self.assertEqual(r1.status_code, 200)
         tag = r1.headers.get('etag')

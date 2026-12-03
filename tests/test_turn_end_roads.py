@@ -145,3 +145,31 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
     with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(term, 'session_for', return_value=None):
         turnend.STOPPED_AT.clear()
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
+
+
+def _codex_turn(said: str):
+    "A Codex chat turn as codex-acp sends it: its words (if any), then its end_turn call -> (the lines the page draws for the turn, the call's answer)."
+    from taskuary import conversation
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    conversation.hear(s, tid, turn=True)
+    if said: chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': said}})
+    end = {'did': 'Your reply to Erin went out; the scope waits on her answer.', 'nothing_left': False}
+    chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': 'e1', 'kind': 'execute', 'title': 'mcp.taskuary.end_turn',
+                                        'status': 'in_progress', 'rawInput': {'server': 'taskuary', 'tool': 'end_turn', 'arguments': end}})
+    told = agenttools.call(s, tid, 'end_turn', end, {})
+    chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': 'e1', 'status': 'completed'})
+    turnend.file(s, tid, 'cx1', 'acp', said, answer=True)
+    t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][-1]
+    return [x['text'] for x in t['steps'] if x['k'] == 'said'] + ([t['tail']] if t.get('tail') else []), told
+
+
+def test_a_turn_has_one_closing_line_the_end_turn_summary_drawn_only_where_it_said_nothing():
+    """The live shape (a Codex chat, 2026-12-02): after his Send the agent said where things stood, called end_turn - answered "it shows on the
+    task when your answer is filed" - and wrote a second message (its own, by its message id) saying it again. end_turn is the turn's record
+    (rail, phone, the turn's row); in the chat it is drawn only where the turn said nothing, and its answer says which: no answer is left owed."""
+    lines, told = _codex_turn('I see you sent the reply to Erin. The next step depends on her answer about the scope.')
+    assert lines == ['I see you sent the reply to Erin. The next step depends on her answer about the scope.'], lines
+    assert 'when your answer is filed' not in told and 'your words' in told.lower(), told
+    lines, told_silent = _codex_turn('')
+    assert lines == ['Your reply to Erin went out; the scope waits on her answer.'], 'a silent turn: its summary drawn, once'
+    assert told_silent != told and '`did`' in told_silent, told_silent

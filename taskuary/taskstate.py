@@ -67,7 +67,7 @@ def job(store, tid: int) -> str:
     - job met or not, the reply sent or not; his live task: he asked about a reply that waited, his line set its card aside, and its agent
     answered him and raised nothing - he had to ask for the email again). The task's, never a card's: the chat is a transcript, and a card it
     moved past has no status to follow. Whatever the job is - a reply, a post, a hand-off, a to-do - the same three reads: what went back to
-    whoever wrote (`went`, the rail's own read), what his presses did (the ledger's done cards, in the card's one sentence), and the to-dos
+    whoever wrote (`went`, the rail's own read), which cards his presses went through on (the ledger's done cards, named - their sentences are their own lines), and the to-dos
     still open. '' on a closed task."""
     import json
     from .ingest import is_ours
@@ -81,7 +81,9 @@ def job(store, tid: int) -> str:
         out.append(f"a reply went from it ({w['at'][5:16]}), after {who}'s newest message" if w.get('reply') and w['at'] >= at(m) else
                    f"no reply to {who}'s newest message ({at(m)[5:16]}) has gone from it")
     done = [b for r in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' ORDER BY Id", (tid,)) if (b := json.loads(r['Body'] or '{}')).get('state') == 'done']
-    out.append('his presses did: ' + ' '.join(str(b.get('said') or '').strip() for b in done[-JOB_DONE:]) if done else 'no press of his has done anything on it yet')
+    # ...named by card, never in its sentence again: the card's own line says what the press did, once (a press read twice was a press done twice)
+    out.append('his presses went through on ' + ', '.join(f"card rv{b.get('rid')}" + (f" ({b['what']})" if b.get('what') else '') for b in done[-JOB_DONE:])
+               if done else 'no press of his has done anything on it yet')
     if (todo := [i['text'] for i in store.task_checklist(tid) if not i.get('done')]):
         out.append(f"{len(todo)} to-do{'s' if len(todo) > 1 else ''} open: " + '; '.join(' '.join(str(x).split())[:120] for x in todo[:JOB_DONE]))
     return 'WHERE THIS TASK STANDS: ' + '. '.join(x.rstrip('.') for x in out) + '.'

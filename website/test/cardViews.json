@@ -31,7 +31,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -65,7 +67,9 @@
     "lit": false,
     "aside": "",
     "doubt": true,
-    "send": "sending"
+    "send": "sending",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -99,7 +103,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -133,7 +139,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -167,7 +175,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -201,7 +211,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -235,7 +247,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -269,7 +283,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -305,7 +321,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -339,7 +357,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -373,7 +393,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -407,7 +429,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -441,7 +465,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -475,7 +501,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -509,7 +537,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -545,7 +575,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -579,7 +611,9 @@
     "lit": false,
     "aside": "",
     "doubt": true,
-    "send": "sending"
+    "send": "sending",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -613,7 +647,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -647,7 +683,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -681,7 +719,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -715,7 +755,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -749,7 +791,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -783,7 +827,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -819,7 +865,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -853,7 +901,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -887,7 +937,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -921,7 +973,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -955,7 +1009,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -989,7 +1045,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1023,7 +1081,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1059,7 +1119,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1093,7 +1155,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1127,7 +1191,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1161,7 +1227,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1195,7 +1263,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1229,7 +1299,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1263,7 +1335,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1299,7 +1373,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1333,7 +1409,9 @@
     "lit": false,
     "aside": "",
     "doubt": true,
-    "send": "sending"
+    "send": "sending",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1367,7 +1445,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1401,7 +1481,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1435,7 +1517,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1469,7 +1553,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1503,7 +1589,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1537,7 +1625,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1573,7 +1663,9 @@
     "lit": true,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1607,7 +1699,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1641,7 +1735,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1675,7 +1771,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1709,7 +1807,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1743,7 +1843,9 @@
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1777,7 +1879,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1811,7 +1915,9 @@
     "lit": false,
     "aside": "",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  },
@@ -1845,7 +1951,9 @@
     "lit": false,
     "aside": "Moved to the card below",
     "doubt": false,
-    "send": ""
+    "send": "",
+    "posting": false,
+    "went": false
    }
   }
  }

@@ -69,6 +69,9 @@ export const actState = (row, live = true) => {
   if (v.state === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };
+  // ...A TAB MOVED OFF ITS CARD (cardqueue.move_on) WENT NOWHERE AND WAS NOT REFUSED (walk 5: Reddit's tab read "✗ Not posted" while it waited
+  // to come back below): it says where it went, never a not-done he never pressed
+  if (v.mark === "moved") return { done: false, moved: true, said: v.aside || "Moved to the card below" };
   // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30); only his own no is "dismissed"
   const aside = ASIDE.find((a) => v.aside.startsWith(a));
   return { done: false, said: aside ? `${aside} - ${w.undone.toLowerCase()}` : v.mark === "dismissed" ? `${w.undone} · dismissed` : w.undone };

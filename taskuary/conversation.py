@@ -278,20 +278,22 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     stamp is no finer - by the order the store took them in: a line knows the newest message that was there when it was typed (came).
     ...AND NEVER ABOVE WHAT WAS DRAWN: what was on the task before his oldest waiting line was typed stood in the chat already - from that
     line on, what comes in waits by the box with it (items) - so those keep the order they stood in, ahead of the rest."""
-    from . import agenttools, general
+    from . import general
     tid, now = int(tid), time.time()
-    # ...a turn begins told what its model never received of the turn before (agenttools.unreceived): a restart between left it awaiting
-    if turn:
-        try: agenttools.unreceived(store, tid)
-        except Exception as e: logger.warning(f'task {tid}: what its model received last turn was not read - {e}')
     rows = [x for x in lines if isinstance(x, dict)]
     first = min((_after(x.get('Body')) for x in rows), default=INF)
     # (where, kind, name) - where: (0, when it joined, id) it stood drawn | (1, its second, the newest message before it, kind, place) | (2, n) sent now
     refs = []
     if turn or standing:
         since = _since(store, tid) - 1
+        # ...AND EVERY MESSAGE THE CHAT DOES NOT HOLD YET, HOWEVER LONG AGO IT CAME (the owner's live task, 2026-12-03: a Teams message made a
+        # task, Taskuary's own note was filed before the agent's first turn, and `since` then read the message as older than the hand-over - it
+        # was drawn only once the turn was over, under all of it): a turn never begins above a message that came before it
+        from . import chatlog
+        drawn = chatlog.mail_in(store, tid)
         # ...a mail by when it CAME (came): a mail held up on its way was placed by its Date, above the line he typed before it came
-        refs += [((0, x['T'], x['MessageId']) if x['MessageId'] <= first else (1, *came(x)), 'mail', str(x['MessageId'])) for x in _mail(store, tid) if x['T'] >= since]
+        refs += [((0, x['T'], x['MessageId']) if x['MessageId'] <= first else (1, *came(x)), 'mail', str(x['MessageId'])) for x in _mail(store, tid)
+                 if x['T'] >= since or f"m:{x['MessageId']}" not in drawn]
         # ...a press stands where he made it (his stop is drawn the moment it is pressed): the lines that waited enter under it
         refs += [((0, ep(p[1]), i), 'press', str(p[0])) for i, p in enumerate(general.presses(store, tid)) if ep(p[1]) >= since]
     refs += [((1, *came(x)), 'line', str(x.get('LineId') or '')) if isinstance(x, dict) else ((2, i), 'line', str(x))

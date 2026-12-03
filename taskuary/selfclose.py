@@ -327,6 +327,7 @@ NEVER_CLOSES = ('Taskuary did not close the task - closing it is the owner\'s, w
 # the markers become the task's pending reply as written (wrapup.agent_reply) and stay in the chat too.
 REPLY_OPEN, REPLY_CLOSE = '[[TASKUARY-REPLY]]', '[[/TASKUARY-REPLY]]'
 # ...its opening may say who hears it (2026-11-06): [[TASKUARY-REPLY answers=12 only=yes cc="a@x.example, b@y.example" why="..."]] (reply_who)
+_REPLY_UNCLOSED = re.compile(r'\[\[\s*TASKUARY[-_ ]?REPLY\b.*', re.I | re.S)
 _REPLY_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?REPLY(?:\s+(?P<who>[^\]]*?))?\s*\]\](?P<said>.*?)\[\[\s*/\s*TASKUARY[-_ ]?REPLY\s*\]\]', re.I | re.S)
 _WHO_RE = re.compile(r'(to|answers|only|cc|why)\s*=\s*(?:"([^"]*)"|(\S+))', re.I)
 REPLY_LINE = (f'REPLYING FOR THE OWNER: the answer the person who asked will get goes exactly between {REPLY_OPEN} and {REPLY_CLOSE} - '
@@ -615,7 +616,9 @@ def for_screen(text: str) -> str:
     (2026-10-15); a done line left in kept the last paragraph from matching the answer, so it was drawn twice again (walk 2026-10-29)."""
     # ...and no show line: its file is drawn under the answer, and left in it kept the answer drawn twice again (stress test 2026-11-02)
     # ...and no summary block: it is the turn's three parts, drawn under the answer from the row it is filed as (Task 3.5)
-    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', without_summary(_REPLY_RE.sub('', without_ask(text)))))[0])[0])
+    # ...and a reply block still open - its close not streamed yet, or never written - to the end of the text, as a summary's is (walk 8,
+    # 2026-12-03: "[[TASKUARY-REPLY answers=6 only=yes ..." stood in the chat): the letter is its card's, never the chat's
+    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', without_summary(_REPLY_UNCLOSED.sub('', _REPLY_RE.sub('', without_ask(text))))))[0])[0])
 
 
 _ASK_ONE = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\]\s*:?', re.I)

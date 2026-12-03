@@ -532,6 +532,12 @@ def _ask(store, tid, sid, site, rid, text, watch):
 
 # A HAND-OVER NAMES THE SITE AS HE KNOWS IT (design round 5, 2026-11-19: "Sign in to 127.0.0.6 to continue" over a vendor's sign-up page): a
 # site reached by a bare address is called by its page's own title; a named one by its name. What a fill is pinned to stays the address
+def named(name, sid: str = '') -> str:
+    "A site's name as a card says it: a bare address is no name - the page's own is read again (a snapshot taken before its title stood), else ''."
+    n = str(name or '').strip()
+    bare = lambda x: _ip(x) or _ip(x.rsplit(':', 1)[0])
+    if not bare(n): return n
+    return '' if bare(got := page_name(sid, n.rsplit(':', 1)[0] if not _ip(n) else n) if sid else n) else got
 def page_name(sid: str, site: str) -> str:
     if not _ip(site): return site
     try:
@@ -713,8 +719,8 @@ def _ready_code(store, tid, sid, site) -> bool:
     from . import workerstate as ws
     sess = ws._live(tid)
     if not sess or not hasattr(sess, 'send_prompt') or getattr(sess, 'sid', sid) != sid: return False
-    try: sess.send_prompt(READY_CODE.format(site=site), as_owner=False); return True
-    except Exception as e: logger.info(f'task {tid}: the code page was not made ready by its agent - {e}'); return False
+    from .general import _next_turn
+    _next_turn(store, tid, sess, READY_CODE.format(site=site)); return True          # ...never a turn run inside the caller's press (_continue)
 
 
 def _code_of(key):
@@ -811,7 +817,12 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
         from .general import GeneralSession
         # ...and a turn still at work - it handed the sign-in over and went on with the job (browserview.hand_over) - hears it in that turn
         if isinstance(sess, GeneralSession) and getattr(sess, 'busy', False) and sess.steer(said): pass
-        elif hasattr(sess, 'send_prompt'): sess.send_prompt(said, as_owner=False, **({'since': time.time()} if isinstance(sess, GeneralSession) else {}))
+        # ...A PRESS NEVER WAITS ON THE TURN IT WAKES (walk 8, 2026-12-03: his I'm done on a code card ran its agent's whole next turn inside the
+        # press - 443 s holding the card's claim, "This is already being done" to his second press, the next card queued out of sight behind
+        # it): told by the one threaded road every wake takes (general._next_turn), the press answered at once and its card settled
+        elif hasattr(sess, 'send_prompt'):
+            from .general import _next_turn
+            _next_turn(store, tid, sess, said, pressed=True, **({'since': time.time()} if isinstance(sess, GeneralSession) else {}))
         else: term.type_into(sess, said, brief=True)      # Taskuary's, never the owner's line
     except Exception as e:
         logger.warning(f'signin: task {tid} signed in to {site}, but the agent was not told - {e}')

@@ -618,8 +618,6 @@ CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER
 -- ...and which review each settled card holds (chatlog.keep, with its View): "is this card over" read by its own column, never out of every View
 CREATE TABLE IF NOT EXISTS kept (ReviewId INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Card INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_kept ON kept(TaskId);
--- AN ANSWER GIVEN IN A CODE CELL, ITS MODEL'S RECEIPT STILL TO READ (agenttools.confirm): kept past a restart, where its Codex record says
-CREATE TABLE IF NOT EXISTS awaiting (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Said TEXT NOT NULL, Home TEXT, Thread TEXT);
 -- WHAT A TASK'S AGENT IS TOLD BETWEEN TURNS (events.py): each fact once, written where it happens - a message on the task, his line, a card's
 -- state, his press, Taskuary's note - and the one agent's cursor into them (`Upto`; `Told`: ids past it a turn at work was handed already)
 CREATE TABLE IF NOT EXISTS event (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, At REAL NOT NULL, Kind TEXT NOT NULL, Key TEXT NOT NULL,
@@ -1499,6 +1497,8 @@ class SQLiteStore:
             # THE ADVISOR LIGHTS NO BUTTON (the owner, 2026-11-15: "remove the entire advisor from buttons thing"): its judgements (advice) and
             # the press log that measured them (advice_press) are dropped from every home; advice_decision keeps a duplicate pair's survivor alone
             self.cx.execute('DROP TABLE IF EXISTS advice'); self.cx.execute('DROP TABLE IF EXISTS advice_press')
+            # ...and the answers a Codex code cell was given, awaiting its model's receipt: Codex calls our tools directly now (harness.DIRECT)
+            self.cx.execute('DROP TABLE IF EXISTS awaiting')
             self.cx.execute('CREATE TABLE IF NOT EXISTS advice_decision (Key TEXT PRIMARY KEY, Stamp TEXT, Json TEXT, At TEXT)')
             self.cx.execute("DELETE FROM advice_decision WHERE Key NOT LIKE 'pair:%'")
             # ...and each learned line's SECTION (Reader holds its slug now), whom it is about (Subject: the address in a people line)
@@ -2873,8 +2873,8 @@ class SQLiteStore:
                   'DELETE FROM session_resume WHERE TaskId=?',
                   # ...and its worker's events: a question it asked stayed open, and a deleted task still raised its toast (email walk 2026-10-29)
                   'DELETE FROM worker_event WHERE TaskId=?',
-                  # ...and its chat: its log, its settled cards, the answers awaiting its model's receipt - and, last, its name (CHAT_INPUTS)
-                  'DELETE FROM chatlog WHERE TaskId=?', 'DELETE FROM kept WHERE TaskId=?', 'DELETE FROM awaiting WHERE TaskId=?',
+                  # ...and its chat: its log, its settled cards, and, last, its name (CHAT_INPUTS)
+                  'DELETE FROM chatlog WHERE TaskId=?', 'DELETE FROM kept WHERE TaskId=?',
                   'DELETE FROM task WHERE TaskId=?', 'DELETE FROM chatlog_task WHERE TaskId=?'):
             self._exec(q, (task_id,))
         self._bump_snapshots()
@@ -5173,6 +5173,10 @@ class SQLiteStore:
             self._bump_snapshots()
             from . import events                 # ...one event on the task: what its agent hears of it (events.py)
             events.arrived(self, mid, task_id)
+            # ...AND IT IS IN ITS TASK'S CHAT AS IT LANDS, never only once somebody reads the task (chatlog.came_in, by the log's own worker): a
+            # chat written by its readers drew a message where the first read after it found it, not where it came
+            from . import chatlog
+            chatlog.advance_soon(self, task_id, whole=True)
             self._poke('feed-changed', 'task-changed', message_id=mid, task_id=task_id)
         else:
             self._poke('feed-changed', message_id=mid)
@@ -7332,7 +7336,8 @@ class SQLiteStore:
         for a in self._rows('SELECT a.* FROM attachment a JOIN message m ON m.MessageId=a.MessageId WHERE m.TaskId=? ORDER BY a.AttachmentId',
                             (task_id,)): atts.setdefault(a['MessageId'], []).append(a)
         reviews = self._rows('SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject FROM review rv '
-                             'LEFT JOIN message m ON m.MessageId=rv.MessageId WHERE rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept '
+                             'LEFT JOIN message m ON m.MessageId=COALESCE(rv.AnswersMid, rv.MessageId) '      # ...the message it ANSWERS, as every reader (_REVIEW_FROM)
+                             'WHERE rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept '
                              'WHERE TaskId=? AND ?) ORDER BY rv.ReviewId DESC', (task_id, task_id, live))
         # ...and a reply to a promise's own mail answers whom it was made to, not its author: "sends this to Alex Doyle" was the owner
         if (p := self.promised_in(t)) and any(r.get('MessageId') == p['MessageId'] for r in reviews):

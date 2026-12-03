@@ -2504,7 +2504,10 @@ def _task_detail(task_id: int, rev: str = '', opened: bool = False, whole: bool 
     from . import card, cardqueue, conversation
     q = cardqueue.state(store, task_id)
     settled = card.kept_rows(store, task_id)
-    d['reviews'] = [r for r in d['reviews'] if not cardqueue.obsolete_read(store, task_id, r)]
+    # ...ONE ROW A REVIEW, the settled one where a card settled between the two reads (walk 8, 2026-12-03: a set's tabs sent live and settled in
+    # one answer - the page drew each tab twice, and kept them until it was read again)
+    over = {r['ReviewId'] for r in settled}
+    d['reviews'] = [r for r in d['reviews'] if r['ReviewId'] not in over and not cardqueue.obsolete_read(store, task_id, r)]
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]
@@ -5531,6 +5534,16 @@ def press_review(st, rid: int, body: DecideBody):
         # ...against the thread as the store holds it: what came in arrives by the mail's own poll, never a poll his press waits on (the code
         # judge, 2026-12-03: a Send's poll was 73 of its statements, and a sync behind refused his press)
         moved, latest = context_moved(st, rv)
+        # ...AN AGENT'S CARD GOES ON THIS PRESS, AS SHOWN (the owner, 2026-12-03: what comes in while a card waits is a pending input by the
+        # box - he has seen it - "once the card is settled it enters the transcript in its place and the agent hears it"; locked rule 2: a
+        # press executes exactly what was shown): the first press said "nothing was sent" and the second sent the same words. It stands
+        # against the thread as it is now, and its agent hears what came in once it is settled (verdicts._row_ended)
+        if moved and rv.get('TaskId'):
+            from . import general as _g, operations as _ops
+            from .wrapup import agent_drafted as _agent
+            if _agent(rv) or _g._last_said(st, rv['TaskId'])[0]:
+                st.pin_review_context(rid, rv['MessageId'], _ops.message_revision(st, rv['TaskId']))
+                rv, moved = st.get_review(rid) or rv, False
         if moved:
             # The click does not send (PW-239): the context materially changed - a new inbound line, a triage
             # update - so the owner is interrupted with what arrived. Their own edit is kept for comparison, the
@@ -7948,7 +7961,8 @@ def set_review_envelope(rid: int, body: EnvelopeBody):
         except ValueError as e: raise HTTPException(422, str(e))
         store.audit('review', rid, 'envelope', ACTOR, detail={'to': env['to']})
         return env
-    m = store.get_message(rv.get('MessageId')) if rv.get('MessageId') else None
+    from .continuity import answers
+    m = store.get_message(mid) if (mid := answers(rv)) else None
     if not m or str(m.get('Channel') or '').lower() != 'email': raise HTTPException(422, 'only an email reply has a recipient envelope')
     env = store.review_envelope(rid) or outbound.reply_envelope(store, m) or {}
     if body.mode: env = outbound.reply_envelope(store, m, mode=body.mode) or env

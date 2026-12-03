@@ -75,9 +75,8 @@ def _held(store, tid: int, rows) -> set:
     return {r['Id'] for r in rows if r['Kind'] == 'message' and _body(r).get('mid') in w}
 
 
-def commit(store, tid: int, upto: int = None, ids=(), hold: bool = False) -> None:
-    """The agent has them: the cursor moves to `upto`, and `ids` past it - handed to a turn at work (steer) - are kept as told. `hold`: written
-    in the caller's own transaction, under the store's lock it holds - it commits."""
+def commit(store, tid: int, upto: int = None, ids=()) -> None:
+    "The agent has them: the cursor moves to `upto`, and `ids` past it - handed to a turn at work (steer) - are kept as told."
     at, told = _cursor(store, tid)
     # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so his
     # Trust hands it to the next turn, once
@@ -87,7 +86,7 @@ def commit(store, tid: int, upto: int = None, ids=(), hold: bool = False) -> Non
     with store.lock:
         store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=excluded.Upto, Told=excluded.Told',
                          (int(tid), at, json.dumps(sorted(told))))
-        if not hold: store.cx.commit()
+        store.cx.commit()
 
 
 def card_heard(store, tid: int, rid: int) -> bool:
@@ -224,6 +223,14 @@ def said(store, tid: int, lines) -> None:
 
 
 @_safe
+def came_under(store, tid: int) -> bool:
+    "Is a message of another's, handed to no turn yet, one that came in between a card's raising and its settling - by the ledger's own order?"
+    ms = [e['id'] for e in pending(store, tid) if e['kind'] == 'message' and not e.get('own')]
+    if not ms: return False
+    span = {}
+    for r in store._rows("SELECT Id, Key FROM event WHERE TaskId=? AND Kind='card'", (int(tid),)):
+        lo, hi = span.get(k := r['Key'].split(':')[1], (r['Id'], r['Id'])); span[k] = (min(lo, r['Id']), max(hi, r['Id']))
+    return any(lo < m < hi for m in ms for lo, hi in span.values())
 def card(store, r: dict) -> None:
     """A card's state as the store just wrote it (store._poke_review - every road that raises, presses, sends, greys or fails a card goes
     through there): one event per state it reaches, a state being what its event says - a draft rewritten in place, or a line added under

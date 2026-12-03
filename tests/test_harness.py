@@ -485,7 +485,7 @@ def test_the_cards_models_are_in_codexs_own_catalogue_so_no_metadata_warning_fir
                                                     'You are neon, an agent running in Codex. Use apply_patch.']
     assert ms[0]['model_messages']['instructions_template'] == 'You are hydrogen, an agent running in Codex. Hi.'
     assert all(m['multi_agent_version'] is None for m in ms) and c['features']['multi_agent'] is False
-    assert all(m['tool_mode'] is None and m['supports_search_tool'] is False and m['service_tiers'] == [] and m['context_window'] == 1_000_000 for m in ms)
+    assert all(m['tool_mode'] == 'direct' and m['supports_search_tool'] is False and m['service_tiers'] == [] and m['context_window'] == 1_000_000 for m in ms)
     assert prof['env']['CODEX_HOME'] == str(home)
 
 
@@ -612,3 +612,111 @@ def test_a_gateway_down_is_tried_again_and_the_relays_own_failure_is_never_a_bar
     assert st == 502 and 'Taskuary could not send the call on' in json.loads(back)['error']['message']
     assert isinstance(relay.failure(cid, t0), llm.ProviderDown) and _down(relay.failure(cid, t0)) == general.DOWN[2]
     assert _call(s, cid, requests.ConnectionError('no route'))[0] == 502 and _down(relay.failure(cid, t0)) == general.DOWN[3]
+
+
+# ── Codex waits at a card: our tools are called directly, never from a code cell that yields (locked rule 3) ─────────────────────────
+# The owner's live app, 2026-12-02: his Codex asked from a code cell that answered "Script running" a second later, and its model wrote on and
+# ended its turn under the waiting question. OpenAI's catalogue gives every model tool_mode "code_mode_only"; the catalogue Taskuary hands his
+# Codex (harness.direct_catalog, on `codex exec` and over ACP alike - codex_args) makes each model call our tools directly.
+CODE_CELL = {'slug': 'gpt-stand', 'display_name': 'gpt-stand', 'description': 'A stand-in model.', 'default_reasoning_level': 'low',
+             'supported_reasoning_levels': [{'effort': 'low', 'description': 'low'}], 'shell_type': 'unified_exec', 'visibility': 'list',
+             'supported_in_api': True, 'priority': 1, 'additional_speed_tiers': [], 'service_tiers': [], 'available_access_programs': {'cyber': []},
+             'availability_nux': None, 'upgrade': None, 'model_messages': {'instructions_template': 'You are a stand-in model.'},
+             'include_skills_usage_instructions': False, 'include_plugin_usage_instructions': False, 'include_apps_usage_instructions': False,
+             'default_reasoning_summary': 'none', 'support_verbosity': False, 'default_verbosity': 'low', 'apply_patch_tool_type': 'freeform',
+             'web_search_tool_type': 'text', 'truncation_policy': {'mode': 'tokens', 'limit': 10000}, 'supports_image_detail_original': False,
+             'context_window': 100000, 'max_context_window': 100000, 'effective_context_window_percent': 95, 'experimental_supported_tools': [],
+             'input_modalities': ['text'], 'supports_experimental_context': False, 'use_responses_lite': True,
+             'supports_reasoning_effort_updates': False, 'node_repl_auto_review_required': False, 'node_repl_disabled': True,
+             'multi_agent_version': None, 'tool_mode': 'code_mode_only', 'supports_search_tool': True}       # ...as OpenAI's catalogue gives each model
+
+
+def _catalog_args() -> list:
+    from taskuary import agenttools
+    a, keys = agenttools.codex_args(5), ('model_catalog_json=',)
+    return [x for i, x in enumerate(a) if str(x).startswith(keys) or i + 1 < len(a) and str(a[i + 1]).startswith(keys)]
+
+
+def test_his_codex_is_handed_a_catalogue_where_every_model_calls_our_tools_directly():
+    from taskuary import agenttools
+    from taskuary.climodels import codex_home
+    codex_home().mkdir(parents=True, exist_ok=True)
+    (codex_home() / 'models_cache.json').write_text(json.dumps({'models': [CODE_CELL, {**CODE_CELL, 'slug': 'gpt-other'}]}), encoding='utf-8')
+    args = dict(x.split('=', 1) for x in _catalog_args()[1::2])
+    assert set(args) == {'model_catalog_json'}, args
+    f = json.loads(args['model_catalog_json'])
+    ms = json.loads(open(f, encoding='utf-8').read())['models']
+    assert [m['slug'] for m in ms] == ['gpt-stand', 'gpt-other'], 'his own models, every one'
+    assert all(m['tool_mode'] == 'direct' and m['supports_search_tool'] is False and m['use_responses_lite'] is False for m in ms), ms
+    assert all(m['priority'] == 1 for m in ms), 'the rest of each entry as his Codex keeps it'
+    assert agents.codex_acp_config(agenttools.codex_args(5))['model_catalog_json'] == f, 'over ACP the same catalogue (CODEX_CONFIG)'
+
+
+_SLOW_MCP = '''import sys, json, time
+def send(o): sys.stdout.write(json.dumps(o) + "\\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line); i, meth = m.get("id"), m.get("method")
+    if meth == "initialize": send({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": m["params"].get("protocolVersion", "2025-06-18"),
+                                   "capabilities": {"tools": {}}, "serverInfo": {"name": "taskuary", "version": "1"}}})
+    elif meth == "tools/list": send({"jsonrpc": "2.0", "id": i, "result": {"tools": [{"name": "ask_owner", "description": "a card",
+                                     "inputSchema": {"type": "object", "properties": {}}}]}})
+    elif meth == "tools/call":
+        time.sleep(5); send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "He answered: Thursday at ten."}]}})
+    elif i is not None: send({"jsonrpc": "2.0", "id": i, "result": {}})
+'''
+
+
+@pytest.mark.skipif(not __import__('shutil').which('codex'), reason='the real Codex CLI is not on this machine')
+def test_the_real_codex_waits_at_a_call_held_at_his_card_and_is_handed_his_answer(tmp_path):
+    """On the real Codex binary, on OpenAI's own provider pointed at a stand-in endpoint that refuses what OpenAI's API refuses (a function
+    `web.run`, walk 7), and a stand-in Taskuary whose ask_owner answers 5s later (his press). The model calls it the way its catalogue lets it:
+    from a code cell that yields after 1s, or directly. It must be handed his answer - never "Script running", never a refused turn."""
+    import os, re, shutil, subprocess, sys, threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from taskuary.climodels import codex_home
+    got = []
+    def sse(item):
+        ev = [{'type': 'response.created', 'response': {'id': 'r'}}, {'type': 'response.output_item.done', 'item': item},
+              {'type': 'response.completed', 'response': {'id': 'r', 'usage': {'input_tokens': 1, 'output_tokens': 1, 'total_tokens': 2}}}]
+        return ''.join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in ev).encode()
+    class Model(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self): self.send_response(404); self.end_headers()
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get('content-length') or 0))); got.append(body)
+            if re.search(r'"type": "namespace", "name": "web", [^]]*"name": "run"', json.dumps(body)):        # ...as OpenAI's API answers it
+                out = json.dumps({'error': {'type': 'invalid_request_error', 'param': 'tools', 'message': "Invalid Value: 'tools'. Function "
+                                            "'web.run' is reserved for use by this model and must match the configured schema."}}).encode()
+                self.send_response(400); self.send_header('content-type', 'application/json'); self.send_header('content-length', str(len(out)))
+                self.end_headers(); self.wfile.write(out); return
+            if len(got) > 1: item = {'type': 'message', 'role': 'assistant', 'id': 'm2', 'content': [{'type': 'output_text', 'text': 'Done.'}]}
+            elif '"mcp__taskuary"' in json.dumps(body):          # ...ours listed as functions: called directly
+                item = {'type': 'function_call', 'id': 'f1', 'call_id': 'c1', 'namespace': 'mcp__taskuary', 'name': 'ask_owner', 'arguments': '{}'}
+            else: item = {'type': 'custom_tool_call', 'id': 't1', 'call_id': 'c1', 'name': 'exec',
+                          'input': '// @exec: {"yield_time_ms": 1000}\ntext(await tools.mcp__taskuary__ask_owner({}))\n'}
+            out = sse(item)
+            self.send_response(200); self.send_header('content-type', 'text/event-stream'); self.send_header('content-length', str(len(out)))
+            self.end_headers(); self.wfile.write(out)
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), Model); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    home = codex_home(); home.mkdir(parents=True, exist_ok=True)
+    (home / 'models_cache.json').write_text(json.dumps({'models': [CODE_CELL]}), encoding='utf-8')       # ...OpenAI's, as his Codex keeps it
+    (tmp_path / 'mcp.py').write_text(_SLOW_MCP, encoding='utf-8')
+    fwd = lambda p: str(p).replace(chr(92), '/')
+    (home / 'config.toml').write_text(f'''model = "gpt-stand"
+openai_base_url = "http://127.0.0.1:{srv.server_port}/v1"
+forced_login_method = "api"
+model_catalog_json = "{fwd(home / 'models_cache.json')}"
+check_for_update_on_startup = false
+[mcp_servers.taskuary]
+command = "{fwd(sys.executable)}"
+args = ["-I", "{fwd(tmp_path / 'mcp.py')}"]
+tool_timeout_sec = 604800
+default_tools_approval_mode = "approve"
+''', encoding='utf-8')
+    try:
+        r = subprocess.run([shutil.which('codex'), 'exec', '--skip-git-repo-check', *_catalog_args(), 'hi'], capture_output=True, timeout=120,
+                       env={**os.environ, 'CODEX_HOME': str(home), 'OPENAI_API_KEY': 'x'}, stdin=subprocess.DEVNULL, cwd=tmp_path)
+    finally: srv.shutdown()
+    handed =[json.dumps(x.get('output')) for b in got[1:] for x in b.get('input', []) if isinstance(x, dict) and str(x.get('type', '')).endswith('_output')]
+    assert handed and 'Script running' not in ' '.join(handed), f'the model was handed a yielding cell, not his answer: {handed} {r.stderr[-600:]!r}'
+    assert any('Thursday at ten' in h for h in handed), handed

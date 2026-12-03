@@ -2395,7 +2395,8 @@ WHY = {'not_new': 'not new work', 'live': 'an agent is live on it', 'closed': 't
        'no_session': 'no live session to pass it to', 'not_assistant': 'not an assistant task', 'no_conversation': 'no agent conversation',
        'degraded': 'triage could not read it', 'another': 'another agent is live on it',
        'no_carry': 'no conversation to carry on', 'queued': 'its agent is queued to start and hears it then', 'own_task': 'it is your own task, so no agent works it', 'no_coding_session': 'no saved coding session to reopen',
-       'asked': "its agent's question to you stands - the turn your answer starts hears it"}
+       'asked': "its agent's question to you stands - the turn your answer starts hears it",
+       'card': "its agent's card waits for your press - it hears this once the card is settled"}
 class Why(str): code = ''
 def reason(code: str, said: str = '') -> Why: w = Why(said or WHY[code]); w.code = code; return w      # `said`: words of its own (channel_hold)
 def code_of(why) -> str: return getattr(why, 'code', '')
@@ -2503,8 +2504,12 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
 # a line wakes it (walk 31, J1: a reply filed onto the thread as an FYI woke it by thread_moved, and it wrote under its own question)
 def asked(store, tid) -> str:
     "Why a line that came in wakes nobody now: its agent's question to the owner stands - '' when none does."
-    from . import taskstate
-    return reason('asked') if taskstate.standing(store, tid).get('ask') else ''
+    from . import chatlog, presswait, taskstate
+    if taskstate.standing(store, tid).get('ask'): return reason('asked')
+    # ...NOR WHILE A CARD OF ITS AGENT'S WAITS FOR HIS PRESS (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-03: what
+    # comes in then is a pending input by the box, as his own line is, and "once the card is settled it enters the transcript in its place
+    # and the agent hears it" - verdicts._row_ended). A call held at the card is a turn at work: its next turn hears it, as mid-turn
+    return reason('card') if chatlog.card_waits(store, tid) and not presswait.task_held(store, tid) else ''
 
 
 def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bool:
@@ -2598,7 +2603,7 @@ def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> 
 # answered "not an agent's task" and wrote it nowhere, so a task that needed an agent sat looking as if nobody had got round to it.
 # Silent only where nothing was asked of an agent, the owner switched it off, one is already on it or another road is its own (the line
 # went nowhere an agent was ever going to be): ONE list for carrying on, passing in and waking - three had drifted apart
-QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'asked', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
+QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'asked', 'card', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
 NOT_STARTED = 'No agent started:'
 
 

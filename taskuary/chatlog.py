@@ -1200,18 +1200,21 @@ def _unjoin(store, tid: int, rows: list) -> None:
 
 
 TRIAGE_HOLD = 60.0               # seconds a message still in triage holds later ones by the box (came_in)
-def card_waits(store, tid: int) -> bool:
+def card_waits(store, tid: int) -> bool: return card_from(store, tid) is not None
+def card_from(store, tid: int, foot: float = None):
     """Does a card stand waiting for his press in task `tid`'s chat - a card of the one line (cardqueue.in_line) the chat has not
     moved past (proposals.passed). Never worked out again from the thread: a message that came in since has not moved the chat past the card -
-    it waits by the box until the card is settled."""
+    it waits by the box until the card is settled. -> since when the oldest of them waits (epoch; `foot`, else now, for one with no row), or
+    None: what came in BEFORE it is the thread it was raised on, written above it as ever (a task first opened with its card waiting)."""
     from . import cardqueue, proposals
+    from .conversation import ep
     rows = store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (int(tid),))
-    if any(cardqueue.in_line(r) and not proposals.passed(r) for r in rows): return True
+    if (at := [ep(r.get('DraftAt') or r['CreatedAt']) or 0. for r in rows if cardqueue.in_line(r) and not proposals.passed(r)]): return min(at)
     # ...EVERY KIND OF CARD THAT WAITS ON HIM, ONE RULE (walk 8, 2026-12-03: by the box at a reply card, chat bubbles under a hand-off's): its
     # agent's question, and a step on a page handed to him, are cards with no review row (taskstate.standing)
     from . import taskstate
-    try: return bool(taskstate.standing(store, int(tid)).get('ask'))
-    except Exception: return False
+    try: return (time.time() if foot is None else foot) if taskstate.standing(store, int(tid)).get('ask') else None
+    except Exception: return None
 
 
 def mail_in(store, tid: int) -> set:
@@ -1233,9 +1236,6 @@ def came_in(store, tid: int) -> None:
         foot = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
     if (js := [r for r in rows if r['Key'][:2] == 'j:']): _unjoin(store, tid, js); return came_in(store, tid)
     if _live(store, tid): return
-    # ...NOR UNDER A CARD THAT WAITS FOR HIS PRESS (locked rule 10: "only his own line may come after it"; walk 7b, 2026-12-03: two messages
-    # drawn under a waiting hand-off card): it waits by the box, as under a turn at work, and stands in the chat once the card is settled
-    if card_waits(store, tid): return
     have = {r['Key'] for r in rows} | _carried(rows)
     # ...AND WHAT A STRANGER WROTE TOO, the moment it is held (the Codex walk's judge, 2026-11-19: a failing CI build hidden 13 minutes behind
     # Trust, then drawn out of order): in its place, in time order - the hold's line and its Trust stand beside it; no agent hears it until then
@@ -1249,6 +1249,10 @@ def came_in(store, tid: int) -> None:
     if new and (t := store._one("SELECT MessageId, CreatedAt FROM message WHERE Status='triaging' ORDER BY MessageId LIMIT 1")) \
             and time.time() - _when(t['CreatedAt']) < TRIAGE_HOLD:
         new = [x for x in new if x['MessageId'] < t['MessageId']]
+    if not new: return
+    # ...NOR UNDER A CARD THAT WAITS FOR HIS PRESS (locked rule 10: "only his own line may come after it"; walk 7b, 2026-12-03: two messages
+    # drawn under a waiting hand-off card): it waits by the box, as under a turn at work, and stands in the chat once the card is settled
+    if (w := card_from(store, tid, foot)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) < w]      # ...asked only where something came in
     if not new: return
     # ...UNDER WHAT MADE THE TASK (opener - his promise, an idea, a run): drawn first, before the first thing that came in, as a turn's hand-over
     # draws it (the owner, 2026-12-01: a promise task's chat opened on the thread's newest line, nothing of the promise above it)

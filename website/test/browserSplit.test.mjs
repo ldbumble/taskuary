@@ -17,7 +17,7 @@ import {
   viewportFor,
   viewportMoved,
   viewOnScreen,
-  heldOn, pressable, pageBars,
+  heldOn, pressable, pageBars, moved, tabList,
   isTurn,
   askPlaceholder,
   wheelMessage,
@@ -257,4 +257,13 @@ test("a link pressed again while it is opening joins that opening; pressed after
   open(7, "https://vendor.example/a"); await Promise.resolve(); await Promise.resolve();
   assert.equal(asked.length, 3);
   ends[2]({ data: {} });
+});
+
+test("the tab shown follows its page: a move on it renames it, never the tabs behind", () => {
+  // the recorded re-walk, 2026-12-02: the tab read "/login" while the page was /device
+  const tabs = tabList({ tabs: [{ tabId: "t1", url: "http://127.0.0.1:8080/login", title: "/login", active: true },
+    { tabId: "t2", url: "https://portal.example/", title: "Portal", active: false }] });
+  const now = moved(tabs, "http://127.0.0.1:8080/device");
+  assert.deepEqual(now.map((t) => [t.name, t.url]), [["127.0.0.1", "http://127.0.0.1:8080/device"], ["Portal", "https://portal.example/"]]);
+  assert.equal(moved(now, "http://127.0.0.1:8080/device"), now, "the same page is no change");
 });

@@ -269,9 +269,9 @@ class TheSignInPage(unittest.TestCase):
         self.assertFalse(any('Signed in' in (c.get('Body') or '') for c in self.s.list_comments(self.tid)))
 
     def test_a_refused_saved_password_says_update_it(self):
-        signin.save(self.s, 'northwind.example', USER, 'stale')
+        signin.save(self.s, 'https://northwind.example', USER, 'stale')
         def refused(*a, **k): raise signin.NotAccepted('northwind.example did not accept that password')
-        signin._auto(self.s, self.tid, 'sess1', 'northwind.example', 'signin:northwind.example', refused)
+        signin._auto(self.s, self.tid, 'sess1', 'northwind.example', 'signin:northwind.example', refused, origin='https://northwind.example')
         said = ' '.join(c.get('Body') or '' for c in self.s.list_comments(self.tid))
         # ...said as what happened, and gone back to the agent to get past (design round 4): never "sign in on the page" to him
         self.assertIn('The saved sign-in for northwind.example did not go in', said); self.assertNotIn('Signed in', said)

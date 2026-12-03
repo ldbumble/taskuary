@@ -231,7 +231,7 @@ class DoneIsAPress(unittest.TestCase):
         self.assertFalse(t.is_alive()); self.assertTrue(got['ok'], got)
         self.assertIn("I'm done", got['came_of_it']); self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
         # ...a sign-in Taskuary can do itself is done with no card; one it cannot is his card
-        with mock.patch.object(signin, 'saved', return_value={'Secret': 'x'}), mock.patch.object(signin, '_auto'), \
+        with mock.patch.object(signin, 'saved', return_value={'Secret': 'x', 'Origin': signin.origin_of(PAY)}), mock.patch.object(signin, '_auto'), \
                 mock.patch.object(signin, 'shows_signin', return_value=True):
             got = browserview.hand_over(self.s, self.tid, 'sign in', 'vendor.example', 'run1', watch=None)
         self.assertTrue(got['ok'] and got.get('auto')); self.assertEqual(self.open(), [], 'the saved sign-in goes in: nothing asked of him')
@@ -343,7 +343,7 @@ class DoneIsAPress(unittest.TestCase):
         self.addCleanup(signin._TRIED.clear)
         for ended, back in ((False, False), (True, True)):
             signin._TRIED.clear()
-            with mock.patch.object(signin, 'saved', return_value={'User': 'u', 'Secret': 's'}), mock.patch.object(vault, 'unseal', return_value='pw'), \
+            with mock.patch.object(signin, 'saved', return_value={'User': 'u', 'Secret': 's', 'Origin': signin.origin_of(PAY)}), mock.patch.object(vault, 'unseal', return_value='pw'), \
                     mock.patch.object(signin, 'shows_signin', return_value=True), mock.patch.object(signin, 'asks_code', return_value=False), \
                     mock.patch.object(signin, 'type_in', return_value={}), mock.patch.object(signin, '_continue'), \
                     mock.patch.object(signin, '_chat', return_value=True), mock.patch.object(signin, 'typing'), mock.patch.object(signin, '_used'), \
@@ -405,6 +405,22 @@ class DoneIsAPress(unittest.TestCase):
                 mock.patch.object(bg, 'page_error', return_value=bad):
             got = browserview.hand_over(self.s, self.tid, 'complete the security check', 'linkedin.example', 'run1', watch=None)
         self.assertFalse(got['ok']); self.assertIn('HTTP 404', got['why']); self.assertEqual(self.open(), [], 'nothing was handed to him')
+
+    def test_a_page_that_turned_a_sign_in_away_is_his_step_to_get_past(self):
+        """A recorded walk (2026-12-03): the site answered a sign-in with 401, and every hand_over after it was refused - "answered with a
+        refusal" - so the one step that gets past a refusal, his, was never his: five minutes and 25 steps. A 401/403 page is handed over; a
+        404 or a server error still goes back to the agent."""
+        from taskuary import signin
+        class Page:
+            def __init__(self, n): self.n = n
+            def js(self, expr): return {'status': self.n, 'url': 'http://localhost:18742/login', 'title': 'Sign in'}
+            def close(self): pass
+        with mock.patch.object(signin, 'connect', return_value=Page(404)):
+            got = browserview.hand_over(self.s, self.tid, 'Sign in, enter the code and pass the device check', '', 'run1', watch=None)
+        self.assertFalse(got['ok']); self.assertIn('HTTP 404', got['why']); self.assertEqual(self.open(), [])
+        with mock.patch.object(signin, 'connect', return_value=Page(401)), mock.patch.object(signin, 'shows_signin', return_value=False):
+            got = browserview.hand_over(self.s, self.tid, 'Sign in, enter the code and pass the device check', '', 'run1', watch=None)
+        self.assertTrue(got['ok'], got); self.assertEqual([ws.ask_of(r)['ask'] for r in self.open()], ['turn'])
 
     def test_a_step_on_a_connected_services_site_for_what_its_card_does_is_never_handed_to_him_and_reading_still_is(self):
         """The owner, 2026-11-26: "we have linkedin connected, no need for browser what is wrong here?" - his post's agent opened linkedin.com

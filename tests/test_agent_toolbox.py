@@ -1734,6 +1734,21 @@ def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
         assert not {t['function']['name'] for t in apiagent.tools_for(91, 'core', True)} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
 
 
+def test_a_task_with_a_browser_lists_the_browser_and_hand_over_up_front_on_every_road():
+    """A recorded walk (2026-12-03, Codex): find_tools found browser and hand_over, its code mode never listed them, and the agent reached its
+    page through the shell and the API for 25 steps. A task that has the browser lists both from the start, on every road; one that has none
+    does not."""
+    from taskuary import browserview
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Read the next payroll run on the portal')
+    names = lambda skip: {t['name'] for t in agenttools.listing(skip, tid, s)}
+    for skip in (agenttools.CODING_TOOLS + ('web_search',), ('web_search',), agenttools.CODING_TOOLS):
+        with mock.patch('taskuary.general.browser_offered', return_value=False): assert not names(skip) & set(agenttools.BROWSING), skip
+        with mock.patch('taskuary.general.browser_offered', return_value=True): assert set(agenttools.BROWSING) <= names(skip), skip
+    s.update_task(tid, {'Tags': browserview.WANTS}, 'owner')                     # ...marked for one, on any road
+    with mock.patch('taskuary.general.browser_offered', return_value=False): assert set(agenttools.BROWSING) <= names(())
+
+
 def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_tool_and_what_is_connected_now():
     # the owner, 2026-11-29: "only thing that they should see all is the show json and action cards and connection cards vs browsers ... Even
     # connectors should be progressive disclosure no?" - whole: show, propose, ask_owner (the question card); the rest a line of find_tools'

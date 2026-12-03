@@ -130,6 +130,27 @@ class Filling(unittest.TestCase):
             with self.assertRaises(signin.SignInError): signin.fill_page(p, 'bank.example', USER, PW)
             self.assertEqual(p.typed, [])
 
+    def test_a_pinned_origin_gets_it_and_no_other_port_scheme_or_name(self):
+        for href in ('http://localhost:18742/login', 'https://localhost:18741/login', 'http://127.0.0.1:18741/login'):
+            p = FakePage(href=href)
+            with self.assertRaises(signin.SignInError): signin.fill_page(p, 'http://localhost:18741', USER, PW)
+            self.assertEqual(p.typed, [], href)
+        p = FakePage(href='http://localhost:18741/login', moves_to='http://localhost:18742/login')     # ...nor one that moves to another port
+        with self.assertRaises(signin.SignInError): signin.fill_page(p, 'http://localhost:18741', USER, PW)
+        self.assertNotIn(PW, [t for _, t in p.typed])
+        p = FakePage(href='http://localhost:18741/login')
+        signin.fill_page(p, 'http://localhost:18741', USER, PW)
+        self.assertIn(('password', PW), p.typed)
+
+    def test_a_site_that_answers_the_sign_in_with_a_refusal_did_not_take_it(self):
+        """The walk's portal answered the typed sign-in with 401 and a page with no password box - read as "signed in"."""
+        class Page:
+            def __init__(self, status): self.status = status
+            def fields(self, want=''): return {'top': True, 'href': 'http://localhost:18742/login', 'password': False, 'status': self.status}
+        with mock.patch.object(signin.time, 'sleep'):
+            self.assertFalse(signin.accepted(Page(401), 'localhost', wait=0)); self.assertFalse(signin.accepted(Page(403), 'localhost', wait=0))
+            self.assertTrue(signin.accepted(Page(200), 'localhost', wait=0))
+
     def test_a_page_that_moves_under_the_password_gets_no_password(self):
         p = FakePage(moves_to='https://evil.example/')
         with self.assertRaises(signin.SignInError): signin.fill_page(p, 'bank.example', USER, PW)
@@ -153,12 +174,12 @@ class Filling(unittest.TestCase):
             def __init__(self): super().__init__(); self.cleared = False
             def js(self, expr): return {} if expr == signin.CLEAR else super().js(expr)
             def close(self): pass
-        s = MemoryStore(); tid = Factory(s).task('Market data'); signin.save(s, 'bank.example', '', PW)
+        s = MemoryStore(); tid = Factory(s).task('Market data'); signin.save(s, 'https://login.bank.example', '', PW)
         with mock.patch.object(signin, 'connect', return_value=Page()), mock.patch.object(browserview, 'filling', mock.MagicMock()), \
              mock.patch.object(signin, 'SETTLE', 0), mock.patch.object(signin, 'accepted', return_value=False), \
              mock.patch.object(signin, 'asks_code', return_value=False):
             asked = []
-            signin._auto(s, tid, 'sess1', 'bank.example', 'signin:bank.example', signin.type_in, lambda said=None: asked.append(said))
+            signin._auto(s, tid, 'sess1', 'bank.example', 'signin:bank.example', signin.type_in, lambda said=None: asked.append(said), origin='https://login.bank.example')
         said = ' '.join(c['Body'] for c in s.list_comments(tid))
         self.assertIn('user name', said); self.assertNotIn('did not work', said)
         self.assertEqual(asked, [], 'a saved sign-in the site refused goes back to the agent, never to him')
@@ -268,10 +289,10 @@ class Asking(unittest.TestCase):
         class Shape:
             def fields(self, want=''): return {'top': True, 'password': True, 'user': True, 'fresh': True}
             def close(self): pass
-        signin.save(self.s, 'news.example', 'nwfin_seats', PW, by='taskuary', task=self.tid)
+        signin.save(self.s, 'https://news.example', 'nwfin_seats', PW, by='taskuary', task=self.tid)
         typed = []
         with on_page('https://news.example/login'), mock.patch.object(signin, 'connect', return_value=Shape()):
-            out = signin.needs(self.s, self.tid, self.sid, 'news.example', fill=lambda *a: typed.append(a), what='Create the account', watch=None)
+            out = signin.needs(self.s, self.tid, self.sid, 'news.example', fill=lambda *a, **k: typed.append(a), what='Create the account', watch=None)
             self.assertFalse(out['auto']); self.assertEqual(typed, [])
             self.assertEqual(signin.pending(self.s, self.tid)['text'], f'{ws.NAMED_STEP} on news.example: Create the account')
             self.assertIsNone(signin.usable(self.s, 'news.example'))
@@ -291,7 +312,7 @@ class Asking(unittest.TestCase):
         with on_page('https://login.bank.example/'): signin.needs(self.s, self.tid, self.sid)
         typed = []
         tok = signin.link(self.s, self.tid)['url'].rsplit('/', 1)[1]
-        out = signin.by_owner(self.s, tok, USER, PW, False, fill=lambda *a: typed.append(a))
+        out = signin.by_owner(self.s, tok, USER, PW, False, fill=lambda *a, **k: typed.append(a))
         self.assertEqual((out['saved'], typed), (False, [(self.sid, 'bank.example', USER, PW)]))
         self.assertIsNone(signin.saved(self.s, 'bank.example'))
         self.assertNotIn(PW, self.everything_written())
@@ -299,13 +320,13 @@ class Asking(unittest.TestCase):
     def test_a_ticked_save_is_sealed_and_fills_by_itself_next_time(self):
         with on_page('https://login.bank.example/'): signin.needs(self.s, self.tid, self.sid)
         tok = signin.link(self.s, self.tid)['url'].rsplit('/', 1)[1]
-        self.assertTrue(signin.by_owner(self.s, tok, USER, PW, True, fill=lambda *a: None)['saved'])
+        with on_page('https://login.bank.example/'): self.assertTrue(signin.by_owner(self.s, tok, USER, PW, True, fill=lambda *a, **k: None)['saved'])
         row = signin.saved(self.s, 'bank.example')
         self.assertTrue(vault.sealed(row['Secret']) and vault.sealed(row['User']))
         self.assertEqual(vault.unseal(row['Secret']), PW)
         # ...the agent asks again on another task, on the same site: the server types it, the owner does nothing
         t2, typed = Factory(self.s).task('Pay the next toll'), []
-        with on_page('https://www.bank.example/signin'): out = signin.needs(self.s, t2, 'sess2', 'bank.example', fill=lambda *a: typed.append(a))
+        with on_page('https://login.bank.example/signin'): out = signin.needs(self.s, t2, 'sess2', 'bank.example', fill=lambda *a, **k: typed.append(a))
         self.assertTrue(out['auto'])
         self.wait_for(lambda: any(r['Action'] == 'signin_fill' and r['EntityId'] == t2 for r in self.s._rows('SELECT * FROM audit')))
         self.assertEqual(typed, [('sess2', 'bank.example', USER, PW)])
@@ -315,12 +336,12 @@ class Asking(unittest.TestCase):
         self.assertNotIn(PW, self.everything_written())
         self.assertNotIn(PW, json.dumps(signin.listing(self.s)))
         # ...and a site that asks AGAIN minutes later is not tried twice
-        with on_page('https://www.bank.example/signin'): self.assertFalse(signin.needs(self.s, t2, 'sess2', fill=lambda *a: typed.append(a))['auto'])
+        with on_page('https://login.bank.example/signin'): self.assertFalse(signin.needs(self.s, t2, 'sess2', fill=lambda *a, **k: typed.append(a))['auto'])
 
     def test_a_saved_sign_in_goes_straight_in_and_never_asks_the_owner(self):
         """The owner's ruling (2026-11-05): with the sign-in saved, the run goes straight in. An open `signin:` ask is what draws the
         browser on the owner's screen, so none is ever raised - not even for the seconds the server types."""
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         class Chat:
             sid, alive, task_id = 'sess1', True, None
             def __init__(self): self.said = []
@@ -357,7 +378,7 @@ class Asking(unittest.TestCase):
         next turn (general.starting): the chat reads at work from the start of the typing until the agent is told."""
         import threading
         from taskuary import conversation, general
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         class Chat:
             sid, alive, task_id = 'sess1', True, self.tid
             def __init__(self): self.said = []
@@ -388,7 +409,7 @@ class Asking(unittest.TestCase):
         says how it ended once it has."""
         import threading
         from taskuary import conversation, general
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         class Chat:
             sid, alive, task_id = 'sess1', True, self.tid
             def __init__(self): self.said = []
@@ -455,7 +476,7 @@ class Asking(unittest.TestCase):
         the moment the typing starts until it has handed on - to the agent's next turn, or to the owner where it did not go in."""
         import threading
         from taskuary import general
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         class Chat:
             sid, alive, task_id = 'sess1', True, self.tid
             def __init__(self): self.said, self.during = [], None
@@ -486,7 +507,7 @@ class Asking(unittest.TestCase):
         """The vendor walk, 2026-11-19: "The saved sign-in for 127.0.0.7 did not work - sign in on the page" was handed to the owner for an account
         the agent itself had made minutes before - he never had its password, and the agent sat idle on him. A refused saved sign-in is the
         agent's to get past first (a reset, the emailed code, a sign-up never finished); nothing is asked of him."""
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         def boom(*a, **k): raise signin.NotAccepted('bank.example kept its sign-in form up')
         class Chat:
             sid, alive, task_id = 'sess1', True, self.tid
@@ -500,7 +521,7 @@ class Asking(unittest.TestCase):
         self.assertIn('did not go in', sess.said[0]); self.assertIn('`browser` with act signup', sess.said[0])
         # ...and a sign-in kept anew since (the agent reset it) is tried at once, never "asked again within minutes"
         typed = []
-        signin.save(self.s, 'bank.example', USER, 'a-new-one-9!')
+        signin.save(self.s, 'https://login.bank.example', USER, 'a-new-one-9!')
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', fill=lambda sid, site, u, pw, **k: typed.append(pw) or {}, watch=None)['auto'])
             self.wait_for(lambda: typed)
@@ -509,7 +530,7 @@ class Asking(unittest.TestCase):
     def test_a_code_asked_after_the_saved_sign_in_is_the_owners_step_and_the_agent_is_not_told_it_is_signed_in(self):
         """The recorded walk, 2026-11-11: the saved password went in, the site asked for an authenticator code nobody keeps, the agent was
         told "Signed in - continue", read the code page, said so and ended its turn - with nothing asked of anyone."""
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         class Chat:
             sid, alive, task_id = 'sess1', True, self.tid
             said = []
@@ -539,7 +560,7 @@ class Asking(unittest.TestCase):
         """The walk, 2026-12-02: a sign-in he did on the page was kept; the agent then handed him the code page ("Enter the 6-digit code ...") and
         it took the saved sign-in's road - "Taskuary is signing in to the site with what it keeps" - then "took the saved sign-in and asks for a
         code", with nothing typed. A page with no sign-in form on it is his step at once, in the agent's own words."""
-        signin.save(self.s, 'bank.example', USER, PW); signin._TRIED.clear()
+        signin.save(self.s, 'https://login.bank.example', USER, PW); signin._TRIED.clear()
         class Code:
             def fields(self, want): return {'top': True, 'href': 'https://login.bank.example/code', 'password': False, 'user': True, 'named': False, 'otp': True}
             def close(self): pass
@@ -550,12 +571,46 @@ class Asking(unittest.TestCase):
         self.assertTrue(signin.pending(self.s, self.tid)['text'].endswith(step), signin.pending(self.s, self.tid)['text'])
 
     def test_a_saved_sign_in_is_never_typed_on_another_site(self):
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         typed = []
-        with on_page('https://bank-example.example/login'): out = signin.needs(self.s, self.tid, self.sid, 'bank.example', fill=lambda *a: typed.append(a))
+        with on_page('https://bank-example.example/login'): out = signin.needs(self.s, self.tid, self.sid, 'bank.example', fill=lambda *a, **k: typed.append(a))
         self.assertEqual((out['site'], out['auto']), ('bank-example.example', False))
         time.sleep(.1)
         self.assertEqual(typed, [])
+
+    def test_a_saved_sign_in_is_typed_only_on_the_origin_it_was_saved_on(self):
+        """A recorded walk: the sign-in kept for one local site (localhost, one port) was typed and sent to another (the next port) - kept by
+        HOST, not origin - and the agent was told "signed in" over the site's 401. A saved sign-in is pinned to its exact origin: never another
+        port, scheme or subdomain."""
+        with on_page('http://localhost:18741/login'): signin.needs(self.s, self.tid, self.sid)
+        tok = signin.link(self.s, self.tid)['url'].rsplit('/', 1)[1]
+        with on_page('http://localhost:18741/login'): signin.by_owner(self.s, tok, USER, PW, True, fill=lambda *a, **k: None)
+        self.assertEqual(signin.saved(self.s, 'localhost')['Origin'], 'http://localhost:18741')
+        for i, url in enumerate(('http://localhost:18742/login', 'https://localhost:18741/login')):
+            t, typed = Factory(self.s).task(f'Read the other portal {i}'), []
+            with on_page(url): out = signin.needs(self.s, t, f'other{i}', fill=lambda *a, **k: typed.append(a), watch=None)
+            self.assertFalse(out['auto'], url); time.sleep(.1); self.assertEqual(typed, [], url)
+        t, typed = Factory(self.s).task('Read the portal'), []
+        with on_page('http://localhost:18741/home/login'):
+            self.assertTrue(signin.needs(self.s, t, 'same', fill=lambda *a, **k: typed.append(k.get('origin')) or {}, watch=None)['auto'])
+            self.wait_for(lambda: typed)
+        self.assertEqual(typed, ['http://localhost:18741'])
+        # ...nor on a sibling name under the same registrable domain
+        signin.save(self.s, 'https://login.bank.example/signin', USER, PW)
+        typed = []
+        with on_page('https://www.bank.example/signin'): out = signin.needs(self.s, Factory(self.s).task('Pay'), 'www', fill=lambda *a, **k: typed.append(a), watch=None)
+        self.assertFalse(out['auto']); time.sleep(.1); self.assertEqual(typed, [])
+
+    def test_a_sign_in_saved_before_origins_were_kept_stays_but_is_never_typed(self):
+        """Saved by an older build with its host alone: kept (he can still open it), never typed by Taskuary - his own sign-in on the page pins
+        it again."""
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
+        self.s._exec('UPDATE signin_vault SET Origin=NULL')
+        typed = []
+        with on_page('https://login.bank.example/'): out = signin.needs(self.s, self.tid, self.sid, fill=lambda *a, **k: typed.append(a), watch=None)
+        self.assertFalse(out['auto']); time.sleep(.1); self.assertEqual(typed, [])
+        self.assertIsNotNone(signin.saved(self.s, 'bank.example'))
+        self.assertEqual(signin.pending(self.s, self.tid)['text'], 'Sign in to bank.example to continue')
 
     def test_the_agent_is_told_only_that_it_is_signed_in(self):
         class Chat:
@@ -567,7 +622,7 @@ class Asking(unittest.TestCase):
             signin.needs(self.s, self.tid, 'sess1')
             self.assertFalse(ws.status(self.s, self.tid)['requests'][-1]['choices'])     # no presses: the question and its link (2026-11-03)
             tok = signin.link(self.s, self.tid)['url'].rsplit('/', 1)[1]
-            signin.by_owner(self.s, tok, USER, PW, False, fill=lambda *a: None)
+            signin.by_owner(self.s, tok, USER, PW, False, fill=lambda *a, **k: None)
             self.wait_for(lambda: sess.said)
             self.wait_for(lambda: not ws.status(self.s, self.tid)['requests'])
         self.assertEqual(sess.said, [('Signed in to bank.example. The owner signed in on the page themselves.', False)])
@@ -575,13 +630,13 @@ class Asking(unittest.TestCase):
     def test_a_failed_fill_is_audited_without_the_secret(self):
         with on_page('https://login.bank.example/'): signin.needs(self.s, self.tid, self.sid)
         tok = signin.link(self.s, self.tid)['url'].rsplit('/', 1)[1]
-        def boom(*a): raise signin.SignInError('the page is no longer on bank.example - nothing was typed')
+        def boom(*a, **k): raise signin.SignInError('the page is no longer on bank.example - nothing was typed')
         with self.assertRaises(signin.SignInError): signin.by_owner(self.s, tok, USER, PW, True, fill=boom)
         self.assertIsNone(signin.saved(self.s, 'bank.example'))                        # a sign-in that did not go in is not kept
         self.assertNotIn(PW, self.everything_written())
 
     def test_no_keychain_no_save(self):
-        with mock.patch.dict(os.environ, {'TASKUARY_VAULT': 'plain'}), self.assertRaises(ValueError): signin.save(self.s, 'bank.example', USER, PW)
+        with mock.patch.dict(os.environ, {'TASKUARY_VAULT': 'plain'}), self.assertRaises(ValueError): signin.save(self.s, 'https://login.bank.example', USER, PW)
         self.assertIsNone(signin.saved(self.s, 'bank.example'))
 
 
@@ -925,7 +980,7 @@ class Routes(unittest.TestCase):
         self.assertEqual(c.get('/signin/whatever', headers=AGENT).status_code, 403)
 
     def test_settings_lists_and_removes(self):
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         self.assertEqual([r['site'] for r in c.get('/api/signins').json()['data']], ['bank.example'])
         with mock.patch.object(browserview, 'forget_site', return_value=0), mock.patch.object(signin, '_forget_live'):
             self.assertEqual(c.delete('/api/signins/bank.example').status_code, 200)
@@ -938,7 +993,7 @@ class Routes(unittest.TestCase):
         from taskuary import recentlydeleted, totp, vault
         key = 'JBSWY3DPEHPK3PXP'
         self.addCleanup(lambda: self.s._exec("DELETE FROM signin_vault WHERE Site='bank.example'"))
-        signin.save(self.s, 'bank.example', USER, PW, key=key, extra={'Customer ID': 'NW-7'})
+        signin.save(self.s, 'https://login.bank.example', USER, PW, key=key, extra={'Customer ID': 'NW-7'})
         was = signin.saved(self.s, 'bank.example')
         with mock.patch.object(browserview, 'forget_site', return_value=0), mock.patch.object(signin, '_forget_live'), \
                 mock.patch.object(vault, 'forget') as forgot:
@@ -961,12 +1016,12 @@ class Routes(unittest.TestCase):
         import time
         from taskuary import recentlydeleted, vault
         self.addCleanup(lambda: self.s._exec("DELETE FROM signin_vault WHERE Site='bank.example'"))
-        signin.save(self.s, 'bank.example', USER, PW)
+        signin.save(self.s, 'https://login.bank.example', USER, PW)
         old = signin.saved(self.s, 'bank.example')['Secret']
         with mock.patch.object(browserview, 'forget_site', return_value=0), mock.patch.object(signin, '_forget_live'):
             did = c.delete('/api/signins/bank.example').json()['deleted']
         # the owner signs in again on the page before pressing Undo: the new one stands
-        signin.save(self.s, 'bank.example', USER, 'a newer password')
+        signin.save(self.s, 'https://login.bank.example', USER, 'a newer password')
         self.assertEqual(c.post(f'/api/deleted/{did}/restore').status_code, 409)
         self.assertEqual(vault.unseal(signin.saved(self.s, 'bank.example')['Secret']), 'a newer password')
         # ...and once the line's minutes pass, the kept row goes and its sealed values are forgotten
@@ -1091,14 +1146,14 @@ def test_a_saved_sign_in_whose_site_emails_a_code_types_the_code_from_the_mail()
     made the page ready first), and its watch read mail only from then on - the code, already in the inbox, was never typed."""
     s = MemoryStore(); tid = Factory(s).task('Rent data'); signin._TRIED.clear()
     site, rid = 'rentscope.example', 'signin:rentscope.example'
-    signin.save(s, site, USER, PW)
+    signin.save(s, f'https://{site}', USER, PW)
     def fill(sid, st, user, pw, **k):
         s.add_message({'Channel': 'email', 'FromEmail': 'no-reply@rentscope.example', 'FromName': 'RentScope', 'Subject': 'Your sign-in code',
                        'BodyText': 'Your RentScope sign-in code is 552019.', 'Status': 'filed'})
         return {}
     asked = []
     with mock.patch.object(signin, 'asks_code', side_effect=[False, True]), mock.patch.object(signin, '_ready_code', return_value=False):
-        signin._auto(s, tid, 'sess1', site, rid, fill, lambda said=None: asked.append(said))
+        signin._auto(s, tid, 'sess1', site, rid, fill, lambda said=None: asked.append(said), origin=f'https://{site}')
     assert asked == [f'{site} took the saved sign-in and asks for a code - type it on the page to continue'], asked
     ws.record(s, tid, 'sess1', 'input_needed', request_id=rid, text=asked[0], choices=None, source='api')
     code_page = {'top': True, 'href': 'https://rentscope.example/verify', 'otp': True}

@@ -564,9 +564,11 @@ def _outcome(sid: str, seen: dict) -> str:
     return page_error(sid, seen)
 
 
-def page_error(sid: str, seen: dict = None) -> str:
+PAST_HIM = (401, 403)          # a refusal his own step on the page gets past: a sign-in, a check only a person passes
+def page_error(sid: str, seen: dict = None, his: bool = False) -> str:
     """The line that says the page the browser is on is an error - the site's error status, or the browser's own error page - else ''.
-    `seen`: filled with the page it found ({url, title})."""
+    `seen`: filled with the page it found ({url, title}). `his`: asked for a step handed to him, where a refusal (PAST_HIM) is no error -
+    his step is the way past it."""
     from . import signin
     try:
         c = signin.connect(sid)
@@ -575,7 +577,7 @@ def page_error(sid: str, seen: dict = None) -> str:
     except Exception: return ''
     if seen is not None: seen.update({k: str(f.get(k) or '') for k in ('url', 'title')})
     n = int(f.get('status') or 0) if str(f.get('status') or '0').isdigit() else 0
-    if n < 400 and not str(f.get('url') or '').startswith('chrome-error:'): return ''
+    if n < 400 and not str(f.get('url') or '').startswith('chrome-error:') or his and n in PAST_HIM: return ''
     what = ('the browser\'s own error page - it could not load' if n < 400 else 'a server error' if n >= 500
             else 'a refusal - it turns this visit away' if n in (401, 403, 429) else 'an error')
     return (f'TASKUARY: {f.get("url") or "the site"} answered with {what}{f" (HTTP {n})" if n >= 400 else ""}.')

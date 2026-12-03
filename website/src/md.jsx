@@ -13,6 +13,7 @@ import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 import { linkRefs, looksMd, refParts } from "./mdText.js";
 import { appLink, linkRoad, openAppLink, ownPath, placeOnly } from "./appLinks.js";
 import { codeLocalPaths, localFile, plainCitations } from "./taskOutputs.js";
+import { isPath, linkPaths, lookup, pathOf } from "./localPaths.js";
 import CopyCorner from "./CopyCorner.jsx";
 import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
@@ -47,7 +48,8 @@ const fileName = (u) => { const n = String(u).split(/[?#]/)[0].split("/").pop() 
 const A = ({ href, children, onTask }) => {
   // ...A FILE OF THIS TASK'S, LINKED IN THE WORDS, IS THAT FILE (walk 20: [x.html](<C:/.../outputs/TQ-0003/x.html>) was emptied by the markdown's
   // URL check, and the empty link opened a second Taskuary): the road a path named in a code span takes (LocalPath), an emptied link its words
-  const at = React.useContext(LocalFiles), lf = at && localFile(href, at.tid);
+  const at = React.useContext(LocalFiles), lf = at && localFile(href, at.tid), named = pathOf(href);
+  if (named != null) return at ? <HomePath tid={at.tid} raw={named}>{children}</HomePath> : <>{children}</>;
   if (lf) href = lf.url;
   // ...BY ITS ROAD (appLinks.linkRoad, the owner 2026-11-02): the web alone opens a new tab - the system browser, from the desktop window -
   // and the app's own address, written out whole or as a path, stays in the window like its #links
@@ -137,10 +139,27 @@ const LocalPath = ({ f, children }) => {
     {f.image && <PictureDialog file={big ? { url: f.url, name: f.name, path: f.rel } : null} onClose={() => setBig(false)} />}
   </>);
 };
+// ...AND A PATH ON HIS COMPUTER ANYWHERE ELSE (localPaths.js): a link once the server says it is there - its click shows it in Explorer, Finder or
+// the file manager, the file selected, and says so on the link; until then, and where it is not there, the words it was
+const HomePath = ({ tid, raw, children }) => {
+  const [got, setGot] = React.useState(null), [said, setSaid] = React.useState("");
+  React.useEffect(() => { let on = true; lookup(api.post, tid, raw).then((f) => on && setGot(f)); return () => { on = false; }; }, [tid, raw]);
+  if (!got) return <>{children}</>;
+  const open = (e) => { e.preventDefault(); setSaid("");
+    api.post(`/api/tasks/${tid}/local-path`, { open: raw }).then((r) => setSaid(r.data?.opened ? (got.folder ? "opened in your file manager" : "shown in your file manager") : r.data?.note || ""),
+      (x) => setSaid(x?.response?.data?.detail || "it did not open")); };
+  return (<>
+    <a href={`file://${got.path}`} onClick={open} title={got.path} data-tq-home-path={got.folder ? "folder" : "file"}
+      style={{ color: "var(--tq-link, #55697a)", fontWeight: 600, textDecoration: "none" }}>{children}</a>
+    {said && <span data-tq-home-path-said="" style={{ color: DIM, fontWeight: 400 }}> — {said}</span>}
+  </>);
+};
 const Code = ({ children, node, ...rest }) => {
   const at = React.useContext(LocalFiles), kids = React.Children.toArray(children);
   const f = at && kids.length === 1 && typeof kids[0] === "string" ? localFile(kids[0], at.tid) : null;
-  return f ? <LocalPath f={f}>{children}</LocalPath> : <code {...rest}>{children}</code>;
+  if (f) return <LocalPath f={f}>{children}</LocalPath>;
+  const outside = React.useContext(Outside), raw = at && !outside && kids.length === 1 && typeof kids[0] === "string" && isPath(kids[0]) ? kids[0].trim() : null;
+  return raw ? <HomePath tid={at.tid} raw={raw}><code {...rest}>{children}</code></HomePath> : <code {...rest}>{children}</code>;
 };
 
 const keepRefs = (kids) => React.Children.map(kids, (k) => typeof k !== "string" ? k
@@ -170,10 +189,12 @@ export const Md = ({ text, onTask = null, outside = false }) => {
   const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
   const within = React.useContext(Outside), skills = React.useContext(SkillNames);
   // ...and HIS SKILL NAMED IN AN AGENT'S WORDS opens it (skillLinks.linkSkills) - never in someone else's (Outside)
-  const words = skills?.length && !outside && !within ? linkSkills(plain, skills) : plain;
+  const skilled = skills?.length && !outside && !within ? linkSkills(plain, skills) : plain;
+  // ...and a path on his computer in an agent's words (localPaths.linkPaths) - never in someone else's (Outside)
+  const words = at && !outside && !within ? linkPaths(skilled) : skilled;
   return (
   <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md">
-    <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && localFile(u, at.tid) ? u : defaultUrlTransform(u))}
+    <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
       components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: FitTable }}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown; the chat makes it a file (taskOutputs.js) */}
       {/* ...and in the chat a task it names is a link that opens it (linkRefs); a path into the task's own folder, the file (Code) */}

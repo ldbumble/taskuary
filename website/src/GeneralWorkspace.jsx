@@ -39,6 +39,7 @@ import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages, { FileDialog } from "./PublishedPages.jsx";
+import FolderFiles from "./FolderFiles.jsx";
 import { Attachments } from "./Attachments.jsx";
 import { carried, forTurn, outputRefs, outputRow } from "./taskOutputs.js";
 import TurnFiles from "./TurnFiles.jsx";
@@ -211,8 +212,9 @@ export const pressLine = (words, stamp) => [String(words || "").trim().replace(/
 const StepCtx = React.createContext({ skip: new Set(), turn: null });
 const StepFiles = ({ p }) => {
   const { skip, turn } = React.useContext(StepCtx), at = useTurnOutputs(turn), files = (p.files || []).filter((f) => !skip.has(f.name));
-  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path) || f), pages = files.filter((f) => f.kind !== "output");
-  return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}</>;
+  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path) || f), pages = files.filter((f) => f.kind !== "output" && f.kind !== "folder");
+  const folders = files.filter((f) => f.kind === "folder");
+  return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };
 const WorkCtx = React.createContext(null);
 // a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04); a turn that

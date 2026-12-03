@@ -444,6 +444,7 @@ class AProposalSaysWhatNeverWhere(unittest.TestCase):
 
 
 
+@pytest.mark.no_browser  # pins the road where it cannot begin on the card: a computer with no browser
 def test_post_via_the_browser_hands_the_post_as_he_left_it_to_its_agent_once():
     """The owner, 2026-11-22 ("card first, sign-in at the press"): a post on a network not connected is its card; Post via the browser saves it
     as he left it and hands it to its agent once, however often it is pressed - and the card reads handed over, never Posted."""
@@ -524,6 +525,7 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li]]
 
 
+@pytest.mark.no_browser  # pins the road where it cannot begin on the card: a computer with no browser
 def test_a_tab_pressed_for_the_browser_wakes_its_agent_at_once_and_the_tab_left_comes_back_as_a_new_card():
     """Walk 36's live order - LinkedIn (connected) went, X pressed for the browser, Reddit (connected, its post refused) still waiting - and the
     owner's live task, 2026-12-02: X read "Handed to the agent" and nothing happened, its wake held for Reddit. "If it can't be solved on card it

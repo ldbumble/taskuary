@@ -845,10 +845,12 @@ def held(store, tid, out, raised: list, s):
     # two opposite things): what the call said before his press is over once he has pressed
     return came(store, cand, said, {k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got})
 def came(store, rids, said: str, base: dict = None) -> str:
-    "A held call's answer: `done`, each card's state as its record holds it (card.state_of); `came_of_it`, what came of it, said once."
+    """A held call's answer: `done`, each card's state as its record holds it (card.state_of) - a card his press settled read by its verdict,
+    so his no reads "rejected", never "done" (rule 2: his no is told as his own); `came_of_it`, what came of it, said once."""
     from . import card
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
-    done = '; '.join(f"rv{r['ReviewId']} {card.state_of(r).replace('_', ' ')}" for r in rows) or 'settled'
+    st = lambda r: (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
+    done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 

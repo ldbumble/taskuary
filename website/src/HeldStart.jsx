@@ -6,20 +6,20 @@
 // (walk 14, 2026-11-24) - the chat keeps the line why, one Trust on the page. A chat with no row of its own (the walk, the wall) keeps it here.
 import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
-import api from "./api";
+import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { heldPointer } from "./strangerLine.js";
 export default function HeldStart({ taskId, hold, onChanged, onRow = false }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
-    try { await api.post(`/api/tasks/${taskId}/trust`); onChanged?.(); }
+    try { await trustTask(taskId); onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); setBusy(false); }
   };
   return (
     <Box data-tq-held-start="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>
       <Typography sx={{ fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
       {!onRow && <Box sx={{ display: "flex", gap: 1, mt: 0.75, flexWrap: "wrap" }}>
-        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={trust} data-tq-trust-sender=""
+        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
           startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ fontSize: 12.5, minHeight: 30, textTransform: "none" }}>
           {busy ? "Starting…" : hold.person || "Trust them"}</Button>
       </Box>}

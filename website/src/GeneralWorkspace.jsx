@@ -61,6 +61,7 @@ import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import BriefLine from "./BriefLine.jsx";
 import { OneBox } from "./AgentSummary.jsx";
 import HeldStart from "./HeldStart.jsx";
+import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { readingOf } from "./threadReading.js";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
@@ -167,8 +168,8 @@ export const ArrivedWords = ({ words }) => {
 // press anywhere): his Trust, on the line itself - the one Trust press (server.task_trust), which hands the agent what was kept
 const KeptTrust = ({ tid, label, onChanged }) => {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const trust = () => { setBusy(true); setErr(""); api.post(`/api/tasks/${tid}/trust`).then(() => onChanged?.()).catch((e) => { setErr(errText(e)); setBusy(false); }); };
-  return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
+  const trust = () => { setBusy(true); setErr(""); trustTask(tid).then(() => onChanged?.()).catch((e) => { setErr(errText(e)); setBusy(false); }); };
+  return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" {...TRUST_PRESS} disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
     {!!err && <span className="tq-aui-arrived-kept">{err}</span>}</>;
 };
 const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.map((x, i0, list) => {

@@ -1,0 +1,12 @@
+// ONE TRUST PRESS (the owner's live app, 2026-12-03: Trust pressed again and again on a held task, and nothing reached the server). Four
+// buttons said Trust - the row's move, the pills under Came from, the held chat's line, a kept arrival's line - on two roads (an operation
+// and the task's own route) with three busy states. Every one of them is this call now: the task's own route (server.task_trust), which
+// records the trust, lifts the hold and starts the agent on what was held. `scope` "org": everyone at the sender's organisation.
+import api from "./api";
+
+// `data-tq-trust-press` on a button: a press that acts on the task as it stands on the server, whatever copy the page drew it from - so a
+// kept copy never holds it back (TaskPage holdKept): trusting a sender is right on the old read and the new
+export const TRUST_PRESS = { "data-tq-trust-press": "" };
+
+export const trustTask = (tid, scope = "") =>
+  api.post(`/api/tasks/${Number(tid)}/trust`, null, scope ? { params: { scope } } : undefined).then((r) => r.data);

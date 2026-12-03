@@ -11,6 +11,7 @@ import SwitchAi from "./SwitchAi.jsx";
 import { switchChoices } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
+import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { canSend, cannotStart, draftCanSend, useCapabilities } from "./capabilities.js";
@@ -1657,6 +1658,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...and IT SAYS IT IS WORKING (the owner, 2026-10-27: "when you hit trust this sender it does not spin, it just hangs there"): the press
   // spins and both presses grey until the task has been read again with the sender trusted - one press, never two
   const [trusting, setTrusting] = useState(null);
+  useEffect(() => { setTrusting(null); }, [selected]);     // ...one task's Trust still out never holds the next task's back
   const trustPress = async (scope) => {
     if (trusting) return;
     const word = scope === "org" ? strangerLine(detail)?.trustOrg : strangerLine(detail)?.trust;
@@ -1664,7 +1666,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...A TRUST THAT STARTED NO AGENT SAYS WHY, AND THE WAY ON, WHERE HE LOOKS (locked rule 13, the owner 2026-11-30): a task only watched has
     // nothing held to start - its line (server.task_trust `said`) stands in the Agent section, opened as Send to agent opens it, over its box
     try {
-      const out = await runOperation(api, "task.trust", selected, scope ? { scope } : undefined);
+      const out = await trustTask(selected, scope);
       if (out?.said) setToAgent(selected);
       setChatRead((n) => n + 1); await loadDetail(selected); loadTasks(); onChanged?.();
     }
@@ -1760,14 +1762,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                             <Tooltip title={strangerLine(detail).why}><span>{strangerLine(detail).text}</span></Tooltip>
                             {/* ...pressable LOOKS pressable (the owner, 2026-10-27: "trust has to be clickable like a pill"): small round buttons */}
                             {!trustBoxed && strangerLine(detail).trust && <>{" "}
-                            <Button size="small" variant="outlined" data-tq-trust="" sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("")}
+                            <Button size="small" variant="outlined" data-tq-trust="" {...TRUST_PRESS} sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("")}
                               startIcon={trusting === "person" ? <CircularProgress size={11} color="inherit" /> : null}>
                               {strangerLine(detail).trust}
                             </Button>
                             {/* ...or their whole organisation (the owner, 2026-10-22: "hit trust domain and then all users from that domain are
                                 good"): everyone at that domain, Teams organisation or Slack workspace, from now on (senders.trust_org) */}
                             {strangerLine(detail).trustOrg && <>{" "}
-                            <Button size="small" variant="outlined" data-tq-trust-org="" sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("org")}
+                            <Button size="small" variant="outlined" data-tq-trust-org="" {...TRUST_PRESS} sx={TRUST_PILL} disabled={!!trusting} onClick={() => trustPress("org")}
                               startIcon={trusting === "org" ? <CircularProgress size={11} color="inherit" /> : null}>
                               {strangerLine(detail).trustOrg}
                             </Button></>}</>}
@@ -2126,12 +2128,15 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...A PRESS ON A KEPT COPY IS HELD, NEVER LOST (keptPress.js): taken where it landed, and run on the fresh read's same move once that is drawn
   const keptRef = useRef(null);
   const elOf = (b) => ({ verb: b.getAttribute("data-tq-verb") || "", text: b.textContent, card: b.closest("[data-tq-review-card]")?.getAttribute("data-tq-review-card") || "",
-    disabled: !!b.disabled || b.getAttribute("aria-disabled") === "true" });
+    now: b.hasAttribute("data-tq-trust-press") || b.getAttribute("data-tq-verb") === "trust", disabled: !!b.disabled || b.getAttribute("aria-disabled") === "true" });
+  // ...held only where it will run (keptPress.holds), and the fresh read it waits for asked NOW - never left to a poll that a calm page does not make
   const holdKept = (e) => {
     const b = fromKept && e.target.closest?.("button, [role=button], a[href]");
-    if (!b) return;
+    const key = b && keptKey(elOf(b), selected);
+    if (!key) return;
     e.preventDefault(); e.stopPropagation();
-    keptRef.current = keptKey(elOf(b), selected);
+    keptRef.current = key;
+    loadDetail(selected);
   };
   useEffect(() => {
     const key = keptRef.current;

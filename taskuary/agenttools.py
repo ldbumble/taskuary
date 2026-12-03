@@ -125,7 +125,7 @@ TOOLS = {
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
     'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls whose pick comes "
-                     "back to you once, as his press. `files` hands him files you made: one artifact a call. A view never sends, pays or "
+                     "back to you once, as his press. `files` hands him files you made, a folder as the list of its files: one artifact a call. A view never sends, pays or "
                      "closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),
@@ -1785,6 +1785,17 @@ def not_shown(name: str, why: str, owner: bool = False) -> str:
     return f'{name} was not shown - {w}.' if owner else f'{name}: {w}'
 
 
+def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
+    "show's row for folder `p`: its files, folders first, opened through /api/tasks/<tid>/local-path - None where it is no folder of his."
+    from . import localpaths
+    if not any(p == r or p.is_relative_to(r) for r in localpaths.roots(store, tid)): return None
+    try: kids = sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:200]
+    except OSError: return None
+    return {'name': p.name or str(p), **({'title': title} if title else {}), 'path': str(p), 'kind': 'folder', 'url': f'/api/tasks/{int(tid)}/local-path',
+            'files': [{'name': k.name, 'path': str(k), 'folder': k.is_dir(), 'size': 0 if k.is_dir() else k.stat().st_size}
+                      for k in kids if not k.name.startswith('.')]}
+
+
 def show_files(store, tid: int, paths, refused: list = None) -> str:
     "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`."
     from pathlib import Path
@@ -1803,6 +1814,10 @@ def show_files(store, tid: int, paths, refused: list = None) -> str:
             p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, roots[0] / q) if x.is_file()), roots[0] / q).resolve()
         except (OSError, ValueError): p = None
         n = file_name(raw)
+        # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed
+        # where it is under his home or a folder the task worked in (localpaths.roots), each file opened on his computer by the chat's path door
+        if p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
+            rows.append(row); reads.extend(Path(f['path']) for f in row['files'] if not f['folder']); continue
         if p is None or not any(p.is_relative_to(r) for r in roots):
             why.append((n, 'outside')); continue
         if not p.is_file(): why.append((n, 'missing')); continue

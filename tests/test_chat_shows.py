@@ -50,6 +50,27 @@ class ShowFilesTests(unittest.TestCase):
         self.assertEqual(self.shown(), [])
         self.assertTrue(any('cannot be shown' in (c.get('Body') or '') for c in self.s.list_comments(self.tid)))
 
+    def test_a_folder_is_one_artifact_listing_its_files_each_opened_where_it_is(self):
+        # (an agent saved two scripts in a folder and could only say so in words): `files` takes the folder, and he gets its files as one
+        # artifact - each opened on his computer by the chat's path door, nothing copied
+        d = self.scratch / 'night-scripts'; (d / 'logs').mkdir(parents=True)
+        (d / 'backup.ps1').write_text('Get-Date'); (d / 'check.ps1').write_text('Test-Path C:\\x')
+        said = agenttools.show_files(self.s, self.tid, [{'path': str(d), 'title': 'Both scripts'}])
+        rows = json.loads(said.split(agenttools.FILES_MARK, 1)[1])
+        [row] = rows
+        self.assertEqual((row['kind'], row['name'], row['title'], row['path']), ('folder', 'night-scripts', 'Both scripts', str(d.resolve())))
+        self.assertEqual(row['url'], f'/api/tasks/{self.tid}/local-path')
+        self.assertEqual([(f['name'], f['folder']) for f in row['files']], [('logs', True), ('backup.ps1', False), ('check.ps1', False)])
+        self.assertEqual(self.shown(), [])                                   # listed where it is, never copied
+        self.assertIn('- backup.ps1', said)                                  # ...and its files are read back like any file shown
+
+    def test_a_folder_that_is_no_folder_of_his_is_not_shown(self):
+        with self.assertRaises(ValueError) as e: agenttools.show_files(self.s, self.tid, ['/etc'])
+        self.assertIn('etc', str(e.exception))
+
+    def test_the_tool_says_it_takes_a_folder(self):
+        self.assertIn('folder', agenttools.TOOLS['show'][1])
+
 
 class ShownInTheChatTests(unittest.TestCase):
     def setUp(self):

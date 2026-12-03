@@ -108,6 +108,8 @@ ALLOWED_WRITES = (
     # ...and the owner's correction of how hard a task is (the router's chip): a row in the demo's own database. Which AI does each
     # job (/api/ai/route_rules) stays refused, as adopt-brain does: a visitor changing what reads the mail is not a tour
     r'^/api/tasks/\d+/judged$',
+    # ...and a path a chat line names, looked up in the demo's own home (localpaths.home): its Open shows nothing on the visitor's computer
+    r'^/api/tasks/\d+/local-path$',
     r'^/api/messages/\d+/reply$',                      # puts a draft on the table - only approving it sends
     r'^/api/messages/\d+/follow-up$',                  # ...and a brief's Follow up: his line to the task's agent, as a typed one - nothing is sent
     r'^/api/messages/\d+/calendar$',                   # ...and a calendar answer: drafted, and an Accept's send is PLAYED (pretend_sent)

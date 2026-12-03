@@ -18,13 +18,19 @@ export const proposalFrom = (review) => {
 // numbered or name section sources. fix this on all cards"): a markdown link stands in the note as its words, a bare address as its site - never
 // a marker (walk 4, 2026-12-03: "Use @alex on [1] for Mastodon" read as a footnote nobody wrote); each is listed once under Sources. Read by the
 // link's grammar, never by what the words mean. -> {words, sources: [{n, title, url}]}
-const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)\]]+[^\s)\].,;:!?])/g;
+// ...ONLY THE LINKS IT CITED ARE SOURCES (walk 6: "@alex on http://127.0.0.1:18741" in a post's why stood on every tab as "Sources: 1.
+// 127.0.0.1:18741"): a link written as one, a note of links alone, or what follows its own "Sources:" - a bare address in its prose is its words
+const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)\]]+[^\s)\].,;:!?])/g, LISTED = /\s*\bSources?\s*:\s*([\s\S]*)$/i;
+const site = (url) => url.replace(/^https?:\/\/(www\.)?/, "");
 export const whySources = (text) => {
   const sources = [], at = (title, url) => { let s = sources.find((x) => x.url === url);
-    if (!s) sources.push(s = { n: sources.length + 1, title: title || url.replace(/^https?:\/\/(www\.)?/, ""), url }); return s.n; };
-  const words = String(text || "").replace(LINK, (_, t, u, bare) => sources[at(t, u || bare) - 1].title);
+    if (!s) sources.push(s = { n: sources.length + 1, title: title || site(url), url }); return s.title; };
+  const all = String(text || ""), m = all.match(LISTED), list = m && m[1].match(LINK) ? m[1] : "", prose = list ? all.slice(0, m.index) : all;
+  const only = !/[A-Za-z]{2}/.test(prose.replace(LINK, ""));
+  const words = prose.replace(LINK, (_, t, u, bare) => (u || only ? at(t, u || bare) : site(bare)));
+  list.replace(LINK, (_, t, u, bare) => at(t, u || bare));
   // ...a note that is only its links says nothing the Sources list does not: no words over the card
-  return { words: /[A-Za-z]{2}/.test(String(text || "").replace(LINK, "")) ? words.trim() : "", sources };
+  return { words: only ? "" : words.trim(), sources };
 };
 export const cardWhy = (r) => { const w = String(r?.DraftWhy || proposalFrom(r)?.why || r?.post?.why || "").split(/\s+/).join(" ").trim(); return w && w[0].toUpperCase() + w.slice(1); };
 

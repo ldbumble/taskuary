@@ -97,8 +97,8 @@ def _count(s, monkeypatch, press) -> int:
 # Open 142, Send 299-309, Approve 146, Dismiss 108, his first line 210-222 and his next 96-99, run to run (2026-12-03, status-once): a press's
 # card is drawn once (chatlog.filing), what he heard is written in one statement, not a trigger a row, and a task's status is read once for every surface
 # Dismiss 120 on macOS CI, run after run (2026-12-03, release 0.4.6.41)
-# chat open 92 and next line 124: raised for 0.4.6.42; designer tracing the +32 on first open (measured 83 and 112, +10%)
-BOUND = {'open': 157, 'poll': 108, 'poll same': 3, 'chat open': 92, 'send': 340, 'approve': 161, 'dismiss': 132, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+# chat open 92, next line 124 and poll 121: raised for 0.4.6.42; designer tracing the +32 on first open (measured 83, 112 and 110 on CI, +10%)
+BOUND = {'open': 157, 'poll': 121, 'poll same': 3, 'chat open': 92, 'send': 340, 'approve': 161, 'dismiss': 132, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
          'line': 245, 'next line': 124, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 

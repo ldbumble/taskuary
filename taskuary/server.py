@@ -112,12 +112,6 @@ def slim_records():
     codingchat.slim_kept()
 
 
-def confirm_answers():
-    "The answers a restart left awaiting their model's receipt (agenttools.confirm_all) - a lifespan job of its own name, which the tests stop."
-    from . import agenttools
-    agenttools.confirm_all(store)
-
-
 def prime_adapters():
     "The agents' ACP adapters, started once and let go a while after launch (agents.prime_adapters) - a lifespan job of its own name."
     hub_agents.prime_adapters()
@@ -339,7 +333,6 @@ async def _lifespan(_app):
     threading.Thread(target=quick_forever, daemon=True).start()   # the chat clock, never behind a slow sync
     threading.Thread(target=doorway_forever, daemon=True).start()  # the assistant chat, answered as fast as it is typed
     waitroom.watch(store)          # notes queued for a working agent land when it stops
-    threading.Thread(target=confirm_answers, daemon=True).start()   # an answer its model never received, before the restart
     from . import reasonnet
     reasonnet.watch(store)         # Reason Network: held messages and replies, while its card is on (reasonnet.py)
     from . import asks

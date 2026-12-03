@@ -612,6 +612,7 @@ def test_a_card_next_in_line_names_its_person_not_their_address():
         call(tid, 'propose_email', to='erin@northwind.example', subject='Issues', text='Erin - closing the stale issues next.')
     u = cardqueue.state(s, tid)['units'][0]
     from taskuary import peoplesearch
+    peoplesearch._KEPT.pop(s, None)                 # ...the people index the card's raising read, before this stand-in for who is known
     with mock.patch.object(peoplesearch, 'known', lambda store, kind: [{'to': 'erin@northwind.example', 'name': 'Erin Blake'}]):
         assert cardqueue.what(s, u) == 'the email to Erin Blake'
 

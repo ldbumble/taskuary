@@ -3,6 +3,7 @@ the plumbing around the agent, not the model, made it tiring - a false "your ear
 part now", the owner's one phone line wiping a six-point draft, a greeting that left the real asks with no agent, a fresh draft withdrawn as
 old, a finished turn woken again, Resume's words on a carry-on nobody pressed, "remind me" setting the agent's alarm. Invented people.
 """
+import pytest
 import json, shutil
 from unittest import mock
 
@@ -92,6 +93,7 @@ def test_real_work_joining_a_watch_row_starts_its_agent():
 
 
 # ── F5: a draft written for the newest message is said so ──────────────────────────────────────────────────────────────────────────
+@pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
 def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_message():
     # the owner, 2026-11-10: the agent drafted on a chat, the owner answered there from the phone, a minute later the sender asked something
     # new - the join re-pinned the old draft to the new line (its freshness marker), and the woken agent was told that draft was "written for

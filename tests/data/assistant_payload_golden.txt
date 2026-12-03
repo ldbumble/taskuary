@@ -389,6 +389,15 @@ zulip: Zulip (Messaging)
 line: LINE (Messaging)
 brightdata: Bright Data (Agentic web)
 diffbot: Diffbot (Agentic web)
+centralreach: CentralReach (Corporate systems)
+euka: Euka (Everything else)
+euka_mcp: Euka (Everything else)
+merchant_center: Google Merchant Center (Everything else)
+bing_webmaster: Bing Webmaster Tools (Everything else)
+fathom: Fathom (Everything else)
+textline: Textline (Everything else)
+sweepwidget: SweepWidget (Everything else)
+square_mcp: Square (Everything else)
 
 NAMED IN THE OWNER'S OWN SETUP:
 [N1] report: Advisor
@@ -790,6 +799,15 @@ zulip: Zulip (Messaging)
 line: LINE (Messaging)
 brightdata: Bright Data (Agentic web)
 diffbot: Diffbot (Agentic web)
+centralreach: CentralReach (Corporate systems)
+euka: Euka (Everything else)
+euka_mcp: Euka (Everything else)
+merchant_center: Google Merchant Center (Everything else)
+bing_webmaster: Bing Webmaster Tools (Everything else)
+fathom: Fathom (Everything else)
+textline: Textline (Everything else)
+sweepwidget: SweepWidget (Everything else)
+square_mcp: Square (Everything else)
 
 NAMED IN THE OWNER'S OWN SETUP:
 [N1] report: Advisor

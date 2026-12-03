@@ -25,6 +25,7 @@ import { onPressing, useVerbs } from "./actionRow.js";
 import { BUTTONS_AT, FOCUS_EDGE, MOVES_AT, PaneMoves, SEC_NAME, SpineMoves, TaskButtons } from "./TaskRow.jsx";
 import { closedBy, closedResult, pressBeat, pressOver, pressedOn } from "./pressResult.js";
 import { calMoves, taskMoves } from "./taskMoves.js";
+import { keptAgain, keptKey } from "./keptPress.js";
 import { senderName } from "./personName.js";
 import { MADE_RUN } from "./madeTask.js";
 import { hint as btnHint, hintOfRow, label as btn, labelOfRow, liveVerb } from "./buttons.js";   // theme.jsx owns `label`
@@ -654,7 +655,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const [heldDetail, setDetail] = useState(() => (made || aheadChat(selected) ? null : heldTask(selected) || lastTask(selected)));
   const detail = made ? made.detail : heldDetail;
   // ...A KEPT COPY IS SEEN, NEVER PRESSED (the owner, 2026-11-20): drawn from the last read on a revisit, its buttons stand as they look and take
-  // no press until the fresh read has replaced it - a press never acts on a card or a state the server has moved past
+  // no press until the fresh read has replaced it - a press never acts on a card or a state the server has moved past - and the press is held
+  // till then, never lost (keptPress.js: thirty presses of Trust on a 7-18 s read sent nothing, 2026-12-03)
   const [keptCopy, setKeptCopy] = useState(() => (made || aheadChat(selected) || heldTask(selected) ? null : lastTask(selected)));
   const fromKept = !!detail && detail === keptCopy;     // ...with its chat (loadDetail)
   // Which task is on screen RIGHT NOW, readable from inside any await. Every fetch here is
@@ -2121,6 +2123,23 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...and back down when another step opens: Task opened from there kept the scroll, its own heading out of sight
   useEffect(() => { if (!agentUp && canvas && stepsBox.current) stepsBox.current.scrollTop = 0; }, [agentUp, t?.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const pageRef = useRef(null);
+  // ...A PRESS ON A KEPT COPY IS HELD, NEVER LOST (keptPress.js): taken where it landed, and run on the fresh read's same move once that is drawn
+  const keptRef = useRef(null);
+  const elOf = (b) => ({ verb: b.getAttribute("data-tq-verb") || "", text: b.textContent, card: b.closest("[data-tq-review-card]")?.getAttribute("data-tq-review-card") || "",
+    disabled: !!b.disabled || b.getAttribute("aria-disabled") === "true" });
+  const holdKept = (e) => {
+    const b = fromKept && e.target.closest?.("button, [role=button], a[href]");
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    keptRef.current = keptKey(elOf(b), selected);
+  };
+  useEffect(() => {
+    const key = keptRef.current;
+    if (fromKept || !key) return;
+    keptRef.current = null;
+    const els = [...(pageRef.current?.querySelectorAll("button, [role=button], a[href]") || [])], at = els.map(elOf);
+    els[at.indexOf(keptAgain(key, selected, at))]?.click();
+  }, [fromKept, selected]);   // eslint-disable-line react-hooks/exhaustive-deps
   // WHAT THE ASSISTANT IS TOLD OF THIS TASK when the owner asks about it (pageView.js): which task it is - it reads the page, and brings up
   // or points at what is on it; the work in it is its agent's (the owner, 2026-11-18)
   const tref = t ? t.ref || `TQ-${String(t.TaskId).padStart(4, "0")}` : "";
@@ -2445,8 +2464,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           and borders sat OUTSIDE a height of 100% (14px over), and that 100% was of a box with only a max-height - which a percentage
           cannot resolve against - so a long task grew to its whole content (34px over) and the next line of the chat landed on it.
           On the canvas the chain is flex columns that SHRINK to the box instead, and the task's own scroller takes what is left. */}
-      <Box ref={pageRef} data-tq-task-page={selected || ""} data-tq-kept={fromKept ? "" : undefined} aria-busy={fromKept || undefined} sx={{ ...frame,
-        ...(fromKept ? { "& button, & [role=button], & a[href]": { pointerEvents: "none" } } : {}), ...(canvas ? { p: 0, bgcolor: "transparent", border: 0, boxShadow: "none" } : {}), flex: 1, minWidth: 0, height: canvas ? "auto" : "calc(100vh - 118px)", minHeight: canvas ? 0 : 420,
+      <Box ref={pageRef} data-tq-task-page={selected || ""} data-tq-kept={fromKept ? "" : undefined} aria-busy={fromKept || undefined} onClickCapture={holdKept} sx={{ ...frame,
+        ...(fromKept ? { "& button, & [role=button], & a[href]": { cursor: "progress" } } : {}), ...(canvas ? { p: 0, bgcolor: "transparent", border: 0, boxShadow: "none" } : {}), flex: 1, minWidth: 0, height: canvas ? "auto" : "calc(100vh - 118px)", minHeight: canvas ? 0 : 420,
         ...(canvas ? { boxSizing: "border-box", flex: "1 1 auto", display: "flex", flexDirection: "column" }
                    : { display: { xs: selected ? "block" : "none", md: "block" } }) }}>
         <Box sx={{ ...frameInner, display: "flex", flexDirection: "column",

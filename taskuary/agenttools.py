@@ -17,15 +17,13 @@ import contextlib, json, re, time
 from loguru import logger
 
 from .proposals import NETWORKS
-KINDS = ('reply', 'email', 'post', 'skill', 'routine', 'git', 'system', 'setting', 'break_out')     # propose's `kind`: what his press does (_review)
+KINDS = ('reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'break_out')     # propose's `kind`: what his press does (_review)
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
-BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',), 'skill': ('text',)}}
+BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
 # the landing card's own answers (landing.HOW) for work in a checkout, and the GitHub issue's comment or close - a push is answered with the one
 # road, the agent's own `git push` (landing.PUSHED_BY_SHELL)
 GIT_HOW = {'push': 'push_direct', 'pr': 'open_pr', 'land': 'land', 'rebase': '', 'merge': '', 'discard': '', 'comment': 'comment_issue', 'close': 'close_issue'}
-# WHAT THE SKILL CARD ASKS HIM, in his own words for it (the owner, 2026-11-26) - of the mail the job came by, else of the job
-SKILL_OFFER = 'Make a skill for this kind of {}, so the next agent can use it?'
 from .selfclose import SHOW_WHAT
 
 SERVER = 'taskuary'
@@ -91,8 +89,7 @@ TOOLS = {
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
                              "it is kept under), the facts about their people, and what was learned from what they did that they confirmed. "
                              "`about`: one person (a name or address) narrows it to them. What bears on this task is in your brief already. "
-                             "Read-only: a fact they tell you is kept with `remember`; a way of working "
-                             "they ask you to keep (a skill, a standing rule) is set up with `propose` kind skill for their Approve.",
+                             "Read-only: a fact they tell you is kept with `remember`.",
                      _S({'about': _STR}), ('GET', '/api/agent/memory')),
     # WHAT THE OWNER TELLS ONE AGENT, EVERY READER KNOWS (the owner, 2026-11-14: "if the user tells you something, they should not have to say
     # it again"): kept in his words in the memory's store of what he said (memory.remember), in use at once for triage, every agent and the
@@ -295,7 +292,7 @@ TOOLS = {
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
     'propose': ('propose', "One card in his chat for his press - the draft itself, his to edit; nothing runs until he "
-                           "presses it. `kind` is what his press does: a reply, an email, a post, a skill, a routine, a git push, PR or merge, "
+                           "presses it. `kind` is what his press does: a reply, an email, a post, a routine, a git push, PR or merge, "
                            "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
@@ -1680,12 +1677,6 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
         return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
-    # ONE SKILL CARD ON A TASK (the owner, 2026-11-26): what it asks is said for him, and a second takes the waiting one's place
-    if k == 'skill':
-        mail = any(str(m.get('Direction') or 'in') != 'out' and m.get('Status') != 'context' for m in store.list_messages(int(tid)))
-        rest = {'action': 'save_skill', 'slug': str(a.get('skill') or a.get('name') or a.get('slug') or 'new'), 'text': str(a.get('text') or ''),
-                **({'why': str(a['why'])} if a.get('why') else {}), 'offer': SKILL_OFFER.format('email' if mail else 'job')}
-        a = {**a, 'replaces': a.get('replaces') or next((f"rv{r['rid']}" for r in verdicts.unsent(store, tid) if r['to'] == 'save_skill'), None)}
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a)
     # ...ITS WORDS ONCE (the visual check, 2026-12-01: a DELETE's SQL stood as `text` and as `query` - in the box, as a row and in the head): words
@@ -1703,7 +1694,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
 
 # AN OLD SESSION'S `kind: act` IS THE KIND ITS ACTION IS NOW (the design audit, 2026-11-27): a saved session goes on calling it so - each act an
 # agent may ask for is read as the kind that asks it; any other names the kinds, never every act Taskuary itself raises
-ACT_KIND = {'run_tool': 'system', 'settings': 'setting', 'break_out': 'break_out', 'save_routine': 'routine', 'change_routine': 'routine', 'save_skill': 'skill',
+ACT_KIND = {'run_tool': 'system', 'settings': 'setting', 'break_out': 'break_out', 'save_routine': 'routine', 'change_routine': 'routine',
             **{x: 'git' for x in ('push', 'push_direct', 'deploy', 'open_pr', 'land', 'comment_issue', 'close_issue')}}
 def old_act(a: dict) -> tuple:
     "(the call as its kind takes it, that kind) - a ValueError naming the kinds for an act no agent asks for."
@@ -1713,7 +1704,6 @@ def old_act(a: dict) -> tuple:
     b, k = {x: v for x, v in a.items() if x not in ('action', 'kind')}, ACT_KIND[act]
     if k == 'git': b = {**b, 'how': next(h for h, x in GIT_HOW.items() if x == ('push_direct' if act in ('push', 'deploy') else act)), **({'text': a['body']} if a.get('body') else {})}
     if act == 'save_routine': b = {**{x: v for x, v in b.items() if x != 'title'}, 'routine': a.get('title')}
-    if act == 'save_skill': b = {**b, 'skill': a.get('slug') or a.get('name')}
     if act == 'break_out' and 'items' in b: b['todos'] = b.pop('items')
     return b, k
 
@@ -1743,7 +1733,7 @@ def routine_act(store, a: dict) -> dict:
 
 # A FIELD THE CARD DOES NOT USE IS SAID SO IN ITS ANSWER (the design audit, 2026-11-27: `subject` rode on almost every reply, `title` on others -
 # each left the agent sure it had set something). Locked rule 1: it is ignored, never a refusal - the card stands, and the answer names it
-USES = {'skill': ('skill', 'name', 'slug', 'text', 'why'), 'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'why', 'title', 'text'),
+USES = {'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'why', 'title', 'text'),
         'setting': ('changes', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
 NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
 COMMON = ('kind', 'replaces', 'attach', 'items')
@@ -1999,11 +1989,6 @@ def proposal_of(args: dict) -> dict:
     a = str((args or {}).get('action') or '').strip()
     if a in HELD_ACTS: raise ValueError(f'{a} is raised by Taskuary itself when it holds a step - it cannot be proposed. Run the step: Taskuary holds it and asks the owner')
     if a in NOT_ASKED: raise ValueError(f'{a} is the owner\'s own act - it cannot be proposed')
-    # ...and a skill that could never be saved is said to the agent NOW, so it writes it again itself - it was queued, the owner pressed
-    # Approve, and only then read "a skill needs a title" with the agent long gone (the recorded walk, 2026-11-10)
-    if a == 'save_skill':
-        from . import skills
-        skills.check(str((args or {}).get('text') or ''))
     return {**{k: v for k, v in (args or {}).items() if k not in (*MARKS, 'task_id')}, 'action': a}
 
 

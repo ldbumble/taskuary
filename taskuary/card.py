@@ -1,11 +1,11 @@
 """ONE CARD (the design review, change 6: "six kinds of 'waiting on him', each with its own told-back road"). Whatever waits on the owner - a
-reply or an email to Send, an act to Approve (a proposal, a post, a held step, a close-out, a skill, a bulk batch), the agent's question, a
+reply or an email to Send, an act to Approve (a proposal, a post, a held step, a close-out, a bulk batch), the agent's question, a
 step handed to him on a page (a sign-in, his turn), the landing question, a stranger's Trust - is read here as ONE object:
 
     {id, task, kind, sort, state, verb, what, rids, at, decided, by, error, front}
 
 kind   send | approve | answer | on_page | land | trust          (what his press is: words that go, an act that runs, a fact, his hands, ...)
-sort   reply | email | calendar | post | act | held | closeout | skill | question | signin | turn | land | trust
+sort   reply | email | calendar | post | act | held | closeout | question | signin | turn | land | trust
 state  pending -> pressed (a send under way) -> handed (his press gave its act to the agent) -> done | failed | withdrawn | set_aside
 
 The rows stay where they live (review, worker_event, landing's record): this module only reads them, one function per question -
@@ -31,13 +31,13 @@ def _p(r) -> dict: return cq._p(r)
 
 def sort_of(r: dict) -> str:
     "A review row's card, finer than its kind: what the page draws it as."
-    from .proposals import CLOSEOUT, HELD_ACTS, SKILL, is_post
+    from .proposals import CLOSEOUT, HELD_ACTS, is_post
     if r.get('Kind') != 'action':
         try: own = json.loads(r.get('Deliver') or '{}') or {}
         except (TypeError, ValueError): own = {}
         return 'calendar' if isinstance(own, dict) and own.get('kind') == 'calendar' else 'email' if r.get('Kind') == 'slot' else 'reply'
     p = _p(r); a = p.get('action')
-    return ('closeout' if p.get('closeout') or a in CLOSEOUT else 'skill' if a == SKILL else 'held' if a in HELD_ACTS
+    return ('closeout' if p.get('closeout') or a in CLOSEOUT else 'held' if a in HELD_ACTS
             else 'post' if is_post(p) else 'act')
 
 
@@ -227,7 +227,7 @@ def front_review(store, tid) -> dict:
 
 
 def pending(store, tid, sort: str) -> dict | None:
-    """The review row of the oldest card of `sort` ('closeout', 'skill', 'held', 'act', 'post', ...; 'acts': any act to Approve) still
+    """The review row of the oldest card of `sort` ('closeout', 'held', 'act', 'post', ...; 'acts': any act to Approve) still
     waiting for his press on task `tid`, in the line or out of it - None when none does."""
     if not tid: return None
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (int(tid),)):
@@ -455,11 +455,10 @@ def settle(store, tid, key: str, rows: list, on: bool = False, past=()) -> bool:
     return bool((f := final(store, rows, on, past)) and chatlog.keep(store, tid, key, f))
 
 
-# ...ONE SHAPE FOR WHAT CAME OF A CARD (walk 7b, 2026-12-03: a held click that settled kept its view's `post` - a state, 'posted' - under the
-# name a post's card was kept by, and every reader of the posts spread a string: TypeError, 142 times): a view's `post` is always the state
-# (cardqueue.post_state), a post's card is kept as `card` - one kept before then, under `post` as a dict, is read as it was written (_post_card)
+# ...a post's card is kept as `card`, beside the view's own `post` (where it stands: walk 6, kept over it as `post`, every settled post read
+# only "Posted" - its picture and link gone from its words); one settled before keeps its card under `post`, read as the card all the same
 KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside its view
-def _post_card(f: dict): return f.get('card') or (f['post'] if isinstance(f.get('post'), dict) else None)
+def kept_card(f: dict) -> dict | None: return (f or {}).get('card') or (p if isinstance(p := (f or {}).get('post'), dict) else None)
 def shown(f: dict) -> dict:
     "A kept card's view, as every view is sent."
     return {k: v for k, v in (f or {}).items() if k not in KEPT and not (k == 'post' and isinstance(v, dict))}
@@ -469,7 +468,9 @@ def _kept(store, tid) -> dict:
     def read():
         try: rows = store._rows("SELECT View FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (int(tid),))
         except Exception: return {}                   # ...a store with no chat log (MemoryStore): nothing is kept
-        return {int(k): v for r in rows for k, v in json.loads(r['View']).items()}
+        # ...a View kept before the view had its own `post` state held a post's card under that name: read as `card`
+        old = lambda v: {**{k: x for k, x in v.items() if k != 'post'}, 'card': v['post']} if isinstance(v.get('post'), dict) else v
+        return {int(k): old(v) for r in rows for k, v in json.loads(r['View']).items()}
     return cq.fresh(store, ('kept', int(tid)), read) if tid else {}
 def kept(store, tid) -> dict:
     "{review id: its settled view} of every card task `tid`'s chat holds settled (settle)."
@@ -505,7 +506,7 @@ def posts(store, tid) -> list:
     tid = int(tid)
     live = [{**c, 'view': view(store, r)} for r in store._rows(f"SELECT * FROM review WHERE TaskId=? AND Kind='action' AND ReviewId NOT IN ({SETTLED_RIDS}) "
                                                                "ORDER BY ReviewId", (tid, tid)) if (c := post(store, r))]
-    return sorted([*({**c, 'view': shown(v)} for v in _kept(store, tid).values() if (c := _post_card(v))), *live], key=lambda c: c['ReviewId'])
+    return sorted([*({**c, 'view': shown(v)} for v in _kept(store, tid).values() if (c := kept_card(v))), *live], key=lambda c: c['ReviewId'])
 
 
 def view_set(store, rows: list) -> dict:

@@ -6,10 +6,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { askNote } from "../src/reviewProposal.js";
 
-test("what the foot's boxes said over a held act and a skill is said over its one card", () => {
+test("what the foot's boxes said over a held act is said over its one card - a skill is no card any more (skill_learn.py)", () => {
   const act = (p) => ({ Kind: "action", Status: "pending", DraftText: JSON.stringify(p) });
   assert.match(askNote(act({ action: "browser_act", what: "Press Renew", url: "https://portal.vendor.example/renew" })), /^The agent's browser waits for your yes\./);
-  assert.match(askNote(act({ action: "save_skill", name: "Renewals", text: "# Renewals" })), /^Approve saves this skill to Reports → Skills/);
+  assert.equal(askNote(act({ action: "save_skill", name: "Renewals", text: "# Renewals" })), "", "an old skill card is only ever greyed history");
   assert.equal(askNote(act({ action: "close_task", why: "the folder is clear" })), "", "a card that says itself gets no line over it");
 });
 

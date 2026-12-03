@@ -176,15 +176,6 @@ def _install_fresh_routes(app, store):
                                 "DraftText": body.get("draft") or "Hi Erin, here is a long review of every flaw we found in the tool, one by one. Alex"})
         return {"taskId": tid, "reviewId": rid, "messageId": mid}
 
-    @app.post("/api/fixture/skill")
-    def fixture_skill(body: dict = Body(...)):
-        "A skill proposal on task `taskId`, as a job's ending drafts it - beside the reply that waits (browser/send-and-close over a skill)."
-        from taskuary import proposals
-        made = proposals.queue(store, int(body["taskId"]), {"action": "save_skill", "slug": body.get("slug") or "vendor-review",
-                               "text": "# Review a vendor tool\n\nWhen: a colleague asks for our review of a vendor tool.\n\n1. Collect the flaws.\n2. Send the review.\n",
-                               "why": "colleagues ask for vendor reviews every month"}, "assistant")
-        return {"reviewId": (made or {}).get("reviewId")}
-
     @app.post("/api/fixture/draft")
     def fixture_draft(body: dict = Body(...)):
         "A reply drafted on task `taskId` for its first mail, on the mail's channel - a second one waits its turn behind the first (cardqueue)."
@@ -259,14 +250,30 @@ def _install_fresh_routes(app, store):
         funnel._SOURCES["at"] = 0
         return {"messageId": mid, "sourceId": sid, "key": f"report:{mid}"}
 
+    # ...A BIG HOME'S SLOW READ (the owner's live app, 2026-12-03: a task's read took 7-18 s): `secs` added to every read of a task's detail
+    slow = {"secs": 0.0}
+    @app.post("/api/fixture/slow-reads")
+    def fixture_slow_reads(body: dict = Body(...)):
+        slow["secs"] = float(body.get("secs") or 0); return {"secs": slow["secs"]}
+    @app.middleware("http")
+    async def slow_reads(request, call_next):
+        import asyncio, re
+        if slow["secs"] and request.method == "GET" and re.fullmatch(r"/api/tasks/\d+", request.url.path): await asyncio.sleep(slow["secs"])
+        return await call_next(request)
+
     @app.post("/api/fixture/incoming")
     def fixture_incoming(body: dict = Body(...)):
-        "A mail from anyone (`from_email`, `from_name`, `subject`, `body`) taken in on the real arrival road, triage and all - a site's code, a vendor's answer."
+        """A mail from anyone (`from_email`, `from_name`, `subject`, `body`) taken in on the real arrival road, triage and all - a site's code, a vendor's answer.
+        `conversation`: on that thread (a reply on a task's own); `verdict`: triage scripted to it, no model."""
+        import contextlib, json
+        from unittest import mock
         from taskuary import server
         ext = f"fx-in:{time.time()}"
-        return ingest.ingest_message(store, {"external_id": ext, "channel": "email", "subject": body.get("subject") or "", "body": body.get("body") or "", "conversation_id": ext,
-                                             "from_name": body.get("from_name") or "", "from_email": body["from_email"], "to": ["alex@northwind.example"],
-                                             "source_name": "alex@northwind.example"}, llm=server._llm())
+        llm = (lambda *a, **k: json.dumps(body["verdict"])) if body.get("verdict") else server._llm()
+        with mock.patch.object(ingest, "_spawn") if body.get("verdict") else contextlib.nullcontext():
+            return ingest.ingest_message(store, {"external_id": ext, "channel": "email", "subject": body.get("subject") or "", "body": body.get("body") or "",
+                                                 "conversation_id": body.get("conversation") or ext, "from_name": body.get("from_name") or "", "from_email": body["from_email"],
+                                                 "to": ["alex@northwind.example"], "source_name": "alex@northwind.example"}, llm=llm)
 
     @app.post("/api/fixture/press-page")
     def fixture_press_page(body: dict = Body(...)):
@@ -540,11 +547,6 @@ def _install_fresh_routes(app, store):
         rv = proposals.queue(store, tid, {"action": "change_routine", "routine": cfg["title"], "prompt": body["now"], "why": body.get("why") or "Make future posts short",
                                           **(body.get("change") or {})})
         out = {"taskId": tid, "sourceId": sid, "review": rv}
-        for i, e in enumerate(body.get("skill_edits") or []):
-            t2 = store.create_task({"Title": e.get("title") or "Make the posts punchier", "Kind": "general", "Status": "open"}, "owner")
-            store.add_comment(t2, general.BRIEF_ACTOR, general.USER_TYPE, e.get("ask") or "Make my social posts punchier.")
-            store.add_comment(t2, "assistant", general.ASSISTANT_TYPE, e.get("said") or "How your posts are written lives in the skill - the card below changes it on your press.")
-            out[f"skill{i}"] = {"taskId": t2, "review": proposals.queue(store, t2, {"action": "save_skill", "slug": e["name"], "text": e["text"], "why": e.get("why") or ""})}
         return out
 
     @app.post("/api/fixture/routine")

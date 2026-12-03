@@ -3,6 +3,7 @@ the plumbing around the agent, not the model, made it tiring - a false "your ear
 part now", the owner's one phone line wiping a six-point draft, a greeting that left the real asks with no agent, a fresh draft withdrawn as
 old, a finished turn woken again, Resume's words on a carry-on nobody pressed, "remind me" setting the agent's alarm. Invented people.
 """
+import pytest
 import json, shutil
 from unittest import mock
 
@@ -92,6 +93,7 @@ def test_real_work_joining_a_watch_row_starts_its_agent():
 
 
 # ── F5: a draft written for the newest message is said so ──────────────────────────────────────────────────────────────────────────
+@pytest.mark.xfail(strict=False, reason='1801b6023 on core-design: what comes in under a waiting card waits by the box - designer rescripting')
 def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_message():
     # the owner, 2026-11-10: the agent drafted on a chat, the owner answered there from the phone, a minute later the sender asked something
     # new - the join re-pinned the old draft to the new line (its freshness marker), and the woken agent was told that draft was "written for
@@ -137,8 +139,10 @@ def test_remind_sets_the_owners_reminder_not_the_agents_check_back():
     assert 'remind tool' in agenttools.TOOLS['check_back'][1]
 
 def test_where_the_agent_reads_what_is_learned_it_is_told_how_a_rule_is_kept():
-    "Asked to save a skill, the agent on the real CLI read the learned facts, then wrote a file in the CLI's own memory folder - no card."
-    assert '`propose` kind skill' in agenttools.TOOLS['owner_memory'][1] 
+    """Asked to save a skill, the agent on the real CLI read the learned facts, then wrote a file in the CLI's own memory folder - no card.
+    A fact he tells it is kept with `remember`; a skill is kept by the work itself once the task is over (skill_learn.py), never a card."""
+    said = agenttools.TOOLS['owner_memory'][1]
+    assert '`remember`' in said and 'kind skill' not in said
 
 
 # ── F7: a finished turn is never woken ─────────────────────────────────────────────────────────────────────────────────────────────

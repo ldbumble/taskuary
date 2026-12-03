@@ -55,7 +55,10 @@ class ParallelPollTests(unittest.TestCase):
         def wrapped(st, q, p=()):
             ids.append(threading.current_thread().ident)
             return real(st, q, p)
+        # ...the pool's writes: filing runs after the workers close, on the poll's own thread (its mark-read start, on by default since 74dff4ba1)
+        from taskuary import filing
         with mock.patch.object(type(s), '_exec', wrapped), \
+             mock.patch.object(filing, 'file_handled', lambda store: None), \
              mock.patch.object(channels, '_mail_msgs', return_value=[]), \
              mock.patch.object(channels, '_slack', return_value={}), \
              mock.patch.object(channels, 'graph_token', return_value='t'):

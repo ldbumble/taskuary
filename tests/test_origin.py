@@ -1,5 +1,5 @@
 """Where a task's words came from decides how much an agent working it may do. Worst wins; only the owner raises it."""
-import sqlite3, pytest
+import sqlite3, threading, pytest
 from taskuary import origin
 from taskuary.store import MemoryStore, TRUST_INPUTS
 
@@ -10,17 +10,21 @@ from taskuary.store import MemoryStore, TRUST_INPUTS
 NOT_INPUTS = {'origin_hold', 'change_gen', 'comment', 'chatlog', 'audit', 'sqlite_master', 'json_each'}
 @pytest.fixture(autouse=True)
 def trust_reads_are_trust_inputs(monkeypatch):
-    seen, depth, real = set(), [0], origin._judged
+    seen, inside, real, lock = set(), {}, origin._judged, threading.Lock()
     def read(a, t, c, db, trig):
-        if a == sqlite3.SQLITE_READ and not trig: seen.add(t)          # ...a trigger's own bookkeeping is no rule's input
+        # ...a trigger's own bookkeeping is no rule's input, nor a read another thread made on the shared connection meanwhile (chatlog's catch-up)
+        if a == sqlite3.SQLITE_READ and not trig and inside.get(threading.get_ident()): seen.add(t)
         return sqlite3.SQLITE_OK
     def judged(store, tid, closed=False):
-        if not depth[0]: store.cx.set_authorizer(read)
-        depth[0] += 1
+        me = threading.get_ident()
+        with lock:
+            if not any(inside.values()): store.cx.set_authorizer(read)
+            inside[me] = inside.get(me, 0) + 1
         try: return real(store, tid, closed)
         finally:
-            depth[0] -= 1
-            if not depth[0]: store.cx.set_authorizer(lambda *a: sqlite3.SQLITE_OK)       # (None lifts it only from Python 3.11)
+            with lock:
+                inside[me] -= 1
+                if not any(inside.values()): store.cx.set_authorizer(lambda *a: sqlite3.SQLITE_OK)       # (None lifts it only from Python 3.11)
     monkeypatch.setattr(origin, '_judged', judged)
     yield
     assert not (miss := seen - {t for t, _ in TRUST_INPUTS} - NOT_INPUTS), f'the trust rules read {sorted(miss)} - add them to store.TRUST_INPUTS'

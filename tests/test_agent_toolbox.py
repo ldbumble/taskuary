@@ -1104,12 +1104,12 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertEqual(p['networks']['items']['properties']['network']['enum'], list(agenttools.NETWORKS))
 
     def test_every_kind_is_one_card_waiting_for_his_press_and_nothing_goes_before_it(self):
-        ran, SKILL = [], '# Renewals\nwhen: a renewal comes up\nCompare the uplift with last year.'
+        ran = []
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ran.append(cfg) or ('Posted', '')}), \
              mock.patch('taskuary.outbound.send_review', side_effect=lambda *a, **k: ran.append(a), create=True):
             for a in ({'kind': 'email', 'to': 'erin@northwind.example', 'subject': 'Plans', 'text': 'The plans. Alex'},
                       {'kind': 'post', 'network': 'linkedin', 'text': 'Three tools, compared.', 'picture': 'tools-compared.png'},
-                      {'kind': 'act', 'action': 'save_skill', 'slug': 'renewals', 'text': SKILL, 'why': 'it comes again'}):
+                      {'kind': 'setting', 'changes': [{'name': 'poll_minutes', 'value': '5'}], 'why': 'renewals come in fast'}):
                 said, err = tool(self.tid, 'propose', **a); self.assertFalse(err, said)
         got = self.s._rows("SELECT Kind, Status FROM review WHERE TaskId=? ORDER BY ReviewId", (self.tid,))
         self.assertEqual(len(got), 3); self.assertTrue(all(r['Status'] == 'pending' for r in got), got); self.assertEqual(ran, [])
@@ -1191,65 +1191,11 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     SKILL_MD = ('---\nname: renewal-uplift\ndescription: Answer a vendor asking for a renewal uplift. Use when a renewal notice names a price rise.\n---\n'
                 '# Renewal uplift\n\nCompare the uplift with last year, then answer with the number we accept.\n')
 
-    def test_the_agent_offers_one_skill_card_behind_its_send_and_his_press_saves_it(self):
-        """The owner, 2026-11-26: after the agent's send goes, ONE card - "Make a skill for this kind of email, so the next agent can use
-        it?" - which the agent that did the job drafted itself; his press saves it. No second model reads the finished task to draft one."""
-        from taskuary import card, cardqueue, skills, verdicts
-        self.s.add_message({'TaskId': self.tid, 'ExternalId': 'u1', 'ConversationId': 'conv-u', 'Channel': 'email', 'FromName': 'Erin Blake',
-                            'FromEmail': 'erin@vendor.example', 'Subject': 'Renewal: 6% uplift', 'BodyText': 'We propose a 6% uplift.', 'Status': 'routed'})
-        with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('a model was asked')):
-            said, err = tool(self.tid, 'propose', kind='email', to='erin@vendor.example', subject='Re: Renewal: 6% uplift', text='We accept 3%. Alex')
-            self.assertFalse(err, said)
-            said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text=self.SKILL_MD, why='renewals come every year')
-            self.assertFalse(err, said)
-        rv, = self.cards(); p = json.loads(rv['DraftText'])
-        self.assertEqual((card.sort_of(rv), p['action'], p['slug']), ('skill', 'save_skill', 'renewal-uplift'))
-        self.assertEqual(p['offer'], 'Make a skill for this kind of email, so the next agent can use it?')
-        self.assertEqual([u['rids'][0] for u in cardqueue.state(self.s, self.tid)['units']][-1], rv['ReviewId'])     # after the send, a card like any
-        self.assertIsNone(skills.read('renewal-uplift'))                                           # nothing is saved before his press
-        out = verdicts.decide(self.s, rv, 'approve', None, None, 'owner')
-        self.assertEqual(out['result']['skill'], 'renewal-uplift')
-        self.assertIn('Compare the uplift with last year', skills.read('renewal-uplift'))
-        skills.delete('renewal-uplift')
-
-    def test_a_skill_he_has_is_changed_by_its_name_and_its_card_is_the_page_before_and_after(self):
-        """The owner, 2026-11-26: "the card that shows the changes should bring up the skill card ... and show what the agent is editing".
-        A skill named as he has it is a change to that page: the card holds the page it replaces and the new one whole, and the routines
-        that use it; his press saves exactly the page shown, and never over one changed since the card was written."""
-        from taskuary import skills, verdicts
-        skills.write('renewal-uplift', self.SKILL_MD); self.addCleanup(lambda: (skills.delete('renewal-uplift'), skills.purge(now=10 ** 12)))
-        self.s.save_source({'Channel': 'report', 'Address': 'Renewals', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
-            {'type': 'agent', 'access': 'write', 'title': 'Renewals', 'prompt': 'Answer each renewal notice.', 'skill': 'renewal-uplift'})}, 'o')
-        was, new = skills.read('renewal-uplift'), self.SKILL_MD.replace('the number we accept', 'the number we accept, in two lines')
-        said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text=new, why='he wants them shorter'); self.assertFalse(err, said)
-        rv, = self.cards(); p = json.loads(rv['DraftText'])
-        self.assertEqual((p['was_text'], p['text'], p['used_by']), (was, new, ['Renewals']))
-        self.assertEqual(skills.read('renewal-uplift'), was, 'nothing before his press')
-        self.assertEqual(verdicts.decide(self.s, rv, 'approve', None, None, 'owner')['result']['skill'], 'renewal-uplift')
-        self.assertIn('the number we accept, in two lines', skills.read('renewal-uplift'))
-        # ...and a page that names the skill only in its own frontmatter is the same change, never a "new" one written over it (the real walk)
-        for a in ({}, {'title': 'renewal-uplift'}):
-            said, err = tool(self.tid, 'propose', kind='skill', text=new.replace('two lines', 'three lines'), **a); self.assertFalse(err, said)
-            p = json.loads(self.cards()[-1]['DraftText']); self.assertEqual((p['slug'], p['was_text']), ('renewal-uplift', skills.read('renewal-uplift')))
-        # ...a second card, and the page changed under it by another hand: not saved over
-        said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text=new.replace('two lines', 'one line')); self.assertFalse(err, said)
-        rv = self.cards()[-1]; skills.write('renewal-uplift', new.replace('Compare', 'First compare'))
-        try: out = verdicts.decide(self.s, rv, 'approve', None, None, 'owner')
-        except Exception as e: out = {'error': str(e)}
-        self.assertIn('First compare', skills.read('renewal-uplift')); self.assertNotIn('one line', skills.read('renewal-uplift'))
-        self.assertIn('changed since', json.dumps(out) + json.dumps(self.s.get_review(rv['ReviewId']), default=str))
-
-    def test_a_second_skill_card_takes_the_first_ones_place_and_a_job_with_no_mail_is_asked_as_a_job(self):
-        said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text=self.SKILL_MD); self.assertFalse(err, said)
-        said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text=self.SKILL_MD.replace('last year', 'the last two years'))
-        self.assertFalse(err, said)
-        rv, = self.cards(); p = json.loads(rv['DraftText'])
-        self.assertIn('the last two years', p['text'])
-        self.assertEqual(p['offer'], 'Make a skill for this kind of job, so the next agent can use it?')      # his own ask: no mail on the task
-
-    def test_a_skill_that_says_nothing_is_refused_at_the_tool_with_what_it_lacks(self):
-        said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text='---\nname: renewal-uplift\ndescription: Renewals.\n---\n')
-        self.assertTrue(err); self.assertIn('how the job is done', said); self.assertEqual(self.cards(), [])
+    def test_a_skill_is_no_card_the_work_keeps_it(self):
+        """Skills learn from the work by themselves (skill_learn.py, the owner 2026-12-03): no agent raises one for his press - a call for one is
+        answered with the kinds there are, and nothing waits on him."""
+        said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text='---\nname: renewal-uplift\ndescription: Renewals.\n---\nCompare.')
+        self.assertTrue(err); self.assertNotIn('skill', agenttools.KINDS); self.assertEqual(self.cards(), [])
 
     def test_a_call_by_an_old_name_runs_as_its_kind(self):
         said, err = tool(self.tid, 'propose_post', network='linkedin', text='Three tools, compared.', picture='tools-compared.png')
@@ -1619,7 +1565,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
     def test_the_act_is_the_kind_with_its_fields_in_the_schema(self):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
-        self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'skill', 'routine', 'git', 'system', 'setting', 'break_out'})
+        self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'break_out'})
         self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
         for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')

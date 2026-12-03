@@ -91,9 +91,17 @@ class Run:
         (self.d / f'{self.k}.tmp2').write_text(say, encoding='utf-8'); os.replace(self.d / f'{self.k}.tmp2', self.d / f'{self.k}.out')
         self.k += 1
         # ...by the state, never the clock: its words drawn in the chat first (a loaded machine files them seconds after they were said)
-        if say.strip(): until(lambda: any(say.strip()[:40] in x for x in self.payload()['said']), secs)
+        # ...or kept in its log, where a card it raised still waits on a road whose calls do not block (chatlog.waits_from: drawn once it is settled)
+        if say.strip(): until(lambda: any(say.strip()[:40] in x for x in self.payload()['said']) or self.kept(say), secs)
         self.settle()
         self.snap(label or f'turn: {say[:40]}')          # ...named by what it said: a stopped turn's prompt may or may not have come
+
+    def kept(self, say: str) -> bool:
+        "Are the agent's words `say` in the task's chat log, written under a card that waits - kept there, not drawn yet (chatlog.waits_from)?"
+        from taskuary import chatlog
+        rows = self.s._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (self.tid,))
+        w, bit = chatlog.waits_from(rows)[0], json.dumps(say.strip()[:40])[1:-1]
+        return w != float('inf') and any(bit in str(r.get('Body') or '') for r in rows if r['Kind'] in ('turn', 'step'))
 
     def turn(self, say: str, *calls, label: str = None, secs=40) -> str:
         "The agent's next turn, whole: its prompt, its `calls` while at work, its answer `say`, its end. -> the prompt it was given."

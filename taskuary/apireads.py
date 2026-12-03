@@ -85,7 +85,9 @@ def _fill(tpl: str, cfg: dict, host=False) -> str:
 def base_of(t: str, cfg: dict, key: str = '') -> str:
     s = table()[t]
     if s.get('base'): return _fill(s['base'], Fields(t, cfg, key), host=True).rstrip('/')
-    host = str(cfg.get('host') or s.get('default_host') or '').strip().rstrip('/')
+    # ...a card that keeps its address under a name of its own, often as a bare name (Shopify's shop: northwind -> northwind.myshopify.com)
+    host = str(cfg.get(s.get('host_field') or 'host') or s.get('default_host') or '').strip().rstrip('/')
+    if host and s.get('host_fmt') and '.' not in host: host = s['host_fmt'].format(host)
     if not host: raise RuntimeError(f"{s['title']} needs its address on the card ({s.get('host_hint') or 'https://...'})")
     if not host.startswith(('https://', 'http://')): host = f'https://{host}'
     return host + _names(s.get('suffix') or '', Fields(t, cfg, key))
@@ -314,12 +316,37 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     kw = dict(headers={'Accept': 'application/json', **h}, params=params, timeout=TIMEOUT, allow_redirects=False, cert=_cert(s, cfg))
     # IBKR's gateway runs on this computer with a certificate it made itself: trusted only there, never for an address off the machine
     if s.get('local_tls') and urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1'): kw['verify'] = False
-    r = requests.post(url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post else requests.get(url, **kw)
-    if r.status_code >= 300:
-        why = (f" - the key was refused{'; ' + s['scope_hint'] if s.get('scope_hint') else ''}" if r.status_code in (401, 403) else '')
-        raise RuntimeError(f"{s['title']} answered {r.status_code}{why}: {r.text[:200]}")
+    r = (sent(s, requests.post, url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post
+         else sent(s, requests.get, url, **kw))
+    if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too
     try: return r.json()
     except ValueError: return feed(r.text) if '<rss' in r.text[:500] or '<feed' in r.text[:500] else r.text
+
+
+def sent(s: dict, go, *a, write: bool = False, **kw):
+    """One request to the vendor. Where it never answers, its failure is told without the address it went to: a key that rides in the
+    query (Bing's apikey) was in requests' own words, and those reached the agent and the audit."""
+    try: return go(*a, **kw)
+    except requests.RequestException as e:
+        said = re.sub(r'\?[^\s\'")]*', '', str(e))[:200]
+        gone = ' - it may or may not have gone through: look on ' + s['title'] + ' before you try again' if write else ' - try again'
+        raise RuntimeError(f"{s['title']} did not answer ({type(e).__name__}: {said}){gone}") from None
+
+
+def refused(s: dict, r) -> bool:
+    "The vendor turned the key away: a 401 or 403, or the row's own word for it where the vendor answers otherwise (Bing's 400 InvalidApiKey)."
+    return r.status_code in (401, 403) or bool(s.get('refused_when') and s['refused_when'] in (r.text or '')[:500])
+
+
+def answered(s: dict, a: str, r, need: str = '') -> RuntimeError:
+    "A vendor's no, in one shape for reads and writes: its code and words - and where it refused the key, what it needs and where to fix it."
+    why = ''
+    if refused(s, r):
+        need = need or s.get('scope_hint') or ''
+        fix = (f"sign in again on {SIGN_INS[a]}" if a in SIGN_INS and a != 'oauth' and not s.get('key') else f"sign in again on the {s['title']} card"
+               if a == 'oauth' else f"put a working {s.get('key') or 'key'} on the {s['title']} card" + (f" ({s['key_page']})" if s.get('key_page') else ''))
+        why = f" - the key was refused{'; it needs ' + need if need else ''} - {fix}"
+    return RuntimeError(f"{s['title']} answered {r.status_code}{why}: {(r.text or '')[:200]}")
 
 
 def feed(xml: str) -> list:

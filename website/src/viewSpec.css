@@ -49,7 +49,8 @@
 /* stat tiles: the label, the number large in tabular figures, the trend's arrow in its direction's colour, a note under it */
 .tq-view-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--v-gap); }
 .tq-view-tile { gap: 6px; padding: 20px var(--v-pad); }
-.tq-view-tile .lbl { font-size: 13px; font-weight: 500; color: var(--d-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ...a label wraps at its words, never cut: "Upcoming runs listed as o…" said nothing of what the 0 under it counted (walk 6) */
+.tq-view-tile .lbl { font-size: 13px; font-weight: 500; color: var(--d-muted); overflow-wrap: break-word; }
 .tq-view-tile .val { font-size: 28px; line-height: 1.1; font-weight: 650; letter-spacing: -.02em; color: var(--d-ink); font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere; }
 .tq-view-tile .trend { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; color: var(--d-muted); font-variant-numeric: tabular-nums; }

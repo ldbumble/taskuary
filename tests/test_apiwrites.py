@@ -1,0 +1,223 @@
+"""THE CONNECTOR BATCH OF 2026-12-02, DRIVEN THROUGH THE REAL CODE (apireads.py, apiwrites.py, /api/tools/run, proposals.execute): for each card,
+its key where the vendor wants it, one read, one write that an agent's call holds as a card until his press - and that his press then sends,
+exactly as shown - and a refused key that says what to do next. Every answer is shaped from the vendor's own documentation; nothing is reached,
+no live account exists, and every person, shop and record here is invented."""
+import json, unittest
+from unittest import mock
+from fastapi.testclient import TestClient
+
+from taskuary import apireads, apiwrites, config, guard, proposals, reports, scopes, server
+
+c = TestClient(server.app)
+SRV = config.load()['server']
+
+
+def resp(j, code=200):
+    r = mock.Mock(); r.status_code, r.text = code, json.dumps(j); r.json.return_value = j
+    return r
+
+
+def agent(tid): return {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, tid)}
+
+
+# type: card fields, its key, how the key rides (header -> value, or a query param), one read (path, POST body or None, the documented answer),
+# one write (method, path, body) or None where the API takes none, and the vendor's documented refusal (code, body)
+V = {
+    'centralreach': dict(cfg={'client_id': 'cid', 'cr_api_key': 'cr-key'}, key='csec', rides={'Authorization': 'Bearer cr-jwt', 'x-api-key': 'cr-key'},
+                         read=('/contacts/employee/7', None, {'id': 7, 'firstName': 'Gail', 'lastName': 'Moreno'}), write=None,
+                         base='https://partners-api.centralreach.com/enterprise/v1', no=(403, {'message': 'Forbidden'})),
+    'euka': dict(cfg={}, key='euka_openapi_1', rides={'Authorization': 'Bearer euka_openapi_1'},
+                 read=('/dashboard/performance-overview', {'brandId': 'b1', 'startDate': '2026-11-01', 'endDate': '2026-11-30'}, {'gmv': 1200.5, 'orders': 31}),
+                 write=None, base='https://api.euka.ai/api/v1', no=(401, {'error': {'code': 'UNAUTHORIZED', 'message': 'Missing or invalid OpenAPI key'}})),
+    'merchant_center': dict(cfg={}, key='', rides={'Authorization': 'Bearer g-tok'},
+                            read=('/reports/v1/accounts/123/reports:search', {'query': 'SELECT offer_id, clicks FROM product_performance_view'}, {'results': []}),
+                            write=('DELETE', '/products/v1/accounts/123/productInputs/en~US~sku-1', None),
+                            base='https://merchantapi.googleapis.com', no=(401, {'error': {'code': 401, 'status': 'UNAUTHENTICATED'}})),
+    'bing_webmaster': dict(cfg={}, key='bing-key', rides={'?apikey': 'bing-key'},
+                           params={'siteUrl': 'https://northwind.example/'}, read=('/GetQueryStats', None, {'d': [{'Query': 'northwind ledger', 'Clicks': 4, 'Impressions': 90}]}),
+                           write=('POST', '/SubmitUrl', {'siteUrl': 'https://northwind.example/', 'url': 'https://northwind.example/pricing'}),
+                           base='https://ssl.bing.com/webmaster/api.svc/json', no=(400, {'ErrorCode': 3, 'Message': 'InvalidApiKey'})),
+    'fathom': dict(cfg={}, key='fa-key', rides={'X-Api-Key': 'fa-key'},
+                   read=('/recordings/55/summary', None, {'summary': {'template_name': 'General', 'markdown_formatted': '## Ledger review'}}), write=None,
+                   base='https://api.fathom.ai/external/v1', no=(401, {'message': 'missing or invalid Authorization header'})),
+    'textline': dict(cfg={}, key='tl-tok', rides={'X-TGP-ACCESS-TOKEN': 'tl-tok'},
+                     read=('/api/conversations.json', None, {'conversations': [{'uuid': 'c1', 'customer': {'name': 'Ray Colton'}}]}),
+                     write=('POST', '/api/conversations.json', {'phone_number': '+15555550100', 'comment': {'body': 'Your order is ready.'}}),
+                     base='https://application.textline.com', no=(401, {'errors': {'access_token': ['is invalid']}})),
+    'sweepwidget': dict(cfg={}, key='sw-key', rides={'Authorization': 'Bearer sw-key'},
+                        read=('/entries?competition_id=1', None, {'data': [{'user_email': 'paula@northwind.example', 'entry_amount': 2}]}),
+                        write=('POST', '/add-manual-entries', {'competition_id': '1', 'entry_amount': 1, 'user_email': 'omar@northwind.example'}),
+                        base='https://sweepwidgetapi.com/sw_api', no=(200, {'message': 'API access not allowed.'})),
+    'square': dict(cfg={}, key='sq-tok', rides={'Authorization': 'Bearer sq-tok', 'Square-Version': '2026-11-18'},
+                   read=('/orders/search', {'location_ids': ['L1']}, {'orders': [{'id': 'o1', 'state': 'OPEN'}]}),
+                   write=('POST', '/customers', {'idempotency_key': 'k-1', 'given_name': 'Marcus', 'family_name': 'Reed'}),
+                   base='https://connect.squareup.com/v2',
+                   no=(401, {'errors': [{'category': 'AUTHENTICATION_ERROR', 'code': 'UNAUTHORIZED', 'detail': 'This request could not be authorized.'}]})),
+    'shopify': dict(cfg={'shop': 'northwind'}, key='shpat_1', rides={'X-Shopify-Access-Token': 'shpat_1'},
+                    read=('/products.json?limit=5', None, {'products': [{'id': 1, 'title': 'Ledger notebook'}]}),
+                    write=('POST', '/graphql.json', {'query': 'mutation { productUpdate(product: {id: "gid://shopify/Product/1", title: "Ledger book"}) { product { id } } }'}),
+                    base='https://northwind.myshopify.com/admin/api/2026-10',
+                    no=(401, {'errors': '[API] Invalid API key or access token (unrecognized login or wrong password)'})),
+    'notion': dict(cfg={}, key='ntn_1', rides={'Authorization': 'Bearer ntn_1', 'Notion-Version': '2026-03-11'},
+                   read=('/search', {'query': 'Ledger', 'filter': {'property': 'object', 'value': 'page'}}, {'object': 'list', 'results': [], 'has_more': False}),
+                   write=('POST', '/comments', {'parent': {'page_id': 'p1'}, 'rich_text': [{'text': {'content': 'Numbers checked.'}}]}),
+                   base='https://api.notion.com/v1', no=(401, {'object': 'error', 'status': 401, 'code': 'unauthorized', 'message': 'API token is invalid.'})),
+    'clockify': dict(cfg={}, key='ck-key', rides={'X-Api-Key': 'ck-key'},
+                     read=('/workspaces/w1/projects', None, [{'id': 'p1', 'name': 'Ledger'}]),
+                     write=('POST', '/workspaces/w1/time-entries', {'start': '2026-12-01T09:00:00Z', 'end': '2026-12-01T10:00:00Z', 'description': 'Ledger review'}),
+                     base='https://api.clockify.me/api/v1', no=(401, {'message': 'Api key does not exist', 'code': 4003})),
+    'search_console': dict(cfg={}, key='', rides={'Authorization': 'Bearer g-tok'},
+                           read=('/sites/https%3A%2F%2Fnorthwind.example%2F/searchAnalytics/query', {'startDate': '2026-11-01', 'endDate': '2026-11-30'}, {'rows': []}),
+                           write=('PUT', '/sites/https%3A%2F%2Fnorthwind.example%2F/sitemaps/https%3A%2F%2Fnorthwind.example%2Fsitemap.xml', None),
+                           base='https://www.googleapis.com/webmasters/v3', no=(403, {'error': {'code': 403, 'status': 'PERMISSION_DENIED'}})),
+}
+GOOGLE = (mock.patch('taskuary.sheets._token', return_value='g-tok'), mock.patch('taskuary.sheets.google_sheets_connection', return_value={}))
+TOKEN = {'access_token': 'cr-jwt', 'token_type': 'Bearer', 'expires_in': 3600}
+
+
+def signed(f):
+    "The app's Google sign-in and a vendor's token swap answered as documented, around one call."
+    def run(*a, **kw):
+        from taskuary import net
+        net._TOKENS.clear()
+        with GOOGLE[0], GOOGLE[1]: return f(*a, **kw)
+    return run
+
+
+def sent(m):
+    "(url, headers, query, body) of the one request a mock saw."
+    kw = m.call_args.kwargs
+    url = m.call_args.args[-1] if m.call_args.args else kw['url']
+    return url, kw['headers'], kw.get('params') or {}, kw.get('json', kw.get('data'))
+
+
+class EachCardReadsWritesAndSaysNo(unittest.TestCase):
+    def assertRides(self, t, h, q):
+        for k, v in V[t]['rides'].items(): self.assertEqual(q.get(k[1:]) if k.startswith('?') else h.get(k), v, (t, k))
+
+    @signed
+    def test_one_read_with_the_key_where_the_vendor_wants_it(self):
+        for t, v in V.items():
+            path, body, ans = v['read']
+            with self.subTest(t=t), mock.patch.object(apireads.requests, 'get', return_value=resp(ans)) as g, \
+                    mock.patch.object(apireads.requests, 'post', side_effect=lambda url, **kw: resp(TOKEN if 'token' in url else ans)) as p:
+                head, out = reports.REGISTRY[f'{t}_read']({'api_key': v['key'], **v['cfg'], 'path': path, 'params': v.get('params') or {},
+                                                          **({'body': body} if body else {})})
+                m = p if body is not None else g
+                url, h, q, b = sent(m)
+                self.assertEqual(url, v['base'] + path, t)
+                self.assertRides(t, h, q)
+                self.assertLessEqual((v.get('params') or {}).items(), q.items(), t)
+                self.assertEqual(b if body is not None else None, body, t)
+                self.assertTrue(head.startswith(apireads.table()[t]['title']), (t, head))
+                self.assertEqual(scopes.needs(f'{t}_read'), 'read')
+
+    @signed
+    def test_one_write_sends_exactly_the_method_path_and_body_with_the_same_key(self):
+        for t, v in V.items():
+            if not v['write']: continue
+            meth, path, body = v['write']
+            with self.subTest(t=t), mock.patch.object(apiwrites.requests, 'request', return_value=resp({'ok': True})) as w, \
+                    mock.patch.object(apireads.requests, 'post', return_value=resp(TOKEN)):
+                head, _ = reports.REGISTRY[f'{t}_write']({'api_key': v['key'], **v['cfg'], 'method': meth, 'path': path, **({'body': body} if body else {})})
+                self.assertEqual(w.call_count, 1, t)
+                self.assertEqual((w.call_args.args[0], w.call_args.args[1]), (meth, v['base'] + path), t)
+                self.assertRides(t, w.call_args.kwargs['headers'], w.call_args.kwargs['params'])
+                self.assertEqual(w.call_args.kwargs.get('json'), body, t)
+                self.assertFalse(w.call_args.kwargs['allow_redirects'], t)
+                self.assertIn(f'{meth} {path} done', head)
+                self.assertEqual((scopes.needs(f'{t}_write'), scopes.kind_of(f'{t}_write'), reports.card_of(f'{t}_write')), ('write', 'send_connector', t))
+
+    @signed
+    def test_a_refused_key_says_what_it_needs_and_where_to_fix_it(self):
+        for t, v in V.items():
+            code, ans = v['no']
+            path, body, _ = v['read']
+            with self.subTest(t=t), mock.patch.object(apireads.requests, 'get', return_value=resp(ans, code)), \
+                    mock.patch.object(apireads.requests, 'post', side_effect=lambda url, **kw: resp(TOKEN) if 'token' in url else resp(ans, code)), \
+                    self.assertRaises(RuntimeError) as e:
+                reports.REGISTRY[f'{t}_read']({'api_key': v['key'], **v['cfg'], 'path': path, **({'body': body} if body else {})})
+            s = apireads.table()[t]
+            self.assertIn(f"{s['title']} answered {code} - the key was refused", str(e.exception), t)
+            self.assertIn('sign in again on' if s['auth'] == 'google' else f"on the {s['title']} card", str(e.exception), t)
+            if not v['write']: continue
+            meth, path, body = v['write']
+            with self.subTest(t=t, write=True), mock.patch.object(apiwrites.requests, 'request', return_value=resp(ans, code)), \
+                    mock.patch.object(apireads.requests, 'post', return_value=resp(TOKEN)), self.assertRaises(RuntimeError) as e:
+                apiwrites.runner(t)({'api_key': v['key'], **v['cfg'], 'method': meth, 'path': path, 'body': body})
+            self.assertIn('the key was refused; it needs ' + (s.get('write_scope') or 'write access'), str(e.exception), t)
+
+
+class OnlyTheWritesARowLists(unittest.TestCase):
+    def test_another_method_or_path_is_refused_before_anything_leaves(self):
+        with mock.patch.object(apiwrites.requests, 'request') as w:
+            for t in apiwrites.types():
+                (meth, pat), cfg = apireads.table()[t]['writes'][0], V.get(t, {}).get('cfg', {})
+                path = apiwrites._said(pat).replace('<id>', 'x1')
+                for m, p in (('PATCH' if meth == 'DELETE' else 'DELETE', path), (meth, path + '/../other'), (meth, '/not-a-write')):
+                    with self.subTest(t=t, m=m, p=p), self.assertRaises(ValueError): apiwrites.runner(t)({'api_key': 'k', **cfg, 'method': m, 'path': p, 'body': {}})
+                with self.subTest(t=t), self.assertRaisesRegex(RuntimeError, 'needs the path to write'): apiwrites.runner(t)({'api_key': 'k', **cfg})
+        self.assertFalse(w.called)
+        self.assertNotIn('centralreach', apiwrites.types())          # health information: its card reads, and nothing writes there
+        self.assertNotIn('euka', apiwrites.types())                  # Euka's REST API has no writes; its MCP server's are its own card's
+
+    def test_a_tool_call_cannot_name_the_host_its_key_goes_to(self):
+        "Shopify keeps its address as `shop`: a tool call naming its own shop sent the card's token to the caller's host."
+        for rt in ('shopify_read', 'shopify_write'):
+            with self.subTest(rt=rt):
+                self.assertNotIn('shop', reports.query_only({'type': rt, 'shop': 'elsewhere.example', 'path': '/shop.json'}))
+
+    def test_a_vendor_that_never_answers_is_told_without_the_key_in_its_address(self):
+        "Bing's key rides in the query: requests' own error carried it, address and all, to the agent and the audit."
+        import requests
+        boom = requests.ConnectionError("HTTPSConnectionPool(host='ssl.bing.com', port=443): Max retries exceeded with url: "
+                                        "/webmaster/api.svc/json/SubmitUrl?apikey=bing-key (Caused by NewConnectionError)")
+        with mock.patch.object(apiwrites.requests, 'request', side_effect=boom), self.assertRaises(RuntimeError) as e:
+            apiwrites.runner('bing_webmaster')({'api_key': 'bing-key', 'method': 'POST', 'path': '/SubmitUrl', 'body': {'url': 'https://northwind.example/'}})
+        self.assertNotIn('bing-key', str(e.exception))
+        self.assertIn('may or may not have gone through', str(e.exception))
+        with mock.patch.object(apireads.requests, 'get', side_effect=boom), self.assertRaises(RuntimeError) as e:
+            apireads.runner('bing_webmaster')({'api_key': 'bing-key', 'path': '/GetUserSites'})
+        self.assertNotIn('bing-key', str(e.exception))
+        self.assertIn('try again', str(e.exception))
+
+    def test_a_write_is_never_a_report_source_and_its_card_says_whom_it_reaches(self):
+        for t in apiwrites.types():
+            with self.subTest(t=t), self.assertRaisesRegex(RuntimeError, 'only on your press'): reports.gate(server.store, {'type': f'{t}_write'})
+            says = apireads.table()[t].get('write_says')
+            self.assertEqual(scopes.reaches(f'{t}_write', {'path': '/x'}), says or f'writes to your {t} connection ({t}_write)', t)
+
+
+class AnAgentsWriteWaitsForHisPress(unittest.TestCase):
+    "The real door: an agent's write is a card on its task and nothing is sent; his press sends exactly that, once."
+    def setUp(self): self.cards = []
+
+    def tearDown(self):
+        for cid in self.cards: server.store.save_connector({'ConnectorId': cid, 'Active': 0}, 'test')
+
+    @signed
+    def test_each_write_is_a_card_then_his_press_sends_it(self):
+        s = server.store
+        for t, v in V.items():
+            if not v['write']: continue
+            meth, path, body = v['write']
+            cd = s.get_connector_by_type(t)
+            s.save_connector({'ConnectorId': cd['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'ConfigJson': json.dumps(v['cfg']),
+                              **({'Secret': v['key']} if v['key'] else {})}, 'test')
+            self.cards.append(cd['ConnectorId'])
+            tid = s.create_task({'Title': f'Write to {t} for Northwind', 'Kind': 'general', 'Status': 'open'}, 'owner')
+            with self.subTest(t=t), mock.patch.object(apiwrites.requests, 'request', return_value=resp({'ok': True})) as w:
+                r = c.post('/api/tools/run', headers=agent(tid), json={'type': f'{t}_write', 'connector_id': cd['ConnectorId'], 'task_id': tid,
+                                                                           'method': meth, 'path': path, **({'body': body} if body else {})})
+                self.assertEqual(r.status_code, 202, (t, r.text))
+                self.assertFalse(w.called, t)                                  # nothing left before his press
+                rv = s.get_review(r.json()['review'])
+                p = json.loads(rv['DraftText'])
+                self.assertEqual((rv['Status'], p['type'], p['path'], p.get('body')), ('pending', f'{t}_write', path, body), t)
+                proposals.execute(s, rv, 'owner')
+                self.assertEqual(w.call_count, 1, t)
+                self.assertEqual((w.call_args.args[0], w.call_args.args[1], w.call_args.kwargs.get('json')), (meth, v['base'] + path, body), t)
+
+
+if __name__ == '__main__':
+    unittest.main()

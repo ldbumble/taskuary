@@ -480,3 +480,31 @@ def test_a_machine_s_mail_that_only_joined_his_task_or_warns_him_still_asks_no_t
     s2.set_message_danger(s2.list_messages(t2)[0]['MessageId'], 'asks you to pay for a seat you never ordered', aim='owner')
     s2._exec("UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='trust'")       # ...judged afresh, as a new reading's write moves it
     assert origin.hold(s2, t2) is None and senders.trust_offer(s2, t2) is None
+
+# ── The live shape, 2026-12-03: his task closed, a sender he never trusted replied on its thread, ingest reopened it held. His Trust - by the
+# page's one road (task.trust through /api/operations) - lifts the hold and hands the agent what was held (locked rule 13) ──────────────
+def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_held(monkeypatch):
+    from taskuary import ingest
+    s = MemoryStore(); monkeypatch.setattr(server, 'store', s)
+    s.set_setting('owner_email', 'alex@northwind.example', 't'); s.set_setting('owner_name', 'Alex Doyle', 't')
+    t = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.add_message({'TaskId': t, 'ExternalId': 'e1', 'Channel': 'email', 'ConversationId': 'email:thread-1', 'FromName': 'Erin Blake',
+                   'FromEmail': 'erin@northwind.example', 'ToEmail': 'alex@northwind.example', 'Subject': 'Your review of the tool?',
+                   'BodyText': 'Hi Alex, could you send me your review? Erin', 'Status': 'routed'})
+    s.add_comment(t, 'assistant', 'agent', 'Sent Erin the review.')
+    s.update_task(t, {'Status': 'done'}, 'owner')
+    llm = lambda *a, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'asks for the pricing sheet', 'asks_owner': True, 'sender_class': 'person'})
+    with mock.patch.object(ingest, '_spawn'):
+        r = ingest.ingest_message(s, {'external_id': 'p1', 'channel': 'email', 'conversation_id': 'email:thread-1', 'from_name': 'Paula Vance',
+                                      'from_email': 'paula@vendor.example', 'to': ['alex@northwind.example'], 'subject': 'RE: Your review of the tool?',
+                                      'body': 'Hi Alex, can you also send the pricing sheet? Paula'}, llm=llm)
+    assert r['task_id'] == t and s.get_task(t)['Status'] not in ('done', 'dropped'), 'reopened on its thread'
+    c = TestClient(server.app)
+    assert c.get(f'/api/tasks/{t}').json()['origin'].get('held') is True
+    handed = []; monkeypatch.setattr(ingest, 'thread_moved', lambda st, tid, msg, mid, *a, **k: handed.append(mid) or True)
+    op = c.post('/api/operations', json={'kind': 'task.trust', 'target': t, 'params': {}})
+    assert op.status_code == 200, op.text
+    out = c.post(f"/api/operations/{op.json()['id']}/execute", json={'version': op.json()['version']})
+    assert out.status_code == 200 and out.json().get('status') != 'error', out.text
+    assert (out.json().get('outcome') or {}).get('started') == 'handed' and handed == [r['message_id']], out.text
+    assert origin.hold(s, t) is None and not c.get(f'/api/tasks/{t}').json()['origin'].get('held')

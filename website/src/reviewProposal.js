@@ -18,13 +18,19 @@ export const proposalFrom = (review) => {
 // numbered or name section sources. fix this on all cards"): a markdown link stands in the note as its words, a bare address as its site - never
 // a marker (walk 4, 2026-12-03: "Use @alex on [1] for Mastodon" read as a footnote nobody wrote); each is listed once under Sources. Read by the
 // link's grammar, never by what the words mean. -> {words, sources: [{n, title, url}]}
-const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)\]]+[^\s)\].,;:!?])/g;
+// ...ONLY THE LINKS IT CITED ARE SOURCES (walk 6: "@alex on http://127.0.0.1:18741" in a post's why stood on every tab as "Sources: 1.
+// 127.0.0.1:18741"): a link written as one, a note of links alone, or what follows its own "Sources:" - a bare address in its prose is its words
+const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)\]]+[^\s)\].,;:!?])/g, LISTED = /\s*\bSources?\s*:\s*([\s\S]*)$/i;
+const site = (url) => url.replace(/^https?:\/\/(www\.)?/, "");
 export const whySources = (text) => {
   const sources = [], at = (title, url) => { let s = sources.find((x) => x.url === url);
-    if (!s) sources.push(s = { n: sources.length + 1, title: title || url.replace(/^https?:\/\/(www\.)?/, ""), url }); return s.n; };
-  const words = String(text || "").replace(LINK, (_, t, u, bare) => sources[at(t, u || bare) - 1].title);
+    if (!s) sources.push(s = { n: sources.length + 1, title: title || site(url), url }); return s.title; };
+  const all = String(text || ""), m = all.match(LISTED), list = m && m[1].match(LINK) ? m[1] : "", prose = list ? all.slice(0, m.index) : all;
+  const only = !/[A-Za-z]{2}/.test(prose.replace(LINK, ""));
+  const words = prose.replace(LINK, (_, t, u, bare) => (u || only ? at(t, u || bare) : site(bare)));
+  list.replace(LINK, (_, t, u, bare) => at(t, u || bare));
   // ...a note that is only its links says nothing the Sources list does not: no words over the card
-  return { words: /[A-Za-z]{2}/.test(String(text || "").replace(LINK, "")) ? words.trim() : "", sources };
+  return { words: only ? "" : words.trim(), sources };
 };
 export const cardWhy = (r) => { const w = String(r?.DraftWhy || proposalFrom(r)?.why || r?.post?.why || "").split(/\s+/).join(" ").trim(); return w && w[0].toUpperCase() + w.slice(1); };
 
@@ -57,7 +63,8 @@ export const closeoutOf = (review) => CLOSEOUT[proposalFrom(review)?.action] || 
 // a skill's file name from its title - skills.slugify's rule: lower case, every other run of characters one "-", cut, trimmed
 const slugify = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-+|-+$/g, "");
 
-// a proposal whose words ARE a skill's SKILL.md: a new one its agent drafted, or a change to one he has (the ledger's block, its lessons)
+// a proposal whose words ARE a skill's SKILL.md - one raised before skills learned from the work by themselves (skill_learn.py): only ever drawn
+// now as the record it is, greyed where it stood, never pressed
 export const PAGES = new Set(["save_skill"]);
 
 // a tool run's place (proposals.WHERE_KEYS, the same order) and what it carries: the text it writes, the query or script it runs,
@@ -134,10 +141,9 @@ const saysOf = (review) => String(review?.Reason || "").replace(/^the (agent pro
 // approve" under it - nothing on any card acts before its press, and the press says what it does
 const leadOf = (review) => { const says = saysOf(review); return says ? { lead: upFirst(says), leadWhy: "" } : {}; };
 
-// WHAT A WAITING CARD SAYS OVER ITSELF IN THE CHAT - what its Approve does, in one line: a drafted skill's, a held act's. Said with the one
-// card, wherever that card stands (a turn of the task's chat, the foot of a walk's)
-const PAGE_NOTE = "Approve saves this skill to Reports → Skills, where triage and the next agent find it by its description. Nothing is sent to anyone.";
-export const askNote = (r) => { const a = proposalFrom(r)?.action; return PAGES.has(a) ? PAGE_NOTE : ["browser_act", "desktop_act"].includes(a) ? heldActsLine([r]) : ""; };
+// WHAT A WAITING CARD SAYS OVER ITSELF IN THE CHAT - what its Approve does, in one line: a held act's. Said with the one card, wherever that card
+// stands (a turn of the task's chat, the foot of a walk's)
+export const askNote = (r) => (["browser_act", "desktop_act"].includes(proposalFrom(r)?.action) ? heldActsLine([r]) : "");
 // THE LINE OVER A HELD STEP'S CARD IN THE CHAT, said for what was held: a held delete read "The agent's browser waits for your yes" (2026-11-03)
 export const heldActsLine = (reviews = []) => {
   const kinds = new Set(reviews.map((r) => proposalFrom(r)?.action));
@@ -224,7 +230,7 @@ export const proposalPresentation = (review) => {
     const learned = !!(proposal.block || proposal.lessons), used = Array.isArray(proposal.used_by) ? proposal.used_by : [];
     return {
       kind: "skill",
-      // ...the agent's own offer asks him in one line (agenttools.SKILL_OFFER), and names the skill under it
+      // ...an agent's own offer asked him in one line, and named the skill under it
       title: proposal.offer && !amend ? String(proposal.offer) : amend && !learned ? `Change skill: ${title || slug}` : title ? `Skill · ${title}` : "New skill",
       context: learned ? "What was learned about this kind of work, added to its skill · nothing is sent"
         : amend ? "Proposed · the skill changes only if you approve"

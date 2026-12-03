@@ -128,6 +128,17 @@ def needs_owner(ask: dict | None, acts: list = (), sid: str = '') -> bool:
     return False
 
 
+def owner_page(need: bool, sid: str = '') -> dict | None:
+    """THE PAGE HE HAS A PART ON, as the browser's own read says it ({open, url}: browserview.state), and the live session it is on (`sid`) -
+    in the payload that says he has one (needs_owner), so the task's first paint already holds it beside the chat (walk 6: after a reload the
+    chat drew at its whole width, and narrowed to its half 0.5-5 s later, once the page's session list and the view's own first read of the
+    browser answered). None where he has no part on a page of a live session."""
+    if not (need and sid): return None
+    from . import browserview
+    st = browserview.state(sid)
+    return {'open': bool(st.get('open')), 'url': str(st.get('url') or ''), 'sid': str(sid)}
+
+
 def _chat_resting(store, t: dict) -> str | None:
     "An open chat task with no live agent: 'blocked' while its question is open, 'agentdone' once it has answered, else None."
     from .general import ASSISTANT_TYPE, handles, is_dock
@@ -574,7 +585,9 @@ def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
             sig = _moment(tid, live)
             if (got := kept.get(tid)) and got[0] == sig: out[tid] = got[2] and dict(got[2]); continue
             t = t or store.get_task(tid)
-            try: st = {**status(store, t, live, queued.get(tid) if queued is not None else None), 'rev': top or 0, 'open': t.get('Status') not in ('done', 'dropped')} if t else None
+            # ...stamped with the mark AFTER its read: a read that files what it derived (origin._of_task) is a write, and the mark before it is stale
+            try: st = {**status(store, t, live, queued.get(tid) if queued is not None else None), 'rev': funnel._rail_top(store) or 0,
+                       'open': t.get('Status') not in ('done', 'dropped')} if t else None
             except Exception as e: logger.debug(f'taskstate: the status of task {tid} was not read - {e}'); out[tid] = None; continue
             # ...kept only while no write landed since the mark it was read at: one that did may have been missed by it
             if top is not None and (_KEPT.get(store) or {}).get('mark') == top: kept[tid] = (sig, time.time(), st)

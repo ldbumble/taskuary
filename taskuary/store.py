@@ -2554,16 +2554,6 @@ class SQLiteStore:
                 facts['who'] = was_row['Assignee'][7:].lower(); facts['due'] = was_row.get('DueAt')
                 try: facts['late_days'] = max(0, (datetime.now().date() - datetime.strptime(str(was_row.get('DueAt') or '')[:10], '%Y-%m-%d').date()).days)
                 except ValueError: pass
-            # ...the skill it was worked from, and whether the last mail on it asked something - what the ledger counts about a
-            # KIND of work (skill_facts.py, build step 5): "closed with a question open" is the model's intent, never a word match
-            from . import skills as _pb
-            if _pb.of_task(was_row):
-                # ...and still open only when the owner's own word did not come after it (the review, 2026-10-12: the opening mail alone
-                # counted every task as closed on an open question)
-                li = self.last_inbound_on_task(task_id); v = self.message_verdict(li['MessageId']) if li else None
-                own = self.own_reply_on_thread(li.get('ConversationId'), task_id) if li else None
-                facts.update(skill=_pb.of_task(was_row), asked=bool(v and v.get('intent') in ('task', 'reply_only')
-                                                                    and not (own and str(own.get('SentAt') or '') >= str(li.get('SentAt') or ''))))
             outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
         self._bump_snapshots()
         # Timeline rows carry task/review state too, so a task transition changes both views.
@@ -6030,10 +6020,12 @@ class SQLiteStore:
                 if fix: env['fix'] = fix
                 else: env.pop('fix', None)
                 status = snapshot['status'] if state == 'sent' else 'pending'
-                cur = self.cx.execute('UPDATE review SET Status=CASE WHEN Status=\'pending\' THEN ? ELSE Status END, FinalText=?, DraftText=CASE WHEN ?=\'sent\' THEN DraftText ELSE ? END, '
+                cur = self.cx.execute('UPDATE review SET Status=CASE WHEN Status=\'pending\' THEN ? ELSE Status END, FinalText=?, DraftText=CASE WHEN ?=\'sent\' THEN COALESCE(?,DraftText) ELSE ? END, '
                                       'DecidedBy=?, DecidedAt=?, DecideNote=?, DeliveryState=?, DeliveryClaim=NULL, DeliveryReceipt=?, Deliver=?, Reason=COALESCE(?,Reason) '
                                       'WHERE ReviewId=? AND DeliveryClaim=?',
-                                      (status, snapshot['body'], state, snapshot['body'], snapshot['actor'], _now(), snapshot.get('note'), state,
+                                      # ...sent: the draft is what was DRAFTED (verdicts._drafted), never his words a refused Send left in the box -
+                                      # the reflection reads the draft against what went (learning.gather), and his edit is its lesson
+                                      (status, snapshot['body'], state, snapshot.get('drafted'), snapshot['body'], snapshot['actor'], _now(), snapshot.get('note'), state,
                                        json.dumps(receipt) if receipt is not None else None, json.dumps(env), reason, rid, token))
                 self.cx.commit(); self._writes += 1; changed = bool(cur.rowcount)
             _DELIVERY_CLAIMS.discard(token)
@@ -6085,12 +6077,6 @@ class SQLiteStore:
         "Every review whose words went out, with words - {ReviewId, DecidedAt}: what the ledger's record of sends is backfilled from."
         return self._rows("SELECT ReviewId, DecidedAt FROM review WHERE (DeliveryState='sent' OR (DeliveryState IS NULL AND Status IN ('approved','edited','sent'))) "
                           "AND COALESCE(NULLIF(FinalText,''), DraftText, '')<>''")
-    def sent_edits(self, after: int, tags_like: str, limit: int = 40) -> list:
-        "Letters that went with words of his in place of the draft's, on tasks tagged like `tags_like`, newer than review `after` - newest first."
-        return self._rows("SELECT rv.ReviewId, rv.DraftText, rv.FinalText, t.Tags FROM review rv JOIN task t ON t.TaskId=rv.TaskId "
-                          "WHERE rv.Kind<>'action' AND rv.ReviewId>? AND IFNULL(rv.DeliveryState,'')='sent' AND IFNULL(rv.DraftText,'')<>'' "
-                          "AND IFNULL(rv.FinalText,'')<>'' AND rv.FinalText<>rv.DraftText AND t.Tags LIKE ? ORDER BY rv.ReviewId DESC LIMIT ?",
-                          (int(after), tags_like, int(limit)))
     def owner_corrections(self, actors, skip_note: str, since: str) -> list:
         "The drafts he edited, threw away or said needed no reply since `since` - each settled by one of `actors`, none with note `skip_note`."
         return self._rows(f"SELECT * FROM review WHERE DecidedBy IN ({','.join('?' * len(actors))}) AND Status IN ('edited','rejected','no_reply') "

@@ -1,7 +1,7 @@
 """The local HTTP API + built-in minimal web UI. Localhost-only by default; set
 [server].token in config to require an X-Taskuary-Token header (for LAN/self-hosting).
 """
-import asyncio, collections, contextlib, contextvars, copy, json, re, secrets, sys, threading, time, weakref
+import asyncio, collections, contextlib, contextvars, copy, functools, json, re, secrets, sys, threading, time, weakref
 from .card import waiting_row
 import requests
 from starlette.concurrency import run_in_threadpool
@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.datastructures import DefaultPlaceholder
+from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -203,7 +205,7 @@ async def _lifespan(_app):
         except Exception as e: logger.warning(f'first-run finish flag not settled: {e}')
         try: _firstrun.offer_about(store)             # ...but one that never answered About your work opens on it, once
         except Exception as e: logger.warning(f'About your work not offered: {e}')
-        try: skills.folder(); skills.move_cards(store)   # the pages kept as playbooks are skills now, and so are the cards raised for them
+        try: from . import proposals as _p; skills.folder(); _p.retire_skill_cards(store)   # the pages kept as playbooks are skills now; a skill card still waiting is greyed
         except Exception as e: logger.warning(f'the old playbooks were not moved: {e}')
         try: skills.purge()                        # Recently deleted keeps a skill KEEP_DAYS, then it goes for good
         except Exception as e: logger.warning(f'deleted skills not purged: {e}')
@@ -368,7 +370,23 @@ async def _lifespan(_app):
         except Exception as e: logger.warning(f'closing: the share listener did not stop - {e}')
         instance.release()           # the next start in this process (a test, a restart) takes the folder again
 
+class _EncodedRoute(APIRoute):
+    """EVERY ANSWER IS ENCODED ON ITS OWN WORKER THREAD (_encoded): a plain route's dict went back to FastAPI, which ran jsonable_encoder over
+    it on the event loop - the Assistant's history, a dashboard's 1.4 MB of rows, the bell - and every other request, a press's included,
+    waited behind it (2026-12-03: Next ~2 s, a dashboard ~3 s on "Reading its rows" while the page's polls landed)."""
+    def __init__(self, path, endpoint, **kw):
+        # ...a route that names its own answer (an HTML page, a status) keeps it as FastAPI makes it
+        if not asyncio.iscoroutinefunction(endpoint) and isinstance(kw.get('response_class'), DefaultPlaceholder) and kw.get('status_code') is None:
+            f = endpoint
+            @functools.wraps(f)
+            def endpoint(*a, **k):
+                out = f(*a, **k)
+                return out if isinstance(out, Response) else _encoded(out)
+        super().__init__(path, endpoint, **kw)
+
+
 app = FastAPI(title='Taskuary', docs_url='/api/docs', lifespan=_lifespan)
+app.router.route_class = _EncodedRoute
 ACTOR = 'owner'
 # Attaching a terminal repaints it: the rendered replay, then the one-column wiggle's full redraw.
 # That output is ours, not the agent's, so idle() must not count it (Term.quiet_for).
@@ -1392,6 +1410,19 @@ def plan_goal(tid: int, text: str):
     """The model writes the goal's steps (goals.plan - one planner for the New sheet, Re-plan and triage's goal)."""
     from . import goals
     goals.plan(store, tid, text)
+
+
+class SkillUndoBody(BaseModel):
+    key: str
+
+
+@app.post('/api/tasks/{task_id}/skill-learned/undo')
+def skill_learned_undo(task_id: int, body: SkillUndoBody):
+    """Undo on the line a skill the work taught left at the foot of the task's chat (skill_learn.undo): the old words back, or the new skill
+    removed - once; the line says what came of it."""
+    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
+    from . import skill_learn
+    return skill_learn.undo(store, task_id, body.key)
 
 
 @app.post('/api/tasks/{task_id}/read-ask')
@@ -2835,16 +2866,12 @@ def _assistant_payload(task_id: int, session=None):
             # still open, and `resting` - typing answers it as the next turn, which starts the agent again
             # ...and a step handed over on a page that has closed since says so, its one press bringing it back (browsergate.shown_ask)
             'asking': (asking_ := taskstate.asking(store, task, session)),
-            # A SKILL DRAFTED IN THIS CONVERSATION IS APPROVED IN IT (the owner, 2026-10-21): "Draft ready on the task" pointed at
-            # Close out, which a live session hides - Approve was reachable only after Stop and save, which nothing said to press
-            'skillDrafts': [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' "
-                                                       "ORDER BY ReviewId", (task_id,))
-                               if _proposals._action(r) in ('save_skill', 'save_skill')],
-            # ...AND A HELD BROWSER ACT, the same way (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
+            # A HELD BROWSER ACT IS APPROVED IN THE CONVERSATION (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
             # by Stop and save - which closed the agent's browser, and then Approve said "the agent's browser is closed"
             'browserActs': (acts_ := taskstate.browser_acts(store, task_id)),
             # ...and WHETHER HE HAS A PART ON THE PAGE, said once here (taskstate.needs_owner) - the page drew its own answer from the ask's id
-            'needsOwner': taskstate.needs_owner(asking_, acts_, getattr(session, 'sid', '') if session else ''),
+            'needsOwner': (need_ := taskstate.needs_owner(asking_, acts_, getattr(session, 'sid', '') if session else '')),
+            'page': taskstate.owner_page(need_, getattr(session, 'sid', '') if session else ''),
             # triage's reading of the thread (who asks what, the owner's part, the mails aside): None before the first verdict
             'thread': store.task_thread(task_id),
             'session': session.info(tail=3) if session else None}
@@ -7452,7 +7479,9 @@ def walk_start(body: RailWalkBody = None):
 def walk_next(body: RailWalkBody = None):
     from . import railwalk
     body = body or RailWalkBody()
-    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read)
+    # ...his press answers off the rail it knows, as a close does (railwalk._known): an agent at work writes every few seconds, so the cache
+    # was empty at almost every Next and the press built the whole rail first (~2 s, 2026-12-03). The page reads the rail behind the answer
+    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read, rows=railwalk._known(store) if body.light else None)
     except ValueError as e: raise HTTPException(422, _refused(e))
     return _walk_answer(out, body)
 
@@ -9568,7 +9597,7 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     # ...AND A CALL MADE FROM ITS SHELL (curl) WAITS AT ITS CARD AS A TOOL'S DOES (the design review, 2026-12-01): its agent at work in its turn
     # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile
     from . import agenttools
-    if (s := agenttools.holder(store, tid, 'run_system')) and (said := agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False), turn=s)) is not None:
+    if (s := agenttools.holder(store, tid, 'run_system')) and (said := agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False))) is not None:
         return json.loads(agenttools.came(store, [q['reviewId']], said, {'ok': True, 'review': q['reviewId']}))
     return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
                          'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},

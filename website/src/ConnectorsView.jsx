@@ -354,7 +354,8 @@ const META = {
     howto: ["Create an internal integration at notion.so/my-integrations and copy its secret.",
       "SHARE the pages or databases you care about with the integration (page → ⋯ → Connections) — it sees nothing else.",
       "Paste the secret under Credentials (write-only). Test authenticates the integration.",
-      "Every sync surfaces pages edited since the last poll. It ships as a feed; flip the trigger role on if edits should become work."] },
+      "Every sync surfaces pages edited since the last poll. It ships as a feed; flip the trigger role on if edits should become work.",
+      "A notion_read report or agent searches and reads the shared pages and databases (POST /v1/search). An agent's notion_write - a page, an edit or a comment - waits on its task as a card until you press it."] },
   // ── helpdesks and the newer trackers (inboxes.py): one road - Test learns who you are, every sync reads what is pointed at you ──
   zendesk: { group: "Project management", channel: "zendesk", srcLabel: "Help center", srcPh: "added by Test",
     fields: [["subdomain (the \"yourco\" in yourco.zendesk.com)", "subdomain"], ["agent email (the one the token acts as)", "email"]],
@@ -528,7 +529,7 @@ const META = {
     howto: ["Shopify admin → Settings → Apps and sales channels → Develop apps → Create an app → Admin API scope read_orders → Install → reveal the Admin API access token.",
       "Enter the shop and paste the token (write-only).",
       "Every sync brings in open orders still to fulfil that changed since the last poll, with their items and note.",
-      "Nothing is changed in Shopify; Taskuary only reads."] },
+      "A shopify_read report or agent reads any address under the Admin API (GET /products.json, /customers.json). An agent's shopify_write - an Admin GraphQL call - waits on its task as a card until you press it, and needs the app's write_ scopes."] },
   // ...a source that is also a keyed read (apireads.json): the same card's key serves the poll, the reports and the agents
   woocommerce: { group: "Everything else", channel: "woocommerce", srcLabel: "Shop", srcPh: "added by Test",
     fields: [["shop address (https://shop.yourco.example)", "host"], ["consumer key (ck_...)", "consumer_key"]],
@@ -587,7 +588,7 @@ const META = {
     howto: ["Square Developer Console → your app → Credentials → Production access token (or a personal access token).",
       "Paste it under Credentials (write-only).",
       "Every sync brings in disputes in evidence-required, with the amount, reason and due date.",
-      "Nothing is changed in Square; Taskuary only reads."] },
+      "A square_read report or agent reads payments, orders, customers and invoices (GET /v2/payments, POST /v2/orders/search). An agent's square_write - a customer or an invoice - waits on its task as a card until you press it."] },
   paypal: { group: "Everything else", channel: "paypal", srcLabel: "Account", srcPh: "added by Test",
     fields: [["app client id (developer.paypal.com → Apps & Credentials)", "client_id"], ["sandbox (yes for a sandbox app)", "sandbox"]],
     secretLabel: "app secret",
@@ -4156,7 +4157,7 @@ function MailSignature({ conn, addresses = [], reload }) {
 
 // WHAT THIS CARD DOES TO A MESSAGE AT ITS SOURCE - one choice per card (the owner, 2026-11-16), read by filing.read_mode and nothing
 // else. A mail card can also mark read what you read HERE (opened, shown in the chat, All read, Done on its task) and file handled mail
-// in Archive; a chat card can mark read what Taskuary takes in. Leave is the default; what stopped it is the one line under the choice.
+// in Archive; a chat card can mark read what Taskuary takes in. Unset, a mail card marks read what you read here (filing.default_mode) and a chat card leaves it; what stopped it is the one line under the choice.
 const READ_THERE = { outlook: "Outlook", gmail: "Gmail", imap: "your mailbox", teams: "Teams", slack: "Slack", whatsapp: "WhatsApp" };
 const READ_CHOICES = {
   mail: [["0", "Leave mail as it is", "Nothing in your mailbox changes because Taskuary reads it."],
@@ -4170,9 +4171,10 @@ const readKind = (t) => (MAIL_CARDS.includes(t) ? "mail" : ["teams", "slack", "w
 function MarkRead({ conn, reload }) {
   const saveConn = useSaveConnector(reload);
   const cfg = parse(conn.ConfigJson), opts = READ_CHOICES[readKind(conn.Type)];
-  const mode = opts.some(([v]) => v === cfg.mark_read) ? cfg.mark_read : "0", said = opts.find(([v]) => v === mode);
-  // the old line goes with the change: it was about the choice as it stood
-  const pick = (v) => saveConn({ ConnectorId: conn.ConnectorId, ConfigJson: JSON.stringify({ ...cfg, mark_read: v === "0" ? undefined : v, mark_read_problem: undefined }) });
+  const set = cfg.mark_read ?? (readKind(conn.Type) === "mail" ? "read" : "0");
+  const mode = opts.some(([v]) => v === set) ? set : "0", said = opts.find(([v]) => v === mode);
+  // the old line goes with the change: it was about the choice as it stood. Leave is saved as "0": unset is the default, not his Leave
+  const pick = (v) => saveConn({ ConnectorId: conn.ConnectorId, ConfigJson: JSON.stringify({ ...cfg, mark_read: v, mark_read_problem: undefined }) });
   return (
     <Box data-tq-mark-read="" sx={{ mt: 2, maxWidth: 620 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>

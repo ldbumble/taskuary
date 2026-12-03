@@ -30,7 +30,7 @@ const signIn = (t, r) => ({
 });
 // a row names its own fields (NetSuite's account and consumer key, Plaid's environment, Looker's client id); one with no base asks its
 // address too unless its fields already do, and a basic one with neither a user nor fields asks the user name
-const ownHost = (r) => !r.base && !r.service_host && !(r.fields || []).some((f) => f[1] === "host");
+const ownHost = (r) => !r.base && !r.service_host && !(r.fields || []).some((f) => f[1] === (r.host_field || "host"));
 const fieldsOf = (r) => [...(ownHost(r) ? [[`address (${r.host_hint})`, "host", r.default_host || ""]] : []),
   ...(r.fields || (r.auth === "basic" && !r.user ? [["user name", "user"]] : []))];
 const verb = (r) => r.probe_body !== undefined || r.post_only ? "POST" : "GET";
@@ -48,7 +48,9 @@ const keyed = (t, r) => ({
     ...(ownHost(r) && !r.keyless ? [`Give the address of your ${r.title}: ${r.host_hint}.`] : []),
     ...(t === "line" || t === "sendgrid" ? [`${r.title} pushes to Taskuary, so it needs a public https address that reaches this computer - your own tunnel (cloudflared, ngrok) pointed at Taskuary's port. Point the vendor at your tunnel's address followed by {push_path} - only that path answers there, never the app.`] : []),
     `${reads1(r)} Then a report or an agent asks any read under the API by its path`
-      + (r.post ? ` - a POST only to ${r.post.join(", ")}, the vendor's reads.` : " - nothing but reads is ever sent.")],
+      + (r.post ? ` - a POST only to ${r.post.join(", ")}, the vendor's reads.` : r.writes ? "." : " - nothing but reads is ever sent."),
+    // ...and the writes its row lists (apiwrites.py): an agent's is a card that runs only on your press
+    ...(r.writes ? [`An agent may also write - only ${r.writes.map(([m, p]) => `${m} ${p.replace(/\[\^\/\]\+|\[0-9\]\+/g, "<id>").replaceAll("\\.", ".")}`).join(", ")} - and each write waits on its task as a card until you press it.`] : [])],
 });
 // ...each row as the Connections page's card description (DATA_META's shape)
 export const READ_META = Object.freeze(Object.fromEntries(Object.entries(READS).map(([t, r]) => [t, {

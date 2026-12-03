@@ -140,11 +140,12 @@ class OneChoicePerCard(unittest.TestCase):
         if since: s.set_setting(filing.OLD_SINCE, since, 'o')
         return s
 
-    def test_a_new_install_leaves_every_mailbox_as_it_is(self):
+    def test_a_new_install_marks_mail_read_here_and_leaves_chats(self):
         s = MemoryStore()
         self.assertIsNone(s.get_setting(filing.OLD_KEY))
         self.assertEqual(filing.migrate(s), 0)
-        self.assertEqual({self._mode(s, k) for k in filing.MAIL_CARDS + filing.CHAT_CARDS}, {'0'})
+        self.assertEqual({self._mode(s, k) for k in filing.MAIL_CARDS}, {'read'})
+        self.assertEqual({self._mode(s, k) for k in filing.CHAT_CARDS}, {'0'})
 
     def test_mark_read_moves_onto_every_card_it_reached_once_and_the_setting_goes(self):
         s = self._old('1')
@@ -175,7 +176,14 @@ class OneChoicePerCard(unittest.TestCase):
         self.assertEqual(filing.read_mode(c), 'read')
         self.assertNotIn('mark_read_here', json.loads(c['ConfigJson']))
         self.assertEqual(s.get_setting(f'mark_read_since:{cid}'), 'read 2026-11-16 10:00:00')
-        self.assertEqual(self._mode(s, 'outlook'), '0')
+        self.assertEqual(self._mode(s, 'outlook'), 'read')                       # no switch of its own: the default
+
+    def test_a_switch_he_turned_off_stays_his_leave(self):
+        s = self._old('0')
+        cid = s.get_connector_by_type('gmail')['ConnectorId']
+        s.merge_connector_config(cid, {'mark_read_here': False})
+        filing.migrate(s)
+        self.assertEqual(filing.read_mode(s.get_connector(cid)), '0')
 
 
 if __name__ == '__main__': unittest.main()

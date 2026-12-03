@@ -980,22 +980,24 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.post(f'/api/messages/{mid}/not-mine', json={'scope': 'weird'}).status_code, 422)
 
     def test_editing_a_draft_teaches_learned_md(self):
-        """The README's promise, made true: your edit to a draft leaves a lesson behind - a learned line
-        citing the review, written the moment you decide (in use once he confirms it)."""
+        """The README's promise, made true: your edit to a draft leaves a lesson behind - the draft against what went, citing the
+        review, which the background reflection reads (learning.gather); the press itself asks no model (the code judge, 2026-12-03)."""
         tid = c.post('/api/tasks', json={'Title': 'a question'}).json()['taskId']
         server.store.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'r',
                                  'DraftText': 'Dear sir, I will most certainly look into it.'})
         rid = next(r['ReviewId'] for r in c.get('/api/reviews', params={'status': 'pending'}).json()['data']
                    if r['TaskId'] == tid)
         from taskuary import memory
-        seen = {}
-        fake = lambda sys_, usr, **kw: seen.update(usr=usr) or json.dumps({'line': 'You drop formal openers.', 'subject': 'formal openers'})
+        from taskuary import learning
+        asked = []
+        fake = lambda sys_, usr, **kw: asked.append(usr) or json.dumps({'line': 'You drop formal openers.', 'subject': 'formal openers'})
         with mock.patch('taskuary.llm.build_llm', return_value=fake):
             r = c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': 'On it.'})
         self.assertEqual(r.json()['status'], 'edited')            # the diff, not the verb, says edited
-        self.assertIn('DRAFT:', seen['usr']); self.assertIn('On it.', seen['usr'])   # the edit IS the lesson
-        learned = lambda: [r for r in memory.rows(server.store, memory.INFERRED) if f'rv{rid}' in r['ev']]
-        self.assertEqual([r['Text'] for r in learned()], ['You drop formal openers.'])        # a learned line, citing the review
+        self.assertEqual(asked, [])                                # ...and the press asks no model
+        lesson = learning.gather(server.store, '2000-01-01')       # the edit IS the lesson, citing the review, read by the reflection
+        self.assertIn(f'rv{rid} [edited]', lesson)
+        self.assertIn('DRAFT: Dear sir, I will most certainly look into it.', lesson); self.assertIn('SENT:  On it.', lesson)
         # and a plain approve teaches nothing hot-path: it is aggregate confirmation, counted at reflection
         before = memory.rows(server.store, memory.INFERRED)
         server.store.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'r', 'DraftText': 'ok'})

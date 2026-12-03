@@ -23,7 +23,7 @@ import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
 import { paneLayout, paneShare, ratioFromPointer, rememberFold, rememberRatio, savedFold, savedRatio, shortUrl, pageShown, isLocalPage, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, isLinked, unlink } from "./browserSplit.js";
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, isLinked, unlink, paneRead } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -734,11 +734,13 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // folded: folding only hides the pane (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing side bar").
 // `quiet` (a chat task's conversation, 2026-11-05): the browser is drawn only while `need` - the owner has a part on the page (needsOwner)
 // - and then BESIDE the chat, as every pane is (paneLayout); no last frame, no kept view, no "closed" line: the agent's answer is in the chat.
+// `page`: that page as the payload that says `need` read it (taskstate.owner_page) - the view's read until a read of its own session answers,
+// so the first paint is final (walk 6: after a reload the chat drew whole, then narrowed to its half when the view's own read came 0.5-5 s on)
 export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus = true,
                              canFull = false, yourTurn = false, idle = false, stack = false, taskId = null, held = [], turn = null,
-                             onDecided, onPage, quiet = false, need = false }) => {
+                             onDecided, onPage, quiet = false, need = false, page = null }) => {
   const slot = useRef(null);
-  const [browser, setBrowser] = useState({ open: false, url: "" });
+  const [read, setBrowser] = useState({ open: false, url: "" });
   const [width, setWidth] = useState(0);
   const [folded, setFolded] = useState(() => !!sid && savedFold(sid));
   // the browser has been seen OPEN on this session: from then on a closed one folds the pane (showsBrowser)
@@ -772,7 +774,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
       try {
         const r = await api.get(`/api/terminals/${sid}/browser`);
         if (stop) return;
-        setBrowser(r.data || { open: false }); setReadFor(ep);
+        setBrowser({ ...(r.data || { open: false }), sid }); setReadFor(ep);
         if (r.data?.open && !isBlankPage(r.data.url)) setSeen(true);      // a page it opened - an empty tab was never one (isBlankPage)
         if (r.data?.open && r.data?.url && !/^about:/.test(r.data.url)) lastPage.current = r.data.url;
       } catch { /* server away for a moment: keep showing what we had */ }
@@ -786,6 +788,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   }, [sid]);
   // ...EVERY 15 S WHILE NOTHING CAN OPEN ONE (`idle`: the agent waits on the owner, no browser open): 3 s asked twenty times a minute of
   // an agent that was not running (the agents walk, 2026-10-26). Its next turn asks at once - that is when it may open one
+  const { browser, fresh } = paneRead({ sid, read, need, page, readFor, handed: handed.current });
   slow.current = idle && !browser.open;
   const wasIdle = useRef(idle);
   useEffect(() => { if (wasIdle.current && !idle) kick.current?.(); wasIdle.current = idle; }, [idle]);
@@ -810,7 +813,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   // ...and the agent's canvas keeps the view once seen, on its last frame, while the session lives (`ended`)
   // ...and an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
   const shownWas = useRef(false);
-  const showingBrowser = !!sid && pageShown({ quiet, need, fresh: readFor === handed.current, was: shownWas.current, mine, kept: stack && seen, open: browser.open, url: browser.url });
+  const showingBrowser = !!sid && pageShown({ quiet, need, fresh, was: shownWas.current, mine, kept: stack && seen, open: browser.open, url: browser.url });
   shownWas.current = showingBrowser;
   const ended = !quiet && stack && seen && !browser.open;
   // ...ONE LAYOUT for every slot and kind (paneLayout): the agent's own file waits folded until he opens it, never a page his step is on
@@ -819,7 +822,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const onScreen = showingBrowser && viewOnScreen(layout);
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
   // over no page (browserSplit.pageOpen; the owner's live app, 2026-11-29)
-  const pageAt = !sid || !(need || yourTurn) || readFor !== handed.current ? null : onScreen;
+  const pageAt = !sid || !(need || yourTurn) || !fresh ? null : onScreen;
   React.useLayoutEffect(() => { onPage?.(pageAt); }, [pageAt]);  // eslint-disable-line react-hooks/exhaustive-deps
   // ...and the card's Open the page (PAGE_SHOW): the view unfolded - a phone's chip opened - and read afresh, the page it brought back drawn at once
   useEffect(() => {

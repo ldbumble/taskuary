@@ -84,6 +84,10 @@ should always strive for accuracy." - the one sentence in templates/agents.md).
 - Learned by itself. No manual confirm of an inferred line: his actions confirm it.
 - Read where it helps: by the task's agent, the Assistant and the Advisor, as context.
 - Each profile's memory stays inside that profile's wall.
+- Skills are memory of how a kind of job is done, and learn the same way (the owner, 2026-12-03: "do it without asking user
+  ... its basically just codifying what the agent does anyway"): once a task is over, one quiet pass on the memory's clock
+  (skill_learn.py) rewrites the skill it used from his corrections, or files a new one for work that will come again - no
+  card; one line at the foot of that task's chat, with the change and Undo.
 
 ### Pillar 3: Tools that work
 

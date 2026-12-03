@@ -1,3 +1,4 @@
+import { noteStatus } from "./railStatus.js";
 // SWAP, NEVER CLEAR (the 2026-10-19 UI walk, G8): a task view put on the table mounted empty and asked for its task only then, so
 // between the press and the answer the canvas held a bordered shell with a spinner and the row held a lone Next - 2-9 frames on
 // every Next, rail click and search pick - before the task and its buttons arrived together. The read is asked for EARLIER, where
@@ -113,6 +114,7 @@ export function noteRead(tid, data, at = now()) {
   const r = { at, state: data.state || null, status: data.State || null, working: !!data.State?.working,
     rec: "recommended" in data ? data.recommended || null : was?.rec ?? null };
   reads.set(id, r);
+  noteStatus(id, data.State);           // ...the task's one status, the rail row's and the header's (railStatus.statusOf)
   if (!was || was.state !== r.state || was.working !== r.working) watchers.forEach((f) => f(id));
   recWatchers.forEach((f) => f(id, r));
 }

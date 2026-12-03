@@ -64,7 +64,7 @@ def test_the_tasks_status_and_its_words_are_said_once_by_the_server():
     with mock.patch.object(server, 'store', s):
         got = TestClient(server.app).get(f'/api/tasks/{tid}').json()
     assert got['state'] == taskstate.state(s, s.get_task(tid)) == 'agentdone'
-    assert got['State'] == taskstate.status(s, s.get_task(tid)) and (got['State']['key'], got['State']['word']) == ('chat_done', lanes.word('chat_done'))
+    assert {**got['State'], 'at': 0} == {**taskstate.status(s, s.get_task(tid)), 'at': 0} and (got['State']['key'], got['State']['word']) == ('chat_done', lanes.word('chat_done'))
     # ...a reply owed that nothing has written is said so, never "ready to send"
     r = MemoryStore(); t = r.create_task({'Title': 'Visitor parking', 'Kind': 'reply', 'Status': 'open'}, 'o')
     r.add_review({'TaskId': t, 'Kind': 'draft', 'Status': 'pending', 'DraftText': ''})

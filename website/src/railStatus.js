@@ -26,8 +26,9 @@ const UNSENDABLE = "unsendable";
 // and another state - and then that state is the row's: waiting for your input over a held card, ready to send, agent finished, stopped
 // (task 1536, 2026-12-02: the row read "An agent is working on this" over a push waiting for his press). The rail's own words stand otherwise.
 const AGENT_LANES = new Set(["working", "blocked"]);
-export const agentGone = (item, page) => !!page && AGENT_LANES.has(item?.lane) && !page.working && !!page.state && page.state !== item.lane
-  && !!taskStateMeta(page.state);
+// ...a row that wears its task's State reads its one status (statusOf) instead: nothing is taken back over it
+export const agentGone = (item, page) => !!page && !item?.State?.key && AGENT_LANES.has(item?.lane) && !page.working && !!page.state
+  && page.state !== item.lane && !!taskStateMeta(page.state);
 // A REPLY OWED WITH NO DRAFT YET is no flag and no "ready to send" (the owner, 2026-10-27): the rail, the header and the phone said
 // "ready to send" over a reply nothing had written - it reads "reply owed" until the draft lands (funnel: `draft: false`)
 const OWED = "owed";
@@ -56,9 +57,9 @@ const railStatus_ = (item, cantSend = false, page = null) => {
   // ...A ROW THAT WEARS ITS TASK'S STATE (funnel.one_state: `State`, taskstate.status) DRAWS IT AS THE HEADER AND THE PHONE SAY IT - a reply
   // owed, a draft to copy, a chat's words, "you answered", trying again all read there (walk 25; the roads audit #9); only a send the server
   // refused says so over it
-  // ...AND THE NEWER OF ITS TWO READS, EITHER WAY (the recorded walks, 2026-12-02: the rail waved while the header said "agent working" after his
-  // press, and spun while the header waved after a card): the task's own read, asked after the rail's, says its State for the row as for the header
-  if (item.State?.key && !item.not_sent) return fromServer(page?.status?.key ? page.status : item.State);
+  // ...ONE STATUS PER TASK (the recorded walks, 2026-12-02: the rail waved while the header said "agent working" after his press, and spun while
+  // the header waved after a card): the newest the server said of it (statusOf), whichever read brought it - the row's and the header's alike
+  if (item.State?.key && !item.not_sent) return fromServer(statusOf(item.tid, item.State));
   if (owedNoDraft(item)) return said(OWED, { ...rowMeta(item), ...KIND_META[OWED] }, false);
   const copy = cantSend && !item.not_sent && item.lane === "approve" && item.kind === "review";
   // ...a FINISHED run's row (processing_unread: lane yours, `finished`) is the agent's finish, as its line says: the pill read "on you"
@@ -81,6 +82,18 @@ export const stateStatus = (key) => {
   const m = key && taskStateMeta(key);
   return m ? said(key, m, key === "working") : null;
 };
+
+// THE TASK'S ONE STATUS ON THIS PAGE (the code judge, 2026-12-02): every read that carries the server's status for a task - its rail row's
+// `State`, its own detail's - hands it here, and the newest by the server's own stamp (`at`, when taskstate.status read it) is the one every
+// surface draws. Nothing else is weighed: no read's age as asked, no live session over it.
+const statuses = new Map();
+export const noteStatus = (tid, s) => {
+  const id = Number(tid), was = statuses.get(id);
+  if (id && s?.key && (!was || (Number(s.at) || 0) >= (Number(was.at) || 0))) statuses.set(id, s);
+  return statuses.get(id) || s || null;
+};
+export const statusOf = (tid, s = null) => (tid ? noteStatus(tid, s) : s);
+export const forgetStatuses = () => statuses.clear();
 
 // THE SERVER'S STATUS FOR THE TASK (taskstate.status, the roads audit 2026-11-19 #9): its key and its words, said once on the server - the
 // chat's words, a reply owed and a start that failed already read there - drawn as given, with the rail's mark, badge and ring over it
@@ -112,8 +125,8 @@ const taskStatus_ = ({ live = null, rail = null, state = null, closed = false, c
   // ...AND AN AGENT AT REST IS WHAT THE SERVER SAYS IT IS (round 3, 2026-11-22: after his Stop, a killed agent, an email card waiting - the
   // server said "agent stopped", the page drew "waiting on you" off the live session): at work is the live session's to say, the freshest fact;
   // at rest, the task's one state (taskstate.status) - "waiting on you" only where the server reads it so
-  // ...A ROW THAT WEARS ITS TASK'S STATE IS THE HEADER'S, read by the same function from the same reads (the row's, and the task's own where newer)
-  if (rail?.State?.key && !rail.not_sent && !closed) return railStatus(rail, cantSend, page);
+  // ...A ROW THAT WEARS ITS TASK'S STATE IS THE HEADER'S: the one status of the task (statusOf), read by the same function
+  if (rail?.State?.key && !rail.not_sent && !closed) return railStatus(rail, cantSend);
   if (live?.alive && !live.waiting) return railStatus({ lane: "working" });
   const own = fromServer(server) || stateStatus(state);
   if (live?.alive && state === "agentdone") return chatDone(stateStatus(state));

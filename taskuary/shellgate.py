@@ -200,7 +200,9 @@ def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> t
         t = os.path.join(here, t)
     p, n = _real(t), os.path.normpath(t)
     name, parent = os.path.basename(n), os.path.basename(os.path.dirname(n))
-    mine = bool(cwd) and _under(p, cwd) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
+    # ...the shared /tmp is the agent's only outside his home: a home that lives under it (a container's, a sandbox's) is still his
+    tmp = _under(p, tempfile.gettempdir()) or _under(p, '/tmp') and not _under(p, os.path.expanduser('~'))
+    mine = bool(cwd) and _under(p, cwd) or tmp and _made(p, since)
     return mine, (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
 
 

@@ -136,9 +136,9 @@ class Vaulted(unittest.TestCase):
         self.assertNotIn('JBSWY3DP', self.written())
 
     def test_the_server_types_the_code_and_says_so_without_it(self):
-        signin.save(self.s, 'bank.example', USER, PW, key=KEY)
+        signin.save(self.s, 'https://login.bank.example', USER, PW, key=KEY)
         typed = []
-        def fill(sid, site, user, pw, code=None):
+        def fill(sid, site, user, pw, code=None, **k):
             typed.append((sid, site, user, pw, code())); return {'code': True}
         with on_page('https://login.bank.example/'): self.assertTrue(signin.needs(self.s, self.tid, 'sess1', fill=fill)['auto'])
         self.wait_for(lambda: any('authenticator code' in (r.get('Body') or r.get('Text') or '') for r in self.s._rows('SELECT * FROM comment')))
@@ -156,7 +156,7 @@ class Vaulted(unittest.TestCase):
         with self.assertRaises(totp.BadKey): signin.by_owner(self.s, tok, USER, PW, True, fill=lambda *a, **k: None, key='nope')
         self.assertIsNotNone(signin.peek(self.s, tok))                                    # a mistyped key did not spend the link
         got = []
-        out = signin.by_owner(self.s, tok, USER, PW, True, fill=lambda *a, code=None: got.append(code()) or {'code': True}, key=KEY)
+        out = signin.by_owner(self.s, tok, USER, PW, True, fill=lambda *a, code=None, **k: got.append(code()) or {'code': True}, key=KEY)
         self.assertTrue(out['saved'])
         self.assertEqual(got, [totp.code(totp.parse(KEY))])
         self.assertTrue(signin.listing(self.s)[0]['code'])

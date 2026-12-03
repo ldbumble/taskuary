@@ -85,7 +85,7 @@ def test_a_routine_asked_for_then_described_starts_its_agent_and_says_where_its_
     from taskuary import vault
     from tests.test_signin import FakeKeyring
     with mock.patch.object(vault, '_keyring', return_value=FakeKeyring()) if sys.platform != 'win32' else contextlib.nullcontext():
-        signin.save(s, 'billingportal.example', 'alex@northwind.example', 'pw')
+        signin.save(s, 'https://billingportal.example', 'alex@northwind.example', 'pw')
     out = turn(s, 'and one more like it', {'kind': 'task.setup', 'params': {'text': 'log into the billing portal and review my denials'}}, ROUTINE, seen)
     assert 'is in Saved sign-ins, so the browser fills it' in out['say']
 

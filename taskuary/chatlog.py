@@ -435,12 +435,6 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
             for c in x['cards']:
                 if c.get('under'): c['under'] = [i for i in c['under'] if i in by]
-            # ...AND AN ANSWER WRITTEN BEFORE ITS CARD WAS SETTLED STANDS ABOVE THAT CARD, on every road (walk 8, 2026-12-03: a reply its answer
-            # itself raised stood over that answer's own words - "ready for your Send" under the card that waited): the answer is the turn's
-            # last words, said in their place, and the card comes after them. One whose call held it is settled before its answer: under it
-            if r['State'] not in LIVE and (w := x.get('tail', x.get('text'))) and (late := [c for c in x['cards'] if c.get('kind') == 'card' and (x.get('ended') or 0) < _until(c)]):
-                x['steps'].append({'k': 'said', 'text': w, 'id': (sid := f"{x['id']}:answer")}); x['tail'] = ''
-                for c in late: c['after'] = sid
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
             if r['State'] not in LIVE and not (x.get('text') or x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
         out.append(x)

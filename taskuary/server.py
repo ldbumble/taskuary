@@ -331,8 +331,6 @@ async def _lifespan(_app):
     threading.Thread(target=quick_forever, daemon=True).start()   # the chat clock, never behind a slow sync
     threading.Thread(target=doorway_forever, daemon=True).start()  # the assistant chat, answered as fast as it is typed
     waitroom.watch(store)          # notes queued for a working agent land when it stops
-    from . import agenttools
-    threading.Thread(target=agenttools.confirm_all, args=(store,), daemon=True).start()   # an answer its model never received, before the restart
     from . import reasonnet
     reasonnet.watch(store)         # Reason Network: held messages and replies, while its card is on (reasonnet.py)
     from . import asks

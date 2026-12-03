@@ -2535,6 +2535,13 @@ class SQLiteStore:
         k = ('task', task_id, w)
         if k not in held[1]: held[1][k] = self._one('SELECT * FROM task WHERE TaskId=?', (task_id,))
         return dict(held[1][k]) if held[1][k] else held[1][k]
+    def _held(self, key: tuple, read):
+        """`read()` once while a build holds its settings (held_settings), until this store writes - the connections and the sources a task's
+        page read asked ~70 times between them - each caller its own copy to change. Read as asked where nothing is held."""
+        held, w = getattr(_HELD, 'settings', None), getattr(self, '_writes', None)
+        if held is None or held[0] is not self or w is None: return read()
+        if (k := (*key, w)) not in held[1]: held[1][k] = read()
+        return copy.deepcopy(held[1][k])
     # ── the checklist: what the message actually asked for, as boxes (PW-074..077) ───────────
     # Items carry a stable id derived from their words, so a re-triage or an owner edit that
     # keeps an item's text keeps its box; progress is never task completion.
@@ -6308,7 +6315,7 @@ class SQLiteStore:
     def perm_rules(self, tid: int) -> list: return self._rows('SELECT * FROM permrule WHERE TaskId=? ORDER BY RuleId', (int(tid),))
 
     def list_sources(self, active_only=True):
-        return self._rows('SELECT * FROM source' + (' WHERE Active=1' if active_only else ''))
+        return self._held(('sources', active_only), lambda: self._rows('SELECT * FROM source' + (' WHERE Active=1' if active_only else '')))
     def save_source(self, fields, actor):
         sid = fields.get('SourceId')
         # a report is saved as its route card, whoever writes it (the page, the Assistant, a test) -
@@ -6430,6 +6437,8 @@ class SQLiteStore:
         agents and the rail each asked it again, ~340 cards each time): kept until a connector is written - change_gen's trigger counts every
         write, from any process - and read with that count in one snapshot. A copy each time: callers edit what they get."""
         if not self._off_writer(): return [self._shown(r) for r in self._rows(f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId')]   # ...its own writes, unread
+        return self._held(('connectors',), self._connectors)
+    def _connectors(self):
         with self._snapshot_read() as cur:
             gen = cur.execute("SELECT Gen FROM change_gen WHERE Tbl='connector'").fetchone()
             got = self._conn_cache
@@ -6473,6 +6482,7 @@ class SQLiteStore:
         for v in was - _sealed_in(out): vault.forget(v)
         return (json.dumps(cfg) if cj is None else cj) if out == cfg else json.dumps(out)
     def get_connector(self, cid, with_secret=False):
+        if not with_secret: return self._held(('connector', cid), lambda: self._shown(self._one(f'SELECT {self._CONN_SAFE} FROM connector WHERE ConnectorId=?', (cid,))))
         r = self._one(f"SELECT {'*' if with_secret else self._CONN_SAFE} FROM connector WHERE ConnectorId=?", (cid,))
         return self._opened(r) if with_secret else self._shown(r)
     def connectors_by_type(self, ctype, with_secret=False):

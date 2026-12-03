@@ -342,6 +342,27 @@ TOOL_KEYS = {'features.mcp_tool_list_changed': True, 'suppress_unstable_features
 def tool_args() -> list: return [x for k, v in TOOL_KEYS.items() for x in ('-c', f'{k}={_toml(v)}')]
 
 
+# ...AND EVERY TOOL OF OURS IS CALLED DIRECTLY, SO A CALL HELD AT HIS CARD HOLDS THE MODEL (locked rule 3). OpenAI's catalogue gives each of its
+# models tool_mode "code_mode_only": its tools run inside a JavaScript cell that yields "Script running" after its yield_time_ms, so the model wrote
+# on and ended its turn while the card waited (the owner's live app, 2026-12-02). No feature switches it off (code_mode_host, code_mode_only:
+# measured, Codex 0.170) - the model's catalogue entry does. "direct", no deferred tool_search: ours are listed as functions, and a call is
+# answered to the model only when it returns (Codex 0.170 against a stand-in endpoint: code cell handed "Script running" at 1s and the turn ended
+# at 6s; direct handed the answer at 12s, when the server gave it). ONE ENTRY for every Codex: his own CLI (direct_catalog) and an AI card's (catalog)
+DIRECT = {'tool_mode': 'direct', 'supports_search_tool': False}
+def direct_catalog() -> str:
+    """model_catalog_json for the owner's own Codex: the catalogue his Codex keeps ($CODEX_HOME/models_cache.json), else the one its binary
+    ships, with every model DIRECT. '' where neither can be read - Codex then runs on its own catalogue."""
+    from . import config
+    from .climodels import codex_home
+    try: ms = json.loads((codex_home() / 'models_cache.json').read_text(encoding='utf-8'))['models']
+    except (OSError, ValueError, KeyError, TypeError):
+        try: ms = bundled_all(where('codex', install=False) or 'codex')
+        except Exception as e: logger.warning(f'harness: no Codex catalogue to call tools directly from - its tools run in code cells ({e})'); return ''
+    f = config.home() / 'harness' / 'codex-direct.json'; f.parent.mkdir(parents=True, exist_ok=True)
+    _write(f, json.dumps({'models': [{**m, **DIRECT} for m in ms if isinstance(m, dict)]}))
+    return str(f).replace(chr(92), '/')
+
+
 # ...AND A COMMAND RUNS INSIDE CODEX'S OWN WINDOWS SANDBOX, ON EVERY ROAD (walk 30, C: the card's home named no [windows] sandbox, so Codex had
 # none to run in and asked to run every command outside it - each refused, nothing ran). Measured on Codex 0.170, Windows 11, in a home of its
 # own: "elevated" first launches its admin setup helper for that home (UAC, failed 1223 headless); "unelevated" refuses workspace-write's roots
@@ -429,8 +450,10 @@ _BUNDLED: dict = {}
 
 
 def bundled(cmd: str) -> dict:
-    """Codex's own first catalogue entry, from the catalogue its binary ships (`codex debug models --bundled`: nothing is fetched) - the one
-    it falls back to for a model it does not know, its base instructions included. Read once per binary."""
+    """Codex's own first catalogue entry - the one it falls back to for a model it does not know, its base instructions included."""
+    return bundled_all(cmd)[0]
+def bundled_all(cmd: str) -> list:
+    "The catalogue Codex's binary ships (`codex debug models --bundled`: nothing is fetched). Read once per binary."
     import os, subprocess
     key = (cmd, os.path.getmtime(cmd) if os.path.exists(cmd) else 0)
     if key not in _BUNDLED:
@@ -439,7 +462,7 @@ def bundled(cmd: str) -> dict:
         from . import spawn
         out = spawn.run([cmd, 'debug', 'models', '--bundled'], capture_output=True, text=True, encoding='utf-8', timeout=60,
                              stdin=subprocess.DEVNULL, env={**os.environ, 'CODEX_HOME': str(empty)}).stdout
-        _BUNDLED[key] = json.loads(out)['models'][0]
+        _BUNDLED[key] = json.loads(out)['models']
     return _BUNDLED[key]
 
 
@@ -454,7 +477,7 @@ def catalog(cmd: str, models: list, window: int) -> dict:
         if isinstance(t.get('model_messages'), dict) else t.get('model_messages')
     one = lambda i, m: {**t, 'slug': m, 'display_name': m, 'priority': i + 1, 'visibility': 'list', 'context_window': window,
                         'max_context_window': window, 'service_tiers': [], 'additional_speed_tiers': [],
-                        'upgrade': None, 'availability_nux': None, 'supports_search_tool': False, 'tool_mode': None,
+                        'upgrade': None, 'availability_nux': None, **DIRECT,
                         'experimental_supported_tools': [], 'multi_agent_version': None,
                         **({'base_instructions': said(m, t['base_instructions'])} if 'base_instructions' in t else {}),
                         **({'model_messages': msgs(m)} if 'model_messages' in t else {})}

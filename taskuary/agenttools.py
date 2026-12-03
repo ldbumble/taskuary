@@ -13,7 +13,7 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
-import contextlib, hashlib, json, re, time
+import contextlib, json, re, time
 from loguru import logger
 
 from .proposals import NETWORKS
@@ -635,7 +635,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
                 # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
                 # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
-                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, 'alive', False), turn=holds)) is not None): raise
+                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
                 if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
                     raise ValueError(f'{failed(n, e, a)} {said}') from e
                 raised.clear(); out = go()
@@ -667,7 +667,8 @@ def on_him(store, tid, name: str):
     card in front of the line, waiting for his press, holds every call that would draw in the chat - a file shown, the turn's end - its turn at
     work or not (the owner's ruling, 2026-12-02: "a card that waits is never pushed down"). A card it raises meanwhile is kept behind the one
     that waits and drawn at the foot once that is settled (cardqueue.state), so it pushes nothing; its reads and its work (its commands, its
-    subagents, its browser) go on, folded above. On a road whose calls block it is never met."""
+    subagents, its browser) go on, folded above. On a road whose calls block it is never met - Codex among them,
+    its tools called directly (harness.DIRECT)."""
     if name not in DRAWS or not str(tid or '').isdigit(): return None
     from . import card
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
@@ -688,7 +689,7 @@ def holder(store, tid, name: str):
     # ...a session at work in its turn: one that reads as waiting on him is at rest - nothing of it is inside a call to hold
     if (s := general._live_of(int(tid))) is None or general.waits(store, s) or (mark := general.turn_of(s)) is None: return None
     return Turn(s, mark)
-def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
+def wait_for(store, tid, rids, gone=None) -> str | None:
     """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
     says it, told here once; None where none of them waits, or the wait ended first (`gone()`: its session is over) - the card then stands,
@@ -710,7 +711,7 @@ def wait_for(store, tid, rids, gone=None, turn=None) -> str | None:
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
-    try: return _came_of(store, tid, rids, land, said_, gone, turn)
+    try: return _came_of(store, tid, rids, land, said_, gone)
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
 # HIS ANSWER IS NEVER DROPPED, WHATEVER GOES WRONG WITH THE CALL THAT WAITED FOR IT (the owner, 2026-12-02: "doesn't matter what error we get it
 # can't drop users ever"): his press or line, taken as a held call's answer (verdicts: nobody woken; general.take_line: his line taken), reaches
@@ -741,45 +742,16 @@ def handed_on(store, tid, rids=(), ids=()) -> None:
 # EACH ANSWER IS MARKED DELIVERED WHEN ITS CALL RETURNS IT (the code judge, 2026-12-02: a watch thread per answered call, for one provider, and a
 # canned "answered after it had gone"): the events an answer is made of are told - the task's event cursor, the one mark - once its call hands
 # it back. A door that can lose the reply after the call returns (the MCP door: its request dropped) holds them (GIVEN) and marks them itself
-# (delivered). What was never delivered stays untold: the agent's next turn is handed it as its input, once, like every event. One whose model
-# runs calls in code cells (Codex: rollout_of) may yet not have read it: at its turn's end its own record says (confirm), and an answer its
-# model never received is that turn's input fact, once - what it said, no words of ours around it.
+# (delivered). What was never delivered stays untold: the agent's next turn is handed it as its input, once, like every event.
 from contextvars import ContextVar as _CV
-GIVEN = _CV('taskuary_given', default=None)      # ...a door's list of the answers its calls gave: (events, words, turn)
+GIVEN = _CV('taskuary_given', default=None)      # ...a door's list of the answers its calls gave: each one's events
 def delivered(store, tid, given: list, gone: bool = False) -> None:
-    """The answers `given` (GIVEN's) went back on their call: told - unless `gone` (the caller left before the reply): then handed on, untold.
-    One given in a code cell waits in the store (`awaiting`) for its turn's record to show its model received it - a restart keeps it."""
+    "The answers `given` (GIVEN's) went back on their call: told - unless `gone` (the caller left before the reply): then handed on, untold."
     from . import events
-    for ids, said, turn in given or ():
-        if gone: handed_on(store, tid, ids=ids); continue
-        road = rollout_of(turn) if turn is not None else None
-        # ...TOLD AND AWAITING IN ONE WRITE (the judge, round 3: told first, a crash before the row lost the answer for good)
-        with store.lock, store._undone():
-            events.commit(store, tid, ids=ids, hold=True)
-            if road is not None: store.cx.execute('INSERT INTO awaiting (TaskId, Said, Home, Thread) VALUES (?,?,?,?)', (int(tid), said, str(road[0]), road[1]))
-            store.cx.commit()
-def unreceived(store, tid, s=None) -> list:
-    """Each answer given in a code cell on task `tid` that its model's record does not show it received, made a fact for the agent (an event
-    untold, its next turn's input) and taken off `awaiting` - the fact first, so a crash between the two says it again, never not at all
-    (its key: once). Read as a turn ends (confirm), as the next begins and at startup (a restart between: told at its next turn, not one late).
-    A conversation named only as its first turn ends is read off the session ending it (`s`). -> the facts' event ids."""
-    from . import events
-    out = []
-    for r in store._rows('SELECT * FROM awaiting WHERE TaskId=? ORDER BY Id', (int(tid),)):
-        if not received(r['Home'], r['Thread'] or s is not None and (rollout_of(s) or ('', ''))[1] or '', r['Said']):
-            key = f"awaiting:{r['Id']}:{hashlib.sha1(r['Said'].encode()).hexdigest()[:12]}"
-            if (n := events.add(store, int(tid), 'note', key=key, text=r['Said'].strip()) if r['Said'].strip() else None): out.append(n)
-        store._exec('DELETE FROM awaiting WHERE Id=?', (r['Id'],))
-    return out
-def confirm(store, tid, s=None) -> None:
-    "At task `tid`'s turn's end: each answer its model never received (unreceived) handed on, once."
-    if (ns := unreceived(store, tid, s)): handed_on(store, tid, ids=ns)
-def confirm_all(store) -> None:
-    "At startup: every task's answers a restart left awaiting their model's receipt (confirm)."
-    for r in store._rows('SELECT DISTINCT TaskId FROM awaiting'):
-        try: confirm(store, r['TaskId'])
-        except Exception as e: logger.warning(f"task {r['TaskId']}: what its model received before the restart was not read - {e}")
-def _came_of(store, tid, rids, land, said_, gone, turn=None):
+    for ids in given or ():
+        if gone: handed_on(store, tid, ids=ids)
+        else: events.commit(store, tid, ids=ids)
+def _came_of(store, tid, rids, land, said_, gone):
     "What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now."
     from . import events, presswait
     from .workerstate import STOP
@@ -796,43 +768,9 @@ def _came_of(store, tid, rids, land, said_, gone, turn=None):
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
-    if (box := GIVEN.get()) is not None: box.append((ids, said, turn))         # ...told once its door hands it back (delivered)
-    else: delivered(store, tid, [(ids, said, turn)])
+    if (box := GIVEN.get()) is not None: box.append(ids)         # ...told once its door hands it back (delivered)
+    else: delivered(store, tid, [ids])
     return said
-# AN ANSWER GIVEN TO A CALL IN A CODE CELL IS HEARD ONLY IF ITS MODEL READ THE CELL (the owner, 2026-12-02: "it can't drop users ever"): Codex runs
-# its tools inside code cells that yield, and a model that stopped polling one never receives what the cell got - his answer came while its
-# turn still ran, and went nowhere. Once that turn is over, Codex's own record of it (its rollout) says whether the answer was in an output the
-# model received; where it was not, or the record cannot be read, it is handed on - once. A road whose calls answer the model directly reads
-# nothing here: the call's answer is what it heard (locked rule 4).
-CELL_OUTPUTS = ('function_call_output', 'custom_tool_call_output')
-def rollout_of(s):
-    "(the Codex home, its conversation) of a session whose turns run on Codex - its own CLI or an AI card's Codex harness - else None."
-    from . import harness
-    from .climodels import codex_home
-    s = getattr(s, 's', s)
-    try: road = s.road() if callable(getattr(s, 'road', None)) else f"cli:{getattr(s, 'cli', '')}"
-    except AttributeError: return None          # ...a session not set up as one (no brain picked yet): no Codex record to read
-    if (cid := harness.card_id(road)) is not None:
-        return (home, str(getattr(s, 'cli_sid', '') or '')) if (home := harness.folder(cid) / 'codex').is_dir() else None
-    if road != 'cli:codex': return None
-    return codex_home(), str(getattr(s, 'cli_sid', '') or getattr(s, 'ext_id', '') or getattr(getattr(s, 'client', None), 'session_id', '') or '')
-def _letters(x) -> str:
-    "Its letters and digits alone, an escape (\\n, \\u2014, \\\") read as a gap - a cell's output carries an answer JSON-quoted, maybe twice."
-    import re
-    return re.sub(r'[^a-z0-9]', '', re.sub(r'\\+(u[0-9a-fA-F]{4}|[nrt"/\\])', ' ', str(x)).lower())
-def received(home, thread: str, said: str) -> bool:
-    "Was `said` in an output the model of Codex conversation `thread` received (its rollout under `home`)? False where the rollout cannot be read."
-    from pathlib import Path
-    if not (thread and (needle := _letters(said)[:120])): return False
-    for f in sorted(Path(home, 'sessions').glob(f'**/rollout-*{thread}.jsonl'), key=lambda p: -p.stat().st_mtime)[:1]:
-        try: lines = f.read_text(encoding='utf-8', errors='replace').splitlines()
-        except OSError: return False
-        for l in lines:
-            try: j = json.loads(l)
-            except ValueError: continue
-            p = j.get('payload') if isinstance(j, dict) else None
-            if isinstance(p, dict) and p.get('type') in CELL_OUTPUTS and needle in _letters(json.dumps(p.get('output'), ensure_ascii=False)): return True
-    return False
 def held(store, tid, out, raised: list, s):
     """`out` once every card the call raised (`raised`, as the store filed them - and the standing card a call made again was answered with)
     is settled - with what came of each (wait_for) - else `out`."""
@@ -840,7 +778,7 @@ def held(store, tid, out, raised: list, s):
     except ValueError: got = None
     named = [v for k in ('review', 'review_id') if isinstance(got, dict) and isinstance(v := got.get(k), int) and not isinstance(v, bool)]
     if not (cand := list(dict.fromkeys([*raised, *named]))): return out
-    if (said := wait_for(store, tid, cand, lambda: not getattr(s, 'alive', False), turn=s)) is None: return out
+    if (said := wait_for(store, tid, cand, lambda: not getattr(s, "alive", False))) is None: return out
     # ...AND ONLY THAT (the hold probe, 2026-12-01: "it waits and nothing went" beside "he changed your words and sent it" - one answer saying
     # two opposite things): what the call said before his press is over once he has pressed
     return came(store, cand, said, {k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got})
@@ -2310,12 +2248,14 @@ def codex_args(task_id) -> list:
     # ...and its commands run in a Windows sandbox that works here (harness.windows_sandbox): his own elevated one stands where his home holds
     # its setup - never named here, as an AI card's own home holds none and runs MXC from its config.toml
     win = ['-c', f'windows.sandbox="{harness.MXC}"'] if harness.windows_sandbox(codex_home()) == harness.MXC else []
+    # ...and a call of ours is the model's own, never a code cell's: held at his card, the model waits at it (harness.DIRECT)
+    cat = ['-c', f'model_catalog_json="{f}"'] if (f := harness.direct_catalog()) else []
     # ...and a call of ours may wait days for his press (held): Codex's own tool timeout would cut it at once
     # ...AND OUR OWN TOOLS NEVER RAISE CODEX'S APPROVAL PROMPT (a Codex chat, 2026-12-02: 'Allow the taskuary MCP server to run tool "end_turn"?'
     # went through the ACP permission road before the turn could end): none of them sends - a write of ours is its card (gate.OWN_SERVER)
     return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
                         '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"',
-                        *harness.tool_args(), *win],
+                        *harness.tool_args(), *win, *cat],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

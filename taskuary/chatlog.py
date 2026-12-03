@@ -396,6 +396,10 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
             x['steps'] = _said(x['steps'])
             # ...its words kept under a card that waits are said already: its answer does not draw them again (waits_from)
             if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'] + _said([_item(k) for k in kept.get(r['Id'], [])]))
+            # ...AND ITS ANSWER, FILED WHILE A CARD OF IT WAITS, IS KEPT AS ITS WORDS UNDER THAT CARD ARE (waits_from; walk 8, 2026-12-03: a session
+            # with none of Taskuary's tools raised its reply by a mark in its answer - no call to hold - and "ready for your Send" stood
+            # under the card that waited): drawn under the card once it is settled, where the chat then grows
+            if r['State'] not in LIVE and any(k['Kind'] == 'card' and k['Id'] >= w for k in ks): x['text'] = ''; x.pop('summary', None); x.pop('tail', None)
             # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
             if any(s.get('took') for s in x['steps']): x['text'] = ''; x.pop('summary', None); x.pop('tail', None)
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and

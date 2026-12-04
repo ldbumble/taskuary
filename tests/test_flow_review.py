@@ -229,6 +229,8 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     assert rv and json.loads(rv['DraftText'])['flow_run']['key'], 'the write is a card he can always approve'
     # ...the run goes on at once and has nothing left, so it ends and closes its task UNDER the press (macOS CI, 2026-11-26: the close put
     # the card he had just approved down as unanswered, and his press answered "already")
+    from taskuary import chatlog
+    chatlog.settled(10)                 # ...he presses the card drawn on his screen: its row is filed by the chatlog worker (a loaded CI box)
     with mock.patch.dict(reports.REGISTRY, {'smb_write': write}), mock.patch.object(workflows, '_spawn', lambda f: f()):
         got = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', None, None, 'owner', always=True)
     assert got['ok'] and got['always'] and len(ran) == 1, got                          # ...his press runs it now
@@ -236,7 +238,6 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     # ...and what the run did after his press is a new turn under the card, its outcome its own - the turn that stopped for his yes keeps
     # what it said (rule 10: what comes back comes at the bottom; it read "Waiting for your yes" over the write that had gone)
     from taskuary import conversation
-    from taskuary import chatlog
     chatlog.settled(10)                 # ...the run's last turn is filed by the chatlog worker: read the chat once it has landed (Windows CI)
     items = conversation.items(s, out['task_id'])['items']
     xs = [x for x in items if x['kind'] == 'turn']

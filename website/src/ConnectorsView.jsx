@@ -3100,6 +3100,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         body: <RoleStep conn={conn} reload={reload} only={["report", "tool"]} /> },
     ]),
     ...(repliesOf(conn.Type) ? [{ label: "Replies - your answers go back here", done: creds, body: <RepliesSwitch conn={conn} reload={reload} /> }] : []),
+    ...(conn.IsDecision ? [{ label: "What it decides for you", done: !!(conn.Picks?.suggest_rank || conn.Picks?.judge_ai), body: <DecisionJobs conn={conn} reload={reload} /> }] : []),
     ...(conn.Type === "github" ? [{ label: "Agent permissions", done: creds, body: <GithubPerms conn={conn} reload={reload} /> },
       { label: "Finishing a task - what it does on GitHub", done: creds, body: <GithubCloseout conn={conn} mine={mine} reload={reload} /> }] : []),
     { label: "Enable", done: !!conn.Active, body: (
@@ -3987,6 +3988,29 @@ const GITHUB_PERMS = [
 // REPLIES ON THIS CARD (the owner, 2026-11-08: "do replying back new source as well"): a reply you Send on a task this card filed goes
 // back on the item's own thread - what it becomes is the catalogue's `replies.says`. The switch starts where the catalogue says: on for a
 // helpdesk or a chat, off for a public post. Nothing is ever sent without your Send; this only decides whether Send is offered.
+// A DECISION CARD IS PICKED FOR ITS JOBS ON ITS OWN CARD (the owner, 2026-12-04: "I need to test the subq prompt completion. How do i do that???
+// I don't see it under the card"): each job a decision model does is a switch here, the same setting Which AI does what shows
+const DECISION_JOBS = [["suggest_rank", "Orders what you pick as you type", "At each pause in your typing it weighs which offered thing you are reaching for."],
+  ["judge_ai", "Decides where reports go", "Each report's run is judged by it: whether it reaches you, and how."]];
+const DecisionJobs = ({ conn, reload }) => {
+  const [busy, setBusy] = useState("");
+  const flip = async (key, on) => {
+    setBusy(key);
+    try { await api.patch("/api/settings", { name: key, value: on ? `connector:${conn.ConnectorId}` : key === "suggest_rank" ? "none" : "" }); await reload?.(); }
+    finally { setBusy(""); }
+  };
+  return (
+    <Box sx={{ mt: 1, maxWidth: 620 }}>
+      {DECISION_JOBS.map(([key, label, desc]) => (
+        <Box key={key} sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, py: 1.25, borderBottom: `1px solid ${BORDER}` }}>
+          <Switch data-tq-decision-job={key} checked={!!conn.Picks?.[key]} disabled={!conn.Active || busy === key} onChange={(e) => flip(key, e.target.checked)} sx={{ mt: -0.5 }} />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13 }}>{label}</Typography>
+            <Typography variant="body2" sx={{ color: DIM }}>{conn.Active ? desc : "Turn the card on first."}</Typography>
+          </Box>
+        </Box>))}
+    </Box>);
+};
 const RepliesSwitch = ({ conn, reload }) => {
   const saveConn = useSaveConnector(reload);
   const cfg = JSON.parse(conn.ConfigJson || "{}"), r = repliesOf(conn.Type), on = repliesOn(conn.Type, cfg);

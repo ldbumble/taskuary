@@ -85,3 +85,16 @@ class ChatGptSignInTests(unittest.TestCase):
         s.set_setting('triage_ai', f'connector:{cid}', 'owner')
         from taskuary.dependents import picked_for
         self.assertEqual(picked_for(s, cid), ['AI that sorts your mail'])
+
+
+class DecisionCardJobs(unittest.TestCase):
+    def test_a_decision_card_says_which_of_its_jobs_he_picked_it_for(self):
+        "The owner, 2026-12-04: picked on its own card - each job a decision model does is its switch, the setting Which AI does what shows."
+        s = MemoryStore()
+        cid = s.save_connector({'Type': 'subq', 'Name': 'SubQ', 'Active': 1, 'Secret': 'sq'}, 't')
+        s.set_setting('suggest_rank', f'connector:{cid}', 'owner')
+        with mock.patch.object(server, 'store', s):
+            card = next(c for c in TestClient(server.app).get('/api/connectors').json()['data'] if c['ConnectorId'] == cid)
+        self.assertTrue(card['IsDecision'])
+        self.assertEqual(card['Picks'], {'suggest_rank': True, 'judge_ai': False})
+        self.assertEqual(card['PickedFor'], ['AI that orders what you pick as you type'])

@@ -327,8 +327,11 @@ def reconcile(store, tid: int) -> None:
     # hand-over took and its session is busy with it - working from then on, `opening` (_now) until its prompt is out
     # ...and its hand-over written (a turn heard from the row's own time on): a session is busy from the moment it takes the floor, before it takes
     # what waits (send_prompt), and a hand-over held up there reads starting still
-    if (t := _live(store, tid)) and t['State'] == 'starting' and getattr(general._live_of(int(tid)), 'busy', False) and \
-            store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])): update(store, tid, t['Key'], state='working')
+    # ...READ AND SET IN ONE STEP under the store's lock (CI, 2026-12-04): an answer filed between the read of "starting" and the write of
+    # "working" ended the turn, and this write lit it again - the next answer then wrote over the one it had
+    with store.lock:
+        if (t := _live(store, tid)) and t['State'] == 'starting' and getattr(general._live_of(int(tid)), 'busy', False) and \
+                store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])): update(store, tid, t['Key'], state='working')
     logged(store, tid)
 
 

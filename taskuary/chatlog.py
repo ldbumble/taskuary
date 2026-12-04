@@ -720,7 +720,9 @@ def ran(store, tid: int) -> None:
     elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
     if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}
     head = {'at': ft['at'], 'started': ft['started'], **at}
-    put(store, tid, 'turn', key, {**head, 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
+    # ...a part that went on after his yes started when its row did: it never ends before that (its run's span counts whole milliseconds)
+    ended = max(ft['ended'], head['started'] or 0) if ft['state'] == 'done' else None
+    put(store, tid, 'turn', key, {**head, 'ended': ended, 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
     for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
 
 

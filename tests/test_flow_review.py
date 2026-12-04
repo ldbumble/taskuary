@@ -243,6 +243,9 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     assert [str(x.get('text') or '').split(' ')[0] for x in xs] == ['Waiting', 'Ran'] and [x['state'] for x in xs] == ['done', 'done'], xs
     card = next(i for i, x in enumerate(items) for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['review'] == rv['ReviewId'])
     assert card < items.index(xs[1]) and not xs[1].get('cards'), items
+    # ...each turn ends no earlier than it started: the run's span counted from its whole-second stamp, the wait for his yes in it (Windows CI,
+    # 2026-12-04: the part after his press read ended a second before it began)
+    assert all(x['started'] and x['ended'] >= x['started'] for x in xs), [(x['started'], x['ended']) for x in xs]
     out = scheduled()
     assert len(ran) == 2 and not out.get('task_id'), out                              # ...and the next scheduled run writes unpressed
     assert not s._one("SELECT 1 AS x FROM review WHERE Kind='action' AND Status='pending'")

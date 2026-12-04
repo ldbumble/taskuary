@@ -12,7 +12,7 @@ API road's file tools), and in a shell line every argument that is a path - driv
 A path built from a variable this cannot read is held, as an unreadable delete is. Programs' own folders (Program Files, the system's,
 Python's) are no one's files and pass.
 """
-import os, posixpath, re, sys, tempfile
+import os, posixpath, re, sys, tempfile, time, weakref
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -78,8 +78,10 @@ def own(store, tid, cwd: str = '', wrote: bool = True) -> list:
     if store is not None and str(tid or '').isdigit():
         # ...and each of its messages' own folders whole (artifacts.attachment_dir's: one per message - named, never made), so a search across what came on the task
         # is its own work - timed on a long task, 2026-11-16: a grep over its mail's files was refused as Taskuary's data, and it worked around
-        ms = store.list_messages(int(tid))
-        rs += [a['Path'] for m in ms for a in store.list_attachments(m['MessageId']) if a.get('Path')] + [config.home() / 'attachments' / str(int(m['MessageId'])) for m in ms]
+        # ...in one read, not one a message: a held card's check listed every message's files again (a task open asked it per card - 2026-12-04)
+        ms = store._rows('SELECT m.MessageId, a.Path FROM message m LEFT JOIN attachment a ON a.MessageId=m.MessageId WHERE m.TaskId=? '
+                         'ORDER BY m.MessageId, a.AttachmentId', (int(tid),))
+        rs += [m['Path'] for m in ms if m.get('Path')] + [config.home() / 'attachments' / str(int(m)) for m in dict.fromkeys(m['MessageId'] for m in ms)]
     rs += sorted(WROTE.get(int(tid), ())) if wrote and str(tid or '').isdigit() else []
     return [_n(r) for r in dict.fromkeys(map(str, rs + checkouts(store) + named(store, tid))) if r]
 
@@ -183,6 +185,25 @@ def _proc_free(p: str) -> bool:
     return os.name != 'nt' and _in(p, _n('/proc')) and not floor.proc_kept(p)
 
 
+_ROOTS: dict = {}
+ROOTS_FOR = 2.0                 # seconds a task's roots serve the checks beside them, while nothing they are read from was written
+def _roots(store, tid, cwd: str) -> tuple:
+    """(the roots a read may be let through in, the never-places) for task `tid` working in `cwd` - THE TASK'S ROOTS ONCE, never once a card:
+    a task open worked them out for each held read it had - its mail's files, the folders he named, every checkout - 3 s on a 1,700-row task
+    with 20 such cards, and the card pass behind it as much again (2026-12-04). Once a page read (readonce); else kept for a beat while nothing
+    they are read from was written (the processing generation: its mail, files, lines and sessions; the files its agent wrote)."""
+    from . import floor
+    from .readonce import kept, _ONCE
+    make = lambda: (own(store, tid, cwd) + _open(), [_n(x) for x in floor.kept_secret()])
+    if _ONCE.get() is not None: return kept(('readgate.roots', id(store), str(tid), cwd), make)
+    try: gen = (store._one('SELECT DirtyGeneration AS g FROM processing_reconcile_state WHERE Singleton=1') or {}).get('g')
+    except Exception: return make()
+    k, now, stamp = (id(store), str(tid), cwd), time.monotonic(), (gen, len(WROTE.get(int(tid), ())) if str(tid or '').isdigit() else 0)
+    if gen is not None and (hit := _ROOTS.get(k)) and hit[0] == stamp and now - hit[1] < ROOTS_FOR and hit[3]() is store: return hit[2]
+    if len(_ROOTS) > 256: _ROOTS.clear()
+    v = make(); _ROOTS[k] = (stamp, now, v, weakref.ref(store)); return v
+
+
 def opened(store, tid, p: dict) -> bool:
     """A held step that was only reads the gate lets through now (`p` a shell_act payload): never his to answer, so never drawn (the owner,
     2026-11-17: "Read craft-floor.md in reference · Dismissed" stood after the CLI's own skills were opened - "it told you to get rid of it").
@@ -190,8 +211,11 @@ def opened(store, tid, p: dict) -> bool:
     from . import floor, shellgate
     if p.get('action') != 'shell_act' or not p.get('reads'): return False
     cwd = p.get('cwd') or ''
-    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd, shellgate.began(store, tid))) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
-    ok, nev = own(store, tid, cwd) + _open(), [_n(x) for x in floor.kept_secret()]
+    from .readonce import kept
+    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd, kept(('shellgate.began', id(store), str(tid)), lambda: shellgate.began(store, tid)))) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
+    # ...THE TASK'S ROOTS ONCE FOR A PAGE READ (readonce), never once a card: a task open worked them out for each held read it had - its mail's
+    # files, the folders he named, every checkout - 3 s on a 1,700-row task with 20 such cards (2026-12-04)
+    ok, nev = _roots(store, tid, cwd)
     # ...each read resolved once, not once a root: resolving asks the disk, and a task's roots are dozens (every mail's files) - a held card's
     # check was a thousand of them on every read of its task (his live app, 2026-12-02)
     return all(not any(_in(f, r) for r in nev) and any(_in(f, r) for r in ok) for f in map(_n, p['reads']))

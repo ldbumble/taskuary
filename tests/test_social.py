@@ -124,6 +124,24 @@ class BlueskyReadsAndPosts(unittest.TestCase):
         self.assertTrue(sent['record']['createdAt'].endswith('Z'))
         self.assertEqual(out['rows'][0]['url'], 'https://bsky.app/profile/alex.bsky.social/post/k1')
 
+    def test_a_post_carries_its_picture_and_its_manual_says_it_takes_one(self):
+        """Walk 42: the Bluesky post tool said it took words alone, and an agent with a picture for it raised a separate card and went to the
+        site. Its picture goes up with it, as the post's embedded image, and what it takes is read from the one catalogue."""
+        import tempfile
+        from pathlib import Path
+        from taskuary import docsync, proposals
+        pic = Path(tempfile.mkdtemp()) / 'portal.png'; pic.write_bytes(b'\x89PNG stand-in')
+        blob = {'$type': 'blob', 'ref': {'$link': 'bafk1'}, 'mimeType': 'image/png', 'size': 14}
+        answers = [_Resp({'blob': blob}), _Resp({'uri': 'at://did:plc:abc/app.bsky.feed.post/k2'})]
+        with mock.patch.object(social.requests, 'post', return_value=_Resp(SESSION)), \
+             mock.patch.object(social.requests, 'request', side_effect=answers) as req:
+            social.run_bluesky_post(_bsky_cfg(text='The portal is live.', image_path=str(pic), alt='The portal'))
+        up, made = req.call_args_list
+        self.assertIn('com.atproto.repo.uploadBlob', up[0][1]); self.assertEqual(up.kwargs['headers']['Content-Type'], 'image/png')
+        self.assertEqual(made.kwargs['json']['record']['embed'], {'$type': 'app.bsky.embed.images', 'images': [{'alt': 'The portal', 'image': blob}]})
+        self.assertIn('bluesky_post', proposals.MEDIA)
+        self.assertEqual([f for f, _, _ in docsync.tool_fields('bluesky_post')[1]], ['text', 'media'])
+
     def test_an_over_long_post_is_refused_before_the_call(self):
         """A post refused for length is one the owner already approved, so the refusal has to
         happen here rather than as a 400 nobody sees."""

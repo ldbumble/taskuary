@@ -4522,6 +4522,13 @@
               "edit": true,
               "agent": true,
               "max": 300
+            },
+            {
+              "key": "image",
+              "as": "media",
+              "label": "Picture",
+              "type": "image",
+              "agent": true
             }
           ]
         }

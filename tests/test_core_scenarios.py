@@ -218,18 +218,18 @@ def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_
         assert r.bad == [], r.bad
 
 
-def test_what_comes_in_under_a_waiting_card_waits_by_the_box_and_wakes_nobody_until_it_is_settled(tmp_path, monkeypatch):
-    "Locked rules 3 and 10: a card no call waits on, and a message lands - never drawn under the card, nobody woken; after his press, heard once."
+def test_her_newer_mail_under_her_waiting_reply_greys_it_where_it_stands_and_nothing_is_drawn_under_a_card_that_waits(tmp_path, monkeypatch):
+    """Locked rules 3 and 10, and walk 42: her newer mail on the thread is the end of the reply that waited for her earlier one, on every road -
+    greyed where it stood, his edits kept, never left lit with her mail drawn under it; the agent hears her (ingest._carry_on: nothing waits)
+    and raises the reply that answers both."""
     with W.world(tmp_path, monkeypatch, blocks=False) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.'}), DONE)
+        old = r.card()['id']
+        time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
         r.arrive({**REPLY, 'refines': False}, body='Also - bring the Q3 deck please.', label='she writes again under the card')
-        assert kinds(r)[-1] == 'card' and r.quiet(label='nothing wakes it while a card waits'), kinds(r)
-        got = r.send().json()
-        assert r.sent, ('his Send on the card as shown goes', got)
-        p = r.turn('Noted - I will bring the Q3 deck.', DONE)
-        assert 'bring the Q3 deck' in p and tops(r)[-2:] == ['arrival', 'turn'], (p, tops(r))
-        assert r.quiet() and r.bad == [], r.bad
+        assert r.s.get_review(old)['Status'] == 'superseded', r.s.get_review(old)['Status']
+        assert kinds(r)[-1] != 'card' and r.bad == [], (kinds(r), r.bad)
 
 
 def test_a_reply_answers_the_message_its_agent_named_whatever_came_after_it(tmp_path, monkeypatch):

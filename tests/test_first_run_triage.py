@@ -88,13 +88,11 @@ class ChatGptSignInTests(unittest.TestCase):
 
 
 class DecisionCardJobs(unittest.TestCase):
-    def test_a_decision_card_says_which_of_its_jobs_he_picked_it_for(self):
-        "The owner, 2026-12-04: picked on its own card - each job a decision model does is its switch, the setting Which AI does what shows."
+    def test_a_decision_card_says_what_settings_picked_it_for(self):
+        "Picked in one place, Settings (the owner, 2026-12-04: 'there can be 100 decision models providers'); the card only says what for."
         s = MemoryStore()
         cid = s.save_connector({'Type': 'subq', 'Name': 'SubQ', 'Active': 1, 'Secret': 'sq'}, 't')
         s.set_setting('suggest_rank', f'connector:{cid}', 'owner')
         with mock.patch.object(server, 'store', s):
             card = next(c for c in TestClient(server.app).get('/api/connectors').json()['data'] if c['ConnectorId'] == cid)
-        self.assertTrue(card['IsDecision'])
-        self.assertEqual(card['Picks'], {'suggest_rank': True, 'judge_ai': False})
         self.assertEqual(card['PickedFor'], ['AI for prompt completion'])

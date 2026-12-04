@@ -8433,9 +8433,7 @@ def connectors(request: Request):
     from . import decide
     from .dependents import picked_for
     sets = store.get_settings()
-    rows = [c | {'PickedFor': picked_for(store, c['ConnectorId'], sets), 'IsDecision': decide.is_decision(c['Type']),
-                 'Picks': {k: str(sets.get(k) or '') == f"connector:{c['ConnectorId']}" for k in ('suggest_rank', 'judge_ai')}}
-            if c['IsAI'] or decide.is_decision(c['Type']) else c for c in rows]
+    rows = [c | {'PickedFor': picked_for(store, c['ConnectorId'], sets)} if c['IsAI'] or decide.is_decision(c['Type']) else c for c in rows]
     # NeedsModel: an AI card that runs only the model he names, with none named (connectorcatalog.needs_model) - its Test and its switch wait on it
     from .connectorcatalog import needs_model
     rows = [c | {'NeedsModel': needs_model(c)} if c['IsAI'] else c for c in rows]

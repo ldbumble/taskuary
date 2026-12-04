@@ -1183,7 +1183,7 @@ def _cut(s: dict, out: str, more: str) -> dict:
 # hands it, conversation.acp_of_trace): a long one carries what its shut row says - "Edited totals.py (+12 −3)" - and its diff comes with the
 # outputs when he opens it (turn_edits). The counts are the page's own (diffView.lineOps): lines removed and added, past the common head and tail
 EDIT_SHORT, DIFF_CAP = 2000, 4_000_000
-_AT_WORK = ('kind', 'state', 'at', 'verb', 'line')
+_AT_WORK = ('kind', 'state', 'at', 'verb')
 
 
 def _lines(t) -> list:
@@ -1314,7 +1314,7 @@ def detailed(turn: dict, level: str, more: str = '') -> dict:
     # ...`more`: where its outputs are fetched once it is over (tool_row) - a turn at work carries them, its rows' newest output drawn as it comes
     steps = tool_rows(turn.get('steps') or [], more if turn.get('state') not in LIVE else '')
     # ...and a finished turn's rows without what only a row at work is drawn from: its log row's kind and state, and its clock (a working line's)
-    # ...nor what the page reads off the call itself: its words (agentSteps.describeCall reads the call) and its file where its arguments name it
+    # ...nor its file where its arguments name it (the page reads it off them: chatStream.editOf)
     if turn.get('state') not in LIVE: steps = [{k: v for k, v in s.items() if k not in _AT_WORK and not (k == 'file' and v in (s.get('args') or {}).values())}
                                                for s in steps]
     if more and any(s.get('cut') for s in steps): turn = {**turn, 'more': more}

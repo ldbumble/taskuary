@@ -472,9 +472,9 @@ def test_the_first_open_of_a_long_task_is_one_read_and_starts_nothing(heavy):
     warm = min(t1 - t0 for t0, _, t1 in [(time.perf_counter(), server.task_open(tid), time.perf_counter()) for _ in range(3)])
     size = len(json.dumps(got, default=str))
     assert not started
-    # ...was 12.9 MB: what is left is each row's own words, ~110 bytes a finished row (the rows behind a shut fold still ride: their one line is
+    # ...was 12.9 MB: what is left is each row's own words, ~130 bytes a finished row (the rows behind a shut fold still ride: their one line is
     # the page's, said from them)
-    assert size < 360_000, f'the open answer is {size // 1024} KB: ' + ', '.join(f'{k} {len(json.dumps(v, default=str)) // 1024} KB' for k, v in got.items())
+    assert size < 400_000, f'the open answer is {size // 1024} KB: ' + ', '.join(f'{k} {len(json.dumps(v, default=str)) // 1024} KB' for k, v in got.items())
     turns = [x for x in got['conversation']['items'] if x['kind'] == 'turn']
     big = max(len(json.dumps(t, default=str)) for t in turns)
     assert big < 8_000, f'a finished turn rode with {big // 1024} KB'

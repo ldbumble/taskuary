@@ -201,11 +201,16 @@ else it sets down. A view never sends, pays or closes anything.
 | **Lists** | a checklist with how far along it is, numbered steps, a plain list, a note |
 | **A what-if** | a slider, toggle, select or date that moves a value on your screen, and the tiles, charts and cells worked out from it change as you move it |
 | **A question** | a choice, or a button with an answer - your pick goes back to the agent once |
+| **Any picture of numbers** | a plot from a Vega-Lite spec: bars, stacked or above and below zero, lines and step lines, areas, points, rules, labels, ranges and bands, heatmaps - layered, side by side or one per group, on several axes and over time, coloured by a field, read by hovering any mark |
+| **Where it went** | a flow (Sankey): from sources to outcomes, each band as wide as its amount |
 | **Who can make which times** | a row a person, their ranges as bars on one time axis with the days side by side, how many people are free in each stretch, and the best slot banded and said with its count - "Tue, Dec 1 · 3–4pm, 6 of 7" - who cannot make it and who has not replied |
 
 The agent gives the availability view only who and the hours each named. How many fit each slot and which slot is
 best - the most people for the meeting's length; between equals the longer shared stretch, then the earlier - are
 counted on the page, the same every time.
+
+A plot's and a flow's data come inline with the view: nothing they draw loads anything from anywhere, and the code
+that draws them is fetched only when a view holds one.
 
 A view the agent names is one view, kept up to date - a chart, a table, any of them. When new input changes it the
 agent shows it again, and it is drawn once, under the newest line, as it now is: no older copy stays above it. On a

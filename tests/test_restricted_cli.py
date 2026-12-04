@@ -108,7 +108,11 @@ def test_an_owner_session_runs_the_owner_s_subcommands(monkeypatch, capsys):
     monkeypatch.setattr(cli, '_busy', lambda h, p: True); monkeypatch.setattr(cli, '_is_taskuary', lambda u: True)
     # ...but for the address that signs in AS him (red team round 5: an agent on his own task printed it and held his token): --link is
     # refused in any session, and Taskuary started from one opens the running app's plain address, asking the server for no key
-    asked = []; monkeypatch.setattr(launchkey.http.client, 'HTTPConnection', lambda *a, **k: asked.append(a))
+    # ...counted on this test's own thread: http.client is process-wide, and a thread an earlier test left opened a connection of its own
+    # to a local port in the middle of this one (macOS CI, 2026-12-04: asked == [('127.0.0.1:49245',)])
+    import threading
+    me, real = threading.current_thread(), launchkey.http.client.HTTPConnection
+    asked = []; monkeypatch.setattr(launchkey.http.client, 'HTTPConnection', lambda *a, **k: asked.append(a) if threading.current_thread() is me else real(*a, **k))
     with pytest.raises(SystemExit) as e: _run(monkeypatch, '--link')
     assert '--link refused' in str(e.value) and '?k=' not in capsys.readouterr().out
     opened = []; monkeypatch.setattr(cli, '_open_private', opened.append)

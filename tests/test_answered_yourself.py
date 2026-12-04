@@ -347,6 +347,8 @@ class AForwardIsNotTheAnswer(unittest.TestCase):
         """The card stays in its place with its buttons greyed - no reason line (the owner, 2026-11-18) - never taken off the chat."""
         from taskuary import conversation
         s, tid, rid = self._world(['gail@northwind.example'])
+        from taskuary import chatlog
+        chatlog.settled(10)             # ...the card's row is filed by the chatlog worker: read the chat once it has landed (macOS CI, StopIteration)
         card = next(c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])
                     if c['review'] == rid)
         self.assertEqual(card['status'], 'passed')                      # greyed as every card an input moved past, until its agent hears it

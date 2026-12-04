@@ -193,6 +193,10 @@ def pytest_runtest_teardown(item):
     # calendar prefetch (assistant._refresh_agenda) outlived its test the same way and took the Windows
     # 3.12 job down with an access violation in the test after it (the run for d37aaa37).
     _join_store_readers()
+    # ...and the chat's writer (chatlog's worker files a card's or a turn's row a beat after it is told): a row of this test still landing
+    # moved the next test's feed tag or showed in its chat (test_api's 304, test_answered_yourself, CI 2026-12-03). Waited for, not dropped
+    cl = sys.modules.get('taskuary.chatlog')
+    if cl is not None: cl.settled(10)
     yield
     # ...and again once the fixtures are down: a finalizer (a TestClient's exit, a refresh) can start one more, and
     # left running it reads the next test's store - or this one's, closed under it.

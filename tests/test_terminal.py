@@ -487,10 +487,13 @@ class TerminalTests(unittest.TestCase):
             terminal.close(t.sid)
 
     def test_api_validates_before_spawning_anything(self):
+        # ...nothing spawned is nothing ADDED: the table is process-wide, and a parked session an earlier test's thread registered stood
+        # in it on CI (Windows and macOS, 2026-12-04) - it was there before these refusals, and is no session they started
+        had = {x['sid'] for x in c.get('/api/terminals').json()['data']}
         self.assertEqual(c.post('/api/terminals', json={'agent': 'ghost-cli'}).status_code, 422)
         self.assertEqual(c.post('/api/terminals', json={'cwd': os.path.join(os.getcwd(), 'no-such-dir')}).status_code, 422)
         self.assertEqual(c.delete('/api/terminals/nope').status_code, 404)
-        self.assertEqual(c.get('/api/terminals').json()['data'], [])
+        self.assertEqual([x for x in c.get('/api/terminals').json()['data'] if x['sid'] not in had], [])
 
     def test_screen_preview_renders_without_resizing_or_typing(self):
         """The Timeline may watch the real screen, but it must not alter the PTY that owns it."""

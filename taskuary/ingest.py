@@ -2516,6 +2516,9 @@ def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bo
     """New work on a task with an agent: a live one hears it as its next turn (_pass_in), a stopped one carries its conversation
     on (carry_on_why). The turn is the owner's Continue without the press - the same session, told what came in since - and like
     every agent turn it sends nothing: a reply it writes waits for the owner's Send. True when the line went to an agent."""
+    # ...the reply draft its sender's newer mail on the thread is over is set aside as it arrives (proposals.bears), on every road
+    from . import conversation, proposals
+    if (m := next((x for x in conversation._mail(store, tid) if x['MessageId'] == mid), None)): proposals.set_aside_drafts(store, tid, 0., [(m['T'], m)])
     if asked(store, tid): return True
     if (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
     if live_agent(store, tid) in task_kinds.AGENT: return _pass_in(store, tid, msg, mid, follow, actor)

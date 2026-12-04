@@ -1035,15 +1035,24 @@ def bears(store, r: dict, m: dict | None, reach=None) -> bool:
     line from one colleague greyed another's ready reply, and its agent redrafted it for nothing). His own line on the task (`m` None) bears on
     every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved on.."; it
     replaced walk 23's exception) - and what still applies is a new card of its agent's. A message of his own bears only on a card to
-    someone it went to, or on a card written on its own thread; anybody else's on none. Structure, never meaning. `reach`: the card's (reached)."""
+    someone it went to, or on a card written on its own thread; anybody else's only on a reply draft to its own thread. Structure, never meaning. `reach`: the card's (reached)."""
     if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
     # ...AND NOBODY ELSE'S MESSAGE MOVES THE CHAT PAST A CARD (the owner, 2026-12-03: what comes in while a card waits is a pending input by
     # the box, and the card goes on his press as shown - ingest.asked): it greyed the card it bore on while it waited by the box, so the
     # card could not be pressed, its settling never came, and the agent was never woken. Only what he wrote himself moves it
-    if not m.get('Own'): return False
-    from .context import _recipients
+    # ...SAVE THE REPLY IT ANSWERS (walk 42: a reply draft stood lit under the sender's newer mail on HIPAA AI and Codex, and was set aside on
+    # Claude CLI alone): a reply written to a thread its sender has written on since answers what is no longer the last word - it is over,
+    # greyed with his edits kept, and its agent, woken by her mail, raises a new one if one is still owed (rules 10, 11). Set aside as the
+    # mail arrives (ingest._carry_on), on every road, so nothing waits and the mail is heard at once
+    from .conversation import DRAFTS
+    if not m.get('Own') and r.get('Kind') not in DRAFTS: return False
     to, conv = reach or reached(store, r)
-    return bool({a.lower() for a in _recipients(m)} & to) or bool(m.get('ConversationId')) and m['ConversationId'] == conv
+    on_thread = bool(m.get('ConversationId')) and m['ConversationId'] == conv
+    if not m.get('Own'):           # ...her own, never another on it - and newer than the one it answers, never that one joined late
+        from .continuity import answers
+        return on_thread and str(m.get('FromEmail') or '').strip().lower() in to and int(m.get('MessageId') or 0) > int(answers(r) or 0)
+    from .context import _recipients
+    return bool({a.lower() for a in _recipients(m)} & to) or on_thread
 def reached(store, r: dict) -> tuple:
     "(the addresses card `r` goes to, the thread of the message it answers) - what a message bears on it by (bears), read once a card."
     from .continuity import addressees, answers

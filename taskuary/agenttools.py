@@ -142,6 +142,11 @@ TOOLS = {
                    ('GET', '/api/tasks/1')),
     'tick': ('own', "Tick (done=true) or untick one of this task's to-dos: `item` is its id, the one in brackets after it.",
              _S({'item': _STR, 'done': {'type': 'boolean'}}, ('item',)), ('POST', '/api/agent/tick')),
+    # ...AND ITS LEVEL (the owner, 2026-12-04: "Can we start agent on hard and ask it to change to the correct level instead of triage"): a task
+    # nothing judged starts on the hard level's AI (brainroute.facts); its agent sets the level it reads the work to be - Taskuary's own store
+    'set_level': ('own', "Sets this task's level: the AI set for that level under AI routing runs this task from its next turn on. His own "
+                         "setting of the level is kept.",
+                  _S({'level': {'type': 'string', 'enum': ['quick', 'standard', 'hard']}}, ('level',)), ('GET', '/api/tasks/1')),
     # ...and the list itself (the owner, 2026-11-09: "no new table - triage's to-do list IS the issue list")
     'todos': ('own', "Change this task's to-do list: `add` to-dos (their words), `reword` {id: new words}, `merge` [{ids: [one"
                      " thing said twice], text?}] folds duplicates into the first. Returns the list with ids. Only its"
@@ -387,12 +392,12 @@ ROSTER = {
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
     'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems, their operations',
     'guide': "Taskuary's how-tos", 'web_search': 'the web', 'run_system': 'read one of his connected systems', 'draw_image': 'draw a picture',
-    'tick': 'tick a to-do', 'todos': 'change the to-do list', 'skills': "his company's skills",
+    'tick': 'tick a to-do', 'todos': 'change the to-do list', 'set_level': 'its level', 'skills': "his company's skills",
     'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
     'new_task': 'a separate job as its own task', 'ask_stronger': 'ask a stronger model one question', 'note_peers': 'a note to another coding agent',
     'add_to_task': 'a note and files on another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
-    'find_repos': 'the git checkouts you may use', 'withdraw_draft': 'take back a card not sent',
-    'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "hand him his step on the browser's page - a sign-in, a code, a payment",
+    'find_repos': 'git checkouts you may use', 'withdraw_draft': 'take back a card not sent',
+    'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "his step on the browser's page - a sign-in, a code, a payment",
     'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer a meeting invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
     'share': 'share a report or dashboard, as a card'}
 # ...AND WHAT find_tools NAMES IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's tools again on its
@@ -1518,6 +1523,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return (f"Drew {out['name']} with {out['label']} - a file of this task, {out['file']}. Not in his chat: a card you name it on as its "
                 "`media` draws it there, and `show` puts it in the chat where the picture itself is what he asked for.")
     if name == 'tick': return _j(doors['tick'](tid, str(a['item']), a.get('done', True) is not False))
+    if name == 'set_level':
+        if (want := str(a.get('level') or '').strip().lower()) not in ('quick', 'standard', 'hard'): raise ValueError(wrong(name, '`level` is quick, standard or hard', a, 'level'))
+        if (now := store.judge_task(int(tid), {'difficulty': want}, 'agent').get('Difficulty')) != want:
+            return answer(not_done=f'the level stays {now} - the owner set it himself', next='go on at this level')
+        return answer(done=f'This task is {want} work from its next turn on.')
     if name == 'check_back': return _j(doors['check_back'](tid, str(a.get('when') or ''), str(a.get('what') or '')))
     if name == 'todos': return _j(doors['todos'](tid, a))
     if name == 'remind': return _j(doors['remind'](tid, str(a.get('when') or '')))

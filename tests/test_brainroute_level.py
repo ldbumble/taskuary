@@ -206,11 +206,16 @@ def test_his_correction_beats_triage_s_and_a_later_triage_never_overwrites_it(s)
     assert brainroute.choose(s, 'general', task=other).pick == 'cli:claude'
 
 
-def test_a_task_he_starts_himself_with_no_level_runs_standard(s):
-    _set(s, quick=('cli:codex', ''), hard=('cli:claude', ''))
+def test_a_task_he_starts_himself_with_no_level_starts_on_the_hard_ai_and_unset_runs_standard(s):
+    """The owner, 2026-12-04: "start agent on hard and ask it to change to the correct level instead of triage" - no triage call before the
+    start; a task nothing judged opens on the AI set for hard work. With no AI set per level it is today's standard, the card's."""
     tid = s.create_task({'Title': 'Plan the offsite', 'Status': 'open'}, 'owner')
     r = brainroute.choose(s, 'general', task=tid)
     assert (r.pick, r.level, brainroute.judged(s, tid)['difficulty']) == (s.a, '', '')
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
+    r = brainroute.choose(s, 'general', task=tid)
+    assert (r.pick, r.model, r.level, brainroute.judged(s, tid)['difficulty']) == ('cli:claude', 'opus@max', 'hard', '')
+    assert brainroute.choose(s, 'summary', task=tid).level == ''                    # ...an agent's work only: a one-message job is not stepped up
 
 
 def test_a_level_triage_gave_survives_a_restart(tmp_path):
@@ -224,59 +229,49 @@ def test_a_level_triage_gave_survives_a_restart(tmp_path):
     assert (j.get('Difficulty'), j.get('DataClass'), j.get('By')) == ('quick', 'sensitive', 'triage')
 
 
-def _triage_brain(level, asked):
-    "A stand-in triage brain: it answers the level it is given, and keeps what it was asked."
-    def brain(system, user, **kw):
-        asked.append((system, user)); return json.dumps({'difficulty': level})
-    return brain
-
-
-def test_a_task_he_starts_gets_its_level_from_the_triage_brain_and_its_agent_opens_on_his_ai_for_it(s):
-    """His live install: every task he started ran unjudged - read as standard - so his hard AI never took one. Its first agent start asks
-    the triage brain its level (DIFFICULTY), stores it as triage's, and the session opens on the AI AI routing sets for that level."""
-    from taskuary import llm, triage
+def test_a_task_he_starts_opens_on_the_hard_ai_with_no_model_call_before_it(s):
+    from taskuary import llm
     _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
-    tid = s.create_task({'Title': 'Reconcile Q3 payroll across both entities', 'Summary': 'match every line, both ledgers, and the bank', 'Status': 'open'}, 'owner')
-    assert brainroute.judged(s, tid)['difficulty'] == ''
-    asked = []
-    with mock.patch.object(llm, 'build_llm', lambda store, **kw: _triage_brain('hard', asked) if kw.get('job') == 'triage' else None), \
+    tid = s.create_task({'Title': 'Reconcile Q3 payroll across both entities', 'Status': 'open'}, 'owner')
+    mine = s.create_task({'Title': 'Rename a label', 'Status': 'open', 'Kind': 'coding'}, 'owner')
+    with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('no model call before the agent opens')), \
          mock.patch('taskuary.terminal.resume_task', lambda *a, **k: None):
         sess = general.start_session(s, tid)
-    try:
-        assert len(asked) == 1 and triage.DIFFICULTY in asked[0][0] and 'match every line' in asked[0][1]
-        assert (brainroute.judged(s, tid)['difficulty'], brainroute.judged(s, tid)['by']) == ('hard', 'triage')
-        r = brainroute.choose(s, 'general', task=tid, want_pick=sess.pick)
-        assert (sess.pick, r.pick, r.model, r.level) == ('cli:claude', 'cli:claude', 'opus@max', 'hard')
+    try: assert (sess.pick, brainroute.judged(s, tid)['difficulty']) == ('cli:claude', '')
     finally: general.drop_session(tid)
-    # ...asked once: a judged task is not asked again, and his correction still wins over it
-    with mock.patch.object(llm, 'build_llm', lambda store, **kw: _triage_brain('quick', asked)):
-        assert triage.judge_level(s, tid) == 'hard' and len(asked) == 1
-        s.judge_task(tid, {'difficulty': 'quick'}, 'owner')
-        assert triage.judge_level(s, tid) == 'quick' and brainroute.choose(s, 'general', task=tid).pick == 'cli:codex'
+    assert brainroute.for_session(s, mine) == ('claude', 'opus@max')            # ...and a coding start, the same one road
 
 
-def test_a_mail_made_task_keeps_triage_s_level_and_a_coding_start_carries_the_level_s_model(s):
-    from taskuary import llm, triage
-    _set(s, hard=('cli:claude', 'opus@max'))
-    tid = _arrived(s, 'hard')
-    with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('triage already judged it')):
-        assert triage.judge_level(s, tid) == 'hard'
-    assert brainroute.for_session(s, tid) == ('claude', 'opus@max')
-    # ...and a coding task he started is judged first, the same one road
-    mine = s.create_task({'Title': 'Rename a label', 'Status': 'open', 'Kind': 'coding'}, 'owner')
-    with mock.patch.object(llm, 'build_llm', lambda store, **kw: _triage_brain('hard', [])):
-        assert triage.judge_level(s, mine) == 'hard'
-    assert brainroute.for_session(s, mine) == ('claude', 'opus@max')
+def test_the_agent_sets_its_level_and_the_next_turn_runs_on_that_level_s_ai_his_own_wins(s):
+    from taskuary import agenttools
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
+    tid = s.create_task({'Title': 'What time is the offsite', 'Status': 'open'}, 'owner')
+    said = agenttools.call(s, tid, 'set_level', {'level': 'quick'}, {})
+    assert said.startswith(agenttools.DONE) and 'quick' in said
+    assert (brainroute.judged(s, tid)['difficulty'], brainroute.choose(s, 'general', task=tid).pick) == ('quick', 'cli:codex')
+    with pytest.raises(ValueError): agenttools.call(s, tid, 'set_level', {'level': 'huge'}, {})
+    # ...his own setting of the level is kept: the agent's call says so, and moves nothing
+    s.judge_task(tid, {'difficulty': 'hard'}, 'owner')
+    said = agenttools.call(s, tid, 'set_level', {'level': 'quick'}, {})
+    assert said.startswith(agenttools.NOT_DONE) and 'hard' in said and agenttools.NEXT_STEP in said
+    assert (brainroute.judged(s, tid)['by'], brainroute.choose(s, 'general', task=tid).pick) == ('owner', 'cli:claude')
 
 
-def test_no_level_is_asked_where_none_picks_an_ai(s):
-    from taskuary import llm, triage
-    tid = s.create_task({'Title': 'Plan the offsite', 'Status': 'open'}, 'owner')
-    with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('no model call where nothing reads the level')):
-        assert triage.judge_level(s, tid) == ''                     # no AI set per level
-        _set(s, hard=('cli:claude', ''))
-        s.set_setting('ai_route_mode', 'fixed', 'owner')
-        assert triage.judge_level(s, tid) == ''                     # Fixed: the cards stand
+def test_a_session_on_the_hard_ai_moves_to_the_quick_ai_at_its_next_turn_and_his_own_pick_stays(s):
+    from taskuary import agenttools
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', ''))
+    tid = s.create_task({'Title': 'What time is the offsite', 'Status': 'open'}, 'owner')
+    sess = general.GeneralSession(s, tid)
+    assert sess.pick == 'cli:claude'
+    sess._steer(); assert sess.pick == 'cli:claude'                              # ...nothing moved: it stays
+    agenttools.call(s, tid, 'set_level', {'level': 'quick'}, {})
+    sess._steer()
+    assert sess.pick == 'cli:codex' and s.saved_session(tid)['Pick'] == 'cli:codex'
+    assert 'quick work now' in s.list_comments(tid)[-1]['Body']
+    # ...an AI no level names is his own pick: it stays whatever the level
+    mine = general.GeneralSession(s, tid, pick=s.a)
+    s.judge_task(tid, {'difficulty': 'hard'}, 'owner')
+    mine._steer(); assert mine.pick == s.a
 
 
 # ---- the backups, set per level (the owner, 2026-12-04: the two Backup AI rows moved beside each level's AI) ---------------------------

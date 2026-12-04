@@ -139,7 +139,8 @@ def test_a_coding_pane_opens_on_the_strong_gear_only_in_auto(s):
         assert brainroute.for_session(s, s.get_task(tid), 'claude') == ('claude', None)        # fixed: today's choice
         s.set_setting('ai_route_mode', 'auto', 'owner')
         assert brainroute.for_session(s, s.get_task(tid), 'claude') == ('claude', 'opus@high')
-        assert brainroute.for_session(s, s.get_task(_task(s)), 'claude') == ('claude', None)
+        assert brainroute.for_session(s, s.get_task(_task(s, 'standard')), 'claude') == ('claude', None)
+        assert brainroute.for_session(s, s.get_task(_task(s)), 'claude') == ('claude', 'opus@high')     # nothing judged it: hard (2026-12-04)
 
 
 def test_a_reply_to_a_hard_task_is_written_on_the_strong_model(s):
@@ -158,7 +159,7 @@ def test_general_work_triage_judged_quick_runs_light_in_auto(s):
     s.set_setting('ai_route_mode', 'fixed', 'owner')
     assert brainroute.choose(s, 'general', task=_task(s, 'quick')).tier == 'fixed'
     s.set_setting('ai_route_mode', 'auto', 'owner')
-    q, p, h = (brainroute.choose(s, 'general', task=_task(s, d)) for d in ('quick', None, 'hard'))
+    q, p, h = (brainroute.choose(s, 'general', task=_task(s, d)) for d in ('quick', 'standard', 'hard'))
     assert (q.tier, q.rule) == ('light', 'quick-work') and (p.tier, p.rule) == ('standard', 'work') and (h.tier, h.rule) == ('strong', 'hard-work')
 
 

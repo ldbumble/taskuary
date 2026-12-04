@@ -17,7 +17,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 export { checkBackDue };
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
@@ -678,7 +678,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
-  const stick = useRef(true), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
+  const stick = useRef(true), foot = useRef(Infinity), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
@@ -743,8 +743,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...and away from the end, the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
     const hold = () => { mark = stick.current ? null : anchorOf(v, el); };
     // ...OPENED AT THE START OF THE NEWEST REPLY (chatStream.openAt), held at the end only where that is the end
-    const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; };
-    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; hold(); };
+    const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; foot.current = footOf(v, foot.current); };
+    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
     // ...and at the end a fold waits a beat for what comes under it (chatStream.shrinkHeld): one move, never up and back down
     let tall = 0, free = null;
     const own = () => { const m = el.style.minHeight; el.style.minHeight = ""; const h = el.offsetHeight; el.style.minHeight = m; return h; };
@@ -753,7 +753,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       if (keep) { el.style.minHeight = `${keep}px`; clearTimeout(free); free = setTimeout(() => { tall = own(); el.style.minHeight = ""; }, SHRINK_HOLD); }
       else { if (el.style.minHeight) { clearTimeout(free); el.style.minHeight = ""; } tall = h; }
       if (opening.current) { place(); hold(); return; }
-      if (stick.current) v.scrollTop = endAt(v, el);
+      if (stick.current) { v.scrollTop = endAt(v, el, foot.current); foot.current = footOf(v, foot.current); }
       else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; }
       folding = false; hold();
     });
@@ -781,10 +781,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
-  // ...to its end, or where that would carry the top of a reply at rest out of the view, to that top (chatStream.endAt)
+  // ...to its end, or where that would carry the top of what came since he stood there out of the view, to that top (chatStream.endAt)
   // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
   const seen = useRef(new Set()), pressAt = useRef(-Infinity);
-  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && !opening.current && v.scrollTop + v.clientHeight < v.scrollHeight) v.scrollTop = endAt(v, inner.current); };
+  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && !opening.current && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); foot.current = footOf(v, foot.current); } };
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
       if (v && c && !opening.current && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
     pin(); queueMicrotask(() => { pin(); reveal(); }); });

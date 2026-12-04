@@ -419,3 +419,26 @@ test("a card that stays where it was raised is never pushed down: the work under
   assert.deepEqual(withCards(steps, [{ ...card, status: "pending" }]).map((s) => s.id), ["s:show", "card:r:1"], "while it waits: nothing new over it or under it");
   assert.deepEqual(withCards(steps, [{ ...card, status: "approved" }]).map((s) => s.id), ["s:show", "card:r:1", "s:sh1", "s:sh2"], "settled: the work comes under it");
 });
+
+// THE CHAT FOLLOWS WHAT IS DRAWN AT ITS FOOT (2026-12-03): held at the end of a chat at rest, a card drawn under a short reply was left half under
+// the fold - the chat kept the reply's top. Held there, whatever comes at the foot is seen whole; taller than the view, from its top; scrolled
+// up to read (not held) the chat is never moved by it
+test("held at the foot, what is drawn under it is seen whole, a thing taller than the view from its top", async () => {
+  const { endAt, footOf, heldAtEnd } = await import("../src/chatStream.js");
+  const reply = { getBoundingClientRect: () => ({ top: 60 + 700 - view.scrollTop }), parentElement: { closest: () => null }, hasAttribute: () => false };
+  const root = { querySelector: () => null, querySelectorAll: (q) => (q.includes("act-state") ? [] : [{ hasAttribute: () => false, parentElement: { closest: () => null }, getBoundingClientRect: () => ({ top: 60 }) }, reply]) };
+  const view = { scrollTop: 400, clientHeight: 600, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 60 }) };
+  const from = footOf(view, Infinity);                          // he stands at the end of a short reply (its top at 700, in view)
+  assert.equal(from, 1000);
+  view.scrollHeight = 1300;                                     // a card 300 tall drawn under it
+  assert.equal(endAt(view, root, from), 700, "the card whole, its foot at the view's foot");
+  view.scrollHeight = 1900;                                     // a view 900 tall drawn there instead
+  assert.equal(endAt(view, root, from), 992, "its top at the view's top, never carried off it");
+  view.scrollTop = 1300 - 600 - 30; view.scrollHeight = 1300;   // within ~40 px of the foot: held, and the foot is his
+  assert.ok(heldAtEnd(false, { top: view.scrollTop, was: view.scrollTop, gap: 30, own: true }));
+  assert.equal(footOf(view, 1), 1300);
+  assert.ok(!heldAtEnd(false, { top: 300, was: 300, gap: 400, own: true }), "scrolled up to read: not held, not moved");
+  const working = { ...root, querySelector: () => ({}) };
+  view.scrollHeight = 2500;
+  assert.equal(endAt(view, working, 1300), 1900, "a turn at work is followed to its last word");
+});

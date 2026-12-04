@@ -1083,7 +1083,10 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     # refusal before it ran (the owner's own edit, a switch off, ChecksRed) has its own way on: those still wait
                     # ...WITH HIS WORDS ON IT (the owner, 2026-11-26: a post he had edited failed, and its card read as the agent wrote it):
                     # what he pressed is what the card keeps, and what its agent is told failed (cardqueue._words)
-                    if ran:
+                    # ...AND A TAB'S IS OVER EITHER WAY (locked rule 3: a tab that cannot finish on its card moves on to its agent at once):
+                    # refused before it ran - his Try again met a connection now signed out - it is handed on, so its card no longer waits
+                    from . import cardqueue
+                    if ran or cardqueue.is_tab(store, rv):
                         store.decide_review(rid, 'superseded', proposals.left(rv, final, fields), actor, proposals.FAILED_NOTE)
                     return {'ok': False, 'status': (store.get_review(rid) or {}).get('Status') or 'pending', 'sent': None, 'send_error': str(e)[:300], 'act_failed': True,
                             **({'retry': True} if again else {}),

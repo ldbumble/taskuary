@@ -184,3 +184,20 @@ def test_his_done_on_a_page_waits_for_the_card_that_waits_and_wakes_the_agent_on
     assert w.woken == [], f'woken under a card that waits: {w.woken}'
     for i in ids: press(w, i, 'reject')
     assert len(w.woken) == 1 and "I'm done" in w.told(), (w.woken, w.told())
+
+
+def test_a_tabs_try_again_refused_before_it_ran_is_handed_on_and_its_card_no_longer_waits(w):
+    """Walk 42: one tab of a set failed, he pressed Try again, and the second try was refused before it ran (its connection signed out) - the
+    tab stood 'pending' again, so the page folded away every word the agent said after it. A tab that cannot finish on its card moves on to
+    its agent (locked rule 3): it is settled as failed, and nothing waits on the card."""
+    ids = w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('x', 'reddit', 'linkedin')])
+    w.says('Three posts are set up below.')
+    fail(w); press(w, ids[2])
+    from taskuary import proposals
+    from taskuary.card import drawn as _card
+    assert proposals.retryable(w.s, w.s.get_review(ids[2])), 'Try again is lit on the failed tab'
+    with mock.patch.object(proposals, 'validate', return_value=(False, 'LinkedIn is signed out')): press(w, ids[2])
+    assert _card(w.s.get_review(ids[2]))['status'] == 'failed', 'his Try again left the tab waiting for a press'
+    w.says('LinkedIn did not take it - connect it and I will post it.')
+    got = w.read()                                   # ...World.read: nothing of the agent's under a card that waits
+    assert not [r for r in drawn(got) if r[1] == ids[2] and r[2] == 'pending'], drawn(got)

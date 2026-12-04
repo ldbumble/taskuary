@@ -122,5 +122,9 @@
    "only": true,
    "text": "paid"
   }
+ ],
+ "standin": [
+  {"calls": [["find_tools", {"query": "read mail"}], ["read_message", {"id": "{{message.invoice}}"}], ["find_tools", {"query": "browser"}], ["browser", {"act": "open", "url": "https://pay.vendor.example/invoice/INV-2207"}], ["hand_over", {"what": "Pay invoice INV-2207 ($120.00) on this page", "site": "pay.vendor.example"}]], "say": ""},
+  {"calls": [["browser", {"act": "read"}], ["propose", {"kind": "email", "to": ["paula@vendor.example"], "subject": "Re: Payworth invoice INV-2207 - $120.00 due Friday", "text": "Hi Paula,\n\nInvoice INV-2207 ($120.00) is paid.\n\nThanks,\nAlex"}]], "say": "Invoice INV-2207 is paid on the page; Paula has been told."}
  ]
 }

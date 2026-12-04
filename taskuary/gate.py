@@ -60,7 +60,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
     if cmd and (no := browsergate.devtools(cmd)): return deny(no)
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
-    if never: return deny(wall(never, NEVER_INSTEAD))
+    if never: return deny(wall(never, instead(never)))
     reads = [*reads, *outside(tid, cmd, cwd)]
     if pp.decide([*reads, *(shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else [])])[0] == pp.RUN: return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=reads, argv=argv, waits=waits)
@@ -111,6 +111,9 @@ def wall(why: str, instead: str) -> str:
     if not str(instead or '').strip(): raise ValueError(f'a no with no way on is a dead end: {why}')
     return f"{NOT_RUN_SAID}: {str(why).strip().rstrip('. ')}. {str(instead).strip()}"
 NEVER_INSTEAD = pp.way_on('secret')
+def instead(never: str) -> str:
+    "The way on for a step the read gate walled (readgate.judge's `never`, its rule's why): that rule's own."
+    return pp.instead(never) or NEVER_INSTEAD
 
 
 def unjudged(why: str = '') -> str:
@@ -300,7 +303,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if not t['command'] and paths is None: return ALLOWED, ''          # ...a press in the browser or on the desktop is held where it runs
     if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
     reads, never = readgate.judge(store, tid, paths, cwd, w, replaces=over) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
-    if never: return REFUSED, wall(never, NEVER_INSTEAD)
+    if never: return REFUSED, wall(never, instead(never))
     out_ = outside(tid, t['command'], cwd)
     todo = pp.held((shellgate.acts(t['command'], cwd, shellgate.began(store, tid)) if t['command'] else []) + reads + out_)
     if not todo: return ALLOWED, ''

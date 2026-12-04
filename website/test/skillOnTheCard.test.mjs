@@ -1,0 +1,26 @@
+// A SKILL ON ONE CARD (the owner's live task, 2026-12-04: a routine for a skill he keeps in his own Claude was raised with words telling him to
+// import the skill first). An agent's add_skill card names the skill and where it is saved, its SKILL.md is its box (texts) and never a box of
+// raw fields; a routine that carries the skill it uses says on its own card that this press adds it. Invented people.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { proposalPresentation, reviewText } from "../src/reviewProposal.js";
+
+const SKILL = { slug: "user-review", title: "User review", description: "Review the directory's user accounts.", text: "---\nname: user-review\n---\nList them.\n",
+  files: [{ name: "notes.md", size: 20 }], ignored: [], shown: "abc", src: [{ name: "notes.md", data: "bGVhdmVycw==" }] };
+const card = (p) => ({ Kind: "action", ReviewId: 1, Status: "pending", DraftText: JSON.stringify(p) });
+
+test("an add_skill card names the skill, where it goes and its other files - and its box is the skill's words, never its fields", () => {
+  const r = card({ action: "add_skill", adds_skill: SKILL, texts: [{ key: "skill", label: "The skill user-review", was: "", now: SKILL.text }] });
+  const p = proposalPresentation(r);
+  assert.equal(p.title, "Add the skill user-review");
+  assert.equal(p.destination, "Reports → Skills → user-review");
+  assert.deepEqual(p.rows, [{ label: "With it", now: "notes.md" }]);
+  assert.equal(reviewText(r), "", "no box of raw fields: the skill's words are its own box (texts)");
+  assert.equal(proposalPresentation(card({ action: "add_skill", adds_skill: { ...SKILL, into: "user-review" } })).title, "Change your skill user-review");
+});
+
+test("a routine that carries the skill it uses says this one press adds it - and never asks him to import it", () => {
+  const p = proposalPresentation(card({ action: "save_routine", title: "Weekly user review", prompt: "Run it.", runs: "every Monday at 09:00", skill: "user-review", adds_skill: SKILL }));
+  assert.match(p.leadWhy, /uses the skill user-review, added to your skills by this press/);
+  assert.doesNotMatch(JSON.stringify(p), /[Ii]mport/);
+});

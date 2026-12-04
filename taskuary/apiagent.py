@@ -446,7 +446,7 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         ps = [_path(store, tid, a.get('path') or '.')]
         if name == 'files_list': ps = readgate.listed(ps)           # ...its names only (readgate.Listed)
         held, never = readgate.judge(store, tid, ps, cwd)
-        if never: raise ValueError(never)
+        if never: raise ValueError(gate.wall(never, gate.instead(never)))
         # ...AND THE CALL WAITS THERE FOR HIS PRESS, as a write's does (the design review, 2026-12-01, C11): answered at once, the loop went on
         # under a card that waited
         if held and (no := _pressed(tid, sid, gate.check(store, tid, sid, cwd=cwd, paths=ps, waits=True))): return no
@@ -468,7 +468,7 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         from . import gate, readgate
         cwd, ps = workdir(store, tid), [str(_path(store, tid, x)) for x in (a.get('path'), a.get('save_as')) if x]
         held, never = readgate.judge(store, tid, ps, cwd, write=True, replaces=name == 'file_write')
-        if never: raise ValueError(never)
+        if never: raise ValueError(gate.wall(never, gate.instead(never)))
         if held and (no := _pressed(tid, sid, gate.check(store, tid, sid, cwd=cwd, paths=ps, write=True, replaces=name == 'file_write', waits=True))):
             return no
         # A WORD OR EXCEL FILE IS MADE, NOT SPELLED OUT (officefiles): written as text it was a file no one could open, and the agent went on

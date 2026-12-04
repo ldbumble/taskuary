@@ -1671,3 +1671,75 @@ def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
     heard = '\n'.join([*told, *map(str, events.take(s, tid))])
     assert out['performed'] and 'Reference PR-7731' in heard, f'the page that came back was not told: {heard[:400]}'
     assert 'PR-7731' not in json.dumps(out), "the card says what ran, never the whole page"
+
+
+class HisPressOnAHeldSendIsTheSitesSubmit(unittest.TestCase):
+    """His live app, 2026-12-04: a comment to a subreddit, the network not connected. The agent's click was held as "Post your comment on Reddit
+    in r/<sub>", his press ran it - "Ran on the page", nothing went up - and the agent's click on the composer's own "Comment" raised a second
+    card for the same words. Locked rule 1: that one press is his yes for the site's own send of exactly those words. Where the composer held
+    words at his press and they did not go up, the next click on that site that is the composer's own submit - however it is labelled - while
+    the composer holds exactly those words runs unheld, once. Any other control, other words or another site waits for his press. Invented
+    people; the composer's structure (its words box, its submit controls) is read on the page (SUBMIT), stood in here."""
+    WORDS = 'Same here - the wheels wore out after a year, the frame is fine.'
+    BEFORE = '- textbox "Join the conversation" [ref=e5]\n- button "Bold" [ref=e6]\n- button "Comment" [ref=e7]'
+    NOW = ('- textbox "Join the conversation" [ref=e9]\n- button "Bold" [ref=e10]\n- button "Comment" [ref=e11]\n- button "Reply" [ref=e12]\n'
+           '- button "Delete" [ref=e13]')
+
+    def setUp(self):
+        from taskuary import connectorcatalog as cat
+        self.thread = 'https://www.' + cat.by_type('reddit')['hosts'][0] + '/r/strollers/comments/abc/wheels/'
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer the stroller thread')
+        self.composer = {'words': self.WORDS, 'sends': ['comment']}
+
+    def check(self, ref, snap=None, url=None):
+        "One click on the page as the gate reads it - the judge reads every click as speaking for him. -> (the refusal or '', the cards waiting)."
+        pg = {'url': url or self.thread, 'open': True, 'elements': snap or self.NOW, 'name': 'Reddit', 'fields': [], 'typed': ''}
+        speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Post your comment on Reddit in r/strollers'}
+        page = SimpleNamespace(js=lambda src: dict(self.composer))
+        bg._PAGES['run1'] = pg
+        with mock.patch.object(bg, 'page', return_value=pg), verdict(speaks), mock.patch.object(bg, 'watch', None), \
+             mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, '')), mock.patch('taskuary.signin.acting', lambda *a, **k: None), \
+             mock.patch('taskuary.signin.looking', lambda sid, f, default=None: f(page)):
+            out = bg.check(self.s, self.tid, 'run1', f"agent-browser click '{ref}'", Brain(None))
+        return (gate.reason(out) if out else ''), [r for r in self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))]
+
+    def pressed(self):
+        "Card 1: the agent's click held, then his press runs it on the page - the composer held the words, and nothing went up."
+        no, held = self.check('@e7', self.BEFORE)
+        assert no and len(held) == 1, (no, held)
+        pg = {'url': self.thread, 'open': True, 'elements': self.BEFORE, 'name': 'Reddit', 'fields': []}
+        with mock.patch.object(browserview, 'state', lambda sid, fresh=False: {'open': True, 'url': self.thread}), \
+             mock.patch.object(bg, 'held_tab', return_value=''), mock.patch.object(bg, 'page', return_value=pg), \
+             mock.patch('taskuary.signin.form_state', lambda sid: {}), mock.patch('taskuary.signin.acting', lambda *a, **k: None), \
+             mock.patch.object(bg, 'composed', lambda sid: self.WORDS), mock.patch.object(bg, 'own_post', lambda *a: {}), \
+             mock.patch.object(bg, '_page_after', lambda sid: ''), mock.patch.object(bg, 'outcome', lambda *a, **k: ''), \
+             mock.patch.object(bg, '_tell', lambda *a, **k: None), mock.patch.object(bg, '_run', lambda *a, **k: (0, 'Done')):
+            verdicts.decide(self.s, self.s.get_review(held[0]['ReviewId']), 'approve')
+        r = self.s.get_review(held[0]['ReviewId'])
+        assert r['Status'] == 'approved' and json.loads(r['FinalText'])['result']['composed'] == self.WORDS, r['FinalText']
+
+    def test_the_composers_comment_submit_runs_on_his_one_press_once(self):
+        self.pressed()
+        self.assertEqual(self.check('@e11'), ('', []), 'the composer\'s own "Comment" is the send his press was for - no second card')
+        no, held = self.check('@e11')
+        self.assertTrue(no and len(held) == 1, 'his yes went with that one send: a second send of it waits for his press')
+
+    def test_a_submit_labelled_reply_is_the_same_submit(self):
+        self.composer = {'words': self.WORDS, 'sends': ['reply']}
+        self.pressed()
+        self.assertEqual(self.check('@e12'), ('', []))
+
+    def test_any_other_control_other_words_or_another_site_still_waits(self):
+        self.pressed()
+        no, held = self.check('@e13')
+        self.assertIn("not the composer's own submit", no); self.assertEqual(len(held), 1)
+        self.s._exec("UPDATE review SET Status='closed_unsent' WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.composer = {'words': self.WORDS + ' Edited.', 'sends': ['comment']}
+        no, held = self.check('@e11')
+        self.assertIn('does not hold exactly the words', no); self.assertEqual(len(held), 1)
+        self.s._exec("UPDATE review SET Status='closed_unsent' WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.composer = {'words': self.WORDS, 'sends': ['comment']}
+        no, held = self.check('@e11', url='https://forum.vendor.example/t/strollers')
+        self.assertTrue(no and len(held) == 1, 'another site is no yes of his')
+        self.s._exec("UPDATE review SET Status='closed_unsent' WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.assertEqual(self.check('@e11'), ('', []), 'none of those spent his yes: the real submit still runs')

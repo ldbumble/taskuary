@@ -47,6 +47,26 @@ class TheServer(unittest.TestCase):
 
     def tearDown(self): self.p.stop()
 
+    def test_a_call_held_for_his_press_says_it_is_alive_until_its_answer(self):
+        """Walk 11 (Claude CLI, 0.4.6.43): the agent's hand_over raised his sign-in card and its call was held there; POST /api/mcp stood silent,
+        and at 90 s Claude Code ended the call as lost - its turn failed under the card. Proved on the real CLI: a call that sends neither its
+        answer nor progress is cut (300 s idle, or 90 s after any transport error), whatever MCP_TOOL_TIMEOUT says; a progress notification
+        keeps it. So a held call streams one every HELD_BEAT seconds on the stream its client takes, then its answer."""
+        import time
+        def slow(*a, **k):
+            time.sleep(.35); return json.dumps({'ok': True, 'done': 'rv1 approved'})
+        with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), \
+                mock.patch.object(agenttools, 'call', side_effect=slow):
+            r = c.post(f'/api/mcp?task={self.tid}', headers={**hdr(self.tid), 'Accept': 'application/json, text/event-stream'},
+                       json={'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'hand_over', 'arguments': {'what': 'Sign in'},
+                                                                                           '_meta': {'progressToken': 4}}})
+        got = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith('data: ')]
+        beats = [g for g in got if g.get('method') == 'notifications/progress']
+        self.assertGreaterEqual(len(beats), 2, r.text)
+        self.assertTrue(all(b['params']['progressToken'] == 4 for b in beats), beats)
+        self.assertEqual(got[-1]['id'], 9, 'its answer comes last, on the same stream'); self.assertIn('rv1 approved', got[-1]['result']['content'][0]['text'])
+        self.assertEqual(clis.HELD_CALLS['CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS'], '0', 'never sent to the background while it waits')
+
     def test_every_tool_answers_in_one_shape_done_not_done_next(self):
         """The owner, 2026-11-29 (walk 27: an agent said it had done what it had not, on answers that read "Done" or only the rule it broke):
         every Taskuary tool answers through one function - what was done, what was not and why, and the way on. Walked over every tool,

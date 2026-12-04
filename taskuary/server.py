@@ -6952,18 +6952,37 @@ async def mcp_rpc(request: Request, task: int = 0):
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
     holds = any(agenttools.holder(store, task, agenttools.aliased(n, {})[0]) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
-    try: out = await (asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else run_in_threadpool(go))
+    try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:
         if tok is not None: agenttools.GIVEN.reset(tok)
+    events = lambda xs: ''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in xs)
+    streams = 'text/event-stream' in request.headers.get('accept', '')
+    # ...A HELD CALL SAYS IT IS ALIVE WHILE IT WAITS FOR HIS PRESS, ON THE STREAM ITS CLIENT TAKES (walk 11: Claude Code ended a call held at a
+    # hand-off card at 90 s, its turn failing under the card - a silent call reads as lost to its MCP client, 300 s idle or 90 s after any
+    # transport error, whatever MCP_TOOL_TIMEOUT says): a progress notification every HELD_BEAT seconds, then its answer
+    if work is not None and streams:
+        token = next(((m.get('params') or {}).get('_meta') or {}).get('progressToken') for m in (msg if isinstance(msg, list) else [msg]) if named(m))
+        async def beats():
+            n = 0
+            while not work.done():
+                try: await asyncio.wait_for(asyncio.shield(work), HELD_BEAT)
+                except asyncio.TimeoutError:
+                    n += 1
+                    yield events([{'jsonrpc': '2.0', 'method': 'notifications/progress', 'params': {'progressToken': token, 'progress': n,
+                                                                                                    'message': 'waiting for the owner'}}]) if token is not None else ': waiting\n\n'
+            yield events([*told, *work.result()])
+        resp = StreamingResponse(beats(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache'})
+        return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, not ok))
+    out = await (work if work is not None else run_in_threadpool(go))
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
-    sse = told and 'text/event-stream' in request.headers.get('accept', '')
-    resp = Response(status_code=202) if not out else Response(''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in [*told, *out]), media_type='text/event-stream') \
-        if sse else JSONResponse(out if isinstance(msg, list) else out[0])
+    resp = Response(status_code=202) if not out else Response(events([*told, *out]), media_type='text/event-stream') \
+        if told and streams else JSONResponse(out if isinstance(msg, list) else out[0])
     # ...A HELD CALL'S ANSWER IS TOLD ONCE THE TRANSPORT TOOK ITS REPLY (agenttools.delivered): one whose caller has gone - its request dropped
     # while it waited, or the reply not taken - is untold, and reaches the agent as such
     if not (holds and box): return resp
     gone = bool(out) and await request.is_disconnected()
     return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, gone or not ok))
+HELD_BEAT = 20.0             # seconds between a held call's progress notifications - well inside every MCP client's idle limit
 
 class _Handed(Response):
     "Reply `resp`, then `done(it went)` - told only once the transport took it, handed on where it did not."

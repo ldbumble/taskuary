@@ -8429,6 +8429,11 @@ def connectors(request: Request):
     # FellBack: the card's calls are answered by another model than the one asked for (brainroute.fell_line) - the bell's own line
     from .brainroute import fell_line
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
+    # PickedFor: what his settings chose this AI card for (dependents.picked_for) - its switch says that, never a job it was not given
+    from . import decide
+    from .dependents import picked_for
+    sets = store.get_settings()
+    rows = [c | {'PickedFor': picked_for(store, c['ConnectorId'], sets)} if c['IsAI'] or decide.is_decision(c['Type']) else c for c in rows]
     # NeedsModel: an AI card that runs only the model he names, with none named (connectorcatalog.needs_model) - its Test and its switch wait on it
     from .connectorcatalog import needs_model
     rows = [c | {'NeedsModel': needs_model(c)} if c['IsAI'] else c for c in rows]
@@ -9067,11 +9072,9 @@ def chatgpt_poll(cid: int, body: dict):
     store.touch_connector(cid)                                  # the last failure is over
     # ...and with no brain chosen, the one just signed in IS the brain, now - "Pick it as a brain under Settings" sent a
     # first-time owner off to a page they had never seen, and the mail sat untriaged meanwhile (a first-run log, 2026-10-14)
-    adopted = not str(store.get_setting('triage_ai') or '').strip()
-    if adopted:
-        store.set_setting('triage_ai', f'connector:{cid}', ACTOR)
-        brain_arrived()
-    return {'status': 'ok', 'account': t['email'], 'name': t['name'], 'adopted': adopted}
+    # ...and it does nothing by itself (the owner, 2026-12-04: "connectors don't automatically do anything. you should have to turn it on for
+    # that"): signed in, it sorts nothing until he picks it under Settings
+    return {'status': 'ok', 'account': t['email'], 'name': t['name'], 'adopted': False}
 
 @app.post('/api/connectors/{cid}/chatgpt/cancel')
 def chatgpt_cancel(cid: int, body: dict):

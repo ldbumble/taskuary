@@ -17,7 +17,7 @@ test("every knob carries what the page needs to draw it", () => {
 test("a knob under another sits right after it, and one shown only at a value is drawn only then", async () => {
   const { knobRows } = await import("../src/settingsMap.js");
   const meta = (n) => schema.knobs[n] || {};
-  const rows = (engine) => Object.keys(schema.knobs).filter((n) => schema.knobs[n].group === "Assistant").sort()       // the server lists them by name
+  const rows = (engine) => Object.keys(schema.knobs).filter((n) => schema.knobs[n].group === schema.knobs.suggest_on.group).sort()       // the server lists them by name
     .map((Name) => ({ Name, Value: Name === "suggest_engine" ? engine : "" }));
   const names = (engine, asked) => knobRows(rows(engine), meta, asked).map((r) => r.Name);
   const own = names("own"), i1 = names("intent1");

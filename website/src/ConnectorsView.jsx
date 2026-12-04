@@ -1769,6 +1769,10 @@ const WINRM_AGENT = [
 ];
 
 const parse = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; } };
+// AN AI CARD SWITCHED ON DOES NOTHING BY ITSELF (the owner, 2026-12-04: "connectors don't automatically do anything"): its line says what his
+// settings picked it for (server PickedFor, dependents.picked_for), and where nothing, where to pick it
+export const onFor = (jobs) => jobs?.length ? `On — the ${jobs.join(", the ")}.`
+  : `On — picked for nothing yet. Choose it under ${placeName("sorting")}.`;
 // a card's value is there - in its config, or saved write-only and never sent back (guard.WRITE_ONLY_CONFIG: ConfigSaved)
 const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || []).includes(key));
 // ONE FIELD OF A CARD'S CONFIG, drawn the same on every card: a write-only one (an app's client secret, a refresh token) is masked
@@ -2326,9 +2330,6 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       { key: "agents", title: noun("cli_agents"), desc: `Claude / Codex / Qwen Code / OpenCode / Kimi / Gemini — connect a coding CLI. Choose the default and model in ${placeName("sorting")}`,
         channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
         ...cliCardOf(clis) },
-      // ...what agents may reach on this computer: one switch, on by default (ThisComputer.jsx)
-      { key: "this-computer", type: "this_computer", title: "This computer", desc: thisComputerDesc(local), state: local ? "on" : "off", plain: true, channel: "cli",
-        haystack: "this computer local machine files folders read access agents permissions sandbox", go: () => setOpen({ kind: "this-computer" }) },
       ...channelCards(AI_SHELF),
       ...catalogCards("AI — agents & models"),
     ]},
@@ -2379,7 +2380,11 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     /* Not a data source and not a channel: these give an AGENT reach. A Zoho card means
        "Taskuary can see this system of ours"; a card here means "an agent can reach outward
        through this". Different question, different shelf. */
-    { title: "Agent tools", cards: [...dataCards(["treg"]),
+    { title: "Agent tools", cards: [
+      // ...what agents may reach on this computer: one switch, on by default (ThisComputer.jsx) - a reach of the agents', not an AI
+      { key: "this-computer", type: "this_computer", title: "This computer", desc: thisComputerDesc(local), state: local ? "on" : "off", plain: true, channel: "cli",
+        haystack: "this computer local machine files folders read access agents permissions sandbox", go: () => setOpen({ kind: "this-computer" }) },
+      ...dataCards(["treg"]),
       // teammates' coding agents and the owner's, messaging each other - the owner's own install, found here (ReasonNetwork.jsx)
       ...specialCards("reason_network", "Reason Network", "", "reason network teammates coding agents peer to peer messages trusted people",
         (c) => (c.Active ? "on · only the people you trust reach your agents" : "off · teammates' agents and yours, peer to peer")),
@@ -3103,7 +3108,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           <Typography variant="body2" sx={{ color: DIM }}>
             {noModel ? (conn.Active ? "On — but it runs nothing until its model is picked above." : "Off — pick its model above first.")
               : conn.Active
-              ? (isAI ? "On — sorts your mail." : "On — polling on schedule and via Sync now.")
+              ? (isAI || conn.PickedFor ? onFor(conn.PickedFor) : "On — polling on schedule and via Sync now.")
               : "Off — flip on once Test passes."}
           </Typography>)}
         {/* another model answers this card's calls (brainroute.fell_line): the bell's own line, said where the card is */}

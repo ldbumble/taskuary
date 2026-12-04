@@ -70,15 +70,18 @@ if __name__ == '__main__':
 
 class ChatGptSignInTests(unittest.TestCase):
     """The first-run log's other road: a ChatGPT sign-in that worked, then "Pick it as a brain under Settings" - the drop."""
-    def test_a_chatgpt_sign_in_with_no_brain_chosen_becomes_the_brain_and_judges_what_waited(self):
+    def test_a_chatgpt_sign_in_is_picked_for_nothing_until_he_picks_it(self):
+        """The owner, 2026-12-04: "connectors don't automatically do anything. you should have to turn it on for that" - signed in with no
+        brain chosen, the card sorts nothing by itself; its On line says it is picked for nothing yet."""
         s = MemoryStore()
         cid = s.save_connector({'Type': 'chatgpt', 'Name': 'ChatGPT', 'Active': 0}, 't')
         t = {'client_id': 'c', 'host_id': 'h', 'email': 'alex@northwind.example', 'name': 'Alex Doyle', 'sub': 's', 'scope': 'x',
              'refresh_token': 'r'}
-        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_chatgpt_card', return_value=({}, {})), \
-             mock.patch('taskuary.chatgptauth.poll', return_value=t), mock.patch.object(server, 'brain_arrived') as arrived:
+        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_chatgpt_card', return_value=({}, {})),              mock.patch('taskuary.chatgptauth.poll', return_value=t), mock.patch.object(server, 'brain_arrived') as arrived:
             out = TestClient(server.app).post(f'/api/connectors/{cid}/chatgpt/poll', json={'flow': 'f'}).json()
-            self.assertTrue(out['adopted']); self.assertEqual(s.get_setting('triage_ai'), f'connector:{cid}'); arrived.assert_called_once()
-            s.set_setting('triage_ai', 'cli:claude', 'owner')
-            again = TestClient(server.app).post(f'/api/connectors/{cid}/chatgpt/poll', json={'flow': 'f'}).json()
-        self.assertFalse(again['adopted']); self.assertEqual(s.get_setting('triage_ai'), 'cli:claude', "the owner's choice stays")
+            card = next(c for c in TestClient(server.app).get('/api/connectors').json()['data'] if c['ConnectorId'] == cid)
+        self.assertFalse(out['adopted']); self.assertFalse(s.get_setting('triage_ai')); arrived.assert_not_called()
+        self.assertEqual(card['PickedFor'], [])
+        s.set_setting('triage_ai', f'connector:{cid}', 'owner')
+        from taskuary.dependents import picked_for
+        self.assertEqual(picked_for(s, cid), ['AI that sorts your mail'])

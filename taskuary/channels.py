@@ -1194,14 +1194,28 @@ def _quotes(q: str, body: str) -> bool:
     return bool(x and y) and (y.startswith(x[:160]) or x.startswith(y[:160]) or x[:160] in y)
 
 
-def _answered_task(store, conv, sent_at, quoted, open_ids):
-    """Which of a room's open tasks the owner's line answers: the task of the message it quotes, else of the newest one
-    said TO them before it (by SentAt). None when neither is on an open task - the caller's old pick stands."""
+def _answered_task(store, msg: dict, open_ids: set) -> tuple:
+    """Which of a room's open tasks the owner's line answers -> (task id or None, decided). The task of the message it quotes, where it
+    quotes one (a fact the platform gives); else triage's reader - the road every line in a room takes (ingest.judge) - reads his words
+    among the room's lines and tasks, and names the open task they answer, or none (decided, None). With no brain to read it, or a read
+    that failed, the task of the newest line said to him before it - undecided where there is none, so the caller's old pick stands."""
+    conv, sent_at, quoted = msg.get('conversation_id'), msg.get('sent_at'), msg.get('quoted')
     heard = [m for m in store.thread_messages(conv) if m.get('TaskId') in open_ids and m.get('Direction') != 'out'
              and m.get('Status') not in ('context', 'history', 'skipped')]
-    hit = next((m for m in reversed(heard) if _quotes(quoted, m.get('BodyText'))), None) if quoted else None
+    if quoted and (hit := next((m for m in reversed(heard) if _quotes(quoted, m.get('BodyText'))), None)): return hit['TaskId'], True
+    from . import ingest
+    from .llm import build_llm
+    try: llm = build_llm(store, job='triage')
+    except Exception: llm = None
+    if llm is not None:
+        try: v, fail = ingest.judge(store, {**msg, 'from_name': msg.get('from_name') or 'You'}, llm)
+        except Exception as e: v, fail = {}, {'err': str(e)[:200]}
+        if v and not fail and not v.get('degraded'):
+            if v.get('relationship') not in ('continues', 'answers'): return None, True
+            named = [v.get('existing_task_id')] + [(store.get_message(i) or {}).get('TaskId') for i in v.get('related_message_ids') or []]
+            return next((t for t in named if t in open_ids), None), True
     before = [m for m in heard if not sent_at or (m.get('SentAt') or '') <= sent_at]
-    return (hit or (before[-1] if before else {})).get('TaskId')
+    return (before[-1]['TaskId'] if before else None), bool(before)
 
 
 # THE APP'S OWN SEND IS ON ITS TASK FROM THE MOMENT IT GOES (walk 14): a NEW email a card sent waited for its sent-folder copy to say whom
@@ -1283,12 +1297,14 @@ def ingest_own_message(store, msg: dict, why: str, keep_unmatched: bool = True) 
     ours = next((rv for rv in store.sent_replies(conversation_id=conv) if _same_words(body, rv.get('FinalText') or rv.get('DraftText') or '')), None) if conv else None
     # ...then by WHAT IT ANSWERS, the one lookup an arrival takes (ingest.identity_route): his reply to the first mail is the first task's
     # TWO OPEN TASKS IN ONE ROOM: the first snapshot was arbitrary, and a group's answer to a new voice note was filed on the
-    # older ask beside it. The owner answers what was last said to them - or what their line quotes, when it quotes one.
+    # older ask beside it. The owner answers what their line quotes, when it quotes one - else what triage reads his words to answer.
     from .ingest import answers
-    tid = ((ours or {}).get('TaskId') or store.task_of_parent(conv, answers(msg))
-           or (_answered_task(store, conv, msg.get('sent_at'), msg.get('quoted'), set(on)) if len(set(on)) > 1 else None)
-           or (on[0] if on else None) or store.task_for_conversation(conv, msg.get('subject'))
-           or drafted_letter(store, {'Subject': msg.get('subject'), 'RecipientsJson': json.dumps({'to': list(msg.get('to') or []), 'cc': list(msg.get('cc') or [])})}))
+    # ...and in a room with several open tasks, the one his words answer, as triage reads them - or none (_answered_task)
+    tid, read = (ours or {}).get('TaskId') or store.task_of_parent(conv, answers(msg)), False
+    if not tid and len(set(on)) > 1: tid, read = _answered_task(store, msg, set(on))
+    if not tid and not read:
+        tid = ((on[0] if on else None) or store.task_for_conversation(conv, msg.get('subject'))
+               or drafted_letter(store, {'Subject': msg.get('subject'), 'RecipientsJson': json.dumps({'to': list(msg.get('to') or []), 'cc': list(msg.get('cc') or [])})}))
     if not tid and not keep_unmatched: return 0
     mid = store.add_message({'TaskId': tid, 'ExternalId': msg['external_id'], 'ConversationId': conv,
                              'Channel': msg['channel'], 'SourceName': msg.get('source_name'),

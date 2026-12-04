@@ -512,7 +512,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
     : done && byLine(receiptOf(r)) ? ANSWERED
     : done ? ((o) => ({ mark: o.mark, label: o.label, line: o.line, ...(o.url ? { link: { href: o.url, text: o.url.replace(/^https?:\/\//, "").slice(0, 80) } } : {}) }))(outcomeOf(r))
-    : over ? { mark: r.Status === "rejected" ? "dismissed" : "discard", label: `✗ ${upFirst(reviewStatusLabel(r.Status))}` } : null;
+    // ...his no in the word of the press he took (Dismiss), never a second word for it
+    : over ? { mark: r.Status === "rejected" ? "dismissed" : "discard", label: r.Status === "rejected" ? "✗ Dismissed" : `✗ ${upFirst(reviewStatusLabel(r.Status))}` } : null;
   // ...TO, THEN CC AND BCC AS A MAIL CLIENT DRAWS THEM (the owner, 2026-11-13: "make it look normal"): "Cc" and "Bcc" at the To line's end,
   // each opening its own row under it, labelled as To is - never a CC label beside its own "Add CC"
   const linkSx = { ...FOCUS_RING, fontSize: 12, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } };

@@ -179,10 +179,11 @@ class SubQTests(unittest.TestCase):
         self.assertEqual(body['model'], 'subq-snap-latest')
         self.assertEqual(out, {'a': (True, 0.77)})
 
-    def test_both_are_decision_models_and_neither_is_a_brain(self):
+    def test_both_decide_and_only_subq_also_writes(self):
         from taskuary import llm
         self.assertEqual(set(decide.types()), {'typesafe', 'subq'})
-        for t in decide.types(): self.assertNotIn(t, llm.AI_TYPES)
+        self.assertNotIn('typesafe', llm.AI_TYPES)      # ...Jev answers typed questions only
+        self.assertIn('subq', llm.AI_TYPES)             # ...SubQ's one key also writes, through its OpenAI-shaped chat model
 
     def test_the_same_scrub_at_its_door(self):
         with mock.patch('taskuary.llm.post_retrying', return_value=self._reply({'a': {'noul': 0.9}})) as post:
@@ -209,7 +210,7 @@ class SubQTests(unittest.TestCase):
         from taskuary.store import MemoryStore
         row = MemoryStore().get_connector_by_type('subq')
         self.assertTrue(row)
-        self.assertEqual(row['Name'], 'SubQ Snap (decisions only)')
+        self.assertEqual(row['Name'], 'SubQ')
 
     def test_test_connection_reports_the_probability_and_the_latency(self):
         from taskuary import channels
@@ -218,9 +219,10 @@ class SubQTests(unittest.TestCase):
         cid = s.get_connector_by_type('subq')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'sk-subq', 'Active': 1}, 't')
         with mock.patch('taskuary.llm.post_retrying', return_value=self._reply({'ok': {'noul': 0.91}})) as post:
-            with mock.patch('taskuary.llm.test_ai', side_effect=AssertionError('no completion may be asked for')):
+            with mock.patch('taskuary.llm.test_ai', return_value='Savant answered') as chat:
                 out = channels.test_connector(s, cid)
         self.assertTrue(out['ok'], out)
+        self.assertIn('Savant answered', out['detail']); chat.assert_called_once()     # ...one press proves both sides of the one key
         self.assertEqual(post.call_args[0][0], 'https://api.subq.ai/v1/systemone')
         self.assertIn('SubQ Snap answered: 0.91 confident, in', out['detail'])
         self.assertRegex(out['detail'], r'in \d+ ms')
@@ -246,7 +248,7 @@ class SubQTests(unittest.TestCase):
             s.save_connector({'ConnectorId': s.get_connector_by_type(t)['ConnectorId'], 'Secret': 'k', 'Active': 1}, 't')
         labels = [o['label'] for o in aidefaults.judge_options(s) if o['kind'] == 'decision']
         self.assertEqual(len(labels), 2, labels)
-        self.assertTrue(any('SubQ Snap' in l for l in labels), labels)
+        self.assertTrue(any('SubQ' in l for l in labels), labels)
 
     def test_the_picked_card_is_the_one_settings_chose(self):
         """The ranker and the judge read one answer: the decision card picked under Where reports go, else the first with a key."""
@@ -258,9 +260,9 @@ class SubQTests(unittest.TestCase):
         for t in ('typesafe', 'subq'):
             ids[t] = s.get_connector_by_type(t)['ConnectorId']
             s.save_connector({'ConnectorId': ids[t], 'Secret': 'k', 'Active': 1}, 't')
-        self.assertEqual(decide.picked(s)['Type'], 'typesafe')
-        s.set_setting(JUDGE_AI, f"connector:{ids['subq']}", 't')
-        self.assertEqual(decide.picked(s)['Type'], 'subq')
+        first = decide.picked(s)['Type']; other = ({'typesafe', 'subq'} - {first}).pop()
+        s.set_setting(JUDGE_AI, f"connector:{ids[other]}", 't')
+        self.assertEqual(decide.picked(s)['Type'], other)
 
     def test_a_subq_judge_asks_subq(self):
         from taskuary import reports

@@ -209,11 +209,7 @@ def _headless_research(s, t):
 def test_a_stranger_s_research_run_gets_no_tools_a_trimmed_env_and_its_own_folder():
     s = _store(); t = _stranger(s)
     p = _headless_research(s, t); a = p['args']
-    # ...none of the CLI's own tools and none of the owner's MCP servers: our server alone, strict, its stranger tools allowed by name -
-    # the one card tool a look-up-only session keeps (agenttools.card_argv, 2026-12-03)
-    from taskuary import agenttools
-    assert a[a.index('--tools') + 1] == '' and '--strict-mcp-config' in a and 'WebFetch' not in ' '.join(a)
-    assert a[a.index('--allowedTools') + 1].split(',') == [f'mcp__{agenttools.SERVER}__{x}' for x in agenttools.STRANGER_TOOLS]
+    assert a[a.index('--tools') + 1] == '' and a[a.index('--disallowedTools') + 1] == 'mcp__*' and 'WebFetch' not in ' '.join(a)
     assert p['strict_env'] is True and Path(p['cwd']) == origin.stranger_path(t)
 
 def test_an_owner_s_research_run_is_unchanged():

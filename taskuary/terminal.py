@@ -2353,7 +2353,10 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
     # ...where a model is the owner's pick: the CLI's own default, sent back by a picker that shows it, is none (general.chosen_model)
     if model and not resume and not _chain and not general.chosen_model(
             store, f'cli:{brain}' if brain else hub_agents.resolve_brain(store, 'coding', cli_only=True), model): model = None
-    if model is None and not resume and not _chain: brain, model = brainroute.for_session(store, t, brain)
+    if model is None and not resume and not _chain:
+        from . import triage
+        triage.judge_level(store, tid)          # ...its level, where nothing judged it (a task he started): what for_session reads
+        brain, model = brainroute.for_session(store, t, brain)
     # The chain is of BRAINS, not of workers: the ROLE stays `agent` throughout, because failing
     # over is about which CLI can start, never about what the job is (the 2026-09-16 spec).
     from . import brainroute

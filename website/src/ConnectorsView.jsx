@@ -3990,7 +3990,7 @@ const GITHUB_PERMS = [
 // helpdesk or a chat, off for a public post. Nothing is ever sent without your Send; this only decides whether Send is offered.
 // A DECISION CARD IS PICKED FOR ITS JOBS ON ITS OWN CARD (the owner, 2026-12-04: "I need to test the subq prompt completion. How do i do that???
 // I don't see it under the card"): each job a decision model does is a switch here, the same setting Which AI does what shows
-const DECISION_JOBS = [["suggest_rank", "Orders what you pick as you type", "At each pause in your typing it weighs which offered thing you are reaching for."],
+const DECISION_JOBS = [["suggest_rank", "Prompt completion", "As you type in any prompt box, it picks which action, person or task you are reaching for and puts it first."],
   ["judge_ai", "Decides where reports go", "Each report's run is judged by it: whether it reaches you, and how."]];
 const DecisionJobs = ({ conn, reload }) => {
   const [busy, setBusy] = useState("");

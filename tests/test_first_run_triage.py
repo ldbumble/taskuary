@@ -97,4 +97,4 @@ class DecisionCardJobs(unittest.TestCase):
             card = next(c for c in TestClient(server.app).get('/api/connectors').json()['data'] if c['ConnectorId'] == cid)
         self.assertTrue(card['IsDecision'])
         self.assertEqual(card['Picks'], {'suggest_rank': True, 'judge_ai': False})
-        self.assertEqual(card['PickedFor'], ['AI that orders what you pick as you type'])
+        self.assertEqual(card['PickedFor'], ['AI for prompt completion'])

@@ -518,7 +518,17 @@ def own_temp(prefix: str, root: str = None) -> str:
 # run(): a child waited for, bounded by its own timeout - not tied: subprocess.run builds its Popen inside, out of reach (a crash mid-run leaves
 # that one command to finish)
 def run(*args, **kw): return _started(subprocess.run, *args, **flags(**guard(**kw)))
+# QUIT IS FINAL (an update broke two installs, 2026-12-04): after Quit - or an Update's own exit - the app went on for ~20 s and reopened an
+# agent's CLI meanwhile, and the installer then met files under the install folder still held. Once CLOSING is set, no new long-lived child
+# starts by this road: the app is only stopping what it has. Set by Quit and by update.exit_soon; a new server (desktop.Server) clears it.
+CLOSING = threading.Event()
+def closing() -> bool: return CLOSING.is_set()
+
+
 def popen(*args, **kw):
+    if CLOSING.is_set(): raise OSError('Taskuary is closing - nothing new starts now')
+    return _popen_any(*args, **kw)
+def _popen_any(*args, **kw):
     f, kw = _popen(kw)
     return _started(f, *args, **flags(**guard(**kw)))
 def output(argv, timeout: float, **kw) -> tuple:
@@ -527,7 +537,8 @@ def output(argv, timeout: float, **kw) -> tuple:
     handle, so a log per session no longer piles up in %TEMP%. Past `timeout` the command is ended and subprocess.TimeoutExpired raised."""
     import tempfile
     with tempfile.TemporaryFile() as f:
-        p = popen(argv, stdout=f, stderr=f, stdin=subprocess.DEVNULL, **kw)
+        # ...a short command, bounded by `timeout`: a close at shutdown still runs once the app is closing (CLOSING)
+        p = (_popen_any if CLOSING.is_set() else popen)(argv, stdout=f, stderr=f, stdin=subprocess.DEVNULL, **kw)
         try: rc = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired: p.kill(); raise
         f.seek(0); return rc, f.read().decode('utf-8', 'replace')

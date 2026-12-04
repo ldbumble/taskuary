@@ -309,6 +309,7 @@ def _take(key: str, cmd: list, cwd, env, resume, sig: tuple, swap: bool = False)
         if why:
             _POOL.pop(key).close(); lv = None
         if lv is None:
+            if spawn.closing(): raise OSError('Taskuary is closing - no agent opens now')    # quit is final (spawn.CLOSING)
             _room(key)
             # ...WHY A PROCESS STARTS, said once (a follow-up a few minutes after an answer read as a cold start, 2026-11-16): new, or what made the
             # warm one unusable - the one line that tells a slow follow-up from a warm one
@@ -331,6 +332,7 @@ def warm(key: str, cmd: list, *, cwd=None, env=None, resume=None, swap: bool = F
     and resume id - so the first turn finds it ready. True when one was started; one already live is left as it is.
     `swap`: after a turn - only a live, idle process launched otherwise is replaced; none is ever started where none was (a chat
     closed meanwhile stays closed), and a turn under way is never cut."""
+    if spawn.closing(): return False
     with _LOCK: had = _POOL.get(key)
     lv = _take(key, cmd, cwd, env, resume, _sig(cmd, cwd, env), swap=swap)
     return lv is not None and lv is not had
@@ -451,6 +453,7 @@ def take(key: str, sig: tuple, open_conn, resume=None):
         lv, why = _POOL.get(key), 'none was open'
         if lv is not None and (why := _stale(lv, sig, resume) or 'none was open') != 'none was open' and not lv.lock.locked(): _POOL.pop(key).close(); lv = None
     if lv is not None: return lv
+    if spawn.closing(): raise OSError('Taskuary is closing - no agent opens now')        # quit is final (spawn.CLOSING)
     logger.info(f'clipool: opening {key}{" on " + resume if resume else ""} - {why}')
     t0 = time.time(); lv = open_conn(); _put(key, lv)
     logger.info(f'clipool: {key} open in {time.time() - t0:.1f}s')          # ...the start-up a first turn waits on, said beside its reason
@@ -459,6 +462,7 @@ def take(key: str, sig: tuple, open_conn, resume=None):
 
 def warm_with(key: str, sig: tuple, open_conn, resume=None, swap: bool = False) -> bool:
     "warm() for an ACP conversation: True when one was opened. `swap`: only a live, idle one opened otherwise is replaced."
+    if spawn.closing(): return False
     with _LOCK: lv = _POOL.get(key)
     if swap and (lv is None or lv.lock.locked()): return False
     if lv is not None and not _stale(lv, sig, resume): return False

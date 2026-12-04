@@ -35,13 +35,15 @@ SWEEP_TRIES = 120                       # x 5s: ten minutes for a straggler to l
 WAIT_S = 120                            # how long the sweeper waits for this process before it leaves the folder alone
 
 
-def stop_owned() -> dict:
+def stop_owned(final: bool = False) -> dict:
     """Stop the processes Taskuary owns, each on its own existing close road. Idempotent: the lifespan's
-    shutdown already did most of this on an ordinary quit, and an Update's os._exit skips that shutdown."""
+    shutdown already did most of this on an ordinary quit, and an Update's os._exit skips that shutdown.
+    `final`: an update's exit - the WhatsApp bridge, which otherwise outlives a quit, is stopped too: the installer runs next, and the
+    next start brings the bridge up again (wabridge.start_configured)."""
     from . import agents, clipool, terminal, wabridge
     out = {}
     for k, f in (('sessions', terminal.shutdown_sessions), ('cli', agents.shutdown_cli_children),
-                 ('pool', lambda: clipool.close('')), ('bridge', wabridge.stop_if_unpacked)):
+                 ('pool', lambda: clipool.close('')), ('bridge', (lambda: bool(wabridge.stop())) if final else wabridge.stop_if_unpacked)):
         try: out[k] = f()
         except Exception as e: logger.warning(f'leaving: could not stop {k} - {e}')
     return out

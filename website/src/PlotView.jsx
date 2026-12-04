@@ -11,12 +11,16 @@ import { Handler } from "vega-tooltip";
 const refuse = () => Promise.reject(new Error("a plot loads nothing"));
 const LOADER = { ...vegaLoader(), load: refuse, sanitize: refuse, http: refuse, file: refuse };
 
-// the app's palette, read off the view's own frame (.tq-dash), so a theme switch redraws it in the other one
+// the app's palette, read off the view's own frame (.tq-dash), so a theme switch redraws it in the other one - each colour as the browser
+// works it out (a view's grid is a color-mix of its ink and surface), so Vega is handed plain rgb
 function configOf(el) {
-  const cs = getComputedStyle(el.closest(".tq-dash") || el), v = (n, d) => cs.getPropertyValue(n).trim() || d;
+  const frame = el.closest(".tq-dash") || el, cs = getComputedStyle(frame), probe = document.createElement("i");
+  probe.style.display = "none"; frame.append(probe);
+  const v = (n, d) => { probe.style.color = ""; probe.style.color = `var(${n}, ${d})`; return getComputedStyle(probe).color || d; };
   const ink = v("--d-ink", "#262521"), ink2 = v("--d-ink2", "#4d4a43"), muted = v("--d-muted", "#6e685f"), grid = v("--d-grid", "#eeeae4"), axis = v("--d-axis", "#d3ccc0");
   const series = [1, 2, 3, 4, 5, 6].map((i) => v(`--d-s${i}`, "#3f77b3")), font = cs.fontFamily || "sans-serif";
   const text = { labelColor: muted, titleColor: ink2, labelFont: font, titleFont: font, labelFontSize: 11, titleFontSize: 11, titleFontWeight: 600 };
+  probe.remove();
   return {
     background: null, font, view: { stroke: null }, padding: 4,
     range: { category: series, ordinal: { scheme: "blues" } },

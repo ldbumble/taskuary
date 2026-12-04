@@ -83,6 +83,9 @@ export const toolWhere = (p) => {
 // Only the plumbing, and the place the "Where" line already names, are left out
 const BODY_KEYS = ["text", "body", "message", "query", "script"];
 const bodyKey = (p) => BODY_KEYS.find((x) => p?.[x] != null && p[x] !== "");
+// ...A BODY THAT IS CODE (a query, a script, a held command), read off which field carries it: drawn whole, as code (codeBox.js)
+export const codeBody = (p) => ["shell_act", "browser_act", "desktop_act"].includes(p?.action) ? !!p.command
+  : p?.action === "run_tool" ? ["query", "script"].includes(bodyKey(p)) : p?.action === "save_routine" && !!p.script;
 // ...AND A THING NAMED WITH ITS ID IS ONE ROW, BY NAME (reports.CHECKS; walk 22, 2026-11-25: "vendor id: 58 / account id: 7" was all a bill's card
 // said): "Vendor: Payworth (id 58)" - the id still on the card, beside what it is the id of
 const facts = (p) => { const k = bodyKey(p), w = whereKey(p), said = (v) => (typeof v === "string" ? v : JSON.stringify(v));

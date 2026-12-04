@@ -14,6 +14,7 @@ import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx"
 import { asLive } from "./cardView.js";
 import Artifact from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
+import { CODE } from "./codeBox.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
@@ -48,8 +49,9 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
       {/* ...A LONG COMMAND SCROLLS IN ITS OWN BOX (the card round, 2026-11-12: a 60-line query opened to 1047 px - the card's title and why went
           off the top of the chat, and its Approve stood a screen under them) */}
-      {c.steps.some((s) => s.command) && <Box component="pre" data-tq-held-commands="" tabIndex={0} sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
-        maxHeight: 220, overflowY: "auto" }}>
+      {/* ...AND DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04: "a scroll bar with a query that was cut off"): wrapped, never
+          sideways, in full up to a generous height (codeBox.js, every card's code) */}
+      {c.steps.some((s) => s.command) && <Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE} sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM }}>
         {c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n")}</Box>}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: "wrap" }}>
         {live ? <>

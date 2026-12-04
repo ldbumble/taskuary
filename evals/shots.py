@@ -76,6 +76,13 @@ STICKY = f"""(async () => {{ const c = document.querySelectorAll({json.dumps(CAR
   v.scrollTop += (r.top - vr.top) + r.height / 2 - vr.height / 2; await new Promise((ok) => setTimeout(ok, 250));
   const b = c.getBoundingClientRect(), hb = h.getBoundingClientRect();
   return {{ card: c.getAttribute("data-tq-review-card") || "", card_top: Math.round(b.top - vr.top), head_top: Math.round(hb.top - vr.top), pad: parseFloat(getComputedStyle(v).paddingTop) || 0 }}; }})()"""
+LINKS = """(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"), L = "[data-tq-home-path], [data-tq-local-path], [data-tq-turn-file], [data-tq-shown-folder]";
+  if (!v) return null;
+  const links = [...v.querySelectorAll(L)].map((e) => ({ k: e.hasAttribute("data-tq-home-path") ? "home" : e.hasAttribute("data-tq-local-path") ? "local" : "file",
+    text: e.hasAttribute("data-tq-shown-folder") ? "" : (e.innerText || e.textContent || "").trim().slice(0, 400), path: e.getAttribute("title") || e.getAttribute("data-tq-local-path") || e.getAttribute("data-tq-turn-file") || e.getAttribute("data-tq-shown-folder") || "" }));
+  const plain = [...v.querySelectorAll("[data-tq-said]")].filter((w) => !w.closest("[data-tq-act-state]")).map((w) => { const c = w.cloneNode(true);
+    c.querySelectorAll(L).forEach((x) => x.remove()); return c.textContent || ""; }).join("\\n");
+  return { links, plain }; })()"""
 OPEN = """(async () => { const row = document.querySelector('[data-tq-tid="$T"] .card') || document.querySelector('[data-tq-tid="$T"]');
   if (!row) return { why: 'no row of the task on the rail' };
   for (let i = 0; i < 40 && document.querySelector('[data-tq-task-page="$T"]'); i++) await new Promise((ok) => setTimeout(ok, 100));
@@ -146,6 +153,10 @@ class Camera:
             shot = {'label': label, 'task': tid, 'file': f'{name}.png', 'at': round(time.time(), 1), 'gaps': self.c.js(gaps_js()) or [], 'cards': []}
             (self.out / shot['file']).write_bytes(base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'png'}, timeout=30)['data']))
             shot['text'] = str(self.c.js('document.querySelector("[data-tq-task-page] .tq-aui-viewport")?.innerText || ""') or '')[-40000:]      # ...the whole chat: the scorer finds each turn's words in what was drawn
+            # ...each path drawn as a link that opens it (md.jsx HomePath / LocalPath, a file handed over: TurnFiles), and the agent's words with those
+            # links taken out - what is left of a path there is one he cannot open (the owner, 2026-12-04: "a local file it made or names is a working link")
+            got = self.c.js(LINKS) or {}
+            shot['links'], shot['plain'] = got.get('links') or [], str(got.get('plain') or '')[-40000:]
             for i, b in enumerate((self.c.js(f"""[...document.querySelectorAll({json.dumps(CARDS)})].map((e) => {{ e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect();
                     return {{ x: r.x, y: r.y + window.scrollY, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, what: [...e.attributes].filter((a) => a.name.startsWith('data-tq-')).map((a) => a.name).join(' '), words: Math.max((e.innerText || '').length, (e.textContent || '').trim().length) }}; }})""") or []) if cards else []):
                 if b['w'] < 20 or b['h'] < 20: continue

@@ -59,6 +59,10 @@ class Standin(threading.Thread):
                 if (how or [{}])[0].get('leave'):
                     a = self._refs(fill(args, self.ctx)); threading.Thread(target=self.tool, args=(tid, name, a), daemon=True).start()
                     time.sleep(0.5); got.append([name, "left open"]); continue
+                # ...["Write", {file_path, content}]: the CLI's own file write, never Taskuary's door - a file made in his folder, as a real agent's shell makes it
+                if name == 'Write':
+                    a = fill(args, self.ctx); f = __import__('pathlib').Path(a['file_path']); f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_text(a.get('content') or '', encoding='utf-8'); got.append([name, f'wrote {f.name}']); continue
                 said = self.tool(tid, name, self._refs(fill(args, self.ctx)))
                 if name == 'browser' and 'ref=' in said: self.page = said          # ...the page as last read: an act's short answer names no controls
                 got.append([name, said[:800]])

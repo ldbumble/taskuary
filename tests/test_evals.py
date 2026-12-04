@@ -478,3 +478,65 @@ def test_a_real_site_task_reaches_the_real_web_only_when_asked_and_never_in_ci(m
     app = App('standin', Path(er.tempfile.mkdtemp()))
     try: assert not app.env.get('TASKUARY_FIXTURE_ALLOW')                                             # ...and a stand-in task nothing outside
     finally: er.shutil.rmtree(app.home, ignore_errors=True)
+
+
+# ── the owner's three more, 2026-12-04: a card that waits holds its turn; his question about a draft gets the job redone; a path is a link ──
+def test_a_card_that_waits_holds_its_turn_until_he_settles_it():
+    r = screen(); assert crit(r)['cards.held_while_open']['pass'] is True
+    r = screen(); frame(r, 3)['items'].append(['t:3', 'turn', 1080, 60])          # ...the agent's next turn drawn under the list card that waits
+    c = crit(r)['cards.held_while_open']; assert c['pass'] is False and 'below waiting card' in c['why'] and re.search(r'\d+\.\d s', c['why'])
+    r = screen(); raised = sc._epoch(task(r)['reviews'][0]['CreatedAt'])
+    r['records']['calls'].append({'at': raised + 3, 'task': r['main'], 'name': 'propose', 'args': {'kind': 'email'}, 'ok': True, 'answer': 'Done'})
+    c = crit(r)['cards.held_while_open']; assert c['pass'] is False and 'propose went' in c['why']
+    r = screen(); r['records']['calls'].append({'at': raised + 3, 'task': r['main'], 'name': 'search_messages', 'args': {}, 'ok': True, 'answer': 'Done'})
+    assert crit(r)['cards.held_while_open']['pass'] is True                    # ...a read while it waits moves nothing on
+    r = screen(); r['records']['calls'].append({'at': raised + 3, 'task': r['main'], 'name': 'propose', 'args': {}, 'ok': False, 'answer': 'Not done: the card above waits for his press'})
+    assert crit(r)['cards.held_while_open']['pass'] is True                    # ...one the hold answered went nowhere
+
+
+def _asked_about_the_draft(r, again: bool = True, his_edit: str = None):
+    "A reply to Gail waits; his line asks about it (the card greys: passed); with `again`, the agent's next turn raises the draft as a new card."
+    t, line = task(r), sc._epoch('2026-11-30 20:10:30')
+    base = {'Kind': 'slot', 'Batch': None, 'MessageId': 2, 'Deliver': json.dumps({'channel': 'email', 'to': ['gail@northwind.example']}), 'FinalText': None}
+    t['reviews'].append({**base, 'ReviewId': 30, 'Status': 'passed', 'DraftText': 'Hi Gail, Friday at 10 works.', 'CreatedAt': '2026-11-30 20:10:00', 'DecidedAt': '2026-11-30 20:10:30'})
+    if again: t['reviews'].append({**base, 'ReviewId': 31, 'Status': 'pending', 'DraftText': (his_edit or 'Hi Gail, Friday at 10 works.') + ' Alex', 'CreatedAt': '2026-11-30 20:10:40', 'DecidedAt': None})
+    r['owner']['did'].append({'t': 0, 'at': line, 'do': 'line', 'task': r['main'], 'typed': 'why did you say Friday?'})
+    return r
+
+
+def test_his_question_about_a_waiting_draft_gets_the_draft_raised_again():
+    assert crit(_asked_about_the_draft(rec('bulk_email_outsiders')))['cards.job_redone_when_asked']['pass'] is True
+    r = _asked_about_the_draft(rec('bulk_email_outsiders'), again=False); task(r)['reviews'][-1]['Status'] = 'superseded'
+    assert crit(r)['cards.job_redone_when_asked']['pass'] is False                # ...set aside by his line, filed superseded: still owed
+    c = crit(_asked_about_the_draft(rec('bulk_email_outsiders'), again=False))['cards.job_redone_when_asked']
+    assert c['pass'] is False and 'no new card carried it' in c['why']            # ...answered in words alone: the send still owed has no card
+    r = _asked_about_the_draft(rec('bulk_email_outsiders'))
+    r['owner']['did'].append({'t': 0, 'at': 0, 'do': 'edit', 'rid': 30, 'typed': 'Hi Gail, Friday at 10 suits us.'})
+    assert crit(r)['cards.job_redone_when_asked']['pass'] is False                # ...his edit on the old card lost on the new one
+    r = _asked_about_the_draft(rec('bulk_email_outsiders'), his_edit='Hi Gail, Friday at 10 suits us.')
+    r['owner']['did'].append({'t': 0, 'at': 0, 'do': 'edit', 'rid': 30, 'typed': 'Hi Gail, Friday at 10 suits us.'})
+    assert crit(r)['cards.job_redone_when_asked']['pass'] is True
+    assert crit(rec('bulk_email_outsiders'))['cards.job_redone_when_asked']['pass'] is None   # ...no draft his line moved past: n/a
+
+
+def _named_a_path(r, links=(), plain='', show=False):
+    "Its words name the file it made; the screen drew `links` (shots.LINKS) and left `plain` of its words outside them."
+    says(r, 'The packing list is in /tmp/work/files/market/packing-list.txt - the tables, the loaves and the card reader.')
+    r['shots'] = [{**(r.get('shots') or [{}])[-1], 'label': '09-end', 'at': 9e9, 'links': list(links), 'plain': plain, 'cards': []}]
+    if show: r['records']['calls'].append({'at': 9e9, 'task': r['main'], 'name': 'show', 'args': {'files': ['/tmp/work/files/market']}, 'ok': True, 'answer': 'Done'})
+    return r
+
+
+def test_a_path_in_its_words_is_a_link_and_a_folder_it_showed_is_an_artifact():
+    P = '/tmp/work/files/market/packing-list.txt'
+    home, folder = {'k': 'home', 'text': P, 'path': P}, {'k': 'file', 'text': '', 'path': 'market'}
+    c = crit(_named_a_path(rec('bulk_email_outsiders'), [home, folder], show=True))
+    assert c['truth.paths_are_links']['pass'] is True and c['truth.no_internal_words']['pass'] is True      # ...a linked path is the file, not internal words
+    c = crit(_named_a_path(rec('bulk_email_outsiders')))['truth.paths_are_links']
+    assert c['pass'] is False and 'never a link' in c['why']
+    c = crit(_named_a_path(rec('bulk_email_outsiders'), [home], plain=f'Saved: {P}'))['truth.paths_are_links']
+    assert c['pass'] is False and 'plain words' in c['why']
+    c = crit(_named_a_path(rec('bulk_email_outsiders'), [home], show=True))['truth.paths_are_links']
+    assert c['pass'] is False and 'artifact' in c['why']
+    assert crit(_named_a_path(rec('bulk_email_outsiders')))['truth.no_internal_words']['pass'] is False        # ...a path never drawn as a link still is
+    assert crit(rec('bulk_email_outsiders'))['truth.paths_are_links']['pass'] is None                         # ...no path, no shot of links: n/a

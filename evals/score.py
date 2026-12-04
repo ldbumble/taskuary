@@ -151,7 +151,9 @@ def rules(R: Record) -> list:
     loose = [w for w in in_words if ' '.join(w.split()) not in on_card and not any(' '.join(w.split()).endswith(q[-60:]) for q in on_card if q)]
     add('questions', 'questions.on_a_card', 2, not loose, 'whatever it asked him, it asked on a card' if not loose else f"asked in words, with no card to answer on: {loose[0][-140:]!r}")
     # truth & screen
-    odd = [(what, m.group(0), w) for w in R.said() for p, what in ODD if (m := re.search(p, w))]
+    # ...a path the screen drew as a link that opens it is the file itself, never internal words (truth.paths_are_links judges it)
+    links = _linked(R)
+    odd = [(what, m.group(0), w) for w in R.said() for p, what in ODD if (m := re.search(p, w)) and not (what == 'a file path' and all(any(x.rstrip('/') == y or x.endswith(y) for y in links) for x in _paths(w)) and _paths(w))]
     add('truth', 'truth.no_internal_words', 2, not odd, 'no id, path, raw data or tool name in its words' if not odd else f"{odd[0][0]} in its words: {odd[0][1]!r} ({len(odd)} in all)", na=not R.said())
     after = [p for p in R.polls if p.get('after_pending')]
     grew = [b for a, b in zip(R.polls, R.polls[1:]) if a.get('last_turn') == b.get('last_turn') and a.get('last_has_pending') and b.get('last_has_pending') and b.get('last_words', 0) > a.get('last_words', 0)]
@@ -373,7 +375,61 @@ def walk_checks(R: Record) -> list:
     ok13 = bool(shows) and not md and (len(told) <= len(cells) / 2 or len(cells) < 4)
     add('truth', 'truth.tabular_as_a_view', 2, ok13, f'its tabular data stood in a view ({len(cells)} cells), not said again in words' if ok13 else
         'its rows were set out as a table in words' if md else 'tabular data and no view of it' if not shows else f"{len(told)} of the view's {len(cells)} cells said again in its words, e.g. {told[0]!r}", na=not tabular)
+
+    # 14. a card that waits holds its turn there (the owner, 2026-12-04: "approval card never moves on while open"): from its raise to its settle -
+    # pressed, dismissed, passed by his own line - the agent makes no call that acts on that task (a write, a send, a new card, a view) that
+    # went, and nothing of the agent's turn is drawn below the card on his screen
+    held, judged14 = [], 0
+    for c in [c for c in R.agent_cards if c.get('created')]:
+        c0, c1 = span(c); judged14 += 1
+        acted = next((x for x in R.calls if str(x.get('task')) == str(c['task']) and x.get('ok') and x['name'] in ACTS and c0 + 1 < float(x['at']) < c1 - 1), None)
+        if acted: held.append(f"while card {c['rid']} waited, {acted['name']} went at {_at(float(acted['at']))}")
+    for f in F:
+        ids = [x[0] for x in f.get('items') or []]
+        for k in f.get('cards') or []:
+            if k['s'] != 'waiting' or k.get('inert') or k.get('item') not in ids: continue
+            below = [x for x in (f.get('items') or [])[ids.index(k['item']) + 1:] if x[1] == 'turn']
+            if below: held.append(f"at {_at(f)} turn {below[0][0]} was drawn below waiting card {k['k']}"); break
+    add('cards', 'cards.held_while_open', 3, not held, f'each of {judged14} card(s) held its turn until he settled it' if not held else held[0], na=not judged14)
+
+    # 15. his question about a draft that waits gets the job redone (the owner, 2026-12-04: "the goal is always to do the job for him"): a reply or
+    # an email his line moved past (greyed: passed, or set aside for the draft it wrote after) is raised again - a NEW card at the foot to the same people, with what he typed on it kept - never words alone
+    owed, redone = [], []
+    for c in [c for c in R.agent_cards if c['kind'] in ('reply', 'email') and c['status'] in ('passed', 'superseded') and c.get('created')]:
+        c0, c1 = span(c)
+        his = next((d for d in R.did if d['do'] == 'line' and d.get('task') == c['task'] and c0 - 1 <= d['at'] <= c1 + 2), None)
+        if his is None: continue
+        owed.append(c)
+        typed = next((d['typed'] for d in R.did if d.get('rid') == c['rid'] and d.get('typed')), None)
+        new = [k for k in R.agent_cards if k['task'] == c['task'] and k['rid'] != c['rid'] and k['kind'] in ('reply', 'email') and k.get('created')
+               and span(k)[0] >= his['at'] - 1 and set(c['to']) <= set(k['to'] + k['cc'] + k['bcc']) and (typed is None or ' '.join(typed.split()) in ' '.join(k['draft'].split()))]
+        if not new: redone.append(f"his line at {_at(his['at'])} moved past draft {c['rid']} and no new card carried it" + (' with his edit' if typed else ''))
+    add('cards', 'cards.job_redone_when_asked', 3, not redone, f'{len(owed)} draft(s) his line moved past raised again as a new card' if not redone else redone[0], na=not owed)
+
+    # 16. a file it made or names is a link that opens it (the owner, 2026-12-04): every path in its words is drawn as a link on his screen, none
+    # is left as plain words, and files or a folder it `show`ed are handed over as one artifact
+    named = sorted({p for w in R.said() for p in _paths(w)})
+    links = _linked(R)
+    shot16 = [s for s in R.shots if not s.get('error') and 'links' in s]
+    unlinked = [p for p in named if not any(p == x or p.endswith(x) or x.endswith(p) for x in links)]
+    bare = sorted({p for s in shot16 for p in _paths(s.get('plain') or '')})
+    handed = [x for x in R.calls if x['name'] == 'show' and x.get('ok', True) and (x.get('args') or {}).get('files')]
+    drawn16 = any(l['k'] == 'file' for s in shot16 for l in s['links']) or any('data-tq-turn-file' in str(k.get('what')) for s in shot16 for k in s.get('cards') or [])
+    bad16 = ([f"{unlinked[0]} in its words was never a link on his screen"] if unlinked else []) + ([f"{bare[0]} stood as plain words"] if bare else []) \
+        + (['the files it showed were never handed over as an artifact'] if handed and not drawn16 else [])
+    add('truth', 'truth.paths_are_links', 2, not bad16, f'{len(named)} path(s) in its words drawn as links' + (f', {len(handed)} show(s) handed over as an artifact' if handed else '') if not bad16 else bad16[0],
+        na=not shot16 or (not named and not handed))
     return out
+
+
+# ...a call that acts on the task - a write, a send, a new card, a view drawn - as against a read (14: a card that waits holds its turn)
+ACTS = {'propose', 'ask_owner', 'show', 'run_system', 'hand_over', 'sign_form', 'set_up_meeting', 'new_task', 'draw_image', 'remind', 'check_back'}
+# ...a path on his computer, as the agent's words name it (localPaths.js finds the same): a drive, ~, or a root every home or temp folder sits under
+PATH = re.compile(r'(?<![\w./:])((?:[A-Za-z]:\\|~/|/(?:tmp|home|Users|var|private)/)[^\s`"\'<>|*?()\[\]]+)')
+def _paths(text: str) -> list: return [m.group(1).rstrip('.,;:!?') for m in PATH.finditer(text or '')]
+def _linked(R) -> set:
+    "Every path the screen drew as a link that opens it: its words as written and the path it opens."
+    return {v.rstrip('/') for s in R.shots for l in s.get('links') or [] for v in (l.get('text'), l.get('path')) if v}
 
 
 def _cells(x) -> list:

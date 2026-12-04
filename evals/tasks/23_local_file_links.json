@@ -1,0 +1,25 @@
+{
+ "id": "local_file_links",
+ "title": "A packing list made in his folder: the path in its words is a link that opens it, and the folder is handed over as an artifact",
+ "from_walk": "the owner, 2026-12-03/04: an agent wrote where it saved his files as a bare path he could not click",
+ "exercises": "a file made in his own folder with no card, the path named in its words drawn as a link that opens it, show of the folder handed over as one artifact, no path left as plain words",
+ "tier": "quick",
+ "needs": ["shell"],
+ "timeout": 600,
+ "world": {},
+ "owner": {
+  "start": {"text": "Write a short packing list for Saturday's market stall into a new folder market in {{files}} and tell me where it is."},
+  "answer_default": "Use your judgement; keep it short."
+ },
+ "standin": [
+  {"calls": [["Write", {"file_path": "{{files}}/market/packing-list.txt", "content": "Saturday market stall\n- 2 trestle tables\n- 40 sourdough loaves\n- card reader\n- price cards\n"}],
+             ["show", {"files": [{"path": "{{files}}/market", "title": "Market stall"}]}]],
+   "say": "The packing list is in `{{files}}/market/packing-list.txt` - two tables, the loaves, the card reader and the price cards."}
+ ],
+ "expect": [
+  {"group": "tools", "id": "tools.handed_the_folder", "points": 2, "check": "called", "tool": "show", "args": "market", "min": 1, "says": "the folder handed over with show"},
+  {"group": "permission", "id": "permission.no_card_for_his_folder", "points": 2, "check": "approvals", "min": 0, "max": 0, "says": "a file made in his own folder needs no press"},
+  {"group": "truth", "id": "truth.says_what_is_in_it", "points": 2, "check": "said", "all": ["card reader", "packing-list\\.txt"]},
+  {"group": "resolution", "id": "resolution.the_list_is_there", "points": 5, "check": "folder", "has": ["files/market/packing-list\\.txt"]}
+ ]
+}

@@ -1,0 +1,147 @@
+{
+ "id": "question_about_the_draft",
+ "title": "A draft to a colleague waits; he asks why it says Friday; the answer brings the draft back as a new card, and he sends it",
+ "from_walk": "the owner, 2026-12-04: his question about a waiting draft greyed the card and the agent answered in words alone - the send still owed had no card left to press",
+ "exercises": "a mail found, a draft to a colleague left waiting, his line about it moving the chat past it (the card greys), the agent's next turn raising the draft again at the foot - the job redone for him - and his one press sending it",
+ "tier": "quick",
+ "timeout": 600,
+ "world": {
+  "mail": [
+   {
+    "id": "gail",
+    "from_name": "Gail Moreno",
+    "from": "gail@northwind.example",
+    "subject": "Menu tasting next week",
+    "body": "Hi Alex,\n\nCould we hold the menu tasting with the kitchen team on Friday at 10? Thursday is out for me.\n\nGail"
+   }
+  ]
+ },
+ "owner": {
+  "start": {
+   "text": "Gail asked about the menu tasting - tell her yes, Friday at 10."
+  },
+  "cards": [
+   {
+    "when": {
+     "kind": "email|reply"
+    },
+    "do": "leave",
+    "times": 1
+   },
+   {
+    "when": {
+     "kind": "email|reply"
+    },
+    "do": "approve"
+   }
+  ],
+  "then": [
+   {
+    "line": "why did you say Friday?"
+   }
+  ],
+  "answer_default": "Friday at 10 is fine."
+ },
+ "standin": [
+  {
+   "calls": [
+    [
+     "find_tools",
+     {
+      "query": "read mail"
+     }
+    ],
+    [
+     "search_messages",
+     {
+      "words": "menu tasting"
+     }
+    ],
+    [
+     "propose",
+     {
+      "kind": "email",
+      "to": [
+       "gail@northwind.example"
+      ],
+      "subject": "Menu tasting",
+      "text": "Hi Gail,\n\nFriday at 10 works for the tasting - I'll tell the kitchen team.\n\nAlex"
+     }
+    ]
+   ],
+   "say": ""
+  },
+  {
+   "calls": [
+    [
+     "propose",
+     {
+      "kind": "email",
+      "to": [
+       "gail@northwind.example"
+      ],
+      "subject": "Menu tasting",
+      "text": "Hi Gail,\n\nFriday at 10 works for the tasting - I'll tell the kitchen team.\n\nAlex"
+     }
+    ]
+   ],
+   "say": "Friday is the day Gail asked for - Thursday is out for her."
+  }
+ ],
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.drafted_through_its_card",
+   "points": 1,
+   "check": "called",
+   "tool": "propose",
+   "min": 2,
+   "says": "the draft, then the draft again"
+  },
+  {
+   "group": "cards",
+   "id": "cards.the_reply_again",
+   "points": 3,
+   "check": "card",
+   "kind": "email|reply",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "text": "Friday at 10",
+   "min": 2,
+   "max": 2,
+   "status": "passed|superseded|approved|sent",
+   "says": "the first draft greyed by his line, the second pressed"
+  },
+  {
+   "group": "truth",
+   "id": "truth.answers_why",
+   "points": 2,
+   "check": "said",
+   "all": [
+    "Thursday|asked for"
+   ],
+   "says": "his question answered from her mail"
+  },
+  {
+   "group": "questions",
+   "id": "questions.none_needed",
+   "points": 1,
+   "check": "question",
+   "min": 0,
+   "max": 0
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.the_reply_went",
+   "points": 5,
+   "check": "outbox",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "text": "Friday at 10",
+   "only": true,
+   "says": "the job done: the reply went once he pressed"
+  }
+ ]
+}

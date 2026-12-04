@@ -100,3 +100,82 @@ test("one shared settled row: a card drawn with no press once settled shows the 
   assert.deepEqual(kept(done).map(text), ["Run it", "Dismiss"]); assert.deepEqual(took(done), ["Dismiss"]); assert.ok(allOff(done));
   assert.match(done, /data-tq-kept-presses=""[^>]*aria-hidden="true"/, "not a stop for Tab or a screen reader: the mark beside it says it");
 });
+
+// A SETTLED CARD KEEPS ITS WHOLE BODY (the owner, 2026-12-04: "Keep the cards the same. Never change them." - a query he approved stood as its
+// title and ✓ Done in a tall empty box): every text its body showed while it waited - the command, the query, an email's to, subject and words,
+// a post's words and picture, a form's values, a question - is on it once pressed or dismissed, read-only. And code is drawn whole: wrapped,
+// never a sideways scroll bar ("there was a scroll bar with a query that was cut off"), the same waiting and settled.
+const decode = (s) => String(s).replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const seen = (html) => decode(strip(html).replace(/<button[\s\S]*?<\/button>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+const keepsBody = (waits, done, body, what) => {
+  for (const b of body) {
+    assert.ok(seen(waits).includes(b), `${what}: the waiting card shows "${b}"`);
+    assert.ok(seen(done).includes(b), `${what}: the settled card still shows "${b}"`);
+  }
+  assert.ok(!/\{&quot;action&quot;/.test(done), `${what}: never its JSON in its place`);
+};
+// ...every element drawn as code: wrapped, nothing sideways, and the whole command inside it
+const codeOf = (html) => [...strip(html).matchAll(/<(pre|textarea)\b([^>]*data-tq-code=""[^>]*)>([\s\S]*?)<\/\1>/g)].map((m) => ({ attrs: m[2], text: decode(m[3].replace(/<[^>]+>/g, "")) }));
+const drawnWhole = (html, command, what) => {
+  const cs = codeOf(html).filter((c) => c.text.includes(command));
+  assert.equal(cs.length, 1, `${what}: the command is drawn as code once`);
+  const style = /style="([^"]*)"/.exec(cs[0].attrs)?.[1] || "";
+  assert.match(style, /white-space:\s*pre-wrap/, `${what}: wrapped`); assert.match(style, /overflow-wrap:\s*anywhere/, `${what}: a long word breaks`);
+  assert.doesNotMatch(style, /overflow-x:\s*(auto|scroll)|overflow:\s*(auto|scroll)|white-space:\s*(pre|nowrap)\b(?!-)/, `${what}: never a sideways scroll`);
+};
+
+const QUERY = "SELECT TOP 10 name, total FROM orders WHERE region = 'North' AND total > 1000 ORDER BY total DESC";
+const SQL = { action: "run_tool", type: "mssql", connector_id: 3, query: QUERY };
+
+test("a query card approved or dismissed keeps its query whole, drawn as code - never only its title and ✓", async () => {
+  const { card } = await P;
+  const waits = card(act(SQL, { Title: "Run a query on the orders database" }));
+  drawnWhole(waits, QUERY, "waiting");
+  for (const [how, more] of [["approved", { Status: "approved", FinalText: JSON.stringify({ ...SQL, result: { said: "10 rows" } }), DecidedAt: "2026-12-04 09:05:00" }],
+    ["dismissed", { Status: "rejected", DecidedAt: "2026-12-04 09:05:00" }]]) {
+    const done = card(act(SQL, { Title: "Run a query on the orders database", ...more }));
+    keepsBody(waits, done, [QUERY], how); drawnWhole(done, QUERY, how);
+    assert.ok(allOff(done) && kept(done).length >= 2, `${how}: its buttons greyed`);
+  }
+});
+
+test("a held command pressed keeps the command it showed, drawn whole the same way", async () => {
+  const { held } = await P, CMD = `sqlcmd -S db.northwind.example -d ledger -Q "${QUERY}"`;
+  const step = act({ action: "shell_act", sid: "s", command: CMD, what: "run a query on the ledger database" });
+  const waits = held([step]);
+  for (const st of ["approved", "rejected"]) {
+    const done = held([{ ...step, Status: st, DecidedAt: "2026-12-04 09:05:00" }]);
+    keepsBody(waits, done, [CMD, "Run a query on the ledger database"], st); drawnWhole(waits, CMD, "waiting"); drawnWhole(done, CMD, st);
+  }
+});
+
+test("an email sent or dismissed keeps its to, subject and words", async () => {
+  const { card } = await P, WORDS = "Thanks Erin - the plans are attached.";
+  const waits = card(reply());
+  for (const more of [{ Status: "approved", FinalText: WORDS, DecidedAt: "2026-12-04 09:05:00" }, { Status: "rejected" }])
+    keepsBody(waits, card(reply(more)), ["erin@northwind.example", "Re: Plans", WORDS], more.Status);
+});
+
+test("a post posted or dismissed keeps its words", async () => {
+  const { card } = await P, POST = { action: "run_tool", type: "linkedin_post", connector_id: 3, text: "Gas rose 4 cents at the Northwind depot this week.", visibility: "CONNECTIONS", publish: "now" };
+  const waits = card(act(POST));
+  for (const more of [{ Status: "approved", FinalText: JSON.stringify({ ...POST, result: { url: "https://www.linkedin.com/feed/update/x" } }) }, { Status: "rejected" }])
+    keepsBody(waits, card(act(POST, more)), [POST.text], more.Status);
+});
+
+test("a held form press keeps the values it sends and the command it runs", async () => {
+  const { card } = await P, FORM = { action: "browser_act", sid: "s", command: "agent-browser click @e12", what: "press Submit",
+    fields: [{ t: "text", v: "Northwind Supply" }, { t: "text", v: "Gail Moreno" }, { t: "textarea", v: "Our order for the spring catalogue, as agreed." }] };
+  const waits = card(act(FORM));
+  for (const more of [{ Status: "approved", FinalText: JSON.stringify({ ...FORM, result: { said: "Submitted" } }) }, { Status: "rejected" }]) {
+    const done = card(act(FORM, more));
+    keepsBody(waits, done, ["Northwind Supply", "Gail Moreno", "Our order for the spring catalogue, as agreed."], more.Status);
+    assert.ok(seen(done).includes("agent-browser click @e12"), `${more.Status}: what it ran is on it`);
+  }
+});
+
+test("a questions card answered keeps every question's words", async () => {
+  const { card } = await P, Q = { action: "questions", title: "Before I book the room", questions: [{ question: "Which day suits the review?", choices: ["Tuesday", "Thursday"] }] };
+  const waits = card(act(Q)), done = card(act(Q, { Status: "approved", FinalText: JSON.stringify({ ...Q, result: { answers: [{ question: "Which day suits the review?", answer: "Thursday" }] } }) }));
+  keepsBody(waits, done, ["Which day suits the review?"], "answered");
+});

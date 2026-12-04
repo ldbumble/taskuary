@@ -62,6 +62,7 @@ import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
 import { devSeen, rememberDev } from "./devSeen.js";
+import { CODE_ROWS } from "./codeBox.js";
 // a waiting note the Assistant passed on keeps the owner's words and its own version apart (waitroom.SEP): the owner's are what is shown
 export const ownWords = (note) => String(note || "").split("\x1f")[0].trim();
 
@@ -1529,9 +1530,10 @@ export const SubjectRow = ({ subject, onChange, disabled }) => (
 // and still grows past it with the text.
 // `marks`: [start, end] spans of the text to light - the blanks Send refuses over (blanks.js, the owner 2026-10-30). A textarea
 // cannot colour its own words, so a copy of the text set the same way lies over it, transparent but for the marks, and scrolls with it.
-export const DraftField = ({ value, onChange, sx, inputProps, marks = [], ...rest }) => {
+// `code`: a command, a query, a script - wrapped, never scrolled sideways, and as tall as a generous height before it scrolls (codeBox.js)
+export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code = false, ...rest }) => {
   const ref = useRef(null), drag = useRef(null), wrap = useRef(null);
-  const [rows, setRows] = useState(0), [cap, setCap] = useState(24);
+  const [rows, setRows] = useState(0), [cap, setCap] = useState(code ? CODE_ROWS : 24);
   const [box, setBox] = useState(null), [top, setTop] = useState(0);
   const marked = marks.length > 0;
   useLayoutEffect(() => {
@@ -1557,7 +1559,7 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], ...res
       // ...64px under it: Send's row and its margins - at 56 Send stood 1-3px past the column's foot (1366, and 1440 once the silent
       // strip gave the dock's 31px back, 2026-10-26), was scrolled to, and the column opened scrolled; four rows at least, so a short column keeps Send in view
       const room = col ? col.clientHeight - (el.getBoundingClientRect().top - col.getBoundingClientRect().top + col.scrollTop) - 64 : Infinity;
-      setCap(Math.max(col ? 4 : 8, Math.floor(Math.min(window.innerHeight * 0.6, room) / line(el))));
+      setCap(code ? CODE_ROWS : Math.max(col ? 4 : 8, Math.floor(Math.min(window.innerHeight * 0.6, room) / line(el))));
     };
     fit(); window.addEventListener("resize", fit);
     const cro = col && new ResizeObserver(fit); cro?.observe(col);
@@ -1572,7 +1574,7 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], ...res
   const field = <TextField fullWidth multiline minRows={Math.max(2, rows)} maxRows={Math.max(cap, rows)} value={value} onChange={onChange} {...rest}
     inputRef={ref} inputProps={{ ...inputProps, "data-tq-draft": "", onPointerDown: () => { drag.current = { t: 0 }; },
       onScroll: (e) => { if (marked) setTop(e.currentTarget.scrollTop); inputProps?.onScroll?.(e); } }}
-    sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical" } }} />;
+    sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical", ...(code ? { overflowX: "hidden" } : {}) } }} />;
   const text = String(value ?? "");
   const pieces = [];
   // ...a mark's kind (textDiff.changeMarks): "add" lights words a change brings, "del" a thin tick where words it takes out stood; none is a blank

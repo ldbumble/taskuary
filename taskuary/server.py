@@ -188,6 +188,10 @@ async def _lifespan(_app):
     try:
         if (n := spawn.close_left()): logger.info(f'ended {n} agent process(es) the last run left running')
     except Exception as e: logger.warning(f'agent processes the last run left were not ended: {e}')
+    # ...and each AI card's harness looked at behind the start (harness.look_all_soon): a task open reads what the look found, never asks its CLI
+    try:
+        from . import harness as _harness; _harness.look_all_soon(store)
+    except Exception as e: logger.warning(f'AI cards were not looked at on start: {e}')
     is_demo = demo.enabled()
     if not is_demo:
         # Capture historical read results before startup catch-up, worker repair,
@@ -2588,7 +2592,9 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
         r['Connect'] = _review_connect(memo, r)
         r['Signature'] = signatures.for_review(store, r, here.get(r.get('MessageId')), memo=sigs)     # what goes under it: the reply box shows it
         r['From'], r['Moves'] = outbound.shown_from(store, r, many), hub_ws.press_moves(store, r)      # ...and where his press moves its task
-    d['reviews'] = sorted(d['reviews'] + settled, key=lambda r: r['ReviewId'])      # ...the settled ones beside them, each as it settled
+    # ...the settled ones beside them, each as it settled - with what it holds, not the forty columns it left empty (a long task's header was
+    # 312 KB, most of it nulls of cards long over: 2026-12-04)
+    d['reviews'] = sorted(d['reviews'] + [{k: v for k, v in r.items() if v is not None} for r in settled], key=lambda r: r['ReviewId'])
     # the owner's own mail has nobody behind it to answer (wrapup.from_owner): the page's Reply doors read this, never a guess
     from .ingest import own_addresses, row_recipients
     from .wrapup import from_owner, reads_reply_row
@@ -2793,7 +2799,7 @@ def _ran_on(task_id: int, tr=None):
         from .aidefaults import runs                 # ...the model as that brain runs it: a Claude name saved on Codex is Codex's own
         from .aiusage import ran_model               # ...and the one that answered, by its run's own record, before what was saved
         from .harness import road
-        return {'brain': name, 'model': ran_model(store, task_id, (pick, road(store, pick))) or runs(store, pick, saved.get('Model')), 'pick': pick}
+        return {'brain': name, 'model': ran_model(store, task_id, (pick, road(store, pick, install=False))) or runs(store, pick, saved.get('Model')), 'pick': pick}
     # ...with the pick it is in the AI pickers (`pick`), so the task's head marks the one at work (TaskPage's SwitchAi)
     if tr and tr['Brain']: return {'brain': tr['Brain'], 'model': '', 'pick': f"cli:{tr['Brain']}"}
     return None
@@ -2961,9 +2967,10 @@ def task_open(task_id: int):
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
 def turn_outputs(task_id: int, n: int):
-    "The outputs a finished turn's shut rows left out of its chat (chatlog._cut), fetched when he opens one: {steps: {step id: output}}."
+    """The outputs a finished turn's shut rows left out of its chat (chatlog._cut), fetched when he opens one: {steps: {step id: output}} - and
+    its edits' diffs (chatlog._edit_cut): {edits: {step id: edit}}."""
     from . import chatlog
-    return {'steps': chatlog.turn_outputs(store, task_id, n)}
+    return {'steps': chatlog.turn_outputs(store, task_id, n), 'edits': chatlog.turn_edits(store, task_id, n)}
 
 
 @app.post('/api/tasks/{task_id}/assistant/session')

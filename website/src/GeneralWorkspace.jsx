@@ -16,12 +16,13 @@ import { aheadChat, heldChat, heldConversation, noteState, openRead } from "./ta
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
-import { AgentSteps } from "./AgentStepRows.jsx";
+import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
 import { chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, unread, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
 import { Hunk } from "./DiffView.jsx";
+import { editHunks } from "./diffView.js";
 // ...a file he sent, by its own name: the upload's stamp (server.prompt_file) is not his, and neither is the folder
 const fileName = (p) => String(p).split(/[\\/]/).pop().replace(/^\d{8}-\d{6}-[0-9a-f]{6}-/, "");
 import { shared } from "./singleFlight.js";
@@ -230,11 +231,17 @@ const LevelCtx = React.createContext("steps");
 // ...AND A FILE IT WROTE STANDS OPEN ON WHAT IT WROTE, as a terminal shows it (the owner, 2026-11-15): where the agent saved something and
 // never showed it, opening the turn's steps is enough to read it - nothing it wrote is a row to hunt through. In a chat; a coding turn's
 // rows stay shut, there the list of edits is the thing read
-const EditRow = ({ p }) => { const chat = React.useContext(ChatCtx); return (
-  <details className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} {...(chat && p.wrote && p.hunks.length ? { open: true, "data-tq-wrote": "" } : {})}>
+// ...a finished turn's long diff (`cut`) is fetched as it opens (AgentStepRows.turnMore) - its row and counts the same before and after it comes
+const EditRow = ({ p }) => { const chat = React.useContext(ChatCtx), [got, setGot] = useState(null), box = useRef(null);
+  const hunks = got || p.hunks, opens = chat && p.wrote && (p.cut || p.hunks.length);
+  const fetch = useCallback(() => { if (p.cut && p.more && !got) turnMore(p.more).then((o) => setGot(editHunks(o.edits?.[p.id]))).catch(() => {}); }, [p.cut, p.more, p.id, got]);
+  useEffect(() => { if (box.current?.open) fetch(); }, [fetch]);
+  return (
+  <details ref={box} className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} onToggle={(e) => e.currentTarget.open && fetch()}
+    {...(opens ? { open: true, "data-tq-wrote": "" } : {})}>
     <summary><WriteIcon aria-hidden className="tq-aui-step-icon" /><span>{p.summary}</span></summary>
-    <div className="tq-cc-diff">{p.hunks.length ? p.hunks.map((h, i) => <Hunk key={i} h={h} path={p.file} />)
-      : <div className="tq-dv-empty">Its log keeps no diff for this one.</div>}</div>
+    <div className="tq-cc-diff">{hunks.length ? hunks.map((h, i) => <Hunk key={i} h={h} path={p.file} />)
+      : p.cut && !got ? <div className="tq-dv-empty">Opening its diff…</div> : <div className="tq-dv-empty">Its log keeps no diff for this one.</div>}</div>
   </details>); };
 // ...a fold the owner opened stays open across the live turn's new ids (OPEN_FOLDS)
 // ...and what reads it beside the fold (the working line, ConvTurn) hears it open and shut as the fold does

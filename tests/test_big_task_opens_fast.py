@@ -4,12 +4,12 @@ sessions, drafts. Its read (GET /api/tasks/{id}) judged where the task's words c
 each line asked the database whether the owner had answered that person - a query that tried every pair of lines in the chat against
 the lines between them. 200 lines took 1.4-2 s; 1,500 did not finish in twelve minutes. Here: a synthetic home of that shape, built once.
 Invented people throughout."""
-import os, sqlite3
+import os, sqlite3, threading, time
 from datetime import datetime, timedelta
 
 import pytest
 
-from taskuary import origin, senders, server, terminal
+from taskuary import chatlog, origin, senders, server, terminal
 from taskuary.store import MemoryStore, SQLiteStore
 
 CI = bool(os.environ.get('CI'))
@@ -169,7 +169,8 @@ def test_its_chat_is_built_with_the_writer_s_lock_free(big):
             t = threading.Thread(target=lambda: free.append(s.lock.acquire(blocking=False) and (s.lock.release() or True))); t.start(); t.join()
         return item(r)
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(chatlog, '_item', built); got = chatlog.serve(s, tid)
+        # ...built again, not the build the first read kept by its name (chatlog.read)
+        mp.setattr(chatlog, '_item', built); mp.setattr(chatlog, '_BUILT', {}); got = chatlog.serve(s, tid)
     # ...and every line of the group is in it: the newest as they came, the older ones on the next as its chain (chatlog._chain)
     mids = {m for x in got['items'] if x['kind'] == 'arrival' for m in [x.get('mid'), *[e.get('mid') for e in x.get('earlier') or []]] if m}
     assert free == [True] and len(mids) >= LINES / 2
@@ -362,3 +363,144 @@ def test_a_long_task_opens_in_a_beat_with_what_is_drawn_and_no_key_opened(worked
     assert cut and set(out) == {st['id'] for st in cut} and all(len(out[st['id']]) < 3200 and out[st['id']].endswith('12 passed') for st in cut)
     assert server.turn_outputs(tid + 1, row)['steps'] == {}, "another task's turn answers nothing"
     assert took < (0.6 if CI else 0.2), f'a warm open took {took * 1000:.0f} ms'
+
+
+# ── OPENING A TASK IS ONE READ OF ITS STORED TRANSCRIPT (the owner, 2026-12-03, again 2026-12-04: "task loading is still slow"). Measured on a copy
+# of his store, a 1,748-row task: the FIRST open 1.5-2.2 s, warm 0.26 s, 1.6 MB. The open asked which AI would run the task - and whether an AI
+# card's harness was ready, which started its CLI to read its version and its settings, and wrote its settings files; it worked out, card by
+# card, whether each held read was one the gate lets through now (every message's files listed again per card); and some turns still carried
+# what their shut rows were drawn from - a Write's whole file, an Edit's old and new text. Here: ~1,700 rows and 60 cards of that shape.
+
+def _heavy(s, turns=60, steps=26):
+    """A long task on an AI card whose harness is a CLI: Erin's mail with its files, 60 turns of commands (8 KB logs) and files written and
+    edited (each edit the whole file before and after), a card a turn (the newest waiting on him), and 20 held reads of its own mail's files
+    his press never answered - ~1,700 rows.
+    Invented people."""
+    import json as _j, time as _t
+    from taskuary import chatlog, conversation
+    s.set_setting('owner_email', 'alex@northwind.example', 'fixture')
+    card = s.save_connector({'Type': 'openai', 'Name': 'Northwind OpenAI', 'ConfigJson': _j.dumps({'model': 'm-1', 'harness': 'codex'}),
+                             'Secret': 'sk-not-real', 'Active': 1}, 'fixture')
+    s.save_connector({'Type': 'ollama', 'Name': 'Local', 'ConfigJson': _j.dumps({'model': 'm-1'}), 'Active': 1}, 'fixture')
+    s.set_setting('general_agent_brain', f'connector:{card}', 'fixture')
+    tid = s.create_task({'Title': 'Totals for Erin', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'email'}, 'owner')
+    mids = []
+    for j in range(20):
+        mids.append(s.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': f'hv-{j}', 'FromName': 'Erin Blake', 'FromEmail': 'erin@vendor.example',
+                                   'Subject': 'Totals', 'BodyText': f'Message {j}: can you send the totals? ' * 10, 'Status': 'routed', 'Direction': 'in'}))
+        for a in range(3): s.add_attachment({'MessageId': mids[-1], 'Name': f'sheet{j}-{a}.xlsx', 'ContentType': 'application/octet-stream',
+                                             'Path': f'/var/tmp/hv/{j}/sheet{a}.xlsx'})
+    for k in range(turns):
+        conversation.hear(s, tid, turn=True)
+        sid = f'sid{k}'
+        chatlog.put(s, tid, 'line', f'l-{k}', {'text': f'Run part {k} and tell Erin.', 'at': _t.time()})
+        chatlog.put(s, tid, 'turn', f't:{sid}', {'started': _t.time(), 'sid': sid, 'text': ''}, state='working', src=f'sid:{sid}')
+        for i in range(steps):
+            body = ''.join(f'row_{i}_{r} = {r} * {k}\n' for r in range(600))
+            st = ({'k': 'said', 'text': f'Part {k}.{i} is done.'} if not i % 5 else
+                  # ...each edit as an ACP agent hands it: the whole file before and after (conversation.acp_of_trace)
+                  {'k': 'tool', 'name': 'Write', 'args': {'file_path': f'/w/part{i}.py'}, 'file': f'/w/part{i}.py', 'output': 'ok',
+                   'edit': {'whole': True, 'parts': [{'old': '', 'new': body}]}} if i % 5 == 1 else
+                  {'k': 'tool', 'name': 'Edit', 'args': {'file_path': f'/w/part{i}.py'}, 'file': f'/w/part{i}.py', 'output': 'ok',
+                   'edit': {'whole': True, 'parts': [{'old': body, 'new': body.replace(f'row_{i}_7 ', f'row_{i}_7 changed ')}]}} if i % 5 == 2 else
+                  {'k': 'tool', 'name': 'shell', 'args': {'command': f'pytest part{i}'}, 'output': f'line {i} of the run log ' * 400 + '12 passed'})
+            chatlog.step(s, tid, sid, f'c{i}', st, state='completed')
+        rid = s.add_review({'TaskId': tid, 'MessageId': mids[-1], 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'Origin': 'agent',
+                            'DraftText': f'Hi Erin, part {k} is done. Alex'})
+        chatlog.advance(s, tid)
+        if k < turns - 1:
+            s.decide_review(rid, 'sent' if k % 3 else 'rejected', None, 'owner'); chatlog.advance(s, tid)
+            chatlog.update(s, tid, f't:{sid}', state='done', text=f'Part {k} is done.')
+    # ...the held reads of its own mail's files: let through now, so never drawn and never settled - each one worked out on every read
+    for j in range(20):
+        s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'rejected', 'Origin': 'agent',
+                      'DraftText': _j.dumps({'action': 'shell_act', 'sid': 'sid0', 'turn': j, 'command': f'cat /var/tmp/hv/{j}/sheet0.xlsx',
+                                             'reads': [f'/var/tmp/hv/{j}/sheet0.xlsx'], 'cwd': '/var/tmp/hv', 'what': f'Read sheet{j}-0.xlsx'})})
+    s.save_session(tid, f'connector:{card}', '', 'native', 'ctx')
+    return tid
+
+
+@pytest.fixture(scope='module')
+def heavy_home(tmp_path_factory):
+    path = str(tmp_path_factory.mktemp('heavy') / 'home.db')
+    s = SQLiteStore(path); s.set_setting('calendar_enabled', '0', 'fixture')
+    tid = _heavy(s); s.close()
+    return path, tid
+
+
+@pytest.fixture
+def heavy(heavy_home, tmp_path, monkeypatch):
+    """A copy of the home, opened as on his computer: harnesses on, the card's CLI installed here (a stand-in path), and every process start
+    a failure - an open that starts one fails the test."""
+    from taskuary import cliinstall, harness, spawn
+    path = str(tmp_path / 'open.db')
+    with sqlite3.connect(heavy_home[0]) as src, sqlite3.connect(path) as dst: src.backup(dst)
+    s = SQLiteStore(path)
+    monkeypatch.setattr(server, 'store', s)
+    monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    monkeypatch.setattr(harness, 'ON', True); monkeypatch.setattr(harness, '_TRIED', set(harness.HARNESSES))
+    monkeypatch.setattr(cliinstall, 'find', lambda name, *a, **k: str(tmp_path / name))
+    # ...each card looked at as the app's start leaves it (harness.look_all_soon): what it found is kept
+    for c in s.list_connectors():
+        if harness._card(s, f"connector:{c['ConnectorId']}"): monkeypatch.setitem(harness._KNOWN, c['ConnectorId'], (harness._seen_as(s, c['ConnectorId'])[1], ''))
+    started = []
+    monkeypatch.setattr(spawn, '_started', lambda *a, **k: started.append((threading.current_thread().name, a)) or pytest.fail(f'a process was started: {a}'))
+    # ...and the chat as no read in this process built it yet (chatlog.read keeps what it built by its name)
+    monkeypatch.setattr(chatlog, '_BUILT', {})
+    yield s, heavy_home[1], started
+    s.close()
+
+
+def _warm_imports():
+    "What a running app has loaded already: a first open is the task's, not the process's (a small task opened first)."
+    other = server.store.create_task({'Title': 'Warm', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    server.task_open(other)
+
+
+def test_the_first_open_of_a_long_task_is_one_read_and_starts_nothing(heavy):
+    """The first open answers from what is stored: no process started (an AI card's harness is read from its kept readiness, never asked), no
+    routing worked out, the held reads judged once for the task, a finished turn's rows without what they wrote or ran - and in a beat."""
+    import json, time
+    from taskuary import chatlog
+    s, tid, started = heavy
+    assert s._one('SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?', (tid,))['n'] >= 1600
+    _warm_imports(); chatlog.settled(5)
+    n = _counted(s)
+    t0 = time.perf_counter(); got = server.task_open(tid); first = time.perf_counter() - t0
+    reads = n[0]
+    chatlog.settled(5)
+    warm = min(t1 - t0 for t0, _, t1 in [(time.perf_counter(), server.task_open(tid), time.perf_counter()) for _ in range(3)])
+    size = len(json.dumps(got, default=str))
+    assert not started
+    # ...was 12.9 MB: what is left is each row's own words, ~110 bytes a finished row (the rows behind a shut fold still ride: their one line is
+    # the page's, said from them)
+    assert size < 360_000, f'the open answer is {size // 1024} KB: ' + ', '.join(f'{k} {len(json.dumps(v, default=str)) // 1024} KB' for k, v in got.items())
+    turns = [x for x in got['conversation']['items'] if x['kind'] == 'turn']
+    big = max(len(json.dumps(t, default=str)) for t in turns)
+    assert big < 8_000, f'a finished turn rode with {big // 1024} KB'
+    assert reads < 350, f'{reads} reads of the store for one open'
+    assert first < (1.0 if CI else 0.3), f'the first open took {first * 1000:.0f} ms'
+    assert warm < (0.3 if CI else 0.1), f'a warm open took {warm * 1000:.0f} ms'
+    # ...and an edit's diff is its row's to fetch, whole, by the place its turn names - with the counts its row was drawn with
+    t = next(t for t in turns if any((st.get('edit') or {}).get('cut') for st in t['steps']))
+    cut = {st['id']: st['edit'] for st in t['steps'] if (st.get('edit') or {}).get('cut')}
+    edits = server.turn_outputs(tid, int(t['more'].split('/')[-2]))['edits']
+    assert set(edits) == set(cut) and all(edits[k].get('parts') and (cut[k]['plus'], cut[k]['minus']) == chatlog.edit_stat(edits[k])[:2] for k in cut)
+    assert {(e['plus'], e['minus'], e.get('wrote', False)) for e in cut.values()} == {(600, 0, True), (1, 1, False)}
+
+
+def test_a_card_never_looked_at_is_looked_at_behind_the_open_never_in_it(heavy, monkeypatch):
+    """A card this run has not looked at yet (or changed since): the open answers at once from what is on disk, and the look - which asks its
+    CLI - runs on a thread of its own, its answer kept for the next read (harness.known)."""
+    from taskuary import harness
+    s, tid, started = heavy
+    monkeypatch.setattr(harness, '_KNOWN', {})
+    looked = []
+    monkeypatch.setattr(harness, '_why_not', lambda st, cid: looked.append(threading.current_thread().name) or 'outdated:0.1')
+    server.task_open(tid)
+    for _ in range(100):
+        if harness._KNOWN: break
+        time.sleep(0.02)
+    assert looked and all(n.startswith('harness-look-') for n in looked) and not started
+    card = next(iter(harness._KNOWN))
+    assert harness.ready(s, f'connector:{card}') == '', 'what the look found is what the next read says'

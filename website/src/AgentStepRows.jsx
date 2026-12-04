@@ -51,11 +51,13 @@ const Label = ({ step }) => {
 // A FINISHED TURN'S LONG OUTPUTS COME WHEN HE OPENS A ROW (chatlog._cut - the owner, 2026-12-04: "loading of tasks still is not instant"):
 // asked once per turn (`more`), kept for every row of it. Until they come the row shows what it showed - its command, or the output it showed
 // while the turn was at work - and nothing drawn moves: the row, its words and its mark are the same either way
+// ...and its edits' diffs ({steps, edits}: server.turn_outputs) - one ask per turn for both
 const OUTS = new Map();
-const outputsOf = (more) => {
-  if (!OUTS.has(more)) OUTS.set(more, api.get(more).then((r) => r.data?.steps || {}).catch((e) => { OUTS.delete(more); throw e; }));
+export const turnMore = (more) => {
+  if (!OUTS.has(more)) OUTS.set(more, api.get(more).then((r) => ({ steps: r.data?.steps || {}, edits: r.data?.edits || {} })).catch((e) => { OUTS.delete(more); throw e; }));
   return OUTS.get(more);
 };
+const outputsOf = (more) => turnMore(more).then((o) => o.steps);
 const useFilled = (step, box) => {
   const [got, setGot] = React.useState(null), seen = React.useRef("");
   if (!step.more && step.detail) seen.current = step.detail;

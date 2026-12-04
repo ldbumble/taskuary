@@ -462,3 +462,17 @@ test("a card listed before its row is read is still coming, never nothing", asyn
   assert.match(src, /!marks\.length && !behind &&/, "a turn whose card is still coming is not quiet");
   assert.match(src, /behind=\{\(x\.cards \|\| \[\]\)\.some\(\(c\) => unread\(c,/, "each turn is told whether a card of it is still coming");
 });
+
+// A FINISHED TURN'S LONG DIFF IS FETCHED WHEN HE OPENS IT (chatlog._edit_cut, 2026-12-04: a turn of an AI card's agent rode with the whole file
+// before and after each edit): its row carries the counts the server worked out - the same row and words as its whole diff draws, before and after
+test("an edit row cut to its counts reads as its whole diff does, and says where its diff comes from", async () => {
+  const { editRow } = await import("../src/chatStream.js");
+  const old = Array.from({ length: 40 }, (_, i) => `row_${i} = ${i}`).join("\n") + "\n", now = old.replace("row_7 = 7", "row_7 = 70");
+  const whole = editRow({ name: "Edit", file: "/w/part.py", edit: { whole: true, parts: [{ old, new: now }] } });
+  const cut = editRow({ name: "Edit", file: "/w/part.py", edit: { cut: 900, plus: 1, minus: 1 }, id: "s:a:c2", more: "/api/tasks/1/turns/9/outputs" });
+  assert.equal(cut.summary, whole.summary);
+  assert.deepEqual([cut.plus, cut.minus, cut.wrote, cut.hunks], [whole.plus, whole.minus, whole.wrote, []]);
+  assert.deepEqual([cut.cut, cut.more, cut.id], [true, "/api/tasks/1/turns/9/outputs", "s:a:c2"]);
+  const wrote = editRow({ name: "apply_patch", file: "/w/new.py", edit: { cut: 900, plus: 600, minus: 0, wrote: true }, id: "s:a:c1", more: "/x" });
+  assert.equal(wrote.summary, "Wrote new.py (+600 −0)");
+});

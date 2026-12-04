@@ -1153,7 +1153,8 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
 # standard, and his per-level AI never took it. Its first agent start asks the triage brain this one bullet, before the AI is picked.
 LEVEL_TOKENS = 300
 def judge_level(store, tid) -> str:
-    """The task's level, asked once of the triage brain where nothing judged it and Auto routing would read it (brainroute.mode): DIFFICULTY
+    """The task's level, asked once of the triage brain where nothing judged it and it picks an AI - Auto, with an AI set per level
+    (brainroute.by_level); unset, an unjudged task stays standard (brainroute.judged) and nothing is asked: DIFFICULTY
     over the task's own words - its title, its ask, his lines and its newest mail. Stored as triage's (store.judge_task), so his correction
     still wins and a later mail's verdict moves it. '' where it is not asked or the brain gave no level; never raises."""
     from . import brainroute, general
@@ -1161,7 +1162,7 @@ def judge_level(store, tid) -> str:
     import logging
     try:
         t = store.get_task(int(tid)) if str(tid or '').isdigit() else None
-        if not t or general.is_dock(t) or brainroute.mode(store) != 'auto': return ''
+        if not t or general.is_dock(t) or brainroute.mode(store) != 'auto' or not brainroute.by_level(store): return ''
         if (had := (store.task_judged(t['TaskId']) or {}).get('Difficulty')): return had
         lines = [f"title: {t.get('Title') or ''}", str(t.get('Summary') or '')]
         lines += [str(c.get('Body') or '') for c in store.list_comments(t['TaskId']) if c.get('ActorType') in ('human', general.USER_TYPE)][-3:]

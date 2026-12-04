@@ -269,9 +269,11 @@ def test_a_mail_made_task_keeps_triage_s_level_and_a_coding_start_carries_the_le
     assert brainroute.for_session(s, mine) == ('claude', 'opus@max')
 
 
-def test_fixed_mode_asks_no_level(s):
+def test_no_level_is_asked_where_none_picks_an_ai(s):
     from taskuary import llm, triage
-    s.set_setting('ai_route_mode', 'fixed', 'owner')
     tid = s.create_task({'Title': 'Plan the offsite', 'Status': 'open'}, 'owner')
     with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('no model call where nothing reads the level')):
-        assert triage.judge_level(s, tid) == ''
+        assert triage.judge_level(s, tid) == ''                     # no AI set per level
+        _set(s, hard=('cli:claude', ''))
+        s.set_setting('ai_route_mode', 'fixed', 'owner')
+        assert triage.judge_level(s, tid) == ''                     # Fixed: the cards stand

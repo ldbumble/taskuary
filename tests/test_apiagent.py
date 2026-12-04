@@ -1648,6 +1648,28 @@ class TheBrowserTool(unittest.TestCase):
             said = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://mill.vendor.example', 'tab': True}, {})
         self.assertEqual(seen, [('browser_open', {'act': 'open', 'url': 'https://mill.vendor.example'})]); self.assertTrue(said.startswith(agenttools.DONE), said)
 
+    def test_a_browser_that_closed_under_its_task_opens_again_on_its_last_page_before_any_act(self):
+        """The HIPAA AI eval round (a registration, a restart between its Submit card and his press): the press ran, its agent was woken in a new
+        session, and its read answered "this task's browser has no page open" - its last call a failure. A browser that closed under its task
+        is opened again on the page it was last on: a read is that page; an act on a control is not done - its refs were the old page's."""
+        from taskuary import agenttools, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Register Northwind Catering', 'Kind': 'general'}, 'owner'); seen, up = [], {'open': False}
+        def browser(st, t, sid, name, a):
+            seen.append((name, a.get('url') or a.get('ref'))); up['open'] = True
+            return 'PAGE https://portal.vendor.example/register\n- heading "New supplier registration" [ref=e2]'
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run2')), mock.patch.object(bv, 'state', lambda sid, fresh=False: dict(up)), \
+             mock.patch.object(bv, 'last_page', lambda t: 'https://portal.vendor.example/register'), mock.patch.object(apiagent, '_browser', browser):
+            said = agenttools.call(s, tid, 'browser', {'act': 'read'}, {})
+            self.assertEqual(seen, [('browser_open', 'https://portal.vendor.example/register')]); self.assertTrue(said.startswith(agenttools.DONE), said)
+            self.assertIn('New supplier registration', said)
+            up['open'], seen[:] = False, []
+            said = agenttools.call(s, tid, 'browser', {'act': 'click', 'ref': 'e8'}, {})
+        self.assertEqual(seen, [('browser_open', 'https://portal.vendor.example/register')], 'the click on the old page was never run')
+        self.assertIn('was not done', said); self.assertIn('New supplier registration', said)
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run3')), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': False}), \
+             mock.patch.object(bv, 'last_page', lambda t: ''):
+            self.assertIn('no page open', agenttools.call(s, tid, 'browser', {'act': 'read'}, {}), 'none ever opened: said so, as before')
+
     def test_a_click_set_up_for_his_press_is_its_card_named_by_the_control_and_never_run_or_judged(self):
         """Walk 29, C and B: "let me review before you submit" got no card - the form was left on the page. A click with `wait` is held as the
         browser's own card, worded by the control the page names; it does not run, and no model is asked about it."""

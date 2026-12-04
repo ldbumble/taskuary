@@ -1440,12 +1440,16 @@ def _advance(store, tid: int) -> None:
         # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
         if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
         if st not in ('pending', 'held'): settle(k, r, rv)
+    # ...WHERE IT STANDS AND ITS ROW, ONE STEP under the store's lock (the routine run, CI 2026-12-04): its turn was read as not begun, the run
+    # wrote that turn's row, and the card went in loose under it - which cut the turn at work there, its words under the card
     for rid, u in first.items():
         if f"r:{rid}" not in keys and (rv := by.get(rid)):
-            put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
-                parent=_foot_of(store, tid, rv, live=cardqueue.waited(store, tid, rid)), state='pending', src=f"review:{rid}")
+            with store.lock:
+                put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
+                    parent=_foot_of(store, tid, rv, live=cardqueue.waited(store, tid, rid)), state='pending', src=f"review:{rid}")
     for rid in own:
-        if f"r:{rid}" not in keys: put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
+        if f"r:{rid}" not in keys:
+            with store.lock: put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
     # ...its step on the card it is the next press of only: pressed, that card is done; taken back or moved past, the card is as it was
     for k, r in rows.items():
         if k.count(':') == 1 and (want := steps.get(r['b'].get('review'))) != r['b'].get('step'): update(store, tid, k, step=want)
@@ -1465,7 +1469,7 @@ def _advance(store, tid: int) -> None:
         c = _card(rv) if rv['Status'] != 'pending' else {**_card(rv), 'status': 'passed'}       # ...moved past, as a row that stood reads (above)
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent (card.drawn: greyed where it stood)
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
-        put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
+        with store.lock: put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
         if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
 
 

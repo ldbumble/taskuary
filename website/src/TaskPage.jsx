@@ -2327,7 +2327,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /> }] : [];
   const turnCards = [...replyNode, ...passedCards, ...batches.map((rs) => ({ key: `batch:${rs[0].Batch}`, at: rs[0].CreatedAt || "", rid: rs[0].ReviewId, waits: true, steps: true,
       node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> })), ...replacedCards, ...unsentCards, ...pressedCards.map((g) => ({ key: g.key, at: g.at, rid: g.reviews[0].ReviewId,
-      node: g.held ? <HeldSteps reviews={g.reviews} onChanged={decided} /> : <PassedCard reviews={g.reviews} /> })),
+      // ...a card he pressed is the card he pressed (the owner, 2026-12-04: "Keep the cards the same. Never change them."): the one ReviewDecision
+      // it was while it waited, under its key, settled - every option greyed - never a summary card swapped in at the press
+      node: g.held ? <HeldSteps reviews={g.reviews} onChanged={decided} /> : g.reviews.length === 1 ? <ReviewDecision review={g.reviews[0]} onChanged={decided} />
+        : <PassedCard reviews={g.reviews} /> })),
     ...(inTurns ? askCards : []).map((g) => ({ key: g.key, at: g.reviews[0].CreatedAt || "", rid: g.reviews[0].ReviewId, waits: true, note: g.held ? "" : askNote(g.reviews[0]),
       node: g.held ? <HeldSteps reviews={g.reviews} toRow={inRow && !pendingReview && liveAsks === 1} onChanged={decided} />
         : <ReviewDecision review={g.reviews[0]} toRow={inRow && !pendingReview && proposals.length === 1} onChanged={decided} /> })),

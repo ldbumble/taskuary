@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { PAUSE, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
+import { PAUSE, QUIET, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 // a hand-turned clock and timer, so a test says exactly when he paused
@@ -79,15 +79,30 @@ test("the layer behind the words: each token its own piece, and a mark at the ca
 
 // ---- the asks ------------------------------------------------------------------------------------------------------------------
 
-test("each change asks for the things at once, and once more after a pause for Jev's order - stale answers never drawn", async () => {
+test("a burst asks nothing per keystroke: once he is quiet a moment the things, at a pause Jev's order - stale answers never drawn", async () => {
   const w = clockwork(), asked = [], drawn = [];
   const s = suggester({ ...w, post: async (b) => { asked.push([b.text, b.rank]); return { chips: [b.rank ? ERIN : EMAIL], ranker: b.rank ? "subq" : "plain" }; },
     show: (c, k, ranked) => drawn.push([k, c.map((x) => x.label), ranked]) });
   for (const t of ["e", "em", "email", "email e", "email er"]) { s.typed(t, t.length); await w.pass(40); }
-  assert.deepEqual(asked, [["e", false], ["em", false], ["email", false], ["email e", false], ["email er", false]], "(a) at every change, no Jev while he types");
+  assert.deepEqual(asked, [], "(a) nothing while he types");
+  await w.pass(QUIET);
+  assert.deepEqual(asked, [["email er", false]], "(a) once he is quiet a moment: the box as it stands");
   await w.pass(PAUSE);
   assert.deepEqual(asked.at(-1), ["email er", true], "(b) once he pauses");
   assert.deepEqual(drawn.at(-1), [boxKey("email er", 8), ["Erin Blake"], true]);
+});
+
+// TYPING NEVER WAITS ON SUGGESTIONS (the owner, 2026-12-04: "the typing is now slowed down since it's calculating for prompt completion. Don't
+// like it."): a 40-character burst at 30 ms a key - faster than QUIET - sends no request until it ends, then one plain and one ranked
+test("a 40-character burst sends no request per keystroke, and the same box asked again re-arms nothing", async () => {
+  const w = clockwork(), asked = [];
+  const s = suggester({ ...w, post: async (b) => { asked.push(b.rank); return { chips: [EMAIL] }; }, show: () => {} });
+  const line = "email erin about the plans for tuesday ok";
+  for (let i = 1; i <= 40; i++) { s.typed(line.slice(0, i), i); s.typed(line.slice(0, i), i); await w.pass(30); }
+  assert.deepEqual(asked, [], "no request during the burst");
+  await w.pass(PAUSE);
+  assert.deepEqual(asked, [false, true], "one plain, one ranked, after it");
+  assert.ok(QUIET < PAUSE && QUIET <= 150, "the plain list follows a short quiet gap");
 });
 
 test("a plain answer never overwrites Jev's order, and a Jev that fails leaves the plain list standing", async () => {
@@ -109,7 +124,7 @@ test("a plain answer never overwrites Jev's order, and a Jev that fails leaves t
 test("typing on aborts what was asked; the server's off quiets the box", async () => {
   const w = clockwork(), aborted = [], asked = [];
   const s = suggester({ ...w, show: () => {}, post: (b, signal) => { asked.push(b.text); signal?.addEventListener?.("abort", () => aborted.push(b.text)); return new Promise(() => {}); } });
-  s.typed("draft", 5); s.typed("draft the", 9);
+  s.typed("draft", 5); await w.pass(QUIET); s.typed("draft the", 9);
   assert.deepEqual(aborted, ["draft"]);
   const q = suggester({ ...w, show: () => {}, post: async (b) => { asked.push(`q:${b.text}`); return { chips: [], why: "off" }; } });
   q.typed("reply", 5); await w.pass(PAUSE); q.typed("reply to", 8); await w.pass(PAUSE);
@@ -157,18 +172,33 @@ test("the list stands by his caret, under it in the window's top half and over i
 test("picking only edits his words: the one call is /api/suggest, and a pick calls put, never a send", () => {
   const sc = src("SuggestChips.jsx");
   assert.deepEqual([...sc.matchAll(/api\.(\w+)\("([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`), ["post /api/suggest"]);
-  assert.match(sc, /const take = \(c\) => \{\s*const got = pick\(t, toks, c, at\);/);
+  assert.match(sc, /const take = \(c\) => \{\s*const \{ t: now, toks: tks, put: set \} = ctx\.current, got = pick\(now, tks, c, caretNow\(\)\);/);
   assert.doesNotMatch(sc, /onSend|submit|sendLine|requestSubmit|\/api\/start|assistant\/messages/);
-  assert.match(sc, /const got = cut\(e\.key, t, toks, el\.selectionStart, el\.selectionEnd\);/, "Backspace takes a token whole");
+  assert.match(sc, /const got = cut\(e\.key, now, tks, el\.selectionStart, el\.selectionEnd\);/, "Backspace takes a token whole");
   assert.match(sc, /createPortal\(/); assert.doesNotMatch(sc, /CircularProgress|Spinner|Loading/);
   // ...the recording's findings: the caret is read off the box as it stands (a kept one asked for 'email e' as if after the space, and the
   // list blinked off), and the list stands at the start of the words it is for (it slid with every key)
-  assert.match(sc, /at = el0 && el0\.value === t \? Math\.min\(el0\.selectionStart \?\? t\.length, t\.length\) : t\.length;/);
-  assert.match(sc, /const anchor = starts\.length \? Math\.min\(at, \.\.\.starts\) : at;/);
-  assert.match(sc, /segments\(sg\.text, sg\.toks, sg\.anchor\)/);
+  assert.match(sc, /return el && el\.value === v \? Math\.min\(el\.selectionStart \?\? v\.length, v\.length\) : v\.length;/);
+  assert.match(sc, /const anchor = Math\.min\(asked \?\? lay\.text\.length, lay\.text\.length, \.\.\.starts\);/);
+  assert.match(sc, /segments\(lay\.text, lay\.toks, anchor\)/);
   const css = src("generalWorkspace.css");
   assert.match(css, /\.tq-suggest \{ position: fixed;/, "the list never moves the box");
   assert.match(css, /\.tq-tok-layer \{ position: absolute; z-index: 0;[^}]*pointer-events: none; color: transparent;/, "a token is drawn behind his own text");
+});
+
+// ...AND NOTHING THE SUGGESTIONS DO WRITES HIS WORDS OR REDRAWS HIS BOX: an answer goes to the list's own store, read by the list alone; his
+// words are set only by his own pick (take) or his Backspace through a token (cut) - and the layer behind them is drawn a beat behind
+test("the suggestion path never writes the textarea: answers land in the list's store, the box re-renders for none of them", () => {
+  const sc = src("SuggestChips.jsx"), hook = sc.slice(sc.indexOf("export function useSuggest"), sc.indexOf("const TokenLayer"));
+  const show = hook.slice(hook.indexOf("show: (chips, key) =>"), hook.indexOf("}), [st]);"));
+  assert.match(show, /st\.set\(/); assert.doesNotMatch(show, /put|set\(got|\.value\s*=|setState|setShown/, "an answer only draws the list");
+  assert.deepEqual([...hook.matchAll(/(?<![.\w])(set|put)\((got\.text|[^)]*)\)/g)].map((m) => m[0]), ["set(got.text)", "set(got.text)"], "his words change only by his pick or his Backspace");
+  assert.doesNotMatch(sc, /\.value\s*=[^=]/, "never a write of the box's value");
+  assert.doesNotMatch(hook, /useState\(/, "nothing in the box's own component is redrawn by the list: its state lives in the store");
+  assert.match(sc, /useSyncExternalStore\(sg\.st\.sub/, "only the list subscribes");
+  assert.match(sc, /useDeferredValue\(sg\.layer\)/, "the token layer follows his words a beat behind, off the keystroke");
+  assert.match(sc, /const TokenLayer = React\.memo\(/);
+  assert.doesNotMatch(sc.slice(sc.indexOf("const TokenLayer")), /\}, \[sg\.text\]\)/, "the layer is not measured again per keystroke");
 });
 
 test("Enter carries the tokens: New's start and a task's line post them with his words, read at the press", () => {

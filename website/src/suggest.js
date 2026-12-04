@@ -1,11 +1,14 @@
 // WHAT HE CAN PICK AS HE TYPES (the owner, 2026-12-03: "it's not just suggesting next word but also action cards, like email something ...
 // where you can select action or people while typing"): one controller behind every prompt box (AgentSummary.OneBox, SuggestChips).
-// Each change of his words or caret asks POST /api/suggest at once for the things the words under the caret may stand for (plain match on
-// the server, a few ms) and, after a pause in his typing (PAUSE ms), once more for the same things in the decision model's order (suggest.py (b)).
-// Typing again cancels both; only the answer for the box as it stands now is ever drawn, and a ranked answer is never overwritten by a
-// plain one. A pick is a TOKEN in his words - one unit - and nothing here sends, writes or runs: Enter sends his line, and the tokens in it
+// TYPING NEVER WAITS ON IT (the owner, 2026-12-04: "the typing is now slowed down since it's calculating for prompt completion. Don't like
+// it."): a keystroke only re-arms a timer. After a short quiet gap (QUIET ms) POST /api/suggest is asked for the things the words under the
+// caret may stand for (plain match on the server, a few ms) and, after a pause (PAUSE ms), once more in the decision model's order
+// (suggest.py (b)) - never a request per keystroke. Typing again cancels both; only the answer for the box as it stands now is ever drawn,
+// and a ranked answer is never overwritten by a plain one. Nothing here writes his words: an answer draws the list, never the box.
+// A pick is a TOKEN in his words - one unit - and nothing here sends, writes or runs: Enter sends his line, and the tokens in it
 // go with it as {kind, id, label} for the server to read again (suggest.facts).
 export const PAUSE = 250;
+export const QUIET = 120;            // the quiet gap in his typing before the plain list is asked for
 export const TARGET_MS = 300;        // a list within this of a pause feels live
 const QUIET_MS = 60000;             // the server said off: nothing is asked for a minute
 export const KIND_WORDS = { action: "Act", person: "Person", system: "Connection", table: "Table", task: "Task", file: "File", note: "Hub note" };
@@ -45,8 +48,10 @@ export function pick(text, toks, chip, caret = text.length) {
 
 // The tokens after an edit of the box (`old` -> `now`) made by his typing: the ones before the edit stay, the ones after it move, one the edit
 // touched is words again - and any whose words are no longer exactly its label goes
+const NONE = Object.freeze([]);
 export function reconcile(toks, old, now) {
-  if (!toks?.length || old === now) return toks || [];
+  if (!toks?.length) return NONE;                 // ...the same empty list every time: nothing behind his words redraws for it
+  if (old === now) return toks;
   let p = 0; while (p < old.length && p < now.length && old[p] === now[p]) p++;
   let q = 0; while (q < old.length - p && q < now.length - p && old[old.length - 1 - q] === now[now.length - 1 - q]) q++;
   const oe = old.length - q, d = now.length - old.length;
@@ -121,10 +126,10 @@ export function placeList(caret, box, winH, winW, width = 360, gap = 6) {
 // ---- the asks ---------------------------------------------------------------------------------------------------------------
 // `post(body, signal)` -> {chips, ms, ranker, why}; `show(chips, key, ranked)` draws them for the box `key` ([] hides). `clock` for tests.
 export const boxKey = (text, caret) => `${caret}\u0000${text}`;
-export function suggester({ post, show, pause = PAUSE, clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+export function suggester({ post, show, pause = PAUSE, quiet = QUIET, clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
   timer = setTimeout, untimer = clearTimeout }) {
-  let wait = null, flights = [], seq = 0, quietUntil = 0, went = null, ranked = {};
-  const cancel = () => { if (wait) untimer(wait); wait = null; flights.forEach((c) => c.abort()); flights = []; };
+  let wait = null, soon = null, flights = [], seq = 0, quietUntil = 0, went = null, ranked = {}, armed = null;
+  const cancel = () => { if (wait) untimer(wait); if (soon) untimer(soon); wait = soon = null; armed = null; flights.forEach((c) => c.abort()); flights = []; };
   const ask = (mine, body, k, at) => {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : { abort() {}, signal: null };
     flights.push(ctrl);
@@ -143,18 +148,21 @@ export function suggester({ post, show, pause = PAUSE, clock = () => (typeof per
     // `more`: {picked, skip} - the tokens already in the box
     typed(text, caret = String(text ?? "").length, more = {}) {
       const t = String(text ?? ""), k = boxKey(t, caret);
+      if (armed === k) return;                                     // ...the same box asked again (a keyup after its change): the timers stand
       cancel(); const mine = ++seq;
       if (!t.trim() || t === went) { show([], k, false); return; }  // ...the words he sent, even put back by a start that was refused: until he types
       went = null;
       if (clock() < quietUntil) return;
+      armed = k;
       const at = clock(), body = { text: t, caret, ...more };
-      ask(mine, { ...body, rank: false }, k, at);
+      // ...nothing on the keystroke itself: the plain list once he is quiet a moment, the ranked one at a pause
+      soon = timer(() => { soon = null; if (mine === seq) ask(mine, { ...body, rank: false }, k, at); }, Math.min(quiet, pause));
       wait = timer(() => { wait = null; if (mine === seq) ask(mine, { ...body, rank: true }, k, at); }, pause);
     },
     cancel,
     // ...he sent these words: the list goes, and nothing is drawn or asked for them again until the box holds other words
     sent(text) { cancel(); seq++; went = String(text ?? ""); show([], boxKey(went, went.length), false); },
-    get pending() { return !!(wait || flights.length); },
+    get pending() { return !!(wait || soon || flights.length); },
   };
 }
 

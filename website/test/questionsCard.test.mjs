@@ -80,8 +80,12 @@ test("drawn by the one review card: every question on it, a pick per choice, no 
   assert.match(picks, /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answers</, "every question has choices: one Send, lit once he picks");
   const after = settled(pressed);
   assert.match(after, /data-tq-pressed="approved"[^>]*>✓ Answered</);
-  assert.deepEqual([...after.matchAll(/data-tq-ask-answer=""[^>]*>([^<]*)</g)].map((m) => m[1]), ["Locals", "One page", "No answer"]);
-  assert.doesNotMatch(after, /data-tq-ask-choice=|<textarea/, "nothing left to press or type");
+  // ...SETTLED, EVERY CHOICE IT HAD, GREYED, THE ONE HE PICKED MARKED (the owner, 2026-12-04: "keep the options that were there just gray them out")
+  assert.deepEqual([...after.matchAll(/data-tq-ask-answer=""[^>]*>([^<]*)</g)].map((m) => m[1]), ["Locals", "No answer"]);
+  assert.deepEqual([...after.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Home, Menu, Contact", "One page", "Warm", "Plain"], "every choice stays");
+  assert.deepEqual([...after.matchAll(/<button[^>]*disabled=""[^>]*aria-pressed="(true|false)"[^>]*data-tq-ask-choice="([^"]*)"/g)].map((m) => [m[2], m[1]]),
+    [["Home, Menu, Contact", "false"], ["One page", "true"], ["Warm", "false"], ["Plain", "false"]], "all greyed, the picked one marked");
+  assert.doesNotMatch(after, /<textarea|<button(?![^>]*disabled="")/, "nothing left to press or type");
 });
 
 // THE ONE QUESTION ITS TOOL ASKED IS THE SAME CARD (the owner, 2026-11-27: a routine's agent asked "what idea?" and his chat drew a plain line -
@@ -110,7 +114,9 @@ test("a question asked in words is the questions card, answered as one line, and
   // line that is taken away breaks locked rule 10, so the card is what stops repeating them): the question stays, ticked
   assert.doesNotMatch(done, /data-tq-ask-answer=|Approvals that wait/, "the answer is not restated");
   assert.deepEqual([...done.matchAll(/data-tq-ask-question="">.*?data-tq-ask-said=""[^>]*>✓<\/span>([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
-  assert.doesNotMatch(done, /data-tq-ask-choice=|<textarea|data-tq-press=/, "nothing left to press or type");
+  assert.deepEqual([...done.matchAll(/<button[^>]*disabled=""[^>]*data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Skip today"], "its choice stays, greyed");
+  assert.match(done, /data-tq-kept-press="approve"[^>]*>Send answer</, "and its Send, greyed");
+  assert.doesNotMatch(done, /<textarea|<button(?![^>]*disabled="")|data-tq-press=/, "nothing left to press or type");
 });
 
 test("his line in the box carries the picks he made on a card it answers, each to its own question, once", async () => {

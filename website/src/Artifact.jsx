@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import { PressedButton } from "./PassedCard.jsx";
+import { KeptPresses, PressedButton, keptRow, tookOf } from "./PassedCard.jsx";
 import { CcRow, DraftField, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
@@ -100,8 +100,16 @@ const useKeptBox = (waits, id, free = false) => {
   }, [waits]);
   return [el, kept, wide];
 };
+// ...ITS PRESS ROW AS IT WAITED, BY CARD (the owner, 2026-12-04: a settled card keeps every option it had, greyed): a caller that draws no press
+// once settled still shows the buttons it had
+const PRESSES = new Map();
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
-  lit = "", nowrap = false, tail = null, after = null, failed = "", hold = false, under = null, items = null, barRef = null, onView = null, connect = null, children, ...rest }) {
+  lit = "", nowrap = false, tail = null, after = null, failed = "", hold = false, under = null, items = null, barRef = null, onView = null, connect = null, settled = null, children, ...rest }) {
+  // ...SETTLED (pressed, dismissed, answered, set aside): the same row, every button greyed, the one he took marked - never taken away.
+  // `settled`: true, or the mark of the press it took where no `after` says it ("approved", "dismissed")
+  const over = settled ?? !!after, bulk = useContext(InBulk);
+  if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin)) PRESSES.set(String(id), keptRow(press));
+  const keptPress = over && !bulk ? PRESSES.get(String(id)) || keptRow(press) : [];
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
   // named a Connect drawn only once the task was opened again): its press first, the card's own after it - never twice
@@ -111,7 +119,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // ...`hold`: a press of his said something on it (it failed, it could not go) - said in the box it has
   const [box, kept, wide] = useKeptBox(state === "waiting" && !after && !failed && !hold, id, kind === "bulk");
   const note = useMemo(() => whySources(why), [why]);
-  const anyLit = press.some((v) => v.id === lit && !v.hidden), bulk = useContext(InBulk);
+  const anyLit = press.some((v) => v.id === lit && !v.hidden);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03; walk 42: a settled or set-aside card's head scrolled away - its kept box scrolled
     // the frame itself, and a sticky head sticks inside the box that scrolls): the frame never scrolls, what is under its head does
@@ -134,7 +142,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {items && <Items items={items} />}
       {children}
       <CardSources sources={note.sources} />
-      {after ? <After a={after} /> : !bulk && (press.length > 0 || tail) && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
+      {after ? <After a={after} press={keptPress} /> : over ? keptPress.length > 0 && <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
+        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} took={typeof settled === "string" ? tookOf(keptPress, settled) : null} /></Box>
+        : !bulk && (press.length > 0 || tail) && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap ? "nowrap" : "wrap", ...(nowrap ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
         {tail}
@@ -232,8 +242,9 @@ function Press({ v, lit, anyLit }) {
 }
 
 // ...what the press did, where its buttons stood: the press it took, drawn pressed, and where it went - one mark for every card (PressedButton)
-const After = ({ a }) => (
-  <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0 }}>
+const After = ({ a, press = [] }) => (
+  <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0, flexWrap: press.length ? "wrap" : "nowrap" }}>
+    <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
     {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
       <CircularProgress size={11} color="inherit" />{a.label}</Typography> : <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
     {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it */}
@@ -304,7 +315,8 @@ export const Picks = ({ label, choices, value, onPick, disabled = false, attr })
         <Button size="small" disableElevation fullWidth variant={on ? "contained" : "outlined"} aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
           onClick={() => onPick(c.value)} sx={{ textTransform: "none", justifyContent: "flex-start", alignItems: "baseline", textAlign: "left", gap: 0.75 }}>
           <Box component="span" aria-hidden="true" data-tq-pick-n="" sx={{ minWidth: "1.6em", flexShrink: 0, fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{i + 1}.</Box>
-          <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box></Button></Box>; })}
+          <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box>
+          {disabled && on && <Box component="span" data-tq-pick-took="" aria-label="picked" sx={{ ml: "auto", pl: 0.75, flexShrink: 0 }}>✓</Box>}</Button></Box>; })}
   </Box>);
 
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no
@@ -317,7 +329,13 @@ export const Ask = ({ f }) => {
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.said && <Box component="span" data-tq-ask-said="" aria-label="Answered" sx={{ color: "var(--tq-ok, #3d7a4f)", mr: 0.5 }}>✓</Box>}{f.label}</Typography>
-    {f.said ? null : !f.editable ? (f.value || choices.length > 0) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.value ? INK : FAINT, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.value || "No answer"}</Typography>
+    {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
+        the one he picked marked; his own words under their choice; a question with no choices, his answer */}
+    {!f.editable ? <>
+      {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
+      {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {own ? otherWords(q, f.value) : f.value}</Typography>}
+      {!f.said && !f.value && choices.length > 0 && <Typography data-tq-ask-answer="" sx={{ fontSize: 12, lineHeight: 1.5, color: FAINT }}>No answer</Typography>}</>
       : choices.length > 0 && <>
         <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />

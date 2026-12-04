@@ -10,7 +10,7 @@ import { heldCard } from "./reviewProposal.js";
 import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
-import { MovedPast, PressedButton } from "./PassedCard.jsx";
+import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
 import { asLive } from "./cardView.js";
 import Artifact from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
@@ -59,7 +59,8 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           <Button size="small" disabled={!!busy} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: ALERT_INK }}>Dismiss</Button>
           {!!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}
         </> : <>
-          {/* ...the press it took, drawn pressed, and what came of it on the same line */}
+          {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}
+          {((k) => <KeptPresses press={k} took={tookOf(k, c.pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}
           <PressedButton pressed={c.pressed} />
           <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{c.said}
             {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>

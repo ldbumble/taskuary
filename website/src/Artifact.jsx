@@ -252,9 +252,11 @@ const After = ({ a, press = [], bare = false }) => (
     <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
     {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
       <CircularProgress size={11} color="inherit" />{a.label}</Typography> : !bare && <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
-    {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it */}
+    {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it: it takes the room
+        left on that line (flex-basis 0), never wrapping to a line of its own under the kept presses (the card gallery, 2026-12-04: the kept box
+        cut it in half) */}
     {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" title={a.line || undefined}
-      sx={{ fontSize: 12, color: DIM, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      sx={{ fontSize: 12, color: DIM, flex: "1 1 0", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
       {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
         {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
   </Box>

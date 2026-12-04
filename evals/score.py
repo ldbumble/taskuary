@@ -559,7 +559,14 @@ CHECKS = {k[6:]: v for k, v in globals().items() if k.startswith('check_')}
 def asks(R: Record) -> int:
     "How many things were put to him: each card (a list or a set of tabs is one), each held step, each question."
     # ...the agent's questions as one card are counted by their answers, as a question asked any other way is - never twice
-    return len({(c['task'], c['batch'] or c['rid']) for c in R.cards if (c['status'] != 'superseded' or c['error']) and c['action'] != 'questions'}) + len([d for d in R.did if d['do'] == 'answer'])
+    # ...and a step on a page drawn on the card his press began as that card's next step (locked rule 5: its sign-in "drawn on that card, as its
+    # next step"; page_step `card`) is that card's, never one more thing put to him
+    by = {c['rid']: c for c in R.cards}
+    def unit(c):
+        on = str(c['proposal'].get('card') or '') if c['action'] == 'page_step' else ''
+        k = (by.get(int(on)) if on.isdigit() else None) or c
+        return (c['task'], k['batch'] or k['rid'])
+    return len({unit(c) for c in R.cards if (c['status'] != 'superseded' or c['error']) and c['action'] != 'questions'}) + len([d for d in R.did if d['do'] == 'answer'])
 
 
 def metrics(R: Record) -> dict:

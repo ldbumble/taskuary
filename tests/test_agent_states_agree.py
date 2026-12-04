@@ -109,3 +109,10 @@ class AgentStatesAgreeTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_an_agent_task_he_closed_himself_is_on_the_board_s_finished_column():
+    """The owner, 2026-12-03: the finished column held one card on a day an agent did twelve tasks - each closed by his own press (Mark done,
+    All read, Next), keyed 'closed', and 'closed' named no column. Finished today is finished today, whoever pressed it."""
+    from taskuary import taskstate
+    assert taskstate.column('closed') == taskstate.column('agentdone') == 'agentdone'

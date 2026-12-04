@@ -26,7 +26,9 @@ from .processing_unread import OWNER_ACTORS, finish_evidence
 
 # the Board's columns, left to right: what each holds (T2, T3)
 BOARD = (('queued', ('queued', 'held', 'start_failed', 'retrying')), ('working', ('working',)), ('blocked', ('blocked',)),
-         ('left', ('saved', 'stopped')), ('agentdone', ('agentdone', 'approve', 'chat_done', 'owed', 'unsendable')))
+         ('left', ('saved', 'stopped')), ('agentdone', ('agentdone', 'approve', 'chat_done', 'owed', 'unsendable', 'closed')))
+# ...an agent's task he closed himself (Mark done, All read, Next) is finished work of today too (the owner, 2026-12-03: "i thought it's supposed
+# to keep everything from today in finished" - twelve agent tasks closed by his press were on no column); the Board keeps agent work only
 
 
 def _general_waiting(store, t) -> bool:

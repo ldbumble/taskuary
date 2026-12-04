@@ -2607,6 +2607,11 @@ class GeneralSession:
             r = brainroute.choose(self.store, 'general', self.store.get_task(self.task_id), want_pick=self.pick)
             if r.off != self.pick: return
             to, model, line, back = r.pick, r.model or None, f'Running on {say(r.pick)} - {say(self.pick)} {no}.', back or self.pick
+        # ...AND A TASK WHOSE LEVEL MOVED RUNS ON THAT LEVEL'S AI FROM ITS NEXT TURN (set_level, a later mail's triage, his correction): a session
+        # on the AI one level is set to moves to the one its level now names - an AI no level names is his own pick, and stays
+        elif self.pick in {v['pick'] for v in brainroute.by_level(self.store).values()} and \
+                (r := brainroute.choose(self.store, 'general', self.store.get_task(self.task_id))).level and r.pick != self.pick:
+            to, model, line = r.pick, r.model or None, f'Running on {say(r.pick)} - this task is {r.level} work now.'
         else: return
         if to != self.pick: self.select_provider(pick=to, model=model)
         self.stood_for = '' if to == back else back
@@ -4138,8 +4143,6 @@ def start_session(store, tid: int, connector_id=None, model=None, actor='owner',
     if not session_for(tid) and ingest.mark_browser(store, tid): task = store.get_task(tid) or task
     from . import agentdesktop
     if not session_for(tid) and agentdesktop.mark_from_triage(store, tid): task = store.get_task(tid) or task      # ...and the desktop's
-    from . import triage
-    if not session_for(tid): triage.judge_level(store, tid)      # ...and its level, where nothing judged it: it picks the AI routing sets for it
     # A WORKFLOW RUN starts on its workflow's brain - the general agents' own unless it asked for a harder model or more effort
     # (workflows.brain). Only a first start nobody steered: a saved conversation or the owner's pick at the strip stands.
     if task.get('Source') == 'workflow' and connector_id is None and not model and not pick and not store.saved_session(tid) and not session_for(tid):

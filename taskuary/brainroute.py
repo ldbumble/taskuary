@@ -133,8 +133,7 @@ def why_for_task(store, task_id) -> str:
 
 def judged(store, task) -> dict:
     """{difficulty, sure, data_class, by} - triage's judgements on this task, or the owner's correction of them; '' / None where no
-    verdict gave one. Standard and ordinary are what an unjudged task reads as - a task he started himself with no level among them:
-    nothing steps up on a judgement nobody made. The level (difficulty) is his correction where he made one, else triage's
+    verdict gave one. How an unjudged task's work routes is facts'. The level (difficulty) is his correction where he made one, else triage's
     (store.judge_task), and picks the AI Settings > AI routing gives it (choose). How sure is his alone."""
     tid = task.get('TaskId') if isinstance(task, dict) else task
     try: j = store.task_judged(int(tid)) if str(tid or '').isdigit() else {}
@@ -391,13 +390,16 @@ def _people(store, task) -> set:
 
 
 def facts(store, job: str, task=None) -> dict:
-    "What a rule may match on: the job and the task's judgements - an unjudged task reads as standard and ordinary."
+    """What a rule may match on: the job and the task's judgements - an unjudged task reads as ordinary, and as standard; an agent's work on
+    a task nothing judged reads as HARD where he set an AI per level (the owner, 2026-12-04: "Can we start agent on hard and ask it to change
+    to the correct level instead of triage") - its agent sets the level it reads (agenttools set_level), from its next turn on."""
     j, o = judged(store, task) if task else {}, ''
     if task:
         from . import origin
         try: o = origin.of_task(store, task['TaskId'])[0]
         except Exception: o = ''
-    return {'job': job, 'difficulty': j.get('difficulty') or 'standard', 'data_class': j.get('data_class') or 'ordinary', 'origin': o,
+    unjudged = 'hard' if task and job in LEVEL_JOBS and by_level(store) else 'standard'
+    return {'job': job, 'difficulty': j.get('difficulty') or unjudged, 'data_class': j.get('data_class') or 'ordinary', 'origin': o,
             'person': _people(store, task)}
 
 

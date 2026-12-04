@@ -5,7 +5,7 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
-import functools, hashlib, json, logging, os, re, sqlite3, threading, time
+import functools, hashlib, json, logging, os, re, sqlite3, threading, time, weakref
 from . import turnend            # ...every closer of a turn's row ends it there (turnend.close_row: its state and when it ended)
 
 logger = logging.getLogger(__name__)
@@ -220,6 +220,7 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     - so what the agent did after it heard him is below his line by construction. The files a step made ride on its own row.
     `turns`: the row is the turn's that last updated it (a plan) - updated after his line, it is drawn anew below it, the old one left as it stood."""
     key = f's:{sid}:{ref}'
+    step = with_stat(step)
     # ...A VIEW IS THE CALL TASKUARY TOOK (shown), never the trace's echo of it: one road drew nothing (the stand-in, Codex inside its exec) and
     # one would draw it twice. Only an echo that failed stands, as the try it was
     if step.get('k') == 'tool' and SHOW.fullmatch(str(step.get('name') or '')) and sid != SHOWN and step.get('status') != 'failed': return 0
@@ -379,7 +380,27 @@ def steps_of(store, tid: int, sid: str, steps: list) -> None:
         step(store, tid, sid, ref, x, state=x.get('status'))
 
 
-def read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True) -> dict:
+# ...BUILT ONCE PER NAME (stamp): a task opened again with nothing written since is the chat it was - its ~1,700 rows were read and their 13 MB
+# parsed on every open (2026-12-04). Kept for the few tasks last read, a copy handed out each time (the serve marks what it hands)
+_BUILT: dict = {}
+BUILT_KEEP = 8
+
+
+def read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, name: str = None) -> dict:
+    """`name`: the chat's name as the caller read it before this read (stamp) - the same name read before is the same chat, built then."""
+    import pickle
+    k = (id(store), int(tid), level or '', bool(ending))
+    if name and not catch and (hit := _BUILT.get(k)) and hit[0] == name and hit[2]() is store:
+        with store.pinned_read(): side = also() if also else None
+        return {**pickle.loads(hit[1]), **({'also': side} if also else {})}
+    got = _read(store, tid, level, ending, also, catch)
+    if name and not catch:
+        if len(_BUILT) >= BUILT_KEEP and k not in _BUILT: _BUILT.pop(next(iter(_BUILT)))
+        _BUILT[k] = (name, pickle.dumps({x: y for x, y in got.items() if x != 'also'}, protocol=5), weakref.ref(store))
+    return got
+
+
+def _read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True) -> dict:
     """`level`: how much of each turn's work is shown (detailed) - the task's own, else its kind's setting.
     The task's chat in its one order: top-level rows by their place, each turn with its steps and its cards and failures, each card at
     the step it came after. `ending`: the turn's answer is filed and its session has not let
@@ -1158,23 +1179,109 @@ def _cut(s: dict, out: str, more: str) -> dict:
     return {'cut': len(out), **({'count': n} if j and (n := _count(out)) is not None else {})}
 
 
+# ...AND SO IS ITS EDIT'S DIFF (2026-12-04: a turn of an AI card's agent rode with 100-250 KB - each edit its whole file before and after, as ACP
+# hands it, conversation.acp_of_trace): a long one carries what its shut row says - "Edited totals.py (+12 −3)" - and its diff comes with the
+# outputs when he opens it (turn_edits). The counts are the page's own (diffView.lineOps): lines removed and added, past the common head and tail
+EDIT_SHORT, DIFF_CAP = 2000, 4_000_000
+_AT_WORK = ('kind', 'state', 'at', 'verb')
+
+
+def _lines(t) -> list:
+    "A text's lines as the page splits them (diffView.linesOf)."
+    ls = str(t or '').replace('\r\n', '\n').split('\n') if t else []
+    return ls[:-1] if ls and ls[-1] == '' else ls
+
+
+def _lcs(a: list, b: list) -> int:
+    "The length of the longest common run of lines `a` and `b` (bit-parallel: a few big-number steps a line)."
+    mask, at = (1 << len(b)) - 1, {}
+    for j, x in enumerate(b): at[x] = at.get(x, 0) | (1 << j)
+    v = mask
+    for x in a: u = v & at.get(x, 0); v = ((v + u) | (v - u)) & mask
+    return len(b) - bin(v).count('1')
+
+
+def _changed(old, new) -> tuple:
+    "(added, removed) lines from `old` to `new`, as the page's diff counts them (diffView.lineOps)."
+    a, b = _lines(old), _lines(new)
+    p = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    s = next((i for i, (x, y) in enumerate(zip(reversed(a[p:]), reversed(b[p:]))) if x != y), min(len(a), len(b)) - p)
+    A, B = a[p:len(a) - s], b[p:len(b) - s]
+    same = 0 if len(A) * len(B) > DIFF_CAP else _lcs(A, B)
+    return len(B) - same, len(A) - same
+
+
+def edit_stat(e: dict) -> tuple:
+    """(added, removed, all added) of an edit as its row draws it (chatStream.editRow over diffView.editHunks): its own hunks, a patch's lines,
+    or its parts' before and after."""
+    if isinstance(e.get('hunks'), list): ls = [l for h in e['hunks'] for l in (h or {}).get('lines') or []]
+    elif e.get('patch') is not None:
+        ls, on = [], False
+        for l in str(e['patch']).replace('\r\n', '\n').split('\n'):
+            if l.startswith('@@'): on = True
+            elif on and l[:1] in (' ', '+', '-', '\\'): ls.append(l)
+            elif not on and l[:1] in ('+', '-') and not l.startswith(('+++ ', '--- ')): on = True; ls.append(l)
+    else:
+        parts = [p for p in e.get('parts') or [] if isinstance(p, dict)]
+        got = [_changed(p.get('old'), p.get('new')) for p in parts]
+        plus, minus = sum(x[0] for x in got), sum(x[1] for x in got)
+        return plus, minus, plus > 0 and minus == 0 and all(not _lines(p.get('old')) for p, x in zip(parts, got) if x[0])
+    plus, minus = sum(1 for l in ls if l[:1] == '+'), sum(1 for l in ls if l[:1] == '-')
+    return plus, minus, bool(ls) and plus == len(ls)
+
+
+def _size(e: dict) -> int: return sum(len(str(v)) for p in e.get('parts') or [] if isinstance(p, dict) for v in p.values()) + len(str(e.get('patch') or '')) + \
+    sum(len(str(l)) for h in e.get('hunks') or [] if isinstance(h, dict) for l in h.get('lines') or [])
+
+
+def with_stat(step: dict) -> dict:
+    "A step as it is written: a long edit with its counts (`stat`, edit_stat) worked out once, here - never on every read of the chat."
+    e = step.get('edit')
+    if not isinstance(e, dict) or e.get('stat') or _size(e) <= EDIT_SHORT: return step
+    return {**step, 'edit': {**e, 'stat': list(edit_stat(e))}}
+
+
+_STATS: dict = {}                      # ...a row written before its counts were: worked out once in this run, by its key and size
+
+
+def _edit_cut(s: dict, more: str) -> dict:
+    "What a finished turn's edit row carries of its diff: all of it where it is short - else its counts (`cut`: its size)."
+    e = s.get('edit')
+    if not more or not isinstance(e, dict) or (size := _size(e)) <= EDIT_SHORT: return {}
+    if not (st := e.get('stat')):
+        if len(_STATS) > 4096: _STATS.clear()
+        st = _STATS.get(k) if (k := (s.get('id'), size)) in _STATS else _STATS.setdefault(k, edit_stat(e))
+    plus, minus, wrote = st
+    return {'edit': {'cut': size, 'plus': plus, 'minus': minus, **({'wrote': True} if wrote else {})}}
+
+
 def tool_row(s: dict, more: str = '') -> dict:
-    "One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut)."
+    """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
+    and its long diff (_edit_cut)."""
     verb = _verb(s.get('name')); on = _on(s, verb)
-    return {**{k: v for k, v in s.items() if k not in ('output', 'out')}, 'line': s.get('did') or (f'{verb} {on}'.strip() if on else verb), 'verb': verb,
-            **({'outcome': o} if (o := outcome(s)) else {}), **_cut(s, str(s.get('output') or s.get('out') or ''), more)}
+    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, 'line': s.get('did') or (f'{verb} {on}'.strip() if on else verb), 'verb': verb,
+           **({'outcome': o} if (o := outcome(s)) else {}), **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
+    return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
 
 
 def turn_outputs(store, tid: int, n: int) -> dict:
     "{step id: its output, capped as a row carries it} for turn row `n` of task `tid` - what a finished turn's shut rows left out (_cut)."
+    out = {}
+    for k, b in _turn_tools(store, tid, n):
+        if (o := _capped(b.get('output') or b.get('out')).get('output')): out[k] = o
+    return out
+
+
+def turn_edits(store, tid: int, n: int) -> dict:
+    "{step id: its edit} for turn row `n` of task `tid` - the diffs a finished turn's edit rows left out (_edit_cut)."
+    return {k: b['edit'] for k, b in _turn_tools(store, tid, n) if isinstance(b.get('edit'), dict) and _edit_cut(b, 'more')}
+
+
+def _turn_tools(store, tid: int, n: int) -> list:
     with store.pinned_read():
         rows = store._rows("SELECT s.Key, s.Body FROM chatlog s JOIN chatlog t ON t.Id = s.Parent WHERE t.Id=? AND t.TaskId=? AND t.Kind='turn' AND s.Kind='step'",
                            (int(n), int(tid)))
-    out = {}
-    for r in rows:
-        b = json.loads(r['Body'] or '{}')
-        if b.get('k') == 'tool' and (o := _capped(b.get('output') or b.get('out')).get('output')): out[r['Key']] = o
-    return out
+    return [(r['Key'], b) for r in rows if (b := json.loads(r['Body'] or '{}')).get('k') == 'tool']
 
 
 def pushed(store, tid: int, n: int) -> dict:
@@ -1206,6 +1313,10 @@ def detailed(turn: dict, level: str, more: str = '') -> dict:
     if turn.get('kind') != 'turn': return turn
     # ...`more`: where its outputs are fetched once it is over (tool_row) - a turn at work carries them, its rows' newest output drawn as it comes
     steps = tool_rows(turn.get('steps') or [], more if turn.get('state') not in LIVE else '')
+    # ...and a finished turn's rows without what only a row at work is drawn from: its log row's kind and state, and its clock (a working line's)
+    # ...nor its file where its arguments name it (the page reads it off them: chatStream.editOf)
+    if turn.get('state') not in LIVE: steps = [{k: v for k, v in s.items() if k not in _AT_WORK and not (k == 'file' and v in (s.get('args') or {}).values())}
+                                               for s in steps]
     if more and any(s.get('cut') for s in steps): turn = {**turn, 'more': more}
     if level in ('steps', 'everything') and turn.get('state') not in LIVE: return {**turn, 'steps': steps, 'level': level}
     # ...every row stays in its order (`steps`); how many the fold holds is counted (`folded`) - its one line is the page's, said from the rows
@@ -1698,7 +1809,7 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     else: advance_soon(store, tid, whole=True)
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again
     name = stamp(store, tid, level or '')
-    got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False); w = got.pop('also')      # ...one view of the hand-over
+    got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False, name=name); w = got.pop('also')      # ...one view of the hand-over
     # ...the same rule on what this read holds (its answer may be filed between the check above and the read): the newest thing a finished
     # turn with nothing heard under it and no line of his waiting - nothing works, no dots under a finished answer
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)

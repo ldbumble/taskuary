@@ -99,15 +99,18 @@ export function editOf(e, res, running = false) {
   if (!d.edit && describeCall(e.name, a).kind !== "edit") return null;
   const edit = d.edit || null, file = d.file || FILE_KEYS.map((k) => a[k]).find(Boolean) || "";
   // ...a log's own edit row stands even with no diff kept; a trace's call is a row of its own only when it carries one
-  return edit || d.file ? editRow({ name: e.name, edit, file, running: running && !res }) : null;
+  return edit || d.file ? editRow({ name: e.name, edit, file, running: running && !res, id: d.tool_call_id, more: d.more }) : null;
 }
+// ...A FINISHED TURN'S LONG DIFF IS FETCHED WHEN HE OPENS IT (chatlog._edit_cut: the open carried the whole file before and after, 100-250 KB a
+// turn): its row carries the counts it is drawn with (`cut`), the same as its hunks give, and where its diff comes from (`more`, the step's `id`)
 export const editRow = (s) => {
-  const hunks = editHunks(s.edit), { plus, minus } = stat(hunks), file = s.file || "";
-  const wrote = /^(write|writefile|createfile)$/i.test(String(s.name || "").replace(/[^a-z]/gi, "")) || (hunks.length && hunks.every((h) => h.lines.every((l) => l[0] === "+")));
+  const cut = s.edit?.cut ? s.edit : null, hunks = cut ? [] : editHunks(s.edit), { plus, minus } = cut || stat(hunks), file = s.file || "";
+  const wrote = /^(write|writefile|createfile)$/i.test(String(s.name || "").replace(/[^a-z]/gi, "")) || (cut ? !!cut.wrote : hunks.length && hunks.every((h) => h.lines.every((l) => l[0] === "+")));
   // ...an edit still being made is "Editing x", never "Edited x (+1 −1)" over a call that has not returned (and the working line says it, workingLine)
   // - its verb in the present by the one table every running step is worded by (agentSteps.present), never a pair of its own
   const did = wrote ? "Wrote" : "Edited", verb = s.running ? present(did) : did;
-  return { type: "edit", file, wrote: !!wrote, running: !!s.running, summary: `${verb} ${baseName(file) || "a file"}${hunks.length && !s.running ? ` (+${plus} −${minus})` : ""}`, plus, minus, hunks };
+  return { type: "edit", file, wrote: !!wrote, running: !!s.running, summary: `${verb} ${baseName(file) || "a file"}${(cut || hunks.length) && !s.running ? ` (+${plus} −${minus})` : ""}`, plus, minus, hunks,
+    ...(cut && s.more ? { cut: true, more: s.more, id: s.id } : {}) };
 };
 // THE PLAN IS A CHECKLIST, the newest one of the turn where it was last updated - never "Updated its plan (3 steps)" six times over
 const PLAN_MARK = { completed: "done", done: "done", in_progress: "now", now: "now" };

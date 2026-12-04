@@ -13,7 +13,7 @@ WAITS FOR IT - never on the gateway directly
 (the owner, 2026-12-01: "it can't talk to gateway directly. That would break the whole thing"): where its CLI is missing, installing or
 cannot start, the task is queued (NotReady), said in one line naming the card and its press (said), and started when the card's Install or
 Update lands (ready_again). "If something doesn't work you go to card to try to reinstall" - the press is on the card (line)."""
-import json, os, re
+import json, os, re, threading
 from pathlib import Path
 
 from loguru import logger
@@ -76,23 +76,70 @@ def where(name: str, install: bool = True) -> str:
     return ''
 
 
-def road(store, pick) -> str:
+def road(store, pick, install: bool = True) -> str:
     """The pick an API card's agent runs on: `cli:card-<id>` - its harness, here or still to come (a start waits for it: ensure) - else
-    the pick itself. Its harness is installed in the background where it is missing (where)."""
+    the pick itself. Its harness is installed in the background where it is missing (where) - unless `install` is False: a read's."""
     if not ON or not (c := _card(store, pick)): return str(pick or '')
-    t, cfg, _ = _cfg(store, c['ConnectorId'])
-    where(harness_of(cfg, t))
+    if install:
+        t, cfg, _ = _cfg(store, c['ConnectorId'])
+        where(harness_of(cfg, t))
     return f"cli:{PREFIX}{c['ConnectorId']}"
 
 
 def ready(store, pick) -> str:
-    """`cli:card-<id>` where the card's harness runs here now (installed, and its settings read), else ''. Asked once per page read
-    (readonce): every brain lookup of a task open asks it of every card - 124 times, each reading the card and finding its CLI again."""
+    """`cli:card-<id>` where the card's harness runs here now (installed, and its settings read), else ''. A READ: it answers from what the
+    card's last look found (known) - it never starts its CLI, writes its settings or installs it (a task open started Codex four times to ask
+    its version and read its settings - 0.4 s of a first open, 2026-12-04). Asked once per page read (readonce)."""
     from .readonce import kept
     def ask():
-        r = road(store, pick)
-        return r if (cid := card_id(r)) is not None and not why_not(store, cid) else ''
+        if not ON or not (c := _card(store, pick)): return ''
+        return f"cli:{PREFIX}{c['ConnectorId']}" if not known(store, c['ConnectorId']) else ''
     return kept(('harness.ready', id(store), str(pick or '')), ask)
+
+
+# WHAT A CARD'S LAST LOOK FOUND (why_not - its CLI asked its version and to read the card's settings, the settings written): kept per card with
+# what it was asked of - the card's settings and its CLI's binary. Every read answers from it (ready); a look runs where a start needs the
+# truth (ensure), and behind a read that finds the card or its CLI changed since, or never looked at in this run (look_soon)
+_KNOWN: dict = {}                      # card -> (what it was looked at as, why_not's answer)
+_LOOKING: set = set()
+
+
+def _seen_as(store, cid) -> tuple:
+    t, cfg, _ = _cfg(store, cid)
+    h = harness_of(cfg, t)
+    return h, (h, _stamp(where(h, install=False)), json.dumps(cfg, sort_keys=True, default=str))
+
+
+def known(store, cid) -> str:
+    """why_not's answer for card `cid` as its last look found it - never asking its CLI. Its CLI not here: 'missing' or 'installing' (a look on
+    disk). Not looked at as it is now: the look runs behind this read, and the last answer stands meanwhile - none yet, it runs."""
+    h, key = _seen_as(store, cid)
+    if not where(h, install=False):
+        from . import cliinstall
+        st = cliinstall.state()
+        return 'installing' if st.get('phase') == 'installing' and st.get('name') == h else 'missing'
+    hit = _KNOWN.get(int(cid))
+    if not hit or hit[0] != key: look_soon(store, cid)
+    return hit[1] if hit else ''
+
+
+def look_soon(store, cid) -> None:
+    "Card `cid` looked at (why_not) on a thread of its own, once at a time - its answer kept for every read after (known)."
+    if int(cid) in _LOOKING: return
+    _LOOKING.add(int(cid))
+    def go():
+        try: why_not(store, cid)
+        except Exception as e: logger.info(f'harness: card {cid} was not looked at - {e}')
+        finally: _LOOKING.discard(int(cid))
+    threading.Thread(target=go, name=f'harness-look-{cid}', daemon=True).start()
+
+
+def look_all_soon(store) -> None:
+    "Every active AI card with a harness looked at behind the start of the app (look_soon): the first task open reads what they found."
+    if not ON: return
+    from .readonce import connectors
+    for c in connectors(store):
+        if _card(store, f"connector:{c['ConnectorId']}"): look_soon(store, c['ConnectorId'])
 
 
 # WHY A CARD'S HARNESS DOES NOT RUN, kept per card from its last start or look (row): Codex reads a config.toml it cannot parse as no config
@@ -132,7 +179,14 @@ def _unreadable(cmd: str, home: Path) -> str:
 
 
 def why_not(store, cid) -> str:
-    "'' where card `cid`'s harness runs here now; else 'missing', 'installing' or what it said when it would not start (fault)."
+    """'' where card `cid`'s harness runs here now; else 'missing', 'installing' or what it said when it would not start (fault). THE LOOK: it
+    may ask its CLI and write its settings - a start's (ensure) and a look's behind a read (look_soon), never a read's; kept for reads (known)."""
+    key = _seen_as(store, cid)[1]
+    try: why = _why_not(store, cid)
+    except Exception as e: _KNOWN[int(cid)] = (key, str(e) or type(e).__name__); raise     # ...a card it cannot even be set up for runs nothing
+    _KNOWN[int(cid)] = (key, why)
+    return why
+def _why_not(store, cid) -> str:
     t, cfg, _ = _cfg(store, cid)
     h = harness_of(cfg, t)
     if not where(h):

@@ -248,7 +248,11 @@ def called(store, r: dict) -> str:
 # dismissed" - "everything should queue"): whatever road raised it - a held call, a session at rest, run_system, a routine's step, a restart -
 # a card of the line is a unit here, and only the head is on his screen. The rest wait behind it, in the order raised, each drawn at the foot of
 # his chat as the one before it is settled. A held call waits at its card until it is the head and settled, so the road never notices
-def state(store, tid: int) -> dict: return fresh(store, ('state', int(tid)), lambda: _state(store, tid))
+def state(store, tid: int) -> dict: return fresh(store, ('state', int(tid)), lambda: _once(_state, store, tid))
+def _once(fn, *a):
+    "fn(*a) as one read (readonce): what each card asks of its task - the held reads' roots (readgate.opened) - is read once for all of them."
+    from .readonce import once
+    with once(): return fn(*a)
 def _state(store, tid: int) -> dict:
     """The cards on task `tid` that wait ('units', the head first, the landing question among them), the ones of them behind the head that are not
     on his screen yet ('queued': their review ids) and the cards the chat moved past ('past': proposals.written_past). The head is the one his

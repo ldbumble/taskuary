@@ -68,7 +68,8 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
           {run.state === "stopped" ? ` · stopped${waiting.length && !past ? " - the rest still waits" : ""}` : run.state === "cancelling" ? " · stopping after this one" : run.state === "finished" ? " · finished" : ""}</>}</Typography>
       </Box></>} items={items}
       press={live ? [{ id: "stop", label: "Stop the rest", tone: "s", disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
-        : waiting.length ? [{ id: "run", label: pressOf(rows, n), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } }] : []}
+        : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } }]}
+      settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : true)}
       tail={<>{!!err && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{err}</Typography>}
         {!live && skip.size > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{skip.size} left out</Typography>}</>} />
   </MovedPast>);

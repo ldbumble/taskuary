@@ -27,7 +27,7 @@ export const answeredAny = (answers) => (answers || []).some((a) => String(a || 
 // box, or the card's press, which is that line) - the card marks each question answered and never draws his words a second time (walk 28 Q1)
 // `pics`: the card's one attachments (promptImages): his own-words box is the shared prompt box, his files go with his answers
 export const askFields = (p, answers = [], onChange = null, said = false, pics = null) => asksOf(p).map((q, i) => ({ key: `ask-${i}`, type: "ask", label: q.question, choices: q.choices, other: q.other,
-  value: said ? "" : String(answers[i] ?? ""), editable: !!onChange, ...(said ? { said: true } : {}), ...(onChange ? { onChange: (v) => onChange(i, v), pics } : {}) }));
+  value: String(answers[i] ?? ""), editable: !!onChange, ...(said ? { said: true } : {}), ...(onChange ? { onChange: (v) => onChange(i, v), pics } : {}) }));
 // ...a questions card answered by his line in the chat (proposals.by_line marks its receipt)
 export const byLine = (receipt) => !!receipt?.result?.by_line;
 export const picksAnswer = (p) => { const qs = asksOf(p); return qs.length > 0 && qs.every((q) => q.choices.length > 0 || !!q.other); };

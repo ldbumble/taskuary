@@ -4,7 +4,7 @@
 // the buttons grayed out once you moved on"): every card draws it by one prop, `past` (MovedPast) - its own layout and words, nothing to press,
 // no line saying why
 import React from "react";
-import { Box, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { outcomeOf, proposalPresentation, heldLead, proposalFrom, receiptOf } from "./reviewProposal.js";
 import Artifact, { Ask } from "./Artifact.jsx";
 import { answersOf, askFields, byLine } from "./questionsCard.js";
@@ -28,6 +28,28 @@ export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismiss
   <Box component="span" role="status" data-tq-pressed={pressed} sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500,
     lineHeight: 1.75, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
+
+// A SETTLED CARD KEEPS EVERY BUTTON IT HAD, GREYED (the owner, 2026-12-04: "You should keep the options that were there just gray them out..
+// Keep the cards the same. Never change them."): its press row as it stood, nothing to press - the one he took marked ✓ - and what came of it
+// beside them (PressedButton). Not a stop for Tab or a screen reader: the mark beside them says it. ONE row for every card that was pressed
+const DROPS = ["reject", "dismiss", "drop", "discard"];
+const last = (id) => String(id ?? "").split(":").pop();
+export const tookOf = (press, mark) => {
+  const rows = (press || []).filter((v) => v && !v.hidden);
+  if (["dismissed", "discard"].includes(mark)) return rows.find((v) => DROPS.includes(last(v.id)))?.id ?? null;
+  if (!mark || mark === "moved") return null;
+  return (rows.find((v) => v.tone === "p" && !DROPS.includes(last(v.id))) || rows.find((v) => !DROPS.includes(last(v.id))))?.id ?? null;
+};
+// ...the row a press list keeps once its card settled: its words and looks, never what it ran
+export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label, tone, hidden, attrs }) => ({ id, label, tone, hidden, attrs }));
+export const KeptPresses = ({ press, took = null }) => !press?.length ? null : (
+  <Box component="span" data-tq-kept-presses="" aria-hidden="true" inert="" sx={{ display: "contents" }}>
+    {press.map((v) => { const on = v.id === took, plain = v.tone === "q" || v.tone === "x";
+      return <Button key={v.id} size="small" disableElevation disabled tabIndex={-1} data-tq-kept-press={last(v.id)} {...(on ? { "data-tq-kept-took": "" } : {})}
+        variant={on ? "contained" : plain ? "text" : "outlined"} style={v.hidden ? { display: "none" } : undefined}
+        sx={on ? { "&.Mui-disabled": { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" } } : undefined}>
+        {on ? `✓ ${String(v.label ?? "").replace(/^✓\s*/, "")}` : v.label}</Button>; })}
+  </Box>);
 
 export default function PassedCard({ reviews }) {
   const rs = [...(reviews || [])].sort((a, b) => a.ReviewId - b.ReviewId), r = rs[0] || {};

@@ -14,7 +14,7 @@ import { hunkText, parseUnified } from "./diffView.js";
 import DiffView from "./DiffView.jsx";
 import { plural } from "./timeWords.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
-import { MovedPast, PressedButton } from "./PassedCard.jsx";
+import { KeptPresses, MovedPast, PressedButton } from "./PassedCard.jsx";
 import Artifact from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { ALERT_INK, BORDER, DIM, FAINT, INK, mono } from "./theme.jsx";
@@ -124,7 +124,9 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
         {w.first && press(w.first, "p")}{w.second && press(w.second, "s")}{rest.map((h) => press(h, "t"))}
         {sure && <Button size="small" sx={{ ...btn, color: DIM }} onClick={() => setSure(false)}>Keep it</Button>}
       </Box> : s.landed && <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.6 }}>
-        {/* ...the press it took, drawn pressed, and what came of it on the same line */}
+        {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}
+        <KeptPresses press={[w.first && { id: w.first, label: label(w.first), tone: "p" }, w.second && { id: w.second, label: label(w.second), tone: "s" },
+          ...rest.map((h) => ({ id: h, label: label(h), tone: "q" }))].filter(Boolean)} took={s.landed.how} />
         <PressedButton pressed={s.landed.how} label={w.done} />
         <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{said ? said.replace(url, "").replace(/[:\s]+$/, "") : w.doneLine}
           {url && <> · <a href={safeHref(url)} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>

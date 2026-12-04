@@ -537,7 +537,8 @@ def output(argv, timeout: float, **kw) -> tuple:
     handle, so a log per session no longer piles up in %TEMP%. Past `timeout` the command is ended and subprocess.TimeoutExpired raised."""
     import tempfile
     with tempfile.TemporaryFile() as f:
-        p = _popen_any(argv, stdout=f, stderr=f, stdin=subprocess.DEVNULL, **kw)     # ...a short command: a close at shutdown still runs
+        # ...a short command, bounded by `timeout`: a close at shutdown still runs once the app is closing (CLOSING)
+        p = (_popen_any if CLOSING.is_set() else popen)(argv, stdout=f, stderr=f, stdin=subprocess.DEVNULL, **kw)
         try: rc = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired: p.kill(); raise
         f.seek(0); return rc, f.read().decode('utf-8', 'replace')

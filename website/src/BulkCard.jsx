@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
-import ReviewDecision, { ActReview } from "./ReviewDecision.jsx";
+import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
 import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
 import { rowState } from "./cardView.js";
@@ -20,6 +20,7 @@ import { cardWhy } from "./reviewProposal.js";
 const SAMPLE = 2;      // ...review a few: the first ones stand open in their single form
 // `step`: the step held on the browser road of one of its tabs (chatlog.advance) - drawn on that tab's own card, its next press
 export default function BulkReview({ rows = [], tid, onChanged, past: given = false, step = null }) {
+  useNewestViews();
   const key = rows[0]?.Batch, [run, setRun] = useState(null), [skip, setSkip] = useState(() => new Set()), [open, setOpen] = useState(() => new Set());
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const read = useCallback(() => api.get(`/api/reviews/batch/${key}`).then(({ data }) => setRun(data)).catch(() => {}), [key]);

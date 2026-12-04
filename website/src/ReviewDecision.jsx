@@ -13,7 +13,7 @@ import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
 import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, savedSendFailure, sendFix, triesAgain, viewOf, HANDING } from "./cardView.js";
+import { actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { withSignature, withoutSignature } from "./signature.js";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
@@ -142,7 +142,10 @@ export function SharedDashboard({ report, title }) {
 // ...an act a connector declares a card for (a post, a tracker comment) is drawn as that card (ActionCard.jsx), wherever its proposal shows -
 // the same decide road, its own face
 // `past`: the chat moved past it - the card as it stood while it waited, every button greyed, nothing registered on the row (MovedPast)
+// ...every card is drawn again when any read of the page brings a newer word on a card (cardView.noteRead): never by the read it came with alone
+export const useNewestViews = () => useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
 export default function ReviewDecision({ past = false, ...props }) {
+  useNewestViews();
   const r = past ? asLive(props.review) : props.review, act = cardOf(r);
   return act ? <ActReview row={act} tid={r?.TaskId} onChanged={props.onChanged} past={past} />
     : <MovedPast on={past}><Decision {...props} review={r} past={past} toRow={!past && props.toRow} /></MovedPast>;
@@ -500,7 +503,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...its words as saved once pressed (the receipt: proposals.receipt keeps his edit), else as proposed
   const changeTexts = (done && receiptOf(r)?.texts) || proposal?.texts || [];
   const sp = wentNow ? { ...sentCardOf(r, WENT.includes(r.Status) ? "" : value), ...(went || {}) } : null;
-  const over = !wentNow && !done && r.Status !== "pending";
+  // ...settled by his press wherever it came from, as the newest read of the page has it (viewOf), though this card's own row is a read behind
+  const over = !wentNow && !done && (r.Status !== "pending" || !["pending", "pressed"].includes(viewOf(r).state));
   const shut = wentNow || !!done || over;                 // its words stand as they went: nothing to edit
   // ...the words it stands with once settled: as they went (the receipt keeps his edit), else as they were drawn while it waited - never a JSON
   const kept = !shut ? "" : sp?.text || (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : over ? String(r.FinalText || r.DraftText || "") : "");
@@ -727,6 +731,7 @@ export function FillLink({ tid }) {
 // `step`: {review, what} - the step of that browser road held for him now (chatlog.advance): THIS card's next press, drawn here (walk 22,
 // 2026-11-25: the final Post was held and nothing anywhere could be pressed)
 export function ActReview({ row: was, tid, live = true, onChanged, past = false, step = null }) {
+  useNewestViews();
   const given = past ? asLive(was) : was, page = React.useContext(PageCtx);
   // ...A PRESS ANSWERED IS THE CARD'S STATE AT ONCE (the card round, 2026-11-18): the status the server answered with stands over a row that still
   // says pending, until that row says it too - one answered elsewhere (`already`) holds greyed instead, its words not this card's to say

@@ -12,6 +12,7 @@ import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
 import { REST_LOOK_MS, changes, looking } from "./visible.js";
+import { noteRead } from "./cardView.js";
 import { aheadChat, heldChat, heldConversation, noteState, openRead } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
@@ -383,6 +384,7 @@ export function useConversation(tid, on) {
     // stood empty for a second, his ask and his press gone, then came back): a read with nothing in it over a list that has something is no
     // newer word on the conversation - nothing he typed or was told is ever taken back - and is not drawn
     if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
+    noteRead(d.items, at);              // ...its cards' word, over what a read asked before it said (cardView.noteRead)
     rev.current = d.rev; LISTS.set(tid, d); noteState(tid, d.State); setList(d); return true;     // ...the rail and the header read with it
   }).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
   // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
@@ -974,7 +976,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   }, [task.TaskId, task.Tags]);
 
   const heldRev = useRef("");        // the name of the chat state this view draws (its `rev`), for the poll to ask "still this?"
-  const accept = useCallback((payload) => {
+  const accept = useCallback((payload, asked = 0) => {
+    noteRead(payload, asked);
     setData(payload); heldRev.current = payload?.rev || ""; if (payload) CHATS.set(task.TaskId, payload);
     const provider = pickFor(payload);
     // A LIVE session's own pick outranks whatever the picker opened on. A walk's brain is chosen by
@@ -997,7 +1000,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     if (made) return () => { live = false; };
     // ...OPENING IT IS ONE READ (taskDetail.openRead): the agent's state the open read brought is drawn and not asked again; one still on its
     // way is waited for, never asked beside - only where neither is, this view reads it
-    const read = () => api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { if (live) accept(r.data); }).catch((e) => live && setError(errText(e)));
+    const read = (asked = Date.now()) => api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { if (live) accept(r.data, asked); }).catch((e) => live && setError(errText(e)));
     const held = openRead(task.TaskId, "chat"), ahead = !held && aheadChat(task.TaskId);
     if (held) accept(held);
     else if (ahead) ahead.then((d) => { if (live) { if (d) accept(d); else read(); } });
@@ -1058,9 +1061,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     const read = async () => {
       try {
         // ...the name of what this chat holds rides along: unchanged, the answer is that name alone (server._revisioned), and nothing is drawn again
-        const { data: fresh } = await api.get(`/api/tasks/${task.TaskId}/assistant`, { params: heldRev.current ? { rev: heldRev.current } : {} });
+        const asked = Date.now(), { data: fresh } = await api.get(`/api/tasks/${task.TaskId}/assistant`, { params: heldRev.current ? { rev: heldRev.current } : {} });
         if (!live || fresh?.same) return;
-        heldRev.current = fresh.rev || "";
+        heldRev.current = fresh.rev || ""; noteRead(fresh, asked);
         setData(fresh);
         // ...and the page's copy too: it held the session the turn STARTED with, so its heading said "is working" under the
         // finished answer (2026-10-15)
@@ -1069,7 +1072,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     };
     // ...a start that has drawn nothing yet is looked at every second with no socket: its first word gives the room at once
     const [wake, stop] = looking(read, 1000, drawn ? 2500 : 1000, 5000, liveUp);
-    const off = onLive("run-tail", (ev) => { if (touches(ev, task.TaskId)) wake(); });
+    // ...AND WHEN THE TASK MOVES UNDER THE TURN (eval round 3: an X card he pressed from his phone while its agent's turn stood at work read
+    // "waiting" 6 s - its read woke only on the turn's own steps): a press, a card settled or raised is read as it lands, at work or at rest
+    const off = onLive(["run-tail", "task-changed"], (ev) => { if (touches(ev, task.TaskId)) wake(); });
     return () => { live = false; off(); stop(); };
   }, [busy, drawn, task.TaskId, onSession]);
   // ...and what a read brings is handed to the standing thread (a revision bump), as the poll does: taken into `data` alone, the owner's
@@ -1077,7 +1082,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const refresh = useCallback(() => {
     conv.load();
     if (made) return;
-    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => accept(r.data)).catch(() => {});
+    const asked = Date.now();
+    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => accept(r.data, asked)).catch(() => {});
   }, [accept, task.TaskId, conv.load, made]);
   // A SESSION ANOTHER DOOR STARTED (`liveSid`, the page's live one): the canvas's Continue card, the Assistant, the phone. The page
   // adopted it, but this conversation had loaded before it existed and polls only while it knows of a turn, so a Continue with a note

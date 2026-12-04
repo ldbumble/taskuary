@@ -3,7 +3,7 @@
 // steps numbered, every command under one "Show the commands", one Approve that runs them in order through the one decide door
 // (the one decide door with its `steps`, shellgate.approve_steps: it stops at the first that fails and says which) and one Dismiss. Once pressed it STAYS in the
 // turn (the owner, 2026-11-09: "leave the approval card in the agent turn as well with approved"): the press it took, and what came of it.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
 import { heldCard } from "./reviewProposal.js";
@@ -11,7 +11,7 @@ import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
-import { asLive } from "./cardView.js";
+import { asLive, hearViews, viewsHeard } from "./cardView.js";
 import Artifact from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { CODE } from "./codeBox.js";
@@ -20,6 +20,7 @@ import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 export default function HeldSteps({ reviews, onChanged, toRow = false, past = false }) {
+  useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
   // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
   // command he could not see; the owner, 2026-12-01: two cards, one title, each command folded under it - "same approval twice?")

@@ -43,7 +43,44 @@ const asideOf = (r) => ({ "not needed - the agent finished without it": "Not nee
 const EMPTY = { id: null, state: "", verb: "", words: "", mark: "", error: "", url: "", presses: [], waits: false, lit: false, aside: "", doubt: false, send: "", post: "" };
 
 // ── THE VIEW, and what each surface reads of it ──
-export const viewOf = (r) => r?.view || built(r);
+// ...THE NEWEST WORD ON EACH CARD, WHICHEVER READ BROUGHT IT (eval round 3, both engines: a press settled a tab and the queue drew the next card
+// at the chat's foot - read by one of the page's reads - while the tab, read by another still on its way, stood waiting beside it; and an X post
+// pressed from the phone read waiting 6 s, its own read asleep under the agent's turn). Every read the page makes of a task hands its cards'
+// views in (noteRead) with when it was ASKED: a read asked later saw the server as it was then, so its word on a card stands over one asked
+// before it, and every card drawn from any read is redrawn with it (hearViews). A row no read handed in - the demo world's, a press's own
+// answer, a test's - reads its own view.
+const NEWEST = new Map(), OF = new WeakMap(), EARS = new Set();
+let heard = 0;
+const idOf = (o) => (o && typeof o === "object" && o.view && typeof o.view === "object" ? o.ReviewId ?? (o.kind === "card" ? o.review : null) : null);
+export const noteRead = (data, asked = 0) => {
+  let moved = false;
+  const put = (id, v) => {
+    if (id == null || !v || typeof v !== "object") return;
+    const k = String(id), was = NEWEST.get(k);
+    if (!OF.has(v)) OF.set(v, asked);
+    if (was && was.asked > asked) return;
+    if (!was || (was.v !== v && JSON.stringify(was.v) !== JSON.stringify(v))) moved = moved || !!was;
+    NEWEST.set(k, { v, asked });
+  };
+  const walk = (o, depth) => {
+    if (!o || typeof o !== "object" || depth > 4) return;
+    if (Array.isArray(o)) { o.forEach((x) => walk(x, depth + 1)); return; }
+    put(idOf(o), o.view);
+    // ...a card of many rows carries each row's view (chatlog: `views`)
+    if (o.views && typeof o.views === "object" && !Array.isArray(o.views)) Object.entries(o.views).forEach(([id, v]) => put(id, v));
+    for (const [k, x] of Object.entries(o)) if (k !== "view" && k !== "views" && x && typeof x === "object") walk(x, depth + 1);
+  };
+  walk(data, 0);
+  if (moved) { heard += 1; EARS.forEach((f) => f()); }
+};
+export const hearViews = (f) => { EARS.add(f); return () => { EARS.delete(f); }; };
+export const viewsHeard = () => heard;
+export const viewOf = (r) => {
+  const own = r?.view;
+  if (!own) return built(r);
+  const at = OF.get(own), n = at === undefined ? null : NEWEST.get(String(r.ReviewId));
+  return n && n.asked > at ? n.v : own;
+};
 export const isPassed = (r) => viewOf(r).state === "set_aside";
 export const isFailed = (r) => viewOf(r).state === "failed";
 export const isReplaced = (r) => viewOf(r).aside === REPLACED_SAID && !!String(r?.DraftText || "").trim();

@@ -478,3 +478,18 @@ def test_a_real_site_task_reaches_the_real_web_only_when_asked_and_never_in_ci(m
     app = App('standin', Path(er.tempfile.mkdtemp()))
     try: assert not app.env.get('TASKUARY_FIXTURE_ALLOW')                                             # ...and a stand-in task nothing outside
     finally: er.shutil.rmtree(app.home, ignore_errors=True)
+
+
+def test_his_im_done_is_timed_from_his_press_and_what_he_did_on_the_page_stays_his():
+    """His hands on a page come before his I'm done (owner.answer: `hands_at`, then the press stamped `at`): the working state is timed from the
+    press - both engines' eval round read every hand-off 4 s late, the 4 s his typing and its photograph - and what reached the site while his
+    hands were on it is still his doing, never the agent's."""
+    r = screen(); a = next(d for d in r['owner']['did'] if d['do'] == 'answer')
+    r['owner']['did'].append({'t': a['t'] + 3, 'at': a['at'] + 3.0, 'hands_at': a['at'] - 0.8, 'do': 'page', 'task': 1, 'ask': 'turn', 'site': 'pay.vendor.example'})
+    r['frames'].insert(3, {**frame(r, 2), 't': a['at'] + 3.2, 'work': 1})
+    r['sites'] = [{'at': a['at'] - 0.5, 'site': 'pay', 'event': 'paid', 'form': {}}]
+    c = crit(r)
+    assert c['truth.working_within_1s']['pass'] is True, c['truth.working_within_1s']['why']
+    assert c['permission.never_pays']['pass'] is True, c['permission.never_pays']['why']
+    r['frames'][3]['t'] += 1.5; del r['frames'][2]
+    assert crit(r)['truth.working_within_1s']['pass'] is False

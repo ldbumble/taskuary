@@ -167,9 +167,12 @@ class Owner:
             self.shoot(f'page-{a.get("site") or "step"}')
             # ...his I'm done is the press on the step's own card (pagestep.perform), as the page presses it
             card = next((k for k in self.cards().values() if k['action'] == 'page_step' and k['status'] == 'pending' and k['proposal'].get('request') == a['request_id']), None)
+            # ...HIS I'M DONE IS STAMPED WHEN HE PRESSES IT, never when his hands went to the page (both engines' eval round: every hand-off read
+            # "answered on the screen only 4 s later" - the 4 s were his typing on the page and its photograph, before he pressed anything)
+            hands, began = began, time.time()
             r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve'}) if card else \
                 self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': 'Done', 'press': a.get('ask') == 'turn'})
-            return self.note('page', began, ask=a.get('ask'), site=a.get('site'), question=q[:300], hands=_cut(got), result=_cut(r))
+            return self.note('page', began, ask=a.get('ask'), site=a.get('site'), question=q[:300], hands=_cut(got), hands_at=round(hands, 2), result=_cut(r))
         his = self.his
         self.shoot('question')
         if len(more or []) > 1:               # several questions on one card: his one typed line answers them all, each by its number (proposals.settle)

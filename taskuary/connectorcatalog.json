@@ -162,6 +162,7 @@
     },
     {
       "type": "github",
+      "lists": {"word": "repo", "tool": "github_repos", "name": "full_name"},
       "title": "GitHub",
       "group": "Developer",
       "planned": false,
@@ -742,6 +743,7 @@
     },
     {
       "type": "jira",
+      "lists": {"word": "project", "tool": "jira_projects", "name": "name"},
       "title": "Jira",
       "group": "Project management",
       "planned": false,
@@ -789,6 +791,7 @@
     },
     {
       "type": "monday",
+      "lists": {"word": "board", "tool": "monday_projects", "name": "name"},
       "title": "Monday.com",
       "group": "Project management",
       "planned": false,
@@ -869,6 +872,7 @@
     },
     {
       "type": "linear",
+      "lists": {"word": "project", "tool": "linear_projects", "name": "name"},
       "title": "Linear",
       "group": "Project management",
       "planned": false,
@@ -2653,6 +2657,7 @@
     },
     {
       "type": "kubernetes",
+      "lists": {"word": "namespace", "tool": "kubernetes_read", "with": {"path": "/api/v1/namespaces"}, "rows": "items", "name": "metadata.name"},
       "title": "Kubernetes",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -2677,6 +2682,7 @@
     },
     {
       "type": "digitalocean",
+      "lists": {"word": "droplet", "tool": "digitalocean_read", "with": {"path": "/droplets"}, "rows": "droplets", "name": "name"},
       "title": "DigitalOcean",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -2715,6 +2721,7 @@
     },
     {
       "type": "heroku",
+      "lists": {"word": "app", "tool": "heroku_read", "with": {"path": "/apps"}, "name": "name"},
       "title": "Heroku",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -3481,6 +3488,7 @@
     },
     {
       "type": "google_drive",
+      "lists": {"word": "folder", "tool": "google_drive_read", "with": {"path": "/files", "params": {"q": "mimeType='application/vnd.google-apps.folder' and trashed=false", "fields": "files(name)", "pageSize": 200}}, "rows": "files", "name": "name"},
       "title": "Google Drive",
       "group": "Files & sheets",
       "planned": false,
@@ -3493,6 +3501,7 @@
     },
     {
       "type": "onedrive",
+      "lists": {"word": "folder", "tool": "onedrive_read", "with": {"path": "/me/drive/root/children"}, "rows": "value", "name": "name", "where": {"folder": true}},
       "title": "OneDrive",
       "group": "Files & sheets",
       "planned": false,
@@ -3517,6 +3526,7 @@
     },
     {
       "type": "box",
+      "lists": {"word": "folder", "tool": "box_read", "with": {"path": "/folders/0/items"}, "rows": "entries", "name": "name", "where": {"type": "folder"}},
       "title": "Box",
       "group": "Files & sheets",
       "planned": false,
@@ -3544,6 +3554,7 @@
     },
     {
       "type": "coda",
+      "lists": {"word": "doc", "tool": "coda_read", "with": {"path": "/docs"}, "rows": "items", "name": "name"},
       "title": "Coda",
       "group": "Files & sheets",
       "planned": false,

@@ -21,6 +21,7 @@ NAMES = {'jira': 'Jira', 'monday': 'Monday', 'linear': 'Linear'}
 VERBS = ('comment', 'move', 'assign', 'close')
 TYPES = {f'{t}_{v}': (t, v) for t in NAMES for v in VERBS}
 ITEMS = {f'{t}_item': t for t in NAMES}          # ...and the read: one item as its tracker holds it (state)
+PLACES = {f'{t}_projects': t for t in NAMES}     # ...and where its items live: Jira's projects, Monday's boards, Linear's projects
 NEED = {'comment': 'body', 'move': 'status', 'assign': 'assignee', 'close': ''}
 # an item key goes into a Jira URL path and a GraphQL variable: its own shape, nothing that could walk elsewhere
 KEY = {'jira': re.compile(r'^[A-Z][A-Z0-9_]*-\d+$'), 'monday': re.compile(r'^\d+$'),
@@ -272,9 +273,29 @@ def item(type_: str):
     return executor
 
 
+def _places(t: str, c) -> list:
+    "[{name, key?}] - where the tracker's items live, as it names them: Jira's projects, Monday's boards, Linear's projects. Read-only."
+    if t == 'jira': return [{'name': x.get('name'), 'key': x.get('key')} for x in (_jira(c, 'GET', '/rest/api/3/project/search?maxResults=100').get('values') or [])]
+    if t == 'monday': return [{'name': x.get('name')} for x in _gql(t, c, '{ boards(limit: 100) { name } }', {}).get('boards') or []]
+    return [{'name': x.get('name')} for x in ((_gql(t, c, '{ projects(first: 100) { nodes { name } } }', {}).get('projects') or {}).get('nodes') or [])]
+
+
+def places(type_: str):
+    "The REGISTRY executor for the tracker's own places - its projects (Monday: boards), by name."
+    t = PLACES[type_]
+    def executor(cfg):
+        c = cfg.get('_card') or {}
+        if c.get('Type') != t: raise RuntimeError(f'no {NAMES[t]} connection')
+        rows = [r for r in _places(t, c) if r.get('name')]
+        return f"{len(rows)} {'boards' if t == 'monday' else 'projects'} in {NAMES[t]}", json.dumps(rows, default=str)
+    executor.__doc__ = f"{{}} - the {'boards' if t == 'monday' else 'projects'} in {NAMES[t]}, by name. Read-only."
+    return executor
+
+
 def run(type_: str):
     "The REGISTRY executor for one act - run only from the owner's press (proposals.execute) or the owner's own tools/run call."
     if type_ in ITEMS: return item(type_)
+    if type_ in PLACES: return places(type_)
     t, v = TYPES[type_]
     def executor(cfg):
         if why := check({**{k: x for k, x in cfg.items() if k not in ('_card', 'token')}, 'type': type_}): raise RuntimeError(why)

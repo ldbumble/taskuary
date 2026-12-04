@@ -9,7 +9,9 @@
 export const PAUSE = 250;
 export const TARGET_MS = 300;        // a list within this of a pause feels live
 const QUIET_MS = 60000;             // the server said off: nothing is asked for a minute
-export const KIND_WORDS = { action: "Act", person: "Person", system: "Connection", table: "Table", task: "Task", file: "File", note: "Hub note" };
+export const KIND_WORDS = { action: "Act", person: "Person", system: "Connection", object: "In it", task: "Task", file: "File", note: "Hub note" };
+// ...a system's own object by its connector's own word ('Table', 'Project', 'Repo', 'Folder'), every other kind by its kind
+export const kindWord = (c) => (c?.kind === "object" && c.word ? c.word[0].toUpperCase() + c.word.slice(1) : KIND_WORDS[c?.kind] || c?.kind);
 
 // ...each answer's time, kept for the walk and the bench: `ms` change-to-list in the page, `server` the server's own
 export const timings = [];

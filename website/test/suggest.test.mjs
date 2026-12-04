@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { PAUSE, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
+import { PAUSE, boxKey, cut, kindWord, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 // a hand-turned clock and timer, so a test says exactly when he paused
@@ -226,9 +226,15 @@ test("a step of a system his line names goes after his words; then its table swa
   assert.equal(b.text, "check in Finance SQL on t Query Finance SQL ", "his words kept - 'in Finance SQL' is never swapped");
   assert.deepEqual(picked(b.toks), [{ kind: "action", id: "read:7:mssql", label: "Query Finance SQL" }]);
   const typed = b.text + "inv", at = b.text.length;
-  const INV = { kind: "table", id: "7:dbo.Invoices", label: "table dbo.Invoices", sub: "in Finance SQL", span: [at, at + 3], match: "inv" };
+  const INV = { kind: "object", word: "table", id: "7:dbo.Invoices", label: "table dbo.Invoices", sub: "in Finance SQL", span: [at, at + 3], match: "inv" };
   b = pick(typed, b.toks, INV, typed.length);
   assert.equal(b.text, "check in Finance SQL on t Query Finance SQL table dbo.Invoices ");
-  assert.deepEqual(picked(b.toks).map((t) => t.kind), ["action", "table"]);
+  assert.deepEqual(picked(b.toks).map((t) => t.kind), ["action", "object"]);
   assert.deepEqual(skipOf(b.toks).length, picked(b.toks).length, "the page sends its tokens and their places in one order");
+});
+
+test("a system's object is headed by its connector's own word; every other kind by its kind", () => {
+  assert.equal(kindWord({ kind: "object", word: "project", label: "project Ledger" }), "Project");
+  assert.equal(kindWord({ kind: "object", word: "table", label: "table dbo.Invoices" }), "Table");
+  assert.equal(kindWord({ kind: "person", label: "Erin Blake" }), "Person");
 });

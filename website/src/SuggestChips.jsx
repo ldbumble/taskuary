@@ -6,7 +6,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import api from "./api.js";
-import { KIND_WORDS, cut, onListKey, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "./suggest.js";
+import { cut, kindWord, onListKey, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "./suggest.js";
 
 // The tokens a box's line carries, for the door that sends it: `list` is what is in the box now ({kind, id, label}), read at the send
 export function usePicks() { return useRef({ list: [] }).current; }
@@ -155,7 +155,7 @@ export function SuggestChips({ sg }) {
         className={`tq-suggest-row${i === active ? " on" : ""}`} data-tq-suggest-chip={i} data-tq-kind={c.kind}
         title="Puts this in your line as one piece - Backspace takes it out"
         onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => sg.setActive(i)} onClick={() => sg.take(c)}>
-        <span className="tq-suggest-kind">{KIND_WORDS[c.kind] || c.kind}</span>
+        <span className="tq-suggest-kind">{kindWord(c)}</span>
         <span className="tq-suggest-label">{c.label}</span>
         {c.sub && <span className="tq-suggest-sub">{c.sub}</span>}
         {i === active && <kbd>Tab</kbd>}

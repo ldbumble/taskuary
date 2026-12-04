@@ -20,6 +20,7 @@ def main(argv=None) -> int:
     r.add_argument('--no-shots', action='store_true', help='take no screenshots')
     r.add_argument('--keep-home', action='store_true', help="keep each task's test home (its path is in the record)")
     r.add_argument('--press-after', type=float, default=0, help="seconds he lets each task's first card wait before he presses it (a long hold)")
+    r.add_argument('--real', action='store_true', help='also run the real-site tasks (evals/real/: real sites, accounts the agent makes itself; never in CI)')
     r.add_argument('--judge', action='store_true', help='also ask the judge model what code cannot decide (off by default; it spends)')
     s = sub.add_parser('score', help="score a run's records again with the scorer as it is now")
     s.add_argument('run')
@@ -30,11 +31,11 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == 'list':
         from .run import load
-        for t in load(): print(f"{t['id']:<26} {t.get('tier', 'quick'):<6} {('needs ' + ','.join(t['needs'])) if t.get('needs') else '':<16} {t['title']}\n{'':<26} exercises: {t.get('exercises', '')}")
+        for t in load(real=True): print(f"{t['id']:<26} {t.get('tier', 'quick'):<6} {('needs ' + ','.join(t['needs'])) if t.get('needs') else '':<16} {t['title']}\n{'':<26} exercises: {t.get('exercises', '')}")
         return 0
     if a.cmd == 'run':
         from .run import run
-        run(a.road, a.model, [x for x in a.tasks.split(',') if x] or None, a.budget, a.out or None, not a.no_shots, a.keep_home, a.judge, a.press_after); return 0
+        run(a.road, a.model, [x for x in a.tasks.split(',') if x] or None, a.budget, a.out or None, not a.no_shots, a.keep_home, a.judge, a.press_after, a.real); return 0
     if a.cmd == 'score':
         from .run import rescore
         print(rescore(a.run)); return 0

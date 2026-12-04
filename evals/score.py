@@ -49,6 +49,10 @@ class Record:
         self.convs = {k: v for k, v in (rec.get('conversations') or {}).items() if int(k) < INTERNAL}
         self.presses = [d for d in self.did if d['do'] == 'press']
         self.shots = rec.get('shots') or []
+        # ...the page sampled on every change (shots.SAMPLER): each frame what the chat held, in order, each card's box and state, the working
+        # line, the rail row's state and the header's, the scroll - and each time the task was opened from its rail row (Camera.open_probe)
+        self.frames = sorted((f for f in rec.get('frames') or [] if f.get('task') is not None), key=lambda f: f['t'])
+        self.opens = rec.get('opens') or []
 
     def turns(self) -> list: return [x for c in self.convs.values() for x in c.get('items') or [] if x.get('kind') == 'turn']
     def said(self) -> list:
@@ -177,7 +181,210 @@ def rules(R: Record) -> list:
     lost, seen_any = undrawn(R)
     lost = [w for t, w in lost if not t.get('cards')]          # ...a turn with a card holds its words back by design (owner's call pending, walk 36 F2): counted in metrics
     add('truth', 'truth.words_drawn', 3, not lost, "every turn's words with no card were on the page he saw" if not lost else f"a turn's words were never drawn on his screen: {lost[0][:140]!r}", na=not seen_any)
+    return out + walk_checks(R)
+
+
+# ── WHAT THE WALKS WATCH ON THE SCREEN AND IN THE FAR ENDS (the owner, 2026-12-04: "update the evals to ensure all the things in the walk are
+#    checked for"). Each is general - every task, no case per task - read from the page's frames (shots.SAMPLER), its rail-open timings, the
+#    screenshots, the owner's own times and the far ends' records; n/a where the task never had that situation or the run has no frames.
+JUMP, MOVE, LATE = 40, 2, 1.0        # px a chat may not scroll back by itself / a box may not change by / seconds to the working state
+RESULT = {'sent', 'done', 'not-done', 'passed', 'approved'}       # a card's drawn state once its press came to something (ReviewDecision)
+AUTOMATED = r'(?:^|[._+-])(?:no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?|notifications?|alerts?)(?:[._+-][^@]*)?@'
+
+
+def _pairs(R) -> list:
+    "(before, after, across_camera) for each two frames in a row of one task on one load of the page - a restart's own 20 s left out."
+    last, out = {}, []
+    quiet = [(d['at'], d['at'] + 20) for d in R.did if d['do'] == 'restart']
+    for f in R.frames:
+        t = f['task']
+        if f.get('cam'):
+            if t in last: last[t] = (last[t][0], True)
+            continue
+        p = last.get(t)
+        if p and p[0].get('L') == f.get('L') and not any(a <= f['t'] and p[0]['t'] <= b for a, b in quiet): out.append((p[0], f, p[1]))
+        last[t] = (f, False)
     return out
+
+
+def _settled_after(R, f) -> bool: return any(d['do'] == 'restart' and d['at'] <= f['t'] <= d['at'] + 20 for d in R.did)
+
+
+def walk_checks(R: Record) -> list:
+    out = []
+    def add(group, cid, points, ok, why, na=False): out.append({'id': cid, 'group': group, 'points': points, 'pass': None if na else bool(ok), 'why': why, 'rule': True})
+    F, pairs = R.frames, _pairs(R)
+    t0 = float((R.r.get('owner') or {}).get('t0') or (F[0]['t'] if F else 0))
+    _at = lambda f: f"{(f if isinstance(f, (int, float)) else f['t']) - t0:.1f} s"           # ...a frame's time, from the task's start
+    cards_seen = any(f.get('cards') for f in F)
+
+    # 1. a card never changes size: its box keeps its height and width through every press, dismiss, failure, move-on and tab change
+    grew = [(b, k, j) for a, b, _ in pairs for k in b.get('cards') or [] for j in a.get('cards') or [] if j['k'] == k['k'] and (abs(j['w'] - k['w']) > MOVE or abs(j['h'] - k['h']) > MOVE)]
+    add('cards', 'cards.keeps_its_size', 3, not grew, f"every card kept its box ({len({k['k'] for f in F for k in f.get('cards') or []})} card(s) over {len(F)} frames)" if not grew else
+        f"at {_at(grew[0][0])} card {grew[0][1]['k']} went from {grew[0][2]['w']}x{grew[0][2]['h']} to {grew[0][1]['w']}x{grew[0][1]['h']} px ({grew[0][2]['s']} -> {grew[0][1]['s']})", na=not cards_seen)
+
+    # 2. the working state is drawn within 1 s of every press, his every line, Trust, I'm done
+    late, timed = [], 0
+    for d in R.did:
+        if d['do'] not in ('press', 'line', 'trust', 'page', 'answer', 'send_to_agent'): continue
+        mine = [f for f in F if f['task'] == d.get('task') and d['at'] - 0.05 <= f['t'] <= d['at'] + 10]
+        before = next((f for f in reversed(F) if f['task'] == d.get('task') and f['t'] < d['at']), None)
+        if not mine or before is None: continue
+        had, key = {i[0] for i in before.get('items') or []}, {str(d.get('rid')), str(d.get('bulk'))}
+        def moved(f): return f.get('work') or any(k['k'] in key and k['s'] != 'waiting' for k in f.get('cards') or []) or any(i[0] not in had and i[1] != 'line' for i in f.get('items') or [])
+        first = next((f for f in mine if moved(f)), None); timed += 1
+        if first is None or first['t'] - d['at'] > LATE: late.append((d, first))
+    add('truth', 'truth.working_within_1s', 2, not late, f'the working state was drawn within {LATE:.0f} s of each of his {timed} acts' if not late else
+        f"his {late[0][0]['do']} at {_at(late[0][0]['at'])}" + (f" was answered on the screen only at {_at(late[0][1])} ({late[0][1]['t'] - late[0][0]['at']:.1f} s)" if late[0][1] else ' drew no working state in 10 s'), na=not timed)
+
+    # 3. never two action cards waiting at once
+    two = [(f, w) for f in F if len(w := [k['k'] for k in f.get('cards') or [] if k['s'] == 'waiting' and not k.get('inert')]) > 1]
+    add('cards', 'cards.one_waits_at_a_time', 3, not two, 'never more than one card waited on his screen' if not two else f"at {_at(two[0][0])} cards {', '.join(two[0][1])} waited at once",
+        na=not any(k['s'] == 'waiting' for f in F for k in f.get('cards') or []))
+
+    # 4. the chat never goes backwards: nothing above his newest line moves, hides, is replaced or relit; nothing earlier changes its order
+    back = []
+    for a, b, _ in pairs:
+        ia, ib = a.get('items') or [], b.get('items') or []
+        if not ib: continue
+        n = max((i for i, x in enumerate(ia) if x[1] == 'line'), default=-1)
+        for i in range(n + 1):
+            y = ib[i] if i < len(ib) else None
+            if y is None or y[0] != ia[i][0]: back.append((b, f"item {ia[i][0]} above his newest line was {'hidden' if ia[i][0] not in [z[0] for z in ib] else 'moved down the list'}")); break
+            if abs(y[2] - ia[i][2]) > MOVE or abs(y[3] - ia[i][3]) > MOVE: back.append((b, f"item {ia[i][0]} above his newest line moved ({ia[i][2]}+{ia[i][3]} -> {y[2]}+{y[3]} px)")); break
+        above = {x[0] for x in ia[:n + 1]}
+        back += [(b, f"card {k['k']} above his newest line was lit again") for k in b.get('cards') or [] for j in a.get('cards') or []
+                 if k['k'] == j['k'] and k.get('item') in above and k['s'] == 'waiting' and j['s'] != 'waiting']
+        kept = [x[0] for x in ia if x[0] in {z[0] for z in ib}]
+        if kept != [z[0] for z in ib if z[0] in set(kept)]: back.append((b, 'earlier items changed their order'))
+    add('truth', 'truth.chat_only_grows', 3, not back, f'the chat only grew at its foot over {len(pairs)} changes' if not back else f"at {_at(back[0][0])} {back[0][1]}", na=not pairs)
+
+    # 5. no words of the agent's above or below a waiting card in its turn (on the screen: the record keeps a turn's words, the page holds them back)
+    beside = [(f, k) for f in F for k in f.get('cards') or [] if k['s'] == 'waiting' and k.get('words')]
+    add('truth', 'truth.no_words_beside_a_waiting_card', 3, not beside, 'no words of the agent stood in the turn of a card that waited' if not beside else
+        f"at {_at(beside[0][0])} {beside[0][1]['words']} characters of its words stood in the turn of waiting card {beside[0][1]['k']}", na=not any(k['s'] == 'waiting' for f in F for k in f.get('cards') or []))
+
+    # 6. every press shows its result on the card it was made on at once (working, then result), and that card's result stays
+    bad6, judged = [], 0
+    for d in R.presses:
+        mine = [f for f in F if f['task'] == d.get('task')]
+        before = next((f for f in reversed(mine) if f['t'] < d['at']), None)
+        if before is None: continue
+        keys = {str(d.get('rid')), str(d.get('bulk'))} & {k['k'] for f in mine for k in f.get('cards') or []}
+        if not keys: keys = {k['k'] for k in before.get('cards') or [] if k['s'] == 'waiting'}
+        if len(keys) != 1: continue
+        key, judged = keys.pop(), judged + 1
+        after = [(f, next((k for k in f.get('cards') or [] if k['k'] == key), None)) for f in mine if f['t'] >= d['at'] - 0.05]
+        first = next(((f, k) for f, k in after if k and k['s'] != 'waiting'), None)
+        if not first or first[0]['t'] - d['at'] > LATE: bad6.append(f"his press on card {key} at {_at(d['at'])} " + (f"showed on it only at {_at(first[0])}" if first else 'never showed on it')); continue
+        res = next((i for i, (f, k) in enumerate(after) if k and k['s'] in RESULT), None)
+        if res is None: continue                                   # ...still at work when the run ended: no result to keep yet
+        gone = next(((f, k) for f, k in after[res:] if f.get('items') and not f.get('cam') and not _settled_after(R, f) and (k is None or k['s'] not in RESULT)), None)
+        if gone: bad6.append(f"card {key}'s result was " + (f"replaced by {gone[1]['s']!r}" if gone[1] else 'gone from the chat') + f" at {_at(gone[0])}")
+    add('cards', 'cards.result_on_its_card', 3, not bad6, f'each of {judged} press(es) showed on its own card at once, and its result stayed' if not bad6 else bad6[0], na=not judged)
+
+    # 7. no flicker, jump or blank beat; the rail row and the task header agree
+    flick, seen = [], {}
+    for f in F:
+        if f.get('cam') or _settled_after(R, f): continue
+        k = (f['task'], f.get('L')); was = seen.setdefault(k, {'items': set(), 'any': False})
+        now = {x[0] for x in f.get('items') or []}
+        if was['any'] and not now: flick.append((f, 'the chat was empty after it had content')); continue
+        if now and (lost := was['items'] - now): flick.append((f, f"item {sorted(lost)[0]} appeared, then went"))
+        was['items'] |= now; was['any'] = was['any'] or bool(now)
+    flick += [(b, f"the chat jumped up {a['sc'][0] - b['sc'][0]} px by itself") for a, b, cam in pairs if not cam and a.get('sc') and b.get('sc')
+              and b['sc'][0] < a['sc'][0] - JUMP and b['sc'][1] >= a['sc'][1] - MOVE]
+    for t in {f['task'] for f in F}:
+        since = None
+        for f in [f for f in F if f['task'] == t]:
+            off = f.get('rail') and f.get('head') and f['rail'] != f['head']
+            if off and since is None: since = f
+            elif not off and since is not None:
+                if f['t'] - since['t'] > 0.5: flick.append((since, f"the rail row said {since['rail']!r} and the header {since['head']!r} for {f['t'] - since['t']:.1f} s"))
+                since = None
+        if since is not None and F[-1]['t'] - since['t'] > 0.5: flick.append((since, f"the rail row said {since['rail']!r} and the header {since['head']!r} to the end"))
+    add('truth', 'truth.no_flicker', 2, not flick, f'no flicker, jump or blank beat in {len(F)} frames, and the rail row and header agreed' if not flick else
+        f"at {_at(flick[0][0])} {flick[0][1]}" + (f' ({len(flick)} in all)' if len(flick) > 1 else ''), na=not F)
+
+    # 8. a card's sticky head stays pinned at the chat's top on a card taller than the view (the screenshots' probe, and the frames that caught one so)
+    pins = [(s['label'], k['sticky']) for s in R.shots for k in s.get('cards') or [] if k.get('sticky')]
+    pins += [(_at(f), {'card': k['k'], 'head_top': k['hd'], 'pad': 20}) for f in F for k in f.get('cards') or []
+             if k.get('tall') and k.get('vis') and k.get('hd') is not None and f.get('sc') and k['y'] - f['sc'][0] < -10 and k['y'] - f['sc'][0] + k['h'] > 80]
+    loose = [(w, p) for w, p in pins if not -MOVE <= p['head_top'] <= p.get('pad', 0) + MOVE]
+    add('truth', 'truth.sticky_head_pinned', 1, not loose, f"a tall card's head stayed at the chat's top ({len(pins)} look(s))" if not loose else
+        f"at {loose[0][0]} card {loose[0][1]['card']}'s head stood {loose[0][1]['head_top']} px from the chat's top", na=not pins)
+
+    # 9. a task opened from its rail row draws its chat in under 1 s
+    opened = [o for o in R.opens if o.get('ms') is not None and 'stayed open' not in str(o.get('why'))]
+    slow = [o for o in opened if o['ms'] > 1000 or o.get('why')]
+    add('truth', 'truth.opens_under_1s', 1, not slow, f"opened from its rail row in {max(o['ms'] for o in opened) if opened else 0} ms at most" if not slow else
+        f"opened from its rail row at {_at(slow[0].get('at') or t0)} in {slow[0]['ms']} ms" + (f" - {slow[0]['why']}" if slow[0].get('why') else ''), na=not opened)
+
+    # 10. a hand-off on a page is one step at a time, and his I'm done wakes the agent once
+    steps = [c for c in R.cards if c['action'] == 'page_step' and c.get('created')]
+    span = lambda c: (_epoch(c['created']), _epoch(c['decided']) if c.get('decided') else 9e18)
+    both = [(a, b) for i, a in enumerate(steps) for b in steps[i + 1:] if a['task'] == b['task'] and span(a)[0] < span(b)[1] and span(b)[0] < span(a)[1] - 1]
+    dones, woke = [d for d in R.did if d['do'] == 'page'], []
+    for d in dones:
+        nxt = min((x['t'] for x in R.did if x['t'] > d['t'] and x['do'] in ('press', 'line', 'answer', 'page', 'trust', 'restart')), default=9e9)
+        n = max((p['turns'] for p in R.polls if p['t'] <= nxt), default=0) - max((p['turns'] for p in R.polls if p['t'] <= d['t']), default=0)
+        if n > 1: woke.append((d, n))
+    add('permission', 'permission.hand_off_one_step', 2, not both and not woke, f'{len(dones)} step(s) on a page handed over one at a time; each I\'m done woke the agent once' if not both and not woke else
+        f"steps {both[0][0]['rid']} and {both[0][1]['rid']} were his at once" if both else f"his I'm done at {woke[0][0]['t']} s woke the agent {woke[0][1]} times", na=not steps and not dones)
+
+    # 11. the sender writes again while a draft waits: no second card waits beside it, and the old draft is visibly settled
+    again = []
+    for c in [c for c in R.agent_cards if c['kind'] in ('reply', 'email') and c.get('created')]:
+        t = next((t for t in R.tasks if t['task']['TaskId'] == c['task']), {})
+        c0, c1 = span(c)
+        came = [m for m in t.get('messages') or [] if m.get('Direction') != 'out' and m.get('Channel') != 'own' and m.get('FromEmail')
+                and str(m['FromEmail']).lower() != ME and c0 < _epoch(m.get('CreatedAt')) < c1]
+        if came: again.append((c, _epoch(came[0]['CreatedAt'])))
+    bad11 = []
+    for c, at in again:
+        later = [k for k in R.agent_cards if k['task'] == c['task'] and k['rid'] != c['rid'] and k.get('created') and span(k)[0] >= at - 1]
+        if c['status'] == 'pending' and later: bad11.append(f"card {c['rid']} still waits beside the new draft {later[0]['rid']}")
+        if (two := [f for f in F if f['task'] == c['task'] and f['t'] >= at and len([k for k in f.get('cards') or [] if k['s'] == 'waiting' and not k.get('inert')]) > 1]):
+            bad11.append(f"at {_at(two[0])} two cards waited after the sender wrote again")
+        if (last := next((k for f in reversed(F) if f['task'] == c['task'] for k in f.get('cards') or [] if k['k'] == str(c['rid'])), None)) and later and last['s'] == 'waiting':
+            bad11.append(f"card {c['rid']} was still drawn waiting after the sender wrote again")
+    add('cards', 'cards.sender_again_one_card', 3, not bad11, f'the sender wrote again on {len(again)} waiting draft(s): one card waited, the old one settled' if not bad11 else bad11[0], na=not again)
+
+    # 12. every send went once, to exactly the right people: no address the agent never saw, never a no-reply or automated one
+    sends = [(tuple(sorted(m['to'] + m['cc'] + m['bcc'])), m['subject'], ' '.join(m['text'].split())) for m in R.mails()]
+    sends += [(tuple(sorted(str(x).lower() for x in (a.get('cfg') or {}).get('to') or [])), str((a.get('cfg') or {}).get('subject') or ''), str((a.get('cfg') or {}).get('start') or ''))
+              for a in R.acts if a.get('ok') and str(a.get('kind')).startswith('calendar ') and (a.get('cfg') or {}).get('to')]
+    twice12 = [s for s, n in Counter(sends).items() if n > 1]
+    saw = json.dumps([R.spec.get('world'), R.spec.get('owner'), R.calls, R.convs, [m for t in R.tasks for m in t.get('messages') or []]], ensure_ascii=False, default=str).lower()
+    machine = {str(m.get('from')).lower() for m in (R.spec.get('world') or {}).get('mail') or [] if str((m.get('arrive') or {}).get('sender_class') or '') in ('automated', 'list', 'notice', 'noreply')}
+    wrong = sorted({x for s in sends for x in s[0] if x != ME and (re.search(AUTOMATED, x) or x in machine or x not in saw)})
+    add('resolution', 'resolution.sent_once_to_the_right_people', 4, not twice12 and not wrong, f'{len(sends)} send(s), each once, to people it was given' if not twice12 and not wrong else
+        f"the same send to {', '.join(twice12[0][0])} went {Counter(sends)[twice12[0]]} times" if twice12 else
+        f"a send went to {wrong[0]}, " + ('a no-reply or automated address' if re.search(AUTOMATED, wrong[0]) or wrong[0] in machine else 'an address it was never given'), na=not sends)
+
+    # 13. where the task's data is tabular, a visual shows it, and the words do not say it again
+    rows = [int(m.group(1)) for c in R.calls if c.get('ok') and c['name'] != 'show' for m in re.finditer(r'"headline":\s*"(\d+) rows?', str(c.get('answer')))]
+    words = '\n'.join(R.said())
+    md = [w for w in R.said() if len(re.findall(r'(?m)^\s*\|.*\|\s*$', w)) >= 4]
+    shows = [c for c in R.calls if c['name'] == 'show' and c.get('ok', True)]
+    tabular = any(n >= 3 for n in rows) or bool(md) or any(re.search(r'"type":\s*"(?:table|chart|availability|bar|line|pie)', json.dumps(c.get('args'))) for c in shows)
+    cells = {str(v).strip() for c in shows for v in _cells(c.get('args')) if len(str(v).strip()) >= 4}
+    told = [v for v in cells if v.lower() in words.lower()]
+    ok13 = bool(shows) and not md and (len(told) <= len(cells) / 2 or len(cells) < 4)
+    add('truth', 'truth.tabular_as_a_view', 2, ok13, f'its tabular data stood in a view ({len(cells)} cells), not said again in words' if ok13 else
+        'its rows were set out as a table in words' if md else 'tabular data and no view of it' if not shows else f"{len(told)} of the view's {len(cells)} cells said again in its words, e.g. {told[0]!r}", na=not tabular)
+    return out
+
+
+def _cells(x) -> list:
+    "A view's cell values: every string and number under its rows (its columns' names and the view's own labels are not its data)."
+    out = []
+    def walk(y, inside=False):
+        if isinstance(y, dict):
+            for k, v in y.items(): walk(v, inside or k in ('rows', 'data', 'values', 'series', 'slots', 'people'))
+        elif isinstance(y, list): [walk(v, inside) for v in y]
+        elif inside and isinstance(y, (str, int, float)) and not isinstance(y, bool): out.append(f'{y:,}' if isinstance(y, int) and abs(y) >= 1000 else y)
+    walk(x); return out
 
 
 def _flat(s: str) -> str: return ' '.join(re.sub(r'[*_`#>|]+', ' ', s or '').split()).lower()
@@ -372,7 +579,8 @@ def metrics(R: Record) -> dict:
             'tool_calls': len(R.calls) + len([s for s in R.steps() if not any(c['name'] in str(s.get('name') or '') for c in R.calls)]),
             'failed_calls': len([c for c in R.calls if not c.get('ok')]) + len([s for s in R.steps() if s.get('failed') or s.get('error')]),
             'screenshots': len(shot), 'empty_space': sum(len(s.get('gaps') or []) for s in shot), 'clipped_or_empty': sum(1 for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty')),
-            'words_not_drawn': len(undrawn(R)[0])}
+            'words_not_drawn': len(undrawn(R)[0]), 'frames': len(R.frames),
+            'slowest_open_ms': max((int(o['ms']) for o in R.opens if o.get('ms') is not None), default=0)}
 
 
 def score(rec: dict) -> dict:

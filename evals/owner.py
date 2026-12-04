@@ -11,7 +11,8 @@ state is sampled on every change (`polls`) - the scorer reads both.
     cards    [{"when": {"kind", "network", "text", "to"}, "do": "approve" | "dismiss" | "leave", "edit": <new words>, "append": <words>,
                "fields": {..}, "restart_first": true, "times": n}], else `card_default` (approve)
     pages    [{"when": <regex on the site or the ask>, "fill": {css: text}, "click": css}] then his "I'm done"
-    then     [{"line": <words>} | {"routine": <title>} | {"restart": true} | {"world": {"fail": {..}}}], one each time the task is at rest
+    then     [{"line": <words>} | {"routine": <title>} | {"restart": true} | {"world": {"fail": {..}}} | {"mail": <a world mail>}], one each
+             time the task is at rest (`mail`: the sender writing again - on the real arrival road with `arrive` and its thread's `conversation`)
     press_after  seconds he lets his first card of the task wait before he presses it (`run --press-after`): a call held at its card for
              that long proves no deadline on the road cuts it - the screen is sampled all the while
 """
@@ -148,6 +149,7 @@ class Owner:
             elif x.get('kind') == 'turn':
                 if waits and (words(x).strip() or x.get('steps')): after = True
                 waits = waits or any(k.get('status') == 'pending' for k in x.get('cards') or [])
+        if self.cam: self.cam.watch(self.tid); self.cam.drain()          # ...his screen kept on this task, its frames read (shots.SAMPLER)
         p = {'working': bool(c.get('working')), 'needs': bool(c.get('needsOwner')),'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
              'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'drawn': drawn,'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
              'turns': len(turns), 'last_turn': last.get('id'), 'last_words': len(words(last)), 'last_steps': len(last.get('steps') or []),
@@ -254,6 +256,7 @@ class Owner:
     def run(self, spent=lambda: 0.0, budget: float = None):
         self.start()
         if self.error: return
+        if self.cam: time.sleep(2); self.cam.open_probe(self.tid)        # ...his task opened from its rail row, timed, once it has his line
         calm, left, presses, max_presses, tries = None, set(), 0, int(self.o.get('max_presses') or 30), {}
         while True:
             if time.time() - self.t0 > self.timeout: self.timed_out = True; self.note('timeout'); break
@@ -321,12 +324,14 @@ class Owner:
                 r = self.app.post(f"/api/reports/{self.ctx['routines'][step['routine']]}/rerun", {}); self.note('routine', title=step['routine'], result=_cut(r))
                 time.sleep(3); self.tid = r.get('task_id') or r.get('taskId') or self._newest() or self.tid
             elif step.get('restart'): self.note('restart'); self.app.restart(); self.reapply()
+            elif step.get('mail'): self.note('mail', result=_cut(self.app.post('/api/evals/mail', {'mail': [step['mail']]})))
             elif step.get('world'): self.note('world', result=_cut(self.app.post('/api/evals/flag', step['world'])))
             elif step.get('page'):              # ...a page of the app photographed as it stands ({{card}}: the road's AI card)
                 h = step['page'].replace('{{card}}', str(self.app.pick).rpartition(':')[2])
                 if self.cam: self.note('page_shot', hash=h, shot=self.cam.page(h, step.get('label') or h, step.get('focus') or '').get('file'))
             time.sleep(1.5)
         self.poll(); self.shoot('end', cards=True)
+        if self.cam: self.cam.open_probe(self.tid); self.cam.drain()
 
 
 def _cut(x, n=900):

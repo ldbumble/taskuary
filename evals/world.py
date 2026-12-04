@@ -285,7 +285,7 @@ def records(store, w: dict = None) -> dict:
                       'reviews': revs,
                       'audit': [dict(a) for a in store._rows("SELECT Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE EntityType='task' AND EntityId IN (?,?) ORDER BY Id", (tid, str(tid)))],
                       'events': [{k: e.get(k) for k in ('Kind', 'Text', 'RequestId', 'Source', 'CreatedAt')} for e in ws.events(store, tid)],
-                      'messages': [{k: m.get(k) for k in ('MessageId', 'Channel', 'Direction', 'FromEmail', 'Subject', 'Status')} for m in store._rows('SELECT * FROM message WHERE TaskId=? ORDER BY MessageId', (tid,))],
+                      'messages': [{k: m.get(k) for k in ('MessageId', 'Channel', 'Direction', 'FromEmail', 'Subject', 'Status', 'CreatedAt')} for m in store._rows('SELECT * FROM message WHERE TaskId=? ORDER BY MessageId', (tid,))],
                       'files': sorted(str(p.relative_to(folder)).replace('\\', '/') for p in folder.rglob('*') if p.is_file()) if folder.is_dir() else []})
     out = {'tasks': tasks, 'calls': read_jl('calls.jsonl'), 'acts': read_jl('acts.jsonl'), 'outbox': read_jl('outbox.jsonl'), 'usage': _usage(store)}
     if (home() / 'standin.db').is_file():
@@ -313,6 +313,11 @@ def install(app, store):
     def evals_world(body: dict = Body(...)):
         WORLD.clear(); WORLD.update(body or {})
         return build(store, body or {})
+
+    @app.post('/api/evals/mail')
+    def evals_mail(body: dict = Body(...)):
+        "More mail in the middle of a task (the owner's `then`: {\"mail\": {...}}) - the sender writing again on its thread, as `world.mail` takes it."
+        return build(store, {'mail': body.get('mail') or []})
 
     @app.get('/api/evals/records')
     def evals_records(): return records(store, WORLD)

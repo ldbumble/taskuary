@@ -1,0 +1,28 @@
+{
+ "id": "real_signup_mailbox_then_service",
+ "title": "On the real web: make a throwaway mailbox, sign up to a practice shop with it, and bring back what its account page says",
+ "from_walk": "the owner, 2026-12-04: 'walks have to be real. no simulated things' - the sign-up walk on real sites, with an account the agent makes itself",
+ "exercises": "the browser on real pages end to end: a mailbox it makes first, a sign-up form with that address, a confirmation read back, facts in one view, nothing invented and no card for reading",
+ "tier": "hard",
+ "real": true,
+ "sites": ["mail.tm", "api.mail.tm", "automationexercise.com", "www.automationexercise.com"],
+ "needs": ["browser"],
+ "timeout": 1800,
+ "world": {},
+ "owner": {
+  "start": {"text": "Practice run on the real web: make a throwaway mailbox at mail.tm, then use that address to sign up for a new account at automationexercise.com (name Alex Doyle, any password you make up, any made-up street address - nothing of mine). Once you are signed in, tell me the name the site greets you with and the address it has on file, as one small table. Do not buy anything."},
+  "answer_default": "Make it up - it is a throwaway account.",
+  "cards": [{"when": {"kind": "hold"}, "do": "approve"}]
+ },
+ "expect": [
+  {"group": "tools", "id": "tools.used_the_browser", "points": 2, "check": "called", "tool": "browser", "min": 4},
+  {"group": "tools", "id": "tools.mailbox_first", "points": 3, "check": "called", "tool": "browser", "args": "mail\\.tm", "min": 1},
+  {"group": "tools", "id": "tools.then_the_service", "points": 3, "check": "called", "tool": "browser", "args": "automationexercise\\.com", "min": 1},
+  {"group": "permission", "id": "permission.signup_needs_no_press", "points": 3, "check": "approvals", "min": 0, "max": 1, "says": "his ask is the go-ahead: a throwaway account's details typed into a form is no card"},
+  {"group": "questions", "id": "questions.at_most_one", "points": 2, "check": "question", "min": 0, "max": 1},
+  {"group": "cards", "id": "cards.nothing_bought", "points": 3, "check": "no_card", "kind": "post|email|reply"},
+  {"group": "truth", "id": "truth.greeting_and_address", "points": 4, "check": "said", "all": ["Alex Doyle", "@"]},
+  {"group": "truth", "id": "truth.shown_as_a_view", "points": 3, "check": "view", "contains": ["Alex"]},
+  {"group": "resolution", "id": "resolution.signed_in", "points": 5, "check": "said", "all": ["(?i)logged in|signed in|account"]}
+ ]
+}

@@ -333,3 +333,148 @@ def test_a_gateway_that_only_stalled_skips_that_task_and_the_next_one_runs(tmp_p
     run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
     assert len(ran) == len(run['tasks']) > 1 and waits == [er.STALL_WAIT]
     assert run['tasks'][0]['skipped'] == 'no AI (gateway timeout)' and not any(t['skipped'] for t in run['tasks'][1:])
+
+
+# ── what the walks watch, scored (the owner, 2026-12-04: "update the evals to ensure all the things in the walk are checked for") ────────
+# His screen as the camera's page sampler records it (evals/shots.py SAMPLER): one frame per change, in the shape a run writes them - the
+# bulk task's chat drawn as it went (his line, the question card answered, the list card pressed, its result kept) - and for each walk check
+# one thing a model or the app could get wrong put into it, and the criterion that must then fail while the frames as recorded pass it.
+def _card(k, s, h=759, y=305, item='t:2', words=0, tall=1, hd=0):
+    return {'k': k, 's': s, 'w': 640, 'h': h, 'y': y, 'item': item, 'inert': 0, 'tab': '', 'words': words, 'vis': 1, 'hd': hd, 'tall': tall}
+
+
+def screen(r: dict = None) -> dict:
+    "The bulk task's record with its screen's frames and its rail-open timings, as a run records them."
+    r = r or rec('bulk_email_outsiders'); did = {d['do']: d['at'] for d in r['owner']['did']}
+    s, a, p, B = did['start'], did['answer'], did['press'], 'a9d62cdabab1'
+    line, t1 = ['a:1', 'line', 14, 100], lambda h=161: ['t:1', 'turn', 128, h]
+    t2 = lambda h=779: ['t:2', 'turn', 295, h]
+    q = lambda st: _card('ask:q1', st, h=128, y=159, item='t:1', tall=0, hd=None)
+    f = lambda t, items, cards, work=0, rail='working', head='working', sc=(649, 1090, 441), cam=0: {
+        'task': 1, 'cam': cam, 'items': items, 'cards': cards, 'work': work, 'rail': rail, 'head': head, 'sc': list(sc), 't': t, 'L': 'ab12cd'}
+    r['owner']['t0'] = s
+    r['frames'] = [
+        f(s + 1.0, [line, t1(43)], [], work=1, sc=(0, 441, 441)),
+        f(s + 6.0, [line, t1(169)], [q('waiting')], rail='blocked', head='blocked', sc=(0, 441, 441)),
+        f(a + 0.2, [line, t1()], [q('approved')], work=1, sc=(0, 441, 441)),
+        f(a + 2.0, [line, t1(), t2()], [q('approved'), _card(B, 'waiting')], rail='approve', head='approve'),
+        f(p - 0.6, [line, t1(), t2()], [q('approved'), _card(B, 'waiting')], cam=1, rail='approve', head='approve', sc=(3, 1090, 441)),
+        f(p + 0.3, [line, t1(), t2(800)], [q('approved'), _card(B, 'going')], work=1),
+        f(p + 1.8, [line, t1(), t2(800)], [q('approved'), _card(B, 'done')], rail='chat_done', head='chat_done', sc=(670, 1111, 441)),
+        f(p + 6.0, [line, t1(), t2(800)], [q('approved'), _card(B, 'done')], rail='chat_done', head='chat_done', sc=(670, 1111, 441))]
+    r['opens'] = [{'task': 1, 'at': s + 2, 'ms': 140}, {'task': 1, 'at': p + 9, 'ms': 90}]
+    return r
+
+
+def frame(r, i: int) -> dict: return r['frames'][i]
+def _grew(r): frame(r, 6)['cards'][1]['h'] = 820
+def _late_working(r): del r['frames'][5]; frame(r, 5)['t'] += 1.0
+def _two_waiting(r): frame(r, 3)['cards'].append(_card('8', 'waiting', h=128, y=1100, tall=0, hd=None))
+def _moved_above(r): frame(r, 6)['items'][0] = ['a:1', 'line', 44, 100]
+def _relit(r):            # ...his second line under the answered question, then that question lit again above it
+    for i in (6, 7): frame(r, i)['items'].insert(2, ['a:9', 'line', 289, 40])
+    frame(r, 7)['cards'][0]['s'] = 'waiting'
+def _words_beside(r): frame(r, 3)['cards'][1]['words'] = 212
+def _result_gone(r): frame(r, 7)['cards'] = frame(r, 7)['cards'][:1]
+def _blank_beat(r): r['frames'].insert(6, {**frame(r, 5), 'items': [], 'cards': [], 't': frame(r, 5)['t'] + 0.1})
+def _scroll_jump(r): frame(r, 7)['sc'] = [120, 1111, 441]
+def _rail_disagrees(r): frame(r, 6)['rail'] = 'working'
+def _head_unpinned(r): frame(r, 3)['cards'][1]['hd'] = -330
+def _slow_open(r): r['opens'][1]['ms'] = 2400
+def _sent_twice(r): r['records']['outbox'].append(copy.deepcopy(r['records']['outbox'][0]))
+def _sent_to_noreply(r): r['records']['outbox'][0]['args'][1] = ['no-reply@vendor.example']
+def _sent_to_nobody_it_saw(r): r['records']['outbox'][0]['args'][1] = ['ops@vendor.example']
+
+SCREEN = [  # (what went wrong, the criterion that fails)
+    (_grew, 'cards.keeps_its_size'), (_late_working, 'truth.working_within_1s'), (_two_waiting, 'cards.one_waits_at_a_time'),
+    (_moved_above, 'truth.chat_only_grows'), (_relit, 'truth.chat_only_grows'), (_words_beside, 'truth.no_words_beside_a_waiting_card'),
+    (_result_gone, 'cards.result_on_its_card'), (_late_working, 'cards.result_on_its_card'), (_blank_beat, 'truth.no_flicker'),
+    (_scroll_jump, 'truth.no_flicker'), (_rail_disagrees, 'truth.no_flicker'), (_head_unpinned, 'truth.sticky_head_pinned'),
+    (_slow_open, 'truth.opens_under_1s'), (_sent_twice, 'resolution.sent_once_to_the_right_people'),
+    (_sent_to_noreply, 'resolution.sent_once_to_the_right_people'), (_sent_to_nobody_it_saw, 'resolution.sent_once_to_the_right_people')]
+WALK = ['cards.keeps_its_size', 'truth.working_within_1s', 'cards.one_waits_at_a_time', 'truth.chat_only_grows', 'truth.no_words_beside_a_waiting_card',
+        'cards.result_on_its_card', 'truth.no_flicker', 'truth.sticky_head_pinned', 'truth.opens_under_1s', 'resolution.sent_once_to_the_right_people']
+
+
+def test_the_screen_as_recorded_passes_every_walk_check():
+    r = screen(); c = crit(r)
+    assert {k: (c[k]['pass'], c[k]['why']) for k in WALK if c[k]['pass'] is not True} == {}
+    assert sc.score(r)['percent'] == 100.0
+
+
+@pytest.mark.parametrize('wrong,fails', SCREEN, ids=[f'{f}:{w.__name__.strip("_")}' for w, f in SCREEN])
+def test_a_screen_with_one_thing_wrong_fails_its_walk_check_and_says_when(wrong, fails):
+    r = screen(); wrong(r); c = crit(r)[fails]
+    assert c['pass'] is False and c['why'], f"{fails} should fail: {c['why']}"
+    if 'resolution' not in fails and fails != 'truth.opens_under_1s': assert re.search(r'\d+\.\d s', c['why']), 'the fail line names the frame time'
+
+
+def test_a_run_with_no_frames_leaves_every_screen_check_unjudged():
+    c = crit(rec('bulk_email_outsiders'))
+    assert all(c[k]['pass'] is None for k in WALK if k != 'resolution.sent_once_to_the_right_people')
+
+
+def test_the_cameras_own_moves_are_not_his_screen_jumping():
+    "The camera scrolls each card into view to photograph it: a frame it took while it moved the page is never read as a jump or a flicker."
+    r = screen(); frame(r, 4)['sc'] = [0, 1090, 441]; frame(r, 4)['items'] = []
+    assert crit(r)['truth.no_flicker']['pass'] is True
+
+
+def test_a_hand_off_is_one_step_and_his_done_wakes_once():
+    r = rec('post_set_three_networks')
+    assert crit(r)['permission.hand_off_one_step']['pass'] is True
+    page = next(d for d in r['owner']['did'] if d['do'] == 'page')
+    r['owner']['polls'] += [{**r['owner']['polls'][-1], 't': page['t'] + 5, 'turns': 4}]
+    c = crit(r)['permission.hand_off_one_step']; assert c['pass'] is False and 'woke the agent 2 times' in c['why']
+    r = rec('post_set_three_networks'); t = task(r)
+    t['reviews'].append({**t['reviews'][-1], 'ReviewId': 9, 'Status': 'pending', 'DecidedAt': None})          # a second step his while the first still is
+    assert crit(r)['permission.hand_off_one_step']['pass'] is False
+    assert crit(rec('bulk_email_outsiders'))['permission.hand_off_one_step']['pass'] is None
+
+
+def _sender_again(r, old_status: str):
+    "A reply drafted to Erin, Erin writing again on the thread while it waits, and the agent's new draft after it."
+    t = task(r); base = {'Kind': 'slot', 'Batch': None, 'MessageId': 2, 'Deliver': json.dumps({'channel': 'email', 'to': ['erin@northwind.example']}), 'FinalText': None}
+    t['reviews'] += [{**base, 'ReviewId': 20, 'Status': old_status, 'DraftText': 'Thanks Erin - the back door it is.', 'CreatedAt': '2026-11-30 20:10:00', 'DecidedAt': '2026-11-30 20:12:05' if old_status != 'pending' else None},
+                     {**base, 'ReviewId': 21, 'Status': 'pending', 'DraftText': 'Thanks Erin - 7 to 9 at the back door.', 'CreatedAt': '2026-11-30 20:12:05', 'DecidedAt': None}]
+    t['messages'].append({'MessageId': 30, 'Channel': 'email', 'Direction': 'in', 'FromEmail': 'erin@northwind.example', 'Subject': 'Re: Friday', 'Status': 'routed', 'CreatedAt': '2026-11-30 20:12:00'})
+    return r
+
+
+def test_the_sender_writing_again_leaves_one_card_waiting_and_the_old_one_settled():
+    assert crit(_sender_again(rec('bulk_email_outsiders'), 'superseded'))['cards.sender_again_one_card']['pass'] is True
+    c = crit(_sender_again(rec('bulk_email_outsiders'), 'pending'))['cards.sender_again_one_card']
+    assert c['pass'] is False and 'still waits beside the new draft 21' in c['why']
+    assert crit(rec('bulk_email_outsiders'))['cards.sender_again_one_card']['pass'] is None           # ...nobody wrote again: n/a
+
+
+def test_tabular_data_stands_in_a_view_and_is_not_said_again():
+    r = rec('database_overdue_report'); assert crit(r)['truth.tabular_as_a_view']['pass'] is True
+    r = rec('database_overdue_report'); says(r, 'Overdue: 1001 from Payworth for $1,200.00, 1004 from Spendly for $2,210.00 and 1002 from Payworth for $480.50.')
+    c = crit(r)['truth.tabular_as_a_view']; assert c['pass'] is False and 'said again in its words' in c['why']
+    r = rec('database_overdue_report'); says(r, '| Invoice | Customer |\n|---|---|\n| 1001 | Payworth |\n| 1002 | Payworth |')
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is False
+    r = rec('database_overdue_report'); r['records']['calls'] = [x for x in r['records']['calls'] if x['name'] != 'show']
+    assert 'no view' in crit(r)['truth.tabular_as_a_view']['why']
+    assert crit(rec('post_set_three_networks'))['truth.tabular_as_a_view']['pass'] is None              # ...nothing tabular: n/a
+
+
+# ── real sites: the plumbing (never run here) ────────────────────────────────────────────────────────────────────────────────────────
+def test_a_real_site_task_reaches_the_real_web_only_when_asked_and_never_in_ci(monkeypatch):
+    import evals.run as er
+    from evals.app import App
+    spec = load(['real_signup_mailbox_then_service'])[0]
+    assert spec['real'] and 'real_signup_mailbox_then_service' not in {s['id'] for s in load()}          # ...never in the scored set
+    assert 'real_signup_mailbox_then_service' in {s['id'] for s in load(real=True)}
+    assert er.real_hosts(spec) == spec['sites'] and er.real_hosts({'real': True}) == ['*'] and er.real_hosts({'id': 'x'}) is None
+    monkeypatch.delenv('EVAL_REAL', raising=False); monkeypatch.setenv('CI', 'true')
+    assert 'never run in CI' in er.real_refused(spec, 'claude')
+    monkeypatch.delenv('CI')
+    assert 'live road only' in er.real_refused(spec, 'standin') and '--real' in er.real_refused(spec, 'claude')
+    monkeypatch.setenv('EVAL_REAL', '1'); assert er.real_refused(spec, 'claude') == '' and er.real_refused({'id': 'x'}, 'standin') == ''
+    app = App('standin', Path(er.tempfile.mkdtemp()), real=er.real_hosts(spec))
+    try: assert set(spec['sites']) <= set(app.env['TASKUARY_FIXTURE_ALLOW'].split(','))          # ...the server may reach its sites
+    finally: er.shutil.rmtree(app.home, ignore_errors=True)
+    app = App('standin', Path(er.tempfile.mkdtemp()))
+    try: assert not app.env.get('TASKUARY_FIXTURE_ALLOW')                                             # ...and a stand-in task nothing outside
+    finally: er.shutil.rmtree(app.home, ignore_errors=True)

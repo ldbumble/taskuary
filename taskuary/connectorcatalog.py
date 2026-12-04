@@ -28,6 +28,15 @@ def source_types() -> tuple:
                  and c['type'] not in reads())
 
 
+def lists(t: str) -> dict:
+    """HOW A CONNECTOR LISTS ITS OWN OBJECTS (the owner, 2026-12-04: "it should work on all tools of course"): {word, tool, with, rows, name,
+    where} - one read of its own (`tool` with `with`), the rows under `rows` (a dotted path; the answer itself where none), each object's
+    `name` (a dotted key, or keys joined with '.'), only those matching `where` (true: the key is there), each called by its `word` ('project',
+    'repo', 'folder'). Its card's own `lists`, else a database's tables by its catalogue query (databases.lists); {} - it lists nothing."""
+    from .databases import lists as tables
+    return (by_type(t) or {}).get('lists') or tables(t)
+
+
 def own_groups() -> tuple:
     "The groups whose cards sign into the owner's own systems (the catalogue's `own_systems`): a report source on one is theirs by default."
     return tuple(_raw().get('own_systems', {}).get('groups') or ())

@@ -356,24 +356,72 @@ def test_after_query_its_tables_are_picks_read_from_its_own_catalogue_at_the_pau
     q = {'kind': 'action', 'id': f'read:{cid}:mssql', 'label': 'Query Finance SQL'}
     text = line + 'Query Finance SQL '
     tok = [[len(line), len(line) + len(q['label'])]]
-    assert not [c for c in suggest.chips(w, text + 'inv', picked=[q], skip=tok)['chips'] if c['kind'] == 'table'], 'a keystroke never reads the system'
+    assert not [c for c in suggest.chips(w, text + 'inv', picked=[q], skip=tok)['chips'] if c['kind'] == 'object'], 'a keystroke never reads the system'
     assert ran == []
     suggest.chips(w, text, picked=[q], skip=tok, rank=True)                     # ...his pause: read once, kept
-    assert len(ran) == 1 and ran[0]['max_rows'] == suggest.TABLES_MAX
+    assert len(ran) == 1 and ran[0]['max_rows'] == suggest.OBJECTS_MAX
     right_after = picks(suggest.chips(w, text, picked=[q], skip=tok))
-    assert [l for k, l in right_after if k == 'table'] == ['table dbo.Invoices', 'table dbo.Vendors', 'table ap.Payments'], 'in its own order'
+    assert [l for k, l in right_after if k == 'object'] == ['table dbo.Invoices', 'table dbo.Vendors', 'table ap.Payments'], 'in its own order'
     out = suggest.chips(w, text + 'inv', picked=[q], skip=tok)['chips']
-    assert [(c['kind'], c['label']) for c in out][:1] == [('table', 'table dbo.Invoices')]
+    assert [(c['kind'], c['label']) for c in out][:1] == [('object', 'table dbo.Invoices')]
     inv = out[0]
     assert inv['id'] == f'{cid}:dbo.Invoices' and inv['match'] == 'inv' and inv['span'] == [len(text), len(text) + 3]
     for t in ('inv', 'invo'): suggest.chips(w, text + t, picked=[q], skip=tok, rank=True)
     assert len(ran) == 1, 'cached per system: not read again within its TTL'
     # ...a table never comes where its system is not in his line
-    assert not [c for c in suggest.chips(w, 'send the inv', rank=True)['chips'] if c['kind'] == 'table']
+    assert not [c for c in suggest.chips(w, 'send the inv', rank=True)['chips'] if c['kind'] == 'object']
     # ...his picks reach the agent as facts, read again from the store and the system's own listing
-    said = suggest.facts(w, [q, {'kind': 'table', 'id': inv['id'], 'label': inv['label']}, {'kind': 'table', 'id': f'{cid}:dbo.Nothing'}])
+    said = suggest.facts(w, [q, {'kind': 'object', 'id': inv['id'], 'label': inv['label']}, {'kind': 'object', 'id': f'{cid}:dbo.Nothing'}])
     assert said.splitlines() == [f'[Query Finance SQL] the act: query Finance SQL - run_system type mssql, connector_id {cid}',
                                  f'[table dbo.Invoices] the table: dbo.Invoices in Finance SQL (connector_id {cid})']
+
+
+def test_every_system_that_lists_brings_its_own_objects_by_its_own_word_one_road(sql):
+    """The owner, 2026-12-04: "this is just this tool but it should work on all tools of course". A database (its tables) and a tracker (its
+    projects) beside it: each lists through its own read on its own executor, by its own word, only at his pause; a system that lists
+    nothing offers its tools alone."""
+    from taskuary import connectorcatalog as cc, reports
+    w, sid, ran = sql
+    jid = w.save_connector({'Type': 'jira', 'Name': 'Northwind Jira', 'Active': 1, 'Secret': 'x',
+                            'ConfigJson': json.dumps({'site': 'northwind.example', 'email': 'alex@northwind.example'})}, 't')
+    listed = []
+    def projects(cfg):
+        listed.append(cfg)
+        assert cfg['_card']['ConnectorId'] == jid, 'the card the listing names is the card that runs'
+        return '2 projects', json.dumps([{'name': 'Ledger', 'key': 'LED'}, {'name': 'Portal', 'key': 'POR'}])
+    assert cc.lists('jira')['tool'] == 'jira_projects' and cc.lists('mssql')['word'] == 'table' and cc.lists('telegram') == {}
+    with mock.patch.dict(reports.REGISTRY, {'jira_projects': projects}):
+        line = 'can you check in Northwind Jira and Finance SQL for '
+        keyed = suggest.chips(w, line + 'led')['chips']
+        assert not [c for c in keyed if c['kind'] == 'object'] and listed == [] and ran == [], 'a keystroke lists nothing'
+        suggest.chips(w, line, rank=True)                                        # ...his pause: each system named lists once
+        assert len(listed) == 1 and len(ran) == 1
+        got = picks(suggest.chips(w, line + 'led'))
+        assert got[0] == ('object', 'project Ledger'), got
+        assert ('object', 'table dbo.Invoices') in picks(suggest.chips(w, line + 'invo'))
+        # ...straight after he picked the tracker itself: its projects, nothing typed yet
+        j = {'kind': 'system', 'id': str(jid), 'label': 'Northwind Jira'}
+        text, tok = 'look in Northwind Jira ', [[8, 22]]
+        right_after = [l for k, l in picks(suggest.chips(w, text, picked=[j], skip=tok)) if k == 'object']
+        assert right_after == ['project Ledger', 'project Portal'], right_after
+        # ...a system that lists nothing (Telegram) brings no objects - only its own steps
+        assert not [c for c in suggest.chips(w, 'post it on Telegram ', rank=True)['chips'] if c['kind'] == 'object']
+        led = next(c for c in suggest.chips(w, line + 'led')['chips'] if c['label'] == 'project Ledger')
+        assert led['id'] == f'{jid}:Ledger' and led['word'] == 'project' and led['sub'] == 'in Northwind Jira'
+        said = suggest.facts(w, [led, {'kind': 'object', 'id': f'{sid}:dbo.Vendors', 'label': 'table dbo.Vendors'}])
+    assert said.splitlines() == [f'[project Ledger] the project: Ledger in Northwind Jira (connector_id {jid})',
+                                 f'[table dbo.Vendors] the table: dbo.Vendors in Finance SQL (connector_id {sid})']
+
+
+def test_a_listing_runs_only_as_a_read_of_the_systems_own_card(sql):
+    "The listing runs unpressed: a catalogue `lists` naming a write, or another card's tool, lists nothing and runs nothing."
+    from taskuary import connectorcatalog as cc, reports
+    w, sid, ran = sql
+    ran_write = []
+    bad = {'word': 'table', 'tool': 'github_close', 'name': 'n'}
+    with mock.patch.object(cc, 'lists', return_value=bad), mock.patch.dict(reports.REGISTRY, {'github_close': lambda cfg: ran_write.append(cfg)}):
+        suggest.chips(w, 'in Finance SQL ', rank=True)
+    assert ran_write == [] and ran == [] and suggest.objects(w, sid) == []
 
 
 def test_the_decision_model_judges_against_his_whole_line_and_the_systems_it_names(sql):

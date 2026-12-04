@@ -88,7 +88,7 @@ ACTIONS = {
     # is a write - a proposal you approve only on a card narrowed to read (cards start at FULL below).
     'linkedin_me': 'read', 'linkedin_post': 'write',
     'github_issue': 'write',     # a new issue: the everyday write a GitHub card is for - and it reaches people (REACHES)
-    'github_issues': 'read', 'github_close': 'write',     # ...a repository's open issues read; one closed, on his press
+    'github_issues': 'read', 'github_close': 'write', 'github_repos': 'read',     # ...a repository's open issues read; one closed, on his press
     'bluesky_me': 'read', 'bluesky_timeline': 'read', 'bluesky_post': 'write',
     'mastodon_me': 'read', 'mastodon_timeline': 'read', 'mastodon_post': 'write', 'reddit_post': 'write', 'x_post': 'write',
     'robinhood_tools': 'read', 'robinhood_read': 'read', 'robinhood_order': 'write',
@@ -136,6 +136,7 @@ ACTIONS = {
     # the trackers' write-back (trackers.py): the everyday work on an item - and every one of them reaches people (REACHES below)
     **{f'{t}_{v}': 'write' for t in ('jira', 'monday', 'linear') for v in ('comment', 'move', 'assign', 'close')},
     **{f'{t}_item': 'read' for t in ('jira', 'monday', 'linear')},       # ...and an item read: its status and the moves it offers
+    **{f'{t}_projects': 'read' for t in ('jira', 'monday', 'linear')},   # ...and its projects (Monday: boards), by name
     # GraphQL posts the query to the endpoint - and the same POST carries a mutation, so it is
     # not a read by construction the way run_rest's GET-only request is.
     'graphql': 'write',

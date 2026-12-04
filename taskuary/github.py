@@ -201,6 +201,12 @@ def run_github_issues(cfg):
     # (headline, body), saying so when the list was cut - and how to see more: this tool's own `limit`, not a source's "max rows"
     return rows_out(out[:want + 1], want, 'issues', how='call again with a larger `limit` (at most 500)' if want < 500 else 'close some first')
 
+def run_github_repos(cfg):
+    """GitHub: the repositories the card's token reaches, most recently pushed first - {}. Read-only."""
+    if not cfg.get('token'): raise RuntimeError('the GitHub connection has no token saved - paste one under Connections')
+    rows = list_accessible_repos(cfg['token'])
+    return {'headline': f"{len(rows)} repositories", 'rows': rows}
+
 def run_github_close(cfg):
     """GitHub: close one issue - {repo: owner/name, number, comment (optional, said on it after the close), reason: completed|not_planned}.
     Everyone watching the issue is told, so an agent's call waits for the owner's Close issue unless he trusts the repository."""

@@ -36,6 +36,14 @@ test("a pick swaps the words it matched for one token; the words he typed after 
   assert.equal(pick("Email ", [], ERIN, 6), null);
 });
 
+test("a thing found by meaning keeps his words: the token goes after them, never over them", () => {
+  // ...the owner, 2026-12-04: "send" picked as Email became "Email" - his word was gone
+  const r = pick("send", [], { kind: "action", id: "email", label: "Email", span: [4, 4], match: "" }, 4);
+  assert.equal(r.text, "send Email ");
+  assert.deepEqual(r.toks.map((t) => [t.start, t.end, r.text.slice(t.start, t.end)]), [[5, 10, "Email"]]);
+  assert.equal(r.caret, 11);
+});
+
 test("Backspace and Delete take a token out whole - at its edge, inside it, or a selection reaching into it", () => {
   const text = "Email Erin Blake about it", toks = [{ start: 0, end: 5, kind: "action", id: "email", label: "Email" },
     { start: 6, end: 16, kind: "person", id: "erin@northwind.example", label: "Erin Blake" }];

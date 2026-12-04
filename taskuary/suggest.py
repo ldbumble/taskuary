@@ -31,7 +31,7 @@ BY = 'suggest_by'                     # 'off' | 'connector:<id>' - the decision-
 OFF = 'off'
 MAX_CHARS = 400
 MAX_CHIPS = 12                        # things in the list at most
-PER_KIND = {'action': 6, 'person': 6, 'task': 4, 'file': 3, 'note': 3}
+PER_KIND = {'action': 6, 'person': 6, 'system': 3, 'task': 4, 'file': 3, 'note': 3}
 JEV_WAIT, FLOOR = 0.6, 0.05           # the decision model's answer is used only within this; a chip under FLOOR goes
 RANKED_CAP = 64                       # pauses whose order is kept: the same words and things are never asked twice
 _LOCK = threading.Lock()
@@ -72,8 +72,8 @@ CALENDAR = ('outlook', 'gmail')                     # the mail cards whose calen
 MEETING = ('meeting', 'Schedule a meeting', ('meeting', 'meet', 'schedule', 'invite', 'calendar', 'call'))
 OWN_ACTS = (('report', 'Report', ('report',)), ('dashboard', 'Dashboard', ('dashboard', 'chart')),
             ('routine', 'Routine', ('routine', 'schedule', 'every', 'daily', 'weekly', 'recurring')))
-KINDS = ('action', 'person', 'task', 'file', 'note')
-SAID = {'action': 'the act', 'person': 'the person', 'task': 'the task', 'file': 'the file', 'note': 'the Hub note'}
+KINDS = ('action', 'person', 'system', 'task', 'file', 'note')
+SAID = {'action': 'the act', 'person': 'the person', 'system': 'the connection', 'task': 'the task', 'file': 'the file', 'note': 'the Hub note'}
 _POOLS, _RANKED, POOL_TTL = {}, {}, 60.0
 
 
@@ -100,6 +100,21 @@ def actions(store) -> list:
         if c['Type'] in CALENDAR: add(MEETING[0], MEETING[1], str(c.get('Name') or '').strip() or c['Type'], MEETING[2])
     for aid, label, more in OWN_ACTS: add(aid, label, 'Taskuary', more)
     return [{**a, 'sub': 'on ' + ', '.join(a['on']), 'words': sorted(a['words'])} for a in by.values()]
+
+
+def systems(store) -> list:
+    """His connected systems an agent can read or act in with a tool - a database, a mailbox, a tracker - one each, by its own name
+    (the owner, 2026-12-04: "it does not have connectors? meaning it can't pull with a tool?"). AI and decision cards are not systems."""
+    from . import connectorcatalog as cc, decide
+    from .llm import AI_TYPES
+    out = []
+    for c in cc.connected(store):
+        if c['Type'] in AI_TYPES or decide.is_decision(c['Type']): continue
+        card = cc.by_type(c['Type']) or {}
+        name, title = str(c.get('Name') or '').strip() or card.get('title') or c['Type'], card.get('title') or c['Type']
+        out.append({'kind': 'system', 'id': str(c['ConnectorId']), 'label': name, 'sub': f'{title} connection' if title != name else 'connection',
+                    'words': sorted(set(_words(name)) | set(_words(title)) | {w for m in card.get('match') or () for w in _words(m)})})
+    return out
 
 
 def _tasks(store) -> list:
@@ -153,7 +168,8 @@ def pools(store, task_id=None) -> dict:
             if len(_POOLS) > 32: _POOLS.clear()
             _POOLS[key] = (stamp, now, val)
         return val
-    got = held((id(store), ''), lambda: {'action': actions(store), 'person': _people(store), 'task': _tasks(store), 'note': _notes(store)})
+    got = held((id(store), ''), lambda: {'action': actions(store), 'person': _people(store), 'system': systems(store), 'task': _tasks(store),
+                                         'note': _notes(store)})
     return {**got, 'file': held((id(store), str(task_id)), lambda: _files(store, task_id)) if task_id else []}
 
 
@@ -187,6 +203,16 @@ def under(text: str, caret: int, skip=()) -> tuple:
     return None, runs
 
 
+def _own(text: str, s0: int, e0: int, label: str) -> int:
+    """Where a pick's token starts in the run [s0, e0): at the first of the run's last words that each start a word of its LABEL - only the words
+    that are the start of its name go ('erin bl' -> Erin Blake). A word that found it by meaning stays his (the owner, 2026-12-04: 'send' became
+    Email - "it should keep the words before it"): where none does, the token goes after the run, his words kept."""
+    lw, ws = _words(label), [(m.start() + s0, m.group(0).lower()) for m in re.finditer(r'[A-Za-z0-9]+', text[s0:e0])]
+    k = len(ws)
+    while k and any(x.startswith(ws[k - 1][1]) for x in lw): k -= 1
+    return ws[k][0] if k < len(ws) else e0
+
+
 def _fit(q: list, words) -> int:
     "Each word of the run must start one of the thing's words: a whole word 3, the start of one 2. 0 = it does not fit."
     total = 0
@@ -207,7 +233,7 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
     if not runs: return []
     have, pool = {f"{p.get('kind')}:{p.get('id')}" for p in picked or () if isinstance(p, dict)}, pools(store, task_id)
     best = {}
-    for kind in ([only] if only else KINDS if settled else ('action', 'person')):
+    for kind in ([only] if only else KINDS if settled else ('action', 'person', 'system')):
         for n, thing in enumerate(pool.get(kind) or []):
             if f"{kind}:{thing['id']}" in have or (kind == 'task' and thing['id'] == str(task_id or '')): continue     # ...nor the task he is in
             for s0, e0, q, here in runs:
@@ -216,14 +242,15 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
                     f = 1
                 elif not (f := _fit(qw, thing['words'])): continue
                 # ...words he typed before the one at his caret name an act or a person, and only whole ('the' finds nothing; 'email' its act)
-                elif not here and (kind not in ('action', 'person') or f < 3 * len(qw)): continue
+                elif not here and (kind not in ('action', 'person', 'system') or f < 3 * len(qw)): continue
                 # ...and a task, file or note from four letters on, where nothing narrowed the list: typing 'the' or 'si' in a sentence
                 # brought up a list of titles under every word (the intent-box recording)
                 elif not only and kind in ('task', 'file', 'note') and len(qw[-1]) < 4: continue
                 k = (kind, thing['id'])
                 rank = (f * 10 + len(qw) * 5, -s0, -KINDS.index(kind), -n)
                 if k not in best or rank > best[k][0]:
-                    best[k] = (rank, {**{x: thing[x] for x in ('kind', 'id', 'label', 'sub')}, 'span': [s0, e0], 'match': text[s0:e0]})
+                    a0 = s0 if only else _own(text, s0, e0, thing['label'])      # ...an '@' or '/' pick takes its mark too
+                    best[k] = (rank, {**{x: thing[x] for x in ('kind', 'id', 'label', 'sub')}, 'span': [a0, e0], 'match': text[a0:e0]})
     out, count = [], {}
     for rank, c in sorted(best.values(), key=lambda x: x[0], reverse=True):
         if not only and count.get(c['kind'], 0) >= PER_KIND[c['kind']]: continue      # ...one kind asked for: the whole list is its
@@ -344,6 +371,9 @@ def facts(store, picked, task_id=None) -> str:
         elif kind == 'person':
             r = peoplesearch.index(store)[0].get(pid.lower())
             if r: line = f"[{p.get('label') or r.get('name') or r['to']}] the person: {(r.get('name') or '').strip() or r['to']} <{r['to']}>"
+        elif kind == 'system':
+            c = next((c for c in systems(store) if c['id'] == pid), None)
+            if c: line = f"[{c['label']}] the connection: {c['label']} ({c['sub']}) - its tools read it"
         elif kind == 'task':
             m = TYPED_REF.fullmatch(pid)
             t = store.get_task(int(m.group(1))) if m else None

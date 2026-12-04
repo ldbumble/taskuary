@@ -96,6 +96,26 @@ def test_a_token_already_in_the_box_is_neither_offered_nor_matched_again(w):
     assert picks(out)[:1] == [('person', 'Erin Blake')] and ('action', 'Email') not in picks(out)
 
 
+def test_a_pick_takes_only_the_words_that_start_its_name(w):
+    """The owner, 2026-12-04: typing "send" and picking Email swapped his word for it. A thing found by meaning keeps his words (its span
+    empty, after them); one whose name his words start takes those words only ('erin bl' -> Erin Blake, 'email' before it stays)."""
+    from taskuary.suggest import _own
+    assert _own('send', 0, 4, 'Email') == 4 and _own('please send', 0, 11, 'Email') == 11
+    assert _own('email er', 0, 8, 'Erin Blake') == 6 and _own('em', 0, 2, 'Email') == 0
+
+
+def test_his_connected_system_is_a_pick_and_its_agent_is_told_which_connection(w):
+    """The owner, 2026-12-04: "pull data from sql" offered nothing - "it does not have connectors? meaning it can't pull with a tool?". Each
+    connected system is a pick by its own name; an AI card is not one."""
+    cid = w.save_connector({'Type': 'mssql', 'Name': 'Finance SQL', 'Active': 1, 'Secret': 'x'}, 't')
+    suggest.forget()
+    got = suggest.chips(w, 'after you pull data from sql')['chips']
+    sql = next(c for c in got if c['kind'] == 'system')
+    assert sql['id'] == str(cid) and sql['label'] == 'Finance SQL' and sql['match'] == 'sql'
+    assert not [c for c in got if c['kind'] == 'system' and c['label'] == 'TypeSafe Jev']
+    assert 'the connection: Finance SQL' in suggest.facts(w, [{'kind': 'system', 'id': str(cid)}])
+
+
 def test_picking_writes_and_sends_nothing(w):
     def count(): return {t: w._one(f'SELECT COUNT(*) n FROM {t}')['n'] for t in ('task', 'review', 'message', 'comment', 'audit')}
     before = count()

@@ -8,7 +8,7 @@
 export const PAUSE = 250;
 export const TARGET_MS = 300;        // a list within this of a pause feels live
 const QUIET_MS = 60000;             // the server said off: nothing is asked for a minute
-export const KIND_WORDS = { action: "Act", person: "Person", task: "Task", file: "File", note: "Hub note" };
+export const KIND_WORDS = { action: "Act", person: "Person", system: "Connection", task: "Task", file: "File", note: "Hub note" };
 
 // ...each answer's time, kept for the walk and the bench: `ms` change-to-list in the page, `server` the server's own
 export const timings = [];
@@ -23,7 +23,7 @@ export function locate(chip, text, caret = text.length) {
   const [s, e] = Array.isArray(chip?.span) ? chip.span : [];
   const m = String(chip?.match ?? "");
   if (Number.isInteger(s) && Number.isInteger(e) && text.slice(s, e) === m) return [s, e];
-  if (!m) return null;
+  if (!m) return Number.isInteger(e) && e <= text.length ? [e, e] : null;      // ...found by meaning only: his words stay, the token after them
   const at = text.lastIndexOf(m, Math.max(0, caret - m.length));
   return at >= 0 ? [at, at + m.length] : null;
 }
@@ -35,11 +35,12 @@ export function pick(text, toks, chip, caret = text.length) {
   const at = locate(chip, text, caret);
   if (!at) return null;
   const [s, e] = at, label = String(chip.label ?? ""), tail = text.slice(e), sep = /^\s/.test(tail) ? "" : " ";
-  const now = text.slice(0, s) + label + sep + tail, d = now.length - text.length;
+  const pre = s === e && s > 0 && !/\s$/.test(text.slice(0, s)) ? " " : "";       // ...a token put after his word stands apart from it
+  const now = text.slice(0, s) + pre + label + sep + tail, d = now.length - text.length;
   const kept = (toks || []).filter((t) => t.end <= s || t.start >= e).map((t) => (t.start >= e ? { ...t, start: t.start + d, end: t.end + d } : t));
-  const tok = { start: s, end: s + label.length, kind: chip.kind, id: chip.id, label };
+  const tok = { start: s + pre.length, end: s + pre.length + label.length, kind: chip.kind, id: chip.id, label };
   // ...the caret where he left it - after the words he typed since (a thing picked for an earlier word), else just past the token
-  return { text: now, toks: [...kept, tok].sort((a, b) => a.start - b.start), caret: caret > e ? caret + d : s + label.length + 1 };
+  return { text: now, toks: [...kept, tok].sort((a, b) => a.start - b.start), caret: caret > e ? caret + d : tok.end + 1 };
 }
 
 // The tokens after an edit of the box (`old` -> `now`) made by his typing: the ones before the edit stay, the ones after it move, one the edit

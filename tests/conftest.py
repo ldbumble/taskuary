@@ -560,10 +560,21 @@ def pytest_configure(config):
 TIMEOUT = 60
 
 
-@pytest.hookimpl(hookwrapper=True)
+@pytest.hookimpl(hookwrapper=True, trylast=True)
 def pytest_runtest_protocol(item, nextitem):
     import faulthandler
     m = item.get_closest_marker('timeout'); s = float(m.args[0]) if m else TIMEOUT
+    # ...and its backstop below Python: a thread holding the GIL while it waits on SQLite's mutex, and one inside SQLite waiting for the GIL,
+    # stop every Python thread - the Timer below too (CI, 2026-12-02: a trust test hung so, its job cancelled at 35 min). The C watchdog still
+    # runs: at the faulthandler time (120 s in CI) or 30 s past the limit, every thread is dumped and the run ended. Innermost (trylast), it
+    # takes the one watchdog slot over from pytest's own faulthandler for this test, at the same time, now ending the run
+    try: ini = float(item.config.getini('faulthandler_timeout') or 0)
+    except (ValueError, TypeError): ini = 0.0
+    try:                                                  # ...the stderr pytest's own faulthandler writes to: fd 2 itself is its capture
+        from _pytest.faulthandler import fault_handler_stderr_fd_key
+        out = item.config.stash.get(fault_handler_stderr_fd_key, None)
+    except ImportError: out = None
+    faulthandler.dump_traceback_later(max(ini, s + 30), exit=True, file=out if out is not None else sys.__stderr__)
     def hung():
         capman = item.config.pluginmanager.getplugin('capturemanager')
         if capman: capman.suspend_global_capture(in_=True)   # ...else what it says goes to a capture os._exit never prints
@@ -571,7 +582,8 @@ def pytest_runtest_protocol(item, nextitem):
         faulthandler.dump_traceback(all_threads=True); os._exit(3)
     t = threading.Timer(s, hung); t.daemon = True; t.start()
     try: yield
-    finally: t.cancel()
+    finally: t.cancel(); faulthandler.cancel_dump_traceback_later()
+
 
 
 @pytest.fixture(autouse=True)

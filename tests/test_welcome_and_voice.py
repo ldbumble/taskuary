@@ -480,8 +480,8 @@ class PresenceTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from taskuary import config, server
         c, agent = TestClient(server.app), {'X-Taskuary-Token': config.load()['server']['agent_token']}
-        # ...the presses themselves (welcome.pressed), not touch: a press kept while the store was busy is written with the next one, and
-        # presses earlier tests left on the shared store were counted here on a loaded Windows runner (3 != 1)
+        # ...counted where the middleware keeps a press (welcome.pressed), not at touch: presses an earlier test kept on the shared store
+        # while a lock was held were flushed through touch here and counted as this test's (CI, Windows, 2026-12-04: 3 != 1)
         with mock.patch.object(welcome, 'pressed') as t:
             c.get('/api/since'); c.post('/api/board/notes', json={'body': 'taking store.py'}, headers=agent)
             self.assertEqual(t.call_count, 0, 'a poll and an agent are not the owner')

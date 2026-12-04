@@ -193,6 +193,10 @@ def pytest_runtest_teardown(item):
     # calendar prefetch (assistant._refresh_agenda) outlived its test the same way and took the Windows
     # 3.12 job down with an access violation in the test after it (the run for d37aaa37).
     _join_store_readers()
+    # ...and the chat's writer (chatlog's worker files a card's or a turn's row a beat after it is told): a row of this test still landing
+    # moved the next test's feed tag or showed in its chat (test_api's 304, test_answered_yourself, CI 2026-12-03). Waited for, not dropped
+    cl = sys.modules.get('taskuary.chatlog')
+    if cl is not None: cl.settled(10)
     yield
     # ...and again once the fixtures are down: a finalizer (a TestClient's exit, a refresh) can start one more, and
     # left running it reads the next test's store - or this one's, closed under it.
@@ -206,7 +210,10 @@ def _join_store_readers(budget=10):
     end = time.monotonic() + budget
     for _ in range(3):
         ts = [t for t in threading.enumerate() if t is not threading.current_thread()
-              and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking')]
+              and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking',
+                             # ...the Assistant's after-turn swap (concierge.warm): left running it held concierge._WARMING, so the next test's
+                             # own warm(wait=True) started nothing and found no process (CI, Windows, 2026-12-04: "expected 1, got 0")
+                             'concierge-warm')]
         if not ts: return
         for t in ts:
             while time.monotonic() < end:
@@ -883,6 +890,18 @@ def no_browser_page_carryover():
     yield
     try: browserview._pages_file().unlink(missing_ok=True)
     except OSError: pass
+
+
+@pytest.fixture(autouse=True)
+def no_kept_presses_carryover():
+    """welcome.pressed keeps a press in memory on the store while a sync holds its lock (store._presses), written at the next touch: the
+    app's store outlives a test, so presses one test kept were flushed - and counted - in a later one (CI, Windows, 2026-12-04)."""
+    srv = sys.modules.get('taskuary.server')
+    st = getattr(srv, 'store', None)
+    if st is not None: st.__dict__.pop('_presses', None)
+    yield
+    st = getattr(srv, 'store', None)
+    if st is not None: st.__dict__.pop('_presses', None)
 
 
 @pytest.fixture(autouse=True)

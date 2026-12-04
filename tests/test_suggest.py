@@ -327,16 +327,21 @@ def test_hipaa_ai_refuses_jev_and_settings_says_so(w):
         out = suggest.chips(w, 'email er', rank=True)
     assert out['ranker'] == 'plain' and out['why'] == suggest.JEV_HIPAA and picks(out)[:2] == [('action', 'Email'), ('person', 'Erin Blake')]
     note = suggest.knob_notes(w)[suggest.RANK]
-    assert 'HIPAA AI' in note['Note'] and note['Unavailable'] == ['decision']
+    assert 'HIPAA AI' in note['Note'] and 'decision' in note['Unavailable'] and set(note['Unavailable']) == set(note['Options']) - {'none'}
 
 
-def test_the_decision_card_picked_in_settings_ranks_subq_alike(w):
-    "Not Jev by name: the ranker is the decision-model card Settings picked - SubQ Snap through the same client, its address, its key."
+def test_the_decision_card_he_picks_under_ranked_by_ranks_whatever_reports_use(w):
+    """Not Jev by name, and not only the card under Where reports go: Ranked by lists each decision-model card with a key by its name
+    (the owner, 2026-12-04: "you should be able to choose decision model for prompts completion") - SubQ Snap through the same client."""
     jev_on(w)
     w.save_connector({'Type': 'subq', 'Name': 'SubQ Snap', 'Active': 1, 'Secret': 'sq-test'}, 't')
     sq = next(c for c in w.list_connectors() if c['Type'] == 'subq' and c['HasSecret'])
+    ts = next(c for c in w.list_connectors() if c['Type'] == 'typesafe' and c['HasSecret'])
     from taskuary.reports import JUDGE_AI
-    w.set_setting(JUDGE_AI, f"connector:{sq['ConnectorId']}", 't')
+    w.set_setting(JUDGE_AI, f"connector:{ts['ConnectorId']}", 't')          # ...reports judged by Jev
+    note = suggest.knob_notes(w)[suggest.RANK]
+    assert note['OptionLabels'][f"connector:{sq['ConnectorId']}"] == 'SubQ Snap' and 'Unavailable' not in note
+    w.set_setting(suggest.RANK, f"connector:{sq['ConnectorId']}", 't')       # ...his typing ranked by SubQ
     r = mock.Mock(status_code=200, text='')
     r.json.side_effect = lambda: {'answers': {n: {'noul': 0.9 if 'Erin' in q['criteria']['true'] else 0.01}
                                               for n, q in post.call_args[0][2]['questions'].items()}}
@@ -349,7 +354,7 @@ def test_the_decision_card_picked_in_settings_ranks_subq_alike(w):
 def test_settings_names_jev_off_without_its_card_and_none_turns_it_off(w):
     assert 'decision-model card' in suggest.knob_notes(w)[suggest.RANK]['Note']
     jev_on(w)
-    assert suggest.knob_notes(w) == {}
+    assert 'Note' not in suggest.knob_notes(w)[suggest.RANK]
     w.set_setting(suggest.RANK, 'none', 't')
     with mock.patch('taskuary.decide.ask', side_effect=AssertionError('he set none')):
         assert suggest.chips(w, 'email er', rank=True)['ranker'] == 'plain'

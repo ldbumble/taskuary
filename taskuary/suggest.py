@@ -38,7 +38,7 @@ ON, ENGINE, KEY, URL, RANK = 'suggest_on', 'suggest_engine', 'intent1_key', 'int
 SECRET = (KEY,)                       # read back masked, saved sealed (server.settings / set_setting)
 WORLD_KNOBS = (ON, ENGINE, KEY, URL, RANK, 'owner_name', 'playbooks_enabled')   # a change to one forgets what was held
 ENGINES = ('none', 'own', 'intent1')  # what finishes his words: nothing unless he picks one (a decision model cannot write words)
-RANKERS = ('decision', 'none')   # the decision-model card picked in Settings, or plain order
+RANKERS = ('decision', 'none')   # the decision-model card picked under Where reports go, or plain order - or one card by name (connector:<id>)
 HOSTED = 'https://api.ai-autocomplete.com'
 MIN_CHARS, MAX_CHARS, MAX_WORDS = 3, 400, 4
 MAX_CHIPS = 12                        # things in the list at most
@@ -52,7 +52,10 @@ SYSTEM = shipped.prompt('suggest')
 
 def on(store) -> bool: return str(store.get_setting(ON, '1') or '1') == '1'
 def engine(store) -> str: return e if (e := store.get_setting(ENGINE, 'none') or 'none') in ENGINES else 'none'
-def ranker(store) -> str: return 'none' if store.get_setting(RANK, 'decision') == 'none' else 'decision'   # ...'jev', saved before SubQ, is 'decision'
+def ranker(store) -> str:
+    "'none', 'connector:<id>' (the card he picked to rank with) or 'decision' (the one under Where reports go) - 'jev', saved before SubQ, is 'decision'."
+    v = str(store.get_setting(RANK, 'decision') or '')
+    return v if v == 'none' or v.startswith('connector:') else 'decision'
 
 
 # ---- his world, as facts ------------------------------------------------------------------------------------------------------
@@ -390,18 +393,24 @@ ASK = 'Is the owner, typing the words in the state into his work assistant, reac
 def rank_card(store) -> tuple:
     "(the decision-model card picked in Settings, with its key, '') to rank with, or (None, why not)."
     from . import decide
-    if ranker(store) != 'decision': return None, 'plain order (Settings: Ranked by none)'
+    if (r := ranker(store)) == 'none': return None, 'plain order (Settings: Ranked by none)'
     if hipaa(store): return None, JEV_HIPAA
-    c = decide.picked(store)
+    c = next((x for x in decide.cards(store, keyed=True) if r == f"connector:{x['ConnectorId']}"), None) or decide.picked(store)
     full = (store.get_connector(int(c['ConnectorId']), with_secret=True) or {}) if c else {}
     return (full, '') if full.get('Secret') else (None, NO_CARD)
 
 
 def knob_notes(store) -> dict:
-    """What holds for the knobs on this install now, for Settings: {name: {Note, Unavailable}} - the decision model refused under HIPAA AI, or no card."""
+    """What holds for the knobs on this install now, for Settings: {name: {Note, Unavailable, Options, OptionLabels}} - each decision-model card
+    with a key to rank with by name (the owner, 2026-12-04: "you should be able to choose decision model for prompts completion"), and the
+    decision model refused under HIPAA AI, or no card."""
     from . import decide
-    why = JEV_HIPAA if hipaa(store) else '' if decide.picked(store) else NO_CARD
-    return {RANK: {'Note': why + ('.' if why and not why.endswith('.') else ''), 'Unavailable': ['decision']}} if why else {}
+    have = decide.cards(store, keyed=True)
+    why = JEV_HIPAA if hipaa(store) else '' if have else NO_CARD
+    pick = {'Options': ['decision', *[f"connector:{c['ConnectorId']}" for c in have], 'none'],
+            'OptionLabels': {f"connector:{c['ConnectorId']}": decide.label(c) for c in have}}
+    unavail = ['decision', *pick['Options'][1:-1]] if why else []
+    return {RANK: {**pick, **({'Note': why + ('.' if not why.endswith('.') else ''), 'Unavailable': unavail} if why else {})}}
 
 
 def state(store, text: str, task_id=None) -> str:

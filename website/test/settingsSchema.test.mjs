@@ -40,6 +40,6 @@ test("a knob says what holds for it on this install now - Jev refused under HIPA
 
 test("a select is as wide as its longest choice, so picking another never moves the row", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/SettingsView.jsx", import.meta.url), "utf8");
-  assert.match(src, /<Select size="small" value=\{s\.Value\} onChange=\{\(e\) => saveSetting\(s\.Name, e\.target\.value\)\} sx=\{\{ width: selectWidth\(m\)/);
+  assert.match(src, /<Select size="small" value=\{s\.Value\} onChange=\{\(e\) => saveSetting\(s\.Name, e\.target\.value\)\} sx=\{\{ width: selectWidth\(mm?\)/);
   assert.match(src, /\{knobRows\(rowsOf\(g\), meta, only\?\.knob\)\.map\(knobRow\)\}/);
 });

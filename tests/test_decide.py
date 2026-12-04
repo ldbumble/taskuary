@@ -200,11 +200,16 @@ class SubQTests(unittest.TestCase):
         self.assertIn('SubQ answered 403', str(e.exception))
         self.assertIn('model_not_allowed: this key cannot use subq-snap-latest', str(e.exception))
 
-    def test_a_model_named_on_the_card_is_the_model_sent(self):
-        row = {'Type': 'subq', 'Secret': 'sk-x', 'ConfigJson': json.dumps({'model': 'subq-snap-1.3'})}
+    def test_the_decision_model_named_on_the_card_is_the_model_sent_never_its_chat_model(self):
+        # ...one box for both sent Snap's questions to the Savant he picked for chat: 422 Unknown model 'subq-savant-latest'
+        row = {'Type': 'subq', 'Secret': 'sk-x', 'ConfigJson': json.dumps({'model': 'subq-savant-latest', 'decision_model': 'subq-snap-1.3'})}
         with mock.patch('taskuary.llm.post_retrying', return_value=self._reply({'a': {'noul': 0.2}})) as post:
             decide.ask_card(row, 's', {'a': ('i', 'c')})
         self.assertEqual(post.call_args[0][2]['model'], 'subq-snap-1.3')
+        row = {**row, 'ConfigJson': json.dumps({'model': 'subq-savant-latest'})}
+        with mock.patch('taskuary.llm.post_retrying', return_value=self._reply({'a': {'noul': 0.2}})) as post:
+            decide.ask_card(row, 's', {'a': ('i', 'c')})
+        self.assertEqual(post.call_args[0][2]['model'], 'subq-snap-latest')
 
     def test_its_card_is_seeded_so_a_key_can_be_saved(self):
         from taskuary.store import MemoryStore

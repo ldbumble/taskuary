@@ -838,11 +838,13 @@ const META = {
       `Then pick it under ${placeName("sorting")} → Where reports go. It appears in no other AI picker, on purpose.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   subq: { group: "AI — agents & models", channel: "ai", srcLabel: null,
-    fields: [["model (blank = subq-snap-latest)", "model"]], secretLabel: "API key",
-    desc: "SubQ's Snap — answers typed questions with calibrated probabilities instead of words. It can decide where a finished report goes and order what you pick as you type; it cannot write either.",
+    fields: [["chat model (Savant - writes)", "model"], ["decision model (Snap - decides; blank = subq-snap-latest)", "decision_model", "subq-snap-latest"]],
+    secretLabel: "API key",
+    desc: "SubQ's models on one key: Savant writes like any chat model, and Snap decides - typed questions answered with calibrated probabilities, for where a finished report goes and the order of what you pick as you type.",
     howto: ["Create a key at console.subq.ai → API keys.",
-      "Paste it under Credentials. Test asks Snap one real question and reports the confidence and how long it took — or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
-      `Then pick it under ${placeName("sorting")} → Where reports go. It appears in no other AI picker, on purpose.`,
+      "Paste it under Credentials, then pick a chat model (a Savant) and, if you want another than the latest, a decision model (a Snap) from what your key lists.",
+      "Test asks Snap one real question and Savant one real completion, and reports each - or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
+      `Then pick it under ${placeName("sorting")} → Where reports go, and under Settings → Assistant → Ranked by for the order of what you pick as you type.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   ollama: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["base_url (default http://127.0.0.1:11434)", "base_url"], ["model — required, e.g. llama3.2 / qwen2.5", "model"]],
@@ -1779,8 +1781,10 @@ export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, 
   // AN AI CARD'S MODEL IS PICKED FROM WHAT ITS KEY LISTS (the owner, 2026-12-02: "never name models .. ask user to set it based on what they
   // have available") - the one picker (ModelPick); a typed box only where no list could be read
   // ...and one its provider needs (NeedsModel) waits on it: Test and Enable stay grey, and a card already on without one says so here
-  if (pick && key === "model") {
-    const owed = !!conn.NeedsModel && !(cfg.model || "").trim();
+  // ...a card that also decides (SubQ) picks its decision model from the same list, in its own box: one box for both sent Snap's
+  // questions to the chat model (422 Unknown model)
+  if (pick && (key === "model" || key === "decision_model")) {
+    const owed = key === "model" && !!conn.NeedsModel && !(cfg.model || "").trim();
     // ...said above the box, where its list opening under it does not cover the line
     return (
       <Box>
@@ -1788,9 +1792,9 @@ export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, 
           color: conn.Active ? "var(--tq-warning, #7a5a1f)" : DIM }}>{conn.Active
           ? "It is on with no model chosen, so nothing it is picked for runs - pick one it lists."
           : "Pick the model it should run - Test and Enable wait on it."}</Typography>}
-        <ModelPick value={cfg.model || ""} connector={conn.ConnectorId} ready={!!conn.HasSecret} owed={owed && !!conn.HasSecret}
-          label={conn.HasSecret ? label : `${label} - picked from its list once the key below is saved`} placeholder="pick one it lists"
-          onSave={(v) => setCfg({ ...cfg, model: v })} width={460} />
+        <ModelPick value={cfg[key] || ""} connector={conn.ConnectorId} ready={!!conn.HasSecret} owed={owed && !!conn.HasSecret}
+          label={conn.HasSecret ? label : `${label} - picked from its list once the key below is saved`} placeholder={ph || "pick one it lists"}
+          onSave={(v) => setCfg({ ...cfg, [key]: v })} width={460} />
       </Box>);
   }
   if (!(conn?.WriteOnlyKeys || []).includes(key))

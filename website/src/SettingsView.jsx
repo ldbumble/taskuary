@@ -675,13 +675,14 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
         </Box>
       );
     }
-    if (m.type === "select") return (
-      <Select size="small" value={s.Value} onChange={(e) => saveSetting(s.Name, e.target.value)} sx={{ width: selectWidth(m), fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
-        {m.options.map((o) => <MenuItem key={o} value={o} disabled={(s.Unavailable || []).includes(o) && o !== s.Value} sx={{ fontSize: 12.5 }}>
-          {optionWord(m, o)}
+    // ...a knob whose choices are this install's own (suggest.knob_notes: each decision-model card by name) takes them from the server
+    if (m.type === "select") { const mm = s.Options ? { ...m, options: s.Options, optionLabels: { ...m.optionLabels, ...s.OptionLabels } } : m; return (
+      <Select size="small" value={s.Value} onChange={(e) => saveSetting(s.Name, e.target.value)} sx={{ width: selectWidth(mm), fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
+        {mm.options.map((o) => <MenuItem key={o} value={o} disabled={(s.Unavailable || []).includes(o) && o !== s.Value} sx={{ fontSize: 12.5 }}>
+          {optionWord(mm, o)}
         </MenuItem>)}
       </Select>
-    );
+    ); }
     // the browser knows every IANA zone - a dropdown, not a spelling test
     if (m.type === "timezone") {
       const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];

@@ -115,10 +115,11 @@ def ask(key: str, state: str, questions: dict, timeout: int = 20, kind: str = 't
 
 
 def ask_card(row, state: str, questions: dict, timeout: int = 20) -> dict:
-    "`ask` on a connector row (its type, its key and the model its box names, if any)."
+    """`ask` on a connector row (its type, its key and the decision model its box names, if any). Its own box, never `model`: on a card
+    that also writes (SubQ) that is the chat model, and Snap's questions sent to Savant came back 422 Unknown model."""
     try: cfg = json.loads(row.get('ConfigJson') or '{}')
     except ValueError: cfg = {}
-    return ask(row['Secret'] or '', state, questions, timeout, kind=row['Type'], model=str((cfg or {}).get('model') or '').strip())
+    return ask(row['Secret'] or '', state, questions, timeout, kind=row['Type'], model=str((cfg or {}).get('decision_model') or '').strip())
 
 
 def test(row) -> str:

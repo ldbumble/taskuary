@@ -1138,11 +1138,15 @@ class PipeTruthTests(unittest.TestCase):
         out = arrive(s, subject='Nightly export drops rows', body='Can you fix it?', who='Erin Blake',
                      email='erin@ours.com', conv='c:export', hours=5, llm=brain('reply_only', None))
         tid, rv = out['task_id'], s.pending_review(out['task_id'])
-        s.save_review_draft(rv['ReviewId'], 'Fixed and pushed.')
-        # ...a draft written before her follow-up was written before it arrived too: stamped so as it lands, the order the live app sees
-        if drafted_h > 1: s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (ago(hours=5), ago(hours=drafted_h), rv['ReviewId']))
+        # ...in the order the live app sees it: a draft written before her follow-up is saved, and stamped, before it lands; one written
+        # after it is saved once it has landed (saved first, a slow runner landed her mail a second later and set the draft aside)
+        before = drafted_h > 1
+        if before:
+            s.save_review_draft(rv['ReviewId'], 'Fixed and pushed.')
+            s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (ago(hours=5), ago(hours=drafted_h), rv['ReviewId']))
         late = arrive(s, subject='RE: Nightly export drops rows', body='Also keep two decimals.', who='Erin Blake',
                       email='erin@ours.com', conv='c:export', hours=1, llm=brain('fyi', None))
+        if not before: s.save_review_draft(rv['ReviewId'], 'Fixed and pushed.')
         for mid, h in ((out['message_id'], 5), (late['message_id'], 1)):
             s._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (ago(hours=h), mid)); s._exec('UPDATE route SET CreatedAt=? WHERE MessageId=?', (ago(hours=h), mid))
         s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (ago(hours=5), ago(hours=drafted_h), rv['ReviewId']))

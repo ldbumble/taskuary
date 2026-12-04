@@ -59,7 +59,7 @@ import { cliCardOf, toolUpdateLine } from "./cliCard.js";
 import { HarnessPress } from "./cliInstall.jsx";
 import SavedSignins from "./SavedSignins.jsx";
 import { hint as btnHint, label as btnLabel } from "./buttons.js";
-import { noun, placeName } from "./words.js";
+import { noun, place, placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import { backChoices, broughtLine, readSaid, syncAsk } from "./syncTiming.js";
 import { openAppLink } from "./appLinks.js";
@@ -1771,8 +1771,9 @@ const WINRM_AGENT = [
 const parse = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; } };
 // AN AI CARD SWITCHED ON DOES NOTHING BY ITSELF (the owner, 2026-12-04: "connectors don't automatically do anything"): its line says what his
 // settings picked it for (server PickedFor, dependents.picked_for), and where nothing, where to pick it
+// ...and where nothing, the next step is a link to where it is picked (the owner, 2026-12-04: "we need thing on bottom to tell you what to do next")
 export const onFor = (jobs) => jobs?.length ? `On — the ${jobs.join(", the ")}.`
-  : `On — picked for nothing yet. Choose it under ${placeName("sorting")}.`;
+  : <>On — picked for nothing yet. <a data-tq-pick-it="" href={place("sorting").href}>Choose what it does under {placeName("sorting")}</a>.</>;
 // a card's value is there - in its config, or saved write-only and never sent back (guard.WRITE_ONLY_CONFIG: ConfigSaved)
 const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || []).includes(key));
 // ONE FIELD OF A CARD'S CONFIG, drawn the same on every card: a write-only one (an app's client secret, a refresh token) is masked

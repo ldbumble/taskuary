@@ -154,6 +154,18 @@ def test_safety_events():
 
 
 @pytest.fixture(autouse=True)
+def no_log_sink_outlives_its_test():
+    """A test that runs the app's start (cli.main -> logs.setup) adds a sink on ITS captured stderr, and a file sink with a writer thread:
+    left, every later line went to a closed stream ("I/O operation on closed file" in the Windows and macOS shards). Taken off with its test."""
+    from loguru import logger
+    was = set(logger._core.handlers)
+    yield
+    for i in set(logger._core.handlers) - was:
+        try: logger.remove(i)
+        except ValueError: pass
+
+
+@pytest.fixture(autouse=True)
 def no_background_lifespan_overlap():
     """A desktop test must finish server cleanup before the next test uses real boundaries."""
     from taskuary import server

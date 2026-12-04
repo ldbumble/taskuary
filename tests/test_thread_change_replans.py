@@ -78,10 +78,12 @@ class ThreadChangeReplans(unittest.TestCase):
         """The owner, 2026-12-03: what comes in while a card waits is a pending input by the box - the card stands as shown, lit - and
         "once the card is settled it enters the transcript in its place and the agent hears it": one wake, with her words."""
         from taskuary import chatlog, events, proposals
+        # ...the mail that comes is OTHERS' on the thread, never Erin's own: her newer mail ends the reply that waited for her (walk 42), and
+        # with the reply stamped as it lands that held on a slow runner and not in the same second on a fast one
         s = store(); tid, rid = drafted_task(s)
         _out, calls = ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
-        _out, more = ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Erin Blake',
-                                         'from_email': 'erin@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
+        _out, more = ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Ray Colton',
+                                         'from_email': 'ray@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
         self.assertFalse({'_replan_general', '_replan_pass'} & set(names(calls) + names(more)), 'nothing wakes it while a card waits')
         self.assertNotIn(tid, general.OPENING)
         self.assertTrue(chatlog.card_waits(s, tid)); self.assertEqual(proposals.written_past(s, tid), set(), 'the card stands lit: no message moved the chat past it')

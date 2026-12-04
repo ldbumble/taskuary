@@ -5,7 +5,7 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
-import hashlib, json, logging, os, re, sqlite3, threading, time
+import functools, hashlib, json, logging, os, re, sqlite3, threading, time
 from . import turnend            # ...every closer of a turn's row ends it there (turnend.close_row: its state and when it ended)
 
 logger = logging.getLogger(__name__)
@@ -391,7 +391,7 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
     with store.pinned_read():
         rows = store._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (int(tid),))
         side = also() if also else None
-    kids, kept, out = {}, {}, []
+    kids, kept, out, turns = {}, {}, [], {}
     land = _land(store, tid)
     w = waits_from(rows)[0]
     for r in rows:
@@ -402,6 +402,7 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
         x = _item(r)
         if r['Kind'] == 'turn':
+            turns[x["id"]] = r["Id"]
             ks = kids.get(r['Id'], [])
             x['steps'] = [_item(k) for k in ks if k['Kind'] == 'step']
             # ...a turn with its failed line says the failure once: there, never again as an error step under it
@@ -467,7 +468,8 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
             # ...with its way on (rule 4: no dead ends): his Trust on that line, the one Trust press, which hands its agent what was kept
             if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}"
     lvl = level_of(store, store.get_task(int(tid)) or {}, level)
-    return {'items': [detailed(x, lvl) for x in out], 'level': lvl, **({'also': side} if also else {})}
+    return {'items': [detailed(x, lvl, f'/api/tasks/{int(tid)}/turns/{turns[x["id"]]}/outputs' if x['kind'] == 'turn' else '') for x in out],
+            'level': lvl, **({'also': side} if also else {})}
 
 
 # NOTHING OF THE AGENT'S IS DRAWN AFTER A CARD THAT WAITS (locked rules 3 and 10: on a road whose calls do not block, the hold is Taskuary's; walk 5:
@@ -1075,8 +1077,10 @@ _DID = (('Ran', ('bash', 'shell', 'execute', 'powershell', 'local_shell_call', '
 OUT_N = 1500
 
 
-def _verb(name: str) -> str:
-    n = str(name or '').lower().rsplit('__', 1)[-1]
+def _verb(name: str) -> str: return _verb_of(str(name or ''))
+@functools.lru_cache(maxsize=512)      # ...a tool's verb is its name's: a long chat asks it of the same few names a thousand times
+def _verb_of(name: str) -> str:
+    n = name.lower().rsplit('__', 1)[-1]
     return next((v for v, ks in _DID if any(n == k or n.startswith(k) for k in ks)), 'Used')
 
 
@@ -1097,8 +1101,10 @@ def _on(s: dict, verb: str) -> str:
 def outcome(s: dict) -> str:
     "Its outcome in a few words, where its record says one: failed, a test run's own count, the number of results."
     import re
-    out = str(s.get('output') or s.get('out') or '')
-    if (m := re.findall(r'(\d+) (passed|failed|errors?)\b', out[-2000:])): return ', '.join(f'{n} {w}' for n, w in m[-2:])
+    out = str(s.get('output') or s.get('out') or '')[-2000:]
+    # ...read from the first of its words on (a scan for a number at every character of 2,000 was a fifth of a task open)
+    at = min((i for w in (' passed', ' failed', ' error') if (i := out.find(w)) >= 0), default=-1)
+    if at >= 0 and (m := re.findall(r'(\d+) (passed|failed|errors?)\b', out[max(0, at - 24):])): return ', '.join(f'{n} {w}' for n, w in m[-2:])
     if s.get('status') == 'failed': return 'failed'
     return ''
 
@@ -1108,7 +1114,7 @@ def _capped(out: str) -> dict:
     return {} if not out else {'output': out} if len(out) <= 2 * OUT_N else {'output': f"{out[:OUT_N]}\n…\n{out[-OUT_N:]}", 'size': len(out)}
 
 
-def tool_rows(steps: list) -> list:
+def tool_rows(steps: list, more: str = '') -> list:
     """A turn's steps with each tool call as its one row (`line`, `outcome`, the output capped behind it) - one row per call, always: the same
     call again is the page's to fold (agentSteps' "(3 times)", keyed by its first call), never a row taken out of the list under its key.
     ...AND A PICTURE THE BROWSER TOOK, READ BACK, IS ITS LOOK AT THE PAGE (walk 28: "read page-052853.png" - the file name of a working
@@ -1121,14 +1127,54 @@ def tool_rows(steps: list) -> list:
         f = s.get('file') or (s.get('args') or {}).get('file_path') or (s.get('args') or {}).get('path') or ''
         if s.get('k') == 'tool' and not s.get('did') and f and _verb(s.get('name')) == 'Read' and os.path.basename(str(f).replace('\\', '/')) in shots:
             s = {**s, 'did': 'Looked at the picture of the page'}
-        out.append(s if s.get('k') != 'tool' else tool_row(s))
+        out.append(s if s.get('k') != 'tool' else tool_row(s, more))
     return out
 
 
-def tool_row(s: dict) -> dict:
+# A FINISHED TURN'S TOOL OUTPUT IS NOT SENT WITH ITS CHAT (the owner, 2026-12-04: "loading of tasks still is not instant" - a 664-row task's
+# open answer was 2.2 MB, each turn 100-270 KB of command output drawn shut behind its row): a row whose output is longer than SHORT carries
+# its size (`cut`) - its turn says where it is fetched when he opens it (`more`: turn_outputs) - and what its shut row is drawn from: the number
+# of results a JSON answer holds (`count`, agentSteps.countOf). A failed call and an own tool's refusal keep theirs: their row is worded from it;
+# and what `show` handed him is drawn from its answer (viewSpec.filesOf, viewOf), never shut
+SHORT = 400
+
+
+def _count(out: str):
+    "The number of results a JSON answer holds, where it is one (a list, or one under data/results/items/messages/hits) - else None."
+    try: j = json.loads(out.replace(' ⏎ ', '\n'))
+    except ValueError: return None
+    j = j if isinstance(j, list) else next((j.get(k) for k in ('data', 'results', 'items', 'messages', 'hits') if isinstance(j, dict) and isinstance(j.get(k), list)), None)
+    return len(j) if isinstance(j, list) else None
+
+
+def _cut(s: dict, out: str, more: str) -> dict:
+    "What a finished turn's row carries of its output: all of it (capped) where it is short, failed or a refusal - else only its facts."
+    if not more or len(out) <= SHORT or s.get('status') == 'failed' or SHOW.fullmatch(str(s.get('name') or '')): return _capped(out)
+    j = out.lstrip()[:1] in '[{' and len(out) <= 2 * OUT_N
+    if j and out.lstrip()[:1] == '{':
+        try:
+            if json.loads(out).get('ok') is False: return _capped(out)
+        except (ValueError, AttributeError): pass
+    return {'cut': len(out), **({'count': n} if j and (n := _count(out)) is not None else {})}
+
+
+def tool_row(s: dict, more: str = '') -> dict:
+    "One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut)."
     verb = _verb(s.get('name')); on = _on(s, verb)
     return {**{k: v for k, v in s.items() if k not in ('output', 'out')}, 'line': s.get('did') or (f'{verb} {on}'.strip() if on else verb), 'verb': verb,
-            **({'outcome': o} if (o := outcome(s)) else {}), **_capped(s.get('output') or s.get('out'))}
+            **({'outcome': o} if (o := outcome(s)) else {}), **_cut(s, str(s.get('output') or s.get('out') or ''), more)}
+
+
+def turn_outputs(store, tid: int, n: int) -> dict:
+    "{step id: its output, capped as a row carries it} for turn row `n` of task `tid` - what a finished turn's shut rows left out (_cut)."
+    with store.pinned_read():
+        rows = store._rows("SELECT s.Key, s.Body FROM chatlog s JOIN chatlog t ON t.Id = s.Parent WHERE t.Id=? AND t.TaskId=? AND t.Kind='turn' AND s.Kind='step'",
+                           (int(n), int(tid)))
+    out = {}
+    for r in rows:
+        b = json.loads(r['Body'] or '{}')
+        if b.get('k') == 'tool' and (o := _capped(b.get('output') or b.get('out')).get('output')): out[r['Key']] = o
+    return out
 
 
 def pushed(store, tid: int, n: int) -> dict:
@@ -1152,17 +1198,18 @@ def pushed(store, tid: int, n: int) -> dict:
     return {'tid': int(tid), 'turn': r['TurnKey'], 'step': x}
 
 
-def detailed(turn: dict, level: str) -> dict:
+def detailed(turn: dict, level: str, more: str = '') -> dict:
     """A turn as the level shows it - THE ONE PLACE the detail setting is applied, the same for every brain road. Each tool call is one row in
-    plain words (tool_rows). `summary`: its words, what it showed and its cards, every other row behind one line that opens on them (`fold`,
-    `folded`: "12 steps - ran tests, read 3 files"); `steps` and `everything`: every row. A turn at work shows at every level what it says
+    plain words (tool_rows). `summary`: its words, what it showed and its cards, every other row behind one line that opens on them (`folded`
+    counts them: "12 steps - ran tests, read 3 files"); `steps` and `everything`: every row. A turn at work shows at every level what it says
     and shows as it comes, its rows under the one climbing line - the level decides once it has ended."""
     if turn.get('kind') != 'turn': return turn
-    steps = tool_rows(turn.get('steps') or [])
+    # ...`more`: where its outputs are fetched once it is over (tool_row) - a turn at work carries them, its rows' newest output drawn as it comes
+    steps = tool_rows(turn.get('steps') or [], more if turn.get('state') not in LIVE else '')
+    if more and any(s.get('cut') for s in steps): turn = {**turn, 'more': more}
     if level in ('steps', 'everything') and turn.get('state') not in LIVE: return {**turn, 'steps': steps, 'level': level}
-    # ...every row stays in its order (`steps`); what the fold holds is named (`fold`) - its one line is the page's, said from the rows it opens on
-    rest = [s for s in steps if s.get('k') not in IN_SIGHT]
-    return {**turn, 'steps': steps, 'fold': rest, 'folded': len(rest),
+    # ...every row stays in its order (`steps`); how many the fold holds is counted (`folded`) - its one line is the page's, said from the rows
+    return {**turn, 'steps': steps, 'folded': sum(1 for s in steps if s.get('k') not in IN_SIGHT),
             'level': 'summary' if turn.get('state') not in LIVE else 'live'}
 
 

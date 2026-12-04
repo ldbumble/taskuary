@@ -1020,10 +1020,14 @@ def _same_words(a: str, b: str, n: int = 160) -> bool:
     provider appends is what makes a prefix the only honest comparison. ...and both are read down to
     their own words first (triage.split_own: cut at the quote head), each the same way: a reply
     shorter than `n` came back with the quoted thread under it and never matched its own copy."""
+    x = own_words(a, n)
+    return bool(x) and x == own_words(b, n)
+
+
+def own_words(t: str, n: int = 160) -> str:
+    "The opening words a reply is matched by (_same_words): its own words, the quote cut off, spaced and cased alike."
     from .triage import split_own
-    norm = lambda t: re.sub(r'\s+', ' ', split_own(t or '', floor=1)[0]).strip().lower()[:n]
-    x, y = norm(a), norm(b)
-    return bool(x) and x == y
+    return re.sub(r'\s+', ' ', split_own(t or '', floor=1)[0]).strip().lower()[:n]
 
 
 # ...the one read of a draft waiting on the owner's Send against their line on the chat since - only where no agent may take that line (owner_line)

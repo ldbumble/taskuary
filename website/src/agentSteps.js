@@ -590,7 +590,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       const step = { id, ...d, tool: e.name, raw: rawOf(e.name || "tool", args), output: String(e.detail?.output || ""), status: "running", own: ownTool(e.name),
         ...(e.detail?.outcome ? { outcome: e.detail.outcome } : {}), ...(e.detail?.why ? { why: e.detail.why } : {}), ...(e.detail?.times > 1 ? { times: e.detail.times } : {}),
         // ...the agent's own id for the call
-        ...(e.detail?.call ? { call: e.detail.call } : {}), ...(e.detail?.at ? { at: e.detail.at } : {}),
+        ...(e.detail?.call ? { call: e.detail.call } : {}), ...(e.detail?.at ? { at: e.detail.at } : {}), ...(e.detail?.cut ? { cut: e.detail.cut, more: e.detail.more } : {}),
         ...(d.kind === "helper" && args.description ? { task: clip(args.description, 70) } : {}) };
       // A HELPER'S OWN CALLS GO UNDER ITS ROW (the owner, 2026-11-06: "it's spinning but not the last thing ... shouldn't it be in order? unless
       // it's in parallel"): a call naming the helper call it runs under (`parent`: stream-json's parent_tool_use_id, ACP's parentToolUseId)
@@ -611,7 +611,8 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       // as something gone wrong (the desktop stress test, 2026-11-03); a call the server marked as put to the owner says how it stands (`state`)
       step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : "error");
       if (step.status === "held") step.summary = HELD_SAY;
-      if (step.kind === "mail" && step.q !== undefined) { const n = countOf(step.output); if (n !== null) step.count = n; }
+      // ...read off its answer - or, where the chat left a long answer out (chatlog._cut), the count the server read off it
+      if (step.kind === "mail" && step.q !== undefined) { const n = e.detail?.count ?? countOf(step.output); if (n !== null) step.count = n; }
     } else if (e.type === "progress" && e.detail) {
       const name = String(e.name || "");
       // ...A MODEL'S PRIVATE REASONING IS NO STEP (the owner, 2026-11-23: "Locating account menu", "Awaiting final approval" in italics among what
@@ -676,6 +677,11 @@ const together = (run) => {
 const statusOf = (run) => run.some((s) => s.status === "running") ? "running" : run.some((s) => s.status === "error") ? "error"
   : run.some((s) => s.status === "held") ? "held" : run.some((s) => s.status === "refused") ? "refused" : run.some((s) => s.status === "recovered") ? "recovered" : run.every((s) => s.status === "none") ? "none" : "done";
 const detailOf = (s) => [s.raw, s.output && `→ ${s.output.length > 1500 ? `${s.output.slice(0, 1500)}…` : s.output}`].filter(Boolean).join("\n");
+// A ROW WHOSE OUTPUT THE CHAT LEFT OUT (chatlog._cut: a finished turn's long output, fetched when he opens the row) carries where it is fetched
+// (`more`) and each call it stands for (`outs`); `withOutputs` is its detail once the outputs came - the same words detailOf says of a whole one
+const cutOf = (run) => (run.some((x) => x.cut) ? { more: run.find((x) => x.more)?.more, outs: run.map((x) => ({ id: x.id, raw: x.raw, output: x.output })) } : {});
+// ...trimmed as a row's own output is (chatStream.eventsOf)
+export const withOutputs = (outs, got) => outs.map((p) => detailOf({ raw: p.raw, output: got?.[p.id] !== undefined ? String(got[p.id]).trim() : p.output })).join("\n\n");
 // A COMMAND AT WORK SHOWS ITS OUTPUT AS IT COMES (the owner, 2026-11-23: Zed and Toad draw a running command's terminal): its newest lines,
 // behind its row's own disclosure while it runs (AgentStepRows: the same row it will be, never a block that opens and shuts by itself)
 export const TAIL_LINES = 8;
@@ -701,10 +707,10 @@ function group(steps) {
     const last = run[run.length - 1], doing = last.status === "running" ? last.doing || present(last.summary) : present(summary || "");
     // ...KEYED BY ITS FIRST CALL, whatever joins it after (the owner, 2026-11-23: Zed, Toad keep a row's key for good): keyed by every call in it,
     // the row was a new one each time the run grew - drawn again from nothing, its open output shut - `n` says how many it holds
-    if (run.length > 1 && summary) out.push({ ...s, id: s.id, n: run.length, summary: withCount(summary, run), doing, status: statusOf(run), detail: run.map(detailOf).join("\n\n"),
+    if (run.length > 1 && summary) out.push({ ...s, id: s.id, n: run.length, summary: withCount(summary, run), doing, status: statusOf(run), detail: run.map(detailOf).join("\n\n"), ...cutOf(run),
       // ...and the server's why of the newest try that failed rides on the merged row (say.step_why) - the page's reading is the fallback only
       ...(run.some((x) => x.why) ? { why: run.filter((x) => x.why).at(-1).why } : {}) });
-    else for (const x of run) out.push({ ...x, summary: withCount(x.summary, [x]), detail: detailOf(x), ...(x.status === "running" && x.output ? { tail: tailOf(x.output) } : {}) });
+    else for (const x of run) out.push({ ...x, summary: withCount(x.summary, [x]), detail: detailOf(x), ...cutOf([x]), ...(x.status === "running" && x.output ? { tail: tailOf(x.output) } : {}) });
     i = j;
   }
   return out;

@@ -2959,6 +2959,13 @@ def task_open(task_id: int):
     assistant_seen(task_id)
     return {'task': task, 'conversation': conv, 'chat': _revisioned(chat)}
 
+@app.get('/api/tasks/{task_id}/turns/{n}/outputs')
+def turn_outputs(task_id: int, n: int):
+    "The outputs a finished turn's shut rows left out of its chat (chatlog._cut), fetched when he opens one: {steps: {step id: output}}."
+    from . import chatlog
+    return {'steps': chatlog.turn_outputs(store, task_id, n)}
+
+
 @app.post('/api/tasks/{task_id}/assistant/session')
 def assistant_session(task_id: int, body: AssistantSessionBody = None):
     from . import general

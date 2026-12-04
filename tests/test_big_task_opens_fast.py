@@ -276,3 +276,89 @@ def test_opening_a_task_reads_the_store_a_bounded_number_of_times(transcript):
     one = n[0]
     n[0] = 0; server.task_detail(tid); server.conversation_list(tid); server.assistant_state(tid)
     assert one < n[0] and one < 200, f'{one} reads as one, {n[0]} as three'
+
+
+# ── OPENING A TASK IS INSTANT (the owner, 2026-12-04: "loading of tasks still is not instant"). Measured on a copy of his store: a 664-row task
+# with 46 cards opened in 460 ms every time and a 1,748-row one in 1.1 s, answers of 2.2-2.5 MB. Two causes: which AIs can run was worked out
+# again by every brain lookup the open made - 124 asks of each AI card's harness, 558 card reads, 372 of its key decrypted to say it was ready -
+# and every finished turn carried its command output, drawn shut behind its row, twice (its steps and its fold). Here: ~1,700 rows of that shape.
+
+def _worked(s, turns=46, steps=34):
+    """A long-running task on an AI card: 46 turns of his line, the agent's commands and words (each command's log 8 KB), a card each - 45
+    settled, the newest waiting on him. Invented people."""
+    import json as _j, time as _t
+    from taskuary import chatlog, conversation, general
+    s.set_setting('owner_email', 'alex@northwind.example', 'fixture')
+    for typ, name in (('hipaa_ai', 'Gateway'), ('openai', 'OpenAI'), ('ollama', 'Local')):
+        s.save_connector({'Type': typ, 'Name': name, 'ConfigJson': _j.dumps({'model': 'm-1'}), 'Secret': 'sk-not-real', 'Active': 1}, 'fixture')
+    tid = s.create_task({'Title': 'Totals for Erin', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'email'}, 'owner')
+    mid = s.add_message({'TaskId': tid, 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@vendor.example', 'Subject': 'Totals',
+                         'BodyText': 'Can you send the totals?', 'Status': 'routed', 'Direction': 'in'})
+    for k in range(turns):
+        conversation.hear(s, tid, turn=True)
+        sid = f'sid{k}'
+        chatlog.put(s, tid, 'line', f'l-{k}', {'text': f'Run part {k} and tell Erin.', 'at': _t.time()})
+        chatlog.put(s, tid, 'turn', f't:{sid}', {'started': _t.time(), 'sid': sid, 'text': ''}, state='working', src=f'sid:{sid}')
+        for i in range(steps):
+            chatlog.step(s, tid, sid, f'c{i}', {'k': 'said', 'text': f'Part {k}.{i} is done.'} if not i % 4 else
+                         {'k': 'tool', 'name': 'shell', 'args': {'command': f'pytest part{i}'}, 'output': f'line {i} of the run log ' * 400 + '12 passed'},
+                         state='completed')
+        rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'Origin': 'agent',
+                            'DraftText': f'Hi Erin, part {k} is done. Alex'})
+        chatlog.advance(s, tid)
+        if k < turns - 1:
+            s.decide_review(rid, 'sent' if k % 3 else 'rejected', None, 'owner'); chatlog.advance(s, tid)
+            chatlog.update(s, tid, f't:{sid}', state='done', text=f'Part {k} is done.')
+    s.save_session(tid, 'connector:1', '', 'native', 'ctx')
+    return tid
+
+
+@pytest.fixture(scope='module')
+def worked_home(tmp_path_factory):
+    path = str(tmp_path_factory.mktemp('worked') / 'home.db')
+    s = SQLiteStore(path); s.set_setting('calendar_enabled', '0', 'fixture')
+    tid = _worked(s); s.close()
+    return path, tid
+
+
+@pytest.fixture
+def worked(worked_home, tmp_path, monkeypatch):
+    from taskuary import harness
+    path = str(tmp_path / 'open.db')
+    with sqlite3.connect(worked_home[0]) as src, sqlite3.connect(path) as dst: src.backup(dst)
+    s = SQLiteStore(path)
+    monkeypatch.setattr(server, 'store', s)
+    monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    # ...its AI cards asked as on his computer (conftest turns the harness off): no CLI here, none installed by a test
+    monkeypatch.setattr(harness, 'ON', True); monkeypatch.setattr(harness, '_TRIED', set(harness.HARNESSES))
+    yield s, worked_home[1]
+    s.close()
+
+
+def test_a_long_task_opens_in_a_beat_with_what_is_drawn_and_no_key_opened(worked, monkeypatch):
+    """Which AIs run here is worked out once for the open (readonce), from the cards as listed - no key decrypted to say a card is ready - and
+    the answer carries what is drawn: a finished turn's long outputs are fetched when he opens a row (chatlog.turn_outputs), never sent with it."""
+    import json, time
+    from taskuary import chatlog, harness, vault
+    s, tid = worked
+    assert s._one('SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?', (tid,))['n'] >= 1600
+    server.task_open(tid); chatlog.settled(5)
+    opened, asked, where = [], [], harness.where
+    monkeypatch.setattr(vault, 'unseal', lambda v: opened.append(v) or v)
+    monkeypatch.setattr(harness, 'where', lambda *a, **k: asked.append(a) or where(*a, **k))
+    got = server.task_open(tid)
+    took = min(t1 - t0 for t0, _, t1 in [(time.perf_counter(), server.task_open(tid), time.perf_counter()) for _ in range(3)])
+    assert not opened, f'{len(opened)} keys decrypted to open a task'
+    assert len(asked) <= 3 * 4 * 4, f'each AI card\'s harness asked {len(asked)} times - once per card a page read, not once per brain lookup'
+    size = len(json.dumps(got, default=str))
+    # ...was 7.5 MB here (2.2 MB for his 664 rows): what is left is each row's own words, a few hundred bytes a row
+    assert size < 700_000, f'the open answer is {size // 1024} KB'
+    turns = [x for x in got['conversation']['items'] if x['kind'] == 'turn']
+    assert all(len(st.get('output') or '') <= chatlog.SHORT for t in turns if t.get('state') not in chatlog.LIVE for st in t['steps']), 'a long output rode'
+    assert not any('fold' in t for t in turns), 'the shut work rides once, as its steps'
+    # ...and what was left out is the turn's to fetch, whole, by the place it names - the same output a row carried before
+    row = int(turns[0]['more'].split('/')[-2])
+    out, cut = server.turn_outputs(tid, row)['steps'], [st for st in turns[0]['steps'] if st.get('cut')]
+    assert cut and set(out) == {st['id'] for st in cut} and all(len(out[st['id']]) < 3200 and out[st['id']].endswith('12 passed') for st in cut)
+    assert server.turn_outputs(tid + 1, row)['steps'] == {}, "another task's turn answers nothing"
+    assert took < (0.6 if CI else 0.2), f'a warm open took {took * 1000:.0f} ms'

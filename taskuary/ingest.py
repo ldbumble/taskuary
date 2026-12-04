@@ -2513,13 +2513,15 @@ def asked(store, tid) -> str:
     return reason('card') if chatlog.card_waits(store, tid) else ''
 
 
+def written_past(store, tid, mid) -> None:
+    "The reply draft message `mid`'s sender wrote past on its thread is over, set aside as it arrives (proposals.bears) - before whether it wakes."
+    from . import conversation, proposals
+    if mid and (m := next((x for x in conversation._mail(store, tid) if x['MessageId'] == mid), None)): proposals.set_aside_drafts(store, tid, 0., [(m['T'], m)])
 def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bool:
     """New work on a task with an agent: a live one hears it as its next turn (_pass_in), a stopped one carries its conversation
     on (carry_on_why). The turn is the owner's Continue without the press - the same session, told what came in since - and like
     every agent turn it sends nothing: a reply it writes waits for the owner's Send. True when the line went to an agent."""
-    # ...the reply draft its sender's newer mail on the thread is over is set aside as it arrives (proposals.bears), on every road
-    from . import conversation, proposals
-    if (m := next((x for x in conversation._mail(store, tid) if x['MessageId'] == mid), None)): proposals.set_aside_drafts(store, tid, 0., [(m['T'], m)])
+    written_past(store, tid, mid)
     if asked(store, tid): return True
     if (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
     if live_agent(store, tid) in task_kinds.AGENT: return _pass_in(store, tid, msg, mid, follow, actor)
@@ -2996,6 +2998,7 @@ def wake_why(store, tid, msg: dict, mid, follow: dict | None, own: bool = False,
     from . import general
     t = store.get_task(tid) or {}
     if t.get('Status') in ('done', 'dropped'): return reason('closed')
+    if not own: written_past(store, tid, mid)
     if not own and (why := asked(store, tid)): return why
     # ...and a coding agent live on it hears it the same way (the audit, 2026-11-10: a sender's second mail woke no turn of a parked coding session)
     # ...AND ONE WHOSE SESSION ENDED, as a typed line reopens it (the owner, 2026-11-13: "if a new message comes in, it's like typing, which

@@ -391,16 +391,15 @@ def _people(store, task) -> set:
 
 
 def facts(store, job: str, task=None) -> dict:
-    """What a rule may match on: the job and the task's judgements - an unjudged task reads as ordinary, and as standard; an agent's work on
-    a task nothing judged reads as HARD where he set an AI per level (the owner, 2026-12-04: "Can we start agent on hard and ask it to change
-    to the correct level instead of triage") - its agent sets the level it reads (agenttools set_level), from its next turn on."""
+    """What a rule may match on: the job and the task's judgements - an unjudged task reads as ordinary, and as STANDARD: its agent starts on
+    the standard AI and sets the level it reads (agenttools set_level), from its next turn on; a hard moment before that is ask_stronger's
+    (the owner, 2026-12-04, picking standard over hard once ask_stronger was named - no triage call before a start)."""
     j, o = judged(store, task) if task else {}, ''
     if task:
         from . import origin
         try: o = origin.of_task(store, task['TaskId'])[0]
         except Exception: o = ''
-    unjudged = 'hard' if task and job in LEVEL_JOBS and by_level(store) else 'standard'
-    return {'job': job, 'difficulty': j.get('difficulty') or unjudged, 'data_class': j.get('data_class') or 'ordinary', 'origin': o,
+    return {'job': job, 'difficulty': j.get('difficulty') or 'standard', 'data_class': j.get('data_class') or 'ordinary', 'origin': o,
             'person': _people(store, task)}
 
 

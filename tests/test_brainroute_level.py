@@ -206,15 +206,15 @@ def test_his_correction_beats_triage_s_and_a_later_triage_never_overwrites_it(s)
     assert brainroute.choose(s, 'general', task=other).pick == 'cli:claude'
 
 
-def test_a_task_he_starts_himself_with_no_level_starts_on_the_hard_ai_and_unset_runs_standard(s):
-    """The owner, 2026-12-04: "start agent on hard and ask it to change to the correct level instead of triage" - no triage call before the
-    start; a task nothing judged opens on the AI set for hard work. With no AI set per level it is today's standard, the card's."""
+def test_a_task_he_starts_himself_with_no_level_starts_on_the_standard_ai(s):
+    """The owner, 2026-12-04: no triage call before the start; a task nothing judged opens on the STANDARD AI (he picked standard over hard once
+    ask_stronger was named) and its agent sets the level. With no AI set per level it is today's standard, the card's."""
     tid = s.create_task({'Title': 'Plan the offsite', 'Status': 'open'}, 'owner')
     r = brainroute.choose(s, 'general', task=tid)
     assert (r.pick, r.level, brainroute.judged(s, tid)['difficulty']) == (s.a, '', '')
     _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
     r = brainroute.choose(s, 'general', task=tid)
-    assert (r.pick, r.model, r.level, brainroute.judged(s, tid)['difficulty']) == ('cli:claude', 'opus@max', 'hard', '')
+    assert r.pick != 'cli:claude' and r.level != 'hard' and brainroute.judged(s, tid)['difficulty'] == ''
     assert brainroute.choose(s, 'summary', task=tid).level == ''                    # ...an agent's work only: a one-message job is not stepped up
 
 
@@ -229,7 +229,7 @@ def test_a_level_triage_gave_survives_a_restart(tmp_path):
     assert (j.get('Difficulty'), j.get('DataClass'), j.get('By')) == ('quick', 'sensitive', 'triage')
 
 
-def test_a_task_he_starts_opens_on_the_hard_ai_with_no_model_call_before_it(s):
+def test_a_task_he_starts_opens_on_the_standard_ai_with_no_model_call_before_it(s):
     from taskuary import llm
     _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
     tid = s.create_task({'Title': 'Reconcile Q3 payroll across both entities', 'Status': 'open'}, 'owner')
@@ -237,9 +237,11 @@ def test_a_task_he_starts_opens_on_the_hard_ai_with_no_model_call_before_it(s):
     with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('no model call before the agent opens')), \
          mock.patch('taskuary.terminal.resume_task', lambda *a, **k: None):
         sess = general.start_session(s, tid)
-    try: assert (sess.pick, brainroute.judged(s, tid)['difficulty']) == ('cli:claude', '')
+    try: assert sess.pick != 'cli:claude' and brainroute.judged(s, tid)['difficulty'] == ''
     finally: general.drop_session(tid)
-    assert brainroute.for_session(s, mine) == ('claude', 'opus@max')            # ...and a coding start, the same one road
+    assert brainroute.for_session(s, mine) != ('claude', 'opus@max')            # ...and a coding start, the same one road
+    s.judge_task(mine, {'difficulty': 'hard'}, 'agent')
+    assert brainroute.for_session(s, mine) == ('claude', 'opus@max')            # ...until its agent sets it hard
 
 
 def test_the_agent_sets_its_level_and_the_next_turn_runs_on_that_level_s_ai_his_own_wins(s):
@@ -257,10 +259,11 @@ def test_the_agent_sets_its_level_and_the_next_turn_runs_on_that_level_s_ai_his_
     assert (brainroute.judged(s, tid)['by'], brainroute.choose(s, 'general', task=tid).pick) == ('owner', 'cli:claude')
 
 
-def test_a_session_on_the_hard_ai_moves_to_the_quick_ai_at_its_next_turn_and_his_own_pick_stays(s):
+def test_a_session_set_hard_moves_to_the_quick_ai_at_its_next_turn_and_his_own_pick_stays(s):
     from taskuary import agenttools
     _set(s, quick=('cli:codex', ''), hard=('cli:claude', ''))
     tid = s.create_task({'Title': 'What time is the offsite', 'Status': 'open'}, 'owner')
+    agenttools.call(s, tid, 'set_level', {'level': 'hard'}, {})
     sess = general.GeneralSession(s, tid)
     assert sess.pick == 'cli:claude'
     sess._steer(); assert sess.pick == 'cli:claude'                              # ...nothing moved: it stays

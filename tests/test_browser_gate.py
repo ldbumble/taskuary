@@ -1611,3 +1611,18 @@ def test_a_click_that_names_no_control_is_never_put_to_him_the_agent_is_told_the
     assert 'click names nothing to click' in said and 'Give its ref' in said, said
     click('agent-browser click "@e6"')
     assert [p['args'] for p in held()] == [['click', '@e6']], 'named, the same press is held as ever'
+
+
+class NothingAfterHisNo(unittest.TestCase):
+    def test_a_post_card_he_dismissed_never_leads_to_its_sites_sign_in(self):
+        """Walk 42: he dismissed the Bluesky card, and the agent opened bsky.app and handed him its sign-in for that same post. His no stands
+        (locked rule 5: nothing put to him beside or after it) - connected or not; a card it raises anew is the way on, and its page then is."""
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        post = lambda: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post on Bluesky',
+                                     'DraftText': json.dumps({'action': 'run_tool', 'type': 'bluesky_post', 'text': 'The ledger portal is live.'})})
+        rid = post()
+        s.decide_review(rid, 'rejected', None, 'owner')
+        self.assertIn('dismissed the Bluesky card', bg.card_first(s, tid, 'https://bsky.app/login'))
+        post()                                                   # ...a new card of its own: his no was about the one before
+        self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))

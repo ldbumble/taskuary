@@ -512,6 +512,14 @@ else it sets down. A view never sends, pays or closes anything.</p>
 <td>a choice, or a button with an answer - your pick goes back to the agent once</td>
 </tr>
 <tr>
+<td><strong>Any picture of numbers</strong></td>
+<td>a plot from a Vega-Lite spec: bars, stacked or above and below zero, lines and step lines, areas, points, rules, labels, ranges and bands, heatmaps - layered, side by side or one per group, on several axes and over time, coloured by a field, read by hovering any mark</td>
+</tr>
+<tr>
+<td><strong>Where it went</strong></td>
+<td>a flow (Sankey): from sources to outcomes, each band as wide as its amount</td>
+</tr>
+<tr>
 <td><strong>Who can make which times</strong></td>
 <td>a row a person, their ranges as bars on one time axis with the days side by side, how many people are free in each stretch, and the best slot banded and said with its count - &quot;Tue, Dec 1 · 3–4pm, 6 of 7&quot; - who cannot make it and who has not replied</td>
 </tr>
@@ -519,6 +527,8 @@ else it sets down. A view never sends, pays or closes anything.</p>
 <p>The agent gives the availability view only who and the hours each named. How many fit each slot and which slot is
 best - the most people for the meeting&#39;s length; between equals the longer shared stretch, then the earlier - are
 counted on the page, the same every time.</p>
+<p>A plot&#39;s and a flow&#39;s data come inline with the view: nothing they draw loads anything from anywhere, and the code
+that draws them is fetched only when a view holds one.</p>
 <p>A view the agent names is one view, kept up to date - a chart, a table, any of them. When new input changes it the
 agent shows it again, and it is drawn once, under the newest line, as it now is: no older copy stays above it. On a
 thread finding a time, that is the availability view under the newest reply, its bars and count filled in. With

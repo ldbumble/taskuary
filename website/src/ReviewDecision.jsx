@@ -729,7 +729,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const setVals = (f) => { const n = f(vals), m = changed(act, p, n); if (!past) holdEdit(row.ReviewId, { vals: n, fields: Object.keys(m).length ? m : null }); setValsNow(n); };
   // ...and one review drawn twice reads the same in both, as a reply's two cards do
   useEffect(() => (past ? undefined : onHeld((id) => { const e = id === row?.ReviewId && seedEdit(id); if (e?.text != null) setTextNow(e.text); if (e?.vals) setValsNow(e.vals); })), [row?.ReviewId, past]);
-  const [pressing, setBusy] = useState(""), [err, setErr] = useState(""), [viewing, setViewing] = useState(null);
+  const [pressing, setBusy] = useState(""), [err, setErr] = useState(""), [viewing, setViewing] = useState(null), [fix, setFix] = useState(null);
   const done = answered && settled.mine && ["approved", "edited"].includes(settled.Status) ? settled : null;
   const busy = pressing || held;
   if (!act) return null;
@@ -755,6 +755,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
       inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
+    setFix(o.data?.connect || null);
     if (o.kind !== "error") onChanged?.();
     setBusy("");
   };
@@ -794,7 +795,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const dismiss = { id: "dismiss", label: "Dismiss", tone: "x", disabled: !!busy, run: () => decide("reject"), attrs: { "data-tq-act-dismiss": "" } };
   // ...his one Try again on a card whose press failed where a second try could get past it: the press alone - the server holds his words
   const again = async () => { setBusy("approve"); setErr(""); const o = await press(api, row.ReviewId, { verb: "approve" }, 2);
-    if (!landed(o) && o.kind !== "already") setErr(failLine(o, post ? "posted" : "sent")); if (o.kind !== "error") onChanged?.(); setBusy(""); };
+    if (!landed(o) && o.kind !== "already") setErr(failLine(o, post ? "posted" : "sent")); setFix(o.data?.connect || null); if (o.kind !== "error") onChanged?.(); setBusy(""); };
   // ...and its connection's Connect first, where the connection refused it (walk 28: a token expired - Try again alone met the same no)
   const reconnect = row?.connect ? [{ id: "connect", label: row.connect.label, tone: "p", run: connectRun(row.connect.href), attrs: { "data-tq-act-connect": "" } }] : [];
   const pressRow = triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
@@ -823,7 +824,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={past ? "passed" : stepRow ? "waiting" : gone ? "done" : st.live ? "waiting" : "not-done"} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
-      fields={fields} press={stepRow || pressRow} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}
+      fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>

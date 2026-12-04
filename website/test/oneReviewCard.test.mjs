@@ -19,7 +19,9 @@ const page = async () => {
       export const held = (reviews) => renderToStaticMarkup(<HeldSteps reviews={reviews} />);
       export const card = (review, more = {}) => renderToStaticMarkup(<ReviewDecision review={review} onChanged={() => {}} {...more} />);
       export const bulk = (rows) => renderToStaticMarkup(<BulkReview rows={rows} tid={7} onChanged={() => {}} />);
-      export const sent = (p) => renderToStaticMarkup(<SentReview {...p} />);` },
+      export const sent = (p) => renderToStaticMarkup(<SentReview {...p} />);
+      import { ReviewCard } from "./src/Artifact.jsx";
+      export const review = (p) => renderToStaticMarkup(<ReviewCard {...p} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
     const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
@@ -264,4 +266,16 @@ test("a card the chat moved past says it is passed, never waiting, though drawn 
     const html = card(r, { past: true });
     assert.doesNotMatch(html, /data-tq-act-state="waiting"/, kind); assert.match(html, /data-tq-act-state="passed"/, kind);
   }
+});
+
+// WALK 42: a post's press answered "LinkedIn is signed out - press Connect LinkedIn on this card first", and the card had no Connect until the
+// task was opened again. The connection a press's answer names is drawn on the card at once, first, the card's own press after it - once
+test("a press whose answer names a Connect draws it on the card at once, first, and never twice", async () => {
+  const { review } = await P, approve = { id: "approve", label: "Post to LinkedIn", tone: "p", run: () => {} }, dismiss = { id: "dismiss", label: "Dismiss", tone: "x", run: () => {} };
+  const connect = { label: "Connect LinkedIn", href: "#connector=linkedin", says: "LinkedIn is signed out" };
+  const html = review({ id: 41, kind: "post", press: [approve, dismiss], failed: "LinkedIn is signed out - press Connect LinkedIn on this card first. Nothing was sent.", connect });
+  assert.deepEqual(press(html), ["Connect LinkedIn", "Post to LinkedIn", "Dismiss"]);
+  assert.equal((html.match(/data-tq-act-connect=""/g) || []).length, 1);
+  const own = review({ id: 41, kind: "post", press: [{ id: "connect", label: "Connect LinkedIn", tone: "p", run: () => {}, attrs: { "data-tq-act-connect": "" } }, dismiss], connect });
+  assert.deepEqual(press(own), ["Connect LinkedIn", "Dismiss"], "a card that draws its own Connect draws it once");
 });

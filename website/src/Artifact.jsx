@@ -20,6 +20,7 @@ import { safeHref } from "./shownPages.js";
 import { isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
 import { whySources } from "./reviewProposal.js";
+import { openAppLink } from "./appLinks.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, box = null, children, ...rest }) {
   // ...`box`: the card this frame is what came of (a pressed card's line, a draft he said no to) - it stands at the height that card had (BOX)
@@ -86,8 +87,13 @@ const useKeptBox = (waits, id, free = false) => {
   return [el, kept];
 };
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
-  lit = "", nowrap = false, tail = null, after = null, failed = "", hold = false, under = null, items = null, barRef = null, onView = null, children, ...rest }) {
+  lit = "", nowrap = false, tail = null, after = null, failed = "", hold = false, under = null, items = null, barRef = null, onView = null, connect = null, children, ...rest }) {
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
+  // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
+  // named a Connect drawn only once the task was opened again): its press first, the card's own after it - never twice
+  const fix = connect?.href && !press.some((v) => v.attrs && "data-tq-act-connect" in v.attrs);
+  press = fix ? [{ id: "connect", label: connect.label, tone: "p", run: () => openAppLink(connect.href), attrs: { "data-tq-act-connect": "" } },
+    ...press.map((v) => (v.tone === "p" ? { ...v, tone: "s" } : v))] : press;
   // ...`hold`: a press of his said something on it (it failed, it could not go) - said in the box it has
   const [box, kept] = useKeptBox(state === "waiting" && !after && !failed && !hold, id, kind === "bulk");
   const note = useMemo(() => whySources(why), [why]);

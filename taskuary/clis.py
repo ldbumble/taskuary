@@ -317,8 +317,9 @@ def _require_restricted_mode(cmd: str):
 # no other agent of his reads). The CLI's own memory is off for a chat agent: a skill or a lesson goes through Taskuary's tools.
 # ...and that one is off for EVERY CLI Taskuary starts, not only a chat agent (agents.child_env, terminal.clean_env - 2026-11-12)
 NO_MEMORY = {'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1'}
-# ...and Claude's MCP client lets a call of Taskuary's wait as long as his press may take (agenttools.held - its own timeout would cut it short)
-HELD_CALLS = {'MCP_TOOL_TIMEOUT': str(7 * 24 * 3600 * 1000)}
+# ...and Claude's MCP client lets a call of Taskuary's wait as long as his press may take (agenttools.held - its own timeout would cut it short),
+# in the turn that made it: never sent to the background mid-wait (walk 11: Claude Code moves a call silent for 120 s there, its turn going on)
+HELD_CALLS = {'MCP_TOOL_TIMEOUT': str(7 * 24 * 3600 * 1000), 'CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS': '0'}
 HEADLESS_ENV = {'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS': '1', **NO_MEMORY}
 
 

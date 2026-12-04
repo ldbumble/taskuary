@@ -159,18 +159,20 @@ export const LineSettled = React.createContext(null);
 export function CardLine({ tabs: rows, children }) {
   const panes = React.Children.toArray(children), [settled, setSettled] = useState({});
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
-  const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]), frame = useRef(null);
-  const wide = useKeptWidth(frame, `line:${rows?.[0]?.key ?? ""}`);
+  const id = `line:${rows?.[0]?.key ?? ""}`, [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(() => BOX.get(id) || null), refs = useRef([]), frame = useRef(null);
+  const wide = useKeptWidth(frame, id);
   const at = lineAt(tabs, shown);
   // ...THE FRAME IS AS TALL AS ITS TALLEST TAB, FROM ITS FIRST DRAW, FOR LIFE (the owner, 2026-12-03: "All cards never change size from when
   // they're rendered ever regardless of what you press, move on etc."): it took the height of the tab shown, eased through each slide, and
   // crept 484 -> 507 px over fourteen frames at every press. Measured while every tab still waits (a picture loading may grow one); from
-  // the first press on, the height it had
+  // the first press on, the height it had - HELD BY THE CARD (BOX, as a single card's box), so the line drawn again after a reopen stands at
+  // it too (walk 11: it followed the tab shown, and a later press moved the chat); one first drawn settled is measured at that draw, once
   const fresh = tabs.every((t) => !t.done && !t.failed && !t.no && !t.moved);
   useLayout(() => {
-    if (!fresh) return undefined;
-    const fit = () => { const n = Math.max(0, ...refs.current.map((el) => el?.offsetHeight || 0)); if (n) setH((was) => Math.max(was || 0, n)); };
+    if (!fresh && h != null) return undefined;
+    const fit = () => { const n = Math.max(0, ...refs.current.map((el) => el?.offsetHeight || 0)); if (n) { BOX.set(id, Math.max(BOX.get(id) || 0, n)); setH(BOX.get(id)); } };
     fit();
+    if (!fresh) return undefined;
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(fit));
     refs.current.forEach((el) => el && ro?.observe(el)); return () => ro?.disconnect();
   }, [fresh, panes.length]);

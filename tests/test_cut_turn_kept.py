@@ -168,3 +168,42 @@ def test_a_long_command_keeps_its_key_so_its_step_reads_as_a_script_never_as_jso
     assert set(got['args']) == {'command', 'description'} and got['args']['description'] == 'Build the deck'
     assert got['args']['command'].startswith('python -c "print(1)') and got['args']['command'].endswith('…')
     assert len(got['args']['command']) == general.ARG_CHARS + 1
+
+
+def test_a_turn_that_dies_while_its_card_waits_draws_nothing_under_the_card_and_his_press_is_the_way_on(tmp_path):
+    """The recorded walk of 0.4.6.43 (Claude CLI): the agent handed him a sign-in step, its call held at the card; at 90 s the CLI's turn
+    failed with an empty error, and the chat drew "It stopped without saying why" and Try again UNDER the card that still waited (locked rule
+    10: nothing after a card that waits). The card is the way on - his press wakes the agent (rule 3) - so the dead turn draws nothing more:
+    no failed line, no error step, no Try again; the agent still hears why it stopped, as its next turn. Invented world."""
+    from contextlib import ExitStack
+    import unittest
+    from taskuary import session_artifacts
+    stack = ExitStack(); case = unittest.TestCase(); case.addCleanup = stack.callback
+    from unittest import mock
+    from test_general_turn_ends_short import a_claude
+    stack.enter_context(mock.patch.object(session_artifacts, 'root', lambda: tmp_path))
+    a_claude(case)
+    with stack: _died_under_its_card(case)
+
+
+def _died_under_its_card(case):
+    from unittest import mock
+    from taskuary import conversation, events, terminal
+    from taskuary.testing import Factory
+    from test_general_turn_ends_short import researcher
+    s = MemoryStore(); tid = researcher(s)
+    def dies(profile, prompt, trace, resume=None, **kw):
+        trace('progress', 'text', 'The portal needs you signed in first.')
+        Factory(s).review(tid, draft='Hi Gail, the renewal terms are attached.')       # ...the card it raised, waiting for his press
+        raise RuntimeError('')                       # ...the CLI's turn failed with an empty error, its held call cut
+    with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch('taskuary.agents.run_cli', side_effect=dies):
+        sess = general.start_session(s, tid, pick='cli:claude')
+        try: sess.send_prompt('Read the renewal terms on the portal', pick='cli:claude')
+        except Exception: pass
+    items = conversation.items(s, tid)['items']
+    [t] = [x for x in items if x['kind'] == 'turn']
+    assert [c['status'] for c in t.get('cards') or []] == ['pending'], t
+    assert not t.get('fail') and not any(x.get('k') == 'error' for x in t['steps']), t
+    assert not (t.get('summary') or {}).get('retry'), t
+    assert [x['kind'] for x in items if x['kind'] == 'fail'] == [], items
+    assert any(e['kind'] == 'stopped' for e in events.pending(s, tid)), 'the agent still hears that its turn stopped, and why'

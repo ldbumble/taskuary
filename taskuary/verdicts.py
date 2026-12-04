@@ -925,8 +925,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     from . import proposals
     # ...but HIS TRY AGAIN on a card whose press failed where a second try could get past it (proposals.retryable): it waits again, once,
     # and is pressed as any card is - with the words he left on it
-    if verb_in == 'approve' and proposals.retryable(store, rv) and store.review_try_again(rv['ReviewId']):
-        rv = store.get_review(rv['ReviewId'])
+    if verb_in == 'approve' and proposals.retryable(store, rv) and (again := store.review_try_again(rv['ReviewId'])):
+        # ...on the new card at the chat's foot where the chat moved past this one (store.review_try_again): the card he pressed it on is that one
+        rv, reviewed = store.get_review(again), reviewed if again == rv['ReviewId'] else store.get_review(again)
         if final_text is None: final_text = his_edit(rv).get('text')
         if fields is None: fields = his_edit(rv).get('fields') or his_edit(rv).get('words')
     # ...nor one it moved past that no agent has heard yet (written_past): greyed on every surface from the moment the input came

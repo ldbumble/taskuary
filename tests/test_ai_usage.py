@@ -675,3 +675,66 @@ def test_an_unedited_built_in_becomes_todays_and_an_edited_one_keeps_its_own():
         mine = [*was[:3], {'kind': 'stat', 'title': 'Mine', 'source': 'mail', 'agg': 'count'}]
         s.save_source({'SourceId': row['SourceId'], 'ConfigJson': json.dumps({**dashboards.GLANCE, 'components': mine})}, 'owner')
         assert dashboards.migrate_glance(s) == 0 and cfg()['components'] == mine
+
+
+# ── a model answering slower than its usual (the owner, 2026-12-04: "leave it but notify users") ──────────────────────────────────────
+def _paced(s, tid, ms_per_call, calls, ago_min, job='general', model='gemini-4-neon', pick='connector:9', tier='strong'):
+    from datetime import datetime, timedelta
+    at = (datetime.now() - timedelta(minutes=ago_min)).strftime('%Y-%m-%d %H:%M:%S')
+    return s.add_brain_route({'At': at, 'Job': job, 'TaskId': tid, 'Pick': pick, 'Model': model, 'Ran': model, 'Tier': tier,
+                              'Rule': 'test', 'Outcome': 'ok', 'Ms': ms_per_call * calls, 'Calls': calls})
+
+
+def _usual(s, n_rows=8):
+    "A week of the model at its usual: ~3 s a call, on other tasks."
+    for i in range(n_rows): _paced(s, 100 + i, 3000, 4, ago_min=60 * 24 * (1 + i % 6) + i)
+
+
+def test_recorded_slow_calls_name_the_models_speed_on_the_working_status():
+    from taskuary import taskstate
+    s = MemoryStore()
+    cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1, 'ConfigJson': json.dumps({'model': 'gemini-4-neon'})}, 't')
+    pick = f'connector:{cid}'
+    for i in range(8): _paced(s, 100 + i, 3000, 4, ago_min=60 * 24 * (1 + i % 6) + i, pick=pick)
+    _paced(s, 7, 47000, 6, ago_min=4, pick=pick)                     # this task's agent, at 47 s a call now
+    line = aiusage.pace(s, 7)
+    assert line == "HIPAA AI's hard model (gemini-4-neon) is answering slowly right now - about 47 s a call, usually 3 s"
+    # ...the one status every surface draws carries it while the task works: the hover and the line under the rail's row read it
+    t = {'TaskId': 7}
+    with mock.patch.object(taskstate, 'state', return_value='working'):
+        st = taskstate.status(s, t, queued={})
+    assert st['slow'] == line and st['hint'] == line and st['working']
+    with mock.patch.object(taskstate, 'state', return_value='approve'), mock.patch.object(taskstate, 'waiting_row', return_value=None):
+        assert 'slow' not in taskstate.status(s, t, queued={})       # ...never on a task that is not at work
+
+
+def test_back_to_usual_says_nothing():
+    s = MemoryStore(); _usual(s)
+    _paced(s, 7, 47000, 6, ago_min=40)                               # slow, but before the recent window
+    _paced(s, 7, 2500, 10, ago_min=2)                                # ...and its newest calls back to usual
+    assert aiusage.pace(s, 7) == ''
+    s2 = MemoryStore(); _usual(s2); _paced(s2, 7, 4000, 6, ago_min=3)  # a little slower than usual is no news
+    assert aiusage.pace(s2, 7) == ''
+
+
+def test_a_model_with_too_few_calls_says_nothing():
+    s = MemoryStore()
+    _paced(s, 100, 3000, 4, ago_min=60 * 24)                         # four calls of history: no usual to weigh against
+    _paced(s, 7, 47000, 6, ago_min=3)
+    assert aiusage.pace(s, 7) == ''
+    s2 = MemoryStore(); _usual(s2); _paced(s2, 7, 47000, 2, ago_min=3)  # ...nor two slow calls
+    assert aiusage.pace(s2, 7) == ''
+
+
+def test_a_cli_panes_whole_session_time_is_never_weighed_as_a_call():
+    s = MemoryStore(); _usual(s, 8)
+    rid = _paced(s, 7, 600000, 6, ago_min=3); s.set_brain_route(rid, Sid='sess-1')   # a pane's run: one time for the whole session
+    assert aiusage.pace(s, 7) == ''
+
+
+def test_the_rows_are_read_once_for_every_task(monkeypatch):
+    s = MemoryStore(); _usual(s); _paced(s, 7, 47000, 6, ago_min=3); _paced(s, 8, 47000, 6, ago_min=2)
+    reads = []
+    real = s.brain_paces
+    monkeypatch.setattr(s, 'brain_paces', lambda *a, **k: reads.append(1) or real(*a, **k))
+    assert aiusage.pace(s, 7) and aiusage.pace(s, 8) and len(reads) == 1

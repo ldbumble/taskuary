@@ -621,6 +621,10 @@ def _status(store, t: dict, k: str, queued) -> dict:
     from . import capabilities
     if w and w.get('Kind') != 'action' and not capabilities.can_send_draft(store, w['ReviewId']): return {**words('unsendable'), 'spins': False}
     out = {**words(k), 'spins': k == 'working'}
+    # ...and a model answering slower than its usual says so while it works (aiusage.pace): the hover, the rail's row and the chat's working line
+    if k == 'working':
+        from .aiusage import pace
+        if (slow := pace(store, t['TaskId'])): out = {**out, 'hint': slow, 'slow': slow}
     # ...and whose input it waits for, by name (standing): "waiting for Erin's input"
     if k == 'theirs': out['word'] = waiton.word('them', standing(store, t['TaskId'], k)['who'])
     # ...and what a watch waits for, in its one line (watch.line): the chip's hover says it, as the rail's row does

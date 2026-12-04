@@ -56,6 +56,7 @@ for _s in ('stdout', 'stderr'):
 import uvicorn
 from loguru import logger
 from taskuary import workerstate as _ws    # here, on the main thread: Server's flag reaches it from a signal or the quit road
+from taskuary import spawn as _spawn
 
 SHUTDOWN_WAIT = 30.0        # the lifespan's cleanup: drain, sessions, CLI children - bounded, and loud when it is not enough
 # uvicorn waits for open requests BEFORE the lifespan shutdown, and a stranger's permit is a request only that shutdown
@@ -78,6 +79,7 @@ class Server(uvicorn.Server):
     def should_exit(self, v):
         self._should_exit = v
         (_ws.STOP.set if v else _ws.STOP.clear)()      # a new server in the same process (tests, a restart) starts unstopped
+        (_spawn.CLOSING.set if v else _spawn.CLOSING.clear)()    # ...and once told to exit, it starts nothing new (spawn.CLOSING)
 BOOT_WAIT = 120.0           # how long the splash will wait for the server before it says so
 
 # Shown in the window from the moment it opens until the server answers. Importing the app is
@@ -704,6 +706,11 @@ def main():
     argv = sys.argv[1:]
     from taskuary.logs import setup as setup_logs
     setup_logs('--debug' in argv)
+    # AN UPDATE BEING INSTALLED: this start would run from the folder the installer is replacing - leave at once; the update's helper
+    # opens the new build itself when the install is done (update.installing)
+    from taskuary import update
+    if (busy := update.installing()):
+        logger.info(f'start: {busy} - this start leaves'); splash(); return 0
     from taskuary import unpack           # imported here, on the main thread (the import-lock note above)
     threading.Thread(target=unpack.sweep_stale, daemon=True, name='unpack-sweep').start()   # old _MEI folders a sweeper missed
     port =int(argv[argv.index('--port') + 1]) if '--port' in argv else None

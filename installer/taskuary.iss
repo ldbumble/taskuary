@@ -43,11 +43,24 @@ RestartApplications=no
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
-; the last version's bundle goes first, so no file a newer build dropped is left behind to be loaded
-Type: filesandordirs; Name: "{app}\_internal"
+; NEVER THE WORKING BUILD (2026-12-04: an update deleted {app}\_internal here, then could not lay the new one down, and the next start had no
+; python312.dll). Only what a run that did not finish left: its half-laid staging folder, a build it had set aside.
+Type: filesandordirs; Name: "{app}\_update"
+Type: filesandordirs; Name: "{app}\_internal.old"
+Type: files; Name: "{app}\Taskuary.exe.old"
 
 [Files]
-Source: "..\dist\onedir\Taskuary\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; laid beside the running build, never over it: SwapIn below checks it is whole, then swaps it in by renames. "No stale file from an
+; older build is loaded" holds by the swap: the old _internal goes aside whole, the new one comes in whole.
+Source: "..\dist\onedir\Taskuary\*"; DestDir: "{app}\_update"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[UninstallDelete]
+; the swap moves the build out of the folder Inno Setup recorded it in, so the uninstaller is told where it lives
+Type: filesandordirs; Name: "{app}\_internal"
+Type: files; Name: "{app}\Taskuary.exe"
+Type: filesandordirs; Name: "{app}\_update"
+Type: filesandordirs; Name: "{app}\_internal.old"
+Type: files; Name: "{app}\Taskuary.exe.old"
 
 [Icons]
 Name: "{autoprograms}\Taskuary"; Filename: "{app}\Taskuary.exe"
@@ -55,3 +68,73 @@ Name: "{autodesktop}\Taskuary"; Filename: "{app}\Taskuary.exe"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\Taskuary.exe"; Description: "{cm:LaunchProgram,Taskuary}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  SwapError: String;
+
+{ '' when the build in Dir can start: its Taskuary.exe, its Python DLL, and every file its list (installer/bundle_files.py) names. }
+function BundleMissing(Dir: String): String;
+var
+  Names: TArrayOfString;
+  F: TFindRec;
+  I: Integer;
+begin
+  Result := '';
+  if not FileExists(Dir + '\Taskuary.exe') then begin Result := 'Taskuary.exe'; exit; end;
+  if not FindFirst(Dir + '\_internal\python3*.dll', F) then begin Result := '_internal\python3*.dll'; exit; end;
+  FindClose(F);
+  if not LoadStringsFromFile(Dir + '\_internal\taskuary-files.txt', Names) then begin Result := '_internal\taskuary-files.txt'; exit; end;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if (Trim(Names[I]) <> '') and not FileExists(Dir + '\' + Trim(Names[I])) then begin Result := Trim(Names[I]); exit; end;
+end;
+
+{ Swap the laid build in: the running one aside whole, the new one in whole - and on any refusal every rename undone, so the
+  build that was there still runs. '' when it is in. }
+function SwapIn(App: String): String;
+var
+  Staged: String;
+  HadOld, HadExe: Boolean;
+begin
+  Staged := App + '\_update';
+  Result := BundleMissing(Staged);
+  if Result <> '' then begin Result := 'the new build is incomplete (' + Result + ' missing)'; exit; end;
+  HadOld := DirExists(App + '\_internal');
+  if HadOld and not RenameFile(App + '\_internal', App + '\_internal.old') then begin
+    Result := 'the running build could not be set aside - a program still holds it'; exit; end;
+  if not RenameFile(Staged + '\_internal', App + '\_internal') then begin
+    if HadOld then RenameFile(App + '\_internal.old', App + '\_internal');
+    Result := 'the new build could not be moved in'; exit; end;
+  HadExe := FileExists(App + '\Taskuary.exe');
+  if HadExe and not RenameFile(App + '\Taskuary.exe', App + '\Taskuary.exe.old') then begin
+    RenameFile(App + '\_internal', Staged + '\_internal');
+    if HadOld then RenameFile(App + '\_internal.old', App + '\_internal');
+    Result := 'Taskuary.exe could not be set aside - a program still holds it'; exit; end;
+  if not RenameFile(Staged + '\Taskuary.exe', App + '\Taskuary.exe') then begin
+    if HadExe then RenameFile(App + '\Taskuary.exe.old', App + '\Taskuary.exe');
+    RenameFile(App + '\_internal', Staged + '\_internal');
+    if HadOld then RenameFile(App + '\_internal.old', App + '\_internal');
+    Result := 'the new Taskuary.exe could not be moved in'; exit; end;
+  { the swap is done: what was set aside goes; anything still held stays to be cleared by the next install's [InstallDelete] }
+  DelTree(App + '\_internal.old', True, True, True);
+  DeleteFile(App + '\Taskuary.exe.old');
+  DelTree(Staged, True, True, True);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then exit;
+  SwapError := SwapIn(ExpandConstant('{app}'));
+  if SwapError = '' then Log('Taskuary: the new build is in place')
+  else begin
+    Log('Taskuary: NOT INSTALLED - ' + SwapError + '; the build that was there is unchanged');
+    SuppressibleMsgBox('Taskuary was not updated: ' + SwapError + '. The version that was installed is unchanged - close every ' +
+                       'Taskuary window and run the installer again.', mbError, MB_OK, IDOK);
+  end;
+end;
+
+{ a swap that did not happen is the installer's failure to whoever ran it - the update helper reads this code and starts the old build }
+function GetCustomSetupExitCode: Integer;
+begin
+  if SwapError <> '' then Result := 9 else Result := 0;
+end;

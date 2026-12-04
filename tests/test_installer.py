@@ -101,6 +101,120 @@ class TheSetupRoad(unittest.TestCase):
         launch.assert_called_once_with(stage / 'taskuary-update.cmd', stage)
 
 
+class AnUpdateNeverLeavesABrokenApp(unittest.TestCase):
+    """2026-12-04, twice on one machine: the installer ran while Taskuary still ran from the install folder (a start seconds after the
+    update's quit), deleted _internal, could not lay the new one down, and the next start had no python312.dll."""
+    APP = P(r'C:\Users\a\AppData\Local\Programs\Taskuary')
+
+    def script(self, **kw): return update.setup_script(P(r'C:\h\update\S.exe'), self.APP / 'Taskuary.exe', 4242, [], **kw)
+
+    def test_every_process_under_the_folder_is_gone_before_the_installer_and_nothing_starts_until_it_ends(self):
+        s = self.script(); lines = s.splitlines()
+        held = next(i for i, l in enumerate(lines) if l.startswith('>') and 'taskuary-installing' in l)
+        wait, free = lines.index('tasklist /FI "PID eq 4242" 2>nul | find " 4242 " >nul'), next(i for i, l in enumerate(lines) if 'Stop-Process' in l)
+        run = next(i for i, l in enumerate(lines) if '/VERYSILENT' in l)
+        self.assertTrue(held < wait < free < run, 'no start from now on; our PID gone; then everything under the folder; then install')
+        self.assertIn(r"StartsWith('C:\Users\a\AppData\Local\Programs\Taskuary\'", lines[free])
+        self.assertIn('start "" /wait', lines[run], 'the helper waits for the installer to finish')
+        starts = [i for i, l in enumerate(lines) if l.startswith('start "" /D')]
+        self.assertTrue(starts and all(i > run for i in starts), 'nothing starts Taskuary before the installer is done')
+        for i in starts: self.assertIn('taskuary-installing', lines[i - 1], 'the hold is let go just before the app starts')
+
+    def test_after_the_installer_the_app_is_checked_and_a_broken_one_is_installed_once_more_then_the_download_named(self):
+        s = self.script(); lines = s.splitlines()
+        code = lines.index('set "code=%errorlevel%"')
+        dll = next(i for i, l in enumerate(lines) if 'python3*.dll' in l and 'goto broken' in l)
+        self.assertIn(str(self.APP / '_internal' / 'python3*.dll'), lines[dll])
+        self.assertTrue(code < dll < lines.index('if not "%code%"=="0" goto failed') < next(i for i, l in enumerate(lines) if l.startswith('start "" /D')),
+                        'a broken app is never started, even after a failed install')
+        broken = s.split(':broken', 1)[1].split(':failed', 1)[0]
+        self.assertIn('if %tries% lss 2 goto install', broken); self.assertIn('FAILED:', broken)
+        self.assertIn(f'start "" "{update.SETUP_URL}"', broken, 'the way past it is the installer download, not a DLL box')
+        self.assertNotIn('start "" /D', broken)
+        self.assertLess(s.index(':install'), s.index('Stop-Process'), 'a second run frees the folder again first')
+
+    def test_a_one_file_exe_moving_in_that_failed_still_runs_from_where_it_is(self):
+        s = update.setup_script(P(r'C:\h\S.exe'), P(r'C:\Users\a\Downloads\Taskuary.exe'), 1, [], into=P(r'C:\P\Taskuary'))
+        self.assertIn(r'if not exist "C:\P\Taskuary\_internal\python3*.dll" goto failed', s)
+        self.assertNotIn('goto broken', s)
+
+    def test_while_the_helper_holds_it_a_start_leaves_at_once_and_a_stale_hold_never_locks_the_app_out(self):
+        m = update.marker()
+        try:
+            m.write_text('x', encoding='utf-8')
+            self.assertIn('being updated', update.installing())
+            old = m.stat().st_mtime - update.INSTALLING_S - 5; os.utime(m, (old, old))
+            self.assertEqual(update.installing(), '')
+        finally: m.unlink(missing_ok=True)
+        self.assertEqual(update.installing(), '')
+        from taskuary import desktop
+        with mock.patch.object(update, 'installing', return_value='Taskuary is being updated'), mock.patch.object(desktop, 'splash'), \
+             mock.patch.object(desktop, 'start_server') as start, mock.patch.object(desktop.sys, 'argv', ['Taskuary.exe']):
+            self.assertEqual(desktop.main(), 0)
+        start.assert_not_called()
+
+    def test_apply_holds_starts_from_the_moment_the_helper_is_handed_the_update(self):
+        d = Path(tempfile.mkdtemp()).resolve(); exe = d / 'Taskuary.exe'; exe.write_bytes(b'MZ')
+        seen = []
+        with mock.patch.object(update, 'how', return_value='setup'), mock.patch.object(update.sys, 'executable', str(exe)), \
+             mock.patch.object(update, '_download', return_value=1), mock.patch.object(update, '_launch_swap', side_effect=lambda *a: seen.append(update.installing())):
+            update.apply(info={'newer': True, 'url': 'https://dl/S.exe'})
+        try: self.assertTrue(seen[0], 'held before the helper starts')
+        finally: update.marker().unlink(missing_ok=True)
+        with mock.patch.object(update, 'how', return_value='setup'), mock.patch.object(update.sys, 'executable', str(exe)), \
+             mock.patch.object(update, '_download', return_value=1), mock.patch.object(update, '_launch_swap', side_effect=OSError('no')):
+            with self.assertRaises(OSError): update.apply(info={'newer': True, 'url': 'https://dl/S.exe'})
+        self.assertEqual(update.installing(), '', 'a helper that never started holds nothing')
+
+
+class TheInstallIsAtomic(unittest.TestCase):
+    s = (ROOT / 'installer' / 'taskuary.iss').read_text(encoding='utf-8')
+
+    def section(self, name): return self.s.split(f'[{name}]', 1)[1].split('\n[', 1)[0]
+
+    def test_the_working_bundle_is_never_deleted_before_the_new_one_is_laid(self):
+        deletes = [l for l in self.section('InstallDelete').splitlines() if l.startswith('Type:')]
+        self.assertTrue(deletes)
+        for l in deletes: self.assertNotRegex(l, r'Name: "\{app\}\\_internal"', 'the running build is never deleted first')
+        self.assertNotIn(r'"{app}\Taskuary.exe"', self.section('InstallDelete'))
+        files = [l for l in self.section('Files').splitlines() if l.startswith('Source:')]
+        self.assertEqual(len(files), 1); self.assertIn(r'DestDir: "{app}\_update"', files[0], 'laid beside the running build')
+
+    def test_it_swaps_in_only_a_whole_build_and_undoes_the_swap_on_a_refusal(self):
+        code = self.s.split('[Code]', 1)[1]
+        self.assertIn(r"FindFirst(Dir + '\_internal\python3*.dll'", code); self.assertIn('taskuary-files.txt', code)
+        swap = code.split('function SwapIn', 1)[1]
+        check, aside, into = swap.index('BundleMissing(Staged)'), swap.index(r"RenameFile(App + '\_internal', App + '\_internal.old')"), \
+            swap.index(r"RenameFile(Staged + '\_internal', App + '\_internal')")
+        self.assertTrue(check < aside < into, 'checked whole, then the old set aside, then the new moved in')
+        self.assertGreaterEqual(swap.count(r"RenameFile(App + '\_internal.old', App + '\_internal')"), 3, 'every refusal puts the old back')
+        self.assertLess(into, swap.index(r"DelTree(App + '\_internal.old'"), 'the old goes only once the new is in')
+        self.assertIn('ssPostInstall', code); self.assertIn('GetCustomSetupExitCode', code)
+        self.assertIn('Result := 9', code, 'a swap that did not happen is a failed install to the update helper')
+
+    def test_the_uninstaller_still_finds_the_swapped_build(self):
+        u = self.section('UninstallDelete')
+        self.assertIn(r'"{app}\_internal"', u); self.assertIn(r'"{app}\Taskuary.exe"', u)
+
+    def test_every_build_lists_its_files_before_the_installer_is_built(self):
+        for wf in ('publish.yml', 'ci.yml'):
+            s = (ROOT / '.github' / 'workflows' / wf).read_text(encoding='utf-8')
+            self.assertLess(s.index('pyinstaller taskuary.spec --distpath dist/onedir'), s.index('installer/bundle_files.py dist/onedir/Taskuary'), wf)
+            self.assertLess(s.index('installer/bundle_files.py dist/onedir/Taskuary'), s.index('& $iscc'), wf)
+
+    def test_the_files_list_names_every_file_and_refuses_a_build_without_its_python(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('bundle_files', ROOT / 'installer' / 'bundle_files.py')
+        bf = importlib.util.module_from_spec(spec); spec.loader.exec_module(bf)
+        d = Path(tempfile.mkdtemp()); (d / '_internal' / 'lib').mkdir(parents=True)
+        (d / 'Taskuary.exe').write_bytes(b'MZ'); (d / '_internal' / 'lib' / 'a.pyd').write_bytes(b'x')
+        with self.assertRaises(SystemExit): bf.write(d)
+        (d / '_internal' / 'python312.dll').write_bytes(b'x')
+        out = bf.write(d)
+        self.assertEqual(out.read_text(encoding='utf-8').split(), ['Taskuary.exe', r'_internal\lib\a.pyd', r'_internal\python312.dll'])
+        self.assertNotIn(bf.NAME, bf.write(d).read_text(encoding='utf-8'), 'the list never names itself')
+
+
 class TheInstallerScript(unittest.TestCase):
     s = (ROOT / 'installer' / 'taskuary.iss').read_text(encoding='utf-8')
 

@@ -195,7 +195,8 @@ jobs:
 
   build-exe:
     # push only: a fork PR must not mint the one-file exe (untrusted code + upload)
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')
+    # ...and by hand (workflow_dispatch), to try an installer change on a branch before a release meets it
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -208,6 +209,8 @@ jobs:
       # the installer is built on every push too, so a release never finds it broken for the first time at its tag
       - run: pyinstaller taskuary.spec --distpath dist/onedir --workpath build/onedir
         env: { TASKUARY_ONEDIR: '1' }
+      - name: List the one-folder build's files
+        run: python installer/bundle_files.py dist/onedir/Taskuary
       - name: Build TaskuarySetup.exe
         shell: pwsh
         run: |
@@ -216,5 +219,23 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc installer/taskuary.iss
           if ($LASTEXITCODE) { throw "the installer did not build" }
+      # AN UPDATE NEVER LEAVES A BROKEN APP (2026-12-04): install, update over it, then update while the build is held open the way a
+      # running Taskuary holds it - that one must refuse (code 9) and leave the app whole; let go, the next update goes in
+      - name: Install, update over it, refuse while held
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\tq-install"
+          function Install($log) {
+            $p = Start-Process dist\TaskuarySetup.exe -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$d`"","/LOG=`"$env:RUNNER_TEMP\$log`""
+            $null = $p.Handle; $p.WaitForExit(); $p.ExitCode
+          }
+          function Whole { (Test-Path "$d\Taskuary.exe") -and (Test-Path "$d\_internal\python3*.dll") -and -not (Test-Path "$d\_update") }
+          if ((Install first.log) -ne 0 -or -not (Whole)) { throw 'the first install is not whole' }
+          if ((Install update.log) -ne 0 -or -not (Whole)) { throw 'the update over it is not whole' }
+          $h = [System.IO.File]::Open((Get-ChildItem "$d\_internal\python3*.dll")[0].FullName, 'Open', 'Read', 'None')
+          try { $code = Install held.log } finally { $h.Close() }
+          if ($code -ne 9) { Get-Content "$env:RUNNER_TEMP\held.log" -Tail 30; throw "an update over a held build was not refused (code $code)" }
+          if (-not (Test-Path "$d\_internal\python3*.dll")) { throw 'a refused update left the app without its Python DLL' }
+          if ((Install again.log) -ne 0 -or -not (Whole)) { throw 'once let go, the update did not go in' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: Taskuary-windows-setup, path: dist/TaskuarySetup.exe }

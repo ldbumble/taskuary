@@ -381,6 +381,7 @@ def start(force_install: bool = False, wait: bool = False, filter_policy: dict =
     keeps its count of starts in a row; any other start is somebody asking, and begins the count again.
     `fetch_node`: a computer without Node gets Taskuary's own portable one first (noderuntime) - not on the supervisor's
     automatic restarts, which would fetch it again after every failure."""
+    if spawn.closing(): return {**state(), 'note': 'Taskuary is closing - the bridge starts with its next launch'}
     if not _LOCK.acquire(blocking=False): return {**state(), 'note': 'already in progress'}
     if not auto:
         with _SUP_LOCK: _SUP.update(tries=0, gave_up='', held=False)

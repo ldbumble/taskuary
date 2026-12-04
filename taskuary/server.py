@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import kinds as task_kinds
-from . import buttons, config, failures, words
+from . import buttons, config, failures, spawn, words
 from . import store as store_mod
 from .store import SQLiteStore, by_sentence, is_goal, task_ref
 from .ingest import ingest_message, split_message, task_from_message
@@ -1206,6 +1206,7 @@ def quit_app():
     try: stopped = [task_ref(t['TaskId']) for t in welcome.working(store)]
     except Exception: stopped = []
     store.audit('app', 0, 'quit', ACTOR, detail={'stopped': stopped})
+    spawn.CLOSING.set()            # from the press on, nothing new starts - no agent, no poll - while the server stops what it has
     threading.Timer(0.5, lambda: setattr(srv, 'should_exit', True)).start()
     return {'quitting': True, 'stopped': stopped}
 
@@ -11444,6 +11445,7 @@ def poll_forever():
     this loop sits inside a long sync, a branch here could never fire."""
     _walk_settled()
     while True:
+        if spawn.closing(): time.sleep(POLL_TICK); continue      # quit is final: no poll, no read once it is asked
         try:
             # the heartbeat sits OUTSIDE the sync switch on purpose: poll_minutes 0 means
             # "do not go and look", not "the app is closed", and a check that reads arrivals
@@ -11479,6 +11481,7 @@ def doorway_forever():
     both readers answer once. Nothing else about the poll changes: no reports, no CI."""
     _walk_settled()                 # the phone IS the walk: it must not answer from yesterday's
     while True:
+        if spawn.closing(): time.sleep(DOORWAY_TICK); continue      # quit is final: no poll, no read once it is asked
         try:
             from . import agentchannels, remote_assistant
             types = []
@@ -11501,6 +11504,7 @@ def quick_forever():
     The WhatsApp launch grace is the poll's own now (messengers.poll_whatsapp -> wabridge.ready)."""
     _walk_settled()                 # an alert put down in the old chat may speak once more - after the new chat exists
     while True:
+        if spawn.closing(): time.sleep(QUICK_TICK); continue      # quit is final: no poll, no read once it is asked
         try:
             from . import remote_assistant, welcome
             welcome.flush(store, wait=False)              # a press kept while the store was busy (welcome.pressed)
@@ -11879,6 +11883,7 @@ def reports_forever():
     mail), so this waits a tick before its first look."""
     while True:
         time.sleep(REPORT_TICK)
+        if spawn.closing(): continue
         try: report_pass()
         except Exception as e: logger.warning(f'scheduled report pass failed: {e}')   # a bad pass must not end the loop
         try: advisor_pass()

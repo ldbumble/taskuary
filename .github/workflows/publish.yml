@@ -168,6 +168,9 @@ jobs:
           $s = Get-AuthenticodeSignature dist\Taskuary.exe
           "$($s.Status) - $($s.SignerCertificate.Subject)"
           if ($s.Status -ne 'Valid') { throw "Taskuary.exe is not validly signed: $($s.Status)" }
+      # the build's own list of files, which the installer checks the laid build against before it swaps it in (installer/taskuary.iss)
+      - name: List the one-folder build's files
+        run: python installer/bundle_files.py dist/onedir/Taskuary
       # the installer wraps the one-folder build signed above; Inno Setup is on the runner image, or comes from Chocolatey
       - name: Build TaskuarySetup.exe
         shell: pwsh

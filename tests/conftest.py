@@ -616,6 +616,13 @@ def no_stop_left_over():
 
 
 @pytest.fixture(autouse=True)
+def not_closing():
+    "Quit and an update's exit make the app final - nothing new starts (spawn.CLOSING): one test's quit is never the next test's app."
+    from taskuary import spawn
+    spawn.CLOSING.clear(); yield; spawn.CLOSING.clear()
+
+
+@pytest.fixture(autouse=True)
 def no_verdict_left_over():
     "The browser gate keeps a verdict per page and control for a while (browsergate.SEEN): one test's page is the next one's too."
     from taskuary import browsergate

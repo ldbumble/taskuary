@@ -22,7 +22,7 @@ same file a person would download by hand. Taskuary.exe is still attached for a 
 it by name, and that one-file build is what brings them onto this road.
 """
 import os, re, subprocess, sys, threading, time
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import requests
 from loguru import logger
@@ -258,6 +258,22 @@ def free_folder_line(folder) -> str:
             f'| ForEach-Object {{ \'ended \' + $_.Name + \' \' + $_.Id }}; Start-Sleep -Milliseconds 500 }}" >> "%update_log%" 2>&1')
 
 
+# NOTHING STARTS TASKUARY WHILE IT IS BEING INSTALLED (2026-12-04): a start from the Start menu seconds after an update's quit ran from the
+# install folder while the installer replaced it. From the moment the helper is handed the update until it has started the new build, this
+# file says so; a start that finds it (desktop.main) leaves at once - the helper opens the app itself when the install is done. Stale after
+# INSTALLING_S, so a helper that died never locks the app out.
+INSTALLING_S = WAIT_S + LEFT_S + 600
+
+def marker() -> Path: return staging() / 'taskuary-installing'
+
+def installing() -> str:
+    "'' unless an update is being installed right now - else the line a start that must wait says."
+    try: age = time.time() - marker().stat().st_mtime
+    except OSError: return ''
+    if age > INSTALLING_S: return ''
+    return 'Taskuary is being updated - it opens by itself when the install is done'
+
+
 def last_failure() -> str:
     "Why the last update did not install, from the helper's own FAILED line in its log, with what to do - or ''."
     try: lines = (staging() / 'taskuary-update.log').read_text(encoding='utf-8', errors='replace').splitlines()
@@ -267,47 +283,76 @@ def last_failure() -> str:
             f'again; the installer\'s own log is {staging() / "taskuary-setup.log"}.') if why else ''
 
 
+def bundle_lines(app, broken: str) -> list:
+    """Batch lines: `goto <broken>` unless the installed app at `app` can start - its Taskuary.exe, and its Python DLL in _internal.
+    That DLL went missing is what a half-done install looked like on the next start (PyInstaller's "Failed to load Python DLL")."""
+    q = lambda s: '"' + str(s).replace('"', '""') + '"'
+    return [f'if not exist {q(app / "Taskuary.exe")} goto {broken}', f'if not exist {q(app / "_internal" / "python3*.dll")} goto {broken}']
+
+
 def setup_script(setup, exe, pid: int, args: list, all_users: bool = False, also=(), into=None) -> str:
     """The batch that runs the new installer once this process has gone, then starts the app again. Quiet (/VERYSILENT): the
     owner already pressed Update. /ALLUSERS keeps an all-users install where it is - Windows asks for the admin yes then, as for
     any installer; /CURRENTUSER never asks. The app is started by this batch, not by the installer, so it never runs elevated.
     `also`: more PIDs to wait for - the one-file bootloader that started us holds Taskuary.exe while it cleans up (unpack.bootloader).
     `into`: a one-file Taskuary.exe moving into the installed app - the installer is pointed at that folder (/DIR) and the app
-    started from it; the one-file exe is removed only once the install is there. A failed install starts the old program unchanged."""
+    started from it; the one-file exe is removed only once the install is there. A failed install starts the old program unchanged.
+    THE ORDER (2026-12-04, an install left without its python312.dll): every process running from the install folder is gone first - ours,
+    then whatever else runs from it, waited for and then ended (free_folder_line); nothing starts Taskuary meanwhile (marker); after the
+    installer the app is checked able to start (bundle_lines) - not, and the installer runs once more; still not, the log says so and the
+    download link opens instead of an app that cannot load. Only then is the app started, by this batch."""
     q = lambda s: '"' + str(s).replace('"', '""') + '"'
     argstr = ' '.join(q(a) for a in args)
     go = lambda x: f'start "" /D {q(x.parent)} {q(x)} {argstr}'.rstrip()
     to = into / 'Taskuary.exe' if into is not None else exe
-    log, slog = Path(setup).with_name('taskuary-update.log'), Path(setup).with_name('taskuary-setup.log')
+    setup = setup if isinstance(setup, PurePath) else Path(setup)
+    log, slog, held = (setup.with_name(n) for n in ('taskuary-update.log', 'taskuary-setup.log', marker().name))
+    unheld = f'del /Q {q(held)} >nul 2>&1'
     return '\r\n'.join([
         '@echo off', 'setlocal',
         # the helper carries the old exe's environment; PyInstaller >= 6.9 would read that as "I am my own onefile child"
         'set "PYINSTALLER_RESET_ENVIRONMENT=1"',
         f'set "update_log={log}"',
         '> "%update_log%" echo update helper (installer) started %date% %time%',
-        'set /a waited=0',
+        f'> {q(held)} echo %date% %time%',
+        'set /a waited=0', 'set /a tries=0',
         *wait_lines([pid, *also], 'stuck'),
         '>> "%update_log%" echo old process exited %date% %time%',
+        ':install',
+        'set /a tries+=1',
         free_folder_line(to.parent),
         '>> "%update_log%" echo running the installer %date% %time%',
         f'start "" /wait {q(setup)} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS '
         f'{"/ALLUSERS" if all_users else "/CURRENTUSER"}{f" /DIR={q(into)}" if into is not None else ""} /LOG={q(slog)}',
         'set "code=%errorlevel%"',
-        'if not "%code%"=="0" goto failed',
-        *([f'if not exist {q(to)} goto failed'] if into is not None else []),
+        '>> "%update_log%" echo the installer ended with code %code% %date% %time%',
+        # the installed app's own check first: a failed install that left it unable to start is repaired, never started as it was - but a
+        # one-file exe moving in (`into`) whose install failed or is not whole still runs as it was, from where it is
+        *(['if not "%code%"=="0" goto failed', *bundle_lines(to.parent, 'failed')] if into is not None else
+          [*bundle_lines(to.parent, 'broken'), 'if not "%code%"=="0" goto failed']),
         '>> "%update_log%" echo starting the app %date% %time%',
+        unheld,
         go(to),
         # the one-file exe was this program; left behind it would open the old version on the same data folder
         *([f'del /F /Q {q(exe)} >nul 2>&1'] if into is not None and str(exe).lower() != str(to).lower() else []),
         'del "%~f0"', 'exit /b 0',
+        ':broken',
+        f'>> "%update_log%" echo ERROR: after the installer ^(code %code%^) the app in {to.parent} cannot start - Taskuary.exe or _internal\\python3*.dll is missing %date% %time%',
+        'if %tries% lss 2 goto install',
+        f'>> "%update_log%" echo FAILED: the install is incomplete and running the installer again did not repair it - download TaskuarySetup.exe from {SETUP_URL} and run it',
+        unheld,
+        f'start "" {q(SETUP_URL)}',
+        'del "%~f0"', 'exit /b 4',
         ':failed',
         '>> "%update_log%" echo ERROR: the install did not finish ^(installer code %code%^) - starting the app as it was %date% %time%',
         '>> "%update_log%" echo FAILED: the installer stopped with code %code%',
+        unheld,
         go(exe),
         'del "%~f0"', 'exit /b 1',
         ':stuck',
         '>> "%update_log%" echo ERROR: the old process never exited; nothing installed %date% %time%',
         '>> "%update_log%" echo FAILED: the old Taskuary never closed',
+        unheld,
         go(exe),
         'del "%~f0"', 'exit /b 3',
     ]) + '\r\n'
@@ -325,8 +370,12 @@ def _run_setup(url: str, road: str, progress=None, **kw) -> dict:
     except OSError as e:
         if getattr(e, 'errno', None) != 13 and getattr(e, 'winerror', None) not in (5, 32): raise
         raise RuntimeError('the new installer could not be saved. ' + _why_refused(new, exe, e) + f' (Windows said: {e})') from e
+    # from here nothing starts Taskuary until the helper has installed it (installing); the helper writes it again and removes it
+    try: marker().write_text(time.strftime('%Y-%m-%d %H:%M:%S'), encoding='utf-8')
+    except OSError as e: logger.warning(f'update: the installing mark was not written - {e}')
     # detached and, where Windows permits it, outside any parent Job: it must outlive us
-    _launch_swap(script, stage)
+    try: _launch_swap(script, stage)
+    except BaseException: marker().unlink(missing_ok=True); raise
     logger.info(f'update: {size:,} bytes downloaded to {new.name}; {script.name} runs it when this process exits')
     return {'how': road, 'downloaded': size, 'restarting': True}
 
@@ -409,8 +458,12 @@ def when_idle(running, go, poll: float = IDLE_POLL) -> dict:
         if QUEUED['at'] is None:
             QUEUED.update(at=time.time(), error=None)
             def wait():
+                from . import spawn
                 try:
-                    while running(): time.sleep(poll)
+                    while running() and not spawn.closing(): time.sleep(poll)
+                    # ...QUIT FORGETS IT: Quit stops the agents it waited for, and an update that fired in that shutdown downloaded and
+                    # ran its installer under a Taskuary started again meanwhile - the install that broke (2026-12-04)
+                    if spawn.closing(): logger.info('update: Taskuary is quitting - the waiting update is dropped; press Update again'); return
                     go()
                 except Exception as e:
                     logger.warning(f'update: the waiting update did not go - {e}'); QUEUED['error'] = str(e)
@@ -432,10 +485,13 @@ def exit_soon(delay: float = 1.5):
     running they held the old exe's unpack folder, and its bootloader answered the Update with
     "Failed to remove temporary directory" (2026-10-22). Then the folder's removal is handed to a
     quiet sweeper (unpack.handoff), so nothing a child still holds can turn into a dialog either."""
+    from . import spawn
+    spawn.CLOSING.set()                  # QUIT FOR UPDATE IS FINAL: from here no agent opens, no poll runs, no child starts (spawn.CLOSING)
     def _go():
         time.sleep(delay)
         from . import unpack
-        t = threading.Thread(target=unpack.stop_owned, daemon=True); t.start(); t.join(STOP_WAIT)
+        # ...and every child is stopped, the WhatsApp bridge as well: the installer that follows wants nothing of ours running
+        t = threading.Thread(target=unpack.stop_owned, kwargs={'final': True}, daemon=True); t.start(); t.join(STOP_WAIT)
         if t.is_alive(): logger.warning(f'update: children still stopping after {STOP_WAIT:.0f}s - exiting anyway')
         unpack.handoff()
         logger.info('update: exiting so the new build can start')

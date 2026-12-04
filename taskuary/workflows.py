@@ -471,13 +471,25 @@ def after(p: dict) -> list:
 
 # THE `routines` TOOL'S ANSWER (the owner, 2026-11-26: an agent asked to change a routine could not read it, and wrote its instructions anew):
 # with no name every routine, report and dashboard by title; with one, that one whole - its facts, then its instructions as they are saved.
+def kind_of(s) -> str: return 'routine' if is_workflow(s) else 'dashboard' if cfg_of(s).get('type') == 'dashboard' else 'report'
+
+
+def setups(store) -> list:
+    """His routines, reports and dashboards as they are listed anywhere - the `routines` tool's list and the prompt box's picks (suggest):
+    [{id, title, kind, line}], each line its title, number, kind, when it runs and the skill it uses."""
+    out = []
+    for s in store.list_sources(active_only=False):
+        if s.get('Channel') != 'report' or not (is_workflow(s) or cfg_of(s).get('title')): continue
+        title, k = str(cfg_of(s).get('title') or s.get('Address') or ''), kind_of(s)
+        line = f"{title} (#{s['SourceId']}, {k}) - runs {runs_words(cfg_of(s))}" + (f" - uses the skill {d['skill']}" if (d := definition(store, s))['skill'] else '')
+        out.append({'id': str(s['SourceId']), 'title': title, 'kind': k, 'line': line})
+    return out
+
+
 def lookup(store, name: str = '') -> str:
     from . import flow
-    kind = lambda s: 'routine' if is_workflow(s) else 'dashboard' if cfg_of(s).get('type') == 'dashboard' else 'report'
     if not str(name or '').strip():
-        rows = [s for s in store.list_sources(active_only=False) if s.get('Channel') == 'report' and (is_workflow(s) or cfg_of(s).get('title'))]
-        return '\n'.join(f"{cfg_of(s).get('title') or s.get('Address')} (#{s['SourceId']}, {kind(s)}) - runs {runs_words(cfg_of(s))}"
-                         + (f" - uses the skill {d['skill']}" if (d := definition(store, s))['skill'] else '') for s in rows) or 'There are no routines or reports yet.'
+        return '\n'.join(x['line'] for x in setups(store)) or 'There are no routines or reports yet.'
     src = named_setup(store, name)
     if not src: return f'No routine or report is called {name!r} - ask with no name for the list.'
     cfg = cfg_of(src)
@@ -487,7 +499,7 @@ def lookup(store, name: str = '') -> str:
     def uses(v):
         n = len(skill_text(cfg, v))
         return f'{v} - a skill of his, a page of its own ({n:,} characters, read whole by find_tools with its name) that every run reads beside the instructions below' if n else v
-    head = [f"{kind(src).upper()}: {cfg.get('title') or src.get('Address')} (#{src['SourceId']}){'' if src.get('Active', 1) else ' - switched off'}",
+    head = [f"{kind_of(src).upper()}: {cfg.get('title') or src.get('Address')} (#{src['SourceId']}){'' if src.get('Active', 1) else ' - switched off'}",
             *(f'{k.upper()}: {uses(v) if k == "Skill" and v else v or "none"}' for k, v in facts(store, src).items() if v or k != 'Done when')]
     if not is_workflow(src):
         q = str(cfg.get('prompt') or cfg.get('ai_prompt') or '').strip()

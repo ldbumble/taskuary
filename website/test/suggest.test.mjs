@@ -237,4 +237,8 @@ test("a system's object is headed by its connector's own word; every other kind 
   assert.equal(kindWord({ kind: "object", word: "project", label: "project Ledger" }), "Project");
   assert.equal(kindWord({ kind: "object", word: "table", label: "table dbo.Invoices" }), "Table");
   assert.equal(kindWord({ kind: "person", label: "Erin Blake" }), "Person");
+  // ...his skills and routines are drawn by the same chip, by their kind - a report or dashboard by its own word
+  assert.equal(kindWord({ kind: "skill", label: "user management skill" }), "Skill");
+  assert.equal(kindWord({ kind: "routine", word: "routine", label: "Weekly payroll check routine" }), "Routine");
+  assert.equal(kindWord({ kind: "routine", word: "dashboard", label: "Vendor spend dashboard" }), "Dashboard");
 });

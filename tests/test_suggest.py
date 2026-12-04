@@ -446,3 +446,56 @@ def test_the_keystroke_list_stays_fast_with_a_system_named(sql):
     t0 = time.perf_counter()
     for i in range(20, len(line)): suggest.chips(w, line[:i])
     assert (time.perf_counter() - t0) / (len(line) - 20) < 0.01
+
+
+# ---- his skills and routines are picks by the same road (the owner, 2026-12-04: "Shouldn't prompt completion include skills? and also routines") ----
+
+@pytest.fixture
+def lib(w, tmp_path, monkeypatch):
+    "His skills folder holds a user-management skill; he saved a write routine and a dashboard."
+    from taskuary import config, skills
+    monkeypatch.setattr(config, 'home', lambda: tmp_path)
+    skills.write('user-management', skills.front('user-management', 'Add, change or remove a user across his systems.') + 'Open each system, find the user, make the change.\n')
+    rid = w.save_source({'Channel': 'report', 'Address': 'Weekly payroll check', 'Active': 1,
+                         'ConfigJson': json.dumps({'type': 'agent', 'title': 'Weekly payroll check', 'access': 'write', 'daily_at': '09:00'})}, 't')
+    did = w.save_source({'Channel': 'report', 'Address': 'Vendor spend', 'Active': 1, 'ConfigJson': json.dumps({'type': 'dashboard', 'title': 'Vendor spend'})}, 't')
+    suggest.forget()
+    return w, str(rid), str(did)
+
+
+def test_a_half_typed_skill_name_offers_that_skill_and_takes_its_words(lib):
+    w, _, _ = lib
+    text = 'Can you run the user management ski'
+    got = [c for c in suggest.chips(w, text, rank=True)['chips'] if c['kind'] == 'skill']
+    assert [(c['id'], c['label']) for c in got] == [('user-management', 'user management skill')]
+    assert got[0]['span'] == [text.index('user'), len(text)], 'the words that start its name become the token'
+    assert not [c for c in suggest.chips(w, 'Can you run the ski', rank=True)['chips'] if c['kind'] == 'skill'], "'the ski' alone is no title"
+    assert not [c for c in suggest.chips(w, 'user management ski')['chips'] if c['kind'] == 'skill'], 'a title waits for his pause, as a task does'
+
+
+def test_a_routine_or_dashboard_name_offers_it_with_its_kind(lib):
+    w, rid, did = lib
+    got = {(c['kind'], c['id'], c['label'], c.get('word')) for c in suggest.chips(w, 'run the weekly payr', rank=True)['chips']}
+    assert ('routine', rid, 'Weekly payroll check routine', 'routine') in got
+    got = {(c['kind'], c['id'], c['label']) for c in suggest.chips(w, 'share the vendor spend dash', rank=True)['chips']}
+    assert ('routine', did, 'Vendor spend dashboard') in got
+
+
+def test_the_pools_are_read_once_not_per_keystroke(lib):
+    w, _, _ = lib
+    from taskuary import skills, workflows
+    suggest.chips(w, 'user management ski', rank=True)
+    with mock.patch.object(skills, 'list_all', side_effect=AssertionError('no skills scan per keystroke')), \
+         mock.patch.object(workflows, 'setups', side_effect=AssertionError('no routines read per keystroke')):
+        for t in ('user management skil', 'run the weekly pay', 'run the weekly payr'): suggest.chips(w, t, rank=True)
+
+
+def test_a_picked_skill_or_routine_reaches_the_agent_as_that_item(lib):
+    w, rid, _ = lib
+    said = suggest.facts(w, [{'kind': 'skill', 'id': 'user-management', 'label': 'user management skill'},
+                             {'kind': 'routine', 'id': rid, 'label': 'Weekly payroll check routine'},
+                             {'kind': 'skill', 'id': 'nothing-here'}, {'kind': 'routine', 'id': '99999'}]).split('\n')
+    assert said == ['[user management skill] his skill: user-management: Add, change or remove a user across his systems.',
+                    f'[Weekly payroll check routine] his routine: Weekly payroll check (#{rid}, routine) - runs {said[1].split(" - runs ")[1]}']
+    from taskuary import workflows
+    assert said[1].split('his routine: ')[1] in workflows.lookup(w, ''), 'the line the routines tool lists, by which the agent runs it'

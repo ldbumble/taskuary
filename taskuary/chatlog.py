@@ -27,6 +27,14 @@ def _frozen(kind: str, state, old: dict, new: dict) -> list:
     return [k for k in keys if k in old and old[k] not in (None, '') and k in new and new[k] != old[k]]
 
 
+def _ends(body: dict) -> None:
+    """A TURN NEVER ENDS BEFORE IT STARTED (CI, 2026-12-04): its start is the clock's, its end often a stamp of whole seconds - an answer's
+    filing time, a run's - and read as given the turn ended up to a second before it began. Such an end is its start."""
+    try:
+        if body.get('ended') and body.get('started') and float(body['ended']) < float(body['started']): body['ended'] = body['started']
+    except (TypeError, ValueError): pass
+
+
 def _strict() -> bool: return 'PYTEST_CURRENT_TEST' in os.environ
 
 
@@ -69,6 +77,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
             n = old['Id']
         else:
             body = dict(body or {})
+            if kind == 'turn': _ends(body)
             try:
                 cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                        (int(tid), key, kind, _parent(store, tid, parent), _when(body.get('at') if at is None else at), src, json.dumps(body, default=str), state))
@@ -144,6 +153,7 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
     new = {k: v for k, v in {**body, **(patch or {})}.items() if not (k in (patch or {}) and v is None)}     # ...a None in the patch takes that field off
     st = old['State'] if state is None else state
     if old['Kind'] == 'turn' and st == 'done' and not new.get('ended'): new['ended'] = time.time()      # ...every turn set done says when (turnend.close_row_)
+    if old['Kind'] == 'turn': _ends(new)
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
     return True
@@ -723,9 +733,7 @@ def ran(store, tid: int) -> None:
     elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
     if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}
     head = {'at': ft['at'], 'started': ft['started'], **at}
-    # ...a part that went on after his yes started when its row did: it never ends before that (its run's span counts whole milliseconds)
-    ended = max(ft['ended'], head['started'] or 0) if ft['state'] == 'done' else None
-    put(store, tid, 'turn', key, {**head, 'ended': ended, 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
+    put(store, tid, 'turn', key, {**head, 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
     for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
 
 

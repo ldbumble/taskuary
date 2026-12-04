@@ -1197,6 +1197,9 @@ class TheList(unittest.TestCase):
             self.assertTrue(up.wait(5)); go.set()
             self.rest()
         self.assertEqual(cut, [self.tid])
+        # ...and no turn ends before it started: an answer's filing stamp is whole seconds (CI, 2026-12-04)
+        turns = [x for x in self.list()['items'] if x['kind'] == 'turn']
+        self.assertTrue(turns and all(x['ended'] >= x['started'] for x in turns), [(x['started'], x['ended']) for x in turns])
 
     def test_a_line_a_cut_turn_took_is_heard_by_the_resumed_conversation_after_the_restart(self):
         """The turn a restart cut had taken his line, and went before its CLI was handed it. The next session picked the CLI's conversation

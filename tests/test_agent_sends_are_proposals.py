@@ -525,13 +525,11 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li]]
 
 
-@pytest.mark.no_browser  # pins the road where it cannot begin on the card: a computer with no browser
-def test_a_tab_pressed_for_the_browser_wakes_its_agent_at_once_and_the_tab_left_comes_back_as_a_new_card():
-    """Walk 36's live order - LinkedIn (connected) went, X pressed for the browser, Reddit (connected, its post refused) still waiting - and the
-    owner's live task, 2026-12-02: X read "Handed to the agent" and nothing happened, its wake held for Reddit. "If it can't be solved on card it
-    should move on always": X's press wakes the agent now, with X's words; Reddit leaves the card, and comes back as a new card once the agent's
-    turn is over - his press on it then runs, and its failure is heard on its own."""
-    from taskuary import cardqueue, general, proposals, verdicts, workerstate
+def test_a_tab_that_failed_while_another_waits_stays_on_its_card_and_is_heard_once_the_set_is_settled():
+    """The owner's written OK, 2026-12-04: "If it needs agent to be triggered after you hit post then it has to be separate" - so a set holds
+    only acts that finish on the card, and nothing moves off it: Reddit's press failed with LinkedIn's tab still waiting - it stays on its
+    card, failed, nobody woken; LinkedIn's post then settles the set and the agent hears the failure, once. Nothing is raised again."""
+    from taskuary import general, verdicts
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Post the weekend baker job', 'Kind': 'general', 'Status': 'open'}, 'owner')
     for net in ('linkedin', 'reddit'):
@@ -541,21 +539,17 @@ def test_a_tab_pressed_for_the_browser_wakes_its_agent_at_once_and_the_tab_left_
         r = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'the agent proposes to post on {t}',
                           'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'We are hiring a weekend baker.', **more})})
         s._exec("UPDATE review SET Batch='set-1' WHERE ReviewId=?", (r,)); return r
-    li, x, rd = tab('linkedin_post'), tab('x_post'), tab('reddit_post', title='Hiring a weekend baker', subreddit='smallbusiness')
+    li, rd = tab('linkedin_post'), tab('reddit_post', title='Hiring a weekend baker', subreddit='smallbusiness')
     woken = []
     wake = lambda st, t, said='', actor='owner', heard=None, **k: (woken.append(said), heard and heard('woke'), 'woke')[-1]
     def refused(cfg): raise RuntimeError('Reddit refused the post: r/smallbusiness does not allow hiring posts.')
     with mock.patch.object(general, 'to_agent', wake), mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '[{"url": "https://www.linkedin.example/1"}]'),
                                                                                 'reddit_post': refused}):
-        assert verdicts.decide(s, s.get_review(li), 'approve')['ok'] and woken == [], 'a tab done on the card wakes nobody'
-        out = proposals.via_browser(s, x, '')
-        assert out['told'] == 'woke' and len(woken) == 1 and 'We are hiring a weekend baker.' in woken[0], woken
-        assert cardqueue.moved(s.get_review(rd)), 'Reddit left the card, kept'
-        cardqueue.done(s, tid, 'posted on x.example'); workerstate.record(s, tid, 'run1', 'turn_end', text='Posted on X.', source='api')
-        [back] = [r['ReviewId'] for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))]
-        assert json.loads(s.get_review(back)['DraftText'])['type'] == 'reddit_post', 'Reddit stands again, a new card'
-        got = verdicts.decide(s, s.get_review(back), 'approve')
-        assert not got['ok'] and got.get('act_failed') and len(woken) == 2, 'its failure is heard, once'
+        got = verdicts.decide(s, s.get_review(rd), 'approve')
+        assert not got['ok'] and got.get('act_failed') and woken == [], 'a tab that failed while another waits wakes nobody'
+        assert s.get_review(li)['Status'] == 'pending' and s.get_review(li)['Batch'] == 'set-1', 'the tab left stays on the card'
+        assert verdicts.decide(s, s.get_review(li), 'approve')['ok'] and len(woken) == 1, 'the set settled: its failure heard, once'
+    assert not s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'nothing is raised again'
 
 
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send

@@ -1588,9 +1588,6 @@ def _advance(store, tid: int) -> None:
         # ...AND ONE WRITTEN IN THE TURN THAT RAISED IT READS ITS WORDS (walk 33, 2026-11-30: an email raised blank, written a beat later in the
         # same turn - its row kept the blank for good): a card that waits carries what its review says now, his own edit included
         if st == 'pending' and b.get('what') != 'batch' and (w := _card(rv).get('was')) and _words(b) != _words(_card(rv)): update(store, tid, k, was=w)
-        # ...a card whose tabs moved on to a new card (cardqueue.move_on) reads as the tab his press settled it with, never greyed
-        if rv.get('Batch') and cardqueue.moved(rv):
-            st = next((_card(y)['status'] for y in by.values() if y.get('Batch') == rv['Batch'] and not cardqueue.moved(y)), st)
         # ...a row that is not a card's own (a row of a card of many, a step drawn on the card he pressed) is drawn on that card; one queued behind
         # the card on his screen is kept undrawn ('held')
         if st == 'pending' and rv['ReviewId'] not in lit: st = 'passed' if rv['ReviewId'] in q['past'] else 'held'

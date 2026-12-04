@@ -1122,6 +1122,10 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.p.stop(); shutil.rmtree(self.d, True); shutil.rmtree(outputs.turns_folder(self.tid), True)
 
     def cards(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (self.tid,))
+    def connect(self, *nets):
+        "Each network's card switched on and signed in: its post finishes on the card (cardqueue.needs_agent), so it may be a tab."
+        for n in nets:
+            c = self.s.get_connector_by_type(n); self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': 'tok'}, 'test')
 
     def test_one_review_tool_loads_with_the_first_turn_and_the_per_kind_tools_are_gone(self):
         listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
@@ -1282,6 +1286,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_three_networks_raised_in_one_call_are_one_card_with_a_tab_each_and_none_posts(self):
         # the owner, 2026-11-26: what one call raises together is ONE card - different acts a tab each, each pressed by itself, never the list
         from taskuary import cardqueue
+        self.connect('x', 'linkedin', 'reddit')
         ran = []
         with mock.patch.dict(REGISTRY, {t: (lambda cfg: ran.append(cfg) or ('Posted', '')) for t in ('x_post', 'linkedin_post', 'reddit_post')}):
             said, err = tool(self.tid, 'propose', kind='post', picture='tools-compared.png', items=[
@@ -1301,8 +1306,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         them"): a routine's post for LinkedIn, X and Reddit stood as three cards, as `network` took one. A post goes to its `networks` - one
         call, one card, a tab per network with its own words, each tab's press posting that network alone, and told to its agent alone."""
         from taskuary import card, cardqueue, verdicts
-        li = self.s.get_connector_by_type('linkedin')
-        self.s.save_connector({'ConnectorId': li['ConnectorId'], 'Active': 1, 'Secret': 'tok'}, 'test')
+        self.connect('linkedin', 'x', 'reddit')
         ran = []
         with mock.patch.dict(REGISTRY, {t: (lambda cfg, t=t: ran.append((t, cfg['text'])) or ('Posted', '')) for t in ('x_post', 'linkedin_post', 'reddit_post')}):
             said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', media='tools-compared.png', networks=[
@@ -1329,6 +1333,24 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         got = {n: next(l for l in lines if n in l) for n in ('to LinkedIn', 'to X', 'to Reddit')}
         said = lambda r: card.view(self.s, self.s.get_review(r['ReviewId']))['words']
         self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
+
+    def test_a_post_through_the_browser_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
+        """The owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be
+        separate" - "If you can post from the card through the connection card you can combine them. If through browser it should do it one at a
+        time as separate cards". One call for Reddit (not connected), LinkedIn and X: LinkedIn and X are one card with a tab each; Reddit is its
+        own card, filed after them so it queues behind, and the agent's answer names which went where, in order."""
+        from taskuary import cardqueue
+        self.connect('linkedin', 'x')
+        said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', networks=[
+            {'network': 'reddit', 'subreddit': 'smallbusiness', 'title': 'Three tools'}, 'linkedin', 'x'])
+        self.assertFalse(err, said); got = json.loads(said)
+        rvs = self.cards()
+        self.assertEqual([json.loads(r['DraftText'])['type'] for r in rvs], ['linkedin_post', 'x_post', 'reddit_post'], 'the set first, Reddit after it')
+        self.assertEqual([bool(r['Batch']) for r in rvs], [True, True, False])
+        [tabs] = cardqueue.sets(self.s, self.tid).values(); self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'X'])
+        self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[rvs[0]['ReviewId'], rvs[1]['ReviewId']], [rvs[2]['ReviewId']]])
+        self.assertEqual((got['on_the_card'], got['own_cards']), (3, ['reddit']), got)
+        self.assertRegex(got['shown'], r'^linkedin, x: They stand as one card with a tab each, 2 of them.* reddit: its press needs you to carry on .*its own card, queued behind that one')
 
     def test_a_failed_post_on_a_connected_network_is_told_with_that_connection_as_it_stands(self):
         """Walk 31, C: a LinkedIn tab failed ("the session expired") and its agent handed him a browser sign-in to LinkedIn - which a connected
@@ -1368,6 +1390,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         """The owner's live task, 2026-11-29: X and Reddit were refused for a picture that was not there, LinkedIn's card stood alone with no
         tabs, and after his Post nothing was left of the other two - a dead end. A set is raised whole or not at all."""
         from taskuary import cardqueue
+        self.connect('linkedin', 'x', 'reddit')
         nets = lambda pic: ['linkedin', {'network': 'x', 'text': 'Three tools, compared.', 'media': pic},
                             {'network': 'reddit', 'subreddit': 'smallbusiness', 'title': 'Three tools', 'media': pic}]
         said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', networks=nets('not-made-yet.png'))

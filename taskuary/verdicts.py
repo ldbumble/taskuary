@@ -765,14 +765,12 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # ran (stale, a blank, already answered), and never a held turn's steps, whose card tells its agent once for all (shellgate.approve_steps)
     elif verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and rv.get('TaskId') and (out.get('act_failed') or out.get('delivery') in ('failed', 'unknown')):
         from . import cardqueue, demo, general, shellgate
-        # ...and a tab of a set that failed moves on at once (cardqueue.move_on): the tabs still waiting leave its card, to come back as a new
-        # one once its agent's work on the failure is over
-        if not demo.enabled() and shellgate._batch.get() is None:
-            cardqueue.move_on(store, rv)
+        # ...a failed tab stays on its card, with the way past it, and the set is one action card for waking (locked rule 3): while another of
+        # its tabs waits nobody is woken - the press that settles the set owes the failure its one wake (_row_ended: unheard_failures)
+        if not demo.enabled() and shellgate._batch.get() is None and not cardqueue.tabs_wait(store, rv):
             try:
                 if general.failed(store, rv['TaskId'], rv['ReviewId'], a[2] if len(a) > 2 else kw.get('actor', 'owner'),
                                   also=cardqueue.unheard_failures(store, rv['TaskId'])): out['told'] = True
-                else: cardqueue.bring_back(store, rv['TaskId'])
             except Exception as e: logger.warning(f"rv{rv.get('ReviewId')}: the agent was not told it failed - {e}")
     # ...HIS NO NEVER WAKES THE AGENT (the owner, 2026-11-26: a click on a card wakes its agent only where it failed or the agent has something
     # to do next - Dismiss on two posts of three woke it twice, and it wrote under the one still waiting): it is on its card, and its card's

@@ -319,8 +319,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if st == 'handed': return _handed(store, r)
     if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}. Nothing of {what} was done."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
-    if st == 'withdrawn':
-        return f'Moved to the card below - {what} comes back once the work on the tab pressed is over.' if cq.moved(r) else f'Taken back - {what} will not go.'
+    if st == 'withdrawn': return f'Taken back - {what} will not go.'
     if st == 'pressed': return f"Posting on {cq.tab(store, r) or 'the site'} in the browser…" if cq.posting(r) else f"{'Sending' if letter else 'Doing'} {what}…"
     v = c.get('verb') or {'approve': 'yes', 'edit': 'edited', 'reject': 'no', 'no_reply': 'no', 'close_unsent': 'no', 'merge_anyway': 'yes'}.get(verb or '')
     if st == 'pending' and c.get('error') and not verb:
@@ -361,13 +360,13 @@ def _handed(store, r: dict) -> str:
 MARKS = {'failed': 'failed', 'handed': 'handed', 'set_aside': 'aside', 'withdrawn': 'withdrawn'}
 def view(store, r: dict, off=None) -> dict:
     """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post} of review row `r`. state: STATES; words: what became of it (did);
-    mark: approved | dismissed | failed | handed | aside | moved | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
+    mark: approved | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
     c = of_review(store, r); st = c['state']
     waits = st == 'pending' and r.get('Status') == 'pending' and r['ReviewId'] not in (       # ...the task's read only for a card that may wait
         off if off is not None else store.off_table(r['TaskId']) if r.get('TaskId') and hasattr(store, 'off_table') else ())
-    mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else 'moved' if cq.moved(r) else MARKS.get(st, '')
+    mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
             'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r)}
@@ -545,7 +544,6 @@ def _url(r: dict) -> str:
 
 REPLACED_SAID = "Replaced by the agent's later reply"      # ...a draft a later turn's reply took the place of (wrapup.REPLACED)
 def _aside(store, r: dict, mark: str) -> str:
-    if mark == 'moved': return 'Moved to the card below'
     if mark == 'withdrawn': from .wrapup import REPLACED; return REPLACED_SAID if note(r) == REPLACED else ''
     if mark != 'aside': return ''
     from .proposals import PAGE_LEFT, passed_why

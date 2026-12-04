@@ -180,7 +180,7 @@ export function CardLine({ tabs: rows, children }) {
   // crept 484 -> 507 px over fourteen frames at every press. Measured while every tab still waits (a picture loading may grow one); from
   // the first press on, the height it had - HELD BY THE CARD (BOX, as a single card's box), so the line drawn again after a reopen stands at
   // it too (walk 11: it followed the tab shown, and a later press moved the chat); one first drawn settled is measured at that draw, once
-  const fresh = tabs.every((t) => !t.done && !t.failed && !t.no && !t.moved);
+  const fresh = tabs.every((t) => !t.done && !t.failed && !t.no);
   useLayout(() => {
     if (!fresh && h != null) return undefined;
     const fit = () => { const n = Math.max(0, ...refs.current.map((el) => el?.offsetHeight || 0)); if (n) { BOX.set(id, Math.max(BOX.get(id) || 0, n)); setH(BOX.get(id)); } };
@@ -210,12 +210,12 @@ export function CardLine({ tabs: rows, children }) {
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}
             <Box component="button" type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
-              data-tq-tab-state={t.failed ? "failed" : t.moved ? "moved" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)}
-              title={t.failed ? `${t.name} - it failed` : t.moved ? `${t.name} - moved to the card below` : t.no ? `${t.name} - not done` : t.name}
+              data-tq-tab-state={t.failed ? "failed" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)}
+              title={t.failed ? `${t.name} - it failed` : t.no ? `${t.name} - not done` : t.name}
               sx={{ ...FOCUS_RING, font: "inherit", fontSize: 12.5, lineHeight: 1.6, cursor: "pointer", bgcolor: "transparent", border: 0, px: 0.5, py: 0.125, minWidth: 0,
                 maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderBottom: "2px solid", borderRadius: 0,
                 borderColor: i === at ? ACCENT : "transparent", fontWeight: i === at ? 700 : 500, color: i === at ? INK : t.done ? FAINT : DIM,
-                transition: "color 160ms ease, border-color 160ms ease", "&:hover": { color: INK } }}>{t.failed ? `! ${t.name}` : t.moved ? `↓ ${t.name}` : t.no ? `✗ ${t.name}` : t.done ? `✓ ${t.name}` : t.name}</Box></React.Fragment>)}
+                transition: "color 160ms ease, border-color 160ms ease", "&:hover": { color: INK } }}>{t.failed ? `! ${t.name}` : t.no ? `✗ ${t.name}` : t.done ? `✓ ${t.name}` : t.name}</Box></React.Fragment>)}
         </Box>
         <Box sx={{ ml: "auto", pl: 1, flexShrink: 0, display: "flex", alignItems: "center", gap: 0.75 }}>{arrow(-1)}
           <Typography aria-live="polite" data-tq-card-queue="" component="span" sx={{ fontSize: 11.5, color: DIM, fontVariantNumeric: "tabular-nums" }}>{`${at + 1} of ${tabs.length}`}</Typography>

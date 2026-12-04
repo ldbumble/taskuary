@@ -179,7 +179,7 @@ Taskuary's door: a file made in his folder as a real agent's shell makes it.
 |---|---|---|
 | `bulk_email_outsiders` | K1, NE | mail read, one question, one list card, outsiders hidden, one press |
 | `database_overdue_report` | SQL jobs | a read with no card, a table, his edit, a DELETE held and dismissed |
-| `post_set_three_networks` | K3 | tabs, his edit, a tab that fails, the browser's road with a sign-in, one wake |
+| `post_set_three_networks` | K3 | tabs for the connected networks, the browser network its own card after them with a sign-in, his edit, a tab that fails, one wake per press that needs it |
 | `signup_ten_facts` | sign-ups | the browser end to end, his details typed with no card, ten facts in a view |
 | `research_flour_vendors` | B1, B4, R1 | three sites, arithmetic, one table, an order to a real address only |
 | `form_review_then_restart` | B2r | sign-in hand-off, a dropdown, review first, a restart mid-card |

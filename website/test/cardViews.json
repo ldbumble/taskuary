@@ -865,20 +865,20 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
+    "id": "rv25",
+    "state": "done",
+    "verb": "yes",
+    "words": "Approved held before it ran.",
+    "mark": "approved",
+    "error": "",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
     "aside": "",
     "doubt": false,
-    "error": "",
-    "id": "rv25",
-    "lit": false,
-    "mark": "approved",
-    "post": "",
-    "presses": [],
     "send": "",
-    "state": "done",
-    "url": "",
-    "verb": "yes",
-    "waits": false,
-    "words": "Approved held before it ran."
+    "post": ""
    }
   }
  },
@@ -1394,20 +1394,20 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
+    "id": "rv40",
+    "state": "done",
+    "verb": "yes",
+    "words": "Sent the email to ray@northwind.example.",
+    "mark": "approved",
+    "error": "",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
     "aside": "",
     "doubt": false,
-    "error": "",
-    "id": "rv40",
-    "lit": false,
-    "mark": "approved",
-    "post": "",
-    "presses": [],
     "send": "",
-    "state": "done",
-    "url": "",
-    "verb": "yes",
-    "waits": false,
-    "words": "Sent the email to ray@northwind.example."
+    "post": ""
    }
   }
  },
@@ -1429,20 +1429,20 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
+    "id": "rv41",
+    "state": "done",
+    "verb": "no",
+    "words": "Not sent: the email to ray@northwind.example - nothing went.",
+    "mark": "dismissed",
+    "error": "",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
     "aside": "",
     "doubt": false,
-    "error": "",
-    "id": "rv41",
-    "lit": false,
-    "mark": "dismissed",
-    "post": "",
-    "presses": [],
     "send": "",
-    "state": "done",
-    "url": "",
-    "verb": "no",
-    "waits": false,
-    "words": "Not sent: the email to ray@northwind.example - nothing went."
+    "post": ""
    }
   }
  },
@@ -1464,20 +1464,20 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
+    "id": "rv42",
+    "state": "failed",
+    "verb": null,
+    "words": "The press failed - the site refused it. Nothing of the email to ray@northwind.example was done.",
+    "mark": "failed",
+    "error": "the site refused it",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
     "aside": "",
     "doubt": false,
-    "error": "the site refused it",
-    "id": "rv42",
-    "lit": false,
-    "mark": "failed",
-    "post": "",
-    "presses": [],
     "send": "",
-    "state": "failed",
-    "url": "",
-    "verb": null,
-    "waits": false,
-    "words": "The press failed - the site refused it. Nothing of the email to ray@northwind.example was done."
+    "post": ""
    }
   }
  },
@@ -1499,20 +1499,20 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
+    "id": "rv43",
+    "state": "withdrawn",
+    "verb": null,
+    "words": "Taken back - the email to ray@northwind.example will not go.",
+    "mark": "withdrawn",
+    "error": "",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
     "aside": "",
     "doubt": false,
-    "error": "",
-    "id": "rv43",
-    "lit": false,
-    "mark": "withdrawn",
-    "post": "",
-    "presses": [],
     "send": "",
-    "state": "withdrawn",
-    "url": "",
-    "verb": null,
-    "waits": false,
-    "words": "Taken back - the email to ray@northwind.example will not go."
+    "post": ""
    }
   }
  },
@@ -1534,20 +1534,20 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
+    "id": "rv44",
+    "state": "set_aside",
+    "verb": null,
+    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went.",
+    "mark": "aside",
+    "error": "",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
     "doubt": false,
-    "error": "",
-    "id": "rv44",
-    "lit": false,
-    "mark": "aside",
-    "post": "",
-    "presses": [],
     "send": "",
-    "state": "set_aside",
-    "url": "",
-    "verb": null,
-    "waits": false,
-    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
+    "post": ""
    }
   }
  },
@@ -1865,41 +1865,6 @@
     "doubt": false,
     "send": "",
     "post": "handed"
-   }
-  }
- },
- {
-  "kind": "tabs",
-  "state": "moved",
-  "mark": "moved",
-  "row": {
-   "ReviewId": 54,
-   "TaskId": 54,
-   "Kind": "action",
-   "Status": "superseded",
-   "DraftText": "{\"action\": \"run_tool\", \"type\": \"x_post\", \"text\": \"A good quarter.\"}",
-   "FinalText": null,
-   "Reason": "the agent proposes to do it",
-   "Batch": null,
-   "DecidedBy": "taskuary",
-   "DecideNote": "moved to the card below - Taskuary raises it again once the work on the tab pressed is over",
-   "ActError": null,
-   "DeliveryState": null,
-   "view": {
-    "aside": "Moved to the card below",
-    "doubt": false,
-    "error": "",
-    "id": "rv54",
-    "lit": false,
-    "mark": "moved",
-    "post": "",
-    "presses": [],
-    "send": "",
-    "state": "withdrawn",
-    "url": "",
-    "verb": null,
-    "waits": false,
-    "words": "Moved to the card below - do it comes back once the work on the tab pressed is over."
    }
   }
  }

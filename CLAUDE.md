@@ -235,10 +235,8 @@ product: fix the code, never the test.
    tab is settled it is woken once, where a `then` follows or its job is unmet (the owner, 2026-11-29: "it
    should not wake agent when you hit post on one card, because it's the same as the regular rule that
    it's one action card that you do not move on until all 3 are either posted or errored or dismissed.
-   action cards all have the same rule.."). A tab that cannot finish on the card (rule 2) settles it: the
-   agent is woken once, at once, with that tab; the tabs still waiting leave the card, and once the
-   agent's work is over Taskuary raises them again as one new card at the foot, his edits kept (the
-   owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule always wins").
+   action cards all have the same rule.."). An act whose press needs the agent to carry on after it is
+   never a tab (rule 8), so its press wakes the agent at once, alone; a settled card never comes back.
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
    while you have question. It should be question card no?"): one question or six is one question card, and it holds
    the agent at that call like every card (the owner, 2026-12-01: "just cards should show where the agent needs the
@@ -266,7 +264,15 @@ product: fix the code, never the test.
    shown; one call with `versions` (one thing written several ways, on any card with words) is one
    card where he picks one, and only that one goes (the owner, 2026-11-27: "yes do all 10");
    one call with `networks` (different acts, the same post for several networks) is one card with a
-   tab each, each done by its own press, the card moving on to the next tab that waits (rule 10);
+   tab each, each done by its own press, the card moving on to the next tab that waits (rule 10).
+   Only an act whose press finishes on the card (a connected network's post, an email - anything its
+   connection does at his press) shares a card, as a tab or an item; an act whose press needs the agent
+   to carry on after it (a post through the browser, a sign-in or a step on a page) is always its own
+   card. One call mixing both is the set of the acts that finish on the card, then each other act as
+   its own card queued behind it, in order, the agent answered with exactly which went where (the
+   owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you
+   hit post then it has to be separate"; "If you can post from the card through the connection card you
+   can combine them. If through browser it should do it one at a time as separate cards");
    separate calls are separate cards, one after another: every card queues, from whatever road raised it,
    and only one waits on his screen; the next is kept, never lost, and drawn at the foot of his chat the
    moment the one before it is settled (the owner, 2026-12-02: "there should never be 2 cards (you can have
@@ -303,8 +309,7 @@ product: fix the code, never the test.
    call until he presses or dismisses it, then it goes on under it. Nothing of the agent's is drawn
    after a card that waits; only his own line may come after it. A pressed card shows its
    result where it stands. On a card with tabs, once his press settles the tab shown on the card - posted
-   or dismissed - the card moves on to the next tab that waits; a tab that moved on to the agent (rule 3)
-   leaves the old card showing that tab's mark and the others "moved to the card below", never lit again; every tab stays in the row with its
+   or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
    mark, a click away showing what came of it, and the last one settled stays shown (the owner,
    2026-11-29: "yes of course. How else would a bulk card work if it does not move to next tab??";
    his live app: he posted one tab of three and the others were gone, nothing below). A card the chat has

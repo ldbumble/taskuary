@@ -194,14 +194,6 @@ test("a set that is over shows the tab settled last, after a reload as before it
   assert.equal(tabsOf([went, row(2, "Reddit", "rejected", "2026-12-03 00:32:05")], null).find((t) => t.front).name, "X");
 });
 
-// The owner, 2026-12-02: "if it can't be solved on card it should move on always" - the tabs left move to a new card below, marked so here
-test("a tab moved to the card below reads moved, never not-done", () => {
-  const row = (id, Tab, extra = {}) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "k1", Tab, DraftText: "{}", ...extra });
-  const moved = { Status: "superseded", DecideNote: "moved to the card below - Taskuary raises it again once the work on the tab pressed is over" };
-  const tabs = tabsOf([row(1, "LinkedIn", moved), row(2, "X", { Status: "approved", FinalText: JSON.stringify({ result: { browser: true, told: "now" } }) })], null);
-  assert.deepEqual(tabs.map((t) => [t.name, !!t.moved, !!t.no]), [["LinkedIn", true, false], ["X", false, false]]);
-});
-
 test("a set under tabs is read off its rows' own tab names; a list card has none", () => {
   const row = (id, Tab, Status = "pending") => ({ ReviewId: id, Kind: "action", Status, Batch: "k1", ...(Tab ? { Tab } : {}), DraftText: "{}" });
   assert.equal(tabsOf([row(1), row(2), row(3)], null), null, "one act to many: the list");

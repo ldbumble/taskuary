@@ -325,8 +325,7 @@ STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
           'set_aside': ({'Status': 'superseded', 'DecideNote': 'set aside when you moved on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
           'page_left': ({'Status': 'superseded', 'DecideNote': 'the browser left the page it was held on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside')}
 ONLY = {'handed': ('post', {'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT,
-                            'FinalText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.', 'result': {'browser': True, 'told': True}})}, 'handed'),
-        'moved': ('tabs', {'Status': 'superseded', 'DecidedBy': 'taskuary', 'DecidedAt': AT, 'DecideNote': None}, 'moved')}
+                            'FinalText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.', 'result': {'browser': True, 'told': True}})}, 'handed')}
 
 
 def matrix():
@@ -334,7 +333,7 @@ def matrix():
     from taskuary import cardqueue
     s, out = MemoryStore(), []
     cells = [(k, st, kw, m) for k in KINDS for st, (kw, m) in STATES.items() if not (st == 'pressed' and k in ('act', 'held', 'closeout', 'tabs'))]
-    cells += [(k, st, {**kw, **({'DecideNote': cardqueue.MOVED} if st == 'moved' else {})}, m) for st, (k, kw, m) in ONLY.items()]
+    cells += [(k, st, kw, m) for st, (k, kw, m) in ONLY.items()]
     for k, st, kw, m in cells:
         tid = task(s, f'{k} {st}'); rid = KINDS[k](s, tid)
         if kw: s._exec(f"UPDATE review SET {', '.join(f'{c}=?' for c in kw)} WHERE ReviewId=?", (*kw.values(), rid))
@@ -351,10 +350,10 @@ def test_every_card_in_every_state_has_one_view_and_every_surface_says_it():
         v, tid = card.view(s, r), r['TaskId']
         assert v['mark'] == mark, (k, st, v)
         assert v['state'] in card.STATES and v['waits'] == (st == 'pending'), (k, st, v)
-        assert bool(v['aside']) == (mark in ('aside', 'moved')) or st == 'page_left', (k, st, v['aside'])
+        assert bool(v['aside']) == (mark == 'aside') or st == 'page_left', (k, st, v['aside'])
         # ...the chat's row: greyed where it stood for a card set aside or taken back, failed for a failed press - never a pressed card's "rejected"
         drawn = card.drawn(r)['status']
-        assert drawn == {'aside': 'passed', 'moved': 'passed', 'withdrawn': 'passed', 'failed': 'failed'}.get(mark, drawn), (k, st, drawn)
+        assert drawn == {'aside': 'passed', 'withdrawn': 'passed', 'failed': 'failed'}.get(mark, drawn), (k, st, drawn)
         if mark != 'dismissed': assert drawn != 'rejected', (k, st)
         if st in ('pending', 'pressed'): continue
         # ...the agent's event of it: his no is told as his, and nobody else's no as his (locked rule 2)

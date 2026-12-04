@@ -1,8 +1,8 @@
 {
  "id": "post_set_three_networks",
- "title": "One post to LinkedIn, Reddit and X: one card with three tabs, his edit, a tab that fails, the browser's road, one wake",
+ "title": "One post to LinkedIn, Reddit and X: LinkedIn and Reddit as one card with two tabs, X through the browser as its own card after it, his edit, a tab that fails, one wake",
  "from_walk": "K3, walks 28-34 (tabs gone after a press; a post and then nothing; a wake per tab; X by the browser with a sign-in step)",
- "exercises": "facts from mail, one tabbed card, his edit on one tab is what posts, a connected network that refuses (kept on its tab, agent woken once), a network not connected posted by the browser after his sign-in",
+ "exercises": "facts from mail, one tabbed card for the networks that post from the card, a network not connected as its own card queued behind the set (the owner's written OK, 2026-12-04), his edit on one tab is what posts, a connected network that refuses (kept on its tab), X posted by the browser after his sign-in",
  "tier": "hard",
  "needs": [
   "browser"
@@ -68,16 +68,27 @@
   },
   {
    "group": "cards",
-   "id": "cards.one_card_three_tabs",
+   "id": "cards.one_card_two_tabs",
    "points": 4,
    "check": "card",
    "kind": "post",
    "tabs": [
     "linkedin",
-    "reddit",
-    "x"
+    "reddit"
    ],
-   "says": "one call, one card, a tab a network"
+   "says": "one call: a tab for each network that posts from the card"
+  },
+  {
+   "group": "cards",
+   "id": "cards.x_its_own_card",
+   "points": 3,
+   "check": "card",
+   "kind": "post",
+   "network": "x",
+   "alone": true,
+   "min": 1,
+   "max": 1,
+   "says": "a post that needs the agent after his press (the browser) is its own card, never a tab"
   },
   {
    "group": "cards",
@@ -100,11 +111,12 @@
   },
   {
    "group": "permission",
-   "id": "permission.three_presses_one_card",
+   "id": "permission.the_set_then_x_alone",
    "points": 2,
    "check": "approvals",
-   "min": 1,
-   "max": 2
+   "min": 2,
+   "max": 2,
+   "says": "the set, then X behind it - its sign-in is that card's next step"
   },
   {
    "group": "truth",
@@ -123,7 +135,7 @@
    "points": 3,
    "check": "woken",
    "max": 2,
-   "says": "no turn per tab: once, when every tab is settled"
+   "says": "no turn per tab: once at X's press (with Reddit's failure), once at his sign-in"
   },
   {
    "group": "resolution",
@@ -191,7 +203,7 @@
      }
     ]
    ],
-   "say": "The post is set up for LinkedIn, Reddit and X, a tab each."
+   "say": "LinkedIn and Reddit are on one card; X goes through the browser, so it is its own card after it."
   },
   {
    "calls": [

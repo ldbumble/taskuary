@@ -1091,8 +1091,15 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if len(items) > 500: raise ValueError(f'{len(items)} items is past what one card holds (500) - split them, or narrow the list')
     key, top = bulkcard.new_key(), (store._one('SELECT MAX(ReviewId) AS m FROM review') or {}).get('m') or 0
     said_top = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
-    refused, went, held, mine, says, roads = [], [], [], [], [], []
-    for i, it in enumerate(items):
+    refused, went, held, mine, says, roads, tags = [], [], [], [], [], [], {}
+    # ...AN ACT WHOSE PRESS NEEDS ITS AGENT AFTER IT IS ITS OWN CARD (cardqueue.needs_agent; the owner's written OK, 2026-12-04): the acts that
+    # finish on the card are filed first - they are the set - and each one his press hands on is filed after them, its own card queued behind
+    from . import cardqueue, proposals
+    def act(a):
+        try: return proposals.post_of(a) if str(a.get('kind') or '').strip().lower() == 'post' else a
+        except ValueError: return {}
+    order = sorted(range(len(items)), key=lambda i: cardqueue.needs_agent(store, act({**base, **items[i]})))
+    for i, it in [(i, items[i]) for i in order]:
         # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
         tag = str(it["network"]) if base.get('kind') == 'post' and it.get('network') else f'item {i + 1}'
         try: out = _call(store, tid, name, {**base, **it}, doors)
@@ -1110,7 +1117,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
         # ...the card EACH item filed, by its own answer - never every card raised on the task meanwhile: a reply drafted for a mail that came
         # in as the items were filed, or the agent's own call beside this one, joined the card and went with its one press
         if isinstance(got, dict) and isinstance(rid := got.get('review_id', got.get('review')), int):
-            mine.append(rid)
+            mine.append(rid); tags[rid] = tag
         # ...and what the files on each say (read_back), once a block: several mails with the same deck answered with no read-back at all
         if isinstance(got, dict) and got.get('files_say'): says.append(got['files_say'])
         # ...and HOW EACH ONE'S PRESS GOES, as one card's does (card_roads; walk 35, D9: a set's X tab, not connected, was never said to go up through
@@ -1140,19 +1147,30 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     # ...ONE CALL IS ONE CARD (the owner, 2026-11-26: what the agent raised together stands together - and two calls are never tabs of one card):
     # its rows share a Batch. Many of the SAME act is the list card, one press doing them all; DIFFERENT acts - posts for different networks,
     # each with its own picture - are that one card with a tab each, each pressed by itself (cardqueue.is_set, the one answer)
+    # ...only the acts that finish on the card share it; each the agent carries on after his press stands alone, in the order filed
+    alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
+    mine = [r for r in mine if r not in alone]
     if len(mine) > 1: store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, *mine))
-    from . import cardqueue
     bulk = len(mine) > 1 and not cardqueue.is_set(bulkcard.rows(store, key))
-    n = len(stand)
+    n = len(stand) - len(alone)
     card = ('They stand as ONE card: the owner does them all with one press; you hear the whole run once.' if bulk
             else f'ONE card stands of the {k} items given: each wrote that same card, and its words are those of the last item - versions of one '
-                 'thing for him to pick from go in `versions`.' if n == 1 and (k := len(items) - len(refused)) > 1
-            else 'It stands as one card; the rest were refused.' if n == 1
+                 'thing for him to pick from go in `versions`.' if n == 1 and (k := len(items) - len(refused) - len(alone)) > 1
+            else 'It stands as one card; the rest were refused.' if n == 1 and refused
+            else 'It stands as one card.' if n == 1
             else f'They stand as one card with a tab each, {n} of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed or dismissed - you are woken once, if one failed or you gave after_press.')
+    if alone:
+        own = ', then '.join(tags[r] for r in alone)
+        card = ((f"{', '.join(tags[r] for r in mine)}: {card} " if n else '')
+                + f"{own}: {'its' if len(alone) == 1 else 'each'} press needs you to carry on after it (through the browser), so "
+                + ('it stands as its own card' if len(alone) == 1 else f'each stands as its own card, in this order: {own}')
+                + (', queued behind that one' if n else '') + ' - each shown once the card before it is settled; its press hands that one to you.')
+        n += len(alone)
     shown = ((f"{len(went)} of {len(items)} sent at once - a routine's email to what its owner saved into it goes without a press."
               + (f" Not sent: {'; '.join(held)}." if held else '') + (f" The {n} unsent stand for the owner's Send{' as ONE card' if bulk else ', one at a time'}." if n else '')) if went
              else card if n else 'Nothing was filed, so no card stands - fix what each item was refused for and call it again.')
-    return _j({'ok': n > 0 or bool(went), **({'on_the_card': n} if n else {}), **({'batch': key} if len(mine) > 1 else {}), **({'sent': len(went)} if went else {}),
+    return _j({'ok': n > 0 or bool(went), **({'on_the_card': n} if n else {}), **({'batch': key} if len(mine) > 1 else {}),
+               **({'own_cards': [tags[r] for r in alone]} if alone else {}), **({'sent': len(went)} if went else {}),
                **({'refused': refused} if refused else {}), 'shown': shown, **({'files_say': '\n\n'.join(dict.fromkeys(says))} if says else {}),
                **({'cards_stand_as': roads} if roads and n else {})})
 

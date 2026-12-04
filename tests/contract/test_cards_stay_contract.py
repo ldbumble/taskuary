@@ -15,7 +15,10 @@ people and the company are invented (Alex Doyle, northwind.example).
 The shapes a card has, decided by HOW THE AGENT CALLED, never by a count or by what the cards are about:
 - separate calls are separate cards, one after another - never tabs of one another;
 - one call carrying a set of DIFFERENT acts (the same post for LinkedIn, for X, for Bluesky) is one card with a tab each;
-- one call carrying ONE act to many (three posts to one network, a letter to three people) is one list card, one press doing them all.
+- one call carrying ONE act to many (three posts to one network, a letter to three people) is one list card, one press doing them all;
+- an act whose press needs the agent to carry on after it (a post through the browser) is always its own card, never a tab or an item: one
+  call mixing both is the set of the acts that finish on the card, and each other act its own card queued behind it (the owner's written OK,
+  2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be separate").
 """
 import json, shutil, threading
 from datetime import datetime, timedelta
@@ -49,7 +52,8 @@ class LinkedIn:
 
 
 class World:
-    """One owner's Taskuary on a database file of its own: LinkedIn connected, no other network set up, one task its agent works. `agent` is
+    """One owner's Taskuary on a database file of its own: LinkedIn connected - X and Bluesky too, stood in and never pressed to post here -
+    Reddit not set up (its post goes through the browser), one task its agent works. `agent` is
     the stand-in agent's tool call; `press`, `run` and `types` are the owner; `read` is the chat as every page is served it."""
     def __init__(self, path):
         self.s = SQLiteStore(str(path)); self._on = mock.patch.object(server, 'store', self.s); self._on.start()
@@ -57,9 +61,10 @@ class World:
         general._WOKEN.clear(); selfclose._MARKS.clear(); browsergate.HANDS.clear()
         self.tid = self.s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Posts about the ledger portal', 'FromName': 'You', 'BodyText': ASK, 'Status': 'routed'})
-        li = self.s.get_connector_by_type('linkedin')
-        self.s.save_connector({'ConnectorId': li['ConnectorId'], 'Active': 1, 'Secret': 'stand-in',
-                               'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'author': 'urn:li:person:ALEX1'})}, 'owner')
+        for k in ('linkedin', 'x', 'bluesky'):
+            cn = self.s.get_connector_by_type(k)
+            self.s.save_connector({'ConnectorId': cn['ConnectorId'], 'Active': 1, 'Secret': 'stand-in',
+                                   'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'author': 'urn:li:person:ALEX1', 'handle': 'alex.northwind.example'})}, 'owner')
         shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); outputs.folder(self.tid).mkdir(parents=True, exist_ok=True)
         self.woken, self.net, self.seen = [], LinkedIn(), set()
 
@@ -377,42 +382,39 @@ def test_a_card_with_tabs_and_its_job_unmet_wakes_the_agent_once_when_every_tab_
     assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled, the job unmet: woken once'
 
 
-def test_a_tab_that_cannot_finish_on_its_card_moves_on_to_its_agent_at_once_and_the_tabs_left_come_back_as_a_new_card(w):
-    """The owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule always wins" (his live task: X's tab of three
-    pressed for the browser read "Handed to the agent" and nothing happened - its wake waited on the other tabs). The middle tab goes through
-    the browser: his press wakes the agent once, now, with exactly that tab's words; the tabs still waiting leave the card, and once the agent's
-    work is over Taskuary raises them again as ONE new card at the foot, his edit kept. The old card never lights again."""
-    ids = a_set(w); w.says('Three posts are set up.')
-    before = rows(w.read())
-    mine = 'Bluesky: invoices in one place, from Monday.'
-    assert c.post(f'/api/reviews/{ids[2]}/held', headers=OWNER, json={'edit': {'text': mine}}).json()['ok']
-    with w.wakes(): out = c.post(f'/api/reviews/{ids[1]}/via-browser', headers=OWNER, json={'final_text': 'X: the ledger portal is live.'}).json()
-    assert out['ok'] and len(w.woken) == 1 and 'X: the ledger portal is live.' in w.woken[0], ('woken at once, with that tab\'s words', w.woken)
-    assert w.waiting() == [], 'the card is settled: nothing of it waits on him while the agent works'
-    assert json.loads(w.s.get_review(ids[1])['FinalText'])['result'].get('told'), 'it reads handed only once the agent has it'
+def test_an_act_that_needs_the_agent_after_his_press_is_its_own_card_queued_behind_the_set_never_a_tab(w):
+    """The owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be
+    separate" - and before it: "If you can post from the card through the connection card you can combine them. If through browser it should do
+    it one at a time as separate cards". One call for LinkedIn, Reddit (not connected: through the browser) and Bluesky: LinkedIn and Bluesky
+    are ONE card with a tab each; Reddit is its own card, kept behind it, the agent told exactly that. Settled, the set never comes back; his
+    press on Reddit's card hands it to the agent at once, once."""
+    out = w.agent('propose', kind='post', items=[{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'reddit', 'bluesky')])
+    assert out['ok'] and out['own_cards'] == ['reddit'] and 'reddit' in out['shown'] and 'its own card' in out['shown'], out
+    tabs_of = lambda got: [[t['name'] for t in ts] for ts in got['queue']['sets'].values()]
+    s = [r['ReviewId'] for r in w.s._rows('SELECT ReviewId FROM review WHERE Batch=? ORDER BY ReviewId', (out['batch'],))]
+    rd = next(r for r in w.waiting() if r not in s)
+    assert rd > max(s) and w.s.get_review(rd)['Batch'] is None, 'its own card, filed after the set'
+    w.says('Three posts are set up.')
     got = w.read()
-    assert [r[:2] for r in rows(got)] == [r[:2] for r in before] and drawn(got)[0][2] != 'pending', 'the old card stays where it stood, settled'
-    cardqueue.done(w.s, w.tid, 'posted at https://social.example/alex/posts/1'); w.says('Posted on X.')      # ...the agent's work below it, over
-    new = w.waiting(); got = w.read()
-    assert len(new) == 2 and [r[:2] for r in rows(got)][:len(before)] == [r[:2] for r in before], 'nothing above moves'
-    assert rows(got)[-1] == ('card', new[0], 'pending'), 'the tabs left: one new card, at the foot'
-    assert [t['name'] for ts in got['queue']['sets'].values() for t in ts if t['rid'] in new] == ['LinkedIn', 'Bluesky']
-    assert json.loads(w.s.get_review(new[1])['OwnerEdit'])['text'] == mine, 'his edit is kept'
-    assert ('card', ids[0], 'pending') not in drawn(got) and len(w.woken) == 1, 'the old card never relights; nobody woken again'
-    w.says('Anything else?'); assert w.waiting() == new, 'raised once'
+    assert tabs_of(got) == [['LinkedIn', 'Bluesky']] and drawn(got) == [('card', s[0], 'pending')], 'the set is one card; Reddit is kept behind it'
+    assert w.press(s[0])['ok'] and w.press(s[1], 'reject')['ok'] and w.woken == []
+    got = w.read()
+    assert rows(got)[-1] == ('card', rd, 'pending') and tabs_of(got) == [['LinkedIn', 'Bluesky']], 'Reddit at the foot, alone'
+    with w.wakes(): out = c.post(f'/api/reviews/{rd}/via-browser', headers=OWNER, json={'final_text': 'Reddit: the ledger portal is live.'}).json()
+    assert out['ok'] and len(w.woken) == 1 and 'Reddit: the ledger portal is live.' in w.woken[0], ('handed at once, once', w.woken)
+    cardqueue.done(w.s, w.tid, 'posted at https://social.example/alex/posts/1'); w.says('Posted on Reddit.')
+    assert w.waiting() == [] and len(w.woken) == 1, 'nothing comes back: a settled card is over'
 
 
-def test_a_press_handed_to_no_agent_never_reads_handed_it_says_why_on_its_card_and_the_tabs_left_stand_again(w):
+def test_a_press_handed_to_no_agent_never_reads_handed_it_says_why_on_its_card_and_nothing_else_is_raised(w):
     """The owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave user hanging..". After his press exactly one is
-    true: it works on the card, it is done, or the agent has it. Where no agent could take it, its card says so with the way past it, and the
-    tabs moved off it come back at once as a new card."""
-    ids = a_set(w); w.says('Three posts are set up.')
+    true: it works on the card, it is done, or the agent has it. Where no agent could take it, its card says so with the way past it."""
+    rd = w.post(network='reddit'); w.says('The post is set up.')
     with mock.patch.object(general, 'to_agent', lambda *a, **k: ''):
-        out = c.post(f'/api/reviews/{ids[1]}/via-browser', headers=OWNER, json={'final_text': 'X: the ledger portal is live.'}).json()
-    r = w.s.get_review(ids[1])
+        out = c.post(f'/api/reviews/{rd}/via-browser', headers=OWNER, json={'final_text': 'Reddit: the ledger portal is live.'}).json()
+    r = w.s.get_review(rd)
     assert out['ok'] and r['Status'] == 'superseded' and 'no agent could take it' in r['ActError'], r
-    new = w.waiting()
-    assert len(new) == 2 and rows(w.read())[-1] == ('card', new[0], 'pending'), 'the tabs left stand again, at once'
+    assert w.waiting() == [], 'nothing else stands up in its place'
 
 
 def test_nothing_of_taskuarys_own_wakes_the_agent_while_a_card_waits(w):

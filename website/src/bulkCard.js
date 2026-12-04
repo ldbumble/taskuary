@@ -54,7 +54,7 @@ export const tabsOf = (rows, run, step = null) => {
   // ...when it went up, for a post handed for the site (cardqueue.went_up: its result's `at`), else his press
   const at = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.at || r.DecidedAt || ""); } catch { return String(r.DecidedAt || ""); } };
   const front = w >= 0 ? w : rows.reduce((b, r, i) => (at(r) >= at(rows[b]) ? i : b), 0);
-  return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].moved ? { moved: true } : st[i].waiting || st[i].done ? {} : { no: true }),
+  return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].waiting || st[i].done ? {} : { no: true }),
     ...(st[i].failed && !st[i].waiting ? { failed: true } : {}) }));
 };
 // the bar: what of this run is over, of its total

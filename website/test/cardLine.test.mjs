@@ -13,7 +13,7 @@ const page = async () => {
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
-      import ReviewDecision from "./src/ReviewDecision.jsx"; import { CardLine } from "./src/Artifact.jsx";
+      import ReviewDecision from "./src/ReviewDecision.jsx"; import { CardLine } from "./src/Artifact.jsx"; export { BOX } from "./src/Artifact.jsx";
       export const line = (tabs, rows) => renderToStaticMarkup(<CardLine tabs={tabs}>{rows.map((r) => <React.Fragment key={r.ReviewId}><ReviewDecision review={r} onChanged={() => {}} /></React.Fragment>)}</CardLine>);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
@@ -37,6 +37,18 @@ test("the clip the tabs slide in cannot be scrolled by anything brought into vie
   assert.ok(cls.length, "the clip is drawn");
   const rule = [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").find((r) => cls.some((c) => r.includes(`.${c}{`)));
   assert.match(rule || "", /overflow:clip/, rule);
+});
+
+// A LINE DRAWN AGAIN AFTER A REOPEN KEEPS ITS HEIGHT (walk 11): the frame held its height only while every tab still waited; drawn again with
+// one tab settled it followed the tab shown, and a later press moved the chat. Its height is the card's, in the box map single cards use
+test("a line drawn again with its tabs settled stands at the height it had, held by the card", async () => {
+  const { line, BOX } = await P, clipRule = (html) => {
+    const tag = html.match(/<div[^>]*data-tq-line-clip=""[^>]*>/)?.[0] || "", cls = (tag.match(/class="([^"]+)"/)?.[1] || "").split(" ").filter(Boolean);
+    return [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").find((r) => cls.some((c) => r.includes(`.${c}{`))) || "";
+  };
+  const tabs = tabsOf([0], 1).map((t, i) => ({ ...t, key: `9${t.key}`, ...(i === 2 ? { failed: true } : {}) }));
+  BOX.set(`line:${tabs[0].key}`, 484);                 // ...the height it had when first drawn, every tab waiting
+  assert.match(clipRule(line(tabs, NETS.map(post))), /height:484px/);
 });
 
 // The card gallery, 2026-11-25: after Don't send, the dropped email's tab read "✓ gail@..." - ticked like the one that went

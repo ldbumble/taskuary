@@ -84,6 +84,11 @@ test("a card read from its review keeps the review's Connect", () => {
   // ...and a press that failed is said as failed, never "Not posted · dismissed" - he dismissed nothing
   const failed = cardOf(rv(POST, { Status: "superseded", ActError: "the network refused the post" }));
   assert.equal(stateOf(failed).failed, true);
+  // ...AND A FAILED ONE HIS TRY AGAIN COULD GET PAST keeps it too, as the chat's card does (card.post: pending or retryable - walk 11: a tab
+  // refused 401 drew "Try again" alone, its Connect dropped, while the server named Connect LinkedIn for it)
+  const again = { Status: "superseded", DecideNote: "failed", ActError: "401 Client Error: Unauthorized", ActRetry: 1, Connect: fix };
+  assert.deepEqual(cardOf(rv(POST, again)).connect, fix);
+  assert.equal(cardOf(rv(POST, { ...again, ActRetry: null })).connect, null);
 });
 
 // AN ACT WHOSE WORDS ARE OPTIONAL IS NOT HELD ON AN EMPTY BOX (the stress round, 2026-11-18): an agent set up "close northwind/ledger#12"

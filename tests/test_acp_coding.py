@@ -787,8 +787,10 @@ def test_a_coding_turns_end_turn_is_filed_as_a_chats_and_its_send_wakes_it_only_
     general.take_line(s, tid, 'Comment the totals function, then draft Ray the reply.', line_id='l-end')
     assert until(lambda: t.in_turn)                  # ...its prompt is at the agent: the call is made in its turn
     assert agenttools.call(s, tid, 'end_turn', {'did': 'The reply to Ray waits for your Send.', **end}, {}).removeprefix(agenttools.DONE).startswith('Kept')
-    assert idle(t, 1)
-    filed = [json.loads(c['Body']) for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
+    # ...its turn's end is filed by its Stop, a beat after the session reads idle (acpcoding._idle: at rest first, so a wake there queues): wait on it
+    summaries = lambda: [json.loads(c['Body']) for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
+    assert idle(t, 1) and until(summaries, 5)
+    filed = summaries()
     assert filed and filed[-1]['did'] == 'The reply to Ray waits for your Send.', 'its end_turn is the task\'s summary'
     assert filed[-1]['nothing_left'] is end['nothing_left']
     assert bool(general.approved(s, tid, 'Send', 'the reply was sent', review=sent_card(s, tid, then))) is bool(then)

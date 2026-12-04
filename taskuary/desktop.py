@@ -805,7 +805,7 @@ def main():
         except Exception:
             filed(); window.load_html(STALLED); return
         finally: booted.set()
-        threading.Thread(target=gone_with, args=(held['server'],), daemon=True).start()
+        threading.Thread(target=gone_with, args=(held['server'],), daemon=True, name='window-gone-with').start()
         if serving(url): window.load_url(launchkey.link(url))
         else: window.load_html(STALLED)
 

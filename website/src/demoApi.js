@@ -181,6 +181,11 @@ const read = (url) => {
   // the chat's one list (conversation.py), read off the same recorded conversation: the demo keeps turns already written, never a ledger
   const mc = p.match(/^\/api\/tasks\/(\d+)\/conversation$/);
   if (mc) return demoConversation(state["/api/tasks/detail"]?.[`${mc[1]}:assistant`], state["/api/tasks/detail"]?.[`${mc[1]}:conversation`]);
+  // ...and opening a task is the one read of all three (server task_open)
+  const mo = p.match(/^\/api\/tasks\/(\d+)\/open$/);
+  if (mo) { const d = state["/api/tasks/detail"]?.[mo[1]];
+    return { task: clone(d) || null, conversation: demoConversation(state["/api/tasks/detail"]?.[`${mo[1]}:assistant`], state["/api/tasks/detail"]?.[`${mo[1]}:conversation`]),
+      chat: clone(state["/api/tasks/detail"]?.[`${mo[1]}:assistant`]) || { messages: [], providers: [], session: null } }; }
   let m = p.match(/^\/api\/tasks\/(\d+)\/assistant$/);
   if (m) return clone(state["/api/tasks/detail"]?.[`${m[1]}:assistant`]) || { messages: [], providers: [], session: null };
   m = p.match(/^\/api\/tasks\/(\d+)$/);

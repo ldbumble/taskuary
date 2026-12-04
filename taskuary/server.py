@@ -2816,13 +2816,13 @@ def _workerstate():
 
 
 
-def _assistant_payload(task_id: int, session=None):
-    from . import general, proposals as _proposals
+def _assistant_payload(task_id: int, session=None, left: bool = True):
+    from . import general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
-    # its chat as a chat task's do
-    _left_now(task_id)
+    # its chat as a chat task's do. `left`: not where the same read checked it already (task_open)
+    if left: _left_now(task_id)
     session = session or general.session_for(task_id)
     was = general.at_work(task_id)                        # ...and whether a turn works, before it too (line_state `was`)
     kept = general.waiting_lines(store, task_id)          # ...BEFORE the conversation: a turn takes a line from one into the other (line_state)
@@ -2938,6 +2938,26 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     if rev and rev == name: return {'rev': name, 'same': True}
     with once(): got = chatlog.serve(store, task_id, level or None, rev, catch=not rev)
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
+
+@app.get('/api/tasks/{task_id}/open')
+def task_open(task_id: int):
+    """OPENING A TASK IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its
+    header facts (task_detail), its transcript as the log keeps it with the one card that waits (chatlog.serve) and its agent's state, in one
+    answer on one pass of the store - three reads asked side by side queued on its lock, 110-180 ms each on a 300-row task. It is also the
+    touch that keeps the agent's CLI open while the task is on screen (assistant_seen): the page posts that only once a minute after.
+    It READS what was written and writes nothing of the chat: the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at
+    rest, the cards) is the pass every write queues (advance_soon), asked here behind the answer and never run inside it; what it writes
+    reaches the page as every write does (task-changed)."""
+    from . import chatlog, funnel_presentation
+    from .readonce import once
+    with store.held_settings(), once():
+        task = _task_detail(task_id)
+        _left_now(task_id)
+        conv = funnel_presentation.since(store, chatlog.serve(store, task_id, catch=False), None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
+        chat = _assistant_payload(task_id, left=False)
+    if demo.enabled(): demo.scene_opened(store, task_id)
+    assistant_seen(task_id)
+    return {'task': task, 'conversation': conv, 'chat': _revisioned(chat)}
 
 @app.post('/api/tasks/{task_id}/assistant/session')
 def assistant_session(task_id: int, body: AssistantSessionBody = None):

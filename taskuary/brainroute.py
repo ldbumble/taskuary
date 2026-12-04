@@ -140,8 +140,24 @@ def judged(store, task) -> dict:
     try: j = store.task_judged(int(tid)) if str(tid or '').isdigit() else {}
     except Exception: j = {}
     his = j.get('By') == 'owner'
+    # ...and what "hard" means for his AI routing: where hard work of this task's kind goes, per his settings (hard_road)
+    try: kind = (store.get_task(int(tid)) or {}).get('Kind') if str(tid or '').isdigit() else ''
+    except Exception: kind = ''
+    try: hard = hard_road(store, 'coding' if kind == 'coding' else 'general')
+    except Exception as e: logger.debug(f'brainroute: could not say where hard work runs - {e}'); hard = ''
     return {'difficulty': j.get('Difficulty') or '', 'sure': None if not his or j.get('Sure') is None else bool(j['Sure']),
-            'data_class': j.get('DataClass') or '', 'by': j.get('By') or ''}
+            'data_class': j.get('DataClass') or '', 'by': j.get('By') or '', 'hard': hard}
+
+
+def hard_road(store, job: str = 'general') -> str:
+    """WHAT HARD MEANS FOR HIS AI ROUTING, in one line (2026-12-03: the judged mark said "in Auto, hard work runs on the strong model" - no
+    model by name, and not what his settings said): the AI and model a hard `job` runs on this minute (runs - the same answer Settings'
+    "right now" rows give), and in Fixed that the level moves nothing."""
+    x = runs(store, job, difficulty='hard')
+    if not x['pick']: return 'Nothing can run hard work right now - see Settings > AI routing'
+    on = f"{x['brain']}, {x['model']}" if x['model'] else x['brain']
+    if mode(store) == 'fixed': return f'AI routing is Fixed: hard work runs on {on}, like any other work'
+    return f'In AI routing, hard work runs on {on}'
 
 
 def mode(store) -> str:

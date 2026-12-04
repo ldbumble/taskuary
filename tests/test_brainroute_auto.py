@@ -331,3 +331,15 @@ def test_a_rule_sentence_never_repeats_its_job():
     from taskuary import brainroute
     assert brainroute.sentence({'when': {'job': ['general', 'quick_work'], 'difficulty': ['quick']}, 'use': {'tier': 'light'}}) == \
         'Quick general work -> the quick model'
+
+
+def test_the_judged_mark_says_where_hard_work_goes_by_his_settings(s):
+    """Triage's "hard work" mark said "in Auto, hard work runs on the strong model" whatever his settings were (2026-12-03). It says the AI
+    and model hard work goes to, read off AI routing - and in Fixed, that the level moves nothing."""
+    s.set_setting('ai_route_mode', 'auto', 'owner')
+    tid = _task(s, 'hard')
+    assert brainroute.judged(s, tid)['hard'] == 'In AI routing, hard work runs on Anthropic API, claude-opus-5'
+    brainroute.save_by_level(s, {'hard': {'pick': s.o, 'model': 'gpt-5-pro'}})
+    assert brainroute.judged(s, tid)['hard'] == 'In AI routing, hard work runs on OpenAI API, gpt-5-pro'
+    s.set_setting('ai_route_mode', 'fixed', 'owner')
+    assert brainroute.judged(s, tid)['hard'].startswith('AI routing is Fixed: hard work runs on Anthropic API')

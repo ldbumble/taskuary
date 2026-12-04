@@ -1720,9 +1720,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     <Typography data-tq-came-in-to="" title={w.full} sx={{ fontSize: 12.5, color: DIM, overflowWrap: "anywhere" }}>{cameInFull ? w.full : w.short}</Typography>); };
   // ...how hard triage judged the work, or that it carries sensitive data - only when it is not ordinary, and a press corrects it (the router,
   // 2026-10-25) - a MARK OF THE MESSAGE, beside who sent it, never after its files (the owner, 2026-11-25: it sat under the attachments pill)
+  // ...its tooltip saying where hard work goes by his AI routing, as the server reads it off his settings (brainroute.hard_road)
   const judgedMark = () => { const label = judgedMarks(detail?.judged); return label && <>
     <Chip size="small" data-tq-judged="" label={label}
-      title={`${detail.judged.by === "owner" ? "You said so" : "Triage judged it so"} - in Auto, hard work runs on the strong model. Click to correct it.`}
+      title={`${detail.judged.by === "owner" ? "You said so" : "Triage judged it so"}${detail.judged.difficulty === "hard" && detail.judged.hard ? ` - ${detail.judged.hard}` : ""}. Click to correct it.`}
       onClick={(e) => setJudgeAt(e.currentTarget)} sx={{ height: 19, fontSize: 10, bgcolor: PANEL2, cursor: "pointer" }} />
     <Menu open={!!judgeAt} anchorEl={judgeAt} onClose={() => setJudgeAt(null)}>
       {["quick", "standard", "hard"].map((d) => <MenuItem key={d} selected={detail?.judged?.difficulty === d} sx={{ fontSize: 12 }}

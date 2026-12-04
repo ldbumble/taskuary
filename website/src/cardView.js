@@ -67,6 +67,9 @@ export const actState = (row, live = true) => {
   if (["posting", "handing", "handed", "unconfirmed"].includes(post) || v.state === "handed") return { done: true, post: post || "handing", said: v.words, url: "" };
   if (v.mark === "approved") return { done: true, ...(post ? { post } : {}), said: post === "posted" && v.words || w.done, url: v.url };
   if (v.state === "pending" && live) return { live: true };
+  // ...HIS PRESS RUNNING, FROM WHATEVER ROAD IT CAME (card.state_of `pressed`: the phone, another screen, a press a restart made slow): working on
+  // its card until it comes to something - never "dismissed" for a press still going
+  if (v.state === "pressed") return { done: false, going: true, said: v.words };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };
   // ...A TAB MOVED OFF ITS CARD (cardqueue.move_on) WENT NOWHERE AND WAS NOT REFUSED (walk 5: Reddit's tab read "✗ Not posted" while it waited
@@ -80,7 +83,7 @@ const ASIDE = ["Replaced by the routine's next run", "Not needed - the agent fin
 // ...THE STATE AN ACT'S CARD IS DRAWN IN (ActionCard's data-tq-act-state): over once the chat moved past it, settled once his press went - a page
 // step of putting it up then drawn on it as its next step keeps it settled (both engines' eval round: a posted X tab went back to waiting at
 // its sign-in, shrank 16 px and was lit again above his newest line) - waiting while it is his to press, else not done
-export const cardState = ({ past = false, gone = false, live = false } = {}) => (past ? "passed" : gone ? "done" : live ? "waiting" : "not-done");
+export const cardState = ({ past = false, gone = false, live = false, going = false } = {}) => (past ? "passed" : gone ? "done" : going ? "going" : live ? "waiting" : "not-done");
 
 // WHAT A PRESS DID, said on every pressed card (PassedCard, ReviewDecision): its failed or dismissed mark - the approved one is the act's own
 // (reviewProposal.outcomeOf names it in the act's word)

@@ -269,7 +269,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     : chatFile ? `A ${r.Channel} message cannot carry a file. Reply by email with the file, or send the words alone.`
     : isCal && !r.Stale ? `${sendWord} tells the calendar, with the note above if there is one - ${stays}.`
     : onTask && !r.Stale && canSendIt ? `${sendWord} sends this to ${replyContext(r)} - ${stays}.` : "";
-  const going = busyNow && !sent && mark?.pressed === "approve";
+  // ...and a press the server says runs (card.state_of `pressed`) is going wherever it was pressed - his phone, the eval's owner, this page
+  // before a restart: drawn at the claim, never only once its act came back (eval round 2: 18 s of a lit card under a press that ran)
+  const going = !sent && ((busyNow && mark?.pressed === "approve") || (!past && viewOf(r).state === "pressed"));
   const [coFail, setCoFail] = useState(null);       // the close-out itself refused: nothing was sent ({offers} = what fits instead)
   const [said, setSaid] = useState("");              // what Update branch / Re-run checks just did
   // THE CARD READS GITHUB FIRST (closeoutState.js): Close out is live only when this repo's rules let it merge now
@@ -832,10 +834,11 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : handed ? "Handed to the agent" : st.said}`,
     line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
+    : st.going ? { working: true, label: st.said || w.busy }
     : st.moved ? { mark: "moved", label: `↓ ${st.said}` }
     : !st.live && !st.failed ? { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>
-    <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+    <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
       fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}

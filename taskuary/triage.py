@@ -1101,9 +1101,9 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
                 if wide and wide.lower() not in ('null', 'none') and (home or same_ids or candidates is not None):
                     out['task_title'] = wide
                 if j.get('data_class') in DATA_CLASSES: out['data_class'] = j['data_class']
-                if j.get('difficulty') in DIFFICULTIES: out['difficulty'] = j['difficulty']
                 # ...left out on the lean answer it IS ordinary - the one answer that was recorded where a missing one was not (store.judge_task)
                 elif lean and 'data_class' not in j: out['data_class'] = 'ordinary'
+                if j.get('difficulty') in DIFFICULTIES: out['difficulty'] = j['difficulty']
                 if out['intent'] == 'task' and j.get('needs_browser') is True: out['needs_browser'] = True
                 if out['intent'] == 'task' and j.get('needs_desktop') is True: out['needs_desktop'] = True
                 # ...and whether it is an attack (TRIAGE.md's danger), which holds the unattended start (ingest.danger, the owner 2026-10-28)
@@ -1145,3 +1145,35 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
 # reader, so the reader decides, on the one question that matters, with the exchange in front of
 # it: the lines they sent AND the answers we sent back, in order, because a reply of ours is the
 # clearest boundary there is.
+
+
+# THE LEVEL OF A TASK NOTHING JUDGED (the owner, 2026-12-04: "did you add back the difficulty level to triage and is that being sent to agent
+# which runs the correct model based off of that"): triage reads a mail's level as it routes it (store.add_route -> judge_task), but a task he
+# started - New, his words on an item, Send to agent, a routine, the Assistant's hand-off - never passes triage, so it ran unjudged, read as
+# standard, and his per-level AI never took it. Its first agent start asks the triage brain this one bullet, before the AI is picked.
+LEVEL_TOKENS = 300
+def judge_level(store, tid) -> str:
+    """The task's level, asked once of the triage brain where nothing judged it and Auto routing would read it (brainroute.mode): DIFFICULTY
+    over the task's own words - its title, its ask, his lines and its newest mail. Stored as triage's (store.judge_task), so his correction
+    still wins and a later mail's verdict moves it. '' where it is not asked or the brain gave no level; never raises."""
+    from . import brainroute, general
+    from .llm import ask_json, build_llm
+    import logging
+    try:
+        t = store.get_task(int(tid)) if str(tid or '').isdigit() else None
+        if not t or general.is_dock(t) or brainroute.mode(store) != 'auto': return ''
+        if (had := (store.task_judged(t['TaskId']) or {}).get('Difficulty')): return had
+        lines = [f"title: {t.get('Title') or ''}", str(t.get('Summary') or '')]
+        lines += [str(c.get('Body') or '') for c in store.list_comments(t['TaskId']) if c.get('ActorType') in ('human', general.USER_TYPE)][-3:]
+        lines += [f"{m.get('Subject') or ''}\n{m.get('BodyText') or ''}"[:1500] for m in store.list_messages(t['TaskId'])][-2:]
+        brain = build_llm(store, job='triage', task_id=t['TaskId'])
+        if not brain: return ''
+        a = ask_json(brain, DIFFICULTY + '\n\nJSON only: {"difficulty": "quick|standard|hard"}', '\n\n'.join(x for x in lines if x.strip())[:6000],
+                     want={'type': 'object', 'properties': {'difficulty': {'type': 'string', 'enum': list(DIFFICULTIES)}}, 'required': ['difficulty']},
+                     need=('difficulty',), **({'max_tokens': LEVEL_TOKENS} if takes_tokens(brain) else {}))
+        d = (a.data or {}).get('difficulty')
+        if d not in DIFFICULTIES: return ''
+        return store.judge_task(t['TaskId'], {'difficulty': d}, 'triage').get('Difficulty') or ''
+    except Exception as e:
+        logging.getLogger(__name__).debug(f'task {tid}: its level was not judged - {e}')
+        return ''

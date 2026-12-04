@@ -222,3 +222,56 @@ def test_a_level_triage_gave_survives_a_restart(tmp_path):
     d.cx.commit()
     j = SQLiteStore(db).task_judged(tid)
     assert (j.get('Difficulty'), j.get('DataClass'), j.get('By')) == ('quick', 'sensitive', 'triage')
+
+
+def _triage_brain(level, asked):
+    "A stand-in triage brain: it answers the level it is given, and keeps what it was asked."
+    def brain(system, user, **kw):
+        asked.append((system, user)); return json.dumps({'difficulty': level})
+    return brain
+
+
+def test_a_task_he_starts_gets_its_level_from_the_triage_brain_and_its_agent_opens_on_his_ai_for_it(s):
+    """His live install: every task he started ran unjudged - read as standard - so his hard AI never took one. Its first agent start asks
+    the triage brain its level (DIFFICULTY), stores it as triage's, and the session opens on the AI AI routing sets for that level."""
+    from taskuary import llm, triage
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
+    tid = s.create_task({'Title': 'Reconcile Q3 payroll across both entities', 'Summary': 'match every line, both ledgers, and the bank', 'Status': 'open'}, 'owner')
+    assert brainroute.judged(s, tid)['difficulty'] == ''
+    asked = []
+    with mock.patch.object(llm, 'build_llm', lambda store, **kw: _triage_brain('hard', asked) if kw.get('job') == 'triage' else None), \
+         mock.patch('taskuary.terminal.resume_task', lambda *a, **k: None):
+        sess = general.start_session(s, tid)
+    try:
+        assert len(asked) == 1 and triage.DIFFICULTY in asked[0][0] and 'match every line' in asked[0][1]
+        assert (brainroute.judged(s, tid)['difficulty'], brainroute.judged(s, tid)['by']) == ('hard', 'triage')
+        r = brainroute.choose(s, 'general', task=tid, want_pick=sess.pick)
+        assert (sess.pick, r.pick, r.model, r.level) == ('cli:claude', 'cli:claude', 'opus@max', 'hard')
+    finally: general.drop_session(tid)
+    # ...asked once: a judged task is not asked again, and his correction still wins over it
+    with mock.patch.object(llm, 'build_llm', lambda store, **kw: _triage_brain('quick', asked)):
+        assert triage.judge_level(s, tid) == 'hard' and len(asked) == 1
+        s.judge_task(tid, {'difficulty': 'quick'}, 'owner')
+        assert triage.judge_level(s, tid) == 'quick' and brainroute.choose(s, 'general', task=tid).pick == 'cli:codex'
+
+
+def test_a_mail_made_task_keeps_triage_s_level_and_a_coding_start_carries_the_level_s_model(s):
+    from taskuary import llm, triage
+    _set(s, hard=('cli:claude', 'opus@max'))
+    tid = _arrived(s, 'hard')
+    with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('triage already judged it')):
+        assert triage.judge_level(s, tid) == 'hard'
+    assert brainroute.for_session(s, tid) == ('claude', 'opus@max')
+    # ...and a coding task he started is judged first, the same one road
+    mine = s.create_task({'Title': 'Rename a label', 'Status': 'open', 'Kind': 'coding'}, 'owner')
+    with mock.patch.object(llm, 'build_llm', lambda store, **kw: _triage_brain('hard', [])):
+        assert triage.judge_level(s, mine) == 'hard'
+    assert brainroute.for_session(s, mine) == ('claude', 'opus@max')
+
+
+def test_fixed_mode_asks_no_level(s):
+    from taskuary import llm, triage
+    s.set_setting('ai_route_mode', 'fixed', 'owner')
+    tid = s.create_task({'Title': 'Plan the offsite', 'Status': 'open'}, 'owner')
+    with mock.patch.object(llm, 'build_llm', lambda store, **kw: pytest.fail('no model call where nothing reads the level')):
+        assert triage.judge_level(s, tid) == ''

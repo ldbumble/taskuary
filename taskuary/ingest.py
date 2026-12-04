@@ -2504,12 +2504,13 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
 # a line wakes it (walk 31, J1: a reply filed onto the thread as an FYI woke it by thread_moved, and it wrote under its own question)
 def asked(store, tid) -> str:
     "Why a line that came in wakes nobody now: its agent's question to the owner stands - '' when none does."
-    from . import chatlog, presswait, taskstate
+    from . import chatlog, taskstate
     if taskstate.standing(store, tid).get('ask'): return reason('asked')
     # ...NOR WHILE A CARD OF ITS AGENT'S WAITS FOR HIS PRESS (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-03: what
     # comes in then is a pending input by the box, as his own line is, and "once the card is settled it enters the transcript in its place
-    # and the agent hears it" - verdicts._row_ended). A call held at the card is a turn at work: its next turn hears it, as mid-turn
-    return reason('card') if chatlog.card_waits(store, tid) and not presswait.task_held(store, tid) else ''
+    # and the agent hears it" - verdicts._row_ended). A CALL HELD AT THE CARD TOO (walk 42: passed into that turn, the mail was drawn under the
+    # card that waited, and Claude CLI was woken by it): the held call's answer carries it once the card is settled (agenttools.wait_for)
+    return reason('card') if chatlog.card_waits(store, tid) else ''
 
 
 def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bool:

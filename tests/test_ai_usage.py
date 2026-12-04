@@ -738,3 +738,40 @@ def test_the_rows_are_read_once_for_every_task(monkeypatch):
     real = s.brain_paces
     monkeypatch.setattr(s, 'brain_paces', lambda *a, **k: reads.append(1) or real(*a, **k))
     assert aiusage.pace(s, 7) and aiusage.pace(s, 8) and len(reads) == 1
+
+
+# ── another model took the step (the owner, 2026-12-04, HIPAA AI's gateway falling back Neon -> Hydrogen: "If it errors out, agent says so and
+# moves on to Hydrogen") ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_a_step_another_model_answered_is_recorded_with_its_call_and_said_on_the_working_line_until_the_usual_answers_again():
+    from taskuary import taskstate
+    llm._NO_CACHE.clear(); llm._ANSWERED.clear(); aiusage._PACES.clear()
+    s = MemoryStore(); cid = _card(s, 'gemini-4-neon'); pick = f'connector:{cid}'
+    tid = s.create_task({'Title': 'Fill the invoice', 'Status': 'open', 'Kind': 'general'}, 'owner')
+    rid = brainroute.log(s, brainroute.Route('general', 'strong', pick, 'gemini-4-neon', 'strong', [], 'fixed', 'test'), tid)
+    brain = aiusage.Metered(s, rid, llm._Cooling(s, pick, llm.make_llm('hipaa_ai', {**GW, 'model': 'gemini-4-neon'}, 'k')))
+    no_count = lambda m: (r := _said(m), r.headers.pop('x-litellm-attempted-fallbacks'), r)[2]      # ...a gateway that sends no count
+    with mock.patch.object(llm, 'post_retrying', return_value=no_count('gemini-4-neon')): brain.chat(_steps(), TOOLS)
+    assert aiusage.pace(s, tid) == '', 'the model asked for answered: nothing to say'
+    with mock.patch.object(llm, 'post_retrying', return_value=no_count('gemini-4-hydrogen')): brain.chat(_steps(), TOOLS)
+    row = _row(s, rid)
+    assert (row['FellFrom'], row['Ran']) == ('gemini-4-neon', 'gemini-4-hydrogen'), 'recorded with the call: the answer named another model'
+    aiusage._PACES.clear()
+    line = 'Neon did not answer - Hydrogen took this step'
+    assert aiusage.pace(s, tid) == line
+    with mock.patch.object(taskstate, 'state', return_value='working'):
+        st = taskstate.status(s, {'TaskId': tid}, queued={})
+    assert st['slow'] == line and st['hint'] == line, 'the one status the working line and the rail row draw'
+    with mock.patch.object(llm, 'post_retrying', return_value=no_count('gemini-4-neon')): brain.chat(_steps(), TOOLS)
+    aiusage._PACES.clear()
+    assert aiusage.pace(s, tid) == '', 'Neon answers again: nothing is said'
+
+
+def test_an_alias_that_fell_back_is_said_against_the_model_that_usually_answers_it():
+    aiusage._PACES.clear()
+    s = MemoryStore()
+    _paced(s, 100, 3000, 4, ago_min=60, model='hipaa-ai-hard'); s._exec("UPDATE brainroute SET Ran='gemini-4-neon' WHERE TaskId=100")
+    rid = _paced(s, 7, 3000, 2, ago_min=1, model='hipaa-ai-hard')
+    s._exec("UPDATE brainroute SET Ran='gemini-4-hydrogen', FellFrom='hipaa-ai-hard' WHERE Id=?", (rid,))
+    assert aiusage.pace(s, 7) == 'Neon did not answer - Hydrogen took this step'
+    assert not llm.fell_back('hipaa-ai-hard', 'gemini-4-hydrogen'), 'an alias with no count: never guessed from its answer'
+    assert llm.fell_back('gemini-4-neon', 'gemini-4-hydrogen') and not llm.fell_back('gpt-5', 'gpt-5-2025-08-07')

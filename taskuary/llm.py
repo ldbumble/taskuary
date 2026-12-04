@@ -139,12 +139,28 @@ def words(model: str) -> str:
     return ' '.join(out) or str(model or '')
 
 
+def _model_id(m: str) -> str:
+    "A model id with its provider, its pinned version and its date stamp off: 'vertex_ai/claude-sonnet-5-5@2026' and 'claude-sonnet-5-5-20261001' are one."
+    return re.sub(r'[-_]?(\d{4}-?\d{2}-?\d{2}|latest)$', '', str(m or '').strip().lower().rsplit('/', 1)[-1].split('@')[0])
+
+
 def fell_back(asked: str, answered: str, headers=None) -> bool:
-    "Did another model answer than the one asked for? LiteLLM's own count where it sent one; else the two ids' families differ."
+    """Did another model answer than the one asked for? LiteLLM's own count where it sent one; else the answer's own `model` names another
+    model than a model asked by its name (the HIPAA walk, 2026-12-04: gemini-4-neon asked, gemini-4-hydrogen answered - one family, another
+    model). An alias the gateway resolves (no family in it) is answered by whichever model it names: only the count says that one fell back."""
     n = str((headers or {}).get('x-litellm-attempted-fallbacks') or '').strip()
     if n.isdigit(): return int(n) > 0
-    a, b = _FAMILY.search(str(asked or '')), _FAMILY.search(str(answered or ''))
-    return bool(a and b and a[0].lower() != b[0].lower())
+    a, b = _model_id(asked), _model_id(answered)
+    return bool(_FAMILY.search(a) and _FAMILY.search(b) and a != b and not a.startswith(b + '-') and not b.startswith(a + '-'))
+
+
+def took_line(usual: str, answered: str) -> str:
+    """The working line's words for a step another model took (aiusage.pace): "Neon did not answer - Hydrogen took this step" - the two models
+    by what tells them apart, the words they share left out."""
+    u, a = words(usual).split(), words(answered).split()
+    n = next((i for i, (x, y) in enumerate(zip(u, a)) if x != y), min(len(u), len(a)))
+    u, a = (u[n:], a[n:]) if u[n:] and a[n:] else (u, a)
+    return f"{' '.join(u)} did not answer - {' '.join(a)} took this step"
 
 
 def fallback_line(asked: str, answered: str) -> str:

@@ -127,6 +127,7 @@ export const reviewText = (review) => {
   if (["browser_act", "shell_act", "desktop_act"].includes(proposal?.action)) return proposal.command ? `Approve runs: ${proposal.command}` : proposal.what || "";
   if (["page_step", "add_signature"].includes(proposal?.action)) return "";             // ...his step is the card's own line: no box of words under it
   if (isAsks(proposal)) return "";                              // ...and its questions are its fields (questionsCard.js)
+  if (proposal?.action === "add_skill") return "";              // ...and a skill's words are its own box (texts), his to edit
   if (PAGES.has(proposal?.action) && proposal.text) return proposal.text;
   // ...AND NO CARD SHOWS ITS OWN JSON (the card round, 2026-11-12: a setting's change stood as `{"action": "settings", "changes": [...]}` in a
   // box he could type into): any other proposal's box holds what it carries, in words - or nothing, and the card draws no box (`bare`)
@@ -183,6 +184,10 @@ export const heldPost = (p) => {
   return lines.length || body || picture ? { title: lines[0] || "", lines: lines.slice(1), body, picture } : null;
 };
 
+// ...a skill's other files, by name, and what of its frontmatter nothing here reads (skillshare.pack)
+const skillRows = (k) => [
+  ...((k?.files || []).length ? [{ label: "With it", now: k.files.map((f) => f.name).join(", ") }] : []),
+  ...((k?.ignored || []).length ? [{ label: "Not used here", now: k.ignored.join(", ") }] : [])];
 export const proposalPresentation = (review) => {
   if (review?.Kind !== "action") return null;
   const proposal = proposalFrom(review);
@@ -391,12 +396,32 @@ export const proposalPresentation = (review) => {
   // routine (workflows.save_script_routine) and runs nothing. SAID IN WORDS (design round 4, 2026-11-19: an ops manager was asked to approve
   // 60 lines of Python): what it does, when and where it runs, its steps - the script folded under "Show the script"
   // ...and a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited
+  // A SKILL OF HIS, ADDED OR CHANGED ON HIS PRESS (proposals 'add_skill'): its SKILL.md whole in its box (texts), his to edit, its other files
+  // by name - and Approve saves exactly that into his skills
+  const adds = proposal?.adds_skill;
+  if (proposal?.action === "add_skill" && adds) return {
+    kind: "action",
+    title: adds.into ? `Change your skill ${adds.slug}` : `Add the skill ${adds.slug}`,
+    context: review.Reason || "Proposed · nothing is saved until you approve",
+    lead: adds.into ? `Change your skill ${adds.slug}` : `Add the skill ${adds.slug}`,
+    leadWhy: proposal.why ? upFirst(String(proposal.why).replace(/[.\s]*$/, ".")) : String(adds.description || ""),
+    ...(skillRows(adds).length ? { rows: skillRows(adds) } : {}),
+    destinationLabel: "Save to",
+    destination: `Reports → Skills → ${adds.slug}`,
+    approveLabel: APPROVE,
+    busyLabel: "saving…",
+    rejectLabel: "Dismiss",
+    readOnly: true,
+  };
+  // ...a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited -
+  // and the skill it uses, where its press adds it to his skills, in its own box on this one card (adds_skill)
   if (proposal?.action === "save_routine" && !proposal.script) return {
     kind: "action",
     title: `Create the ${proposal.kind || "routine"}${proposal.title ? ` "${proposal.title}"` : ""}`,
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
-    leadWhy: `Runs ${proposal.runs || "when you run it"}${proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
+    leadWhy: `Runs ${proposal.runs || "when you run it"}${adds ? ` · uses the skill ${adds.slug}, ${adds.into ? "changed" : "added to your skills"} by this press` : proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
+    ...(adds && skillRows(adds).length ? { rows: skillRows(adds) } : {}),
     destinationLabel: "It does",
     destination: String(proposal.prompt || ""),
     approveLabel: APPROVE,

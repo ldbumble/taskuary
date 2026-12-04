@@ -114,7 +114,8 @@ def _secs(ms) -> str: return f'{max(1, round(ms / 1000))} s'
 
 
 def pace(store, tid) -> str:
-    """'' or one line saying the model task `tid`'s agent runs on is answering slower than its usual, in its own numbers: "HIPAA AI's hard model
+    """'' or one line saying the model task `tid`'s agent runs on is not answering as it usually does, from its route rows alone: another model
+    took its step (the gateway fell back - fell_from), else it answers slower than its usual, in its own numbers: "HIPAA AI's hard model
     (gemini-4-neon) is answering slowly right now - about 45 s a call, usually 3 s"."""
     try: rows = _paces(store)
     except Exception as e:
@@ -122,6 +123,7 @@ def pace(store, tid) -> str:
     key = lambda r: (r.get('Pick') or '', r.get('Ran') or r.get('Model') or '')
     mine = next((r for r in rows if r.get('TaskId') == int(tid) and r.get('Job') in RUN_JOBS and key(r)[1]), None)
     if not mine: return ''
+    if (took := fell_from(rows, mine)): return took
     timed = [r for r in rows if key(r) == key(mine) and r.get('Ms') is not None and (r.get('Calls') or 0) > 0]
     cut = (datetime.now() - PACE_WINDOW).strftime('%Y-%m-%d %H:%M:%S')
     recent = []
@@ -137,6 +139,20 @@ def pace(store, tid) -> str:
     tier = TIER_WORDS.get(mine.get('Tier'))
     which = f"{tier} model ({key(mine)[1]})" if tier in ('quick', 'normal', 'hard') else f'model {key(mine)[1]}'
     return f"{_said(store, key(mine)[0])}'s {which} is answering slowly right now - about {_secs(now)} a call, usually {_secs(was)}"
+
+
+def fell_from(rows: list, mine: dict) -> str:
+    """'' or the line saying another model answered route row `mine`'s newest call ("Neon did not answer - Hydrogen took this step"; the owner,
+    2026-12-04: "If it errors out, agent says so and moves on to Hydrogen"). Its row keeps the model asked for once one fell back (FellFrom) and the
+    model that answered last (Ran); the model that usually answers that ask is the one asked by name, else - an alias the gateway resolves - the
+    one that answered it last on a row that never fell back. Once the usual answers again, nothing is said."""
+    from .llm import _FAMILY, _model_id, took_line
+    asked, ran = str(mine.get('FellFrom') or ''), str(mine.get('Ran') or '')
+    if not asked or not ran: return ''
+    usual = asked if _FAMILY.search(_model_id(asked)) else next(
+        (str(r['Ran']) for r in rows if r.get('Pick') == mine.get('Pick') and r.get('Model') == mine.get('Model') and r.get('Ran') and not r.get('FellFrom')), '')
+    if not usual or _model_id(usual) == _model_id(ran): return ''
+    return took_line(usual, ran)
 
 
 def note(model: str = '', i=None, cached=None, o=None, cost=None) -> None:

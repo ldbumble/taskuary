@@ -259,7 +259,7 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         # is a folder that holds one (red team #3: `grep -r token /`, `tar c ~`, `find / -exec cat` read config.toml past the never-list)
         sec = [r for r in nev if _in(p, r) or (_reaches(pat, r) if pat != p else _in(r, p) and not isinstance(raw, Listed))]
         if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
-        if sec: return [], pp.wall_of([pp.act('secret', f'{verb} {raw}')])[0]
+        if sec: return [], pp.wall_of([pp.act('own_skills' if _in(p, _n(skills_folder())) else 'secret', f'{verb} {raw}')])[0]
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
@@ -275,6 +275,11 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     if blind: out.append(pp.act('unknown' if write else pp.outside(store, 'read'),f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
                                 tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
+
+
+def skills_folder():
+    from .skills import folder
+    return folder()
 
 
 def settings(what: str, path: str = '') -> dict:

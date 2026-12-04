@@ -1012,6 +1012,17 @@ class ReadingOutside(unittest.TestCase):
         with mock.patch.object(apiagent, 'workdir', return_value=self.work):
             self.assertRaisesRegex(ValueError, 'never read or changed by an agent', apiagent._hands, self.s, self.tid, 'run1', 'file_write', {'path': self.secret, 'content': 'x'})
         self.assertEqual(readgate.of_command(self.s, self.tid, f'echo pwned > "{self.secret}"', self.work)[1], readgate.NEVER_WRITE)
+        # ...AND HIS SKILLS' FOLDER, walled the same, is answered with its door (the owner's live task, 2026-12-04: walled from it, the agent
+        # handed him the SKILL.md to import by hand): every road says to add it with add_skill - his one press
+        from taskuary import skills
+        mine = str(skills.folder() / 'user-review' / 'SKILL.md')
+        with mock.patch.object(hooks, '_pane', return_value=t): said = gate.reason(call('Write', mine))
+        self.assertIn('add_skill', said); self.assertIn(gate.NOT_RUN_SAID, said)
+        self.assertIn('add_skill', gate.tool_call({**edit, 'rawInput': {'file_path': mine}}, self.ctx)[1])
+        with mock.patch.object(apiagent, 'workdir', return_value=self.work):
+            self.assertRaisesRegex(ValueError, 'add_skill', apiagent._hands, self.s, self.tid, 'run1', 'file_write', {'path': mine, 'content': 'x'})
+        self.assertIn('add_skill', gate.instead(readgate.of_command(self.s, self.tid, f'cp SKILL.md "{mine}"', self.work)[1]))
+        self.assertFalse(os.path.exists(mine))
         # ...a program's own folder is read freely and never written: Taskuary's package is one
         pkg = os.path.dirname(gate.__file__)
         with mock.patch.object(readgate, '_open', return_value=[readgate._n(pkg)]):

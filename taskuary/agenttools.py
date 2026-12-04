@@ -177,6 +177,15 @@ TOOLS = {
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
                   _S({'skill': _STR}), ('GET', '/api/tasks/1')),
+    # ...AND ONE ADDED OR CHANGED ON HIS PRESS (the owner, 2026-12-04: asked for a routine running a skill kept in his own Claude, the agent was
+    # walled from the skills folder and handed him a file to import - it had no road): read as an import is (skillshare.pack), one card
+    'add_skill': ('propose', "Add a skill to the owner's skills in Taskuary, or change one he has: one card in his chat showing its SKILL.md whole, "
+                             "his to edit, and its other files by name; his press saves exactly that. `file`: a SKILL.md, a skill's folder or a "
+                             ".zip you may read; or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. "
+                             "A routine that uses it can carry it instead (propose kind routine, `skill` its path): one card saves both.",
+                  _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'},
+                      'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}}),
+                  ('POST', '/api/agent/propose')),
     # ...and his routines, read as they are saved (the owner, 2026-11-26): what one does, when, with what - and the skill it uses, by name
     'routines': ('read', "The owner's routines, reports and dashboards as they are saved: with no `routine`, the list - each with when it runs "
                          "and the skill it uses; with a `routine` (its title or number), that one whole: its goal, when it runs, whether it is "
@@ -387,19 +396,19 @@ CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
     'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
-    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, pull requests', 'past_work': 'Hub notes, past tasks, repositories',
-    'person': 'who someone is, what he has had with them', 'past_figures': "a vendor's or person's figures over a year",
+    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, PRs', 'past_work': 'Hub notes, past tasks, repositories',
+    'person': 'who someone is, his history with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
-    'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems, their operations',
+    'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems and operations',
     'guide': "Taskuary's how-tos", 'web_search': 'the web', 'run_system': 'read one of his connected systems', 'draw_image': 'draw a picture',
     'tick': 'tick a to-do', 'todos': 'change the to-do list', 'set_level': 'its level', 'skills': "his company's skills",
     'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
-    'new_task': 'a separate job as its own task', 'ask_stronger': 'ask a stronger model one question', 'note_peers': 'a note to another coding agent',
-    'add_to_task': 'a note and files on another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
-    'find_repos': 'git checkouts you may use', 'withdraw_draft': 'take back a card not sent',
+    'new_task': 'a separate job as a task', 'ask_stronger': 'ask a stronger model', 'note_peers': 'a note to another coding agent',
+    'add_to_task': 'notes and files to another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
+    'find_repos': 'git checkouts you may use', 'withdraw_draft': 'take back an unsent card',
     'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "his step on the browser's page - a sign-in, a code, a payment",
-    'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer a meeting invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
-    'share': 'share a report or dashboard, as a card'}
+    'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer an invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
+    'share': 'share a report or dashboard, as a card', 'add_skill': 'add or change his skill, as a card'}
 # ...AND WHAT find_tools NAMES IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's tools again on its
 # notifications/tools/list_changed (server.mcp_rpc sends it with find_tools' answer), and Codex adds the new ones to that turn's very next
 # request, after what went before, so the cached prefix stays. A found tool is called by its own name - no wrapper, nothing read again
@@ -1624,6 +1633,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         was = verdicts.unsent(store, tid)
         return _j(replaced(store, doors, tid, was, doors['meeting'](tid, calwrite.from_people({k: v for k, v in a.items() if k != 'replaces'}, store, tid)), a.get('replaces'), 'the invite takes its place'))
     if name == 'share': return _j(doors['share'](tid, a))
+    if name == 'add_skill':
+        from .proposals import ADDS
+        if not str(a.get('file') or a.get('text') or '').strip(): raise ValueError(wrong(name, 'neither `file` nor `text` was given - no card was raised', a, 'file', 'text'))
+        p = {'action': 'add_skill', ADDS: skill_pack(store, tid, a.get('file') or '', a.get('text') or '', str(a.get('skill') or '')),
+             **({'why': str(a['why'])} if a.get('why') else {})}
+        return _j(doors['propose'](tid, p))
     if name == 'propose': return _versioned(store, tid, a, doors)
     raise ValueError(no_tool(name))
 
@@ -1723,7 +1738,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
     if k == 'git': rest = git_act(store, tid, a)
-    if k == 'routine': rest = routine_act(store, a)
+    if k == 'routine': rest = routine_act(store, a, tid)
     # ...ITS WORDS ONCE (the visual check, 2026-12-01: a DELETE's SQL stood as `text` and as `query` - in the box, as a row and in the head): words
     # that only repeat a field the act runs are not a field of their own, where its words are not `text` itself
     if k == 'system':
@@ -1768,12 +1783,48 @@ def git_act(store, tid: int, a: dict) -> dict:
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,
 # "change_routine" refused for `routine`, a `title` that renamed it): one he has by that title or number is changed, a new title is a new one
 ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'rename', 'why')
-def routine_act(store, a: dict) -> dict:
-    from . import workflows
+def routine_act(store, a: dict, tid=None) -> dict:
+    from . import skills, workflows
     name, keep = str(a.get('routine') or '').strip(), {x: a[x] for x in ROUTINE if a.get(x) not in (None, '')}
+    # ...ITS SKILL, WHERE IT IS NOT YET HIS, RIDES ON ITS CARD (proposals.ADDS): `skill` the path of a SKILL.md, a skill's folder or a .zip
+    if (uses := str(keep.get('skill') or '').strip()) and skills.read(uses.lstrip('/')) is None and tid is not None and skill_at(store, tid, uses):
+        from .proposals import ADDS
+        keep[ADDS] = skill_pack(store, tid, uses); keep['skill'] = keep[ADDS]['slug']
     if a.get('text') not in (None, '') and 'prompt' not in keep: keep['prompt'] = a['text']       # ...its instructions are the card's words
     if not name or workflows.named_setup(store, name): return {'action': 'change_routine', **({'routine': name} if name else {}), **keep}
     return {'action': 'save_routine', 'title': name, **keep, **({'why': str(a['goal'])} if a.get('goal') and not a.get('why') else {})}
+
+
+# A SKILL AN AGENT BRINGS IS READ AS AN IMPORT IS (skillshare.pack): from where it may read (the read gate's own judge - never Taskuary's data or
+# a sign-in place, and what This computer keeps out, kept out), a SKILL.md, a skill's folder whole or a .zip - or its SKILL.md given as words
+def skill_at(store, tid, raw):
+    "The file or folder `raw` names that task `tid`'s agent may read - a bare name read against its work folder - or None."
+    from pathlib import Path
+    from . import outputs, readgate
+    try:
+        q = Path(str(raw or '').strip().strip('"\'')).expanduser()
+        p = (q if q.is_absolute() else outputs.work_folder(int(tid)) / q).resolve()
+        if not str(raw or '').strip() or not p.exists() or any(readgate.judge(store, tid, [str(p)])): return None
+        return p
+    except (OSError, ValueError): return None
+
+
+def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dict:
+    "skillshare.pack of the skill `raw` names (or `text`, its SKILL.md) - a ValueError saying why it is none, and the way on."
+    from . import skillshare
+    files = [(skillshare.skills.FILE, str(text).encode('utf-8'))] if str(text or '').strip() else None
+    if files is None:
+        if (p := skill_at(store, tid, raw)) is None:
+            raise ValueError(refusal(f'{echo(raw)!r} is no file or folder this task may read - no card was raised',
+                                     "give the full path of the skill's SKILL.md, its folder or a .zip, or its SKILL.md whole in `text`"))
+        if p.is_dir():
+            got = [f for f in sorted(p.rglob('*')) if f.is_file() and not f.is_symlink()][:skillshare.MAX_FILES + 1]
+            files = [(f.relative_to(p).as_posix(), f.read_bytes()) for f in got if f.stat().st_size <= skillshare.MAX_FILE] or [('', b'')]
+        else: files = [(p.name, p.read_bytes())]
+    try: return skillshare.pack(files, into)
+    except skillshare.Refused as e:
+        raise ValueError(refusal(f'{e} - no card was raised', 'fix what it says and call again; a skill is a SKILL.md with `name` and `description` '
+                                 'in its frontmatter and how the job is done under it')) from e
 
 
 # A FIELD THE CARD DOES NOT USE IS SAID SO IN ITS ANSWER (the design audit, 2026-11-27: `subject` rode on almost every reply, `title` on others -

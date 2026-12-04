@@ -58,6 +58,10 @@ TABLE = {
                               'Call hand_over with that page: he pays there himself, and you are told when he is done.'),
     'own_data':          Rule(NEVER, "Taskuary's own data and settings are never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
+    # ...and of that data, his skills: they come in through their own door, on his press (the owner, 2026-12-04: walled from the folder, an agent
+    # handed him a file to import by hand)
+    'own_skills':        Rule(NEVER, "his skills are kept in Taskuary's own data, which an agent never reads or writes directly",
+                              "Read one with the skills tool; add one, or change one he has, with add_skill - one card, and his press saves it."),
     'secret':            Rule(NEVER, "where sign-ins and keys are kept is never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     'signature':         Rule(NEVER, "his saved signature is placed only by Taskuary's own sign-form door",
@@ -119,6 +123,11 @@ def decide(acts) -> tuple:
 def held(acts) -> list:
     "The acts that wait for his press or are walled - what a road puts on a card or says as a wall; [] runs."
     return decide(acts)[1] if decide(acts)[0] != RUN else []
+
+
+def instead(why_: str) -> str:
+    "The way on of the never-rule said in words `why_` (a gate that kept only its why) - '' for words no rule says."
+    return next((r.way_on for r in TABLE.values() if r.outcome == NEVER and r.why == str(why_ or '').strip()), '')
 
 
 def wall_of(acts) -> tuple:

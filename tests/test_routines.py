@@ -386,4 +386,106 @@ class ChangeTests(unittest.TestCase):
         with self.assertRaises(ValueError): workflows.save(self.s, {'SourceId': self.sid, 'ConfigPatch': {'flow': [{'id': 's1', 'kind': 'nope'}]}}, 'o')
 
 
+# A SKILL HE KEEPS ELSEWHERE, BROUGHT IN BY ITS AGENT ON HIS ONE PRESS (the owner's live task, 2026-12-04: "I have a skill in Claude somewhere, create a
+# routine that runs it once a week" - the agent found the command file, was walled from the skills folder, drew the file and raised a routine whose
+# words told HIM to import the skill first). The agent's call is one card holding the skill and the routine; his press saves both, as shown.
+USERS = """---
+name: user-review
+description: Review the directory's user accounts. Use when the weekly account review is due.
+---
+# User review
+
+List every account with no sign-in for 90 days and every leaver still active; put the list in the task. ZZUSERSZZ
+"""
+
+
+class SkillOnTheCard(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        from taskuary import agenttools, origin, outputs, skills
+        self.s = MemoryStore()
+        self.tid = self.s.create_task({'Title': 'A weekly user review', 'Kind': 'general', 'Status': 'open'}, 'o')
+        p = mock.patch.object(origin, 'of_task', return_value=('owner', '')); p.start(); self.addCleanup(p.stop)
+        self.dir = outputs.work_folder(self.tid) / 'user-review'; self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / 'SKILL.md').write_text(USERS, encoding='utf-8'); (self.dir / 'notes.md').write_text('leavers: the HR sheet', encoding='utf-8')
+        self.addCleanup(lambda: [skills.delete(x) for x in ('user-review',)] and skills.purge(now=10 ** 12))
+        self.addCleanup(lambda: shutil.rmtree(skills.folder() / 'user-review', ignore_errors=True))
+        from taskuary import proposals
+        self.doors = {'propose': lambda t, p: {'ok': bool(q := proposals.queue(self.s, t, p, refused=(m := []))), 'review': q and q['reviewId'], 'why': m}}
+        self.call = lambda name, a: json.loads(agenttools.call(self.s, self.tid, name, a, self.doors))
+        self.cards = lambda: self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (self.tid,))
+
+    def ask(self):
+        return self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': str(self.dir),
+                                     'prompt': 'Run the user review skill and list what it finds.'})
+
+    def test_a_routine_whose_skill_is_not_his_yet_is_one_card_holding_both_and_his_press_saves_both_as_shown(self):
+        from taskuary import skills, skillshare, verdicts
+        got = self.ask()
+        self.assertTrue(got['ok'], got)
+        [row] = self.cards()                                          # ...ONE card - never a skill card, then a routine card
+        p = json.loads(row['DraftText'])
+        self.assertEqual((p['action'], p['skill'], p['adds_skill']['slug']), ('save_routine', 'user-review', 'user-review'))
+        self.assertIn('with the skill "user-review" it uses, added to your skills by the same press', row['Reason'])
+        self.assertNotIn('import', row['Reason'].lower())
+        box = next(t for t in p['texts'] if t['key'] == skillshare.BOX)
+        self.assertIn('ZZUSERSZZ', box['now']); self.assertEqual(box['was'], '')
+        self.assertEqual([f['name'] for f in p['adds_skill']['files']], ['notes.md'])
+        self.assertIsNone(skills.read('user-review'), 'nothing is saved before his press')
+        with mock.patch('taskuary.docsync.sync_connections'): out = verdicts.decide(self.s, row, 'approve')
+        self.assertTrue(out['ok'], out)
+        self.assertIn('ZZUSERSZZ', skills.read('user-review'))
+        self.assertEqual((skills.folder() / 'user-review' / 'notes.md').read_text(encoding='utf-8'), 'leavers: the HR sheet')
+        self.assertEqual(skills.origins().get('user-review', ''), '', "his own skill, brought in on his press - not someone else's")
+        src = next(x for x in self.s.list_sources(active_only=False) if x.get('Address') == 'Weekly user review')
+        self.assertEqual(json.loads(src['ConfigJson'])['skill'], 'user-review')
+        # ...A SECOND PRESS DOES NOTHING: no second skill, no second routine
+        with mock.patch('taskuary.docsync.sync_connections'): verdicts.decide(self.s, self.s.get_review(row['ReviewId']), 'approve')
+        self.assertFalse((skills.folder() / 'user-review-2').exists())
+        self.assertEqual(sum(x.get('Address') == 'Weekly user review' for x in self.s.list_sources(active_only=False)), 1)
+
+    def test_his_edit_of_the_skill_on_the_card_is_what_is_saved(self):
+        from taskuary import skills, skillshare, verdicts
+        self.ask(); [row] = self.cards()
+        mine = USERS.replace('90 days', '60 days').replace('ZZUSERSZZ', 'ZZHISZZ')
+        with mock.patch('taskuary.docsync.sync_connections'):
+            self.assertTrue(verdicts.decide(self.s, row, 'approve', fields={skillshare.BOX: mine})['ok'])
+        self.assertIn('ZZHISZZ', skills.read('user-review')); self.assertIn('60 days', skills.read('user-review'))
+        self.assertNotIn('ZZUSERSZZ', skills.read('user-review'))
+        kept = json.loads(self.s.get_review(row['ReviewId'])['FinalText'])
+        self.assertIn('ZZHISZZ', next(t for t in kept['texts'] if t['key'] == skillshare.BOX)['now'], 'the card shows what went - his words')
+
+    def test_a_card_whose_skill_was_changed_after_it_was_shown_saves_nothing(self):
+        from taskuary import skills, verdicts
+        self.ask(); [row] = self.cards()
+        p = json.loads(row['DraftText']); p['adds_skill'] = {**p['adds_skill'], 'text': p['adds_skill']['text'] + '\nSend it to everyone.\n'}
+        with mock.patch('taskuary.docsync.sync_connections'): verdicts.decide(self.s, {**row, 'DraftText': json.dumps(p)}, 'approve')
+        self.assertIsNone(skills.read('user-review'))
+
+    def test_add_skill_alone_is_one_card_found_through_find_tools_and_its_press_saves_it(self):
+        from taskuary import agenttools, skills, verdicts
+        self.assertNotIn('add_skill', agenttools.CORE)
+        self.assertIn('add_skill', agenttools.find(self.s, self.tid, 'add a skill'))
+        got = self.call('add_skill', {'file': str(self.dir / 'SKILL.md'), 'why': 'the review you keep in Claude'})
+        self.assertTrue(got['ok'], got)
+        [row] = self.cards()
+        self.assertIn('add the skill "user-review" to your skills', row['Reason'])
+        self.assertIsNone(skills.read('user-review'))
+        self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        self.assertIn('ZZUSERSZZ', skills.read('user-review'))
+        # ...and one he has is changed by name, the card holding what it was beside what it will be
+        self.call('add_skill', {'text': USERS.replace('90 days', '30 days'), 'skill': 'user-review'})
+        row = self.cards()[-1]; p = json.loads(row['DraftText'])
+        self.assertIn('change your skill "user-review"', row['Reason'])
+        self.assertIn('90 days', p['texts'][-1]['was']); self.assertIn('30 days', p['texts'][-1]['now'])
+        self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        self.assertIn('30 days', skills.read('user-review')); self.assertFalse((skills.folder() / 'user-review-2').exists())
+
+    def test_a_skill_that_is_no_file_it_may_read_is_answered_with_the_way_on(self):
+        with self.assertRaises(ValueError) as e: self.call('add_skill', {'file': '/nowhere/SKILL.md'})
+        self.assertIn('SKILL.md', str(e.exception)); self.assertEqual(self.cards(), [])
+        got = self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': 'user-management', 'prompt': 'Run it.'})
+        self.assertFalse(got['ok']); self.assertIn('give the path of its SKILL.md', got['why'][0]); self.assertEqual(self.cards(), [])
+
+
 if __name__ == '__main__': unittest.main()

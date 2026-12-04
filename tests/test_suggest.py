@@ -312,3 +312,89 @@ def test_his_line_kept_on_the_real_road_carries_the_facts_and_reads_as_his_words
     line = next(c for c in st.list_comments(tid, internal=True) if 'Email Erin Blake the quote' in str(c['Body']))
     assert general.line_said(line)['text'].endswith('[Erin Blake] the person: Erin Blake <erin@northwind.example>'), 'the agent hears the address'
     assert general.his_line(line)['text'] == 'Email Erin Blake the quote', 'his line on screen is what he typed'
+
+
+# ---- context, not letters: the systems his line names bring their own steps --------------------------------------------------------------
+
+@pytest.fixture
+def sql(w):
+    """Finance SQL (a SQL Server card) beside Teams and Telegram; its catalogue lists three tables through the card's own executor - the
+    stand-in answers the listing query only, and counts how often it was read."""
+    from taskuary import reports
+    for t, n in (('teams', 'Microsoft Teams'), ('telegram', 'Telegram')): w.save_connector({'Type': t, 'Name': n, 'Active': 1, 'Secret': 'x'}, 't')
+    cid = w.save_connector({'Type': 'mssql', 'Name': 'Finance SQL', 'Active': 1, 'Secret': 'x'}, 't')
+    ran = []
+    def run(cfg):
+        ran.append(cfg)
+        assert 'INFORMATION_SCHEMA.TABLES' in cfg['query'] and cfg['connector_id'] == cid
+        return reports.rows_out([{'s': 'dbo', 'n': 'Invoices'}, {'s': 'dbo', 'n': 'Vendors'}, {'s': 'ap', 'n': 'Payments'}], 500)
+    suggest.forget()
+    with mock.patch.dict(reports.REGISTRY, {'mssql': run}): yield w, cid, ran
+
+
+def test_a_system_named_in_his_line_brings_its_own_steps_not_one_letter_hits(sql):
+    "The owner's line, 2026-12-04: '... check in Microsoft SQL Server on t' offered Teams, GitHub and Telegram on the letter 't' and the word 'on'."
+    w, cid, _ = sql
+    line = 'Email Erin Blake can you check in Finance SQL on t'
+    for rank in (False, True):
+        got = picks(suggest.chips(w, line, rank=rank))
+        assert got[0] == ('action', 'Query Finance SQL'), got
+        assert not [l for _, l in got if 'Teams' in l or 'Telegram' in l], got
+    q = next(c for c in suggest.chips(w, line)['chips'] if c['label'] == 'Query Finance SQL')
+    assert q['id'] == f'read:{cid}:mssql' and q['span'] == [len(line), len(line)] and q['match'] == '', 'his words stay; the act goes after them'
+    # ...and a one- or two-letter fragment after a short word brings nothing by itself where no system is named
+    assert suggest.chips(w, 'can you look at this on t')['chips'] == []
+    assert not [c for c in suggest.chips(w, 'please check on te')['chips'] if c['kind'] == 'action']
+    assert ('action', 'Message on Microsoft Teams') in picks(suggest.chips(w, 'please check on tea')), 'three letters of its name still find it'
+    # ...the database named by its card's own words too: 'sql' anywhere in the line
+    assert ('action', 'Query Finance SQL') in picks(suggest.chips(w, 'pull the numbers from sql and '))
+
+
+def test_after_query_its_tables_are_picks_read_from_its_own_catalogue_at_the_pause(sql):
+    w, cid, ran = sql
+    line = 'can you check in Finance SQL on t '
+    q = {'kind': 'action', 'id': f'read:{cid}:mssql', 'label': 'Query Finance SQL'}
+    text = line + 'Query Finance SQL '
+    tok = [[len(line), len(line) + len(q['label'])]]
+    assert not [c for c in suggest.chips(w, text + 'inv', picked=[q], skip=tok)['chips'] if c['kind'] == 'table'], 'a keystroke never reads the system'
+    assert ran == []
+    suggest.chips(w, text, picked=[q], skip=tok, rank=True)                     # ...his pause: read once, kept
+    assert len(ran) == 1 and ran[0]['max_rows'] == suggest.TABLES_MAX
+    right_after = picks(suggest.chips(w, text, picked=[q], skip=tok))
+    assert [l for k, l in right_after if k == 'table'] == ['table dbo.Invoices', 'table dbo.Vendors', 'table ap.Payments'], 'in its own order'
+    out = suggest.chips(w, text + 'inv', picked=[q], skip=tok)['chips']
+    assert [(c['kind'], c['label']) for c in out][:1] == [('table', 'table dbo.Invoices')]
+    inv = out[0]
+    assert inv['id'] == f'{cid}:dbo.Invoices' and inv['match'] == 'inv' and inv['span'] == [len(text), len(text) + 3]
+    for t in ('inv', 'invo'): suggest.chips(w, text + t, picked=[q], skip=tok, rank=True)
+    assert len(ran) == 1, 'cached per system: not read again within its TTL'
+    # ...a table never comes where its system is not in his line
+    assert not [c for c in suggest.chips(w, 'send the inv', rank=True)['chips'] if c['kind'] == 'table']
+    # ...his picks reach the agent as facts, read again from the store and the system's own listing
+    said = suggest.facts(w, [q, {'kind': 'table', 'id': inv['id'], 'label': inv['label']}, {'kind': 'table', 'id': f'{cid}:dbo.Nothing'}])
+    assert said.splitlines() == [f'[Query Finance SQL] the act: query Finance SQL - run_system type mssql, connector_id {cid}',
+                                 f'[table dbo.Invoices] the table: dbo.Invoices in Finance SQL (connector_id {cid})']
+
+
+def test_the_decision_model_judges_against_his_whole_line_and_the_systems_it_names(sql):
+    w, cid, _ = sql
+    seen = {}
+    def ask(key, state, questions, timeout=20, **kw):
+        seen.update(state=state, questions=[c for _i, c in questions.values()])
+        return {n: (('Query Finance SQL' in c), 0.9 if 'Query Finance SQL' in c else 0.01) for n, (_i, c) in questions.items()}
+    line = 'Email Erin Blake can you check in Finance SQL on t'
+    with mock.patch('taskuary.decide.ask', side_effect=ask):
+        out = suggest.chips(w, line, rank=True)
+    assert f'HE IS TYPING: {line}' in seen['state'] and 'HIS LINE NAMES: Finance SQL (Microsoft SQL Server connection)' in seen['state']
+    assert 'He is reaching for the act: Query Finance SQL' in seen['questions']
+    assert [c['label'] for c in out['chips']] == ['Query Finance SQL'] and out['ranker'] == 'typesafe'
+
+
+def test_the_keystroke_list_stays_fast_with_a_system_named(sql):
+    import time
+    w, _, _ = sql
+    suggest.chips(w, 'warm')
+    line = 'Email Erin Blake can you check in Finance SQL on the invoices table for la'
+    t0 = time.perf_counter()
+    for i in range(20, len(line)): suggest.chips(w, line[:i])
+    assert (time.perf_counter() - t0) / (len(line) - 20) < 0.01

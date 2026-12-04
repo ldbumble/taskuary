@@ -36,6 +36,20 @@ ENGINES = {
 }
 PROBE = {'oracle': 'SELECT 1 FROM DUAL'}           # the card's Test: Oracle has no FROM-less SELECT
 
+# WHAT A DATABASE HOLDS, BY ITS OWN CATALOGUE (the owner, 2026-12-04: "meaning it should say query then table x.."): one read-only listing of
+# its tables and views, as rows {s: schema, n: name}, run by the card's own executor like any query (suggest.tables). The SQL standard's
+# INFORMATION_SCHEMA where the engine has it; the engines without it say theirs. BigQuery lists per dataset only: none here.
+_STANDARD = ("SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA NOT IN "
+             "('INFORMATION_SCHEMA', 'information_schema', 'pg_catalog', 'sys', 'crdb_internal', 'pg_extension') ORDER BY 1, 2")
+CATALOGUE = {'mysql': "SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY 2",
+             'oracle': 'SELECT USER AS s, TABLE_NAME AS n FROM USER_TABLES ORDER BY 2',
+             'sqlite': "SELECT '' AS s, name AS n FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY 2",
+             'clickhouse': 'SELECT database AS s, name AS n FROM system.tables WHERE database = currentDatabase() ORDER BY 2',
+             'bigquery': ''}
+def catalogue(engine: str) -> str:
+    "The read-only query that lists `engine`'s tables as {s, n} rows - '' where it has none to run without more said."
+    return CATALOGUE.get(engine, _STANDARD) if engine in SQL else ''
+
 
 # WHAT A SQL STATEMENT DOES IS ITS GRAMMAR (walk 35: a DELETE's card read "Read this query: DELETE FROM ..."): its own leading keyword, past
 # comments and brackets - a WITH's by the statement its CTEs lead into. Structure, never meaning.

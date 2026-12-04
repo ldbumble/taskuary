@@ -195,3 +195,17 @@ test("the layer behind the words is laid over the box again once a line of his, 
   assert.equal(relayOnce(held, "Ray says h", box, off), true, "his next key may correct it once more");
   assert.equal(relayOnce({ current: null }, "Ray", box, { top: 100.6, left: 600.3 }), false, "under half a pixel off: nothing to do");
 });
+
+test("a step of a system his line names goes after his words; then its table swaps only the letters that start it", () => {
+  const line = "check in Finance SQL on t";
+  const QUERY = { kind: "action", id: "read:7:mssql", label: "Query Finance SQL", sub: "read on Finance SQL", span: [line.length, line.length], match: "" };
+  let b = pick(line, [], QUERY, line.length);
+  assert.equal(b.text, "check in Finance SQL on t Query Finance SQL ", "his words kept - 'in Finance SQL' is never swapped");
+  assert.deepEqual(picked(b.toks), [{ kind: "action", id: "read:7:mssql", label: "Query Finance SQL" }]);
+  const typed = b.text + "inv", at = b.text.length;
+  const INV = { kind: "table", id: "7:dbo.Invoices", label: "table dbo.Invoices", sub: "in Finance SQL", span: [at, at + 3], match: "inv" };
+  b = pick(typed, b.toks, INV, typed.length);
+  assert.equal(b.text, "check in Finance SQL on t Query Finance SQL table dbo.Invoices ");
+  assert.deepEqual(picked(b.toks).map((t) => t.kind), ["action", "table"]);
+  assert.deepEqual(skipOf(b.toks).length, picked(b.toks).length, "the page sends its tokens and their places in one order");
+});

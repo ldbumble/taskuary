@@ -844,7 +844,7 @@ const META = {
     howto: ["Create a key at console.subq.ai → API keys.",
       "Paste it under Credentials, then pick a chat model (a Savant) and, if you want another than the latest, a decision model (a Snap) from what your key lists.",
       "Test asks Snap one real question and Savant one real completion, and reports each - or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
-      `Then pick it under ${placeName("sorting")} → Where reports go, and under Settings → Assistant → Ranked by for the order of what you pick as you type.`,
+      `Then pick it under ${placeName("sorting")} → Where reports go. To order what you pick as you type, choose it under Settings → Assistant → Ranked by.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   ollama: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["base_url (default http://127.0.0.1:11434)", "base_url"], ["model — required, e.g. llama3.2 / qwen2.5", "model"]],

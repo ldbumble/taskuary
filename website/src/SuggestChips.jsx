@@ -6,7 +6,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import api from "./api.js";
-import { KIND_WORDS, boxKey, cut, onListKey, pick, picked, picking, placeList, reconcile, segments, skipOf, suggester } from "./suggest.js";
+import { KIND_WORDS, boxKey, cut, onListKey, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "./suggest.js";
 
 // The tokens a box's line carries, for the door that sends it: `list` is what is in the box now ({kind, id, label}), read at the send
 export function usePicks() { return useRef({ list: [] }).current; }
@@ -74,7 +74,7 @@ export function useSuggest({ text = "", put = null, where = "box", taskId = null
 // THE LAYER BEHIND THE BOX'S WORDS: the same words, laid out as the box lays them out, invisible but for each token's chip - so a token reads
 // as one unit while the words stay the box's own (the caret, the selection, the undo). Its mark - where the list's words start - places the list.
 function TokenLayer({ sg, onCaret }) {
-  const layer = useRef(null), caretMark = useRef(null), refit = useRef(null), [box, setBox] = useState(null);
+  const layer = useRef(null), caretMark = useRef(null), refit = useRef(null), fixed = useRef(null), [box, setBox] = useState(null);
   useLayoutEffect(() => {
     const el = fieldOf(sg.mark.current); if (!el) return undefined;
     // ...laid over the box by where both stand on screen: the layer moved by how far it is drawn from the box (an offset alone left it a line low)
@@ -93,7 +93,7 @@ function TokenLayer({ sg, onCaret }) {
     if (!layer.current || !box || !el) return;
     layer.current.scrollTop = box.scroll;
     const r = el.getBoundingClientRect(), l = layer.current.getBoundingClientRect();
-    if (Math.abs(r.top - l.top) > 0.5 || Math.abs(r.left - l.left) > 0.5) refit.current?.();
+    if (relayOnce(fixed, sg.text, r, l)) refit.current?.();
   });
   useLayoutEffect(() => { if (caretMark.current) onCaret(caretMark.current.getBoundingClientRect()); });
   if (!box) return null;

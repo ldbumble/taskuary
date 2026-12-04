@@ -27,6 +27,14 @@ def _frozen(kind: str, state, old: dict, new: dict) -> list:
     return [k for k in keys if k in old and old[k] not in (None, '') and k in new and new[k] != old[k]]
 
 
+def _ends(body: dict) -> None:
+    """A TURN NEVER ENDS BEFORE IT STARTED (CI, 2026-12-04): its start is the clock's, its end often a stamp of whole seconds - an answer's
+    filing time, a run's - and read as given the turn ended up to a second before it began. Such an end is its start."""
+    try:
+        if body.get('ended') and body.get('started') and float(body['ended']) < float(body['started']): body['ended'] = body['started']
+    except (TypeError, ValueError): pass
+
+
 def _strict() -> bool: return 'PYTEST_CURRENT_TEST' in os.environ
 
 
@@ -69,6 +77,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
             n = old['Id']
         else:
             body = dict(body or {})
+            if kind == 'turn': _ends(body)
             try:
                 cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                        (int(tid), key, kind, _parent(store, tid, parent), _when(body.get('at') if at is None else at), src, json.dumps(body, default=str), state))
@@ -80,7 +89,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 _update(store, tid, old, state, body); store.cx.commit(); n = old['Id']
             else:
                 n = cur.lastrowid
-                if kind != 'turn' and parent is None: _goes_on(store, tid, n)
+                if kind != 'turn' and parent is None and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 if kind == 'turn' and parent is None: n = _under_it(store, tid, n)
                 store.cx.commit()
     _poke(store, tid)
@@ -103,6 +112,15 @@ def _under_it(store, tid: int, n: int) -> int:
         store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],))       # ...its row again, after the turn: the same key, body and state
         store.cx.execute(f"INSERT INTO chatlog ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [r[c] + 1 if c == 'Rev' else r[c] for c in cols])
     return n
+
+
+def _came_up(store, tid: int, kind: str, src) -> bool:
+    """A CARD THAT WAITED BEHIND ANOTHER, COME UP AT THE FOOT, NEVER SPLITS THE TURN AT WORK (CI under load, 2026-12-04): written before the
+    turn's row it is moved under it (_under_it) and the turn stands whole above it; written a beat after, the turn was cut there and went on under
+    the card - where nothing of the agent's is drawn, so his line read with no turn at work under it. Either order is now the same."""
+    if kind != 'card' or not (rid := str(src or '').partition('review:')[2]).isdigit(): return False
+    from .cardqueue import waited
+    return waited(store, tid, int(rid))
 
 
 def forget(store, tid: int, key: str) -> None:
@@ -144,6 +162,7 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
     new = {k: v for k, v in {**body, **(patch or {})}.items() if not (k in (patch or {}) and v is None)}     # ...a None in the patch takes that field off
     st = old['State'] if state is None else state
     if old['Kind'] == 'turn' and st == 'done' and not new.get('ended'): new['ended'] = time.time()      # ...every turn set done says when (turnend.close_row_)
+    if old['Kind'] == 'turn': _ends(new)
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
     return True
@@ -327,8 +346,11 @@ def reconcile(store, tid: int) -> None:
     # hand-over took and its session is busy with it - working from then on, `opening` (_now) until its prompt is out
     # ...and its hand-over written (a turn heard from the row's own time on): a session is busy from the moment it takes the floor, before it takes
     # what waits (send_prompt), and a hand-over held up there reads starting still
-    if (t := _live(store, tid)) and t['State'] == 'starting' and getattr(general._live_of(int(tid)), 'busy', False) and \
-            store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])): update(store, tid, t['Key'], state='working')
+    # ...READ AND SET IN ONE STEP under the store's lock (CI, 2026-12-04): an answer filed between the read of "starting" and the write of
+    # "working" ended the turn, and this write lit it again - the next answer then wrote over the one it had
+    with store.lock:
+        if (t := _live(store, tid)) and t['State'] == 'starting' and getattr(general._live_of(int(tid)), 'busy', False) and \
+                store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])): update(store, tid, t['Key'], state='working')
     logged(store, tid)
 
 
@@ -1418,12 +1440,16 @@ def _advance(store, tid: int) -> None:
         # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
         if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
         if st not in ('pending', 'held'): settle(k, r, rv)
+    # ...WHERE IT STANDS AND ITS ROW, ONE STEP under the store's lock (the routine run, CI 2026-12-04): its turn was read as not begun, the run
+    # wrote that turn's row, and the card went in loose under it - which cut the turn at work there, its words under the card
     for rid, u in first.items():
         if f"r:{rid}" not in keys and (rv := by.get(rid)):
-            put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
-                parent=_foot_of(store, tid, rv, live=cardqueue.waited(store, tid, rid)), state='pending', src=f"review:{rid}")
+            with store.lock:
+                put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
+                    parent=_foot_of(store, tid, rv, live=cardqueue.waited(store, tid, rid)), state='pending', src=f"review:{rid}")
     for rid in own:
-        if f"r:{rid}" not in keys: put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
+        if f"r:{rid}" not in keys:
+            with store.lock: put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_turn_of(store, tid, by[rid]), state='pending', src=f"review:{rid}")
     # ...its step on the card it is the next press of only: pressed, that card is done; taken back or moved past, the card is as it was
     for k, r in rows.items():
         if k.count(':') == 1 and (want := steps.get(r['b'].get('review'))) != r['b'].get('step'): update(store, tid, k, step=want)
@@ -1443,7 +1469,7 @@ def _advance(store, tid: int) -> None:
         c = _card(rv) if rv['Status'] != 'pending' else {**_card(rv), 'status': 'passed'}       # ...moved past, as a row that stood reads (above)
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent (card.drawn: greyed where it stood)
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
-        put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
+        with store.lock: put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
         if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
 
 

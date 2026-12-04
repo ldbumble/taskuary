@@ -675,10 +675,12 @@ def execute(store, src, tid, trigger='manual', llm=None, mail: dict = None) -> d
     and every place it writes stay the same, else proposed to the owner - at most MAX_REPAIRS times in one run."""
     from . import workflows
     cfg, sid = workflows.cfg_of(src), src.get('SourceId')
-    steps, title, t0 = steps_of(cfg), cfg.get('title') or src.get('Address') or 'Workflow', time.time()
+    steps, title = steps_of(cfg), cfg.get('title') or src.get('Address') or 'Workflow'
     if llm is None and any(s.get('kind') in ('ai', 'draft') for s in steps): llm = _llm(store)
     ctx, recs, repairs = context(cfg, trigger, sid, mail=mail), [], []
     at, ref = datetime.now().strftime('%Y-%m-%d %H:%M:%S'), task_ref(tid)
+    from .conversation import ep
+    t0 = ep(at)         # ...ONE CLOCK FOR A RUN'S START: its stamp (whole seconds), so its turn's end (flow.turn: at + ms) is when it ended
     rec = {'at': at, 'type': 'flow', 'title': title, 'trigger': trigger, 'subject': f'{title} → {ref} (steps)', 'task_id': tid, 'steps': recs,
            **({'inputs': json.dumps({'mail': mail}, default=str)} if mail else {})}      # kept for a run that goes on after a yes (resume)
     rid = store.add_report_run(sid, rec); rec['run_id'] = rid
@@ -852,7 +854,10 @@ def resume(store, fr: dict, result: dict = None) -> dict | None:
     with workflows._LOCK: workflows._STARTING.add(tid)
     store.set_report_run_steps(run['runId'], recs, summary='')         # walking again: a restart from here is a cut run (keep_cut_runs)
     llm = _llm(store) if any(s.get('kind') in ('ai', 'draft') for s in steps[start:]) else None
-    try: return _walk(store, src, tid, trigger, llm, ctx, recs, list(run.get('repairs') or []), rec, start, time.time() - (run.get('ms') or 0) / 1000)
+    # ...its span from the run's own stamp, the wait for his yes in it: a span of working time alone put a resumed run's end (at + ms) before
+    # the turn it went on in had started (Windows CI, 2026-12-04)
+    from .conversation import ep
+    try: return _walk(store, src, tid, trigger, llm, ctx, recs, list(run.get('repairs') or []), rec, start, ep(rec['at']) or time.time())
     finally:
         with workflows._LOCK: workflows._STARTING.discard(tid)
         from . import chatlog

@@ -1739,24 +1739,30 @@ def summary_ends(store, tid: int, summ, asks=()) -> None:
     # ...and an answer it waited on, read in this turn, is the end of that wait: nothing is left (waiton.settle - any other turn leaves it)
     try: waiton.settle(store, tid, over=True)
     except Exception as e: logger.debug(f'task {tid}: its wait was not ended - {e}')
-def file_summary(store, tid: int, summ, rid=None) -> None:
-    "The turn's summary filed as the task's (SUMMARY_TYPE) - after its answer `rid` where the road files one - with what it says learned."
-    if not summ: return
-    take_corrections(store, tid, summ.pop('corrections', None))     # learned quietly, never drawn
-    take_check(store, tid, summ.pop('check_back', None))
-    # ...and WHICH draft this turn left - its id, never its words: what goes to the sender lives in the draft alone (2026-11-04). Once a
-    # newer entry comes, the turn is history and that draft stays in it read-only (the owner, 2026-11-05: "it's there but no longer
-    # clickable. it was a draft that is part of the history of the chat")
-    # ...and the draft's words as this turn left them, in a table of their own (store.snap_draft): the next turn rewrites it in place.
-    # A turn that left it untouched names none (`[]`), so one draft is drawn once per turn that wrote it, with that turn's words
-    if rid is not None:
-        try:
-            rv = store.pending_review(tid)
-            if rv and str(rv.get('DraftText') or '').strip():
-                summ['drafted'] = [{'review': int(rv['ReviewId'])}] if store.snap_draft(int(rv['ReviewId']), rid) else []
-        except Exception as e: logger.debug(f'task {tid}: the turn draft was not kept with it - {e}')
-    store.add_comment(tid, 'assistant', SUMMARY_TYPE, json.dumps(summ))
-    if 'on_you' in summ: store.set_on_you(tid, summ['on_you'], 'assistant')     # no list said: the steps stay as they are
+def file_summary(store, tid: int, summ, answer: str = None) -> int | None:
+    """The turn's summary filed as the task's (SUMMARY_TYPE), with what it says learned. `answer`: the turn's words, filed first as the task's
+    answer IN THE SAME STEP under the store's lock (Windows CI, 2026-12-04: a read between the two drew the finished turn with no summary, the
+    next with it) - a chat read begins under that lock, so it sees both or neither. -> the answer's CommentId, None where none was filed."""
+    if summ:
+        take_corrections(store, tid, summ.pop('corrections', None))     # learned quietly, never drawn
+    with store.lock:
+        rid = store.add_comment(tid, 'assistant', ASSISTANT_TYPE, answer) if answer is not None else None
+        if not summ: return rid
+        take_check(store, tid, summ.pop('check_back', None))
+        # ...and WHICH draft this turn left - its id, never its words: what goes to the sender lives in the draft alone (2026-11-04). Once a
+        # newer entry comes, the turn is history and that draft stays in it read-only (the owner, 2026-11-05: "it's there but no longer
+        # clickable. it was a draft that is part of the history of the chat")
+        # ...and the draft's words as this turn left them, in a table of their own (store.snap_draft): the next turn rewrites it in place.
+        # A turn that left it untouched names none (`[]`), so one draft is drawn once per turn that wrote it, with that turn's words
+        if rid is not None:
+            try:
+                rv = store.pending_review(tid)
+                if rv and str(rv.get('DraftText') or '').strip():
+                    summ['drafted'] = [{'review': int(rv['ReviewId'])}] if store.snap_draft(int(rv['ReviewId']), rid) else []
+            except Exception as e: logger.debug(f'task {tid}: the turn draft was not kept with it - {e}')
+        store.add_comment(tid, 'assistant', SUMMARY_TYPE, json.dumps(summ))
+        if 'on_you' in summ: store.set_on_you(tid, summ['on_you'], 'assistant')     # no list said: the steps stay as they are
+    return rid
 
 
 def _files_to_attach(store, tid: int, named: list, paths: list) -> list:

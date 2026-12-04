@@ -110,10 +110,13 @@ def test_the_desktop_window_opens_on_a_keyed_url(monkeypatch):
     fake = types.SimpleNamespace(create_window=lambda *a, **k: made.update(k) or win, start=lambda f=None: f and f())
     monkeypatch.setitem(sys.modules, 'webview', fake)
     monkeypatch.setattr(desktop, 'already_serving', lambda port=None: '')
-    monkeypatch.setattr(desktop, 'start_server', lambda port=None: (types.SimpleNamespace(), 'http://127.0.0.1:7801'))
+    monkeypatch.setattr(desktop, 'start_server', lambda port=None: (types.SimpleNamespace(should_exit=True), 'http://127.0.0.1:7801'))
     monkeypatch.setattr(desktop, 'serving', lambda u, secs=0: True); monkeypatch.setattr(desktop, 'stop_server', lambda s: 'clean')
     monkeypatch.setattr(sys, 'argv', ['taskuary-desktop'])
     desktop.main()
+    # ...the thread that closes the window with its server ends with this test (its server says it has exited): left polling a stand-in, it
+    # outlived the test and raised on a later one's watch (Windows CI, 2026-12-04)
+    for t in [t for t in threading.enumerate() if t.name == 'window-gone-with']: t.join(5)
     assert loaded and loaded[0].startswith('http://127.0.0.1:7801/?k=') and launchkey.redeem(loaded[0].split('k=')[1])
     assert made['maximized']        # a fixed 1280x840 hung off a laptop's screen on every launch (TQ-1251)
 
@@ -154,7 +157,7 @@ def test_a_start_given_its_own_port_never_asks_the_app_on_the_configured_one(mon
     fake = types.SimpleNamespace(create_window=lambda *a, **k: types.SimpleNamespace(events=types.SimpleNamespace(closing=None), load_url=lambda u: None,
                                  load_html=lambda h: None), start=lambda f=None: None)
     monkeypatch.setitem(sys.modules, 'webview', fake)
-    monkeypatch.setattr(desktop, 'start_server', lambda port=None: (types.SimpleNamespace(), f'http://127.0.0.1:{port}'))
+    monkeypatch.setattr(desktop, 'start_server', lambda port=None: (types.SimpleNamespace(should_exit=True), f'http://127.0.0.1:{port}'))
     monkeypatch.setattr(desktop, 'stop_server', lambda s: 'clean')
     monkeypatch.setattr(sys, 'argv', ['taskuary-desktop', '--port', '7899'])
     # ...its window never opens, so nothing boots: the 120s wait for a boot hit faulthandler's 120s and the Windows shard died with it

@@ -229,6 +229,8 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     assert rv and json.loads(rv['DraftText'])['flow_run']['key'], 'the write is a card he can always approve'
     # ...the run goes on at once and has nothing left, so it ends and closes its task UNDER the press (macOS CI, 2026-11-26: the close put
     # the card he had just approved down as unanswered, and his press answered "already")
+    from taskuary import chatlog
+    chatlog.settled(10)                 # ...he presses the card drawn on his screen: its row is filed by the chatlog worker (a loaded CI box)
     with mock.patch.dict(reports.REGISTRY, {'smb_write': write}), mock.patch.object(workflows, '_spawn', lambda f: f()):
         got = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', None, None, 'owner', always=True)
     assert got['ok'] and got['always'] and len(ran) == 1, got                          # ...his press runs it now
@@ -236,13 +238,15 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     # ...and what the run did after his press is a new turn under the card, its outcome its own - the turn that stopped for his yes keeps
     # what it said (rule 10: what comes back comes at the bottom; it read "Waiting for your yes" over the write that had gone)
     from taskuary import conversation
-    from taskuary import chatlog
     chatlog.settled(10)                 # ...the run's last turn is filed by the chatlog worker: read the chat once it has landed (Windows CI)
     items = conversation.items(s, out['task_id'])['items']
     xs = [x for x in items if x['kind'] == 'turn']
     assert [str(x.get('text') or '').split(' ')[0] for x in xs] == ['Waiting', 'Ran'] and [x['state'] for x in xs] == ['done', 'done'], xs
     card = next(i for i, x in enumerate(items) for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['review'] == rv['ReviewId'])
     assert card < items.index(xs[1]) and not xs[1].get('cards'), items
+    # ...each turn ends no earlier than it started: the run's span counted from its whole-second stamp, the wait for his yes in it (Windows CI,
+    # 2026-12-04: the part after his press read ended a second before it began)
+    assert all(x['started'] and x['ended'] >= x['started'] for x in xs), [(x['started'], x['ended']) for x in xs]
     out = scheduled()
     assert len(ran) == 2 and not out.get('task_id'), out                              # ...and the next scheduled run writes unpressed
     assert not s._one("SELECT 1 AS x FROM review WHERE Kind='action' AND Status='pending'")

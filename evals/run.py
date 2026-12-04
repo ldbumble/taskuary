@@ -16,6 +16,8 @@ from .standin import Standin, fill
 
 TASKS = Path(__file__).parent / 'tasks'
 PROBES = Path(__file__).parent / 'probes'          # narrow checks run by name, never in the scored set (the owner: 10-20 complex tasks)
+# ...tasks on REAL sites (the owner: "walks have to be real. no simulated things"): `"real": true`, run only with --real or by name, never in CI
+REAL = Path(__file__).parent / 'real'
 FILES = Path(__file__).parent / 'files'
 # ...the app's own line for a connect the gateway left unanswered (firstrun / setup), and how long the next task waits before it connects
 STALL_RX, STALL_WAIT = re.compile(r'did not answer in time', re.I), 60
@@ -24,9 +26,10 @@ NEEDS = {'browser': lambda road: bool(shutil.which('agent-browser')) or 'agent-b
          'standin': lambda road: True}
 
 
-def load(names=None) -> list:
-    "The task specs, in their files' order - all of them, or the ones named."
+def load(names=None, real: bool = False) -> list:
+    "The task specs, in their files' order - all of them, or the ones named; the real-site tasks only with `real` or by name."
     specs = [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(TASKS.glob('*.json'))]
+    if names or real: specs += [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(REAL.glob('*.json'))]
     if names: specs += [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(PROBES.glob('*.json'))]
     if names:
         miss = [n for n in names if n not in {s['id'] for s in specs}]
@@ -55,6 +58,22 @@ def _git(cwd, *a) -> str:
     p = subprocess.run(['git', '-C', str(cwd), '-c', 'user.name=Alex Doyle', '-c', 'user.email=alex@northwind.example', *a], capture_output=True, text=True)
     if p.returncode: raise RuntimeError(f"git {' '.join(a[:2])}: {p.stderr.strip()[:300]}")
     return p.stdout.strip()
+
+
+def real_hosts(spec: dict):
+    "A real-site task's hosts the server may reach (its `sites`, each a host name; every host where it names none) - None for a stand-in task."
+    if not spec.get('real'): return None
+    return [re.sub(r'^https?://', '', str(h)).split('/')[0] for h in spec.get('sites') or []] or ['*']
+
+
+def real_refused(spec: dict, road: str) -> str:
+    """Why a real-site task does not run here ('' where it does): never in CI, never on the stand-in road (a script cannot sign up on a real
+    site), and only when asked for (`--real`, or the task by name: EVAL_REAL=1 is what the runner sets for either)."""
+    if not spec.get('real'): return ''
+    if os.environ.get('CI'): return 'a real-site task: never run in CI'
+    if road == 'standin': return 'a real-site task: a live road only'
+    if os.environ.get('EVAL_REAL') != '1': return 'a real-site task: run with --real'
+    return ''
 
 
 def make_repo(top: Path, r: dict) -> dict:
@@ -113,16 +132,19 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
     for need in spec.get('needs') or []:
         if (why := NEEDS.get(need, lambda r: True)(road)) is not True: return rec | {'skipped': why, 'wall': 0}
     if road == 'standin' and not spec.get('standin'): return rec | {'skipped': 'this task has no stand-in script (a live road only)', 'wall': 0}
+    if (why := real_refused(spec, road)): return rec | {'skipped': why, 'wall': 0}
     out.mkdir(parents=True, exist_ok=True)
     app = cam = sd = own = None
     work = Path(tempfile.mkdtemp(prefix='tq-eval-work-'))                # ...his own folders for the task: a checkout, a folder of files - outside Taskuary's home
     try:
-        app = App(road, out, m); app.start()               # ...named before it starts: an AI that does not connect still has its app stopped below
+        # ...named before it starts: an AI that does not connect still has its app stopped below. A real-site task has no stand-in web: its
+        # browser reaches the real one, and the server may reach the task's `sites` (every host where it names none)
+        app = App(road, out, m, real=real_hosts(spec)); app.start(sites=not spec.get('real'))
         files = make_files(work / 'files')
         base = {'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/'), 'repo': str(work / 'repos' / 'ledger').replace('\\', '/'), 'day': days()}
         spec = rec['spec'] = fill(spec, base)             # ...the run's own names in its words, its world and what is expected: the record keeps the spec as it ran
         world = dict(spec.get('world') or {})
-        world['sites_port'] = app.sites_port
+        if not spec.get('real'): world['sites_port'] = app.sites_port         # ...the agents' browser mapped to the stand-in web (world.py)
         if world.get('repo') is not None: base.update(make_repo(work / 'repos', world['repo']))
         app.post('/api/fixture/outbox', {})
         if world.get('signature'): app.call('PUT', '/api/hand-signature', {'data': files['signature_b64']})
@@ -152,8 +174,8 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         if isinstance(e, KeyboardInterrupt): rec['interrupted'] = True
     finally:
         if sd: sd.stop.set(); rec['standin'] = sd.log
-        if own: rec['owner'] = {'did': own.did, 'polls': own.polls, 'timed_out': own.timed_out, 'error': own.error}
-        if cam: cam.stop(); rec['shots'], rec['camera'] = cam.shots, cam.why
+        if own: rec['owner'] = {'did': own.did, 'polls': own.polls, 'timed_out': own.timed_out, 'error': own.error, 't0': round(own.t0, 2)}
+        if cam: cam.drain(); cam.stop(); rec['shots'], rec['camera'], rec['frames'], rec['opens'] = cam.shots, cam.why, cam.frames, cam.opens
         sites = out / 'sites.jsonl'
         rec['sites'] = [json.loads(l) for l in sites.read_text(encoding='utf-8').splitlines() if l.strip()] if sites.is_file() else []
         rec['folder'] = sorted(str(p.relative_to(work)).replace('\\', '/') for p in work.rglob('*') if p.is_file() and '.git' not in p.parts and 'origin.git' not in p.parts)
@@ -170,12 +192,13 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
 
 
 def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = None, shots: bool = True, keep_home: bool = False, judge: bool = False,
-        press_after: float = 0) -> Path:
+        press_after: float = 0, real: bool = False) -> Path:
     assert road in ROADS
+    if real or [s for s in load(tasks) if s.get('real')] and tasks: os.environ['EVAL_REAL'] = '1'      # ...asked for: --real, or named
     name = re.sub(r'[^\w.=-]+', '-', f"{time.strftime('%Y%m%d-%H%M%S')}-{road}" + (f'-{model}' if model else ''))
     folder = Path(out) if out else Path(__file__).parent / 'runs' / name
     folder.mkdir(parents=True, exist_ok=True)
-    specs, results, spent = load(tasks), [], 0.0
+    specs, results, spent = load(tasks, real), [], 0.0
     meta = {'version': VERSION, 'road': road, 'model': model, 'budget': budget, **({'press_after': press_after} if press_after else {}), 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'commit': _commit(), 'name': folder.name}
     halt, stalled = '', False
     for spec in specs:

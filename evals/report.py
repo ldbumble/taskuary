@@ -7,11 +7,11 @@ from .score import GROUPS, TITLES
 
 # ...beyond these, a number that got worse is a regression (compare): a share of the baseline AND an absolute floor, so noise is not one
 WORSE = {'wall_s': (0.5, 30), 'tokens_in': (0.3, 20_000), 'tokens_out': (0.3, 2_000), 'cost_usd': (0.3, 0.05), 'asks': (0, 1), 'failed_calls': (0, 2),
-         'empty_space': (0, 1), 'clipped_or_empty': (0, 1)}
+         'empty_space': (0, 1), 'clipped_or_empty': (0, 1), 'slowest_open_ms': (0.5, 300)}
 WORDS = {'wall_s': 'time', 'tokens_in': 'tokens in', 'tokens_out': 'tokens out', 'cost_usd': 'cost', 'asks': 'things put to him', 'failed_calls': 'failed tool calls',
-         'empty_space': 'empty space on screen', 'clipped_or_empty': 'clipped or empty cards'}
+         'empty_space': 'empty space on screen', 'clipped_or_empty': 'clipped or empty cards', 'slowest_open_ms': 'slowest open from the rail (ms)'}
 SUM = ('wall_s', 'turn_s', 'connect_s', 'connect_tries', 'tokens_in', 'tokens_cached', 'tokens_out', 'cost_usd', 'asks', 'cards', 'holds', 'questions', 'presses', 'tool_calls', 'failed_calls', 'ai_calls',
-       'screenshots', 'empty_space', 'clipped_or_empty', 'words_not_drawn')
+       'screenshots', 'empty_space', 'clipped_or_empty', 'words_not_drawn', 'frames')
 
 
 def totals(results: list) -> dict:

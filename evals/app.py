@@ -89,9 +89,9 @@ def claude_leaks() -> list:
 
 
 class App:
-    def __init__(self, road: str, out: Path, model: str = ''):
+    def __init__(self, road: str, out: Path, model: str = '', real: list = None):
         assert road in ROADS, f'no road {road!r}: {", ".join(ROADS)}'
-        self.road, self.model, self.out = road, model, Path(out)
+        self.road, self.model, self.out, self.real = road, model, Path(out), list(real or [])
         self.out.mkdir(parents=True, exist_ok=True)
         self.home = Path(tempfile.mkdtemp(prefix='tq-eval-'))
         self.port, self.sites_port = free_port(), free_port()
@@ -155,6 +155,9 @@ class App:
                 g = gateway()
                 if not g['url'] or not g['key']: raise SystemExit(f'the {self.road} road needs EVAL_AI_URL and EVAL_AI_KEY (or ~/.taskuary-eval.json)')
                 env['TASKUARY_FIXTURE_ALLOW'] = urlparse(g['url']).hostname or ''
+        # ...A REAL-SITE TASK (run.real_hosts): no stand-in web - the agents' browser is not mapped to evals/sites.py and reaches the real sites
+        # itself; the server's own outbound guard lets the task's hosts through too (every host where the task names none)
+        if self.real: env['TASKUARY_FIXTURE_ALLOW'] = ','.join(dict.fromkeys(h for h in [*str(env.get('TASKUARY_FIXTURE_ALLOW') or '').split(','), *self.real] if h))
         env['PATH'] = os.pathsep.join(dict.fromkeys(p for p in [*path, *sysdirs] if p))
         if WIN: env.pop('Path', None)
         return env

@@ -7,6 +7,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
 import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
+import { siteParts } from "./siteLinks.js";
 import {
   Alert, Autocomplete, Box, Button, Chip, CircularProgress, Collapse, IconButton, InputAdornment, MenuItem, Popover, Radio, Select, Step,
   Slider, StepButton, StepContent, Stepper, Switch, TextField, Typography,
@@ -5226,7 +5227,9 @@ const useGuideValues = (conn, steps) => {
     [need, saved]);   // eslint-disable-line react-hooks/exhaustive-deps
   return vals;
 };
-const GuideStep = ({ step, vals }) => stepParts(step, vals).map((p, i) => typeof p === "string" ? p
+const Linked = ({ s }) => siteParts(s).map((t, i) => typeof t === "string" ? t
+  : <a key={i} href={t.href} target="_blank" rel="noreferrer">{t.text}</a>);
+const GuideStep = ({ step, vals }) => stepParts(step, vals).map((p, i) => typeof p === "string" ? <Linked key={i} s={p} />
   : p.value ? <CopyValue key={i} value={p.value} /> : <i key={i}>{guideName(p.key)}</i>);
 const Steps = ({ steps, conn }) => {
   const vals = useGuideValues(conn, steps);

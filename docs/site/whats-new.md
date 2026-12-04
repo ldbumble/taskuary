@@ -2,6 +2,50 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.7.0 - 2026-12-04
+
+- SubQ's guide names Ranked by in its own sentence, so its 'pick it' points where the brain pickers are
+- A new skill only for work that repeats: the learning pass sees his earlier finished tasks, and a new skill must name one of its kind
+- A failed tab his Try again could get past keeps its Connect, as the chat's card does
+- A card's sticky head stands at the chat's very top, nothing of the card showing above it
+- Typing a long line no longer crashes the task page: the layer behind his words is laid over the box once a line
+- A call held for his press says it is alive until its answer
+- His I'm done on a sign-in card whose run died wakes the agent once
+- A turn that dies while its card waits draws nothing under the card
+- Try again on a card the chat moved past is a new card at the foot
+- A tabbed card keeps its height after a reopen
+- An AI card switched on does nothing by itself, and says only what it was picked for; suggestions sit with the other AI choices
+- An AI card on and picked for nothing links to where it is picked; the follow-up test writes a draft after her mail once it has landed, as the live app does
+- Every AI card wears its provider's own mark: no monograms, no stand-ins
+- A decision card is picked for its jobs on its own card: Orders what you pick as you type, Decides where reports go - the settings Which AI does what shows
+- A decision card's typing job is called what he calls it: Prompt completion
+- A task the owner starts gets its level from the triage brain before its agent opens
+- Evals score what the walks watch: the screen sampled frame by frame, thirteen general checks, and a real-site run mode
+- Settings, Which AI does what: one Suggestions row, no mail-sorting switch, backups per level
+- A task's level is asked only where it picks an AI
+- A decision model is picked in one place, Settings, never on its card: there can be any number of them; the card's line says what it was picked for
+- A pick keeps his words: only the words that start its name become it, a thing found by meaning goes after them; his connected systems are picks too
+- A turn that ends on a card is never withdrawn while the page reads the card's row
+- Prompt completion reads the whole line: a system it names brings its own steps, a database its tables
+- The turn under his line is one item from his line to the turn that answers it
+- Evals: three more walk checks - a card holds its turn, his question gets the job redone, a path is a link
+- A task opens in one pass: which AIs run is worked out once per read, no key opened to say a card is ready, and a finished turn's long outputs are fetched when a row is opened
+- A finished turn's shut row fetches its output when he opens it, drawn the same until it comes; bundles rebuilt
+- Evals: a card's own raising call is no step taken while it waits
+- A task nothing judged starts on the hard level's AI, and its agent sets the level
+- A settled card keeps every option it had, greyed, the one he took marked
+- Typing never waits on suggestions: nothing is asked, measured or redrawn on the keystroke
+- A settled card stays settled while its page step waits on it, and the chat's lines keep their width when the browser opens beside them
+- Evals: his I'm done on a page is timed from his press, not from when his hands went to the page
+- After a restart the page hears the server within a second
+- His press on a held browser act tells its agent the page that came back
+- A browser that closed under its task opens again on its last page before any act
+- Evals: a sign-in drawn on the card his press began counts with that card, not as one more ask
+- Evals: the payment hand-off gets a stand-in script
+- A task nothing judged starts on the standard AI, not hard: he chose standard once ask_stronger was named; its agent sets the level
+- Prompt completion asks once, at his pause - nothing while he types; the quick plain ask before it is gone
+- The typing list's idle wait reads the browser's own requestIdleCallback off window, as the undefined-names gate wants
+
 ## 0.4.6.43 - 2026-12-03
 
 - Suggestions as he types: one server road, two engines (own quick model, Intent-1)

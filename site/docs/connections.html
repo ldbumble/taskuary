@@ -860,6 +860,12 @@ above all work.)</p>
 </div><h2 id="coding-clis-and-ai-providers">Coding CLIs and AI providers<a class="anchor" href="#coding-clis-and-ai-providers" aria-label="Link to this section">#</a></h2>
 <p><strong>AI providers</strong> — Anthropic, OpenAI, Azure OpenAI, OpenRouter, Ollama (and any OpenAI-compatible
 local server: LM Studio, llama.cpp, vLLM), and the Meta Model API.</p>
+<p><strong>Decision models</strong> — TypeSafe Jev and SubQ Snap answer typed questions with calibrated
+probabilities and write no text, so they are offered only where a decision is wanted: under
+<strong>Where reports go</strong>, and as what orders the picks under the prompt box as you type. Paste the key
+on its card; <strong>Test</strong> asks one tiny question and shows the probability and how long it took, or the
+provider&#39;s exact error (for SubQ, <code>model_not_allowed</code> when the key may not call that model). Both
+are third parties: what they are sent is scrubbed of secrets first.</p>
 <p><strong>Coding CLIs</strong> — Claude Code, Codex, Qwen Code, OpenCode, Kimi Code, Gemini, Cursor, Copilot,
 Muse Code and Devin, plus any CLI that accepts a prompt on stdin. The connector defines its
 command, arguments, model argument and working-directory behaviour.</p>

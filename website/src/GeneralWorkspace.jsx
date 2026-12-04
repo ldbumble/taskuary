@@ -12,14 +12,13 @@ import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
 import { REST_LOOK_MS, changes, looking } from "./visible.js";
-import { aheadChat, heldChat, heldConversation, noteState } from "./taskDetail.js";
+import { aheadChat, heldChat, heldConversation, noteState, openRead } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
-export { checkBackDue };
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
 import { Hunk } from "./DiffView.jsx";
@@ -39,6 +38,7 @@ import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages, { FileDialog } from "./PublishedPages.jsx";
+import FolderFiles from "./FolderFiles.jsx";
 import { Attachments } from "./Attachments.jsx";
 import { carried, forTurn, outputRefs, outputRow } from "./taskOutputs.js";
 import TurnFiles from "./TurnFiles.jsx";
@@ -59,6 +59,7 @@ import { withPicks } from "./questionsCard.js";
 import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import BriefLine from "./BriefLine.jsx";
 import { OneBox } from "./AgentSummary.jsx";
+import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { TRUST_CHANGED, startSeen, trustPressedAt, trustStarted, withPressedStart } from "./trustStart.js";
@@ -211,8 +212,9 @@ export const pressLine = (words, stamp) => [String(words || "").trim().replace(/
 const StepCtx = React.createContext({ skip: new Set(), turn: null });
 const StepFiles = ({ p }) => {
   const { skip, turn } = React.useContext(StepCtx), at = useTurnOutputs(turn), files = (p.files || []).filter((f) => !skip.has(f.name));
-  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path) || f), pages = files.filter((f) => f.kind !== "output");
-  return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}</>;
+  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path) || f), pages = files.filter((f) => f.kind !== "output" && f.kind !== "folder");
+  const folders = files.filter((f) => f.kind === "folder");
+  return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };
 const WorkCtx = React.createContext(null);
 // a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04); a turn that
@@ -376,7 +378,18 @@ export function useConversation(tid, on) {
     if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
     rev.current = d.rev; LISTS.set(tid, d); noteState(tid, d.State); setList(d); return true;     // ...the rail and the header read with it
   }).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
-  useEffect(() => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); load(); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
+  // (taskDetail.openRead) is drawn and not asked again; one still on its way is waited for, never asked beside
+  useEffect(() => {
+    let live = true;
+    const take = () => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); return l; };
+    take();
+    if (openRead(tid, "conv")) return undefined;
+    const ahead = on && aheadChat(tid);
+    if (ahead) ahead.then(() => { if (live && !(openRead(tid, "conv") && take())) load(); });
+    else load();
+    return () => { live = false; };
+  }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
   const going = !!list?.working;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
   // step), read at most every 600 ms. At rest the server's own poke (task-changed) brings what is new. A slow look backs both up - every
@@ -675,10 +688,15 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
-  const stick = useRef(true), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
+  const stick = useRef(true), foot = useRef(Infinity), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
+  // ...ITS WORDS, AS THEY CHANGE, for the box's suggestions (OneBox.suggest): the composer's own text, read by subscription
+  const [boxText, setBoxText] = useState("");
+  useEffect(() => { const c = runtime.thread.composer, read = () => setBoxText(c.getState().text || ""); read(); return c.subscribe(read); }, [runtime]);
+  // ...and the things he picked in it (SuggestChips.usePicks): the line typed in the box carries them, for its agent to hear what each one is
+  const boxPicks = usePicks();
   /* ONE ROAD FOR A LINE HE SENDS, whatever the agent is and whatever it is doing: named here, drawn at once, posted with that name - the
      server's list answers for it from then on (general.take_line: heard now by an agent at rest, kept for one at work) */
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
@@ -687,6 +705,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...and a line that answers the agent's questions carries the picks he made on their card, each to its own question (questionsCard.withPicks)
     const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = boxFiles ? [...attachmentsRef.current] : [];
     const w = typed && given == null ? withPicks(Object.values(listNow.current?.asked || {}).flat(), typed) : typed;
+    const things = given == null ? boxPicks.list : [];
     if (!w && !files.length) return;
     if (given == null) c.setText("");
     if (files.length) onClearAttachments(null);
@@ -696,11 +715,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
-      : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null }, { timeout: 0 }))
+      : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null,
+        ...(things.length ? { picked: things } : {}) }, { timeout: 0 }))
       .then((r) => { if (road) road(); else if (r.data?.messages) onSent?.(r.data); reloadList?.(); })
       .catch((x) => { setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l))); if (files.length) onAttachBack(files); reloadList?.(); });
     setTimeout(() => reloadList?.(), 120);
-  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, onSent, road, reloadList, task.TaskId, start]);
+  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, onSent, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with the files its failure put back in the box (onAttachBack)
   const retry = useCallback((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true); }, [sendLine]);
@@ -733,8 +753,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...and away from the end, the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
     const hold = () => { mark = stick.current ? null : anchorOf(v, el); };
     // ...OPENED AT THE START OF THE NEWEST REPLY (chatStream.openAt), held at the end only where that is the end
-    const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; };
-    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; hold(); };
+    const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; foot.current = footOf(v, foot.current); };
+    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
     // ...and at the end a fold waits a beat for what comes under it (chatStream.shrinkHeld): one move, never up and back down
     let tall = 0, free = null;
     const own = () => { const m = el.style.minHeight; el.style.minHeight = ""; const h = el.offsetHeight; el.style.minHeight = m; return h; };
@@ -743,7 +763,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       if (keep) { el.style.minHeight = `${keep}px`; clearTimeout(free); free = setTimeout(() => { tall = own(); el.style.minHeight = ""; }, SHRINK_HOLD); }
       else { if (el.style.minHeight) { clearTimeout(free); el.style.minHeight = ""; } tall = h; }
       if (opening.current) { place(); hold(); return; }
-      if (stick.current) v.scrollTop = endAt(v, el);
+      if (stick.current) { v.scrollTop = endAt(v, el, foot.current); foot.current = footOf(v, foot.current); }
       else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; }
       folding = false; hold();
     });
@@ -771,10 +791,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
-  // ...to its end, or where that would carry the top of a reply at rest out of the view, to that top (chatStream.endAt)
+  // ...to its end, or where that would carry the top of what came since he stood there out of the view, to that top (chatStream.endAt)
   // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
   const seen = useRef(new Set()), pressAt = useRef(-Infinity);
-  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && !opening.current && v.scrollTop + v.clientHeight < v.scrollHeight) v.scrollTop = endAt(v, inner.current); };
+  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && !opening.current && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); foot.current = footOf(v, foot.current); } };
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
       if (v && c && !opening.current && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
     pin(); queueMicrotask(() => { pin(); reveal(); }); });
@@ -885,6 +905,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
               input={<ComposerPrimitive.Input className="tq-aui-input" onKeyDown={onKey} placeholder={askWords || placeholder || MESSAGE} />}
               onMic={(t) => { const c = runtime.thread.composer, was = c.getState().text; c.setText(was.trim() ? `${was.trimEnd()} ${t}` : t); }}
+              suggest={{ text: boxText, put: (w) => runtime.thread.composer.setText(w), where: "task", taskId: task?.TaskId ?? null, picks: start ? null : boxPicks }}
               send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
                 {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} />
             <div className="tq-aui-hint">{hint || "Enter sends · Shift+Enter adds a line · paste, drop or attach a file"}</div></>}
@@ -964,10 +985,13 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     // Looking at a general task is not sending it to an agent. Load saved state only; the first
     // actual message (or an explicit Send to agent action) starts the regular agent.
     if (made) return () => { live = false; };
-    // ...the read asked ahead with the task, still on its way, is drawn the moment it lands - unless this view's own, newer, landed first
-    let own = false;
-    if (!first()) aheadChat(task.TaskId)?.then((d) => { if (live && !own && d) accept(d); });
-    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { own = true; if (live) accept(r.data); }).catch((e) => live && setError(errText(e)));
+    // ...OPENING IT IS ONE READ (taskDetail.openRead): the agent's state the open read brought is drawn and not asked again; one still on its
+    // way is waited for, never asked beside - only where neither is, this view reads it
+    const read = () => api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { if (live) accept(r.data); }).catch((e) => live && setError(errText(e)));
+    const held = openRead(task.TaskId, "chat"), ahead = !held && aheadChat(task.TaskId);
+    if (held) accept(held);
+    else if (ahead) ahead.then((d) => { if (live) { if (d) accept(d); else read(); } });
+    else read();
     return () => { live = false; };
   }, [accept, task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -989,8 +1013,10 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   /* On screen, the agent's CLI stays open: the server reaps one nobody touches for 30 minutes, and this is the touch. Nothing starts here. */
   useEffect(() => {
     if (made) return undefined;
+    // ...the open read was the first touch (server task_open): asked here only where this view was drawn without one
     const seen =() => { if (!document.hidden) api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); };
-    seen(); const t = setInterval(seen, 60000);
+    if (!openRead(task.TaskId, "chat")) seen();
+    const t = setInterval(seen, 60000);
     return () => clearInterval(t);
   }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -26,9 +26,9 @@ from .kinds import ASSISTANT
 from .timewords import clock
 
 # What a call is FOR. Closed: a new call site picks one of these, and an AST test fails a build_llm without it.
-JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work')
+JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work', 'suggest')
 # the one-message jobs on triage's card: read, judge, write - none of them can act, so asking again cannot do anything twice
-ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report')
+ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report', 'suggest')
 # ...and THE ADVISOR THINKS ON THE NORMAL MODEL (the owner, 2026-11-24): its look runs where general work does - the general agent's AI at
 # its normal gear, and in Auto the AI the owner set for normal work (by_level) - never triage's quick sorting model
 NORMAL = ('advisor',)
@@ -36,7 +36,8 @@ NORMAL = ('advisor',)
 ESCALATES = ('triage', 'draft', 'summary', 'judge', 'advisor', 'rank', 'memory')
 JOB_WORDS = {'triage': 'triage', 'draft': 'a redraft', 'summary': 'a summary', 'advisor': 'the Advisor', 'memory': 'memory',
              'rank': 'ranking', 'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding',
-             'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report'}
+             'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report',
+             'suggest': 'suggestions as you type'}
 
 
 class Route(NamedTuple):
@@ -140,8 +141,24 @@ def judged(store, task) -> dict:
     try: j = store.task_judged(int(tid)) if str(tid or '').isdigit() else {}
     except Exception: j = {}
     his = j.get('By') == 'owner'
+    # ...and what "hard" means for his AI routing: where hard work of this task's kind goes, per his settings (hard_road)
+    try: kind = (store.get_task(int(tid)) or {}).get('Kind') if str(tid or '').isdigit() else ''
+    except Exception: kind = ''
+    try: hard = hard_road(store, 'coding' if kind == 'coding' else 'general')
+    except Exception as e: logger.debug(f'brainroute: could not say where hard work runs - {e}'); hard = ''
     return {'difficulty': j.get('Difficulty') or '', 'sure': None if not his or j.get('Sure') is None else bool(j['Sure']),
-            'data_class': j.get('DataClass') or '', 'by': j.get('By') or ''}
+            'data_class': j.get('DataClass') or '', 'by': j.get('By') or '', 'hard': hard}
+
+
+def hard_road(store, job: str = 'general') -> str:
+    """WHAT HARD MEANS FOR HIS AI ROUTING, in one line (2026-12-03: the judged mark said "in Auto, hard work runs on the strong model" - no
+    model by name, and not what his settings said): the AI and model a hard `job` runs on this minute (runs - the same answer Settings'
+    "right now" rows give), and in Fixed that the level moves nothing."""
+    x = runs(store, job, difficulty='hard')
+    if not x['pick']: return 'Nothing can run hard work right now - see Settings > AI routing'
+    on = f"{x['brain']}, {x['model']}" if x['model'] else x['brain']
+    if mode(store) == 'fixed': return f'AI routing is Fixed: hard work runs on {on}, like any other work'
+    return f'In AI routing, hard work runs on {on}'
 
 
 def mode(store) -> str:
@@ -303,7 +320,7 @@ def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
 TIERS = ('light', 'standard', 'strong')
 GEAR_OF = {'light': 'light', 'standard': 'main', 'strong': 'strong'}
 DEFAULT_RULES = [
-    {'id': 'quick-jobs', 'when': {'job': ['triage', 'rank', 'memory', 'summary']}, 'use': {'tier': 'light'}},
+    {'id': 'quick-jobs', 'when': {'job': ['triage', 'rank', 'memory', 'summary', 'suggest']}, 'use': {'tier': 'light'}},
     {'id': 'hard-work', 'when': {'job': ['draft', 'general', 'coding'], 'difficulty': ['hard']}, 'use': {'tier': 'strong'}},
     # ...and general work triage judged QUICK runs on the brain's quick gear - a lookup or a short answer does not need the big model
     # (the owner, 2026-11-05: "haiku or sonnet instead of opus for regular agent stuff based off triage complexity"). In Auto only
@@ -783,7 +800,8 @@ def cap_left(store) -> bool:
 
 # ── what Settings shows: the mode line, the rules as sentences, the cap line, the recent routes ───────────────────────────────
 PLURAL = {'triage': 'triage', 'draft': 'redrafts', 'summary': 'summaries', 'advisor': 'the Advisor', 'memory': 'memory', 'rank': 'ranking',
-          'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports'}
+          'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports',
+          'suggest': 'suggestions as you type'}
 USE_WORDS = {'light': 'the quick model', 'standard': "the card's own model", 'strong': 'the strong model'}
 
 

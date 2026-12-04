@@ -9,6 +9,6 @@ const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")
 
 test("setup offers every AI on the Connections shelf that can sort mail", () => {
   assert.ok(SETUP_AI.includes("vertex_ai") && SETUP_AI.includes("meta"));
-  assert.deepEqual(AI_SHELF.filter((t) => !SETUP_AI.includes(t)), ["chatgpt", "typesafe"]);
+  assert.deepEqual(AI_SHELF.filter((t) => !SETUP_AI.includes(t)), ["chatgpt", "typesafe", "subq"]);
 });
 

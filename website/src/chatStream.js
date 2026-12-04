@@ -321,30 +321,12 @@ export const chatSource = (task, term) => (task?.Kind === "coding" || liveTermin
 export const WAIT_SHOWN = 4;
 export const waitingShown = (items, k = WAIT_SHOWN) => (items.length <= k ? items : items.filter((x, i) => i >= items.length - k || x.err));
 
-// ── WHAT MAY DRAW AS AN INPUT (the owner, 2026-11-09: "inputs are messages in the prompt box or from the input channel - either the user
-// themselves or someone else responds on the thread"): a bubble is what the owner TYPED, or what came in on the task's THREAD (a mail, a
-// teammate's line, the owner's own reply from their phone). A press, an approval, a send, Taskuary's note to the agent, a wake, a fold, a
-// check-back, an error - each is an event line or its card's result, never a bubble ──
-// a FOLD is an input too: another task's work merged in is new work arriving on this one (the owner, 2026-11-09: "merging in a task is a new input of course")
-export const INPUT_ORIGINS = ["typed", "thread", "fold"];
-export const originOf = (m) => (m?.role !== "user" ? "agent" : (m.press || m.metadata?.custom?.press) ? "press"
-  : (m.fold || m.metadata?.custom?.fold) ? "fold" : (m.mail?.length || m.metadata?.custom?.mail?.length) ? "thread"
-  : (m.brief || m.metadata?.custom?.brief) ? "taskuary" : "typed");
-export const isInput = (m) => INPUT_ORIGINS.includes(originOf(m));
-// what TASKUARY's own short line that woke a turn says, as an event line ('' for its long instructions, which are never drawn)
-export const eventOf = (words, fold = "", mail = []) => { const due = checkBackDue(words);
-  return fold ? "" : due ? `Check-back due: ${due}` : !mail?.length && words && words.length <= 140 ? words : ""; };
-export const linkWords = (u) => { const m = /github\.com\/[^/]+\/[^/]+\/(pull|issues)\/(\d+)/.exec(u); return m ? `${m[1] === "pull" ? "PR" : "issue"} #${m[2]}` : u.replace(/^https?:\/\//, "").slice(0, 60); };
-export const checkBackDue = (w) => (/^TASKUARY: the check-back you set on this task is due - ([\s\S]*?)\. Check it now/.exec(String(w || "").trim()) || [])[1] || "";
-// ...and in the general chat a turn after a press is the same turn going on: no new head, unless an input came between (isInput)
-export const continues = (messages, i) => { for (let j = i - 1; j >= 0; j--) { const m = messages[j];
-  if (m?.role === "assistant") return true; if (isInput(m)) return false; } return false; };
 /* IS THE CHAT STILL HELD AT ITS END, after a scroll event (the owner, 2026-11-11: "task should open on last thing not randomly in middle")?
    Only HIS OWN scroll up lets go of it (`own`: a wheel, a finger, a key or a press just before; `top` under `was`), and coming back to the end
    takes it again. A scroll event that finds the end far away is NOT him: the chat grew between the pin and the event - forty "Show all"
    buttons measured in after the first draw, a picture getting its size - and reading that as "he moved away" left a long chat opened ~900px
    short of its end, never to follow again. */
-export const AT_END = 56;
+export const AT_END = 40;
 export const heldAtEnd = (held, { top, was, gap, own }) => gap < AT_END || (held && !(own && top < was - 1));
 // ...AND AWAY FROM ITS END, WHAT HE WAS READING STAYS WHERE IT WAS (walk 12, recorded: the browser pane opened and shut beside the chat, every line
 // re-wrapped to the new width, the chat grew from 997 to 1502 px and back, and what he read jumped ~500 px each time). The row at the top of the
@@ -388,16 +370,18 @@ export const openAt = (view, root) => {
   const top = rows[i].getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
   return Math.max(0, Math.min(end, Math.round(top)));
 };
-/* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT NO FURTHER THAN THAT (the card gallery, 2026-11-25: a view taller than the window was
-   drawn a beat after its chat opened, and the chat, held at its end, went down to the view's foot - its title and the reply's head off the top).
-   A turn at work is followed to its last word, as it was; in a chat at rest the top of the newest reply never leaves the view by the chat's own
-   doing - once he has read past it, the end is followed as before. -> the scrollTop to stand at */
-export const endAt = (view, root) => {
+/* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT, WHOLE (the card gallery, 2026-11-25: a view taller than the window, drawn a beat after
+   its chat opened, carried its title off the top; 2026-12-03: a card drawn under a short reply at rest was left half under the fold - the chat
+   held the reply's top). One rule for every kind of thing drawn at the foot: the chat goes to its new end, but never so far that the top of what
+   came since he stood at the end (`from`: the chat's height then) leaves the view - what fits is seen whole, what is taller from its top.
+   A turn at work is followed to its last word, as it was. -> the scrollTop to stand at */
+export const endAt = (view, root, from = Infinity) => {
   const end = Math.max(0, view.scrollHeight - view.clientHeight);
   if (root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]')) return end;
-  const top = openAt(view, root);
-  return view.scrollTop > top + 1 ? end : top;
+  return Math.round(Math.min(end, Math.max(view.scrollTop, from - 8)));
 };
+// ...where what is new starts: the chat's height whenever he stands within AT_END of its end
+export const footOf = (view, was) => (view.scrollHeight - view.scrollTop - view.clientHeight < AT_END ? view.scrollHeight : was);
 /* ...AND A CARD THAT COMES FORWARD IS BROUGHT INTO THE VIEW (the owner's live routine, 2026-11-29: "it did not move to the next card?? ... it
    deadended again???" - three posts raised one after another, his Post on LinkedIn brought the X card forward under it, and the chat, holding the
    reply's top, left it under the fold: nothing to press in sight). A card that waits for his press and was not drawn before, drawn just after

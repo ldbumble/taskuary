@@ -259,7 +259,7 @@ export const specIn = (out) => { const s = String(out || ""), i = s.indexOf(MARK
 // mark - drawn at that step as the pictures and pages they are. Only rows the server wrote: a task artifact's own address or a file of the task's
 // folder (`output`, agenttools.show_files) - nothing else
 export const FILES_MARK = "TASKUARY-FILES ";
-const ARTIFACT = /^\/api\/task-artifacts\/\d+$/, OUTPUT = /^\/api\/task-outputs\/\d+\/[^?#]+$/;
+const ARTIFACT = /^\/api\/task-artifacts\/\d+$/, FOLDER = /^\/api\/tasks\/\d+\/local-path$/, OUTPUT = /^\/api\/task-outputs\/\d+\/[^?#]+$/;
 export function filesOf(e, result) {
   if (e?.type !== "tool_call" || !SHOW.test(String(e.name || "")) || result?.detail?.is_error) return null;
   const s = String(result?.detail?.result ?? e.detail?.output ?? ""), i = s.indexOf(FILES_MARK);
@@ -268,11 +268,17 @@ export function filesOf(e, result) {
   const j = s.indexOf(MARK, i), upto = s.slice(i + FILES_MARK.length, j < 0 ? undefined : j), raw = upto.slice(0, upto.lastIndexOf("]") + 1).replace(/ ⏎ /g, "\n");
   let rows; try { rows = JSON.parse(raw); } catch { return null; }
   const own = (r) => r.kind === "output" && OUTPUT.test(String(r.url || "")) && text(r.path);
-  const files = (Array.isArray(rows) ? rows : []).filter((r) => isObj(r) && (ARTIFACT.test(String(r.url || "")) || own(r)) && text(r.name))
+  // ...a FOLDER (agenttools._folder_row): its files listed where they are, each opened through the task's path door - one artifact
+  const folder = (r) => r.kind === "folder" && FOLDER.test(String(r.url || "")) && text(r.path) && Array.isArray(r.files);
+  const all = (Array.isArray(rows) ? rows : []).filter(isObj);
+  const folders = all.filter((r) => folder(r) && text(r.name)).map((r) => ({ id: `folder:${r.path}`, kind: "folder", name: text(r.name), path: text(r.path), url: r.url,
+    ...(text(r.title) ? { title: text(r.title) } : {}),
+    files: r.files.filter((f) => isObj(f) && text(f.name) && text(f.path)).map((f) => ({ name: text(f.name), path: text(f.path), folder: !!f.folder, size: Number(f.size) || 0 })) }));
+  const files = all.filter((r) => (ARTIFACT.test(String(r.url || "")) || own(r)) && text(r.name))
     .map((r) => ({ id: r.id, name: text(r.name), ...(text(r.title) ? { title: text(r.title) } : {}), path: own(r) ? text(r.path) : `shown:${r.id}`, kind: own(r) ? "output" : r.kind === "claude_artifact" ? r.kind : "shown",
       content_type: String(r.content_type || ""), size: Number(r.size) || 0, url: r.url, ...(own(r) && r.preview ? { preview: String(r.preview) } : {}),
       ...(/^https:\/\//.test(String(r.external_url || "")) ? { external_url: r.external_url, version: String(r.version || "") } : {}), ...(Array.isArray(r.dims) ? { dims: r.dims } : {}) }));
-  return files.length ? { type: "files", files } : null;
+  return files.length || folders.length ? { type: "files", files: [...files, ...folders] } : null;
 }
 export function viewOf(e, result) {
   if (e?.type !== "tool_call" || !SHOW.test(String(e.name || ""))) return null;

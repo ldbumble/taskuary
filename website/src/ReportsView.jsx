@@ -332,7 +332,7 @@ const aiLines = (c, lines) => lines.filter((l) => lineOf(c, l).how === "ai" && (
 export const judgePrompt = (c, lines = ROUTE_LINES) => aiLines(c, lines)
   .map((l) => `${l.toUpperCase()}: yes|no — ${PROMPT_SAYS[l]}, but only if: ${lineOf(c, l).when.trim()}`)
   .join("\n");
-// ...and a decision model is sent typed questions, one per line - mirrors jev.ask and reports.judge_for
+// ...and a decision model is sent typed questions, one per line - mirrors decide.ask and reports.judge_for
 export const JEV_FALSE = "Nothing in the state described above matches that.";
 export const JEV_EVIDENCE = "Judge only what the run actually came back with. If it does not say a thing, that thing did not happen.";
 export const judgeQuestions = (c, lines = ROUTE_LINES) => aiLines(c, lines)
@@ -984,7 +984,7 @@ const WHERE_RUNS_GO = "Settings › Which AI does what › Where reports go";
 // /api/ai/defaults reports it; blank there means the brain that writes this report (reports.judge_for).
 function judgeWords(judge, cfg, brains) {
   const brainLabel = (value) => (brains || []).find((b) => b.value === value)?.label;
-  if (judge?.kind === "decision") return [judge.display || "TypeSafe Jev",
+  if (judge?.kind === "decision") return [judge.display || "the decision model",
     `It reads what came back and answers yes or no to each line above — nothing else is asked of it, which is why a model that only decides can do this job. Chosen for every report under ${WHERE_RUNS_GO}. A run it does not answer for reaches you anyway.`];
   if (judge?.value) return [brainLabel(judge.value) || judge.display || "The AI chosen under Where reports go",
     `It reads what came back and answers yes or no to each line above. Chosen for every report under ${WHERE_RUNS_GO}. A run it does not answer for reaches you anyway.`];

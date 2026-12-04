@@ -200,36 +200,42 @@ def test_thirty_messages_from_all_sides_each_stand_once_in_the_order_they_were_h
 # ── WALK 7b (2026-12-03), each finding as its shape ─────────────────────────────────────────────────────────────────────────────
 def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_and_his_press_wakes_it_once(tmp_path, monkeypatch):
     """Locked rule 7: the app restarted while a call waited at its card - "Cut short ... type to carry on" was drawn under the waiting card,
-    and what came in meanwhile under that. The card stays the chat's foot; his press runs it and wakes the agent once - its turn was cut,
-    so its job is unmet - and what came in is heard then, once."""
+    and what came in meanwhile under that. The card stays the chat's foot; her newer mail then ends it (walk 42) and wakes the agent once."""
     with W.world(tmp_path, monkeypatch) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.at_work()
         h = r.held('propose_reply', text='Hi Erin - yes, Tuesday at 3 works.')
         r.crash(h)
         assert kinds(r)[-1] == 'card', kinds(r)
-        r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again under the card')
-        assert kinds(r)[-1] == 'card', kinds(r)
         n = r.wakes
-        r.send(h.rid)
-        p = r.turn('Sent. She also offered Wednesday at 10 - Tuesday stands.', DONE)
+        # ...and her newer mail on the thread ends the reply that waited for the earlier one (walk 42, the owner 2026-12-03: a draft its sender
+        # wrote past is over) - restarted or not: greyed where it stands, and its agent woken once to answer both
+        time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
+        r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again under the card')
+        assert r.s.get_review(h.rid)['Status'] == 'superseded', r.s.get_review(h.rid)['Status']
+        p = r.at_work()
         assert 'Wednesday at 10' in p, p
-        assert r.quiet(label='one wake for the press') and r.wakes == n + 1, r.wakes
+        h2 = r.held('propose_reply', text='Hi Erin - Wednesday at 10 works better, thanks.')
+        assert kinds(r)[-1] == 'card' and r.bad == [], (kinds(r), r.bad)
+        r.send(h2.rid)
+        h2.answer(); r.results += [r.tool(DONE[0], **DONE[1])]
+        r.answer('Sent: Wednesday at 10.')
+        assert r.quiet(label='one wake for her mail') and r.wakes == n + 1 and 'Wednesday at 10' in str(r.sent), (r.wakes, r.sent)
         assert r.bad == [], r.bad
 
 
-def test_what_comes_in_under_a_waiting_card_waits_by_the_box_and_wakes_nobody_until_it_is_settled(tmp_path, monkeypatch):
-    "Locked rules 3 and 10: a card no call waits on, and a message lands - never drawn under the card, nobody woken; after his press, heard once."
+def test_her_newer_mail_under_her_waiting_reply_greys_it_where_it_stands_and_nothing_is_drawn_under_a_card_that_waits(tmp_path, monkeypatch):
+    """Locked rules 3 and 10, and walk 42: her newer mail on the thread is the end of the reply that waited for her earlier one, on every road -
+    greyed where it stood, his edits kept, never left lit with her mail drawn under it; the agent hears her (ingest._carry_on: nothing waits)
+    and raises the reply that answers both."""
     with W.world(tmp_path, monkeypatch, blocks=False) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.'}), DONE)
+        old = r.card()['id']
+        time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
         r.arrive({**REPLY, 'refines': False}, body='Also - bring the Q3 deck please.', label='she writes again under the card')
-        assert kinds(r)[-1] == 'card' and r.quiet(label='nothing wakes it while a card waits'), kinds(r)
-        got = r.send().json()
-        assert r.sent, ('his Send on the card as shown goes', got)
-        p = r.turn('Noted - I will bring the Q3 deck.', DONE)
-        assert 'bring the Q3 deck' in p and tops(r)[-2:] == ['arrival', 'turn'], (p, tops(r))
-        assert r.quiet() and r.bad == [], r.bad
+        assert r.s.get_review(old)['Status'] == 'superseded', r.s.get_review(old)['Status']
+        assert kinds(r)[-1] != 'card' and r.bad == [], (kinds(r), r.bad)
 
 
 def test_a_reply_answers_the_message_its_agent_named_whatever_came_after_it(tmp_path, monkeypatch):

@@ -79,6 +79,9 @@ class EveryCardCanBeTested(unittest.TestCase):
         for name in ('RESEARCH', 'PAGE_READERS', 'DB_ENGINES', 'NOSQL', 'CHAT_SERVERS', 'AI_TYPES', 'INBOXES'):
             if name in region: out |= set(getattr(channels, name))
         if "c['Type'] in READS" in region: out |= set(channels.READS) | {'dynamodb'}
+        if 'decide.is_decision(' in region:           # every decision-model card tests on its one road (decide.test)
+            from taskuary import decide
+            out |= set(decide.types())
         if 'remotemcp.road(' in region:               # every vendor MCP server and video skill tests on its road (remotemcp.test)
             from taskuary import remotemcp, videotools
             out |= set(remotemcp.MCPS) | set(videotools.SKILLS)

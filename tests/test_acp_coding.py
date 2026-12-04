@@ -663,8 +663,10 @@ def test_a_line_typed_into_a_turn_he_then_stops_is_answered_by_one_turn_under_th
         assert idle(t) and t.turns == 1 and not conversation.items(s, tid)['working'] and kinds()[-1] == 'press'
         return
     assert until(lambda: t.turns == 1 and t.in_turn), (t.turns, t.busy, t.stop_reason)
+    # ...its row is put by the chatlog's own worker (chatlog.advance_soon), a beat after the turn begins: held to it once drawn
+    ok = lambda g: g['working'] and not g['pending'] and [x['kind'] for x in g['items']][-2:] == ['press', 'turn']
+    assert until(lambda: ok(conversation.items(s, tid))), conversation.items(s, tid)['items']
     got = conversation.items(s, tid)
-    assert got['working'] and not got['pending'] and [x['kind'] for x in got['items']][-2:] == ['press', 'turn'], got['items']
     assert [x['id'] for x in got['items'] if x['kind'] == 'line'] == ['l-one', 'l-two']             # drawn once, where it stood: above his stop
     told = next(x for k, x in reversed(t.history) if k == 'brief')
     assert 'And mention rounding.' in told and 'stopped your turn' in told and sum('mention rounding' in x for k, x in t.history if k == 'you') == 1

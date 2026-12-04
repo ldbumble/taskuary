@@ -9,7 +9,7 @@ answer - that new messages came in and went through triage; a new inbound line o
 pending draft marks the draft behind and, when triage says a reply is still owed, redrafts that
 same review; the owner's own external answer retires the draft and the notice says it was answered.
 """
-import json, unittest
+import json, time, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -48,7 +48,7 @@ def activate(s, *types):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        funnel.invalidate(); server._NOTICED.clear()
+        funnel.invalidate(); server._NOTICED.clear(); server._QUICK_LAST.clear(); server._QUICK_LAST_STORE.clear()   # a worker's earlier poll is not this test's
         self.s = MemoryStore(); activate(self.s, 'teams', 'slack')
         p = mock.patch.object(server, 'store', self.s); p.start(); self.addCleanup(p.stop)
 
@@ -99,10 +99,16 @@ class TheChangeCheckFollowsTheFourTests(Base):
 
 class NoticeTests(Base):
     def stream(self, c, **body):
+        was = list(server._AFTER)
         with c.stream('POST', '/api/concierge/stream', json={'mode': 'next', **body}) as r:
             # the sync_messages tool event is the poll's own receipt; the notice and the answer are what is asserted - and the
             # rail that follows the card (its own `pile` event since 2026-10-20) is not either
-            return [e for e in (json.loads(l) for l in r.iter_lines() if l.strip()) if e.get('type') not in ('tool_call', 'pile')]
+            out = [e for e in (json.loads(l) for l in r.iter_lines() if l.strip()) if e.get('type') not in ('tool_call', 'pile')]
+        # ...the stream ends at `done`, and its change-check starts just after it on the stream's own thread (design C): a wait_refresh_after
+        # read before it started waited for nothing, and the check ran after the test - on a loaded runner, polls stood empty
+        end = time.time() + 3
+        while time.time() < end and not [t for t in server._AFTER if all(t is not w for w in was)]: time.sleep(.01)
+        return out
 
     def test_the_answer_comes_first_and_the_provider_is_asked_after_it(self):
         """Design C: no notice and no wait before the answer - the rail's item is spoken as it stands, the

@@ -172,20 +172,20 @@ def _block(d: str) -> tuple:
         if not depth: return d[i:j + 1], (d[:i] + d[j + 1:])
     return '', d
 def tool_fields(t: str) -> tuple:
-    """(what tool type `t` does, [(field, its kind, a sample)]) - read off its executor's own docstring, else its card's declared act; a field
+    """(what tool type `t` does, [(field, its kind, a sample)]) - the fields its card's declared act lets an agent give, from the one catalogue
+    (walk 42: Bluesky's docstring named its words alone, its post card a picture too), else read off its executor's own docstring; a field
     a call may not give (the card's connection: reports.CONNECTION_KEYS) left out."""
     from .reports import REGISTRY, CONNECTION_KEYS, ASKED, PLACED
     from .connectorcatalog import action_for, given
     doc = ' '.join(str(getattr(REGISTRY.get(t), '__doc__', '') or '').split())
     blk, rest = _block(doc)
-    rows = []
-    for part in _split(blk[1:-1]) if blk else ():
+    rows = [(given(f), None) for f in (action_for(t) or {}).get('fields') or [] if f.get('agent')]
+    for part in _split(blk[1:-1]) if blk and not rows else ():
         if not (m := re.match(r'\s*"?([A-Za-z_]\w*)"?\s*(?::\s*(.+))?', part, re.S)): continue
         v = (m[2] or '').strip() or ((d := re.search(r'\(default ([^,)]+)', part)) and d[1].strip()) or ''   # ...or its default: limit (default 100)
         try: sample = json.loads(v) if v else None
         except ValueError: sample = v.split(' (')[0].strip() or None          # ...an unquoted value, as written: {repo: owner/name}
         rows.append((m[1], sample))
-    if not rows: rows = [(given(f), None) for f in (action_for(t) or {}).get('fields') or [] if f.get('agent')]
     hidden = (CONNECTION_KEYS - ASKED.get(t, set())) | PLACED.get(t, set()) | {'type'}
     kind = lambda k, s: _KINDS.get(type(s), 'text') if s is not None else 'number' if k in _COUNTS else 'text'
     fields = [(k, kind(k, s), s) for k, s in dict(rows).items() if k not in hidden and not k.startswith('_')]

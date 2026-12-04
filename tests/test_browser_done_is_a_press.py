@@ -311,6 +311,33 @@ class DoneIsAPress(unittest.TestCase):
         self.assertEqual(started, [], 'no turn and no steer of its own'); self.assertTrue(out.get('answered'), out)
         self.assertIn('Hold the post - name the finance team first.', got['said'])
 
+    def test_a_mail_while_a_call_is_held_at_its_card_is_kept_and_is_that_calls_answer_once_the_card_is_settled(self):
+        """Walk 42: a colleague's mail came in while the agent's call was held at its card - passed into the held turn, it was drawn under the
+        card that waited, and Claude CLI was woken by it. Nothing wakes the agent while a card waits (locked rules 3, 10): the mail is kept by
+        the box, and once the card is settled the held call's answer carries it, and it enters the chat under the card."""
+        import threading
+        from taskuary import agenttools, conversation, ingest, presswait, verdicts
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the agent proposes to post on LinkedIn',
+                                 'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'})})
+        got = {}
+        th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [rid])), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and not presswait.holding(rid): time.sleep(.02)
+        mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'e-1', 'ConversationId': 'th-erin', 'Channel': 'email', 'Subject': 'Course fee',
+                                  'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'BodyText': 'Use the team card for it, please.', 'Status': 'routed'})
+        from taskuary import senders
+        senders.vouch(self.s, [self.s.get_message(mid)])                 # ...a colleague he knows, never held behind Trust
+        with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(ingest, 'start_lifted', return_value=None), \
+                mock.patch.object(ingest, '_pass_in', return_value=True) as passed_in:
+            ingest._carry_on(self.s, self.tid, {'channel': 'email'}, mid, {'intent': 'task'}, 'triage')
+        self.assertEqual(passed_in.call_count, 0, 'passed into the held turn - under the card that waits')
+        self.assertFalse(conversation.heard(self.s, self.tid, 'mail', [mid]), 'kept by the box while the card waits')
+        verdicts.decide(self.s, self.s.get_review(rid), 'reject', None, None, 'owner')
+        th.join(10)
+        self.assertFalse(th.is_alive(), 'the held call is let go')
+        self.assertIn('Use the team card for it, please.', got['said'], 'the held call is told what came in while its card waited')
+        self.assertTrue(conversation.heard(self.s, self.tid, 'mail', [mid]), 'and it enters the chat once the card is settled')
+
     def test_his_signed_in_on_a_step_whose_call_is_held_is_that_calls_answer_and_never_steered_beside_it(self):
         """The hold probe, 2026-12-01 (Claude, payment hand-over): his press on the step's card steered "The owner pressed Signed in ..." into
         the busy session while its hand_over call was held at that card - Claude dropped the held call to take the line ("The tool call was

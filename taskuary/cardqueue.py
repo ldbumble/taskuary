@@ -390,12 +390,15 @@ def bring_back(store, tid: int) -> list:
 # A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
 # the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
 # press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled
+def is_tab(store, rv: dict) -> bool:
+    "Is review `rv` a tab of a set (is_set)?"
+    return bool(rv and rv.get('Batch')) and is_set(store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],)))
 def tabs_wait(store, rv: dict) -> bool:
     """Is review `rv` a tab of a set (is_set) another tab of which still waits for his press, or is handed to its agent, told, and not done?
     A tab he pressed for the browser while another waited is settled by his press - its hand-over is held for the set's one wake (held_hands)."""
-    if not rv or not rv.get('Batch'): return False
+    if not is_tab(store, rv): return False
     rs = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],))
-    return is_set(rs) and any(r['ReviewId'] != rv['ReviewId'] and (r['Status'] == 'pending' or handed(r) and _told(store, r)) for r in rs)
+    return any(r['ReviewId'] != rv['ReviewId'] and (r['Status'] == 'pending' or handed(r) and _told(store, r)) for r in rs)
 
 
 def _told(store, r: dict) -> bool:

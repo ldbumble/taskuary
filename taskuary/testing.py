@@ -359,7 +359,7 @@ class Composer:
     the post road itself (the code judge, 2026-12-02: the tests' stand-in sent every post down the no-browser road). A title box, a box of
     many lines, a file box and its send controls. `signed_in` False: no box for the words. `sends`: how many controls send it. `form` False:
     a page with no form, whose Post the words turn on. `keeps`: the words stay in the box after the Post. `shows` False: no new post carries
-    them after it. `went`: the new post's permalink. The real scripts are run against a real page by tests/test_sitepost_page.py."""
+    them after it. `went`: the new post's permalink."""
     def __init__(self, signed_in=True, sends=1, keeps=False, form=True, shows=True, at='https://social.example/compose', went='https://social.example/p/1'):
         self.signed_in, self.sends, self.keeps, self.form, self.shows, self.at, self.went = signed_in, sends, keeps, form, shows, at, went
         self.typed, self.files, self.clicked, self.key = {}, [], 0, ''

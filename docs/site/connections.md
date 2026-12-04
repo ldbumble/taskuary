@@ -585,6 +585,13 @@ above all work.)
 **AI providers** — Anthropic, OpenAI, Azure OpenAI, OpenRouter, Ollama (and any OpenAI-compatible
 local server: LM Studio, llama.cpp, vLLM), and the Meta Model API.
 
+**Decision models** — TypeSafe Jev and SubQ Snap answer typed questions with calibrated
+probabilities and write no text, so they are offered only where a decision is wanted: under
+**Where reports go**, and as what orders the picks under the prompt box as you type. Paste the key
+on its card; **Test** asks one tiny question and shows the probability and how long it took, or the
+provider's exact error (for SubQ, `model_not_allowed` when the key may not call that model). Both
+are third parties: what they are sent is scrubbed of secrets first.
+
 **Coding CLIs** — Claude Code, Codex, Qwen Code, OpenCode, Kimi Code, Gemini, Cursor, Copilot,
 Muse Code and Devin, plus any CLI that accepts a prompt on stdin. The connector defines its
 command, arguments, model argument and working-directory behaviour.

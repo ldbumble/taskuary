@@ -125,7 +125,7 @@ TOOLS = {
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
     'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls whose pick comes "
-                     "back to you once, as his press. `files` hands him files you made: one artifact a call. A view never sends, pays or "
+                     "back to you once, as his press. `files` hands him files or a folder you made: one artifact a call. A view never sends, pays or "
                      "closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),
@@ -715,7 +715,9 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
-    try: return _came_of(store, tid, rids, land, said_, gone)
+    # ...AND WHAT CAME IN WHILE THEY WAITED (ingest.asked: kept by the box, never passed into the held turn): heard with them, once settled
+    came = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'message' and not e.get('own') and e['id'] > began]
+    try: return _came_of(store, tid, rids, land, said_, gone, came)
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
 # HIS ANSWER IS NEVER DROPPED, WHATEVER GOES WRONG WITH THE CALL THAT WAITED FOR IT (the owner, 2026-12-02: "doesn't matter what error we get it
 # can't drop users ever"): his press or line, taken as a held call's answer (verdicts: nobody woken; general.take_line: his line taken), reaches
@@ -755,9 +757,10 @@ def delivered(store, tid, given: list, gone: bool = False) -> None:
     for ids in given or ():
         if gone: handed_on(store, tid, ids=ids)
         else: events.commit(store, tid, ids=ids)
-def _came_of(store, tid, rids, land, said_, gone):
-    "What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now."
-    from . import events, presswait
+def _came_of(store, tid, rids, land, said_, gone, came=lambda: []):
+    """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now - with
+    the messages that `came` in while they waited, entered in the chat under them as they are told."""
+    from . import conversation, events, presswait
     from .workerstate import STOP
     over = lambda: STOP.is_set() or bool(gone and gone())          # ...its turn or session over, or the app going down
     if over(): return handed_on(store, tid, rids)
@@ -768,7 +771,8 @@ def _came_of(store, tid, rids, land, said_, gone):
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
         if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    rows = sorted(told() + said_(), key=lambda e: e['id'])
+    if (mail := came()): conversation.hear(store, tid, standing=True)
+    rows = sorted(told() + said_() + mail, key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
@@ -1785,6 +1789,17 @@ def not_shown(name: str, why: str, owner: bool = False) -> str:
     return f'{name} was not shown - {w}.' if owner else f'{name}: {w}'
 
 
+def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
+    "show's row for folder `p`: its files, folders first, opened through /api/tasks/<tid>/local-path - None where it is no folder of his."
+    from . import localpaths
+    if not any(p == r or p.is_relative_to(r) for r in localpaths.roots(store, tid)): return None
+    try: kids = sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:200]
+    except OSError: return None
+    return {'name': p.name or str(p), **({'title': title} if title else {}), 'path': str(p), 'kind': 'folder', 'url': f'/api/tasks/{int(tid)}/local-path',
+            'files': [{'name': k.name, 'path': str(k), 'folder': k.is_dir(), 'size': 0 if k.is_dir() else k.stat().st_size}
+                      for k in kids if not k.name.startswith('.')]}
+
+
 def show_files(store, tid: int, paths, refused: list = None) -> str:
     "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`."
     from pathlib import Path
@@ -1803,6 +1818,10 @@ def show_files(store, tid: int, paths, refused: list = None) -> str:
             p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, roots[0] / q) if x.is_file()), roots[0] / q).resolve()
         except (OSError, ValueError): p = None
         n = file_name(raw)
+        # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed
+        # where it is under his home or a folder the task worked in (localpaths.roots), each file opened on his computer by the chat's path door
+        if p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
+            rows.append(row); reads.extend(Path(f['path']) for f in row['files'] if not f['folder']); continue
         if p is None or not any(p.is_relative_to(r) for r in roots):
             why.append((n, 'outside')); continue
         if not p.is_file(): why.append((n, 'missing')); continue

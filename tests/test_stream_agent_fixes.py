@@ -134,11 +134,13 @@ def test_the_todos_tool_adds_rewords_and_folds_duplicates():
 
 
 def test_remind_sets_the_owners_reminder_not_the_agents_check_back():
+    import datetime as dt
+    day = (dt.date.today() + dt.timedelta(days=3)).isoformat()       # ...a day ahead of whenever the suite runs: a fixed date became today
     s = MemoryStore(); tid = own_task(s, 'general')
     with mock.patch.object(server, 'store', s):
-        got = json.loads(call(tid, 'remind', when='2026-12-04')[0])
+        got = json.loads(call(tid, 'remind', when=day)[0])
     t = s.get_task(tid)
-    assert got['ok'] and str(t['RemindAt']).startswith('2026-12-04') and not t.get('CheckBackAt')
+    assert got['ok'] and str(t['RemindAt']).startswith(day) and not t.get('CheckBackAt')
     assert 'remind tool' in agenttools.TOOLS['check_back'][1]
 
 def test_where_the_agent_reads_what_is_learned_it_is_told_how_a_rule_is_kept():

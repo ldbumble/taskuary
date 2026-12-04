@@ -39,8 +39,9 @@ class DepsTests(unittest.TestCase):
         permanently dead on the one install most people download (owner, 2026-09-02). sys.executable
         IS Taskuary.exe there, so `-m pip` would start a second copy of the app: pip runs in this
         process instead, into ~/.taskuary/packages, which is on sys.path from startup."""
-        seen = {}
-        with mock.patch.object(deps.sys, 'frozen', True, create=True):
+        seen, real = {}, deps.installed
+        # ...the exe carries its pip; the interpreter running the suite may not (a uv venv has none), and this test is of the exe
+        with mock.patch.object(deps.sys, 'frozen', True, create=True), mock.patch.object(deps, 'installed', lambda p: p == 'pip' or real(p)):
             self.assertEqual(deps.can_install(), (True, ''))
             with mock.patch.object(deps, '_pip_here',
                                    side_effect=lambda req: (seen.update(req=req), (0, 'Successfully installed boto3'))[1]):

@@ -80,10 +80,17 @@ class Core(A.Run):
 
     def answer(self, say: str, label=None, secs=15):
         "The turn at work answers `say` and ends."
+        from taskuary import general, presswait
+        mark = lambda: (s := general._live_of(self.tid)) is not None and getattr(s, 'busy', False) and getattr(s, 'last', None)
+        was = mark()
         self.cur['out'].put(say); self.cur = None
         # ...or kept in its log under a card that still waits (the base world's rule): waited for on the screen alone, a turn that answers
         # under a failed card burned the whole budget - two minutes a turn on CI's clock, and the shard's watchdog ended the run
         if say.strip(): until(lambda: any(say.strip()[:40] in x for x in self.payload()['said']) or self.kept(say), secs)
+        # ...and its session done with THIS turn (its answer, then its summary, filed) - at rest, on to its next turn, or held at a card until
+        # his press: under a card that waits the chat reads needs-him while the turn still files its tail, and on a loaded runner a read
+        # between the two drew the turn before its summary (a second read differed)
+        until(lambda: not was or mark() != was or presswait._held_now(), secs)
         self.settle()
         self.snap(label or f'turn: {say[:40]}')
 

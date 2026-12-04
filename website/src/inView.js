@@ -13,6 +13,9 @@ export const coverOf = (hit, el, style = (e) => getComputedStyle(e)) => {
 // move: a 275px dock's middle stood above the Redraft at its foot, and the move was sent down off the screen
 export const shiftFor = (r, c, vh, gap = 8) => (c.top + c.height / 2 >= vh / 2 ? Math.ceil(r.bottom - c.top + gap) : -Math.ceil(c.bottom - r.top + gap));
 // the lowest a held move may stand in a scroller: above the sticky dock a phone's view carries inside it (CanvasItem .tq-docked)
+// ...the room a scrolled body lacks to stand at `want` (its own scroll height counting `slack`, the room it was given before): what a held card
+// needs under the last line when what was under it went (AssistantView's hold) - none once the page is tall enough again
+export const slackFor = ({ want, scrollHeight, clientHeight, slack = 0 }) => Math.max(0, Math.ceil(want - (scrollHeight - slack - clientHeight)));
 export const floorOf = (body, el) => {
   const b = body.getBoundingClientRect(), dock = el?.querySelector?.(".tq-docked")?.getBoundingClientRect();
   return dock && dock.height && dock.top < b.bottom ? Math.min(b.bottom, dock.top) : b.bottom;

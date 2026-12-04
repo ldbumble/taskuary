@@ -29,7 +29,10 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
 from taskuary import spawn as _spawn
-_TEST_ROOT = Path(_spawn.own_temp('taskuary_pytest_')).resolve()
+# ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
+# the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his. And
+# never inside the TMPDIR an xdist controller hands its workers: a worker's root nested in it made Chrome's socket path too long to start
+_TEST_ROOT = Path(_spawn.own_temp('taskuary_pytest_', '/var/tmp' if os.name != 'nt' and os.access('/var/tmp', os.W_OK) else None)).resolve()
 _TASKUARY_HOME = _TEST_ROOT / 'taskuary'
 _USER_HOME = _TEST_ROOT / 'user'
 _TEMP_HOME = _TEST_ROOT / 'tmp'
@@ -441,13 +444,6 @@ def isolated_runtime_boundaries():
         files = [Path(x) for x in command[1:] if Path(x).is_absolute()]
         return command[1:] == ['-version'] or (bool(files) and all(f.resolve().is_relative_to(_TEST_ROOT) for f in files))
 
-    def chrome_own(argv) -> bool:
-        "A headless Chrome on a profile of this run's own temp root, no page but a blank one (tests/test_sitepost_page.py: the composer scripts on a real page)."
-        command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
-        prof = [x.split('=', 1)[1] for x in command if x.startswith('--user-data-dir=')]
-        return ('--headless=new' in command and command[-1] == 'about:blank' and len(prof) == 1 and Path(prof[0]).resolve().is_relative_to(_TEST_ROOT)
-                and all(x.startswith('--') for x in command[1:-1]))
-
     def codex_own(argv, kwargs) -> bool:
         """`codex exec` on a home of this run's own temp root whose provider - its own, or OpenAI's pointed here - is a stand-in on this machine
         (test_harness: Codex waits at a held call) - never the owner's home, never OpenAI."""
@@ -463,7 +459,7 @@ def isolated_runtime_boundaries():
 
     def allowed_process(argv, kwargs) -> bool:
         return (reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
-                or spawn_own(argv) or ffmpeg_own(argv) or chrome_own(argv) or codex_own(argv, kwargs))
+                or spawn_own(argv) or ffmpeg_own(argv) or codex_own(argv, kwargs))
 
     def guarded_popen(argv, *args, **kwargs):
         if allowed_process(argv, kwargs): return real_popen(argv, *args, **kwargs)
@@ -551,7 +547,13 @@ def isolated_runtime_boundaries():
     _spawn.drop_temp(_TEST_ROOT)
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    # Under pytest-xdist each worker imports this module and allocates its OWN _TEST_ROOT, while the controller hands it a basetemp
+    # under the controller's root: every tmp_path then sat outside the root the guards above allow, and git init / python -I on it
+    # were refused. A worker's tmp_path lives under its own root - the guards keep their strictness, the harness keeps to them.
+    if os.environ.get('PYTEST_XDIST_WORKER'):
+        config.option.basetemp = str(_TEST_ROOT / 'pytest')
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
@@ -567,10 +569,21 @@ def pytest_configure(config):
 TIMEOUT = 60
 
 
-@pytest.hookimpl(hookwrapper=True)
+@pytest.hookimpl(hookwrapper=True, trylast=True)
 def pytest_runtest_protocol(item, nextitem):
     import faulthandler
     m = item.get_closest_marker('timeout'); s = float(m.args[0]) if m else TIMEOUT
+    # ...and its backstop below Python: a thread holding the GIL while it waits on SQLite's mutex, and one inside SQLite waiting for the GIL,
+    # stop every Python thread - the Timer below too (CI, 2026-12-02: a trust test hung so, its job cancelled at 35 min). The C watchdog still
+    # runs: at the faulthandler time (120 s in CI) or 30 s past the limit, every thread is dumped and the run ended. Innermost (trylast), it
+    # takes the one watchdog slot over from pytest's own faulthandler for this test, at the same time, now ending the run
+    try: ini = float(item.config.getini('faulthandler_timeout') or 0)
+    except (ValueError, TypeError): ini = 0.0
+    try:                                                  # ...the stderr pytest's own faulthandler writes to: fd 2 itself is its capture
+        from _pytest.faulthandler import fault_handler_stderr_fd_key
+        out = item.config.stash.get(fault_handler_stderr_fd_key, None)
+    except ImportError: out = None
+    faulthandler.dump_traceback_later(max(ini, s + 30), exit=True, file=out if out is not None else sys.__stderr__)
     def hung():
         capman = item.config.pluginmanager.getplugin('capturemanager')
         if capman: capman.suspend_global_capture(in_=True)   # ...else what it says goes to a capture os._exit never prints
@@ -578,7 +591,8 @@ def pytest_runtest_protocol(item, nextitem):
         faulthandler.dump_traceback(all_threads=True); os._exit(3)
     t = threading.Timer(s, hung); t.daemon = True; t.start()
     try: yield
-    finally: t.cancel()
+    finally: t.cancel(); faulthandler.cancel_dump_traceback_later()
+
 
 
 @pytest.fixture(autouse=True)

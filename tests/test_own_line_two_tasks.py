@@ -83,6 +83,44 @@ class TwoTasksOneRoom(unittest.TestCase):
         self.assertEqual(_own(s, 'x2', '2026-10-29 08:00:00', 'early line'), t)
 
 
+class TriageReadsHisLine(unittest.TestCase):
+    """The owner's own line in a busy room: newest-before put "Gail can do Tuesday" on B - the portal error said just before it - though
+    it answers A's rota. His words are read the way triage reads any line in the room (ingest.judge), the room's open tasks its candidates:
+    the model says which task they answer, or none, and plain code files it there."""
+    def setUp(self):
+        TwoTasksOneRoom.setUp(self)
+
+    def _read(self, verdict, at='2026-10-29 11:43:00', body='Gail can do Tuesday'):
+        import json
+        from unittest import mock
+        asked = []
+        def model(system, user, **kw):
+            asked.append(user)
+            return json.dumps({'intent': 'fyi', 'kind': 'task', 'why': 'his own answer', 'title': 'Rota', **verdict})
+        with mock.patch('taskuary.llm.build_llm', lambda *a, **k: model):
+            got = _own(self.s, f'r{len(asked)}-{at}', at, body)
+        return got, asked
+
+    def test_the_model_names_the_task_his_words_answer(self):
+        got, asked = self._read({'relationship': 'answers', 'existing_task_id': self.a, 'same_problem': True})
+        self.assertEqual(got, self.a, 'the rota, not the newest line before it')
+        self.assertEqual(len(asked), 1)
+        self.assertIn(f'"tid": {self.a}', asked[0]); self.assertIn(f'"tid": {self.b}', asked[0])
+
+    def test_his_words_answering_none_of_them_join_none(self):
+        got, _ = self._read({'relationship': 'new'}, body='lunch at 1?')
+        self.assertIsNone(got)
+
+    def test_a_task_the_room_does_not_hold_open_is_never_picked(self):
+        got, _ = self._read({'relationship': 'answers', 'existing_task_id': 999, 'same_problem': True})
+        self.assertIsNone(got)
+
+    def test_a_room_with_one_open_task_asks_no_model(self):
+        self.s._exec("UPDATE task SET Status='done' WHERE TaskId=?", (self.b,))
+        got, asked = self._read({'relationship': 'new'})
+        self.assertEqual((got, asked), (self.a, []))
+
+
 class AnOlderTaskInTheRoom(unittest.TestCase):
     """The live shape, 2026-11-19: a one-to-one chat holds months of lines. A coding task begun two days before took its first line from that
     chat at 11:11; its chat then drew, at its top, the owner's own lines to the same person from yesterday and from 11:08 - each filed on

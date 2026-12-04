@@ -22,7 +22,18 @@
   "cards": [
     {
       "type": "outlook",
-      "reads": {"tool": "read_mailbox", "hosts": ["outlook.office.com", "outlook.office365.com", "outlook.live.com"], "via": ["login.microsoftonline.com", "login.live.com"]},
+      "reads": {
+        "tool": "read_mailbox",
+        "hosts": [
+          "outlook.office.com",
+          "outlook.office365.com",
+          "outlook.live.com"
+        ],
+        "via": [
+          "login.microsoftonline.com",
+          "login.live.com"
+        ]
+      },
       "title": "Outlook mail",
       "group": "Messaging",
       "planned": false,
@@ -330,12 +341,37 @@
       "group": "AI — agents & models",
       "planned": false,
       "desc": "TypeSafe's Jev — answers typed questions with calibrated probabilities instead of words. It can decide where a finished report goes; it cannot write one.",
+      "decision": {
+        "api": "https://api.typesafe.ai/v1/systemone",
+        "model": "jev-latest",
+        "maker": "TypeSafe",
+        "name": "Jev"
+      },
       "match": [
         "typesafe jev (decisions only)",
         "typesafe",
         "jev",
         "decisions",
         "only"
+      ]
+    },
+    {
+      "type": "subq",
+      "title": "SubQ",
+      "group": "AI — agents & models",
+      "planned": false,
+      "desc": "SubQ's models on one key: Savant writes (OpenAI-compatible chat) and Snap decides - typed questions answered with calibrated probabilities, for where a report goes and the order of what you pick as you type.",
+      "decision": {
+        "api": "https://api.subq.ai/v1/systemone",
+        "model": "subq-snap-latest",
+        "maker": "SubQ",
+        "name": "SubQ Snap"
+      },
+      "match": [
+        "subq",
+        "subquadratic",
+        "snap",
+        "savant"
       ]
     },
     {
@@ -436,7 +472,15 @@
     },
     {
       "type": "gmail",
-      "reads": {"tool": "read_mailbox", "hosts": ["mail.google.com"], "via": ["accounts.google.com"]},
+      "reads": {
+        "tool": "read_mailbox",
+        "hosts": [
+          "mail.google.com"
+        ],
+        "via": [
+          "accounts.google.com"
+        ]
+      },
       "title": "Gmail / Google Workspace",
       "group": "Messaging",
       "planned": false,
@@ -4349,19 +4393,6 @@
       ]
     },
     {
-      "type": "subq",
-      "title": "SubQ",
-      "group": "AI — agents & models",
-      "planned": false,
-      "desc": "SubQ's models on one key: Savant writes (OpenAI-compatible chat), Snap decides - typed questions answered with calibrated probabilities, offered wherever a decision model can judge.",
-      "match": [
-        "subq",
-        "subquadratic",
-        "snap",
-        "savant"
-      ]
-    },
-    {
       "type": "deepseek",
       "title": "DeepSeek",
       "group": "AI — agents & models",
@@ -4373,7 +4404,9 @@
     },
     {
       "type": "linkedin",
-      "hosts": ["linkedin.com"],
+      "hosts": [
+        "linkedin.com"
+      ],
       "title": "LinkedIn",
       "group": "Social",
       "planned": false,
@@ -4457,7 +4490,9 @@
     },
     {
       "type": "bluesky",
-      "hosts": ["bsky.app"],
+      "hosts": [
+        "bsky.app"
+      ],
       "title": "Bluesky",
       "group": "Social",
       "planned": false,
@@ -4487,6 +4522,13 @@
               "edit": true,
               "agent": true,
               "max": 300
+            },
+            {
+              "key": "image",
+              "as": "media",
+              "label": "Picture",
+              "type": "image",
+              "agent": true
             }
           ]
         }
@@ -4581,7 +4623,9 @@
     },
     {
       "type": "reddit",
-      "hosts": ["reddit.com"],
+      "hosts": [
+        "reddit.com"
+      ],
       "title": "Reddit",
       "group": "Social",
       "planned": false,
@@ -4729,7 +4773,10 @@
     },
     {
       "type": "x",
-      "hosts": ["x.com", "twitter.com"],
+      "hosts": [
+        "x.com",
+        "twitter.com"
+      ],
       "title": "X (Twitter)",
       "group": "Social",
       "planned": false,

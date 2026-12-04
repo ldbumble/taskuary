@@ -191,3 +191,88 @@ def test_its_chat_reads_what_came_in_off_the_writer(big):
     assert not [q for q in seen if 'FROM chatlog' in q and q.lstrip().upper().startswith('SELECT') and "Kind='arrival'" in q], seen
 
 
+
+
+# ── OPENING A TASK IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else. Design
+# of this was terrible obviously.."). Measured on the shape below (300 chat rows, 20 cards, a 30-mail thread) on a running app: a rail click
+# asked the task, its chat and its agent's state side by side, then the chat asked both again on mount, with a sign-of-life post and the
+# CLI checks beside them - 10 reads of the task, 110-180 ms each queued on the store, the chat drawn ~1.1 s after the press. Now one read.
+
+def _transcript(s):
+    """A long-running task as it stands: Erin's 30-mail thread, 20 turns of his line and the agent's work (~300 chat rows), and 20 cards - 19
+    pressed or dismissed and settled, the newest waiting on him. Invented people."""
+    import time as _t
+    from taskuary import chatlog, conversation, general
+    s.set_setting('owner_email', 'alex@northwind.example', 'fixture')
+    tid = s.create_task({'Title': 'Vendor renewal with Erin', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'email'}, 'owner')
+    now, mids = datetime.now() - timedelta(hours=40), []
+    for j in range(30):
+        mine = not j % 2                   # ...he wrote first: Erin is someone he answers, never a stranger's words held from him
+        mids.append(s.add_message({'TaskId': tid, 'ExternalId': f'rn-{j}', 'Channel': 'email', 'ConversationId': 'renewal',
+                                   'FromName': 'Alex Doyle' if mine else 'Erin Blake', 'FromEmail': 'alex@northwind.example' if mine else 'erin@vendor.example',
+                                   'ToEmail': 'erin@vendor.example' if mine else 'alex@northwind.example', 'Subject': 'Re: Renewal terms',
+                                   'BodyText': f'Message {j} about the renewal terms. ' * 12, 'SentAt': (now + timedelta(minutes=80 * j)).strftime('%Y-%m-%d %H:%M:%S'),
+                                   'Status': 'context' if mine else 'routed', 'Direction': 'out' if mine else 'in'}))
+    for k in range(20):
+        conversation.hear(s, tid, turn=True)
+        sid, line = f'sid{k}', f'Look at point {k} of the terms and draft what we say to Erin.'
+        s.add_comment(tid, 'owner', general.USER_TYPE, line, line_id=f'l-{k}')
+        chatlog.put(s, tid, 'line', f'l-{k}', {'text': line, 'at': _t.time()})
+        chatlog.put(s, tid, 'turn', f't:{sid}', {'started': _t.time(), 'sid': sid, 'text': ''}, state='working', src=f'sid:{sid}')
+        for i in range(9):
+            chatlog.step(s, tid, sid, f'c{i}', {'k': 'tool', 'name': 'read', 'what': f'Read the price sheet part {i}'} if i % 3 else
+                         {'k': 'said', 'text': f'Point {k}.{i}: the price moves {i} percent.'}, state='completed')
+        rid = s.add_review({'TaskId': tid, 'MessageId': mids[-2], 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'Origin': 'agent',
+                            'DraftText': f'Hi Erin, on point {k}: we accept the terms as written. Alex'})
+        chatlog.advance(s, tid)
+        if k < 19:
+            s.decide_review(rid, 'sent' if k % 3 else 'rejected', None, 'owner'); chatlog.advance(s, tid)
+            chatlog.update(s, tid, f't:{sid}', state='done', text=f'Done with point {k}.')
+    return tid
+
+
+@pytest.fixture
+def transcript(tmp_path, monkeypatch):
+    s = SQLiteStore(str(tmp_path / 'open.db')); s.set_setting('calendar_enabled', '0', 'fixture')
+    tid = _transcript(s)
+    monkeypatch.setattr(server, 'store', s)
+    monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    yield s, tid
+    s.close()
+
+
+def test_opening_a_task_is_one_read_of_its_transcript_and_its_waiting_card(transcript, monkeypatch):
+    """The open read answers the task's header, its chat and its agent's state at once - reading what was written: it runs no catch-up of the
+    log inside it (the pass every write queues), asks no model and no network, works out only the card that still waits - the 19 settled
+    ones are drawn as their rows keep them - and, once the task has been read (a first read settles what each turn left on him, for good:
+    chatlog.left_on_him), writes nothing at all."""
+    import requests
+    from taskuary import card, chatlog, llm
+    s, tid = transcript
+    assert s._one("SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?", (tid,))['n'] >= 300
+    def no(what): return lambda *a, **k: pytest.fail(f'the open read {what}')
+    for mod, fn in ((llm, 'build_llm'), (llm, 'make_cli_llm')): monkeypatch.setattr(mod, fn, no('built a model client'))
+    monkeypatch.setattr(requests.Session, 'request', no('went to the network'))
+    monkeypatch.setattr(chatlog, 'catch_up', no('caught the log up inside it'))
+    monkeypatch.setattr(chatlog, '_advance', no('recomputed the cards inside it'))
+    asked, view = [], card.view
+    monkeypatch.setattr(card, 'view', lambda st, r, *a, **k: asked.append(r.get('ReviewId')) or view(st, r, *a, **k))
+    server.task_open(tid)
+    asked.clear(); wrote = s._writes
+    got = server.task_open(tid)
+    assert s._writes == wrote, 'an open of a task read before writes nothing'
+    assert got['task']['task']['TaskId'] == tid and got['chat'].get('rev')
+    cards = [c for x in got['conversation']['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+    assert len(cards) == 20 and [c['status'] for c in cards].count('pending') == 1, [c['status'] for c in cards]
+    waits = next(c['review'] for c in cards if c['status'] == 'pending')
+    assert set(asked) <= {waits}, f'cards worked out on open: {sorted(set(asked))} - only the one that waits is live'
+
+
+def test_opening_a_task_reads_the_store_a_bounded_number_of_times(transcript):
+    """One pass for all three: the settings and connections every part asks are read once (held_settings, readonce) - not three reads' worth."""
+    s, tid = transcript
+    server.task_open(tid)
+    n = _counted(s); server.task_open(tid)
+    one = n[0]
+    n[0] = 0; server.task_detail(tid); server.conversation_list(tid); server.assistant_state(tid)
+    assert one < n[0] and one < 200, f'{one} reads as one, {n[0]} as three'

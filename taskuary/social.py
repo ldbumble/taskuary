@@ -34,6 +34,7 @@ MASTO_HOST = 'https://mastodon.social'
 # characters, which an instance may raise. Both are checked before the call rather than after,
 # because a post refused for length is a proposal the owner already approved.
 BSKY_CHARS, MASTO_CHARS = 300, 500
+BSKY_IMAGE_MAX = 1_000_000          # ...the bytes Bluesky takes in one picture
 _SESSIONS = {}          # card id -> (accessJwt, did, handle, expires at)
 
 
@@ -81,7 +82,7 @@ def session(cfg) -> tuple:
 def _bsky(cfg, method, nsid, **kw):
     jwt, _did, _h = session(cfg)
     r = requests.request(method, f"{_host(cfg, 'base_url', BSKY_HOST)}/xrpc/{nsid}", timeout=TIMEOUT,
-                         headers={'Authorization': f'Bearer {jwt}'}, **kw)
+                         headers={'Authorization': f'Bearer {jwt}', **kw.pop('headers', {})}, **kw)
     if r.status_code >= 400: raise RuntimeError(f'bluesky {nsid} {r.status_code}: {r.text[:300]}')
     return r.json()
 
@@ -118,8 +119,8 @@ def run_bluesky_timeline(cfg):
 
 
 def run_bluesky_post(cfg):
-    """{"text"} - publish to your own feed. A WRITE, reached by proposal and never by an agent
-    alone (the card ships at `read`).
+    """{"text", "image"} - publish to your own feed, with a picture when there is one. A WRITE, reached by proposal and never by an
+    agent alone (the card ships at `read`).
 
     createdAt is sent as the client's time on purpose: the AT Protocol treats the record as yours
     to author, and a server-stamped time would reorder a post the owner approved minutes ago.
@@ -130,9 +131,20 @@ def run_bluesky_post(cfg):
         raise RuntimeError(f'Bluesky posts are capped at {BSKY_CHARS} characters; this one is {len(text)}')
     _jwt, did, handle = session(cfg)
     at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
-    j = _bsky(cfg, 'post', 'com.atproto.repo.createRecord',
-              json={'repo': did, 'collection': 'app.bsky.feed.post',
-                    'record': {'$type': 'app.bsky.feed.post', 'text': text, 'createdAt': at}})
+    record = {'$type': 'app.bsky.feed.post', 'text': text, 'createdAt': at}
+    # ...ITS PICTURE GOES WITH IT (walk 42: the post tool said Bluesky takes words only, and an agent with a picture for it raised a card of
+    # its own and went to the site) - uploaded once every check above has passed, as the post's one embedded image
+    if cfg.get('image_path'):
+        from pathlib import Path
+        from .linkedin import IMAGE_TYPES
+        p = Path(cfg['image_path'])
+        if p.suffix.lower() not in IMAGE_TYPES: raise RuntimeError(f'Bluesky takes a PNG, JPG or GIF picture - {p.name} is not one')
+        data = p.read_bytes()
+        if len(data) > BSKY_IMAGE_MAX: raise RuntimeError(f'{p.name} is {len(data) // 1000} KB - Bluesky takes a picture up to {BSKY_IMAGE_MAX // 1000} KB')
+        blob = _bsky(cfg, 'post', 'com.atproto.repo.uploadBlob', data=data, headers={'Content-Type': IMAGE_TYPES[p.suffix.lower()]}).get('blob')
+        if not blob: raise RuntimeError('Bluesky did not hand back the picture it took - nothing was posted')
+        record['embed'] = {'$type': 'app.bsky.embed.images', 'images': [{'alt': str(cfg.get('alt') or ''), 'image': blob}]}
+    j = _bsky(cfg, 'post', 'com.atproto.repo.createRecord', json={'repo': did, 'collection': 'app.bsky.feed.post', 'record': record})
     uri = j.get('uri') or ''
     return {'rows': [{'uri': uri, 'handle': handle, 'characters': len(text),
                       'url': f"https://bsky.app/profile/{handle}/post/{uri.rsplit('/', 1)[-1]}" if uri else ''}],

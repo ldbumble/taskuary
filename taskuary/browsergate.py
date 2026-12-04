@@ -382,14 +382,20 @@ def refused_press(store, tid, sid, what: str, brain=None, wait: float = None) ->
 # card raised at all). A page of such a service is his step only once his press on its card handed the act to the agent (cardqueue.handed)
 def card_first(store, tid, url) -> str:
     """'' unless `url` is on the site of a service with a card, not connected, and no press of his on task `tid` handed its act over - or
-    of a service Taskuary reads itself (read_card) - then that fact."""
+    of a service Taskuary reads itself (read_card), or whose newest card on the task he dismissed - then that fact."""
     from . import cardqueue, outbound
+    from .kinds import OWNER_ACTORS
     if (fact := read_card(store, tid, url)): return fact
-    if not (c := _carded(url)) or not outbound.connect_fix(store, c['type']): return ''
-    tools = {a.get('tool') for a in c['actions']}
-    if any(cardqueue.handed(r) and cardqueue._p(r).get('type') in tools
-           for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited')", (int(tid),))): return ''
-    return (f"{c.get('title') or c['type']} is not connected: what goes there is raised as its card first, and the owner's press on that card "
+    if not (c := _carded(url)): return ''
+    tools, name = {a.get('tool') for a in c['actions']}, c.get('title') or c['type']
+    mine = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (int(tid),)) if cardqueue._p(r).get('type') in tools]
+    # ...NOR AFTER HIS NO (locked rule 5: nothing is put to him beside or after it; walk 42: he dismissed the Bluesky card, and the agent opened
+    # bsky.app and handed him its sign-in for that same post): connected or not, the newest card of that service on the task, dismissed by him
+    if mine and mine[-1]['Status'] == 'rejected' and mine[-1].get('DecidedBy') in OWNER_ACTORS:
+        return f"the owner dismissed the {name} card on this task - his no stands, and nothing of it is put to him, its sign-in neither"
+    if not outbound.connect_fix(store, c['type']): return ''
+    if any(cardqueue.handed(r) and r['Status'] in ('approved', 'edited') for r in mine): return ''
+    return (f"{name} is not connected: what goes there is raised as its card first, and the owner's press on that card "
             "(Post via the browser) hands it to you for the site - its sign-in is his step then, not before")
 # ...NOR A SIGN-IN TO A SERVICE TASKUARY ALREADY READS (the owner, 2026-12-02, to "a sign-in hand-off on a service that's connected with a read
 # tool is refused with the fact": "Yes"; his live task: asked for six months of his Outlook mail, an agent handed him the Microsoft sign-in of

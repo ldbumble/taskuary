@@ -24,6 +24,7 @@ from typing import NamedTuple
 from loguru import logger
 from .kinds import ASSISTANT
 from .timewords import clock
+from .readonce import connector
 
 # What a call is FOR. Closed: a new call site picks one of these, and an AST test fails a build_llm without it.
 JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work')
@@ -190,7 +191,7 @@ def _said(store, pick: str) -> str:
         k = pick[4:]
         return {x['cmd']: x['label'] for x in KNOWN}.get(agents.cli_of(dict(agents.connection_brains(store)).get(k), k)) or f'{k} (CLI)'
     cid = pick[10:] if pick.startswith('connector:') else ''
-    c = store.get_connector(int(cid)) if cid.isdigit() else None
+    c = connector(store, int(cid)) if cid.isdigit() else None
     return (c.get('Name') or c.get('Type')) if c else pick
 
 
@@ -203,7 +204,7 @@ def _own(store, pick: str, field: str, cfg=None) -> str:
         key = agents.brain_key(store, pick, cfg)
         return str(((cfg.get('cli_connections') or {}).get(key) or {}).get(field) or '').strip()
     cid = str(pick or '')[10:] if str(pick or '').startswith('connector:') else ''
-    c = store.get_connector(int(cid)) if cid.isdigit() else None
+    c = connector(store, int(cid)) if cid.isdigit() else None
     try: return str(json.loads((c or {}).get('ConfigJson') or '{}').get(field) or '').strip()
     except ValueError: return ''
 
@@ -220,7 +221,7 @@ def _default(store, pick: str, level: str) -> str:
     "The model a blank pick on an AI card runs at `level` (llm.level_default: HIPAA AI's aliases), '' on any other brain."
     from . import llm
     cid = str(pick or '')[10:] if str(pick or '').startswith('connector:') else ''
-    c = store.get_connector(int(cid)) if cid.isdigit() else None
+    c = connector(store, int(cid)) if cid.isdigit() else None
     return llm.level_default(c['Type'], level) if c and c.get('Type') == 'hipaa_ai' else ''
 
 
@@ -254,7 +255,7 @@ def lift(store, pick: str, tier: str, model: str = '', cfg=None, agent: bool = F
         cli = _cli(store, p, cfg)
         if not climodels.effort_args(cli, 'x') or (tier == 'light' and llm.LIGHT_DEFAULT.get(cli)): return ''
     else:
-        c = store.get_connector(int(p[10:])) if p[10:].isdigit() else None
+        c = connector(store, int(p[10:])) if p[10:].isdigit() else None
         # ...a provider that takes no effort runs an agent's quick work on the card's own model all the same
         if (c or {}).get('Type') not in llm.EFFORT_TAKERS: return _own(store, p, 'model', cfg) if card_agent else ''
     m, e = climodels.split_pick(model or _own(store, p, 'model', cfg))
@@ -859,7 +860,7 @@ def _card_model(store, pick: str) -> str:
     "What an AI card runs when nothing asks for more: its model box, its deployment, else the provider's default."
     from . import llm
     cid = pick[10:] if pick.startswith('connector:') else ''
-    c = store.get_connector(int(cid)) if cid.isdigit() else None
+    c = connector(store, int(cid)) if cid.isdigit() else None
     t = (c or {}).get('Type') or ''
     return (spell(_own(store, pick, 'model')) or _own(store, pick, 'deployment') or spell(llm.level_default(t))
             or 'no model chosen - pick one it lists on its card under Connections')

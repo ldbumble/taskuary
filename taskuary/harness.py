@@ -45,16 +45,20 @@ def _card(store, pick) -> dict | None:
     p = str(pick or '').strip() or llm.effective_pick(store, '')
     if not p.startswith('connector:'): return None
     want = p[10:]
-    for c in store.list_connectors():
+    from .readonce import connectors
+    for c in connectors(store):
         if c['Type'] not in llm.AI_TYPES or c['Type'] in ('anthropic', 'chatgpt'): continue    # not the OpenAI shape a harness speaks
         if not (c['ConnectorId'] == int(want) if want.isdigit() else c['Type'] == want): continue
         return c if c['Active'] and (c['HasSecret'] or c['Type'] == 'ollama') else None
     return None
 
 
-def _cfg(store, cid: int) -> tuple:
-    "(type, config, key) of a card."
-    full = store.get_connector(int(cid), with_secret=True) or {}
+def _cfg(store, cid: int, key: bool = False) -> tuple:
+    """(type, config, key) of a card. Its key is opened only where `key` asks for it (searcher, the relay): whether a card runs here, and how, is
+    read off the card without it - never a secret decrypted to say a card is ready (2026-12-04: 372 opened on one task open). Read once
+    per page read (readonce)."""
+    from .readonce import connector
+    full = (store.get_connector(int(cid), with_secret=True) if key else connector(store, cid)) or {}
     try: cfg = json.loads(full.get('ConfigJson') or '{}')
     except ValueError: cfg = {}
     return full.get('Type') or '', cfg, full.get('Secret') or ''
@@ -82,9 +86,13 @@ def road(store, pick) -> str:
 
 
 def ready(store, pick) -> str:
-    "`cli:card-<id>` where the card's harness runs here now (installed, and its settings read), else ''."
-    r = road(store, pick)
-    return r if (cid := card_id(r)) is not None and not why_not(store, cid) else ''
+    """`cli:card-<id>` where the card's harness runs here now (installed, and its settings read), else ''. Asked once per page read
+    (readonce): every brain lookup of a task open asks it of every card - 124 times, each reading the card and finding its CLI again."""
+    from .readonce import kept
+    def ask():
+        r = road(store, pick)
+        return r if (cid := card_id(r)) is not None and not why_not(store, cid) else ''
+    return kept(('harness.ready', id(store), str(pick or '')), ask)
 
 
 # WHY A CARD'S HARNESS DOES NOT RUN, kept per card from its last start or look (row): Codex reads a config.toml it cannot parse as no config
@@ -246,7 +254,7 @@ def searcher(store, tid):
     "The task's card as its own one-shot brain, for its model's own web search through its endpoint (llm `search`) - None for any other task."
     if not (c := _task_card(store, tid)): return None
     from . import llm
-    t, cfg, key = _cfg(store, c['ConnectorId'])
+    t, cfg, key = _cfg(store, c['ConnectorId'], key=True)
     try: return llm._scrub(llm.make_llm(t, cfg, key))         # ...what it is asked scrubbed, as every brain's is (llm._Scrubbed)
     except Exception as e: logger.info(f'harness: card {c["ConnectorId"]} has no search here - {e}'); return None
 

@@ -549,7 +549,13 @@ def coding_brief(store, tid: int, stranger: bool = False, opening: bool = True) 
 
 def provider_options(store) -> list:
     """Every connected CLI tool first - one each, by the tool's own key - then the API/local-model connectors. Never a profile:
-    a profile is instructions on whichever brain runs it (the owner, 2026-10-15: "it's models or cli tools only")."""
+    a profile is instructions on whichever brain runs it (the owner, 2026-10-15: "it's models or cli tools only"). Worked out once per page
+    read (readonce: a task open asked it 31 times) - a copy each time, callers edit what they get."""
+    from .readonce import kept
+    return [dict(o) for o in kept(('provider_options', id(store)), lambda: _provider_options(store))]
+
+
+def _provider_options(store) -> list:
     out = []
     from .clis import name_of
     from . import agents as hub_agents
@@ -849,11 +855,12 @@ JOINED = ("SELECT m.*, MAX(m.CreatedAt, IFNULL((SELECT MAX(r.CreatedAt) FROM rou
 
 def went_from_here(store, tid: int):
     "A test for a message on task `tid`: is it a reply Taskuary sent on the owner's press, come back from their Sent folder? (its opening words)"
-    from .channels import _same_words, by_card
+    from .channels import own_words, by_card
     # ...the row a card's send wrote is its card's by its mark (channels.record_sent), whatever the card's kind (walk 15: an agent's email card,
     # a slot, is no sent_reply - its send drew twice); an older copy by the receipts it is filed by (channels.ingest_own_message's `ours`)
-    sent = [str(x.get('FinalText') or x.get('DraftText') or '') for x in store.sent_replies(task_id=int(tid))]
-    return lambda x: by_card(x) or any(_same_words(x.get('OwnText') or x.get('BodyText') or '', t) for t in sent)
+    # ...each reply's opening words read once (channels._same_words), never again for every message it is held against
+    sent = {own_words(str(x.get('FinalText') or x.get('DraftText') or '')) for x in store.sent_replies(task_id=int(tid))}
+    return lambda x: by_card(x) or (w := own_words(x.get('OwnText') or x.get('BodyText') or '')) != '' and w in sent
 def _quote(x, n) -> str: return '"' + _cut(' '.join(str(x or '').split()), n) + '"'
 
 # THE OWNER'S HAND-OFF (Hand it to a person, server.handoff) is his send card - the agent's next turn hears it went as every send is heard

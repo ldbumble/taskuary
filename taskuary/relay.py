@@ -243,7 +243,7 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     pick = f'connector:{int(cid)}'
     if harness._card(store, pick) is None: return _refused(store, cid, method, path, model, 404, 'This AI card is off or has no key - turn it on under Connections.')
     if '..' in path.split('/'): return _refused(store, cid, method, path, model, 400, 'That address is not one this card answers.')
-    t, cfg, key = harness._cfg(store, cid)
+    t, cfg, key = harness._cfg(store, cid, key=True)
     try: to, header, extra, _ = harness._provider(t, cfg)
     except (RuntimeError, ValueError) as e: return _refused(store, cid, method, path, model, 502, str(e))
     # ...A CARD RESTING ON ITS SPENT BUDGET IS NOT ASKED (llm._Cooling's rule, the harness's calls too): its line at once, nothing sent

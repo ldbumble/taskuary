@@ -173,7 +173,7 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
-    assert [x['what'] for x in t['fold']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
+    assert t['folded'] == 1 and [x['what'] for x in t['steps']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
     # ...and the card on screen is never pushed down (the owner's ruling, 2026-12-02): nothing stood above it, so it stays first and the work
     # done while it waits is counted, never drawn over it
     assert [(c['id'], c['after'], c.get('stays')) for c in t['cards']] == [('r:7', None, True)], 'it stays where it was raised'
@@ -322,7 +322,7 @@ def test_a_step_after_his_line_goes_on_in_a_new_turn_under_it_with_its_files():
     assert [(x['kind'], x['id']) for x in items][:2] == [('turn', 't:1'), ('line', 'l-2')]
     assert items[2]['kind'] == 'turn' and items[2]['cont'] == 't:1' and items[2]['started'] > 1.0      # ...from its own time (decided 2026-11-20: never "working 18m" from the turn before)
     assert [x['what'] for x in items[0]['steps']] == ['Read the vendor sheet'] and items[0]['steps'][0]['status'] == 'completed'
-    assert items[2]['fold'][0]['files'] == ['march-totals.csv'], 'still at work: its work under the count'
+    assert items[2]['folded'] == 1 and items[2]['steps'][0]['files'] == ['march-totals.csv'], 'still at work: its work under the count'
 
 
 def test_the_roads_write_the_log_as_they_hand_over_a_mid_turn_line_and_its_answer():
@@ -465,7 +465,7 @@ def test_the_same_turn_reads_the_same_on_every_road_at_every_level(kind, level):
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Two vendor files; the totals are in totals.csv.')
         t = chatlog.read(s, tid, level)['items'][-1]
         core = lambda xs: [(x['k'], x.get('name'), x.get('text'), x.get('detail'), x.get('file')) for x in xs]
-        seen[road] = (core(t['steps']), core(t.get('fold') or []), t.get('folded'), t['level'])
+        seen[road] = (core(t['steps']), core([x for x in t['steps'] if x['k'] not in chatlog.IN_SIGHT] if 'folded' in t else []), t.get('folded'), t['level'])
     assert seen['acp'] == seen['trace'] == seen['claude-log'], seen
     steps, fold, n, lvl = seen['trace']
     assert ('tool', 'Bash', DESC, CMD, None) in (fold if level == 'summary' else steps), 'its words, the real command beside them'
@@ -893,8 +893,29 @@ def test_every_tool_call_is_one_row_in_plain_words_and_summary_folds_them_to_one
         ('Searched the web for printer prices', None), ('Opened uprinting.com', None)]
     assert rows[0]['size'] == len(big) and len(rows[0]['output']) < 3200, 'the output capped: its head and tail, and how big it was'
     t = chatlog.detailed({'kind': 'turn', 'state': 'done', 'text': 'Done.', 'steps': steps}, 'summary')
-    assert [s['k'] for s in t['steps'] if s not in t['fold']] == ['said'] and t['folded'] == 6      # ...its one line is the page's (chatStream.foldLine)
+    assert [s['k'] for s in t['steps'] if s['k'] in chatlog.IN_SIGHT] == ['said'] and t['folded'] == 6      # ...its one line is the page's (chatStream.foldLine)
     assert len(chatlog.detailed({'kind': 'turn', 'state': 'done', 'steps': steps}, 'everything')['steps']) == 7
+
+
+def test_a_finished_turn_leaves_its_long_shut_outputs_to_be_fetched_and_keeps_what_its_rows_are_drawn_from():
+    """The owner, 2026-12-04: "loading of tasks still is not instant" - each finished turn rode 100-270 KB of command output drawn shut behind
+    its rows. A long output of a finished turn is its size and where the turn's outputs are fetched; a turn at work, a failed call, an own tool's
+    refusal and what `show` handed him keep theirs - each row is drawn from it."""
+    import json
+    log, mail = 'collected 12 items\n' * 60 + '12 passed', json.dumps({'messages': [{'from': 'erin@vendor.example', 'body': 'x' * 300}] * 3})
+    refused, shown = json.dumps({'ok': False, 'why': 'not a mailbox of his ' * 30}), 'Shown. ' + 'files ' * 200
+    steps = [{'k': 'tool', 'name': 'Bash', 'text': 'pytest', 'output': log, 'id': 'a'}, {'k': 'tool', 'name': 'mail', 'output': mail, 'id': 'b'},
+             {'k': 'tool', 'name': 'Bash', 'text': 'pytest', 'output': log, 'status': 'failed', 'id': 'c'},
+             {'k': 'tool', 'name': 'mcp__taskuary__mail', 'output': refused, 'id': 'd'}, {'k': 'tool', 'name': 'mcp__taskuary__show', 'output': shown, 'id': 'e'},
+             {'k': 'tool', 'name': 'Read', 'output': 'short', 'id': 'f'}]
+    t = chatlog.detailed({'kind': 'turn', 'state': 'done', 'steps': steps}, 'summary', '/api/tasks/7/turns/40/outputs')
+    by = {x['id']: x for x in t['steps']}
+    assert t['more'] == '/api/tasks/7/turns/40/outputs' and t['folded'] == 6
+    assert 'output' not in by['a'] and by['a']['cut'] == len(log) and by['a']['outcome'] == '12 passed', 'its words and outcome, not its log'
+    assert 'output' not in by['b'] and by['b']['count'] == 3, 'the number of results its row says'
+    assert [by[k]['output'] for k in 'cdef'] == [chatlog._capped(log)['output'], refused, shown, 'short'] and not any('cut' in by[k] for k in 'cdef')
+    live = chatlog.detailed({'kind': 'turn', 'state': 'working', 'steps': steps}, 'summary', '/api/tasks/7/turns/40/outputs')
+    assert 'more' not in live and all('cut' not in x for x in live['steps']), 'a turn at work draws its output as it comes'
 
 
 def test_the_page_reads_the_log_through_a_timeline_and_nothing_he_saw_moves():

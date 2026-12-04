@@ -21,12 +21,15 @@ def trust_reads_are_trust_inputs(monkeypatch):
         # ...only the test's own thread is watched: the chat worker setting the shared connection's authorizer from its thread hung a shard
         # (Mac and Windows CI, 120 s, the main thread waiting on the store's lock behind it)
         if me != main: return real(store, tid, closed)
-        with lock:
+        # ...and swapped only under the store's lock: set_authorizer holds the GIL while it waits for SQLite's connection mutex, and a thread
+        # inside a statement holds that mutex while its authorizer call waits for the GIL - each waits on the other, and no Python thread
+        # runs again (CI: the chat worker reading under the lock, the 60 s hard limit itself never firing, the job cancelled at 35 min)
+        with lock, store.lock:
             if not any(inside.values()): store.cx.set_authorizer(read)
             inside[me] = inside.get(me, 0) + 1
         try: return real(store, tid, closed)
         finally:
-            with lock:
+            with lock, store.lock:
                 inside[me] -= 1
                 if not any(inside.values()): store.cx.set_authorizer(lambda *a: sqlite3.SQLITE_OK)       # (None lifts it only from Python 3.11)
     monkeypatch.setattr(origin, '_judged', judged)

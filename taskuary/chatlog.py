@@ -567,7 +567,12 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
-    ahead = (o := open_turn(store, tid)) and o['State'] in LIVE and not _kids(store, o) and json.loads(o['Body'] or '{}').get('ahead')
+    # ...AND SO IS THE PART OF A TURN THAT WENT ON UNDER HIS LINE AND DID NOTHING THERE (_goes_on; the evals' frames, 2026-12-04: a turn held at
+    # its card heard his line, its rest stood at work under it, then ended empty - no item - and the next turn came in its place under another
+    # key: the working turn under his line went, and another came). Nothing new heard with it, the turn that begins is that one, drawn on
+    b = json.loads(o['Body'] or '{}') if (o := open_turn(store, tid)) else {}
+    fresh = any(k != 'turn' and not _row(store, tid, {'line': r, 'mail': f'm:{r}', 'press': f'p:{r}'}.get(k, '')) for k, r in new)
+    ahead = o and o['State'] in LIVE and not _kids(store, o) and (b.get('ahead') or b.get('cont') and not b.get('text') and not fresh)
     # ...one turn at work, ever: a turn the agent never answered is over when the next begins - before what this hand-over took is appended
     if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
     # ...what made the task stands above the first thing heard on it - a turn's start, or his line a turn is on its way for

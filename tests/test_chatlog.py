@@ -389,6 +389,29 @@ def test_a_start_his_press_queued_stands_starting_from_the_press_and_is_the_turn
     assert len(turns()) == 1, 'a second press while it starts puts up nothing more'
 
 
+def test_his_line_under_a_held_turn_keeps_the_turn_drawn_under_it_when_the_next_turn_begins():
+    """The evals' frames, 2026-12-04: a draft to Gail waited, holding its turn at that call; his line "why did you say Friday?" was heard
+    while the turn was still at work, so the rest of it went on under his line (a part of its own, at work). That turn then ended with
+    nothing more, and the next turn began: the part under his line closed empty - no item - and the new turn stood in its place under
+    another key. On his screen the working turn under his line went and another came. The turn that begins takes that part over."""
+    from taskuary import conversation, general
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Drafted the reply to Gail'})
+    general.wait_line(s, tid, 'why did you say Friday?', line_id='l-why')
+    conversation.hear(s, tid, ['l-why'])
+    under = chatlog.read(s, tid, 'everything')['items'][-1]
+    assert under['kind'] == 'turn' and under['state'] in chatlog.LIVE, 'at work under his line from his line'
+    conversation.hear(s, tid, turn=True)                    # ...the turn his line began
+    after = chatlog.read(s, tid, 'everything')['items']
+    assert [x['kind'] for x in after] == ['turn', 'line', 'turn'] and after[-1]['id'] == under['id'] and after[-1]['state'] in chatlog.LIVE, \
+        'the turn under his line is the one item, from his line to the turn that answers it'
+    chatlog.step(s, tid, 'sid2', 'call-1', {'k': 'tool', 'what': 'Drafted the reply to Gail again'})
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Friday is the day Gail asked for.')
+    end = chatlog.read(s, tid, 'everything')['items']
+    assert [x['kind'] for x in end] == ['turn', 'line', 'turn'] and end[-1]['id'] == under['id'] and end[-1]['text'].startswith('Friday is')
+
+
 def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_is_through():
     """The same press on a coding task: its mail went to the agent by the waiting room, and only a general agent's hand-over read as at work -
     the chat hid the turn starting under his Trust until the CLI heard it."""
@@ -1676,7 +1699,8 @@ def test_every_turn_set_done_says_when_it_ended():
     conversation.hear(s, tid, turn=True)                                                                       # ...and the next turn begins
     rows = s._rows("SELECT Key, State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
     done = [r for r in rows if r['State'] == 'done']
-    assert first['Key'] in [r['Key'] for r in done] and len(done) >= 2, rows
+    # ...the part that went on under the mail did nothing there: the turn that begins is that part (_heard), at work under the mail
+    assert first['Key'] in [r['Key'] for r in done] and rows[-1]['State'] in chatlog.LIVE and len(rows) == 2, rows
     assert all(json.loads(r['Body']).get('ended') for r in done), rows
 
 
@@ -1690,7 +1714,7 @@ def test_two_turns_begun_in_one_tick_of_the_clock_are_two(monkeypatch):
     chatlog.put(s, tid, 'arrival', 'm:1', {'at': time.time() + 1, 'text': 'a mail came in while it worked'})
     conversation.hear(s, tid, turn=True)
     rows = s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
-    assert [r['State'] for r in rows][-1] in ('starting', 'working') and sum(r['State'] == 'done' for r in rows) >= 2, rows
+    assert [r['State'] for r in rows][-1] in ('starting', 'working') and [r['State'] for r in rows][0] == 'done', rows
 
 
 def test_the_card_queued_behind_the_first_comes_at_the_foot_of_the_same_turn_never_under_a_new_one():

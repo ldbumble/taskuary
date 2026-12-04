@@ -82,3 +82,22 @@ test("every cell draws through its component, and a pressed card wears the press
     if (["act", "closeout"].includes(kind) && ["approved", "dismissed", "failed"].includes(mark)) assert.match(P.passed(row), new RegExp(`data-tq-act-state="${mark}"`), `${kind} ${state}`);
   }
 });
+
+test("a card's newest word stands, whichever of the page's reads brought it (eval round 3: a settled tab stood waiting beside the next card)", async () => {
+  const { noteRead, hearViews, viewsHeard } = await import("../src/cardView.js");
+  const waits = { id: 9101, state: "pending", mark: "", waits: true }, failed = { id: 9101, state: "failed", mark: "failed", waits: false };
+  // ...the task's read, asked first, holds the tab waiting; the chat's read, asked after his press, says it failed - on the set's card (`views`)
+  const tab = { ReviewId: 9101, Status: "pending", view: waits };
+  noteRead({ reviews: [tab] }, 1000);
+  assert.equal(viewOf(tab).state, "pending");
+  let told = 0; const off = hearViews(() => { told += 1; }), was = viewsHeard();
+  noteRead([{ id: "r:9100", kind: "card", review: 9100, view: { id: 9100, state: "done" }, views: { 9101: failed } }], 2000);
+  assert.equal(viewOf(tab).state, "failed", "the tab drawn from the older read reads the newer word");
+  assert.ok(told === 1 && viewsHeard() > was, "every card drawn is told to draw again");
+  // ...and a read asked before that one, landing after it, never takes it back
+  noteRead({ reviews: [{ ReviewId: 9101, Status: "pending", view: { ...waits } }] }, 1500);
+  assert.equal(viewOf(tab).state, "failed");
+  // ...a row no read handed in reads its own view (a press's answer, the demo world)
+  assert.equal(viewOf({ ReviewId: 9101, Status: "pending", view: { ...waits } }).state, "pending");
+  off();
+});

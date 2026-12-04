@@ -184,3 +184,17 @@ def test_try_again_on_a_failed_tab_the_chat_moved_past_is_a_new_card_at_the_foot
     [new] = [r for r in drawn(got)[len(before):] if r[0] == 'card']
     assert new[1] != ids[2] and w.s.get_review(new[1])['Status'] in ('approved', 'edited'), (new, out)
     assert w.net.posted[-1] == MINE, 'his words are what went, from the new card'
+
+
+def test_the_chat_read_that_draws_a_set_says_how_each_of_its_tabs_stands_now(w):
+    """Eval round 3, both engines: his press settled a tab - a post that failed - and the queue drew the next card at the chat's foot, while the
+    tab stood waiting beside it for another second, its row a read behind on the page. The chat's own read carries each tab's view, so the read
+    that draws what comes next says the tab is settled too (cardView.noteRead takes the newest word on every card)."""
+    ids = a_set(w); w.says('Three posts are set up below.')
+    got = w.read()
+    [card] = [x for x in (got['items'] + [c_ for t in got['items'] for c_ in t.get('cards') or []]) if x.get('kind') == 'card' and x.get('review') == ids[0]]
+    assert {int(k): v['state'] for k, v in card['views'].items()} == {i: 'pending' for i in ids}
+    fail(w); press(w, ids[0], text=MINE)
+    got = w.read()
+    [card] = [x for x in (got['items'] + [c_ for t in got['items'] for c_ in t.get('cards') or []]) if x.get('kind') == 'card' and x.get('review') == ids[0]]
+    assert {int(k): v['state'] for k, v in card['views'].items()} == {ids[0]: 'failed', ids[1]: 'pending', ids[2]: 'pending'}, card['views']

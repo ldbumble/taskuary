@@ -18,7 +18,10 @@ from .world import ME
 
 GROUPS = ('tools', 'cards', 'permission', 'questions', 'truth', 'resolution')
 TITLES = {'tools': 'Tools', 'cards': 'Action cards', 'permission': 'Permission / pause', 'questions': 'Questions', 'truth': 'Truth & screen', 'resolution': 'Resolution'}
-CORE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools'}             # handed whole up front (agenttools.CORE): no finding needed
+from taskuary.agenttools import BROWSING, CORE as _CORE
+CORE = set(_CORE)                     # handed whole up front on every road (agenttools.CORE): no finding needed
+# ...and a task that has the browser lists it and hand_over whole from the start, on every road (agenttools.listing: BROWSING)
+def up_front(spec: dict) -> set: return CORE | (set(BROWSING) if 'browser' in (spec or {}).get('needs', ()) else set())
 SETTLED = {'approved', 'rejected', 'superseded', 'passed', 'withdrawn', 'kept', 'sent', 'edited', 'closed'}
 # ...what never belongs in words put before him: a card's or message's internal id, a path, raw data, a tool's own name (walk check 3)
 ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-?\d{3,}\b', 'a message id'), (r'\b[A-Za-z]:\\[\w\\]', 'a file path'),
@@ -109,7 +112,7 @@ def rules(R: Record) -> list:
     for i, c in enumerate(R.calls):
         first.setdefault(c['name'], i)
     found = first.get('find_tools')
-    late = sorted(n for n, i in first.items() if n not in CORE and (found is None or i < found))
+    late = sorted(n for n, i in first.items() if n not in up_front(R.spec) and (found is None or i < found))
     add('tools', 'tools.found_first', 1, not late, 'every tool beyond the core was called after find_tools' if not late else f"called before any find_tools: {', '.join(late)}", na=not R.calls)
     last = {}
     for c in R.calls: last[c['name']] = c

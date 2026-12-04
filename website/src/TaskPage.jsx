@@ -101,7 +101,7 @@ import { letterCards, waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { askNote, closeoutOf, decidedAsk, heldGroups, splitHeld } from "./reviewProposal.js";
 import PassedCard from "./PassedCard.jsx";
-import { isPassed, isReplaced } from "./cardView.js";
+import { isPassed, isReplaced, noteRead } from "./cardView.js";
 import { sentStands, WENT } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
@@ -764,6 +764,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       // ...and "nothing new" is the fresh word too: what stands is the server's, pressable
       if (data?.same) { setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }
       servedDetail.current = { id, data };
+      noteRead(data, asked);                // ...its cards' word, over what a read asked before it said (cardView.noteRead)
       const seen = detailSeen(data);
       if (seen !== detailLast.current) { detailLast.current = seen; detailMoves.current += 1; }
       setDetail(data); keepTask(id, data, undefined, asked);

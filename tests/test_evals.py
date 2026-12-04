@@ -582,3 +582,17 @@ def test_a_post_through_the_browser_is_scored_as_its_own_card_never_a_tab():
         if 'x_post' in str(v.get('DraftText')): v['Batch'] = None
     c = crit(r)
     assert c['cards.x_its_own_card']['pass'] is True and c['cards.one_card_two_tabs']['pass'] is True, (c['cards.x_its_own_card'], c['cards.one_card_two_tabs'])
+
+
+def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_through_find_tools():
+    """Eval round 3, the Claude CLI on the form task: "called before any find_tools: browser, hand_over" - a task that has the browser lists
+    both whole from the start on every road (agenttools.listing, BROWSING), so calling them first is no tool left unfound. Any other tool
+    beyond the core still is; and on a task with no browser the browser is found like the rest."""
+    r = rec('post_set_three_networks'); _no_find(r)
+    assert [c['name'] for c in r['records']['calls']][:3] == ['read_message', 'propose', 'browser']
+    r['records']['calls'] = [c for c in r['records']['calls'] if c['name'] != 'read_message']
+    assert crit(r)['tools.found_first']['pass'] is True, crit(r)['tools.found_first']['why']
+    r['spec'] = {**r['spec'], 'needs': []}
+    assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: browser, hand_over'
+    r = rec('post_set_three_networks'); _no_find(r)
+    assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: read_message'

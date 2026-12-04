@@ -141,8 +141,8 @@ def test_the_task_names_the_model_its_run_answered_on_not_the_cards_configured_o
     assert aiusage.ran_model(s, tid, ('cli:claude',)) == ''                      # moved to another AI since: not its model
     sess = general.GeneralSession.__new__(general.GeneralSession)
     sess.store, sess.task_id, sess.pick, sess.model = s, tid, 'connector:1', 'claude-sonnet-5-5'
-    with mock.patch('taskuary.harness.road', lambda st, p: p): assert sess.ran() == 'gemini-4-hydrogen'
-    with mock.patch.object(server, 'store', s), mock.patch('taskuary.harness.road', lambda st, p: p), \
+    with mock.patch('taskuary.harness.road', lambda st, p, install=True: p): assert sess.ran() == 'gemini-4-hydrogen'
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.harness.road', lambda st, p, install=True: p), \
          mock.patch.object(s, 'saved_session', return_value={'Pick': 'connector:1', 'Model': 'claude-sonnet-5-5', 'UpdatedAt': '9'}), \
          mock.patch.object(s, 'get_connector', return_value={'Name': 'HIPAA AI'}):
         assert server._ran_on(tid)['model'] == 'gemini-4-hydrogen'

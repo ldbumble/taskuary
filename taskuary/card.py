@@ -48,9 +48,9 @@ def state_of(r: dict) -> str:
     moved past it (proposals.passed)."""
     from .proposals import passed
     s = r.get('Status')
-    # ...an act's press is claimed in the process (verdicts.pressing), a Send's in the row: either is his press under way, on every road
-    from .verdicts import pressing
-    if s in ('pending', 'held'): return 'pressed' if r.get('DeliveryClaim') or r.get('DeliveryState') == 'sending' or pressing(r.get('ReviewId')) else 'pending'
+    # ...an act's press is claimed in the process (verdicts.under_way), a Send's in the row: either is his press under way, on every road
+    from .verdicts import under_way
+    if s in ('pending', 'held'): return 'pressed' if r.get('DeliveryClaim') or r.get('DeliveryState') == 'sending' or under_way(r.get('ReviewId')) else 'pending'
     if cq.handed(r): return 'pressed' if cq.posting(r) else 'handed'       # ...his press under way on the card (sitepost), else the agent's
     if passed(r): return 'set_aside'
     if failed(r): return 'failed'
@@ -404,9 +404,9 @@ def drawn(r) -> dict:
 
 def view_of(store, rid) -> dict | None:
     """Review `rid`'s view, read once while nothing is written (cardqueue.fresh): the chat asks it of every card that still waits, at every poll.
-    ...and read again as its press is claimed or let go (verdicts.pressing), which is no write: its `pressed` is drawn at the claim."""
-    from .verdicts import pressing
-    return cq.fresh(store, ('view', int(rid), pressing(int(rid))), lambda: (rv := store.get_review(int(rid))) and view(store, rv))
+    ...and read again as its press is claimed or let go (verdicts.under_way), which is no write: its `pressed` is drawn at the claim."""
+    from .verdicts import under_way
+    return cq.fresh(store, ('view', int(rid), under_way(int(rid))), lambda: (rv := store.get_review(int(rid))) and view(store, rv))
 
 
 # ── A SETTLED CARD IS WRITTEN ONCE, WHERE IT STOOD (the owner, 2026-12-02: "Once we are past cards old cards mean nothing. we don't need status..

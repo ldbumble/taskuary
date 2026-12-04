@@ -224,6 +224,10 @@ def pressing(rid) -> bool:
     """Whether review `rid`'s own press is running now (_claim_act): no other road settles it under that press - it is the press's to mark,
     once it has run (walk 37: the page its click left greyed it mid-press, and the press that went read back "already replaced")."""
     return rid in _RUNNING
+def under_way(rid) -> bool:
+    """...and still under way: one whose failure is written (its agent's wake being decided, decide) or that a restart cut (cut_acts) has a
+    state of its own - its card says it, and its agent hears it (events.card)."""
+    return rid in _RUNNING and rid not in _TELLING
 
 
 # AN ACT A RESTART CUT IS SAID ON ITS CARD (the timeline stress round, 2026-11-18): the claim above lives in the process, so the next start drew
@@ -238,6 +242,7 @@ def cut_acts(store) -> list:
         last = store._one("SELECT Action, Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN (?,?) ORDER BY Id DESC LIMIT 1",
                           (r['ReviewId'], ACT_STARTED, ACT_ENDED))
         if not last or last['Action'] != ACT_STARTED: continue
+        with _RUNNING_LOCK: _RUNNING.discard(r['ReviewId'])        # ...its run is over, whatever process held it
         store.review_act_failed(r['ReviewId'], general.ACT_CUT, last['Actor'])
         store.audit('review', r['ReviewId'], ACT_ENDED, 'startup', 'system', {'cut': True})
         out.append(r['ReviewId'])

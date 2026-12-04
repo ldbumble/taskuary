@@ -614,6 +614,24 @@ class TheList(unittest.TestCase):
         self.assertEqual(conversation.clean(t), 'Here it is.\n\nWhich branch?')
         self.assertEqual(conversation.clean('[[TASKUARY-ASK]] Which day? | Mon | Tue'), 'Which day?', 'its choices are its buttons, not its words')
 
+    def test_a_models_own_citation_markers_never_reach_his_screen(self):
+        """His live app, 2026-12-04: a Codex turn's answer read "...the subreddit's rules citeturn168469view0" - the provider's citation marker,
+        its private-use brackets dropped by the screen. Every form is cut by its syntax wherever the agent's words are filed: closed, several refs
+        in one, still streaming, already stripped of its brackets, the older 【n†source】 - an entity keeps its name, a real link stays."""
+        rules = 'https://reddit.example/r/strollers/wiki/rules'
+        for raw, want in [('Read the rules first citeturn168469view0.', 'Read the rules first.'),
+                          ('Read the rules first citeturn168469view0.', 'Read the rules first.'),
+                          ('Two sources agree citeturn0search1turn0news3 on it.', 'Two sources agree on it.'),
+                          ('The file says so fileciteturn0file0.', 'The file says so.'),
+                          ('Still writing citeturn2', 'Still writing'),
+                          ('As posted【3†source】.', 'As posted.'),
+                          ('Ask entity["company", "Northwind", "the owner\'s company"] first.', 'Ask Northwind first.'),
+                          (f'The [rules]({rules}) allow it citeturn2fetch0.', f'The [rules]({rules}) allow it.'),
+                          ('An excited turn of events.', 'An excited turn of events.')]:
+            self.assertEqual(conversation.clean(raw), want, raw)
+        from taskuary import chatlog
+        self.assertEqual(chatlog.one_step({'k': 'said', 'text': 'Posted citeturn1view0.'})['text'], 'Posted.')
+
     def test_a_command_sent_as_its_words_over_acp_is_kept_for_its_row(self):
         # codex-acp sends an exec's command as the words it runs ["powershell.exe", "-Command", "..."]: kept as a string only, the row read "Ran a command"
         call = lambda i, cmd: {'sessionUpdate': 'tool_call', 'toolCallId': i, 'kind': 'execute', 'title': 'x', 'rawInput': {'command': cmd}}

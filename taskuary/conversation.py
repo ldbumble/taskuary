@@ -54,11 +54,28 @@ def _cleaned(text) -> str:
     # screen - a coding turn's steps drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its own card - where for_screen took them
     # out): what of an agent's text the owner reads is selfclose.for_screen's - every marker out, a question kept as its words
     # ...the question first made its plain words (asked_inline), so the marker's own line is never wiped with the question on it
-    t = str(text or ''); out = for_screen(asked_inline(without_summary(t))[0]).strip()
+    t = uncited(text); out = for_screen(asked_inline(without_summary(t))[0]).strip()
     if out or not t.strip(): return out
     try: j = json.loads(t[t.index('{'):t.rindex('}') + 1])
     except ValueError: return ''
     return str(j.get('did') or j.get('about') or '').strip() if isinstance(j, dict) else ''
+# ...AND NO CITATION MARKER OF ITS PROVIDER'S (his live app, 2026-12-04: an answer read "...in the subreddit's rules citeturn168469view0"): a
+# Codex/OpenAI model writes its sources as \ue200cite\ue202turn1view0\ue201 - private-use brackets round a reference to its own tool results,
+# which no screen draws and which name no address - and an older one as 【3†source】. The marker is the provider's syntax, so it is cut by its
+# structure, wherever it stands, and one not closed yet runs to the end of the text; an entity marker keeps the name it carries. A real link the agent wrote stays its words
+_CITE = re.compile(r'[ \t]*\ue200([a-z_]*)\ue202?(.*?)(?:\ue201|\Z)', re.S)     # ...one still streaming: to the end
+_CITE_BARE = re.compile(r'[ \t]*\b(?:file)?cite(?:turn\d+[a-z_]+\d+)+\b|[ \t]*【\d+(?::\d+)?†[^】\n]*】')
+def _cited(m) -> str:
+    if m.group(1) != 'entity': return ''
+    try: e = json.loads(m.group(2))
+    except ValueError: return ''
+    return f" {e[1]}" if isinstance(e, list) and len(e) > 1 and isinstance(e[1], str) else ''
+def uncited(text) -> str:
+    "`text` without its model's citation markers (_CITE): an entity's name kept, every other marker gone."
+    t = _CITE.sub(_cited, str(text or ''))
+    return _CITE_BARE.sub('', re.sub('[\ue200-\ue202]', '', t))
+
+
 # ...A CLI'S OWN PLUMBING IS NO STEP, by the one list the page reads too (the walks, 2026-11-17: a stopped turn whose only step was ToolSearch
 # was kept here for that step and drawn as nothing there - a "1 step" trail for 100 ms, then head and trail gone)
 _KINDS = json.loads(Path(__file__).with_name('stepkinds.json').read_text(encoding='utf-8'))

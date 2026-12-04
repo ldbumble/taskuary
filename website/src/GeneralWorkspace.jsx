@@ -72,7 +72,7 @@ import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import Artifact, { ReviewCard } from "./Artifact.jsx";
+import Artifact, { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
 const textOf = (message) => (message?.content || []).filter((p) => p.type === "text").map((p) => p.text).join("\n").trim();
@@ -470,12 +470,12 @@ const ConvTurn = ({ t, more, ran = 0, cards, behind = false, foot = null, name, 
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   const doing = live ? workingLine(parts, stepLabel, { starting: t.state === "starting" || !!t.opening, later: later && !t.opening, ask: React.useContext(WaitOnCtx), thinking: t.thinking || "", open, now }) : "";
   // ...and of its filed answer only what its streamed words did not already say (chatlog.read `tail`): nothing said twice, nothing moved
-  const said = answer;
+  const said = answer, body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`);
   if (quiet) return null;
   return <div className={`tq-aui-message tq-aui-agent${words && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!words && !live && <CopyCorner text={words} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
-    <div className="tq-aui-agent-body">
+    <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
       {!!said && <SaidText text={said} mid={key} />}
       {/* ...A TURN THAT COULD NOT FINISH, WORTH ANOTHER TRY (its summary's `retry`): one button, never "send any message on this task to try
@@ -516,10 +516,11 @@ const WaitOnCtx = React.createContext("");
 // whole prompt the line - its first lines, the rest one press away, as any long one (the owner, 2026-11-24)
 const ConvLine = ({ x, more }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
+  const bubble = React.useRef(null), wide = useKeptWidth(bubble, `line:${x.id}`);
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
     {!more && <div className="tq-aui-user-head">{x.auto ? <><BoltIcon aria-hidden sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.4 }} />{x.auto}</>
       : <><PersonOutlineIcon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />You{stamp ? ` · ${stamp}` : ""}</>}</div>}
-    {(!x.auto || !!x.text) && <div className="tq-aui-user-bubble" dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+    {(!x.auto || !!x.text) && <div ref={bubble} className="tq-aui-user-bubble" dir="auto" style={keptWidth(wide)}>{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}

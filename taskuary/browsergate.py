@@ -1633,8 +1633,12 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     # the middle of the agent's own work on a page is no card's end: the work goes on from it, woken as ever
     own = store.get_review(int(p['card'])) if str(p.get('card') or '').isdigit() else None
     bad = outcome(sid, store) if own and cardqueue.handed(own) and not card.carries_on(own, store) else ''
+    # ...AND WHAT THE PAGE SAYS NOW, AS EVERY ACT OF ITS BROWSER ANSWERS (apiagent._look; both engines' eval round: a held Submit pressed after
+    # a restart told the agent the address alone, and the portal's own reference on the page that came back was never in its words): the page a
+    # press left can be one no address brings back - the answer to a form sent
+    seen = _page_after(sid)
     told = (f"The owner approved it and Taskuary ran `{p.get('command')}` in your browser. It said: {said[-300:] or 'done'}. "
-            f"The page is now {now or 'unknown'}")
+            + (f"The page now:\n{seen}" if seen else f"The page is now {now or 'unknown'}"))
     if own and cardqueue.handed(own) and not card.carries_on(own, store) and not bad: events.note(store, tid, f'{told}.')
     else: _tell(store, tid, f'{told}.' + (f'\n{bad}' if bad else ''), wake=True)
     store.audit('task', tid, 'browser_act_done', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what'), 'command': str(p.get('command') or '')[:300],
@@ -1648,6 +1652,14 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
         if fl and not is_post(cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
         elif fl and ran is None: cardqueue.went_up(store, fl, seen=False)
     return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now, **own_post(sid, words, p)}
+
+
+def _page_after(sid: str) -> str:
+    "The page session `sid`'s browser is on, as the browser tool answers an act with it - '' where it cannot be read."
+    from . import apiagent
+    # ...best effort: his press ran whatever a read of its page says, and a read that fails leaves its address said instead
+    try: return apiagent._look(sid, {})
+    except Exception as e: logger.debug(f'browser {sid}: the page after a held act was not read - {e}'); return ''
 
 
 # ...IS A POST WHERE THE COMPOSER'S WORDS WENT UP: what its composer held before the act, its words gone from every box after and a new post

@@ -79,7 +79,9 @@ export { BOX };
 // ...AND FROM HIS FIRST TOUCH OF IT (`free`: never - a bulk card's rows open and fold at his own press): measured while it only stands there (a
 // picture still loading may grow it), held from the moment he presses or types in it - the row of buttons a press takes away took 8 px with it
 // ...the width frame `el` of card `id` was first drawn at, held for its life
-const useKeptWidth = (el, id) => {
+// ...AND EVERY LINE OF THE CHAT KEEPS IT TOO (GeneralWorkspace: his line's bubble, a turn's body - both engines' eval round: the browser pane opened
+// beside the chat for a sign-in and his line above it wrapped from two lines to three, moving everything under it): the same rule, one map
+export const useKeptWidth = (el, id) => {
   const k = String(id), [wide, setWide] = useState(() => WIDE.get(k) || 0);
   useLayout(() => { const n = !wide && el.current?.offsetWidth; if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return wide;

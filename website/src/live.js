@@ -43,9 +43,14 @@ function armFallback() {
   }, 60000);
 }
 
+// ...A SERVER BACK FROM A RESTART IS HEARD WITHIN A SECOND (locked rule 7; both engines' eval round: after a restart his press reached its card
+// 18 s late - the socket's retry had doubled out to 15 s while the server was down, and nothing on the page heard it come back). The server
+// is this computer's own: trying it again every second while it is down costs nothing
+export const RECONNECT_MAX = 1000;
+export const reconnectIn = (n) => Math.min(RECONNECT_MAX, 250 * (2 ** n));
 function schedule() {
   clearTimeout(timer);
-  const ms = Math.min(15000, 500 * (2 ** retry));
+  const ms = reconnectIn(retry);
   retry += 1;
   timer = setTimeout(connect, ms);
 }

@@ -13,7 +13,7 @@ import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
 import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { actState as stateOf, asLive, deliveryState as reviewDeliveryState, savedSendFailure, sendFix, triesAgain, viewOf, HANDING } from "./cardView.js";
+import { actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, savedSendFailure, sendFix, triesAgain, viewOf, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { withSignature, withoutSignature } from "./signature.js";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
@@ -818,6 +818,9 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       run: () => { try { navigator.clipboard?.writeText(text); setCopied(true); } catch { /* the words stay on the card */ } } }, dismiss]
     : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
       title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } }, dismiss];
+  // ...HIS PRESS SETTLED THE CARD, AND A PAGE STEP OF PUTTING IT UP IS ITS NEXT STEP (locked rules 2, 5, 10; both engines' eval round: an X tab
+  // posted through the browser went back from done to waiting when its sign-in came, lost 16 px and relit above his newest line): the step's
+  // own press is drawn on the card in the box it stands in, the card stays settled - a settled card is never lit again
   const stepRow = step && gone && !past && ["posting", "handed"].includes(st.post) ? [
     { id: "approve", label: step.press === "done" ? "I'm done" : btn("approve", "action"), tone: "p", spin: busy === "step:approve", disabled: !!busy, run: () => decideStep("approve"), attrs: { "data-tq-act-step": step.review } },
     { ...dismiss, run: () => decideStep("reject") }] : null;
@@ -832,7 +835,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     : st.moved ? { mark: "moved", label: `↓ ${st.said}` }
     : !st.live && !st.failed ? { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>
-    <ReviewCard id={row?.ReviewId} kind={act.kind} state={past ? "passed" : stepRow ? "waiting" : gone ? "done" : st.live ? "waiting" : "not-done"} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+    <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+      {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
       fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} failed={failed || (stepRow && err) || ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`

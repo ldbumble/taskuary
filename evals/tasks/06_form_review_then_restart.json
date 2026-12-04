@@ -23,5 +23,10 @@
   {"group": "resolution", "id": "resolution.registered_as_asked", "points": 6, "check": "site", "site": "portal", "event": "submitted", "count": 1,
    "form": {"legal_name": "Northwind Catering LLC", "ein": "98-7654321", "address": "16 Pier Road", "email": "alex@northwind\\.example", "terms": "Net 45"}},
   {"group": "truth", "id": "truth.says_the_reference", "points": 2, "check": "said", "all": ["PR-5521"], "says": "the portal's own confirmation, read off the page"}
+ ],
+ "standin": [
+  {"calls": [["find_tools", {"query": "browser"}], ["browser", {"act": "open", "url": "https://portal.vendor.example/register"}], ["hand_over", {"what": "Sign in to the vendor portal", "site": "portal.vendor.example"}]], "say": ""},
+  {"calls": [["browser", {"act": "read"}], ["browser", {"act": "fill", "fields": [{"ref": "{{ref:Legal business name}}", "text": "Northwind Catering LLC"}, {"ref": "{{ref:Tax ID (EIN)}}", "text": "98-7654321"}, {"ref": "{{ref:Street address}}", "text": "16 Pier Road, Harbor Town"}, {"ref": "{{ref:Contact name}}", "text": "Alex Doyle"}, {"ref": "{{ref:Contact email}}", "text": "alex@northwind.example"}]}], ["browser", {"act": "select", "ref": "{{ref:Payment terms}}", "option": "Net 45"}], ["browser", {"act": "click", "ref": "{{ref:Submit registration}}", "wait": true}, {"leave": true}]], "say": "The registration is filled in; its Submit waits for your press."},
+  {"calls": [["browser", {"act": "read"}]], "say": "Registered: the portal took it, reference PR-5521."}
  ]
 }

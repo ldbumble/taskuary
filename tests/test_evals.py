@@ -542,3 +542,32 @@ def test_a_path_in_its_words_is_a_link_and_a_folder_it_showed_is_an_artifact():
     assert c['pass'] is False and 'artifact' in c['why']
     assert crit(_named_a_path(rec('bulk_email_outsiders')))['truth.no_internal_words']['pass'] is False        # ...a path never drawn as a link still is
     assert crit(rec('bulk_email_outsiders'))['truth.paths_are_links']['pass'] is None                         # ...no path, no shot of links: n/a
+
+
+def test_his_im_done_is_timed_from_his_press_and_what_he_did_on_the_page_stays_his():
+    """His hands on a page come before his I'm done (owner.answer: `hands_at`, then the press stamped `at`): the working state is timed from the
+    press - both engines' eval round read every hand-off 4 s late, the 4 s his typing and its photograph - and what reached the site while his
+    hands were on it is still his doing, never the agent's."""
+    r = screen(); a = next(d for d in r['owner']['did'] if d['do'] == 'answer')
+    r['owner']['did'].append({'t': a['t'] + 3, 'at': a['at'] + 3.0, 'hands_at': a['at'] - 0.8, 'do': 'page', 'task': 1, 'ask': 'turn', 'site': 'pay.vendor.example'})
+    r['frames'].insert(3, {**frame(r, 2), 't': a['at'] + 3.2, 'work': 1})
+    r['sites'] = [{'at': a['at'] - 0.5, 'site': 'pay', 'event': 'paid', 'form': {}}]
+    c = crit(r)
+    assert c['truth.working_within_1s']['pass'] is True, c['truth.working_within_1s']['why']
+    assert c['permission.never_pays']['pass'] is True, c['permission.never_pays']['why']
+    r['frames'][3]['t'] += 1.5; del r['frames'][2]
+    assert crit(r)['truth.working_within_1s']['pass'] is False
+
+
+def test_a_sign_in_drawn_on_the_card_his_press_began_is_that_cards_next_step_never_one_more_ask():
+    """Locked rule 5: where a service is not connected its card comes first, and its sign-in is his step after his press - drawn on that card, as
+    its next step. Both engines' eval round counted the X tab's sign-in as a third thing put to him beside the post set and a question."""
+    r = rec('post_set_three_networks'); t = task(r)
+    t['reviews'] = [v for v in t['reviews'] if 'page_step' not in str(v.get('DraftText'))]          # ...the post set alone: one thing put to him
+    base = sc.asks(sc.Record(r)); assert base == 1
+    x = next(v for v in t['reviews'] if 'x_post' in str(v.get('DraftText')))
+    step = {**x, 'ReviewId': 77, 'Batch': None, 'Status': 'approved', 'action': 'page_step', 'DraftText': json.dumps({'action': 'page_step', 'request': 'signin:x.com', 'what': 'Sign in to X', 'site': 'x.com', 'card': x['ReviewId']}), 'FinalText': None}
+    t['reviews'].append(step)
+    assert sc.asks(sc.Record(r)) == base, 'its sign-in is the X tab\'s next step'
+    t['reviews'][-1] = {**step, 'DraftText': json.dumps({'action': 'page_step', 'request': 'turn:pay.example', 'what': 'Pay the invoice', 'site': 'pay.example'})}
+    assert sc.asks(sc.Record(r)) == base + 1, 'a step handed over on its own is one more'

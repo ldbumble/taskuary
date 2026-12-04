@@ -126,3 +126,16 @@ test("a post greyed by the routine's next run shows his edit and says what set i
   // ...and once it went, the words that went
   assert.equal(boxWords(true, HIS, { ...filed, text: "As it went." }, tk), "As it went.");
 });
+
+// A SETTLED CARD IS NEVER LIT AGAIN (locked rules 2, 5, 10; both engines' eval round: an X tab posted through the browser went from done back to
+// waiting when its sign-in was handed to him, lost 16 px and relit above his newest line). Its page step is drawn on it as its next step
+test("a card his press settled stays settled while a page step of putting it up waits on it", async () => {
+  const { cardState } = await import("../src/cardView.js");
+  const posting = { view: { state: "done", mark: "approved", post: "posting", words: "Posting in the browser…" } };
+  const st = stateOf(posting);
+  assert.equal(st.done, true);
+  assert.equal(cardState({ gone: st.done, live: !!st.live }), "done", "its sign-in on the card: still done, never waiting");
+  assert.equal(cardState({ live: true }), "waiting", "one his press has not settled waits");
+  assert.equal(cardState({ past: true, gone: true }), "passed");
+  assert.equal(cardState({}), "not-done");
+});

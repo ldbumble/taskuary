@@ -247,3 +247,13 @@ test("an event names every task its window touched, or none - and then it is abo
   assert.equal(touches({ type: "hello" }, 32), true, "an event that names no task is about every one");
   assert.equal(touches({ task_id: "32" }, 32), true);
 });
+
+// A SERVER BACK FROM A RESTART IS HEARD WITHIN A SECOND (locked rule 7; both engines' eval round: his press after a restart reached its card 18 s
+// late - the retry had doubled out to 15 s while the server was down)
+test("a dropped socket is tried again at least every second, however long the server was down", async () => {
+  const { reconnectIn, RECONNECT_MAX } = await import("../src/live.js");
+  assert.ok(RECONNECT_MAX <= 1000);
+  const waits = Array.from({ length: 12 }, (_, n) => reconnectIn(n));
+  assert.ok(waits.every((ms) => ms > 0 && ms <= 1000), `every retry within a second: ${waits}`);
+  assert.ok(waits[0] < 500, "the first at once");
+});

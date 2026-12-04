@@ -23,7 +23,7 @@ from pathlib import Path
 from loguru import logger
 from .selfclose import SHOW_WHAT
 from . import agenttools, gate as _gate
-from .agenttools import NOT_DONE, TOOLS, Pictured, aliased, answer, no_tool, refusal, shape, steps_of, unrostered, within
+from .agenttools import DONE, NOT_DONE, TOOLS, Pictured, aliased, answer, no_tool, refusal, shape, steps_of, unrostered, within
 
 IDLE_STEPS = 8                 # steps in a row whose answers held nothing the turn had not read already: going in circles, not working
 CAP = 12_000                  # one tool answer, as the model reads it
@@ -164,6 +164,16 @@ def browse(store, tid: int, a: dict, sid: str = None) -> str:
     # ...A NEW TAB WITH NO BROWSER UP IS ITS FIRST PAGE (walk 29, A: `open` with tab: true, the natural first call, was refused "no page open ...
     # open the address first" on four tasks)
     if act == 'open' and a.get('tab') and not up: a = {k: v for k, v in a.items() if k != 'tab'}
+    # ...AND A BROWSER THAT CLOSED UNDER ITS TASK (a restart, a session begun again) IS OPENED AGAIN ON THE PAGE IT WAS LAST ON, before any act
+    # needs a page (locked rule 7; the HIPAA AI eval round: after a restart its press ran, the agent was woken and its read answered "no page
+    # open", its last call a failure): the look is that page; an act on a control is not done - its refs were the old page's - the page given
+    if not up and act not in ('open', 'signup') and (was := browserview.last_page(tid)):
+        back = browse(store, tid, {'act': 'open', 'url': was}, sid)
+        if not back.startswith(DONE): return back
+        if act == 'read': return answer(done="Its browser had closed, so Taskuary opened it again on the page it was last on. " + back.removeprefix(DONE).removeprefix('Opened it. '))
+        if act == 'screenshot': return browse(store, tid, a, sid)
+        return answer(not_done=f"this task's browser had closed, so Taskuary opened it again on the page it was last on - the {act} was not done: "
+                               f"its controls have new refs there", next=f'{act} again with a ref from the page below', done=back.removeprefix(DONE))
     if act not in LOOKS: return _acted(store, tid, sid, act, a)
     import threading
     from . import browsergate as bg

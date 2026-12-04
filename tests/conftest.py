@@ -206,7 +206,10 @@ def _join_store_readers(budget=10):
     end = time.monotonic() + budget
     for _ in range(3):
         ts = [t for t in threading.enumerate() if t is not threading.current_thread()
-              and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking')]
+              and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking',
+                             # ...the Assistant's after-turn swap (concierge.warm): left running it held concierge._WARMING, so the next test's
+                             # own warm(wait=True) started nothing and found no process (CI, Windows, 2026-12-04: "expected 1, got 0")
+                             'concierge-warm')]
         if not ts: return
         for t in ts:
             while time.monotonic() < end:
@@ -876,6 +879,18 @@ def no_browser_page_carryover():
     yield
     try: browserview._pages_file().unlink(missing_ok=True)
     except OSError: pass
+
+
+@pytest.fixture(autouse=True)
+def no_kept_presses_carryover():
+    """welcome.pressed keeps a press in memory on the store while a sync holds its lock (store._presses), written at the next touch: the
+    app's store outlives a test, so presses one test kept were flushed - and counted - in a later one (CI, Windows, 2026-12-04)."""
+    srv = sys.modules.get('taskuary.server')
+    st = getattr(srv, 'store', None)
+    if st is not None: st.__dict__.pop('_presses', None)
+    yield
+    st = getattr(srv, 'store', None)
+    if st is not None: st.__dict__.pop('_presses', None)
 
 
 @pytest.fixture(autouse=True)

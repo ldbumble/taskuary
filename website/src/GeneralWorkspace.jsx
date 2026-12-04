@@ -12,14 +12,13 @@ import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
 import { REST_LOOK_MS, changes, looking } from "./visible.js";
-import { aheadChat, heldChat, heldConversation, noteState } from "./taskDetail.js";
+import { aheadChat, heldChat, heldConversation, noteState, openRead } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
-import { chatSource, checkBackDue, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, underCards, cardWaits, noCard, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
-export { checkBackDue };
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
 import { Hunk } from "./DiffView.jsx";
@@ -376,7 +375,18 @@ export function useConversation(tid, on) {
     if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
     rev.current = d.rev; LISTS.set(tid, d); noteState(tid, d.State); setList(d); return true;     // ...the rail and the header read with it
   }).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
-  useEffect(() => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); load(); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
+  // (taskDetail.openRead) is drawn and not asked again; one still on its way is waited for, never asked beside
+  useEffect(() => {
+    let live = true;
+    const take = () => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); return l; };
+    take();
+    if (openRead(tid, "conv")) return undefined;
+    const ahead = on && aheadChat(tid);
+    if (ahead) ahead.then(() => { if (live && !(openRead(tid, "conv") && take())) load(); });
+    else load();
+    return () => { live = false; };
+  }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
   const going = !!list?.working;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
   // step), read at most every 600 ms. At rest the server's own poke (task-changed) brings what is new. A slow look backs both up - every
@@ -964,10 +974,13 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     // Looking at a general task is not sending it to an agent. Load saved state only; the first
     // actual message (or an explicit Send to agent action) starts the regular agent.
     if (made) return () => { live = false; };
-    // ...the read asked ahead with the task, still on its way, is drawn the moment it lands - unless this view's own, newer, landed first
-    let own = false;
-    if (!first()) aheadChat(task.TaskId)?.then((d) => { if (live && !own && d) accept(d); });
-    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { own = true; if (live) accept(r.data); }).catch((e) => live && setError(errText(e)));
+    // ...OPENING IT IS ONE READ (taskDetail.openRead): the agent's state the open read brought is drawn and not asked again; one still on its
+    // way is waited for, never asked beside - only where neither is, this view reads it
+    const read = () => api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { if (live) accept(r.data); }).catch((e) => live && setError(errText(e)));
+    const held = openRead(task.TaskId, "chat"), ahead = !held && aheadChat(task.TaskId);
+    if (held) accept(held);
+    else if (ahead) ahead.then((d) => { if (live) { if (d) accept(d); else read(); } });
+    else read();
     return () => { live = false; };
   }, [accept, task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -989,8 +1002,10 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   /* On screen, the agent's CLI stays open: the server reaps one nobody touches for 30 minutes, and this is the touch. Nothing starts here. */
   useEffect(() => {
     if (made) return undefined;
+    // ...the open read was the first touch (server task_open): asked here only where this view was drawn without one
     const seen =() => { if (!document.hidden) api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); };
-    seen(); const t = setInterval(seen, 60000);
+    if (!openRead(task.TaskId, "chat")) seen();
+    const t = setInterval(seen, 60000);
     return () => clearInterval(t);
   }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 

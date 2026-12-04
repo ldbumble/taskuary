@@ -20,7 +20,7 @@ const page = async () => {
       export const card = (review, more = {}) => renderToStaticMarkup(<ReviewDecision review={review} onChanged={() => {}} {...more} />);
       export const bulk = (rows) => renderToStaticMarkup(<BulkReview rows={rows} tid={7} onChanged={() => {}} />);
       export const sent = (p) => renderToStaticMarkup(<SentReview {...p} />);
-      import { ReviewCard } from "./src/Artifact.jsx";
+      import { ReviewCard } from "./src/Artifact.jsx"; export { BOX, WIDE } from "./src/Artifact.jsx";
       export const review = (p) => renderToStaticMarkup(<ReviewCard {...p} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
@@ -278,4 +278,20 @@ test("a press whose answer names a Connect draws it on the card at once, first, 
   assert.equal((html.match(/data-tq-act-connect=""/g) || []).length, 1);
   const own = review({ id: 41, kind: "post", press: [{ id: "connect", label: "Connect LinkedIn", tone: "p", run: () => {}, attrs: { "data-tq-act-connect": "" } }, dismiss], connect });
   assert.deepEqual(press(own), ["Connect LinkedIn", "Dismiss"], "a card that draws its own Connect draws it once");
+});
+
+// WALK 42: the browser pane opened beside the chat and every card went from 614 px to 265 (the owner, 2026-12-03: "All cards never change size
+// from when they're rendered ever regardless of what you press, move on etc..") - and the head of a settled or set-aside card scrolled away with
+// it while a waiting card's stuck. One box rule for every card: the width it was drawn at, held over the frame's max-width, and a frame that
+// never scrolls itself - what is under its head scrolls, so its head sticks as every card's does
+test("a card keeps the width it was drawn at, waiting or settled, and a kept card scrolls under its head, never the frame", async () => {
+  const { review, BOX, WIDE } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
+  WIDE.set("61", 614); BOX.set("61", 164);
+  for (const state of ["waiting", "done", "passed"]) {
+    const f = frame(review({ id: 61, kind: "post", state, label: "Post to LinkedIn", press: [] }));
+    assert.match(f, /width:614px/, `${state}: ${f}`); assert.match(f, /max-width:none/, `${state}: held over the frame's max-width`);
+  }
+  const html = review({ id: 61, kind: "post", state: "done", label: "Post to LinkedIn", press: [] }), f = frame(html);
+  assert.match(f, /height:164px/); assert.doesNotMatch(f, /overflow/, "the frame itself never scrolls - a sticky head would stick inside it");
+  assert.match(html, /data-tq-card-head=""[\s\S]*data-tq-card-body="" style="[^"]*overflow-y:auto/, "under the head, its body scrolls");
 });

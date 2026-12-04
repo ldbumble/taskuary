@@ -24,10 +24,11 @@ import { openAppLink } from "./appLinks.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, box = null, children, ...rest }) {
   // ...`box`: the card this frame is what came of (a pressed card's line, a draft he said no to) - it stands at the height that card had (BOX)
-  const h = box != null && BOX.get(String(box));
+  const h = box != null && BOX.get(String(box)), w = box != null && WIDE.get(String(box));
   return (
     <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`}
-      sx={h ? { ...sx, boxSizing: "border-box", height: h, overflowY: "auto" } : sx} {...(h ? { "data-tq-kept-box": "" } : {})} {...rest}>
+      sx={h ? { ...sx, boxSizing: "border-box", height: h, overflowY: "auto" } : sx} {...(h ? { "data-tq-kept-box": "" } : {})} {...rest}
+      {...(w ? { style: { ...rest.style, ...keptWidth(w) } } : {})}>
       {label != null && <Box data-tq-artifact-label="" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
@@ -69,10 +70,23 @@ export const CardSources = ({ sources }) => (!sources?.length ? null :
 // ...BY THE CARD, NOT BY WHAT DRAWS IT (BOX: card id -> the height it had while it waited): a card settled by another component, or built
 // again, stands at that height too - the every-card recording, 2026-12-03: a pressed act came back 76 px tall where it had stood 164
 const BOX = new Map();
+// ...AND ITS WIDTH FROM ITS FIRST DRAW (walk 42: the browser pane opened beside the chat and every card went from 614 px to 265, and back as it
+// closed): WIDE, card id -> the width it was drawn at, held inline over the frame's `max-width: 100%` - the chat scrolls sideways, the card never
+// reflows. One rule for every card, waiting or settled, and for one drawn again by another component
+export const WIDE = new Map();
+export const keptWidth = (w) => (w ? { width: w, maxWidth: "none", flexShrink: 0 } : {});
+export { BOX };
 // ...AND FROM HIS FIRST TOUCH OF IT (`free`: never - a bulk card's rows open and fold at his own press): measured while it only stands there (a
 // picture still loading may grow it), held from the moment he presses or types in it - the row of buttons a press takes away took 8 px with it
+// ...the width frame `el` of card `id` was first drawn at, held for its life
+const useKeptWidth = (el, id) => {
+  const k = String(id), [wide, setWide] = useState(() => WIDE.get(k) || 0);
+  useLayout(() => { const n = !wide && el.current?.offsetWidth; if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  return wide;
+};
 const useKeptBox = (waits, id, free = false) => {
   const el = useRef(null), k = String(id), h = useRef(waits ? 0 : BOX.get(k) || 0), [kept, setKept] = useState(h.current), [touched, setTouched] = useState(false);
+  const wide = useKeptWidth(el, id);
   waits = waits && !touched;
   useEffect(() => { const e = el.current; if (!e || free || touched) return undefined;
     const on = () => setTouched(true), EV = ["pointerdown", "keydown", "click"]; EV.forEach((n) => e.addEventListener(n, on, true));
@@ -84,7 +98,7 @@ const useKeptBox = (waits, id, free = false) => {
     const fit = () => { if (e.offsetHeight) { h.current = e.offsetHeight; if (id !== "") BOX.set(k, h.current); } }, ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     fit(); ro?.observe(e); return () => ro?.disconnect();
   }, [waits]);
-  return [el, kept];
+  return [el, kept, wide];
 };
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, after = null, failed = "", hold = false, under = null, items = null, barRef = null, onView = null, connect = null, children, ...rest }) {
@@ -95,12 +109,14 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   press = fix ? [{ id: "connect", label: connect.label, tone: "p", run: () => openAppLink(connect.href), attrs: { "data-tq-act-connect": "" } },
     ...press.map((v) => (v.tone === "p" ? { ...v, tone: "s" } : v))] : press;
   // ...`hold`: a press of his said something on it (it failed, it could not go) - said in the box it has
-  const [box, kept] = useKeptBox(state === "waiting" && !after && !failed && !hold, id, kind === "bulk");
+  const [box, kept, wide] = useKeptBox(state === "waiting" && !after && !failed && !hold, id, kind === "bulk");
   const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden), bulk = useContext(InBulk);
   return (
+    // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03; walk 42: a settled or set-aside card's head scrolled away - its kept box scrolled
+    // the frame itself, and a sticky head sticks inside the box that scrolls): the frame never scrolls, what is under its head does
     <Artifact frameRef={box} data-tq-review-card={id} data-tq-review-kind={kind} data-tq-act-state={state} {...(kept ? { "data-tq-kept-box": "" } : {})}
-      sx={{ px: 1.5, py: 1.25, ...(kept ? { boxSizing: "border-box", height: kept, overflowY: "auto" } : {}) }} {...rest}>
+      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide), ...(kept ? { boxSizing: "border-box", height: kept, display: "flex", flexDirection: "column" } : {}) }}>
       {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0 }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
@@ -110,6 +126,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
             {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
         </Box>
       </Box>}
+      <Box data-tq-card-body="" style={kept ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto" } : { display: "contents" }}>
       <CardWhy text={note.words} />
       {before}
       {fields.filter((f) => f.type !== "choice" && !f.hide).map((f) => <Field key={f.key} f={f} onView={onView} />)}
@@ -124,6 +141,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       </Box>}
       {failed && <Typography role="alert" data-tq-review-failed="" sx={{ pt: 0.75, fontSize: 12.5, color: ALERT_INK, overflowWrap: "anywhere" }}><MdLine text={failed} /></Typography>}
       {under}
+      </Box>
     </Artifact>
   );
 }
@@ -141,7 +159,8 @@ export const LineSettled = React.createContext(null);
 export function CardLine({ tabs: rows, children }) {
   const panes = React.Children.toArray(children), [settled, setSettled] = useState({});
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
-  const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]);
+  const [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(null), refs = useRef([]), frame = useRef(null);
+  const wide = useKeptWidth(frame, `line:${rows?.[0]?.key ?? ""}`);
   const at = lineAt(tabs, shown);
   // ...THE FRAME IS AS TALL AS ITS TALLEST TAB, FROM ITS FIRST DRAW, FOR LIFE (the owner, 2026-12-03: "All cards never change size from when
   // they're rendered ever regardless of what you press, move on etc."): it took the height of the tab shown, eased through each slide, and
@@ -171,7 +190,7 @@ export function CardLine({ tabs: rows, children }) {
       bgcolor: "transparent", color: INK, border: `1px solid ${BORDER}`, borderRadius: "50%", "&:hover": { bgcolor: "var(--tq-inset, #eef2f5)" } }}>{d < 0 ? "‹" : "›"}</Box>;
   const ease = { transition: `transform ${SLIDE}ms cubic-bezier(.2,.7,.2,1)`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } };
   return (
-    <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} sx={{ px: 1.5, py: 1.25 }}>
+    <Artifact frameRef={frame} data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} sx={{ px: 1.5, py: 1.25 }} style={keptWidth(wide)}>
       <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, pb: 0.75, mb: 1, minWidth: 0, borderBottom: `1px solid ${BORDER}` }}>
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}

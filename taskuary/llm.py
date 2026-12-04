@@ -50,7 +50,7 @@ OPENAI_COMPATIBLE = {
     'sambanova':  ('https://api.sambanova.ai/v1', ''),
     'deepinfra':  ('https://api.deepinfra.com/v1/openai', ''),
     # SubQ: its chat model on the OpenAI shape (docs.subq.ai, Chat Completions, preview); the same card also decides (decide.py)
-    'subq':       ('https://api.subq.ai/v1', 'subq-savant-latest'),
+    'subq':       ('https://api.subq.ai/v1', ''),
     'novita':     ('https://api.novita.ai/openai', ''),
     'hyperbolic': ('https://api.hyperbolic.ai/inference/v1', ''),
     'bedrock':    ('https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1', ''),

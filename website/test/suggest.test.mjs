@@ -34,8 +34,6 @@ test("a pick swaps the words it matched for one token; the words he typed after 
   // ...a chip whose words moved since it was offered is put where they now are; one whose words are gone puts nothing
   assert.deepEqual(locate({ ...ERIN, span: [0, 2] }, "Email er", 8), [6, 8]);
   assert.equal(pick("Email ", [], ERIN, 6), null);
-  // ...words are the box the engine wrote, tokens kept
-  assert.equal(pick("Email reply", [b.toks[0]], { kind: "word", label: "today", insert: "Email reply today" }).text, "Email reply today");
 });
 
 test("Backspace and Delete take a token out whole - at its edge, inside it, or a selection reaching into it", () => {

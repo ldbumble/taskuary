@@ -123,15 +123,6 @@ class OneRoomManyJobs(unittest.TestCase):
         self.assertEqual((out['status'], out['task_id']), ('attached', self.first['task_id']))
         self.assertEqual(seen, [])
 
-    def test_triage_switched_off_means_nothing_is_read_and_nothing_joins_on_the_room(self):
-        """Switching the classifier off is a statement about the brain reading your messages - and
-        the room id alone never joins (PW-018/PW-033), so the line opens its own work."""
-        self.s.set_setting('intent_classify_enabled', '0', 'owner')
-        seen = []
-        out = line(self.s, 'Also, a completely different thing', '2026-09-02 17:20:00', brain(same=False, seen=seen))
-        self.assertNotEqual(out['task_id'], self.first['task_id'])
-        self.assertEqual(seen, [])
-
     def test_with_no_brain_nothing_joins_but_the_facts(self):
         """Undecidable no longer falls to attaching (PW-033: uncertain must not cause an automatic
         join); the owner can still merge two rows by hand."""

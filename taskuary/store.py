@@ -961,7 +961,7 @@ SETTING_RENAMES = (('coder_auto_enabled', 'coding_auto_enabled'), ('coder_contex
 # draft. Both stop short of anything leaving the building - a draft waits for you to send it,
 # and a session is one you watch - so ON is a safe default and OFF was just a slower start.
 DEFAULT_SETTINGS = {'attach_threshold': '0.42',
-                    'feed_days': '14', 'intent_classify_enabled': '1', 'coding_auto_enabled': '1',
+                    'feed_days': '14', 'coding_auto_enabled': '1',
                     'developer_mode': '0',          # coding agents only for a developer who turns it on (agents.developer_mode, devmode.py)
                     'chat_keep_days': '15',        # archived assistant chats expire after this many days (retention.py, PW-158)
                     'fyi_batch': '4',             # how many fyi the assistant reads out together (funnel.fyi_batch_size)
@@ -1000,8 +1000,8 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # a sound in the app and the browser's own desktop notification - each its own switch
                     'hand_sound': 'chime', 'hand_desktop': '1',
                     'calendar_enabled': '1',      # a reply about time reads the owner's calendar first
-                    # what he can pick under the prompt box as he types (suggest.py): on, ranked by the decision model where he has its card; words only once he sets an engine
-                    'suggest_on': '1', 'suggest_rank': 'decision', 'suggest_engine': 'none', 'intent1_key': '', 'intent1_url': '',
+                    # what he can pick under the prompt box as he types (suggest.py): by the decision-model card he picks, off until he does
+                    'suggest_by': 'off',
                     # optional semantic search over the knowledge base (kbembed.py). OFF: nothing is embedded or imported.
                     'kb_semantic': '0', 'kb_embed_url': 'http://127.0.0.1:11434', 'kb_embed_model': 'nomic-embed-text',
                     'kb_semantic_min': '0.5',
@@ -1017,7 +1017,8 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # which AI does each job (brainroute): auto = triage's judgement picks the model (the owner, 2026-11-06), fixed =
                     # the cards exactly as before; rules '' = the shipped ones
                     'ai_route_mode': 'auto', 'ai_route_rules': '', 'ai_route_strong_cap': '', 'auto_ai_daily_calls': '1500',
-                    # ...and an AI per level for the agents' work ({quick|normal|hard: {pick, model}}) - blank = each card's own AI
+                    # ...and an AI per level for the agents' work, and the backups for each level ({quick|normal|hard: {pick, model, backups}}) -
+                    # blank = each card's own AI, and no backups but a coding pane's other CLIs (brainroute.backups)
                     'ai_route_brain_by_level': '',
                     # the agent's context file (context.py): history, past work and the brief, written to
                     # ~/.taskuary/context/TQ-xxxx.md and pointed at from the seed - not crammed into it
@@ -1037,14 +1038,6 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # agent in roster order. A quota/login outage should move the same task to
                     # another CLI instead of leaving a dead terminal as its only outcome.
                     'backup_agents': '*',
-                    # ...and the same for BRAINS, which is what a session's chain actually walks
-                    # now. `backup_agents` named profiles and cannot be reused as brain keys, so
-                    # an existing install starts with no backups until the owner names them.
-                    'backup_brains': '*',
-                    # ordered alternate brains for triage, drafts, summaries and assistant chat.
-                    # Blank is deliberately opt-in: a cloud-to-CLI fallback may change cost and
-                    # privacy, so the owner names the alternatives explicitly in Settings.
-                    'triage_backup_ai': '',
                     # may agents open GitHub issues/tracker items for the work itself? Off by
                     # default: Taskuary is the tracker, and one issue per task is noise.
                     'agent_issues_enabled': '0',
@@ -1703,6 +1696,38 @@ class SQLiteStore:
                 self.cx.execute('DELETE FROM setting WHERE Name=?', (old,))
             for k, v in DEFAULT_SETTINGS.items():
                 self.cx.execute('INSERT OR IGNORE INTO setting (Name, Value) VALUES (?,?)', (k, v))
+            # BACKUPS ARE SET PER LEVEL (the owner, 2026-12-04): the two lists - every job's (triage_backup_ai) and a coding session's
+            # (backup_brains, CLI names; '*' was no list, every other one) - become each level's backups, in that order, where a level has
+            # none of its own yet. Once: the old rows go with it
+            old = dict(self.cx.execute("SELECT Name, Value FROM setting WHERE Name IN ('triage_backup_ai','backup_brains')").fetchall())
+            if old:
+                coding = str(old.get('backup_brains') or '').strip()
+                named = [x.strip() for x in str(old.get('triage_backup_ai') or '').split(',') if x.strip()]
+                named += [f'cli:{x.strip()}' for x in ('' if coding == '*' else coding).split(',') if x.strip()]
+                named = list(dict.fromkeys(named))
+                if named:
+                    row = self.cx.execute("SELECT Value FROM setting WHERE Name='ai_route_brain_by_level'").fetchone()
+                    try: lv = json.loads((row[0] if row else '') or '{}')
+                    except ValueError: lv = {}
+                    lv = lv if isinstance(lv, dict) else {}
+                    for l in ('quick', 'normal', 'hard'):
+                        v = lv.get(l) if isinstance(lv.get(l), dict) else {}
+                        if not v.get('backups'): lv[l] = {**v, 'backups': named}
+                    self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('ai_route_brain_by_level', ?, 'migration') "
+                                    "ON CONFLICT(Name) DO UPDATE SET Value=excluded.Value, UpdatedBy='migration'", (json.dumps(lv),))
+                self.cx.execute("DELETE FROM setting WHERE Name IN ('triage_backup_ai','backup_brains')")
+            # SUGGESTIONS ARE ONE ROW (the owner, 2026-12-04): Suggestions (on/off), Ranked by and the words' engine became Suggestions by - a
+            # decision-model card or Off. Off stays off; a card he named keeps it; the one under Where reports go is kept where it is a decision
+            # card with its key; nothing else is picked for him. Once: the old rows go with it
+            old = dict(self.cx.execute("SELECT Name, Value FROM setting WHERE Name IN ('suggest_on','suggest_rank','suggest_engine','intent1_key','intent1_url')").fetchall())
+            if old:
+                from .decide import is_decision
+                rank, judge = str(old.get('suggest_rank') or ''), str((self.cx.execute("SELECT Value FROM setting WHERE Name='judge_ai'").fetchone() or [''])[0] or '')
+                keyed = {f'connector:{r[0]}' for r in self.cx.execute("SELECT ConnectorId, Type FROM connector WHERE Active AND IFNULL(Secret,'') <> ''") if is_decision(r[1])}
+                by = ('off' if str(old.get('suggest_on') or '1') == '0' else rank if rank.startswith('connector:')
+                      else judge if rank in ('decision', 'jev', '') and judge in keyed else 'off')
+                self.cx.execute("UPDATE setting SET Value=?, UpdatedBy='migration' WHERE Name='suggest_by'", (by,))
+                self.cx.execute("DELETE FROM setting WHERE Name IN ('suggest_on','suggest_rank','suggest_engine','intent1_key','intent1_url')")
             # AUTO ROUTING ON (the owner, 2026-11-06: "it should be on auto routing by default"). The old seed was 'fixed' with no
             # writer; a Fixed the owner chose carries who saved it (brainroute.set_panel, the Settings row), so only the seed moves
             self.cx.execute("UPDATE setting SET Value='auto', UpdatedBy='migration' WHERE Name='ai_route_mode' AND Value='fixed' "

@@ -26,7 +26,7 @@ def _card(s, typ, strong_model='', **conf):
 def s():
     s = MemoryStore()
     s.a = _card(s, 'anthropic', model='claude-sonnet-5', sensitive_ok='1')         # no Hard row: hard work is its own model thinking hard
-    for k, v in (('triage_ai', s.a), ('assistant_ai', s.a), ('default_brain', 'claude'), ('triage_backup_ai', '')): s.set_setting(k, v, 'owner')
+    for k, v in (('triage_ai', s.a), ('assistant_ai', s.a), ('default_brain', 'claude')): s.set_setting(k, v, 'owner')
     with mock.patch.object(config, 'load', lambda: CFG), mock.patch.object(agents, 'runs_here', lambda prof: bool(prof)), \
          mock.patch.object(agents, 'connection_brains', agents.connection_brains.real): yield s
 
@@ -222,3 +222,48 @@ def test_a_level_triage_gave_survives_a_restart(tmp_path):
     d.cx.commit()
     j = SQLiteStore(db).task_judged(tid)
     assert (j.get('Difficulty'), j.get('DataClass'), j.get('By')) == ('quick', 'sensitive', 'triage')
+
+
+# ---- the backups, set per level (the owner, 2026-12-04: the two Backup AI rows moved beside each level's AI) ---------------------------
+
+def test_each_level_falls_to_its_own_backups(s):
+    "Work of a level walks the backups set on that level's row, in his order - a quick job, normal work and hard work alike, in either mode."
+    o = _card(s, 'openai', model='gpt-4o')
+    brainroute.save_by_level(s, {'quick': {'backups': ['cli:codex']}, 'normal': {'backups': [o, 'cli:codex']}, 'hard': {'backups': ['cli:claude']}})
+    assert brainroute.choose(s, 'summary').chain == ['cli:codex']                              # a one-message job: quick work
+    assert brainroute.choose(s, 'general', task=_task(s, 'standard')).chain == [o, 'cli:codex']
+    assert brainroute.choose(s, 'general', task=_task(s, 'hard')).chain == ['cli:claude']
+    s.set_setting('ai_route_mode', 'fixed', 'owner')
+    assert brainroute.choose(s, 'general', task=_task(s, 'hard')).chain == [o, 'cli:codex'], 'Fixed: the card at its own gear, the normal row'
+    # ...a coding session takes the CLIs among them; a level with none named falls to every other CLI set up, as before
+    assert brainroute.session_chain(s, 'claude', 'normal') == ['claude', 'codex']
+    brainroute.save_by_level(s, {'normal': {'backups': [o]}})
+    assert brainroute.session_chain(s, 'claude', 'normal') == ['claude', 'codex']
+    brainroute.save_by_level(s, {'normal': {'backups': ['cli:claude']}})
+    assert brainroute.session_chain(s, 'codex', 'normal') == ['codex', 'claude']
+
+
+def test_the_panel_reads_and_saves_the_backups_on_each_row(s):
+    "A level may hold backups with its AI left on Default; his order is kept, a repeat once; a pick that is no AI is refused."
+    got = brainroute.set_panel(s, by_level_={'quick': {'pick': '', 'backups': ['cli:codex', 'cli:claude', 'cli:codex']}, 'hard': {'pick': 'cli:claude'}})
+    assert got['by_level'] == {'hard': {'pick': 'cli:claude', 'model': ''}} and got['backups'] == {'quick': ['cli:codex', 'cli:claude']}
+    with pytest.raises(ValueError): brainroute.save_by_level(s, {'quick': {'backups': ['codex']}})
+    assert brainroute.backups(s) == ['cli:codex', 'cli:claude']
+
+
+@pytest.mark.parametrize('every, coding, want', [
+    ('connector:7, cli:codex', '*', ['connector:7', 'cli:codex']),     # ...'*' was no list: every other CLI, which a coding pane still falls to
+    ('connector:7', 'gemini,codex', ['connector:7', 'cli:gemini', 'cli:codex']),
+    ('', 'codex', ['cli:codex']),
+    ('', '*', [])])
+def test_the_two_old_lists_become_every_levels_backups_once(tmp_path, every, coding, want):
+    from taskuary.store import SQLiteStore
+    db = str(tmp_path / 'tq.db')
+    v = SQLiteStore(db)
+    brainroute.save_by_level(v, {'hard': {'pick': 'cli:claude', 'model': 'opus'}})
+    v.set_setting('triage_backup_ai', every, 'owner'); v.set_setting('backup_brains', coding, 'owner'); v.close()
+    v = SQLiteStore(db)
+    assert [brainroute.backups(v, l) for l in ('quick', 'normal', 'hard')] == [want] * 3
+    assert brainroute.by_level(v) == {'hard': {'pick': 'cli:claude', 'model': 'opus'}}, 'the AI he set for a level stays'
+    assert not v._rows("SELECT Name FROM setting WHERE Name IN ('triage_backup_ai','backup_brains')")
+    v.close()

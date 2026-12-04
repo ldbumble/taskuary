@@ -13,6 +13,7 @@ from taskuary import brainroute, llm
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 import pytest
+from backups_fixture import set_backups
 
 
 @pytest.fixture(autouse=True)
@@ -535,7 +536,7 @@ class BudgetRoad(unittest.TestCase):
     def backup(self, s):
         cid = s.get_connector_by_type('openai')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-123456789', 'Active': 1, 'ConfigJson': json.dumps({'model': 'gpt-x'})}, 'owner')
-        s.set_setting('triage_backup_ai', f'connector:{cid}', 'owner')
+        set_backups(s, f'connector:{cid}')
         return lambda url, headers, body, timeout: R(200, {'model': 'gpt-x', 'choices': [{'message': {'content': 'from the backup'}}]})
 
     def test_ordinary_work_goes_to_a_backup(self):
@@ -550,7 +551,7 @@ class BudgetRoad(unittest.TestCase):
         from taskuary import general
         s = MemoryStore(); fx = Factory(s); cid = card(s, SONNET); jobs_on(s, cid, mode='auto'); h = f'connector:{cid}'
         brainroute.save_by_level(s, {l: {'pick': h, 'model': SONNET} for l in ('quick', 'normal', 'hard')})
-        self.backup(s); s.set_setting('triage_backup_ai', '', 'owner')
+        self.backup(s); set_backups(s, '')
         other = f"connector:{s.get_connector_by_type('openai')['ConnectorId']}"
         tid = fx.task(title='Compare payroll vendors', kind='general'); s.judge_task(tid, {'difficulty': 'standard'}, 'owner')
         spent, sent = [True], []

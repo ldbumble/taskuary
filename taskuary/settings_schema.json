@@ -54,11 +54,7 @@
     "Other"
   ],
   "knobs": {
-    "suggest_on": {"group": "Which AI does what", "label": "Suggestions", "type": "switch", "desc": "As you type in New or a task's box, a list under the caret offers what you can pick: an act your connections can take (Email, Post on LinkedIn, Schedule a meeting, a report...), a person with their address, an open task, a file, a Hub note. '@' lists people, '/' acts. A pick is one token in your line - Tab or a click puts it in, Backspace takes it out whole. Picking sends nothing: Enter sends your line, and its agent hears what each token is and raises the card for your press.", "help": "The list is found as you type, from what Taskuary already knows - no model, a few milliseconds. Off: nothing is offered."},
-    "suggest_rank": {"group": "Which AI does what", "label": "Ranked by", "under": "suggest_on", "type": "select", "options": ["decision", "none"], "optionLabels": {"decision": "the one picked under Where reports go", "none": "none - plain order"}, "desc": "At each pause in your typing, the decision model you pick here - a TypeSafe Jev or SubQ Snap card with a key, or the one picked under Where reports go - weighs which of the offered things you are reaching for and orders the list by it. Without one of their cards with a key under Connections, or when it is slow, the list keeps its plain order.", "help": "It reads your line so far and, in a task, its title and its newest message's subject and sender - scrubbed of secrets first - and the names of the things offered. It is a third party: while HIPAA AI is your engine it is never asked."},
-    "suggest_engine": {"group": "Which AI does what", "label": "Next words from", "under": "suggest_on", "type": "select", "options": ["none", "own", "intent1"], "optionLabels": {"none": "nothing - things only", "own": "your own AI - the quick model", "intent1": "Intent-1 (MagicX)"}, "desc": "Words to finish your line, beside the things. Off unless you pick an engine: your own AI asks the quick model you set under Which AI does what; Intent-1 asks MagicX's suggestion service, with the key or the self-hosted address below.", "help": "Your own AI reads a short list of facts about your world - what Taskuary is connected to, the people you work with, your open tasks, your skills and memory - and the words in the box. Intent-1 hosted sends them to MagicX; while HIPAA AI is your engine only a self-hosted Intent-1 address is used."},
-    "intent1_key": {"group": "Which AI does what", "label": "Intent-1 key", "under": "suggest_engine", "when": "intent1", "type": "text", "desc": "Your MagicX public key (pk_v1_...) or access token, for the hosted service. Saved sealed, never shown again."},
-    "intent1_url": {"group": "Which AI does what", "label": "Intent-1 self-hosted address", "under": "suggest_engine", "when": "intent1", "type": "text", "desc": "The base URL of your own Intent-1 server. Set, it is used instead of the hosted service - and it is the only Intent-1 used while HIPAA AI is your engine."},
+    "suggest_by": {"group": "Which AI does what", "label": "Suggestions by", "type": "select", "options": ["off"], "optionLabels": {"off": "Off"}, "desc": "As you type in New or a task's box, a list under the caret offers what you can pick: an act your connections can take (Email, Post on LinkedIn, Schedule a meeting, a report...), a person with their address, an open task, a file, a Hub note - '@' lists people, '/' acts - ordered by the model you pick here. Only a decision-model card can be used: TypeSafe Jev or SubQ's Snap, switched on with its key under Connections. Chat models are too slow for typing. Off: nothing is offered.", "help": "A pick is one token in your line - Tab or a click puts it in, Backspace takes it out whole. Picking sends nothing: Enter sends your line, and its agent hears what each token is and raises the card for your press. At each pause the decision model reads your line so far and, in a task, its title and its newest message's subject and sender - scrubbed of secrets first - and the names of the things offered. It is a third party: while HIPAA AI is your engine it is never asked, and the list keeps its plain order."},
     "kb_semantic": {
       "group": "Assistant",
       "label": "Semantic search",
@@ -87,25 +83,11 @@
       "desc": "How close a passage must be in meaning to count as a hit.",
       "help": "A nearest-neighbour search always has a nearest neighbour, even when nothing is related, so passages below this cosine similarity are dropped. Raise it if unrelated passages turn up; lower it if related ones are missed. Scales differ between models, and the default 0.5 is a starting point, not a measurement for yours."
     },
-    "intent_classify_enabled": {
-      "group": "Which AI does what",
-      "label": "Sort new mail with AI",
-      "type": "switch",
-      "desc": "Read every new message and decide: a task to do, a question to answer, or something to file.",
-      "help": "On: each new message is read by the AI chosen for sorting above. A task gets an agent, a question gets a reply drafted for your approval, and the rest is filed with no task.\n\nOff: every message becomes a task, newsletters included. Leave it on unless you are checking how mail is sorted."
-    },
     "triage_ai": {
       "group": "Which AI does what",
       "label": "AI that sorts your mail",
       "type": "brain",
       "desc": "Which AI reads each new message and decides: a task to do, a question to answer, or something to file."
-    },
-    "triage_backup_ai": {
-      "group": "Which AI does what",
-      "label": "Backup AIs, in order",
-      "type": "brains",
-      "desc": "Tried in this order when the AI chosen for a job has hit its limit, is signed out or will not answer - for every job but a coding session, which has its own list.",
-      "help": "Each backup runs on its own default model: a model chosen for one AI is never handed to another.\n\nIt starts empty because moving from a cloud AI to one on this computer, or the other way, can change cost and privacy."
     },
     "playbooks_enabled": {
       "group": "Agents",
@@ -257,13 +239,6 @@
       "label": "AI for coding agents",
       "type": "text",
       "desc": "Which AI works the coding tasks: a CLI on this computer, or an AI card."
-    },
-    "backup_brains": {
-      "group": "Which AI does what",
-      "label": "Backup AIs for coding sessions, in order",
-      "type": "text",
-      "desc": "Tried in order when a coding session's AI has used its allowance, is signed out or will not start. * = every other one you have set up.",
-      "help": "Only for an AI that cannot run - a limit, a sign-in, a missing program - never for one that made a mistake. The task, its messages, its files and its repository go to the next AI, which starts a fresh conversation on its own model."
     },
     "signup_identity": {
       "group": "Agent permissions",

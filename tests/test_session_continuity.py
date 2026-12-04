@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import agents, continuity, general, guard, llm, server, terminal
 from taskuary.store import MemoryStore, SQLiteStore
+from backups_fixture import set_backups
 
 
 def task(store, **fields):
@@ -135,7 +136,7 @@ def test_a_session_closed_under_its_turn_stops_it_and_starts_no_fresh_conversati
 
 def test_backup_provider_receives_history_without_primary_session_id():
     store = MemoryStore(); connect(store); connect(store, 'codex')
-    store.set_setting('triage_backup_ai', 'cli:codex', 'owner')
+    set_backups(store, 'cli:codex')
     seen = {}
     def make(st, name, *args, **kw):
         seen[name] = kw.get('resume')
@@ -156,7 +157,7 @@ def test_backup_brains_do_not_retry_the_same_cli_under_another_profile_name():
     store.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude', 'args': ['-p']}))
     store.upsert_agent('researcher', 'research', 'cli', json.dumps({'cmd': 'claude', 'args': ['-p']}))
     store.upsert_agent('codex', 'coding', 'cli', json.dumps({'cmd': 'codex', 'args': ['exec']}))
-    store.set_setting('triage_backup_ai', 'cli:researcher,cli:codex', 'owner')
+    set_backups(store, 'cli:researcher,cli:codex')
     made = []
     def make(st, name, *args, **kw):
         made.append(name)

@@ -16,6 +16,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import server, setup
 from taskuary.store import MemoryStore, SQLiteStore
+from backups_fixture import set_backups
 
 c = TestClient(server.app)
 
@@ -127,7 +128,7 @@ class WhatCountsAsSetUpTests(unittest.TestCase):
         _with_ai(s)
         s.set_setting('triage_ai', 'connector:missing-provider', 't')
         self.assertFalse(_step(setup.state(s), 'ai')['done'])
-        s.set_setting('triage_backup_ai', 'connector:anthropic', 't')
+        set_backups(s, 'connector:anthropic')
         self.assertTrue(_step(setup.state(s), 'ai')['done'])
 
     def test_inspecting_first_run_preserves_existing_settings_and_model_assignments(self):

@@ -460,7 +460,6 @@ def receipt(rv: dict, final_text, out: dict, fields: dict = None) -> str:
 # (agent_push_enabled, reply channels), never a token, key, model or document.
 SETTING_ALLOW = {
     'coding_auto_enabled': 'start the coding agent automatically on new coding work',
-    'intent_classify_enabled': 'let the brain classify inbound mail at all',
     'answer_to_agent': 'what happens when an answer arrives for a waiting agent (auto / ask / off); off also keeps new work on a task out of its live agent',
     'poll_minutes': 'how often the mailboxes are read',
     'funnel_hours': 'how far back the pipe reaches',

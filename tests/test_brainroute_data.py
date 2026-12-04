@@ -9,6 +9,7 @@ import pytest
 
 from taskuary import aidefaults, brainroute, llm, terminal, triage
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 pytestmark = pytest.mark.timeout(300)   # one test builds every brain (~28s)
 
@@ -26,7 +27,7 @@ def _card(s, typ, **conf):
 def s():
     s = MemoryStore()
     s.a, s.o = _card(s, 'anthropic', model='claude-sonnet-5'), _card(s, 'openai', model='gpt-5', sensitive_ok='1')
-    s.set_setting('triage_ai', s.a, 'owner'); s.set_setting('triage_backup_ai', s.o, 'owner')
+    s.set_setting('triage_ai', s.a, 'owner'); set_backups(s, s.o)
     return s
 
 
@@ -78,7 +79,7 @@ def test_with_no_marked_ai_it_waits_and_says_why_and_nothing_is_built(s):
 
 def test_a_failover_never_crosses_to_an_unmarked_ai(s):
     _rule_on(s); tid = _task(s); third = _card(s, 'mistral', model='mistral-large')
-    s.set_setting('triage_backup_ai', f'{s.o},{third}', 'owner')
+    set_backups(s, f'{s.o},{third}')
     assert brainroute.choose(s, 'draft', task=tid).chain == []
 
 

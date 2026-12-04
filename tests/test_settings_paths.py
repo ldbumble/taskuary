@@ -61,10 +61,9 @@ class SettingsPathTests(unittest.TestCase):
         s = json.loads(SCHEMA.read_text(encoding='utf-8'))
         k = s['knobs']
         for key in ('triage_ai', 'default_brain'): self.assertEqual(k[key]['group'], k['concierge_ai']['group'])
-        # one section now (U19, "Which AI does what"): the brain and the switch it drives sit together, the panel above the knobs
-        self.assertEqual(k['triage_ai']['group'], k['intent_classify_enabled']['group'])
+        # one section now (U19, "Which AI does what"); sorting new mail is how the system works, never a switch (2026-12-04)
         self.assertNotIn('Triage & agents', s['groups']); self.assertNotIn('Triage & routing', s['groups'])
-        self.assertNotIn('brain below', k['intent_classify_enabled']['help'])
+        self.assertNotIn('intent_classify_enabled', k)
 
 
 if __name__ == '__main__':

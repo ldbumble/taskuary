@@ -850,9 +850,11 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
     settings = store.get_settings()
     primary = effective_pick(store, pick if pick is not None else settings.get('triage_ai') or '')   # blank = the default brain
     # the route's chain (brainroute.Route.chain) is the one list a failover walks; read here only for a caller that has none
-    if backups is None: backups = [x.strip() for x in str(settings.get('triage_backup_ai') or '').split(',') if x.strip()]
+    if backups is None:
+        from .brainroute import GEAR_LEVEL, backups as level_backups
+        backups = level_backups(store, GEAR_LEVEL.get(gear, 'normal'))
     # This dedupe SURVIVES the role/brain split, unlike its twin in agent_chain. A session's chain
-    # is of brains now, so that one went; but `triage_ai` and `triage_backup_ai` still spell a
+    # is of brains now, so that one went; but `triage_ai` and a level's backups still spell a
     # brain as `cli:<agent>` - the classifier is built from an agent ROW (make_cli_llm) - so two
     # settings can still name two profiles backed by one executable, and trying claude twice is
     # not failover: it repeats the same paid failure. It can go when the brain settings name

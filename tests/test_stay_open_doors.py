@@ -7,6 +7,7 @@ from unittest import mock
 
 from taskuary import selfclose, terminal
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 
 def _task(s, tags=None, status='open'):
@@ -54,7 +55,7 @@ class TheMarkIsSetByTheDoor(unittest.TestCase):
         s = MemoryStore(); tid = _task(s)
         s.upsert_agent('coding', 'coding', 'cli', '{}')
         s.set_setting('default_brain', 'claude', 'owner')
-        s.set_setting('backup_brains', 'codex', 'owner')
+        set_backups(s, ['cli:codex'])
         opened = []
 
         def fake_open(store, agent, task_id, *args, **kwargs):

@@ -1095,7 +1095,7 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # ...unless it MOVED a meeting the owner had accepted: then it is theirs to answer again, on the same task (invite_verdict)
         elif msg.get('invite'): follow = invite_verdict(store, msg) or dict(INVITE_FYI)
         # no keyword fyi before the model any more (the owner, 2026-09-25): triage reads every follow-up
-        elif cfg.get('intent_classify_enabled', '1') == '1' and llm is not None and not is_chat(msg):
+        elif llm is not None and not is_chat(msg):
             try: follow, _fail = judge(store, msg, llm, mine, me, home=tid)
             except Exception as e:
                 logger.warning(f'ingest: the follow-up verdict failed - {e}')
@@ -1141,66 +1141,63 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # AI-gated triage: without an active AI connector, nothing becomes a task on its
         # own and nothing is filed - the row waits, visibly, for a brain to read it. No
         # keyword verdict stands in for one (triage.NOT_JUDGED, 2026-10-11).
-        if cfg.get('intent_classify_enabled', '1') == '1':
-            # NO KEYWORD FYI (the owner, 2026-09-25: "let triage decide that - fyi can sometimes be tasks"). The one
-            # verdict made without a model is a calendar invite: a meeting to be READY for (assistant.prep preps it),
-            # promoted by hand if the meeting itself needs something prepared.
-            # ...unless it is a REQUEST nobody has answered (calwrite.needs_answer, by the mail system's own type): then the answer is
-            # the owner's move - its row offers Accept, Decline and Propose a new time, each drafted for their yes (the owner, 2026-10-20).
-            # An answer, an update or a cancellation is still a meeting to be ready for.
-            pre = (invite_verdict(store, msg) or dict(INVITE_FYI)) if msg.get('invite') else None
-            if pre:
-                intent = pre
-            elif llm is None:
-                # no brain is not a verdict: the row waits, visibly, for triage (PW-040) - it used to
-                # be filed, wearing the same face as "nothing to do"
+        # NO KEYWORD FYI (the owner, 2026-09-25: "let triage decide that - fyi can sometimes be tasks"). The one
+        # verdict made without a model is a calendar invite: a meeting to be READY for (assistant.prep preps it),
+        # promoted by hand if the meeting itself needs something prepared.
+        # ...unless it is a REQUEST nobody has answered (calwrite.needs_answer, by the mail system's own type): then the answer is
+        # the owner's move - its row offers Accept, Decline and Propose a new time, each drafted for their yes (the owner, 2026-10-20).
+        # An answer, an update or a cancellation is still a meeting to be ready for.
+        pre = (invite_verdict(store, msg) or dict(INVITE_FYI)) if msg.get('invite') else None
+        if pre:
+            intent = pre
+        elif llm is None:
+            # no brain is not a verdict: the row waits, visibly, for triage (PW-040) - it used to
+            # be filed, wearing the same face as "nothing to do"
+            mid = _land(store, msg, None, 'error')
+            store.add_route(mid, None, 'file', None,
+                            # the prefix is a marker store.TRIAGE_UNJUDGED matches on: the words after it are the owner's
+                            f"awaiting AI triage - connect an AI ({words.name('ai')}) and new mail is sorted by itself", [], 'triage')
+            logger.debug(f"ingest: awaiting triage (no AI connector) - {msg.get('subject') or ''}")
+            return {'status': 'error', 'task_id': None, 'message_id': mid}
+        else:
+            intent, fail = verdict if verdict is not None else judge(store, msg, llm, mine, me)
+            notes, notes_left = intent.get('notes') or [], intent.get('notes_left') or 0
+            if fail:
+                # the AI errored: an ERROR the owner can see and retry, never a filed row that
+                # reads as "nothing to do" (PW-036). The error is also kept as a setting so the
+                # Timeline's caption can say the brain is failing: a codex profile carrying a flag
+                # its codex does not know failed every call, and the only sign was rows that
+                # stayed on "triaging…"
                 mid = _land(store, msg, None, 'error')
                 store.add_route(mid, None, 'file', None,
-                                # the prefix is a marker store.TRIAGE_UNJUDGED matches on: the words after it are the owner's
-                                f"awaiting AI triage - connect an AI ({words.name('ai')}) and new mail is sorted by itself", [], 'triage')
-                logger.debug(f"ingest: awaiting triage (no AI connector) - {msg.get('subject') or ''}")
+                                f"AI triage failed ({fail['err']}) - unclassified; fix the AI connector and retry",
+                                [], 'triage', parse_error=fail['err'])
+                store.set_setting('triage_last_error', fail['err'][:200], 'system')
+                store.set_setting('triage_last_error_at', _now(), 'system')   # the bell ages a failure out by this
+                logger.warning(f"ingest: AI triage failed - {fail['err']}")
                 return {'status': 'error', 'task_id': None, 'message_id': mid}
-            else:
-                intent, fail = verdict if verdict is not None else judge(store, msg, llm, mine, me)
-                notes, notes_left = intent.get('notes') or [], intent.get('notes_left') or 0
-                if fail:
-                    # the AI errored: an ERROR the owner can see and retry, never a filed row that
-                    # reads as "nothing to do" (PW-036). The error is also kept as a setting so the
-                    # Timeline's caption can say the brain is failing: a codex profile carrying a flag
-                    # its codex does not know failed every call, and the only sign was rows that
-                    # stayed on "triaging…"
-                    mid = _land(store, msg, None, 'error')
-                    store.add_route(mid, None, 'file', None,
-                                    f"AI triage failed ({fail['err']}) - unclassified; fix the AI connector and retry",
-                                    [], 'triage', parse_error=fail['err'])
-                    store.set_setting('triage_last_error', fail['err'][:200], 'system')
-                    store.set_setting('triage_last_error_at', _now(), 'system')   # the bell ages a failure out by this
-                    logger.warning(f"ingest: AI triage failed - {fail['err']}")
-                    return {'status': 'error', 'task_id': None, 'message_id': mid}
-                if store.get_setting('triage_last_unusable'): store.set_setting('triage_last_unusable', '', 'system')
-                if cfg.get('triage_last_error'):                       # it answered: the brain is back
-                    store.set_setting('triage_last_error', '', 'system')
-                    # ...and FROM WHICH ROUTE: the retry sweep counts a row's tries after it, so a day the brain failed for
-                    # everyone does not leave that day's rows spent (retry_failed_triage). A route id, not a clock - failures
-                    # in the same second as the recovery must still count
-                    store.set_setting('triage_recovered_route', str(store.last_route_id()), 'system')
-                if intent.get('degraded'):
-                    # the call SUCCEEDED and came back unusable, so `fail` is empty and the old
-                    # code sailed on with a keyword guess that reads none of the standing notes
-                    # above. Same situation as a failed call, same answer: an error with a retry.
-                    mid = _land(store, msg, None, 'error')
-                    store.add_route(mid, None, 'file', None,
-                                    'AI triage returned an answer it could not read as a verdict - unclassified, '
-                                    'not assumed to be work; retry available' + _notes_note(), [], 'triage',
-                                    raw_output=intent.get('raw_output'), parse_error=intent.get('parse_error'))
-                    # ...and said where setup reads a failing brain: every mail of a first run came back unusable and the screen said
-                    # "Sorting 18 emails..." for good (2026-10-15). Its OWN setting - triage_last_error means the brain is down, and the
-                    # retry sweep keeps trying through an outage; an unreadable answer is about this mail, and the sweep may give it up
-                    store.set_setting('triage_last_unusable', f"its answers could not be read as a verdict ({str(intent.get('parse_error') or 'not JSON')[:140]})", 'system')
-                    logger.warning(f"ingest: unusable AI verdict - {msg.get('subject') or ''}")
-                    return {'status': 'error', 'task_id': None, 'message_id': mid}
-        else:
-            intent = {'intent': 'task', 'why': ''}
+            if store.get_setting('triage_last_unusable'): store.set_setting('triage_last_unusable', '', 'system')
+            if cfg.get('triage_last_error'):                       # it answered: the brain is back
+                store.set_setting('triage_last_error', '', 'system')
+                # ...and FROM WHICH ROUTE: the retry sweep counts a row's tries after it, so a day the brain failed for
+                # everyone does not leave that day's rows spent (retry_failed_triage). A route id, not a clock - failures
+                # in the same second as the recovery must still count
+                store.set_setting('triage_recovered_route', str(store.last_route_id()), 'system')
+            if intent.get('degraded'):
+                # the call SUCCEEDED and came back unusable, so `fail` is empty and the old
+                # code sailed on with a keyword guess that reads none of the standing notes
+                # above. Same situation as a failed call, same answer: an error with a retry.
+                mid = _land(store, msg, None, 'error')
+                store.add_route(mid, None, 'file', None,
+                                'AI triage returned an answer it could not read as a verdict - unclassified, '
+                                'not assumed to be work; retry available' + _notes_note(), [], 'triage',
+                                raw_output=intent.get('raw_output'), parse_error=intent.get('parse_error'))
+                # ...and said where setup reads a failing brain: every mail of a first run came back unusable and the screen said
+                # "Sorting 18 emails..." for good (2026-10-15). Its OWN setting - triage_last_error means the brain is down, and the
+                # retry sweep keeps trying through an outage; an unreadable answer is about this mail, and the sweep may give it up
+                store.set_setting('triage_last_unusable', f"its answers could not be read as a verdict ({str(intent.get('parse_error') or 'not JSON')[:140]})", 'system')
+                logger.warning(f"ingest: unusable AI verdict - {msg.get('subject') or ''}")
+                return {'status': 'error', 'task_id': None, 'message_id': mid}
         intent = owed_reply(store, msg, intent)          # ...a reply owed only to somebody who reads one
         # ...and whatever it decided, it also said what this IS in twelve words. A task keeps that
         # on the task; an fyi or a triaged report has no task, so it is kept on the message and the
@@ -1710,7 +1707,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
     Remind, ended a watch, told the agent an aside had come, or left the reply to an agent already on it; the other two each closed
     and reopened by a rule of their own. One rule now, and the road only chooses the words (said).
 
-    `v` is triage's verdict on this message - None when nothing judged it (a chat line joined on a fact, triage switched off); `fail`
+    `v` is triage's verdict on this message - None when nothing judged it (a chat line joined on a fact, no brain to read it); `fail`
     the model's error when the call threw. `step` = {k, ref, text, goal} for a mail serving a goal's step.
     Returns {status, task_id, message_id}: error | filed | attached (its own thread) | routed (same, step)."""
     from . import waiton
@@ -1728,9 +1725,9 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
     # NOTHING READ IT, SO NOTHING IS DECIDED BY IT (PW-036): kept on the task, said as unread, with Retry - never passed off as
     # classified work. A failed call or an unreadable answer, by whichever road the verdict came: a chat line is judged before it is
     # routed, and its failed verdict used to land here as a follow-up and reopen a closed task nobody had read.
-    # ...and with triage on and no brain to ask, a line on a CLOSED thread waits the same way (the owner, 2026-11-09): it reopened the
+    # ...and with no brain to ask, a line on a CLOSED thread waits the same way (the owner, 2026-11-09): it reopened the
     # task unread. On an open task it still joins - there it changes nothing about where the task stands.
-    if fail or (v or {}).get('degraded') or (v is None and closed and cfg.get('intent_classify_enabled', '1') == '1'):
+    if fail or (v or {}).get('degraded') or (v is None and closed):
         mid, kw = _land(store, msg, tid, 'error'), {}
         if fail:
             why, kw = f"AI triage failed ({fail['err']}) - kept on {ref}, unclassified; retry available", {'parse_error': fail['err']}
@@ -3356,10 +3353,9 @@ def chat_route(store, msg: dict, cfg: dict, llm, mine=(), me=()) -> tuple:
                  'reason': LIVE_JOIN}, None)
     room = next((c['task_id'] for c in reversed(cands) if joinable(store, c['task_id'], shut=False)), None)
     apart = f", so it did not join {task_ref(room)}" if room else ''
-    if cfg.get('intent_classify_enabled', '1') != '1' or llm is None:
-        why = 'triage is off' if cfg.get('intent_classify_enabled', '1') != '1' else 'no brain to judge it'
+    if llm is None:
         return ({'decision': 'create', 'task_id': None, 'score': 0.0, 'candidates': [],
-                 'reason': f'a chat line on its own - {why}, and a room is not a topic{apart}'}, None)
+                 'reason': f'a chat line on its own - no brain to judge it, and a room is not a topic{apart}'}, None)
     intent, fail = judge(store, msg, llm, mine, me)
     rel = intent.get('relationship') or 'uncertain'
     # ...a CLOSED task too (the owner, 2026-09-25): a line the model says answers or continues an ask that was

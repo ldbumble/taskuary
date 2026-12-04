@@ -844,7 +844,7 @@ const META = {
     howto: ["Create a key at console.subq.ai → API keys.",
       "Paste it under Credentials, then pick a chat model (a Savant) and, if you want another than the latest, a decision model (a Snap) from what your key lists.",
       "Test asks Snap one real question and Savant one real completion, and reports each - or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
-      `Then pick it under ${placeName("sorting")} → Where reports go. To order what you pick as you type, choose it under Settings → Assistant → Ranked by.`,
+      `Then pick it under ${placeName("sorting")} → Where reports go. To order what you pick as you type, choose it under Settings → Which AI does what → Suggestions by.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   ollama: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["base_url (default http://127.0.0.1:11434)", "base_url"], ["model — required, e.g. llama3.2 / qwen2.5", "model"]],
@@ -3100,7 +3100,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         body: <RoleStep conn={conn} reload={reload} only={["report", "tool"]} /> },
     ]),
     ...(repliesOf(conn.Type) ? [{ label: "Replies - your answers go back here", done: creds, body: <RepliesSwitch conn={conn} reload={reload} /> }] : []),
-    ...(conn.IsDecision ? [{ label: "What it decides for you", done: !!(conn.Picks?.suggest_rank || conn.Picks?.judge_ai), body: <DecisionJobs conn={conn} reload={reload} /> }] : []),
+    ...(conn.IsDecision ? [{ label: "What it decides for you", done: !!(conn.Picks?.suggest_by || conn.Picks?.judge_ai), body: <DecisionJobs conn={conn} reload={reload} /> }] : []),
     ...(conn.Type === "github" ? [{ label: "Agent permissions", done: creds, body: <GithubPerms conn={conn} reload={reload} /> },
       { label: "Finishing a task - what it does on GitHub", done: creds, body: <GithubCloseout conn={conn} mine={mine} reload={reload} /> }] : []),
     { label: "Enable", done: !!conn.Active, body: (
@@ -3990,13 +3990,13 @@ const GITHUB_PERMS = [
 // helpdesk or a chat, off for a public post. Nothing is ever sent without your Send; this only decides whether Send is offered.
 // A DECISION CARD IS PICKED FOR ITS JOBS ON ITS OWN CARD (the owner, 2026-12-04: "I need to test the subq prompt completion. How do i do that???
 // I don't see it under the card"): each job a decision model does is a switch here, the same setting Which AI does what shows
-const DECISION_JOBS = [["suggest_rank", "Orders what you pick as you type", "At each pause in your typing it weighs which offered thing you are reaching for."],
+const DECISION_JOBS = [["suggest_by", "Orders what you pick as you type", "Suggestions by, under Which AI does what: at each pause in your typing it weighs which offered thing you are reaching for."],
   ["judge_ai", "Decides where reports go", "Each report's run is judged by it: whether it reaches you, and how."]];
 const DecisionJobs = ({ conn, reload }) => {
   const [busy, setBusy] = useState("");
   const flip = async (key, on) => {
     setBusy(key);
-    try { await api.patch("/api/settings", { name: key, value: on ? `connector:${conn.ConnectorId}` : key === "suggest_rank" ? "none" : "" }); await reload?.(); }
+    try { await api.patch("/api/settings", { name: key, value: on ? `connector:${conn.ConnectorId}` : key === "suggest_by" ? "off" : "" }); await reload?.(); }
     finally { setBusy(""); }
   };
   return (

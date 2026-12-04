@@ -92,9 +92,9 @@ class DecisionCardJobs(unittest.TestCase):
         "The owner, 2026-12-04: picked on its own card - each job a decision model does is its switch, the setting Which AI does what shows."
         s = MemoryStore()
         cid = s.save_connector({'Type': 'subq', 'Name': 'SubQ', 'Active': 1, 'Secret': 'sq'}, 't')
-        s.set_setting('suggest_rank', f'connector:{cid}', 'owner')
+        s.set_setting('suggest_by', f'connector:{cid}', 'owner')
         with mock.patch.object(server, 'store', s):
             card = next(c for c in TestClient(server.app).get('/api/connectors').json()['data'] if c['ConnectorId'] == cid)
         self.assertTrue(card['IsDecision'])
-        self.assertEqual(card['Picks'], {'suggest_rank': True, 'judge_ai': False})
-        self.assertEqual(card['PickedFor'], ['AI that orders what you pick as you type'])
+        self.assertEqual(card['Picks'], {'suggest_by': True, 'judge_ai': False})
+        self.assertEqual(card['PickedFor'], ['decision model your suggestions come by'])

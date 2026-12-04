@@ -151,12 +151,15 @@ class Core(A.Run):
         return self.arrive(verdict, channel='teams', subject='', conversation_id=mail.pop('conversation_id', 'teams-room'), **mail)
 
     # ── what is read, and held to the skeleton ──────────────────────────────────────────────────────────────────────
-    def conv(self, **q) -> dict: return self.c.get(f'/api/tasks/{self.tid}/conversation', params=q).json()
+    def conv(self, **q) -> dict:
+        """The chat as his page reads it - once the chatlog worker has put what it was told of (chatlog.settled): a card row it files a beat
+        after a press is not yet there for one read and there for the next (macOS and Windows CI)."""
+        from taskuary import chatlog
+        chatlog.settled(5)
+        return self.c.get(f'/api/tasks/{self.tid}/conversation', params=q).json()
 
     def snap(self, label):
         if self.tid:
-            from taskuary import chatlog
-            chatlog.settled(2)
             c = self.conv()
             self.bad += [f'{b} @{len(self.snaps)} {label[:40]!r}' for b in broken(self, c)]
             self.shown.append(flat(c))
@@ -239,8 +242,9 @@ def broken(r: Core, c: dict) -> list:
         if len([1 for k, _, _, st in f if k == 'card' and st in WAITS]) > 1: say('waiting', 'two cards wait on his screen')
     # (reload) a second read, and a poll's, draw what this one drew
     from taskuary import chatlog
-    again = _plain(r.conv()); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x', catch=False))
-    if c.get('working') or again.get('working'): pass                 # ...a turn at work moves between two reads: held to it once it rests
+    again = _plain(r.conv()); chatlog.settled(5); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x', catch=False))
+    # ...a turn at work moves between two reads: held to it once it rests - and one that BEGAN between them (a wake after his press) too
+    if c.get('working') or again.get('working') or poll.get('working'): pass
     elif _plain(c) != again: say('reload', f'a second read differs: {_diff(_plain(c), again)}')
     elif {k: v for k, v in poll.items() if k in again} != again: say('reload', f"a poll's read differs: {_diff(again, poll)}")
     return out

@@ -106,9 +106,9 @@ class DeskTests(unittest.TestCase):
         rec.assert_not_called()
 
     def test_a_setting_opens_its_group_with_the_knob_named(self):
-        out = self._turn('setting.set', label='sort new mail with AI', value='off')
-        self.assertTrue(out['open'].startswith('#settings=config&group=Which%20AI%20does%20what&key=intent_classify_enabled'), out['open'])
-        self.assertIn('Sort new mail with AI', out['say']); self.assertNotEqual(self.s.get_settings()['intent_classify_enabled'], '0')
+        out = self._turn('setting.set', label='use skills', value='off')
+        self.assertTrue(out['open'].startswith('#settings=config&group=Agents&key=playbooks_enabled'), out['open'])
+        self.assertIn('Use skills', out['say']); self.assertNotEqual(self.s.get_settings()['playbooks_enabled'], '0')
 
     def test_a_connection_opens_its_card(self):
         out = self._turn('connection.pause', name='alex mailbox')
@@ -209,9 +209,9 @@ class ActsTests(unittest.TestCase):
         self.assertIsNone(self.s.get_source(self.sid))
 
     def test_a_setting_by_label_is_validated_against_the_schema(self):
-        done = concierge.run_proposal(self.s, self._turn('setting.set', label='sort new mail with AI', value='off')['proposal'])
-        self.assertEqual(self.s.get_settings()['intent_classify_enabled'], '0')
-        self.assertIn('Sort new mail with AI (Which AI does what): off', concierge.receipt(self.s, done))
+        done = concierge.run_proposal(self.s, self._turn('setting.set', label='use skills', value='off')['proposal'])
+        self.assertEqual(self.s.get_settings()['playbooks_enabled'], '0')
+        self.assertIn('Use skills (Agents): off', concierge.receipt(self.s, done))
         bad = concierge.run_proposal(self.s, self._turn('setting.set', setting='poll_minutes', value='often')['proposal'])
         self.assertEqual(bad['status'], 'error'); self.assertIn('takes a number', bad['error'])
         self.assertEqual(self.s.get_settings()['poll_minutes'], '10')
@@ -269,7 +269,7 @@ class AuditAndPhoneTests(unittest.TestCase):
     def test_what_the_assistant_changed_is_listed_as_a_record(self):
         from fastapi.testclient import TestClient
         with concierge.delivering(concierge.PHONE):
-            prop = concierge.say(self.s, 'x', llm=call('setting.set', label='sort new mail with AI', value='off'))['proposal']
+            prop = concierge.say(self.s, 'x', llm=call('setting.set', label='use skills', value='off'))['proposal']
         concierge.receipt(self.s, concierge.run_proposal(self.s, prop))
         j = TestClient(server.app).get('/api/audit/assistant').json()
         self.assertEqual(j['data'][0]['entity'], 'setting'); self.assertEqual(j['data'][0]['detail']['to'], '0')

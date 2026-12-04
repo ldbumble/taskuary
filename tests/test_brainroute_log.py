@@ -4,6 +4,7 @@ from unittest import mock
 
 from taskuary import brainroute, demo, llm, retention
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 
 def _keyed(s, typ):
@@ -16,7 +17,7 @@ def _two_connectors(primary_fails: bool):
     "Triage on one key, backed by a second - the first answering 'rate limit' when it is told to."
     s = MemoryStore()
     a, o = _keyed(s, 'anthropic'), _keyed(s, 'openai')
-    s.set_setting('triage_ai', f'connector:{a}', 'owner'); s.set_setting('triage_backup_ai', f'connector:{o}', 'owner')
+    s.set_setting('triage_ai', f'connector:{a}', 'owner'); set_backups(s, f'connector:{o}')
     def make(typ, conf, secret):
         def brain(system, user, **kw):
             if typ == 'anthropic' and primary_fails: raise RuntimeError('anthropic: rate limit reached, try again later')

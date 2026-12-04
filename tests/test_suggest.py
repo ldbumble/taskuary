@@ -1,5 +1,5 @@
 """What the owner can pick under the prompt box as he types (suggest.py): things from his world - acts his connections take, people with
-their addresses, tasks, files, notes - found by plain match at once, ordered by TypeSafe's Jev at a pause; words only from an engine he set.
+their addresses, tasks, files, notes - found by plain match at once, ordered at a pause by the decision-model card he picked (Suggestions by).
 A pick writes nothing; his line carries it to the agent as facts. Invented people only (Alex Doyle at Northwind, Erin Blake, Payworth)."""
 import json
 from unittest import mock
@@ -7,194 +7,26 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import appfacts, brainroute, demo, server, suggest
+from taskuary import server, suggest
+from taskuary.decide import ask as REAL_ASK
 from taskuary.store import MemoryStore
 
 
-@pytest.fixture
-def s():
-    suggest.forget()
-    v = MemoryStore()
-    v.set_setting(suggest.ENGINE, 'own', 't')          # ...the words' tests: his own quick model, set
-    v.set_setting('owner_name', 'Alex Doyle', 't'); v.set_setting('owner_email', 'alex@northwind.example', 't')
-    v.add_message({'ExternalId': 'in-1', 'ConversationId': 'c-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
-                   'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'Subject': 'Invoice', 'BodyText': 'Hi',
-                   'SentAt': '2026-11-30 08:00:00', 'Status': 'routed'})
-    v.save_connector({'Type': 'payworth', 'Name': 'Payworth', 'Active': 1}, 't')
-    v.create_task({'Title': "Erin's Payworth invoice question"}, 't')
-    yield v
-    suggest.forget(); v.close()
-
-
-class Brain:
-    "A quick model that says what it was asked to and counts its calls."
-    def __init__(self, chips=('Blake', 'about the Payworth invoice')): self.calls, self.chips = [], list(chips)
-    def __call__(self, system, user, **kw): self.calls.append((system, user, kw)); return json.dumps({'chips': self.chips})
-
-
-def test_the_quick_model_reads_his_world_as_facts_and_its_chips_finish_his_words(s):
-    b = Brain()
-    out = suggest.chips(s, 'reply to Erin', 'new', rank=True, brain=b)
-    assert out['engine'] == 'own' and out['ms'] >= 0
-    assert [c for c in out['chips'] if c['kind'] == 'word'] == [
-        {'kind': 'word', 'id': 'Blake', 'label': 'Blake', 'insert': 'reply to Erin Blake'},
-        {'kind': 'word', 'id': 'about the Payworth invoice', 'label': 'about the Payworth invoice', 'insert': 'reply to Erin about the Payworth invoice'}]
-    system, user, kw = b.calls[0]
-    assert system == suggest.SYSTEM and user.endswith('BOX (new): reply to Erin')
-    for fact in ('OWNER: Alex Doyle', 'Payworth (payworth)', 'Erin Blake <erin@northwind.example>', "Erin's Payworth invoice question"):
-        assert fact in user, fact
-    assert kw.get('max_tokens') == 120
-
-
-def test_the_facts_are_built_once_and_again_only_when_his_world_changes(s):
-    with mock.patch.object(suggest, '_build', wraps=suggest._build) as built:
-        for t in ('reply to Erin', 'reply to Erin B', 'reply to Erin Bl'): suggest.words(s, t, 'task', brain=Brain())
-        assert built.call_count == 1, 'never per keystroke'
-        s.create_task({'Title': 'Census report for Gail Moreno'}, 't')
-        suggest.words(s, 'draft the census', 'task', brain=Brain())
-        assert built.call_count == 2, 'a new task is a new world'
-    assert 'Census report for Gail Moreno' in suggest.world(s)
-
-
-def test_no_model_call_for_an_empty_short_or_unchanged_box(s):
-    b = Brain()
-    with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model for this')):
-        for t in ('', '   ', 'hi'): assert suggest.chips(s, t, rank=True)['chips'] == []
-    suggest.words(s, 'pay the Payworth bill', brain=b)
-    again = suggest.words(s, 'pay the Payworth bill', brain=b)
-    assert len(b.calls) == 1 and again['why'] == 'unchanged' and again['chips']
-
-
-def test_one_switch_turns_them_off(s):
-    s.set_setting(suggest.ON, '0', 't'); b = Brain()
-    assert suggest.chips(s, 'reply to Erin', rank=True, brain=b) == {'chips': [], 'engine': 'own', 'ranker': 'plain', 'ms': mock.ANY, 'why': 'off'}
-    assert b.calls == []
-
-
-def test_a_chip_never_sends_runs_or_writes_anything(s):
-    def count(): return {t: s._one(f'SELECT COUNT(*) n FROM {t}')['n'] for t in ('task', 'review', 'message')}
-    before = count()
-    for t in ('reply to Erin', 'email er', '@er', '/'): suggest.chips(s, t, 'task', task_id=1, rank=True, brain=Brain())
-    assert count() == before
-    # ...and what it gives back is things to put in the box: a token's name and where it stands, or words - nothing to run
-    for c in suggest.chips(s, 'email er', rank=True, brain=Brain())['chips']:
-        assert set(c) <= {'kind', 'id', 'label', 'sub', 'span', 'match', 'score', 'insert'}
-
-
-def test_a_model_that_echoes_or_rambles_is_cleaned_to_four_short_new_chips(s):
-    b = Brain(['reply to Erin', 'Blake', 'blake', '', ', thanks', *[f'option {i}' for i in range(9)]])
-    got = suggest.words(s, 'reply to Erin', brain=b)['chips']
-    assert [c['label'] for c in got] == ['Blake', ', thanks', 'option 0', 'option 1']
-    assert got[1]['insert'] == 'reply to Erin, thanks'
-
-
-def test_a_model_that_fails_or_has_no_ai_is_quiet(s):
-    def boom(*a, **k): raise TimeoutError('slow')
-    assert suggest.words(s, 'reply to Erin', brain=boom)['chips'] == []
-    with mock.patch('taskuary.llm.build_llm', return_value=None):
-        out = suggest.words(s, 'reply to Erin B')
-    assert out['chips'] == [] and out['why'] == 'no AI'
-
-
-# ---- Intent-1 ----------------------------------------------------------------------------------------------------------------
-
-class Answer:
-    def __init__(self, j, code=200): self.j, self.status_code = j, code
-    def json(self): return self.j
-
-
-INTENT1 = {'data': {'raw_query': 'reply to Erin', 'input': None, 'is_ready': False, 'suggestions': [
-    {'type': 'topic', 'text': 'topic', 'required': False, 'options': [{'text': 'about the invoice', 'is_tappable': True},
-                                                                         {'text': 'not this', 'is_tappable': False}]},
-    {'type': 'when', 'text': 'by Friday', 'required': False}]}, 'meta': {}}
-
-
-def test_intent1_hosted_is_refused_while_hipaa_ai_is_his_engine(s):
-    s.set_setting(suggest.ENGINE, 'intent1', 't'); s.set_setting(suggest.KEY, 'pk_v1_test', 't')
-    s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
-    post = mock.Mock(side_effect=AssertionError('nothing he types may leave for the hosted service'))
-    out = suggest.words(s, 'reply to Erin', post=post)
-    assert out['chips'] == [] and 'HIPAA AI' in out['why'] and 'self-hosted' in out['why']
-    # ...a self-hosted address is used instead, and only it
-    s.set_setting(suggest.URL, 'https://intent.northwind.example/', 't')
-    post = mock.Mock(return_value=Answer(INTENT1))
-    out = suggest.chips(s, 'reply to Erin', rank=True, post=post)
-    assert post.call_args.args[0] == 'https://intent.northwind.example/api/suggest'
-    assert [c['label'] for c in out['chips'] if c['kind'] == 'word'] == ['about the invoice', 'by Friday'] and out['engine'] == 'intent1'
-
-
-def test_intent1_hosted_takes_his_key_and_the_world_within_its_limit(s):
-    s.set_setting(suggest.ENGINE, 'intent1', 't'); s.set_setting(suggest.KEY, 'pk_v1_test', 't')
-    post = mock.Mock(return_value=Answer(INTENT1))
-    out = suggest.words(s, 'reply to Erin', 'task', task_id=1, post=post)
-    url, kw = post.call_args.args[0], post.call_args.kwargs
-    assert url == f'{suggest.HOSTED}/api/suggest' and kw['headers']['Authorization'] == 'Bearer pk_v1_test'
-    body = kw['json']
-    assert body['data']['raw_query'] == 'reply to Erin' and len(json.dumps(body['data']['additional_context'], separators=(',', ':')).encode()) <= 2000
-    assert body['meta']['request_id'] and body['meta']['request_at']
-    assert out['chips'][0] == {'kind': 'word', 'id': 'about the invoice', 'label': 'about the invoice', 'insert': 'reply to Erin about the invoice'}
-
-
-def test_no_words_unless_he_sets_an_engine_and_intent1_needs_its_key_or_address():
-    v = MemoryStore()
-    try:
-        assert suggest.engine(v) == 'none' and suggest.words(v, 'reply to Erin')['chips'] == []
-        with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no words engine is his')):
-            assert not [c for c in suggest.chips(v, 'reply to Erin', rank=True)['chips'] if c['kind'] == 'word']
-    finally: v.close()
-
-
-def test_intent1_needs_its_key_or_address(s):
-    s.set_setting(suggest.ENGINE, 'intent1', 't'); post = mock.Mock()
-    assert suggest.words(s, 'reply to Erin', post=post)['why'].startswith('Intent-1 needs')
-    post.assert_not_called()
-
-
-# ---- the doors ---------------------------------------------------------------------------------------------------------------
-
 def test_the_endpoint_answers_the_box():
-    with mock.patch.object(suggest, 'chips', return_value={'chips': [], 'engine': 'own', 'ms': 1.0}) as f:
+    with mock.patch.object(suggest, 'chips', return_value={'chips': [], 'ranker': 'plain', 'ms': 1.0}) as f:
         r = TestClient(server.app).post('/api/suggest', json={'text': 'reply to Erin', 'where': 'task', 'task_id': 7, 'caret': 5, 'rank': True,
                                                               'picked': [{'kind': 'action', 'id': 'email'}], 'skip': [[0, 5]]})
-    assert r.status_code == 200 and r.json()['engine'] == 'own'
+    assert r.status_code == 200 and r.json()['ranker'] == 'plain'
     assert f.call_args.args[1:] == ('reply to Erin', 'task', 7)
     assert f.call_args.kwargs == {'caret': 5, 'rank': True, 'picked': [{'kind': 'action', 'id': 'email'}], 'skip': [[0, 5]]}
-
-
-def test_the_intent1_key_is_sealed_masked_and_never_read_out():
-    c = TestClient(server.app)
-    try:
-        with mock.patch('taskuary.vault.seal', side_effect=lambda v: f'vault:test:{v[::-1]}'):
-            assert c.patch('/api/settings', json={'name': suggest.KEY, 'value': 'pk_v1_secret'}).json()['ok']
-        assert server.store.get_setting(suggest.KEY) == 'vault:test:terces_1v_kp'
-        row = next(r for r in c.get('/api/settings').json()['data'] if r['Name'] == suggest.KEY)
-        assert 'secret' not in json.dumps(row) and row['Value'].startswith('••')
-        c.patch('/api/settings', json={'name': suggest.KEY, 'value': row['Value']})          # the mask saved back changes nothing
-        assert server.store.get_setting(suggest.KEY) == 'vault:test:terces_1v_kp'
-        said = next(k for k in appfacts.settings(server.store) if k['key'] == suggest.KEY)
-        assert said['value'] == 'set' and 'terces' not in json.dumps(said)
-        audit = server.store._rows("SELECT * FROM audit ORDER BY Id DESC LIMIT 3")
-        assert audit and not any('secret' in json.dumps(a) or 'terces' in json.dumps(a) for a in audit)
-    finally: server.store.set_setting(suggest.KEY, '', 't')
-
-
-def test_the_quick_job_rides_the_light_gear_and_is_never_stepped_up(s):
-    assert 'suggest' in brainroute.JOBS and 'suggest' in brainroute.ONE_SHOT and 'suggest' not in brainroute.ESCALATES
-    r = brainroute.choose(s, 'suggest')
-    assert r.gear == 'light' and not r.escalate
-
-
-def test_the_demo_answers_from_the_world_it_was_handed():
-    facts = "OWNER: Alex Doyle\nCONNECTED: Payworth (payworth)\nPEOPLE: Erin Blake <erin@northwind.example>\nOPEN TASKS: #3 Erin's invoice question\n\nBOX (new): reply to erin"
-    got = json.loads(demo.brain()(suggest.SYSTEM, facts))['chips']
-    assert got[:3] == ['Blake', "about Erin's invoice question", 'from Payworth']
 
 
 # ---- the things he can pick ------------------------------------------------------------------------------------------------------
 
 @pytest.fixture
 def w():
-    "His world: Gmail and LinkedIn connected, GitHub's card there but off; Erin Blake wrote; one open task."
+    """His world: Gmail and LinkedIn connected, GitHub's card there but off; Erin Blake wrote; one open task. Suggestions by his TypeSafe
+    Jev card - which answers nothing unless a test says what it answers (its failing is the plain order)."""
     suggest.forget()
     v = MemoryStore()
     v.set_setting('owner_email', 'alex@northwind.example', 't')
@@ -204,7 +36,9 @@ def w():
     v.add_message({'ExternalId': 'in-2', 'ConversationId': 'c-2', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': 'Ray Colton',
                    'FromEmail': 'ray@vendor.example', 'Subject': 'Quote', 'BodyText': 'Hi', 'SentAt': '2026-11-29 08:00:00', 'Status': 'routed'})
     v.create_task({'Title': 'Vendor review'}, 't')
-    yield v
+    jev = v.save_connector({'Type': 'typesafe', 'Name': 'TypeSafe Jev', 'Active': 1, 'Secret': 'ts-test'}, 't')
+    v.set_setting(suggest.BY, f'connector:{jev}', 't')
+    with mock.patch('taskuary.decide.ask', side_effect=RuntimeError('no decision model in this test')): yield v
     suggest.forget(); v.close()
 
 
@@ -272,12 +106,7 @@ def test_picking_writes_and_sends_nothing(w):
 
 # ---- the decision model orders them ---------------------------------------------------------------------------------------------------------------
 
-def jev_on(v):
-    v.save_connector({'Type': 'typesafe', 'Name': 'TypeSafe Jev', 'Active': 1, 'Secret': 'ts-test'}, 't')
-
-
 def test_jevs_probabilities_order_the_list(w):
-    jev_on(w)
     seen = {}
     def ask(key, state, questions, timeout=20, **kw):
         seen.update(key=key, state=state, questions=questions)
@@ -299,7 +128,6 @@ def test_jevs_probabilities_order_the_list(w):
 
 def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(w):
     "He is writing words, not picking: Jev's no to every thing is no list - an empty list only ever comes from Jev's answer, never its failing."
-    jev_on(w)
     with mock.patch('taskuary.decide.ask', side_effect=lambda k, s, q, t=20, **kw: {n: (False, 0.01) for n in q}):
         out = suggest.chips(w, 'email er', rank=True)
     assert out['chips'] == [] and out['ranker'] == 'typesafe'
@@ -307,7 +135,6 @@ def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(w):
 
 @pytest.mark.parametrize('how', ['slow', 'fails'])
 def test_a_slow_or_failing_jev_keeps_the_plain_order(w, how):
-    jev_on(w)
     import time
     plain = picks(suggest.chips(w, 'email er'))
     def ask(*a, **k):
@@ -321,43 +148,68 @@ def test_a_slow_or_failing_jev_keeps_the_plain_order(w, how):
 
 
 def test_hipaa_ai_refuses_jev_and_settings_says_so(w):
-    jev_on(w)
     w.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
     with mock.patch('taskuary.decide.ask', side_effect=AssertionError('a third party under HIPAA AI')):
         out = suggest.chips(w, 'email er', rank=True)
     assert out['ranker'] == 'plain' and out['why'] == suggest.JEV_HIPAA and picks(out)[:2] == [('action', 'Email'), ('person', 'Erin Blake')]
-    note = suggest.knob_notes(w)[suggest.RANK]
-    assert 'HIPAA AI' in note['Note'] and 'decision' in note['Unavailable'] and set(note['Unavailable']) == set(note['Options']) - {'none'}
+    assert 'HIPAA AI' in suggest.knob_notes(w)[suggest.BY]['Note']
 
 
-def test_the_decision_card_he_picks_under_ranked_by_ranks_whatever_reports_use(w):
-    """Not Jev by name, and not only the card under Where reports go: Ranked by lists each decision-model card with a key by its name
-    (the owner, 2026-12-04: "you should be able to choose decision model for prompts completion") - SubQ Snap through the same client."""
-    jev_on(w)
+def test_suggestions_by_offers_only_the_decision_cards_switched_on_with_a_key_and_off(w):
+    """ONE ROW (the owner, 2026-12-04): Suggestions by lists Off and each decision-model card that is on with its key, by its name - never a
+    chat model, a card switched off or one with no key - and the card picked there is the one that orders his typing (SubQ Snap, its own client)."""
     w.save_connector({'Type': 'subq', 'Name': 'SubQ Snap', 'Active': 1, 'Secret': 'sq-test'}, 't')
-    sq = next(c for c in w.list_connectors() if c['Type'] == 'subq' and c['HasSecret'])
-    ts = next(c for c in w.list_connectors() if c['Type'] == 'typesafe' and c['HasSecret'])
-    from taskuary.reports import JUDGE_AI
-    w.set_setting(JUDGE_AI, f"connector:{ts['ConnectorId']}", 't')          # ...reports judged by Jev
-    note = suggest.knob_notes(w)[suggest.RANK]
-    assert note['OptionLabels'][f"connector:{sq['ConnectorId']}"] == 'SubQ Snap' and 'Unavailable' not in note
-    w.set_setting(suggest.RANK, f"connector:{sq['ConnectorId']}", 't')       # ...his typing ranked by SubQ
+    w.save_connector({'Type': 'subq', 'Name': 'SubQ spare', 'Active': 0, 'Secret': 'sq-off'}, 't')         # ...switched off
+    w.save_connector({'Type': 'typesafe', 'Name': 'Jev without a key', 'Active': 1}, 't')                  # ...no key
+    w.save_connector({'Type': 'anthropic', 'Name': 'Anthropic API', 'Active': 1, 'Secret': 'sk-x'}, 't')    # ...a chat model
+    by = {c['Name']: f"connector:{c['ConnectorId']}" for c in w.list_connectors()}
+    note = suggest.knob_notes(w)[suggest.BY]
+    assert note['Options'] == ['off', by['TypeSafe Jev'], by['SubQ Snap']] and 'Note' not in note
+    assert note['OptionLabels'] == {'off': 'Off', by['TypeSafe Jev']: 'TypeSafe Jev', by['SubQ Snap']: 'SubQ Snap'}
+    w.set_setting(suggest.BY, by['SubQ Snap'], 't')
     r = mock.Mock(status_code=200, text='')
     r.json.side_effect = lambda: {'answers': {n: {'noul': 0.9 if 'Erin' in q['criteria']['true'] else 0.01}
                                               for n, q in post.call_args[0][2]['questions'].items()}}
-    with mock.patch('taskuary.llm.post_retrying', return_value=r) as post:
+    with mock.patch('taskuary.decide.ask', new=REAL_ASK), mock.patch('taskuary.llm.post_retrying', return_value=r) as post:
         out = suggest.chips(w, 'email er', rank=True)
     assert post.call_args[0][0] == 'https://api.subq.ai/v1/systemone' and post.call_args[0][1]['Authorization'] == 'Bearer sq-test'
     assert out['ranker'] == 'subq' and [c['label'] for c in out['chips']] == ['Erin Blake']
 
 
-def test_settings_names_jev_off_without_its_card_and_none_turns_it_off(w):
-    assert 'decision-model card' in suggest.knob_notes(w)[suggest.RANK]['Note']
-    jev_on(w)
-    assert 'Note' not in suggest.knob_notes(w)[suggest.RANK]
-    w.set_setting(suggest.RANK, 'none', 't')
-    with mock.patch('taskuary.decide.ask', side_effect=AssertionError('he set none')):
-        assert suggest.chips(w, 'email er', rank=True)['ranker'] == 'plain'
+def test_off_or_no_card_on_is_no_list_and_the_row_points_to_connections(w):
+    "Nothing is picked for him: Off is no list, a card he picked that is switched off is no list, and with none on the row says where to go."
+    w.set_setting(suggest.BY, suggest.OFF, 't')
+    assert suggest.chips(w, 'email er') == {'chips': [], 'ranker': 'plain', 'ms': mock.ANY, 'why': 'off'}
+    jev = next(c for c in w.list_connectors() if c['Name'] == 'TypeSafe Jev')
+    w.set_setting(suggest.BY, f"connector:{jev['ConnectorId']}", 't')
+    w.save_connector({'ConnectorId': jev['ConnectorId'], 'Active': 0}, 't')
+    assert suggest.chips(w, '@')['chips'] == []
+    note = suggest.knob_notes(w)[suggest.BY]
+    assert note['Options'] == ['off'] and note['Link'] == 'connections' and 'TypeSafe Jev or SubQ Snap' in note['Note'] and 'too slow' in note['Note']
+
+
+@pytest.mark.parametrize('on, rank, judge, want', [
+    ('0', 'connector:{jev}', 'connector:{jev}', 'off'),          # ...his switch off stays off
+    ('1', 'connector:{snap}', '', 'connector:{snap}'),           # ...a card he named keeps it
+    ('1', 'decision', 'connector:{jev}', 'connector:{jev}'),     # ...the one under Where reports go, a decision card with its key
+    ('1', 'decision', 'connector:{gpt}', 'off'),                 # ...a chat model there is no decision card
+    ('1', 'decision', '', 'off'),                                # ...never the first one with a key
+    ('1', 'none', 'connector:{jev}', 'off')])
+def test_the_old_rows_become_suggestions_by_once(tmp_path, on, rank, judge, want):
+    from taskuary.store import SQLiteStore as Store
+    db = str(tmp_path / 'tq.db')
+    v = Store(db)
+    ids = {'jev': v.save_connector({'Type': 'typesafe', 'Name': 'TypeSafe Jev', 'Active': 1, 'Secret': 'ts'}, 't'),
+           'snap': v.save_connector({'Type': 'subq', 'Name': 'SubQ Snap', 'Active': 1, 'Secret': 'sq'}, 't'),
+           'gpt': v.save_connector({'Type': 'openai', 'Name': 'OpenAI', 'Active': 1, 'Secret': 'sk'}, 't')}
+    for k, val in (('suggest_on', on), ('suggest_rank', rank.format(**ids)), ('suggest_engine', 'intent1'), ('intent1_key', 'sealed'),
+                   ('judge_ai', judge.format(**ids))): v.set_setting(k, val, 'owner')
+    v.cx.execute("DELETE FROM setting WHERE Name='suggest_by'"); v.close()
+    v = Store(db)
+    assert v.get_setting(suggest.BY) == want.format(**ids)
+    assert not v._rows("SELECT Name FROM setting WHERE Name IN ('suggest_on','suggest_rank','suggest_engine','intent1_key','intent1_url')")
+    v.set_setting(suggest.BY, 'off', 'owner'); v.close()
+    assert Store(db).get_setting(suggest.BY) == 'off', 'once: his later choice stands'
 
 
 # ---- his picks reach the agent as facts ----------------------------------------------------------------------------------------------
@@ -403,7 +255,6 @@ def test_enter_carries_the_tokens_to_the_agent_on_both_doors():
 
 
 def test_a_bare_at_or_slash_keeps_its_whole_list_in_jevs_order(w):
-    jev_on(w)
     with mock.patch('taskuary.decide.ask', side_effect=lambda k, s, q, t=20, **kw: {n: (False, 0.02 + i / 100) for i, n in enumerate(q)}):
         out = suggest.chips(w, '@', rank=True)
     assert out['ranker'] == 'typesafe' and [c['id'] for c in out['chips']] == ['ray@vendor.example', 'erin@northwind.example']

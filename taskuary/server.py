@@ -5446,14 +5446,13 @@ class SuggestBody(BaseModel):
     where: str = 'box'
     task_id: int | None = None
     caret: int | None = None             # where his caret stands in `text` (None: at its end)
-    rank: bool = False                   # a pause in his typing: the decision model orders the things, and his words' engine is asked
+    rank: bool = False                   # a pause in his typing: his decision-model card orders the things
     picked: list[dict] = []              # the tokens already in the box ({kind, id}): never offered again
     skip: list[list[int]] = []           # ...and where they stand ([start, end)): their words are never matched
 
 @app.post('/api/suggest')
 def suggest_chips(body: SuggestBody):
-    """What he can pick under the prompt box as he types (suggest.py): {chips: [{kind, id, label, sub, span, score} | {kind: word, insert}],
-    ms, ranker, engine}. It only answers - nothing is sent, run or written; a pick is a token in his box, and Enter sends his line with it."""
+    """What he can pick under the prompt box as he types (suggest.py): {chips: [{kind, id, label, sub, span, score}], ms, ranker}. It only answers - nothing is sent, run or written; a pick is a token in his box, and Enter sends his line with it."""
     from . import suggest
     return suggest.chips(store, body.text, body.where[:20], body.task_id, caret=body.caret, rank=body.rank, picked=body.picked[:40],
                          skip=body.skip[:40])
@@ -8519,8 +8518,7 @@ def brains():
     settings = store.get_settings()
     selected = str(settings.get('triage_ai') or '')
     preferred = ([selected[4:]] if selected.startswith('cli:') else [])
-    preferred += [x.strip()[4:] for x in str(settings.get('triage_backup_ai') or '').split(',')
-                  if x.strip().startswith('cli:')]
+    preferred += [x[4:] for x in _brainroute().backups(store) if x.startswith('cli:')]
     preferred += [hub_agents.default_brain(store)]
     # A brain is a CLI TOOL or an AI connection, never a profile: one entry per connected CLI, its value the tool's own key
     # (the owner, 2026-10-15: "it's models or cli tools only"). Its gears live on the connection.
@@ -8532,7 +8530,7 @@ def brains():
             for o in hub_agents.cli_agent_options(store, preferred=preferred)]
     # An API provider with no key cannot be picked, and fifteen greyed rows made the menu taller than the page with
     # the CLIs at the bottom (the owner, 2026-09-24: "drop down is too big"). One already in use stays listed.
-    used = {str(settings.get(k) or '') for k in ('triage_ai', 'triage_backup_ai', 'concierge_ai', 'assistant_ai', 'judge_ai')}
+    used = {str(settings.get(k) or '') for k in ('triage_ai', 'concierge_ai', 'assistant_ai', 'judge_ai')} | set(_brainroute().backups(store))
     out = [o for o in out if o['kind'] != 'api' or o['ready'] or o['value'] in used]
     current = store.get_setting('triage_ai') or ''
     # Old settings named a type (connector:anthropic). Keep accepting that in llm.py, but
@@ -12795,17 +12793,14 @@ def settings():
     from .repochoice import FOLDERS_KEY, default_folders
     # ...a blank folder list means the usual homes for code that exist on THIS machine, so that is what it shipped as here
     shipped = lambda k: '\n'.join(default_folders()) if k == FOLDERS_KEY else DEFAULT_SETTINGS.get(k)
-    # ...a secret knob reads back as whether it is set, never its value (suggest.SECRET: the Intent-1 key)
+    # ...and what holds for a knob on this install now (suggest.knob_notes: the decision-model cards Suggestions by offers, or none)
     from . import suggest
-    from .suggest import SECRET
-    masked = lambda r: {**r, 'Value': '••••••' if r.get('Value') else ''} if r['Name'] in SECRET else r
-    # ...and what holds for a knob on this install now (suggest.knob_notes: the decision model refused under HIPAA AI, or no card to rank with)
     notes = suggest.knob_notes(store)
-    return {'data': [{**masked(r), 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
+    return {'data': [{**r, 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
 
 @app.patch('/api/settings')
 def set_setting(body: SettingBody):
-    from . import aidefaults, settings_schema, suggest, vault
+    from . import aidefaults, settings_schema, suggest
     if why := settings_schema.refuse(body.name, body.value): raise HTTPException(422, why)
     prev = store.get_setting(body.name)
     # the owner's name and address go through the one door that also turns them into {{owner}} tokens in the docs - set here
@@ -12813,12 +12808,8 @@ def set_setting(body: SettingBody):
     if body.name == 'owner_name' and str(body.value or '').strip(): store_mod.set_owner(store, str(body.value).strip(), None, ACTOR)
     elif body.name == 'owner_email': store_mod.set_owner(store, (store.get_setting('owner_name') or '').strip(), str(body.value or ''), ACTOR)
     elif body.name in aidefaults.MODEL_OF: aidefaults.keep_model(store, body.name, body.value, ACTOR)   # a model, with the brain it is for
-    elif body.name in suggest.SECRET:          # ...sealed by the OS where it can be (vault), and never written into the audit
-        if str(body.value or '').startswith('••'): return {'ok': True}              # the mask read back unchanged
-        store.set_setting(body.name, vault.seal(str(body.value or '').strip()) if str(body.value or '').strip() else '', ACTOR)
-        prev, body.value = ('set' if prev else ''), ('set' if str(body.value or '').strip() else '')
     else: store.set_setting(body.name, body.value, ACTOR)
-    if body.name in suggest.WORLD_KNOBS: suggest.forget()
+    if body.name == suggest.BY: suggest.forget()
     store.audit('setting', 0, 'set', ACTOR, detail={'key': body.name, 'from': prev, 'to': body.value})   # as the chat's setting.set does
     if body.name == hub_agents.DEV_MODE: live_bus.emit(live_bus.FEED)
     # the share-only listener follows its switch and its port at once (sharing.sync_listener)

@@ -19,7 +19,7 @@ def store():
     s.save_connector({'Type': 'outlook', 'Name': 'Alex mailbox', 'Active': 1, 'ConfigJson': '{}', 'Secret': 'tok'}, 't')
     s.save_connector({'Type': 'teams', 'Name': 'Teams', 'Active': 0, 'ConfigJson': '{}'}, 't')
     s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude'}))
-    s.set_setting('intent_classify_enabled', '1', 't'); s.set_setting('poll_minutes', '10', 't')
+    s.set_setting('playbooks_enabled', '1', 't'); s.set_setting('poll_minutes', '10', 't')
     return s
 
 
@@ -33,7 +33,7 @@ class FactsTests(unittest.TestCase):
 
     def test_settings_come_from_the_schema_with_their_values_in_words(self):
         rows = {r['key']: r for r in appfacts.settings(store())}
-        self.assertEqual(rows['intent_classify_enabled']['said'], 'Sort new mail with AI (Which AI does what): on')
+        self.assertEqual(rows['playbooks_enabled']['said'], 'Use skills (Agents): on')
         self.assertEqual(rows['poll_minutes']['value'], '10')
         self.assertNotIn('ingest_status', rows)                                       # bookkeeping is not a knob
 

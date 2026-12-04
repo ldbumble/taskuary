@@ -46,7 +46,7 @@ import { RecentlyDeleted, UndoLine, removeNow } from "./Removed.jsx";
 import { normalizeBrainOptions } from "./brainOptions.js";
 import { recordRow, workingTable } from "./workingNumbers.js";
 import { mailboxChoices, mailboxValue } from "./ruleMailbox.js";
-import { ABOUT_SECTIONS, AUDIT_SECTIONS, knobRows, onePage, secId, pageId, scrollToSection, sectionOffset, SCROLL_TOP } from "./settingsMap.js";
+import { ABOUT_SECTIONS, AUDIT_SECTIONS, onePage, secId, pageId, scrollToSection, sectionOffset, SCROLL_TOP } from "./settingsMap.js";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import DocsView, { OPERATOR_DOCS } from "./DocsView.jsx";
 import LinesSetting from "./LinesSetting.jsx";
@@ -334,7 +334,7 @@ const HIDDEN = new Set(["ingest_status", "agent_issues_enabled", "agent_push_ena
                         //   send_enabled, outlook_drafts_enabled - no reader anywhere, ever
                         //   attach_threshold        - routing.route() takes it as a default ARGUMENT
                         //                             and nobody passes the setting (docstring fixed)
-                        //   backup_agents           - superseded by backup_brains in the 2026-09-16
+                        //   backup_agents           - superseded in the 2026-09-16
                         //                             brain split; store.py says so in as many words
                         // The rows stay in the table (deleting a stored value is a migration, and
                         // `backup_agents` is still the pre-split value an old install may want to
@@ -525,7 +525,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
 
   const selectedBrains = useMemo(() => {
     const value = (name) => settings.find((s) => s.Name === name)?.Value || "";
-    return [value("triage_ai"), ...String(value("triage_backup_ai")).split(",").map((v) => v.trim())];
+    return [value("triage_ai")];
   }, [settings]);
   const brainOptions = useMemo(
     () => normalizeBrainOptions(brains, agentModels, selectedBrains),
@@ -591,22 +591,6 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
         ))}
       </Select>
     );
-    if (m.type === "brains") {
-      const options = brainOptions.filter((b) => b.value);
-      const values = String(s.Value || "").split(",").filter((v) => options.some((b) => b.value === v));
-      return (
-        <Select size="small" multiple displayEmpty value={values}
-          renderValue={(picked) => picked.length
-            ? picked.map((v) => options.find((b) => b.value === v)?.label || v).join(" → ") : "none"}
-          onChange={(e) => saveSetting(s.Name, (typeof e.target.value === "string"
-            ? e.target.value.split(",") : e.target.value).join(","))}
-          sx={{ minWidth: 250, maxWidth: 420, fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
-          {options.map((b) => <MenuItem key={b.value} value={b.value} disabled={!b.ready} sx={{ fontSize: 12.5 }}>
-            {b.label}{b.ready ? "" : " — unavailable"}
-          </MenuItem>)}
-        </Select>
-      );
-    }
     // a csv of channels: chips you toggle, which is what "which of these" actually is -
     // a comma-separated text field asked the owner to spell channel names correctly
     // ONE QUESTION, ONE ROW. Three switches asked one thing - who may start a worker without
@@ -675,10 +659,10 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
         </Box>
       );
     }
-    // ...a knob whose choices are this install's own (suggest.knob_notes: each decision-model card by name) takes them from the server
+    // ...a knob whose choices are this install's own (suggest.knob_notes: Off and each decision-model card switched on, by name) takes them from the server
     if (m.type === "select") { const mm = s.Options ? { ...m, options: s.Options, optionLabels: { ...m.optionLabels, ...s.OptionLabels } } : m; return (
       <Select size="small" value={s.Value} onChange={(e) => saveSetting(s.Name, e.target.value)} sx={{ width: selectWidth(mm), fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
-        {mm.options.map((o) => <MenuItem key={o} value={o} disabled={(s.Unavailable || []).includes(o) && o !== s.Value} sx={{ fontSize: 12.5 }}>
+        {mm.options.map((o) => <MenuItem key={o} value={o} sx={{ fontSize: 12.5 }}>
           {optionWord(mm, o)}
         </MenuItem>)}
       </Select>
@@ -773,7 +757,9 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
           </Typography>
           <Typography variant="body2" sx={{ color: DIM, mt: 0.25 }}>{m.desc || s.Description}</Typography>
           {/* ...and what holds for it on this install now, from the server (a ranker refused under HIPAA AI, a card it needs) */}
-          {s.Note && <Typography variant="body2" data-tq-knob-note="" sx={{ color: "var(--tq-link, #41525f)", mt: 0.5 }}>{s.Note}</Typography>}
+          {s.Note && <Typography variant="body2" data-tq-knob-note="" sx={{ color: "var(--tq-link, #41525f)", mt: 0.5 }}>{s.Note}
+            {s.Link && <> <Box component="button" type="button" data-tq-knob-link={s.Link} onClick={() => goFromPanel(s.Link)}
+              sx={{ border: 0, background: "none", p: 0, font: "inherit", color: "inherit", textDecoration: "underline", cursor: "pointer" }}>Open Connections</Box></>}</Typography>}
         </Box>
         <Box sx={{ flexShrink: 0 }}>{control(s)}</Box>
       </Box>
@@ -796,7 +782,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
             <Box key={g} sx={{ mb: 4.5 }}>
               <SectionHead page="config" name={g} />
               {panels[g]}
-              {knobRows(rowsOf(g), meta, only?.knob).map(knobRow)}
+              {rowsOf(g).map(knobRow)}
               {after[g]}
             </Box>
           ))}

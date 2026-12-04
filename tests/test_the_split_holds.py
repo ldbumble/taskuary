@@ -24,6 +24,7 @@ from unittest import mock
 
 from taskuary import agents as hub_agents, terminal
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 
 def store(default_brain='claude'):
@@ -84,7 +85,7 @@ class TheSessionRunsTheBrain(unittest.TestCase):
 class FailoverWalksBrains(unittest.TestCase):
     def test_the_chain_is_brains_and_needs_no_dedupe(self):
         s = store()
-        s.set_setting('backup_brains', 'codex,copilot', 'owner')
+        set_backups(s, ['cli:codex', 'cli:copilot'])
         self.assertEqual(hub_agents.brain_chain(s, 'claude', cfg=CFG), ['claude', 'codex', 'copilot'])
 
     def test_the_old_role_chain_is_gone(self):

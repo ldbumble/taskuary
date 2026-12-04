@@ -137,7 +137,6 @@ class SameDayTests(unittest.TestCase):
     def test_an_old_task_in_the_room_is_never_joined_on_the_room_id_alone(self):
         s = MemoryStore()
         old = line(s, 'the agent isnt working on my dashboard', '2026-08-20 09:00:00', verdict())
-        s.set_setting('intent_classify_enabled', '0', 'owner')
         out = line(s, 'Also, a completely different thing', f'{TODAY} 09:00:00', None)
         self.assertNotEqual(out['task_id'], old['task_id'])
 

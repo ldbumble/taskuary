@@ -26,9 +26,9 @@ from .kinds import ASSISTANT
 from .timewords import clock
 
 # What a call is FOR. Closed: a new call site picks one of these, and an AST test fails a build_llm without it.
-JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work', 'suggest')
+JOBS = ('triage', 'draft', 'summary', 'advisor', 'memory', 'rank', 'assistant', 'general', 'coding', 'judge', 'report', 'quick_work')
 # the one-message jobs on triage's card: read, judge, write - none of them can act, so asking again cannot do anything twice
-ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report', 'suggest')
+ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report')
 # ...and THE ADVISOR THINKS ON THE NORMAL MODEL (the owner, 2026-11-24): its look runs where general work does - the general agent's AI at
 # its normal gear, and in Auto the AI the owner set for normal work (by_level) - never triage's quick sorting model
 NORMAL = ('advisor',)
@@ -36,16 +36,15 @@ NORMAL = ('advisor',)
 ESCALATES = ('triage', 'draft', 'summary', 'judge', 'advisor', 'rank', 'memory')
 JOB_WORDS = {'triage': 'triage', 'draft': 'a redraft', 'summary': 'a summary', 'advisor': 'the Advisor', 'memory': 'memory',
              'rank': 'ranking', 'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding',
-             'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report',
-             'suggest': 'suggestions as you type'}
+             'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report'}
 
 
 class Route(NamedTuple):
     job: str; tier: str            # 'light'|'standard'|'strong'|'fixed'
     pick: str; model: str          # 'cli:<key>'|'connector:<id>'|''; a model id, 'model@effort', or '' for the brain's own
     gear: str                      # what make_cli_llm runs: 'light'|'main'|'strong'
-    # the backups behind `pick`, in the owner's order - the ONE list a failover walks. Everything build_llm builds rides
-    # triage_backup_ai, as it always has; a coding pane rides backup_brains (session_chain). Both settings keep their meaning.
+    # the backups behind `pick`, in the owner's order - the ONE list a failover walks: the backups he set for the work's level (backups),
+    # a coding pane's the CLIs among them (session_chain)
     chain: list
     rule: str; why: str            # 'fixed' | 'you chose it' | a rule id; one sentence built from the inputs, never by a model
     difficulty: str = ''; data_class: str = ''
@@ -167,8 +166,15 @@ def mode(store) -> str:
     return 'fixed' if str(store.get_setting('ai_route_mode') or '').strip().lower() == 'fixed' else 'auto'
 
 
-def _backups(store) -> list:
-    return [x.strip() for x in str(store.get_setting('triage_backup_ai') or '').split(',') if x.strip()]
+def backups(store, level: str = None) -> list:
+    """The backups he set for work of this level (quick, normal or hard), in his order - set beside each level's AI under AI routing. No
+    level: every one he set, levels in order, once each - what any call may fall to."""
+    saved = _levels(store)
+    out = []
+    for l in ([level] if level else LEVEL_OF.values()):
+        out += [p for p in (saved.get(l) or {}).get('backups') or [] if p not in out]
+    return out
+
 
 
 def _said(store, pick: str) -> str:
@@ -279,10 +285,16 @@ def may_read_sensitive(store, pick: str, cfg=None) -> bool:
     return _own(store, pick, SENSITIVE_OK, cfg) in ('1', 'true', 'yes')
 
 
-def session_chain(store, brain: str = None) -> list:
-    "A coding pane's brains in order, head first: `brain`, then backup_brains (agents.brain_chain) - what terminal.start_on_task walks."
+def session_chain(store, brain: str = None, level: str = 'normal') -> list:
+    "A coding pane's brains in order, head first: `brain`, then the CLIs among the level's backups (agents.brain_chain) - what terminal.start_on_task walks."
     from . import agents
-    return agents.brain_chain(store, brain)
+    return agents.brain_chain(store, brain, level=level)
+
+
+def _fall(store, job: str, pick: str, level: str) -> list:
+    "What `pick` falls to on `job` at `level`: a coding pane's CLIs, else the level's backups."
+    if job == 'coding': return [f'cli:{k}' for k in session_chain(store, pick[4:] or None, level)][1:] if pick else []
+    return backups(store, level)
 
 
 def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=None) -> tuple:
@@ -296,21 +308,21 @@ def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     if job in ONE_SHOT:
         # the same reading llm._build_llm makes: the named pick, else the triage brain, else what blank means
         pick = llm.effective_pick(store, want_pick)      # None: the triage card, read by the one resolver (agents.resolve_brain)
-        return pick, want_model or '', gear or 'light', _backups(store)
+        return pick, want_model or '', gear or 'light', backups(store, GEAR_LEVEL.get(gear or 'light'))
     if job == 'coding':
         pick = want_pick if want_pick is not None else agents.resolve_brain(store, 'coding', cli_only=True)  # a terminal or nothing
-        return pick, want_model or '', gear or 'main', [f'cli:{k}' for k in session_chain(store, pick[4:] or None)] if pick else []
+        return pick, want_model or '', gear or 'main', [pick, *_fall(store, job, pick, GEAR_LEVEL.get(gear or 'main'))] if pick else []
     # an explicit pick is taken with exactly the model it came with - '' is the brain's own model - and an empty pick is what
     # blank means (llm.effective_pick), the reading _build_llm makes of it anyway: the log names the brain that runs, not ''
     if want_pick is not None:
-        return want_pick or llm.effective_pick(store, ''), want_model or '', gear or 'main', _backups(store)
+        return want_pick or llm.effective_pick(store, ''), want_model or '', gear or 'main', backups(store, GEAR_LEVEL.get(gear or 'main'))
     if job == 'assistant':
         from . import concierge
-        return concierge.pick(store), want_model or concierge.model_of(store), 'main', _backups(store)
+        return concierge.pick(store), want_model or concierge.model_of(store), 'main', backups(store, 'normal')
     from . import general
     base, pick = general._selected(store), general.default_pick(store, task, level=False)      # the level's AI is this router's own step, below
     model = want_model or (base[2] if pick == base[0] else general._selected(store, pick=pick)[2] if pick else '')
-    return pick, model or '', gear or 'main', _backups(store)
+    return pick, model or '', gear or 'main', backups(store, GEAR_LEVEL.get(gear or 'main'))
 
 
 # ── Auto mode: the rules ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -320,7 +332,7 @@ def _fixed(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
 TIERS = ('light', 'standard', 'strong')
 GEAR_OF = {'light': 'light', 'standard': 'main', 'strong': 'strong'}
 DEFAULT_RULES = [
-    {'id': 'quick-jobs', 'when': {'job': ['triage', 'rank', 'memory', 'summary', 'suggest']}, 'use': {'tier': 'light'}},
+    {'id': 'quick-jobs', 'when': {'job': ['triage', 'rank', 'memory', 'summary']}, 'use': {'tier': 'light'}},
     {'id': 'hard-work', 'when': {'job': ['draft', 'general', 'coding'], 'difficulty': ['hard']}, 'use': {'tier': 'strong'}},
     # ...and general work triage judged QUICK runs on the brain's quick gear - a lookup or a short answer does not need the big model
     # (the owner, 2026-11-05: "haiku or sonnet instead of opus for regular agent stuff based off triage complexity"). In Auto only
@@ -343,6 +355,8 @@ def rules(store) -> list:
     try: saved = json.loads(str(store.get_setting('ai_route_rules') or '').strip() or '[]')
     except ValueError: saved = []
     saved = [r for r in saved if isinstance(r, dict) and r.get('id') and isinstance(r.get('when'), dict) and isinstance(r.get('use'), dict)]
+    # ...a job a later release retired leaves the rules that named it (the box's suggestions, 2026-12-04), so his list saves again
+    saved = [{**r, 'when': {**r['when'], 'job': [j for j in r['when']['job'] if j in JOBS]}} if r['when'].get('job') else r for r in saved]
     have = {r['id'] for r in saved}
     out = [*saved, *({**d, 'by': 'default'} for d in DEFAULT_RULES if d['id'] not in have)]
     return [{**r, 'on': r.get('on', True) is not False, 'by': r.get('by') or 'owner'} for r in out]
@@ -419,26 +433,33 @@ def model_id(m) -> str:
     return s
 
 
-def by_level(store) -> dict:
-    "{level: {pick, model}} for each level the owner set an AI for - blank (the default) is none."
+def _levels(store) -> dict:
+    "{level: {pick, model, backups}} as saved - a level may hold backups with its AI left on Default."
     import json
     try: d = json.loads(str(store.get_setting(LEVEL_KEY) or '').strip() or '{}')
     except ValueError: d = {}
-    return {l: {'pick': str(v.get('pick') or '').strip(), 'model': model_id(v.get('model'))}
-            for l, v in (d if isinstance(d, dict) else {}).items()
-            if l in LEVEL_OF.values() and isinstance(v, dict) and str(v.get('pick') or '').strip()}
+    return {l: {'pick': str(v.get('pick') or '').strip(), 'model': model_id(v.get('model')),
+                'backups': [str(x).strip() for x in v.get('backups') or [] if str(x).strip()] if isinstance(v.get('backups'), list) else []}
+            for l, v in (d if isinstance(d, dict) else {}).items() if l in LEVEL_OF.values() and isinstance(v, dict)}
+
+
+def by_level(store) -> dict:
+    "{level: {pick, model}} for each level the owner set an AI for - blank (the default) is none."
+    return {l: {'pick': v['pick'], 'model': v['model']} for l, v in _levels(store).items() if v['pick']}
 
 
 def save_by_level(store, d: dict, actor: str = 'owner') -> dict:
-    "The owner's choice, checked: a level is quick, normal or hard, its AI a `cli:` or `connector:` pick; a blank pick is the card's."
+    """The owner's choice, checked: a level is quick, normal or hard, its AI and each of its backups a `cli:` or `connector:` pick; a blank
+    pick is the card's, and a level with neither is not kept."""
     import json
     clean = {}
     for l, v in (d or {}).items():
         if l not in LEVEL_OF.values(): raise ValueError('a level is quick, normal or hard')
         p = str((v or {}).get('pick') or '').strip()
-        if not p: continue
-        if not p.startswith(('cli:', 'connector:')): raise ValueError("a level's AI is a connected CLI or AI card")
-        clean[l] = {'pick': p, 'model': model_id(v.get('model'))}
+        bs = list(dict.fromkeys(str(x).strip() for x in (v or {}).get('backups') or [] if str(x).strip()))
+        if not p and not bs: continue
+        if not all(x.startswith(('cli:', 'connector:')) for x in [p, *bs] if x): raise ValueError("a level's AI and its backups are connected CLIs or AI cards")
+        clean[l] = {'pick': p, 'model': model_id(v.get('model')) if p else '', **({'backups': bs} if bs else {})}
     store.set_setting(LEVEL_KEY, json.dumps(clean) if clean else '', actor)
     return by_level(store)
 
@@ -508,6 +529,11 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     lvl = ''
     if pick and mode(store) == 'auto' and not (job == 'general' and is_dock(task)):
         r = _first(store, f, 'tier')
+        # ...the backups are the ones he set for the level the rules give this work
+        if r and (to_lv := LEVEL_OF.get(r['use']['tier'])) != (was := GEAR_LEVEL.get(g)):
+            old, new = _fall(store, job, pick, was), _fall(store, job, pick, to_lv)
+            kept = [c for c in chain if c not in old]
+            chain = kept + [c for c in new if c not in kept and (not only or may_read_sensitive(store, c))]
         lv, miss = _level(store, job, r['use']['tier'], want_pick, want_model, hands, only) if r else (None, '')
         hard = f" judged {f['difficulty']}" if r and 'difficulty' in r['when'] else ''
         if lv:
@@ -800,8 +826,7 @@ def cap_left(store) -> bool:
 
 # ── what Settings shows: the mode line, the rules as sentences, the cap line, the recent routes ───────────────────────────────
 PLURAL = {'triage': 'triage', 'draft': 'redrafts', 'summary': 'summaries', 'advisor': 'the Advisor', 'memory': 'memory', 'rank': 'ranking',
-          'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports',
-          'suggest': 'suggestions as you type'}
+          'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports'}
 USE_WORDS = {'light': 'the quick model', 'standard': "the card's own model", 'strong': 'the strong model'}
 
 
@@ -973,6 +998,7 @@ def panel(store) -> dict:
             'used_today': strong_today(store), 'jobs': list(JOBS), 'tiers': list(TIERS), 'difficulties': ['quick', 'standard', 'hard'],
             'warning': coverage_warning(store), 'levels': safe(levels, [], 'what each level runs on'),
             'now': safe(now, [], 'what each level runs on right now'), 'by_level': by_level(store),
+            'backups': {l: v['backups'] for l, v in _levels(store).items() if v['backups']},
             'brains': safe(brains, [], 'the AIs a level may run on'), 'default': safe(default_level, {}, 'what a level left on Default runs')}
 
 

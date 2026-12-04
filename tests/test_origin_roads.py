@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 from taskuary import terminal, origin, llm, agents, general, floor, workerstate as ws, hooks, ingest, blackboard
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 # CI's machines have no AI CLI on them: these tests are about what a session is ALLOWED to do, never whether claude is
 # installed, so the command resolves to its own name here as it does on a machine that has it (CI, 2026-10-14)
@@ -181,7 +182,7 @@ def test_build_llm_forwards_the_task():
 
 def test_a_backup_brain_that_cannot_run_a_stranger_s_task_is_skipped():
     s = _store(); s.upsert_agent('g', 'coding', 'cli', json.dumps({'cmd': 'gemini'})); t = _stranger(s)
-    s.set_setting('triage_backup_ai', 'cli:g', 'owner')
+    set_backups(s, 'cli:g')
     assert llm.build_llm(s, pick='cli:coding', cli_tools=True, task_id=t)
 
 def _general_build(s, t):
@@ -234,7 +235,7 @@ def test_an_owner_s_run_resumes_as_before():
 
 def test_only_the_stranger_refusal_skips_a_backup_brain():
     assert issubclass(origin.RefusedForStranger, ValueError)
-    s = _store(); s.upsert_agent('g', 'coding', 'cli', json.dumps({'cmd': 'gemini'})); t = _stranger(s); s.set_setting('triage_backup_ai', 'cli:g', 'owner')
+    s = _store(); s.upsert_agent('g', 'coding', 'cli', json.dumps({'cmd': 'gemini'})); t = _stranger(s); set_backups(s, 'cli:g')
     real = llm.make_cli_llm
     def boom(store, name, *a, **k):
         if name == 'g': raise ValueError('a broken profile')

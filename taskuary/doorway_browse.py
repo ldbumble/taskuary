@@ -168,7 +168,6 @@ def _settings(store, section, open_, page=0):
         v = st.get(k)
         kind = (knobs.get(k) or {}).get('type')
         if kind == 'switch': return 'on' if str(v if v is not None else '1').strip() not in ('0', 'false', 'off', '') else 'off'
-        if str(v).strip() == '*': return 'every other one set up, in order'      # backup_brains' own wildcard, said in words
         return str(v) if v not in (None, '') else '(not set)'
     # ...and a knob nobody set says where it is set: "(not set)" alone left the owner nowhere to go (F25)
     from . import words

@@ -8,6 +8,7 @@ import pytest
 
 from taskuary import agents, brainroute, config, llm
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 
 def _card(s, typ, strong_model='', **conf):
@@ -92,7 +93,7 @@ def test_an_explicit_pick_or_model_always_wins(s):
 
 
 def test_hard_work_moves_to_the_first_backup_with_a_strong_model(s):
-    s.set_setting('ai_route_mode', 'auto', 'owner'); s.set_setting('triage_ai', s.o, 'owner'); s.set_setting('triage_backup_ai', s.a, 'owner')
+    s.set_setting('ai_route_mode', 'auto', 'owner'); s.set_setting('triage_ai', s.o, 'owner'); set_backups(s, s.a)
     r = brainroute.choose(s, 'draft', task=_task(s, 'hard'))
     assert (r.pick, r.tier, r.chain) == (s.a, 'strong', [s.o]) and r.why == 'A redraft judged hard -> strong on Anthropic API, claude-opus-5 (rule hard-work); OpenAI API has no strong model'
 
@@ -133,7 +134,7 @@ def test_a_coding_pane_opens_on_the_strong_gear_only_in_auto(s):
     tid = _task(s, 'hard')
     with mock.patch.object(brainroute, 'strong_of', lambda store, p, cfg=None: 'opus@high' if p == 'cli:claude' else ''), \
          mock.patch('taskuary.agents.resolve_brain', lambda store, role, cli_only=False: 'cli:claude'), \
-         mock.patch.object(brainroute, 'session_chain', lambda store, brain=None: [brain or 'claude']):
+         mock.patch.object(brainroute, 'session_chain', lambda store, brain=None, level='normal': [brain or 'claude']):
         s.set_setting('ai_route_mode', 'fixed', 'owner')
         assert brainroute.for_session(s, s.get_task(tid), 'claude') == ('claude', None)        # fixed: today's choice
         s.set_setting('ai_route_mode', 'auto', 'owner')

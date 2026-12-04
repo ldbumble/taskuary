@@ -63,12 +63,11 @@ class KindTests(unittest.TestCase):
 class DispatchGateTests(unittest.TestCase):
     """The gate used to be "not a reply", so EVERY other kind - including the ones the task
     pickers never even offered - opened a coding session. Now only the classifier's explicit
-    `coding` does (PW-067/PW-068): with triage switched off nothing names a kind, the task is
-    general, and no session is bought on a keyword guess."""
-    def _ingest(self, subject, body, llm=None, classify='0'):
+    `coding` does (PW-067/PW-068): a verdict that names no kind is general, and with no brain to
+    read it nothing is made, so no session is bought on a keyword guess."""
+    def _ingest(self, subject, body, llm=None):
         s = MemoryStore()
         s.set_setting('coding_auto_enabled', '1', 'o')
-        s.set_setting('intent_classify_enabled', classify, 'o')
         s.remember_trust('teams', 'a@b.c', 'you vouched for them')        # a trusted sender: this is about the kind, not the gate
         from taskuary import general
         with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
@@ -78,26 +77,26 @@ class DispatchGateTests(unittest.TestCase):
         return s, out, started
 
     def test_a_task_with_no_code_in_it_is_general_and_buys_no_session(self):
-        s, out, started = self._ingest('Teams chat with Priya', JOB_SCOPE)
+        s, out, started = self._ingest('Teams chat with Priya', JOB_SCOPE, llm=lambda *a, **k: '{"intent": "task", "why": "a job"}')
         self.assertEqual(started, [])                                    # no session bought
         self.assertEqual(s.get_task(out['task_id'])['Kind'], 'general')  # ...the general agent's, by the one arrival rule (2026-11-19)
 
     def test_code_words_without_a_classifier_no_longer_reach_the_coder(self):
         s, out, started = self._ingest('export down', 'The export is broken and the deploy failed.')
         self.assertEqual(started, [])
-        self.assertEqual(s.get_task(out['task_id'])['Kind'], 'general')
+        self.assertIsNone(out['task_id'])                                # ...it waits for a brain to read it
 
     def test_the_classifiers_explicit_coding_still_reaches_the_coder(self):
         s, out, started = self._ingest('export down', 'The export is broken and the deploy failed.',
-                                       llm=lambda *a, **k: '{"intent": "task", "kind": "coding", "why": "a broken job"}', classify='1')
+                                       llm=lambda *a, **k: '{"intent": "task", "kind": "coding", "why": "a broken job"}')
         self.assertEqual(len(started), 1)
         self.assertEqual(s.get_task(out['task_id'])['Kind'], 'coding')
 
     def test_the_route_line_says_which_way_it_went(self):
-        s, _out, _ = self._ingest('Teams chat with Priya', JOB_SCOPE)
+        s, _out, _ = self._ingest('Teams chat with Priya', JOB_SCOPE, llm=lambda *a, **k: '{"intent": "task", "why": "a job"}')
         self.assertIn('work for the agent', s._rows('SELECT * FROM route ORDER BY RouteId DESC')[0]['Reason'])   # unnamed kind: the general agent's (2026-11-19)
         s2, _out2, _ = self._ingest('export down', 'The export is broken and the deploy failed.',
-                                    llm=lambda *a, **k: '{"intent": "task", "kind": "coding", "why": "a broken job"}', classify='1')
+                                    llm=lambda *a, **k: '{"intent": "task", "kind": "coding", "why": "a broken job"}')
         self.assertTrue(s2._rows('SELECT * FROM route ORDER BY RouteId DESC')[0]['Reason'].startswith('triage: work for the coding agent'))
 
 

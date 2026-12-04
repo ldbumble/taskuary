@@ -208,13 +208,6 @@
     "Default": "*"
    },
    {
-    "Name": "backup_brains",
-    "Value": "*",
-    "Description": null,
-    "UpdatedBy": null,
-    "Default": "*"
-   },
-   {
     "Name": "calendar_enabled",
     "Value": "1",
     "Description": null,
@@ -409,13 +402,6 @@
     "Description": null,
     "UpdatedBy": null,
     "Default": null
-   },
-   {
-    "Name": "intent_classify_enabled",
-    "Value": "1",
-    "Description": null,
-    "UpdatedBy": null,
-    "Default": "1"
    },
    {
     "Name": "kb_embed_model",
@@ -640,13 +626,6 @@
     "Description": null,
     "UpdatedBy": "migration",
     "Default": null
-   },
-   {
-    "Name": "triage_backup_ai",
-    "Value": "",
-    "Description": null,
-    "UpdatedBy": null,
-    "Default": ""
    },
    {
     "Name": "triage_coding_not_default",

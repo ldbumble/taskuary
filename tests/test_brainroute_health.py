@@ -9,6 +9,7 @@ import pytest
 
 from taskuary import agents, brainroute, llm
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 
 def _card(s, typ, strong_model='', **conf):
@@ -29,7 +30,7 @@ def test_a_resting_claude_hands_the_call_to_codex_and_says_until_when(s, monkeyp
     from taskuary import config
     monkeypatch.setattr(config, 'load', lambda: {'cli_connections': {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}}})
     monkeypatch.setattr(agents, 'connection_brains', agents.connection_brains.real); monkeypatch.setattr(agents, 'runs_here', lambda prof: bool(prof))
-    s.set_setting('triage_ai', 'cli:claude', 'owner'); s.set_setting('triage_backup_ai', 'cli:codex', 'owner')
+    s.set_setting('triage_ai', 'cli:claude', 'owner'); set_backups(s, 'cli:codex')
     at = datetime.now().replace(second=0, microsecond=0) + timedelta(hours=2)
     brainroute.cool(s, 'cli:claude', at)
     r = brainroute.choose(s, 'triage')

@@ -18,6 +18,7 @@ from unittest import mock
 
 from taskuary import agents
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 
 def _agent(s, name, cmd, **extra):
@@ -87,14 +88,14 @@ class WhichAgentWorkTests(unittest.TestCase):
         s = MemoryStore()
         _agent(s, 'coding', 'claude')
         s.set_setting('default_brain', 'claude', 'o')
-        s.set_setting('backup_brains', '*', 'o')
+        set_backups(s, '')
         cfg = {'cli_connections': {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}, 'gemini': {'cmd': 'gemini'}}}
         self.assertEqual(agents.brain_chain(s, cfg=cfg), ['claude', 'codex', 'gemini'])
 
     def test_explicit_backup_chain_keeps_the_owners_order(self):
         s = MemoryStore()
         _agent(s, 'coding', 'claude')
-        s.set_setting('backup_brains', 'gemini,codex', 'o')
+        set_backups(s, ['cli:gemini', 'cli:codex'])
         self.assertEqual(agents.brain_chain(s, 'claude', cfg={}), ['claude', 'gemini', 'codex'])
 
     def test_session_and_usage_limits_are_availability_failures(self):
@@ -123,7 +124,7 @@ class WhichAgentWorkTests(unittest.TestCase):
         s = MemoryStore()
         _agent(s, 'coding', 'claude')
         s.set_setting('default_brain', 'claude', 'o')
-        s.set_setting('backup_brains', '*', 'o')
+        set_backups(s, '')
         cfg = {'cli_connections': {'claude': {'cmd': 'claude'}, 'copilot': {'cmd': 'copilot'}}}
         self.assertEqual(agents.brain_chain(s, cfg=cfg), ['claude', 'copilot'])
         self.assertFalse(hasattr(agents, 'agent_chain'))

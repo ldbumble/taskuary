@@ -8,7 +8,7 @@
 export const PAUSE = 250;
 export const TARGET_MS = 300;        // a list within this of a pause feels live
 const QUIET_MS = 60000;             // the server said off: nothing is asked for a minute
-export const KIND_WORDS = { action: "Act", person: "Person", task: "Task", file: "File", note: "Hub note", word: "Words" };
+export const KIND_WORDS = { action: "Act", person: "Person", task: "Task", file: "File", note: "Hub note" };
 
 // ...each answer's time, kept for the walk and the bench: `ms` change-to-list in the page, `server` the server's own
 export const timings = [];
@@ -28,11 +28,10 @@ export function locate(chip, text, caret = text.length) {
   return at >= 0 ? [at, at + m.length] : null;
 }
 
-// The box once a chip is picked: a thing swaps the words it matched for its label - a token, a space after it - and the tokens after it move;
-// a `word` chip is the server's whole box (`insert`). -> {text, toks, caret} or null where its words are no longer there
+// The box once a chip is picked: a thing swaps the words it matched for its label - a token, a space after it - and the tokens after it move.
+// -> {text, toks, caret} or null where its words are no longer there
 export function pick(text, toks, chip, caret = text.length) {
   if (!chip) return null;
-  if (chip.kind === "word") { const t = String(chip.insert ?? text); return { text: t, toks: reconcile(toks, text, t), caret: t.length }; }
   const at = locate(chip, text, caret);
   if (!at) return null;
   const [s, e] = at, label = String(chip.label ?? ""), tail = text.slice(e), sep = /^\s/.test(tail) ? "" : " ";

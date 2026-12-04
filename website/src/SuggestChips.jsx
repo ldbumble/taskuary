@@ -1,5 +1,5 @@
 // WHAT HE CAN PICK, BY EVERY PROMPT BOX (suggest.js): a list under his caret of things from his world - acts his connections take,
-// people with their addresses, his tasks, files, notes, and words where he set an engine - drawn over the page, never in the flow, so the
+// people with their addresses, his tasks, files, notes - drawn over the page, never in the flow, so the
 // box and the chat never move for it. No spinner: the list comes, or nothing does; while new words are asked for, what stands stays.
 // A pick is a TOKEN: its words drawn as a chip behind the box's own text (TokenLayer), one unit - Backspace takes it whole. Nothing here
 // sends or writes: Enter sends the box, and its tokens go with the line as `picks.list` for the door that sends it.
@@ -31,7 +31,7 @@ export function useSuggest({ text = "", put = null, where = "box", taskId = null
   const s = useMemo(() => suggester({
     post: (body, signal) => api.post("/api/suggest", { ...body, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
     show: (chips, key) => setShown((was) => {
-      const keep = ctx.current.things ? chips : chips.filter((c) => c.kind === "word");
+      const keep = ctx.current.things ? chips : [];      // ...a box whose door carries no picks offers none
       return !keep.length && !was.chips.length ? was : { chips: keep, key };
     }),
   }), []);
@@ -124,11 +124,11 @@ export function SuggestChips({ sg }) {
       aria-label="Things you can pick - Tab or a click puts one in, Esc hides" style={at}>
       {sg.list.map((c, i) => <button key={`${c.kind}:${c.id}`} type="button" role="option" aria-selected={i === sg.active}
         className={`tq-suggest-row${i === sg.active ? " on" : ""}`} data-tq-suggest-chip={i} data-tq-kind={c.kind}
-        title={c.kind === "word" ? "Adds these words" : "Puts this in your line as one piece - Backspace takes it out"}
+        title="Puts this in your line as one piece - Backspace takes it out"
         onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => sg.setActive(i)} onClick={() => sg.take(c)}>
         <span className="tq-suggest-kind">{KIND_WORDS[c.kind] || c.kind}</span>
         <span className="tq-suggest-label">{c.label}</span>
-        {c.sub && c.kind !== "word" && <span className="tq-suggest-sub">{c.sub}</span>}
+        {c.sub && <span className="tq-suggest-sub">{c.sub}</span>}
         {i === sg.active && <kbd>Tab</kbd>}
       </button>)}
     </div>, document.body) : null}

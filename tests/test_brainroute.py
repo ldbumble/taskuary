@@ -13,6 +13,7 @@ import pytest
 
 from taskuary import agents, brainroute, cli_connections as clic, concierge, config, demo, general, llm
 from taskuary.store import MemoryStore
+from backups_fixture import set_backups
 
 ROOT = Path(__file__).resolve().parents[1] / 'taskuary'
 
@@ -278,7 +279,7 @@ def test_the_default_question_lists_every_cli_that_can_take_work_and_ends_with_t
         brainroute.cool(s, 'cli:codex', datetime.now() + timedelta(hours=2))
         till = clock(brainroute.cooldowns(s)['cli:codex'])
         assert f'so work runs on OpenAI Codex CLI, the first one ready, once it is back.' in agents.default_ask(s)['note']
-        s.set_setting('triage_backup_ai', '', 'owner')
+        set_backups(s, '')
         gen, rows = aidefaults.resolve(s, cfg, 'assistant_ai'), brainroute.now(s, cfg)
         # ...and with both resting, whatever else is connected takes the work meanwhile (the owner, 2026-11-24), and says why
         assert gen['runs']['brain'] == 'Gemini CLI' and gen['runs']['why'] == f'Running on Gemini CLI - OpenAI Codex CLI is limited until {till}'
@@ -334,7 +335,7 @@ def test_a_browser_task_still_takes_the_brain_with_hands(real):
 
 
 def test_the_backups_ride_the_route_for_one_message_jobs():
-    s = MemoryStore(); s.set_setting('triage_ai', 'cli:claude', 'owner'); s.set_setting('triage_backup_ai', 'cli:claude, cli:codex', 'owner')
+    s = MemoryStore(); s.set_setting('triage_ai', 'cli:claude', 'owner'); set_backups(s, 'cli:claude, cli:codex')
     assert brainroute.choose(s, 'draft').chain == ['cli:codex']           # the primary is not its own backup
 
 
@@ -373,9 +374,9 @@ def _calls(s, fail=('claude',)):
 
 def test_a_failover_walks_the_route_s_chain():
     s = MemoryStore(); _cli_rows(s, claude='claude', codex='codex')
-    s.set_setting('triage_ai', 'cli:claude', 'owner'); s.set_setting('triage_backup_ai', 'cli:codex', 'owner')
+    s.set_setting('triage_ai', 'cli:claude', 'owner'); set_backups(s, 'cli:codex')
     called, made = _calls(s)
-    with made, mock.patch.object(brainroute, '_backups', return_value=['cli:codex']) as chain:
+    with made, mock.patch.object(brainroute, 'backups', return_value=['cli:codex']) as chain:
         assert llm.build_llm(s, job='draft')('sys', 'user') == 'codex answered'
     assert called == ['claude', 'codex'] and chain.called       # the backups came from the route, not a second reading
 
@@ -383,20 +384,20 @@ def test_a_failover_walks_the_route_s_chain():
 def test_two_settings_naming_one_cli_do_not_try_it_twice():
     "Two profiles over one executable: trying claude again is not failover, it is the same paid failure twice."
     s = MemoryStore(); _cli_rows(s, writer='claude', reader='claude', codex='codex')
-    s.set_setting('triage_ai', 'cli:writer', 'owner'); s.set_setting('triage_backup_ai', 'cli:reader, cli:codex', 'owner')
+    s.set_setting('triage_ai', 'cli:writer', 'owner'); set_backups(s, 'cli:reader, cli:codex')
     called, made = _calls(s, fail=('writer', 'reader'))
     with made: assert llm.build_llm(s, job='summary')('sys', 'user') == 'codex answered'
     assert called == ['writer', 'codex']
 
 
 def test_a_general_session_keeps_the_backups_it_always_had():
-    s = MemoryStore(); s.set_setting('triage_backup_ai', 'cli:codex', 'owner')
+    s = MemoryStore(); set_backups(s, 'cli:codex')
     assert brainroute.choose(s, 'general', want_pick='cli:claude').chain == ['cli:codex']
     assert brainroute.choose(s, 'assistant', want_pick='cli:claude').chain == ['cli:codex']
 
 
 def test_a_coding_pane_walks_backup_brains(monkeypatch):
-    s = MemoryStore(); s.set_setting('backup_brains', 'codex', 'owner')
+    s = MemoryStore(); set_backups(s, ['cli:codex'])
     monkeypatch.setattr(config, 'load', lambda: {'cli_connections': {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}}})
     assert brainroute.session_chain(s, 'claude') == agents.brain_chain(s, 'claude') == ['claude', 'codex']
     assert brainroute.choose(s, 'coding', want_pick='cli:claude').chain == ['cli:codex']

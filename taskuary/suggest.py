@@ -1,72 +1,51 @@
-"""What he can pick as he types, under the prompt box (the owner, 2026-12-03: "it's not just suggesting next word but also action cards,
+"""What he can pick under the prompt box as he types (the owner, 2026-12-03: "it's not just suggesting next word but also action cards,
 like email something ... where you can select action or people while typing").
 
-ONE ROAD, ONE ANSWER: `chips(store, text, where, task_id, caret, rank)` -> {chips, ms, ranker, engine, why?}. A chip is a THING from his
-world he can put in the box as one unit (a token) - {kind, id, label, sub, span, score}:
+ONE ROAD, ONE ANSWER: `chips(store, text, where, task_id, caret, rank)` -> {chips, ms, ranker, why?}. A chip is a THING from his world he
+can put in the box as one unit (a token) - {kind, id, label, sub, span, score}:
 - `action`: an act Taskuary can take on a connection he has connected (the catalogue's own `actions` per card, a calendar on a mail card,
   and Taskuary's own report, dashboard and routine) - never one his connections cannot do;
 - `person`: someone he works with, by name and real address (peoplesearch.index - who wrote, who he wrote to, the org chart, the directory
   remembered), the ones he writes with most and lately first;
-- `task`: his open tasks, by ref and title; `file`: the files of the task the box is in; `note`: his Hub notes;
-- `word`: words to finish his line, only where he set an engine for them (`own`, his quick model; `intent1`, MagicX) - else none.
+- `task`: his open tasks, by ref and title; `file`: the files of the task the box is in; `note`: his Hub notes.
 `span` is where the words it matched stand in his line ([start, end)); the box swaps them for the token. Picking writes, sends and runs
 nothing: Enter sends his line, and the tokens in it ride as facts the task's agent hears (`facts`) - it does the work and raises the one
 card for his press.
 
+ONE SETTING (the owner, 2026-12-04): Suggestions by - a decision-model card switched on with a key (TypeSafe Jev, SubQ Snap), by name,
+or Off. A chat model is too slow for typing. Nothing is picked for him: no card picked, or the card off, is no list.
+
 TWO STEPS, NEVER A BLANK LIST:
 (a) `rank=False`, every keystroke: candidates by plain prefix match on the words under the caret, from pools read once and kept until his
     world changes - no model, a few ms. '@' narrows to people, '/' to actions; otherwise every kind, at most MAX_CHIPS.
-(b) `rank=True`, once per pause in his typing: the same candidates, ordered by the decision-model card picked in Settings
-    (decide.picked: TypeSafe Jev or SubQ Snap, through decide.ask - one typed question per candidate, calibrated probabilities in one
-    parallel pass, its own door scrubs the state). Below FLOOR a chip goes - all of them, and the list goes: he is writing, not picking.
-    A decision model that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why` - never an empty list for its failing. It is
-    a third party: refused while HIPAA AI is his engine.
-
-THE WORDS' ENGINES (`words`): OUR OWN AI (`own`) is the quick model through the one model road (llm.build_llm, job 'suggest', the light
-gear), handed his world as facts built once and kept until one of them changes (`world`). INTENT-1 (`intent1`) is MagicX's /api/suggest,
-hosted with his key or at a self-hosted base URL - the hosted one refused while HIPAA AI is his engine. Quiet by construction: the switch
-off, no AI, an engine that fails - each is no chips, with `why` for the log and the bench, never an error drawn under the box.
+(b) `rank=True`, once per pause in his typing: the same candidates, ordered by his card (decide.ask - one typed question per candidate,
+    calibrated probabilities in one parallel pass, its own door scrubs the state). Below FLOOR a chip goes - all of them, and the list
+    goes: he is writing, not picking. A card that errs or is slower than JEV_WAIT leaves (a)'s order, said in `why` - never an empty list
+    for its failing. It is a third party: refused while HIPAA AI is his engine.
 """
-import json, re, threading, time, uuid
+import re, threading, time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as Late
-from datetime import datetime, timezone
 from loguru import logger
 
-from . import shipped
-
-ON, ENGINE, KEY, URL, RANK = 'suggest_on', 'suggest_engine', 'intent1_key', 'intent1_url', 'suggest_rank'
-SECRET = (KEY,)                       # read back masked, saved sealed (server.settings / set_setting)
-WORLD_KNOBS = (ON, ENGINE, KEY, URL, RANK, 'owner_name', 'playbooks_enabled')   # a change to one forgets what was held
-ENGINES = ('none', 'own', 'intent1')  # what finishes his words: nothing unless he picks one (a decision model cannot write words)
-RANKERS = ('decision', 'none')   # the decision-model card picked under Where reports go, or plain order - or one card by name (connector:<id>)
-HOSTED = 'https://api.ai-autocomplete.com'
-MIN_CHARS, MAX_CHARS, MAX_WORDS = 3, 400, 4
+BY = 'suggest_by'                     # 'off' | 'connector:<id>' - the decision-model card his suggestions come by
+OFF = 'off'
+MAX_CHARS = 400
 MAX_CHIPS = 12                        # things in the list at most
 PER_KIND = {'action': 6, 'person': 6, 'task': 4, 'file': 3, 'note': 3}
-TIMEOUT = 4.0                         # a late answer is dropped by the page anyway: the box moved on
 JEV_WAIT, FLOOR = 0.6, 0.05           # the decision model's answer is used only within this; a chip under FLOOR goes
-WORLD_CAP = 3500                      # characters of facts the quick model reads with each call
-CONTEXT_CAP = 2000                    # Intent-1's additional_context limit, compacted bytes
-SYSTEM = shipped.prompt('suggest')
+RANKED_CAP = 64                       # pauses whose order is kept: the same words and things are never asked twice
+_LOCK = threading.Lock()
 
 
-def on(store) -> bool: return str(store.get_setting(ON, '1') or '1') == '1'
-def engine(store) -> str: return e if (e := store.get_setting(ENGINE, 'none') or 'none') in ENGINES else 'none'
-def ranker(store) -> str:
-    "'none', 'connector:<id>' (the card he picked to rank with) or 'decision' (the one under Where reports go) - 'jev', saved before SubQ, is 'decision'."
-    v = str(store.get_setting(RANK, 'decision') or '')
-    return v if v == 'none' or v.startswith('connector:') else 'decision'
-
-
-# ---- his world, as facts ------------------------------------------------------------------------------------------------------
-# Built once and kept until it changes: the connectors' own change count, the tasks', the memory's and the newest message - one
-# small read per request decides whether the block is still true. Skills are files: they are read again at most once a minute.
-
-_WORLD, _LOCK = {}, threading.Lock()
-SKILLS_TTL = 60.0
+def card(store):
+    "The decision-model card his suggestions come by - one switched on with a key, the one he picked - else None: Off."
+    from . import decide
+    v = str(store.get_setting(BY) or '')
+    return next((c for c in decide.cards(store, keyed=True) if v == f"connector:{c['ConnectorId']}"), None)
 
 
 def _stamp(store) -> tuple:
+    "What the pools read, as one small read: the connectors' change count, the tasks', the memory's and the newest message."
     row = store._one("""SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') c,
                                (SELECT IFNULL(MAX(UpdatedAt),'') || '/' || COUNT(*) FROM task) t,
                                (SELECT IFNULL(MAX(UpdatedAt),'') || '/' || COUNT(*) FROM memory_line) m,
@@ -74,141 +53,13 @@ def _stamp(store) -> tuple:
     return tuple(row.values()) if isinstance(row, dict) else tuple(row or ())
 
 
-def _build(store) -> str:
-    from . import memory, skills
-    owner = (store.get_setting('owner_name') or '').strip()
-    conns = sorted({f"{c.get('Name') or c.get('Type')} ({c.get('Type')})" for c in store.list_connectors() if c.get('Active') and c.get('Type')})
-    people = [f"{p.get('Name') or ''} <{p['Email']}>".strip() for p in store.people(25) if p.get('Email')]
-    tasks = [f"#{t['TaskId']} {str(t.get('Title') or '').strip()[:80]}" for t in store.list_tasks(active_only=True)[:25] if t.get('Status') != 'done']
-    try: books = [f"{b['slug']}: {' '.join(b['description'].split())[:80]}" for b in skills.offered(store)][:20]
-    except Exception: books = []
-    try: said = [' '.join(str(r['Text']).split())[:120] for r in memory.in_use(store)][-20:]
-    except Exception: said = []
-    parts = [f'OWNER: {owner}' if owner else '', 'CONNECTED: ' + '; '.join(conns) if conns else '',
-             'PEOPLE: ' + '; '.join(people) if people else '', 'OPEN TASKS: ' + '; '.join(tasks) if tasks else '',
-             'SKILLS: ' + '; '.join(books) if books else '', 'MEMORY: ' + ' | '.join(said) if said else '']
-    return '\n'.join(p for p in parts if p)[:WORLD_CAP]
-
-
-def world(store) -> str:
-    "His world as a few lines of facts, from cache unless something in it changed."
-    key, stamp, now = id(store), _stamp(store), time.monotonic()
-    with _LOCK:
-        held = _WORLD.get(key)
-        if held and held[0] == stamp and now - held[1] < SKILLS_TTL: return held[2]
-    text = _build(store)
-    with _LOCK: _WORLD[key] = (stamp, now, text)
-    return text
-
-
 def forget() -> None:
-    with _LOCK: _WORLD.clear(); _LAST.clear(); _POOLS.clear(); _RANKED.clear()
-
-
-# ---- the answer ---------------------------------------------------------------------------------------------------------------
-
-def joined(text: str, more: str) -> str:
-    "The box once a chip is taken: his words, then the chip's, one space between unless the chip starts with punctuation."
-    t, m = str(text or '').rstrip(), str(more or '').strip()
-    if not m: return t
-    return t + m if re.match(r'^[,.;:!?)]', m) or not t else f'{t} {m}'
-
-
-def _clean(text: str, offered) -> list:
-    out, seen = [], set()
-    for o in offered if isinstance(offered, list) else []:
-        w = ' '.join(str(o.get('text') if isinstance(o, dict) else o or '').split())[:120]
-        if not w or w.lower() in seen or w.lower() in str(text).lower(): continue
-        seen.add(w.lower()); out.append({'kind': 'word', 'id': w, 'label': w, 'insert': joined(text, w)})
-    return out[:MAX_WORDS]
-
-
-def _task_line(store, task_id) -> str:
-    if not task_id: return ''
-    try: t = store.get_task(int(task_id))
-    except (TypeError, ValueError): return ''
-    return f"THIS TASK: #{t['TaskId']} {str(t.get('Title') or '').strip()[:120]}" if t else ''
-
-
-def own(store, text: str, where: str, task_id=None, brain=None) -> dict:
-    from . import llm
-    try: brain = brain or llm.build_llm(store, job='suggest', gear='light', task_id=task_id)
-    except Exception as e: return {'chips': [], 'why': f'no AI: {e}'}
-    if not brain: return {'chips': [], 'why': 'no AI'}
-    facts = '\n'.join(x for x in (world(store), _task_line(store, task_id)) if x)
-    try:
-        with llm.waiting_at_most(TIMEOUT):
-            a = llm.ask_json(brain, SYSTEM, f'{facts}\n\nBOX ({where}): {text}', max_tokens=120,
-                             want={'type': 'object', 'properties': {'chips': {'type': 'array', 'items': {'type': 'string'}}}, 'required': ['chips']})
-    except Exception as e: return {'chips': [], 'why': f'the model did not answer: {type(e).__name__}'}
-    return {'chips': _clean(text, (a.data or {}).get('chips') if isinstance(a.data, dict) else [])}
+    with _LOCK: _POOLS.clear(); _RANKED.clear()
 
 
 def hipaa(store) -> bool:
     "Whether HIPAA AI is his engine: an AI card of that kind is on. Then nothing he types goes to a hosted service."
     return any(c.get('Active') and c.get('Type') == 'hipaa_ai' for c in store.list_connectors())
-
-
-def intent1_base(store) -> tuple:
-    """(base URL, '') to call, or ('', why not). A self-hosted base URL wins; the hosted address needs his key and is refused
-    while HIPAA AI is his engine."""
-    url = str(store.get_setting(URL) or '').strip().rstrip('/')
-    if url: return url, ''
-    if hipaa(store): return '', 'Intent-1 hosted is not used while HIPAA AI is your engine - set a self-hosted base URL'
-    if not key_of(store): return '', 'Intent-1 needs its key or a self-hosted base URL'
-    return HOSTED, ''
-
-
-def key_of(store) -> str:
-    from . import vault
-    raw = store.get_setting(KEY) or ''
-    try: return vault.unseal(raw) if raw else ''
-    except Exception: return ''
-
-
-def _context(store, task_id) -> dict:
-    "Intent-1's additional_context: the same facts, cut to its 2000 compacted bytes."
-    text = '\n'.join(x for x in (world(store), _task_line(store, task_id)) if x)
-    while text and len(json.dumps({'world': text}, separators=(',', ':')).encode()) > CONTEXT_CAP: text = text[:int(len(text) * 0.9)]
-    return {'world': text} if text else {}
-
-
-def intent1(store, text: str, where: str, task_id=None, post=None) -> dict:
-    base, why = intent1_base(store)
-    if not base: return {'chips': [], 'why': why}
-    import requests
-    post = post or requests.post
-    body = {'data': {'raw_query': text, 'additional_context': _context(store, task_id)},
-            'meta': {'request_id': str(uuid.uuid4()), 'request_at': datetime.now(timezone.utc).isoformat(), 'client_version': 'taskuary'}}
-    head = {'Content-Type': 'application/json'} | ({'Authorization': f'Bearer {k}'} if (k := key_of(store)) else {})
-    try:
-        r = post(f'{base}/api/suggest', json=body, headers=head, timeout=TIMEOUT)
-        j = r.json() if r.status_code == 200 else None
-    except Exception as e: return {'chips': [], 'why': f'Intent-1 did not answer: {type(e).__name__}'}
-    if not isinstance(j, dict): return {'chips': [], 'why': f'Intent-1 answered {getattr(r, "status_code", "?")}'}
-    # ...each suggestion is a detail still to give, with options he can tap: an option is a chip, the detail's own word where none
-    got = []
-    for s in (j.get('data') or {}).get('suggestions') or []:
-        opts = [o.get('text') for o in s.get('options') or [] if isinstance(o, dict) and o.get('is_tappable', True)]
-        got += opts or [s.get('text')]
-    return {'chips': _clean(text, got)}
-
-
-_LAST, LAST_CAP = {}, 64        # (where, task, text, engine) -> the words: an unchanged box is never asked twice
-
-
-def words(store, text: str, where: str = 'box', task_id=None, brain=None, post=None) -> dict:
-    "Words to finish his line, from the engine he set ({chips, why?}); none where he set none."
-    eng = engine(store)
-    if eng == 'none': return {'chips': [], 'why': 'no engine for words'}
-    if len(text.strip()) < MIN_CHARS: return {'chips': [], 'why': 'too short'}
-    key = (where, str(task_id or ''), text, eng)
-    if key in _LAST: return {**_LAST[key], 'why': 'unchanged'}
-    out = intent1(store, text, where, task_id, post=post) if eng == 'intent1' else own(store, text, where, task_id, brain=brain)
-    if not out.get('why'):
-        if len(_LAST) >= LAST_CAP: _LAST.pop(next(iter(_LAST)))
-        _LAST[key] = {'chips': out['chips']}
-    return out
 
 
 # ---- the things he can pick: pools read once, kept until his world changes -------------------------------------------------------
@@ -385,32 +236,30 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
 
 # ---- (b) the decision model orders them ---------------------------------------------------------------------------------------
 JEV_HIPAA = 'The decision model is a third party - not used while HIPAA AI is your engine; suggestions keep their plain order'
-NO_CARD = 'No decision-model card (TypeSafe Jev or SubQ Snap) with a key under Connections - the list keeps its plain order.'
-_JEV = ThreadPoolExecutor(max_workers=6, thread_name_prefix='suggest-rank')    # the decision model's calls, and the words' engine beside them
+NO_CARD = ('Suggestions come only from a decision-model card - TypeSafe Jev or SubQ Snap - switched on with its key under Connections; '
+           'a chat model is too slow for typing. None is on yet.')
+_JEV = ThreadPoolExecutor(max_workers=6, thread_name_prefix='suggest-rank')    # the decision model's calls
 ASK = 'Is the owner, typing the words in the state into his work assistant, reaching for this thing to put in them?'
 
 
 def rank_card(store) -> tuple:
-    "(the decision-model card picked in Settings, with its key, '') to rank with, or (None, why not)."
-    from . import decide
-    if (r := ranker(store)) == 'none': return None, 'plain order (Settings: Ranked by none)'
+    "(his card, with its key, '') to rank with, or (None, why not)."
     if hipaa(store): return None, JEV_HIPAA
-    c = next((x for x in decide.cards(store, keyed=True) if r == f"connector:{x['ConnectorId']}"), None) or decide.picked(store)
+    c = card(store)
     full = (store.get_connector(int(c['ConnectorId']), with_secret=True) or {}) if c else {}
     return (full, '') if full.get('Secret') else (None, NO_CARD)
 
 
 def knob_notes(store) -> dict:
-    """What holds for the knobs on this install now, for Settings: {name: {Note, Unavailable, Options, OptionLabels}} - each decision-model card
-    with a key to rank with by name (the owner, 2026-12-04: "you should be able to choose decision model for prompts completion"), and the
-    decision model refused under HIPAA AI, or no card."""
+    """What Settings draws for the one row on this install now: {BY: {Options, OptionLabels, Note?, Link?}} - Off and each decision-model
+    card switched on with a key, by its name; with none, the row says so and links to Connections; under HIPAA AI, that it orders nothing."""
     from . import decide
     have = decide.cards(store, keyed=True)
-    why = JEV_HIPAA if hipaa(store) else '' if have else NO_CARD
-    pick = {'Options': ['decision', *[f"connector:{c['ConnectorId']}" for c in have], 'none'],
-            'OptionLabels': {f"connector:{c['ConnectorId']}": decide.label(c) for c in have}}
-    unavail = ['decision', *pick['Options'][1:-1]] if why else []
-    return {RANK: {**pick, **({'Note': why + ('.' if not why.endswith('.') else ''), 'Unavailable': unavail} if why else {})}}
+    out = {'Options': [OFF, *[f"connector:{c['ConnectorId']}" for c in have]],
+           'OptionLabels': {OFF: 'Off', **{f"connector:{c['ConnectorId']}": decide.label(c) for c in have}}}
+    if not have: out |= {'Note': NO_CARD, 'Link': 'connections'}
+    elif hipaa(store): out |= {'Note': JEV_HIPAA + '.'}
+    return {BY: out}
 
 
 def state(store, text: str, task_id=None) -> str:
@@ -446,7 +295,7 @@ def order(store, text: str, task_id, things: list, ask=None) -> tuple:
         try: got = {k: p for k, (_yes, p) in fut.result(timeout=JEV_WAIT).items()}
         except Late: fut.cancel(); return things, 'plain', f'{decide.label(card)} took longer than {int(JEV_WAIT * 1000)} ms - plain order'
         except Exception as e: return things, 'plain', f'{decide.label(card)} did not answer ({type(e).__name__}) - plain order'
-        if len(_RANKED) >= LAST_CAP: _RANKED.pop(next(iter(_RANKED)))
+        if len(_RANKED) >= RANKED_CAP: _RANKED.pop(next(iter(_RANKED)))
         _RANKED[key] = got
     scored = sorted(((float(got.get(f'c{i}', 0.0)), -i, c) for i, c in enumerate(things)), key=lambda x: x[:2], reverse=True)
     # ...a bare '@' or '/' asked for the whole list: ordered, nothing dropped
@@ -458,30 +307,21 @@ def order(store, text: str, task_id, things: list, ask=None) -> tuple:
 
 # ---- the answer ---------------------------------------------------------------------------------------------------------------
 
-def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: bool = False, picked=(), skip=(),
-          brain=None, post=None, ask=None) -> dict:
-    """{chips, ms, ranker, engine, why?}. `rank=False`: (a) alone, at once. `rank=True` (a pause): (a) in the decision model's order, and words from his
-    engine if he set one - both asked together, neither waits on the other's road."""
+def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: bool = False, picked=(), skip=(), ask=None) -> dict:
+    """{chips, ms, ranker, why?}. Off (no card picked, or his card off): none. `rank=False`: (a) alone, at once. `rank=True` (a pause): (a)
+    in his card's order."""
     t0 = time.perf_counter()
-    text = str(text or '')[:MAX_CHARS]
-    eng, rk, why = engine(store), 'plain', []
+    text, rk, why = str(text or '')[:MAX_CHARS], 'plain', []
     def done(out: list) -> dict:
-        res = {'chips': out, 'engine': eng, 'ranker': rk, 'ms': round((time.perf_counter() - t0) * 1000, 1), **({'why': '; '.join(why)} if why else {})}
+        res = {'chips': out, 'ranker': rk, 'ms': round((time.perf_counter() - t0) * 1000, 1), **({'why': '; '.join(why)} if why else {})}
         (logger.debug if rank else logger.trace)(f"suggest {where} {'rank' if rank else 'match'}: {len(out)} chips by {rk} in {res['ms']} ms{' - ' + res['why'] if why else ''}")
         return res
-    if not on(store): why.append('off'); return done([])
+    if not card(store): why.append('off'); return done([])
     things = candidates(store, text, caret, task_id, picked, skip, settled=rank)
     if not rank: return done(things)
-    said = _JEV.submit(words, store, text, where, task_id, brain, post) if eng != 'none' else None
     things, rk, w = order(store, text, task_id, things, ask)
     if w: why.append(w)
-    more = []
-    if said:
-        try: got = said.result(timeout=TIMEOUT + 0.5)
-        except Exception as e: got = {'chips': [], 'why': f'words: {type(e).__name__}'}
-        more = got.get('chips') or []
-        if got.get('why') and got['why'] != 'unchanged': why.append(got['why'])
-    return done(things + more)
+    return done(things)
 
 
 # ---- what his picks tell the agent ----------------------------------------------------------------------------------------------

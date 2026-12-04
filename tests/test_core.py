@@ -10,6 +10,7 @@ from taskuary.ingest import ingest_message
 from taskuary.triage import classify_intent
 from taskuary.agents import parse_cli_json
 from taskuary.reports import is_due, run_report_source, REGISTRY
+from backups_fixture import set_backups
 
 
 TASK_LLM = lambda sys, usr: '{"intent": "task", "why": "t"}'                      # no kind named: general since PW-067
@@ -517,7 +518,7 @@ class CoreTests(unittest.TestCase):
         s.upsert_agent('claude', 'coding', 'cli', '{"cmd":"claude"}')
         s.upsert_agent('codex', 'coding', 'cli', '{"cmd":"codex"}')
         s.set_setting('triage_ai', 'cli:claude', 'owner')
-        s.set_setting('triage_backup_ai', 'cli:codex', 'owner')
+        set_backups(s, 'cli:codex')
         called = []
         def made(store, name, *args, **kwargs):
             def answer(system, user, **call_kwargs):

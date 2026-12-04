@@ -587,7 +587,8 @@ local server: LM Studio, llama.cpp, vLLM), and the Meta Model API.
 
 **Decision models** — TypeSafe Jev and SubQ Snap answer typed questions with calibrated
 probabilities and write no text, so they are offered only where a decision is wanted: under
-**Where reports go**, and as what orders the picks under the prompt box as you type. Paste the key
+**Where reports go**, and under **Suggestions by** - the only models that can offer picks under the prompt
+box as you type (a chat model is too slow for typing). Paste the key
 on its card; **Test** asks one tiny question and shows the probability and how long it took, or the
 provider's exact error (for SubQ, `model_not_allowed` when the key may not call that model). Both
 are third parties: what they are sent is scrubbed of secrets first.

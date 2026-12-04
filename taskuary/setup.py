@@ -43,8 +43,8 @@ def _ai(store) -> dict:
     Backups count too, the way build_llm falls over to them: the first that can answer is the brain."""
     st = brain_status(store)
     if st['ready']: return st
-    backups = str(store.get_setting('triage_backup_ai') or '').split(',')
-    return next((b for b in (brain_status(store, p.strip()) for p in backups if p.strip()) if b['ready']), st)
+    from .brainroute import backups
+    return next((b for b in (brain_status(store, p) for p in backups(store)) if b['ready']), st)
 
 
 def _inbound(store, types=INBOUND) -> list:

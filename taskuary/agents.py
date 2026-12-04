@@ -1011,26 +1011,18 @@ def brain_for(store) -> str:
     return resolve_brain(store, 'coding', cli_only=True)[4:]
 
 
-def brain_chain(store, first: str = None, cfg: dict = None) -> list:
-    """The brains to try, in order: the chosen one, then the configured backups.
-
-    A chain of BRAINS needs no dedupe. `agent_chain` had to skip candidates whose `cli_of` it had
-    already seen, because a list of roles was really a list of brains and trying claude three times
-    under coding/researcher/analyst is not failover. Brains are distinct by construction.
-
-    `backup_brains=*` is the resilient default: every other configured connection, in the owner's
-    own order. A CSV narrows and orders it explicitly."""
+def brain_chain(store, first: str = None, cfg: dict = None, level: str = 'normal') -> list:
+    """The brains to try, in order: the chosen one, then the CLIs among the backups he set for this level of work (brainroute.backups,
+    beside each level's AI under AI routing). He named none: every other configured connection, in his own order - the resilient default,
+    never one whose own test FAILED. Brains are distinct by construction, so the chain needs no dedupe."""
     from . import config
+    from .brainroute import backups as named
     cfg = config.load() if cfg is None else cfg
-    known = list(cfg.get('cli_connections') or {})
     head = str(first or resolve_brain(store, 'coding', cli_only=True)[4:] or '').strip()
-    setting = str(store.get_setting('backup_brains') or '').strip()
-    # ...but never one whose own test FAILED: a CLI the person never got signed in is no backup for anything
-    backups = [k for k in known if cli_tests(store).get(k) is not False] if setting == '*' else [x.strip() for x in setting.split(',') if x.strip()]
-    # `*` expands from what is configured; a CSV is the owner naming brains outright, and is taken
-    # at its word - one that turns out not to start just fails over like any other.
+    clis = [p[4:] for p in named(store, level) if p.startswith('cli:')]
+    # ...a CLI he named is taken at his word - one that turns out not to start just fails over like any other
     out = []
-    for key in [head, *backups]:
+    for key in [head, *(clis or [k for k in cfg.get('cli_connections') or {} if cli_tests(store).get(k) is not False])]:
         if key and key not in out: out.append(key)
     return out
 
@@ -1079,7 +1071,7 @@ def default_ask(store) -> dict:
 ASK_CARD = 'Coding agent'      # the card that holds default_brain (aidefaults.SLOTS)
 
 
-BRAIN_SETTINGS = ('triage_ai', 'triage_backup_ai', 'concierge_ai', 'assistant_ai', 'judge_ai')
+BRAIN_SETTINGS = ('triage_ai', 'concierge_ai', 'assistant_ai', 'judge_ai')
 
 
 def migrate_brain_settings(store, cfg: dict = None) -> int:

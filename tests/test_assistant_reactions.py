@@ -1139,6 +1139,8 @@ class PipeTruthTests(unittest.TestCase):
                      email='erin@ours.com', conv='c:export', hours=5, llm=brain('reply_only', None))
         tid, rv = out['task_id'], s.pending_review(out['task_id'])
         s.save_review_draft(rv['ReviewId'], 'Fixed and pushed.')
+        # ...a draft written before her follow-up was written before it arrived too: stamped so as it lands, the order the live app sees
+        if drafted_h > 1: s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (ago(hours=5), ago(hours=drafted_h), rv['ReviewId']))
         late = arrive(s, subject='RE: Nightly export drops rows', body='Also keep two decimals.', who='Erin Blake',
                       email='erin@ours.com', conv='c:export', hours=1, llm=brain('fyi', None))
         for mid, h in ((out['message_id'], 5), (late['message_id'], 1)):
@@ -1153,12 +1155,13 @@ class PipeTruthTests(unittest.TestCase):
         self.assertEqual([i['kind'] for i in rows], ['review'])            # one row, and it is the draft
         self.assertEqual(rows[0]['more'], 1)                               # ...which says how much it stands for
 
-    def test_a_draft_written_before_her_follow_up_stands_as_shown_and_the_thread_keeps_its_one_row(self):
-        # ...written before her follow-up: her mail waits by the box and moves the chat past nothing (the owner, 2026-12-03 - greyed by it,
-        # the draft could not be pressed and nothing ever heard her) - the thread has its one row, the draft, never none
+    def test_a_draft_written_before_her_follow_up_is_set_aside_as_she_writes(self):
+        # ...written before her follow-up: her newer mail ends the reply that waited for her earlier one (walk 42), greyed as her mail
+        # lands so no card waits and her mail goes to the agent at once - never a draft left lit answering what is no longer her last word
         s, tid, rid, rows = self._drafted_then_followed(drafted_h=4)
-        self.assertEqual(proposals.written_past(s, tid), set())
-        self.assertEqual([i['kind'] for i in rows], ['review'])
+        self.assertEqual(s.get_review(rid)['Status'], 'superseded')
+        self.assertEqual(proposals.written_past(s, tid), set())            # ...nothing still lit that she wrote past
+        self.assertNotIn('review', [i['kind'] for i in rows])
 
     def test_a_stopped_agent_gives_the_task_back(self):
         s, tid, mid, item = ResponseTests()._asked()

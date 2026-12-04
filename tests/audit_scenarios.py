@@ -847,19 +847,20 @@ def v_attachments(r: Run):
 @on('cli', 'acp', 'api')            # ...a mail's reply owed: a coding task's chat is not that road (OPEN_PARITY j)
 def w_owed_answer(r: Run):
     """(w) A sender asks for three options, then writes "did you hear back?" before the reply went (the walk, 2026-11-19: the agent called the
-    options "no longer needed" and drafted only "Not yet") -> her second mail waits by the box under the reply that waits, waking nobody (the
-    owner, 2026-12-03); his line moves the chat on, and that turn is told the options it drafted, so the one reply answers what is still owed,
-    then the new question."""
+    options "no longer needed" and drafted only "Not yet") -> her newer mail ends the reply that waited for her earlier one (walk 42), greyed
+    where it stands, and the agent hears her at once, told the options it drafted, so its one new reply answers what is still owed, then the
+    new question."""
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'title': 'Gail asks for three caterers'}, from_name='Gail Moreno', from_email='gail@northwind.example',
              body='Can you find catering for the 40 of us? Three options with prices.')
     r.turn('Three caterers with prices - the reply to Gail waits for your Send.',
            ('propose_reply', {'text': 'Hi Gail - three options for 40: Harbor Kitchen $780, Elm Street Catering $1,050, Bluebird from $1,200.'}))
+    old = r.card()['id']
+    time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'refines': False}, from_name='Gail Moreno', from_email='gail@northwind.example',
              body='Quick one - did you hear back from any caterers?', label='arrive again: Gail asks before the reply went')
-    assert r.quiet(label='under the reply that waits: by the box, nobody woken'), f'{r.backend}: her mail under a waiting card woke the agent'
-    r.type('Answer her new question in the same reply.')
     prompt = r.at_work(('propose_reply', {'text': 'Hi Gail - three options for 40: Harbor Kitchen $780, Elm Street Catering $1,050, Bluebird from $1,200. '
                                                   'None of them has written back yet.'}), DONE_AT_SEND)
+    assert r.s.get_review(old)['Status'] == 'superseded', f"{r.backend}: the reply she wrote past is over: {r.s.get_review(old)['Status']}"
     # ...what is owed reaches the agent with the new question: where the task stands, from the records (taskstate.job)
     assert 'no reply to Gail Moreno' in prompt and 'did you hear back' in prompt, f'{r.backend}: the turn after her second mail is told what it still owes her: {prompt[-1500:]!r}'
     r.answer('One reply to Gail: the three options, then that no caterer has answered yet.')

@@ -719,3 +719,82 @@ def test_a_meeting_brief_draws_on_its_first_call_in_the_shapes_a_model_sends_it(
     # ...and every list's entries reach the model with their fields declared, an element with its type
     p = agenttools.TOOLS['show'][2]['properties']
     assert set(p['items']['items']['properties']) == {'text', 'label', 'value', 'done'} and p['elements']['items']['required'] == ['type']
+
+
+# ── ANY PICTURE OF NUMBERS (the owner, 2026-12-04: "are you sure all agents have the skill to create JSON cool visuals like these? not specific to
+# these but all sorts of JSON visuals"): a `plot` is a Vega-Lite spec, a `flow` a Sankey. The shape he showed - a stay's monthly charges above
+# zero and payments below, a balance as a step line on a second axis, a zero rule, a time axis, hover - with invented numbers
+STAY = {'data': {'values': [
+            {'month': '2026-01-01', 'charged': 6200, 'paid': -4100, 'balance': 2100, 'payer': 'Payworth'},
+            {'month': '2026-02-01', 'charged': 5900, 'paid': -6300, 'balance': 1700, 'payer': 'Payworth'},
+            {'month': '2026-03-01', 'charged': 6100, 'paid': -5000, 'balance': 2800, 'payer': 'Self'}]},
+        '$schema': 'https://vega.github.io/schema/vega-lite/v6.json', 'usermeta': {'embedOptions': {'actions': True}},
+        'layer': [
+            {'layer': [{'mark': 'bar', 'encoding': {'x': {'field': 'month', 'type': 'temporal', 'timeUnit': 'yearmonth'},
+                                                   'y': {'field': 'charged', 'type': 'quantitative', 'title': 'Charged / paid'},
+                                                   'tooltip': [{'field': 'month', 'type': 'temporal'}, {'field': 'charged', 'format': '$,.0f'}]}},
+                       {'mark': {'type': 'bar', 'color': '#c8743a'}, 'encoding': {'x': {'field': 'month', 'type': 'temporal', 'timeUnit': 'yearmonth'},
+                                                                                  'y': {'field': 'paid', 'type': 'quantitative'}}},
+                       {'mark': 'rule', 'encoding': {'y': {'datum': 0}}}]},
+            {'mark': {'type': 'line', 'interpolate': 'step-after'}, 'encoding': {
+                'x': {'field': 'month', 'type': 'temporal'}, 'y': {'field': 'balance', 'type': 'quantitative', 'axis': {'orient': 'right'}}}}],
+        'resolve': {'scale': {'y': 'independent'}}}
+FLOW = [{'source': 'Payworth', 'target': 'Paid', 'value': 15400}, {'source': 'Self', 'target': 'Paid', 'value': 2100},
+        {'from': 'Self', 'to': 'Written off', 'value': 400}, {'source': 'Paid', 'target': 'Room and board', 'value': 14000},
+        {'source': 'Paid', 'target': 'Therapy', 'value': 3500}]
+
+
+def test_a_plot_layers_bars_a_step_line_and_a_rule_on_two_axes_over_time():
+    v = viewspec.check({'type': 'plot', 'title': 'The stay', 'spec': STAY})
+    spec = v['elements']['plot1']['props']['spec']
+    assert '$schema' not in spec and 'usermeta' not in spec           # ...dropped: nothing it names is loaded
+    assert spec['layer'][1]['mark'] == {'type': 'line', 'interpolate': 'step-after'} and spec['resolve'] == STAY['resolve']
+    assert viewspec.marks_in(spec) == ['bar', 'rule', 'line']
+    out = viewspec.shown({'type': 'plot', 'title': 'The stay', 'spec': STAY})
+    assert 'a plot (bar, rule, line)' in out and json.loads(out.split(viewspec.MARK)[1]) == v
+    # ...its rows held to a cap of their own, not the view's 5,000 characters
+    rows = [{'month': f'2026-{1 + i % 12:02d}-01', 'charged': 6000 + i, 'paid': -5000, 'balance': i} for i in range(150)]
+    assert viewspec.check({'type': 'plot', 'spec': {**STAY, 'data': {'values': rows}}})
+
+
+def test_a_flow_runs_from_sources_to_outcomes():
+    v = viewspec.check({'type': 'flow', 'title': 'Where the money went', 'format': 'currency', 'links': FLOW})
+    p = v['elements']['flow1']['props']
+    assert p['rows'][2] == {'source': 'Self', 'target': 'Written off', 'value': 400} and p['format'] == 'currency'
+    assert viewspec.nodes_of(p['rows']) == ['Payworth', 'Paid', 'Self', 'Written off', 'Room and board', 'Therapy']
+    assert 'a flow of 5 links' in viewspec.shown({'type': 'flow', 'title': 'Where the money went', 'rows': FLOW})
+
+
+def test_a_plot_or_a_flow_that_cannot_be_drawn_safely_is_refused_with_the_fix():
+    def bad(spec, says):
+        try: viewspec.shown(spec)
+        except ValueError as e:
+            assert says in str(e), str(e)
+            ex = json.loads(str(e).split('A view that passes: ')[1])
+            assert ex['type'] == spec['type'] and viewspec.MARK in viewspec.shown(ex), str(e)        # ...one of its own kind to copy
+            return
+        raise AssertionError(spec)
+    plot = lambda **s: {'type': 'plot', 'spec': {**STAY, **s}}
+    bad(plot(data={'url': 'https://vendor.example/rows.json'}), 'a plot fetches nothing - put the rows in elements.plot1.props.spec.data.values')
+    bad(plot(layer=[{'data': {'url': 'data/stay.csv'}, 'mark': 'bar'}]), 'layer[0].data.url: a plot fetches nothing')
+    bad(plot(layer=[{'mark': 'image', 'encoding': {'url': {'field': 'pic'}}}]), "'image' is not a mark - one of arc, area, bar")
+    bad(plot(layer=[{'mark': 'bar', 'encoding': {'href': {'field': 'link'}}}]), 'href: a plot loads nothing and opens no link')
+    bad(plot(layer=[{'mark': 'bar', 'encoding': {'colour': {'field': 'payer'}}}]), 'encoding.colour is not a channel - one of x, y')
+    bad(plot(layer=[{'mark': 'bar', 'encoding': {'x': {'field': 'month', 'type': 'time'}}}]), 'x.type must be one of quantitative, temporal')
+    bad(plot(data={'values': [{'n': i} for i in range(viewspec.CAPS['values'] + 1)]}), 'has 1,001 rows - at most 1,000: aggregate them')
+    bad(plot(data={'values': [{'note': 'x' * 400}] * 60}), f"characters - keep it to {viewspec.CAPS['plot']:,}")
+    bad({'type': 'plot', 'spec': {'mark': 'bar', 'encoding': {}}}, 'has no data - its rows go inline: data: {values')
+    bad({'type': 'plot', 'spec': {'data': {'values': []}}}, 'must be a Vega-Lite spec')
+    bad({'type': 'flow', 'rows': [*FLOW, {'source': 'Therapy', 'target': 'Payworth', 'value': 1}]}, 'loops back: Payworth -> Paid -> Therapy -> Payworth')
+    bad({'type': 'flow', 'rows': [{'source': 'Paid', 'target': 'Paid', 'value': 3}]}, "goes from 'Paid' to itself")
+    bad({'type': 'flow', 'rows': [{'source': 'A', 'target': 'B', 'value': 0}]}, 'value must be above 0')
+
+
+def test_every_road_lists_the_plot_and_the_flow_from_the_one_catalog():
+    "His own Claude and Codex CLIs (MCP), an AI card's harness (Codex / OpenCode) and an AI card's own loop all read the show tool from viewspec.json."
+    from tests.test_agent_toolbox import _roads
+    for road, ts in _roads(MemoryStore()).items():
+        show = ts['show']
+        props = (show.get('inputSchema') or show.get('input_schema') or {}).get('properties', {})
+        assert {'plot', 'flow'} <= set(props['type']['enum']) and 'Vega-Lite' in props['spec']['description'], road
+        assert 'flow: source, target, value' in props['rows']['description'], road

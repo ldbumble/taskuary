@@ -8,6 +8,9 @@ can put in the box as one unit (a token) - {kind, id, label, sub, span, score}:
 - `person`: someone he works with, by name and real address (peoplesearch.index - who wrote, who he wrote to, the org chart, the directory
   remembered), the ones he writes with most and lately first;
 - `task`: his open tasks, by ref and title; `file`: the files of the task the box is in; `note`: his Hub notes;
+- `skill`: his skills switched on (skills.offered), by name; `routine`: his routines, reports and dashboards (workflows.setups), by title
+  (the owner, 2026-12-04: "Shouldn't prompt completion include skills? and also routines") - each named with its kind word, so 'user
+  management ski' finds and becomes 'user management skill';
 - `system`: a connected system by its name; and its OWN STEPS (the owner, 2026-12-04: "it should have the tools related to the sql server since
   i'm asking about it no? ... meaning it should say query then table x.."): each read its card's tools take, as an act on it ('Query Finance
   SQL', 'Read issues on GitHub'), and its own OBJECTS (the owner, 2026-12-04: "it should work on all tools of course"): a database's
@@ -42,7 +45,7 @@ BY = 'suggest_by'                     # 'off' | 'connector:<id>' - the decision-
 OFF = 'off'
 MAX_CHARS = 400
 MAX_CHIPS = 12                        # things in the list at most
-PER_KIND = {'action': 6, 'person': 6, 'system': 3, 'object': 6, 'task': 4, 'file': 3, 'note': 3}
+PER_KIND = {'action': 6, 'person': 6, 'system': 3, 'object': 6, 'task': 4, 'file': 3, 'note': 3, 'skill': 3, 'routine': 3}
 JEV_WAIT, FLOOR = 0.6, 0.05           # the decision model's answer is used only within this; a chip under FLOOR goes
 RANKED_CAP = 64                       # pauses whose order is kept: the same words and things are never asked twice
 _LOCK = threading.Lock()
@@ -56,12 +59,18 @@ def card(store):
 
 
 def _stamp(store) -> tuple:
-    "What the pools read, as one small read: the connectors' change count, the tasks', the memory's and the newest message."
+    """What the pools read, as one small read: the connectors' change count, the tasks', the memory's, the newest message, his saved
+    routines and reports - and the skills folder's own stamp (one stat, never a scan)."""
     row = store._one("""SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') c,
                                (SELECT IFNULL(MAX(UpdatedAt),'') || '/' || COUNT(*) FROM task) t,
                                (SELECT IFNULL(MAX(UpdatedAt),'') || '/' || COUNT(*) FROM memory_line) m,
-                               (SELECT MAX(MessageId) FROM message) n""") or {}
-    return tuple(row.values()) if isinstance(row, dict) else tuple(row or ())
+                               (SELECT MAX(MessageId) FROM message) n,
+                               (SELECT COUNT(*) || '/' || IFNULL(MAX(SourceId),0) || '/' || IFNULL(SUM(Active),0) || '/' || IFNULL(SUM(LENGTH(ConfigJson)),0)
+                                FROM source WHERE Channel='report') r""") or {}
+    from . import skills
+    try: books = skills.folder().stat().st_mtime_ns
+    except OSError: books = 0
+    return (*(row.values() if isinstance(row, dict) else row or ()), books)
 
 
 def forget() -> None:
@@ -83,9 +92,10 @@ CALENDAR = ('outlook', 'gmail')                     # the mail cards whose calen
 MEETING = ('meeting', 'Schedule a meeting', ('meeting', 'meet', 'schedule', 'invite', 'calendar', 'call'))
 OWN_ACTS = (('report', 'Report', ('report',)), ('dashboard', 'Dashboard', ('dashboard', 'chart')),
             ('routine', 'Routine', ('routine', 'schedule', 'every', 'daily', 'weekly', 'recurring')))
-KINDS = ('action', 'person', 'system', 'object', 'task', 'file', 'note')
+KINDS = ('action', 'person', 'system', 'object', 'task', 'file', 'note', 'skill', 'routine')
+TITLED = ('task', 'file', 'note', 'skill', 'routine')     # things found by a title of his: offered at his pause, from four letters
 SAID = {'action': 'the act', 'person': 'the person', 'system': 'the connection', 'object': 'the', 'task': 'the task', 'file': 'the file',
-        'note': 'the Hub note'}
+        'note': 'the Hub note', 'skill': 'his skill', 'routine': 'his'}
 _POOLS, _RANKED, POOL_TTL = {}, {}, 60.0
 
 
@@ -179,6 +189,28 @@ def _people(store) -> list:
     return out
 
 
+def _named(name: str, word: str) -> str:
+    "A skill's or a routine's name as he picks it: its words, with its kind word after where the name does not say it ('user management skill')."
+    n = ' '.join(re.sub(r'[-_]+', ' ', str(name or '')).split())[:70]
+    return n if word in _words(n) else f'{n} {word}'.strip()
+
+
+def _skills(store) -> list:
+    from . import skills
+    try: books = skills.offered(store)
+    except Exception as e: logger.debug(f'suggest: skills not read - {e}'); return []
+    return [{'kind': 'skill', 'id': b['slug'], 'label': _named(b.get('title') or b['slug'], 'skill'), 'sub': ' '.join(b['description'].split())[:80],
+             'words': _words(b['slug']) + _words(b.get('title')) + ['skill']} for b in books]
+
+
+def _routines(store) -> list:
+    from . import workflows
+    try: rows = workflows.setups(store)
+    except Exception as e: logger.debug(f'suggest: routines not read - {e}'); return []
+    return [{'kind': 'routine', 'id': r['id'], 'label': _named(r['title'], r['kind']), 'sub': f"{r['kind']} #{r['id']}", 'word': r['kind'],
+             'words': _words(r['title']) + [r['kind'], r['id']]} for r in rows if r['title']]
+
+
 def _files(store, task_id) -> list:
     if not task_id: return []
     from . import outputs
@@ -202,7 +234,7 @@ def pools(store, task_id=None) -> dict:
             _POOLS[key] = (stamp, now, val)
         return val
     got = held((id(store), ''), lambda: {'action': actions(store), 'person': _people(store), 'system': systems(store), 'task': _tasks(store),
-                                         'note': _notes(store)})
+                                         'note': _notes(store), 'skill': _skills(store), 'routine': _routines(store)})
     return {**got, 'file': held((id(store), str(task_id)), lambda: _files(store, task_id)) if task_id else []}
 
 
@@ -409,9 +441,10 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
                 elif not (f := _fit(qw, thing['words'])): continue
                 # ...words he typed before the one at his caret name an act or a person, and only whole ('the' finds nothing; 'email' its act)
                 elif not here and (kind not in ('action', 'person', 'system', 'object') or f < 3 * len(qw)): continue
-                # ...and a task, file or note from four letters on, where nothing narrowed the list: typing 'the' or 'si' in a sentence
-                # brought up a list of titles under every word (the intent-box recording)
-                elif not only and kind in ('task', 'file', 'note') and len(qw[-1]) < 4: continue
+                # ...and a thing found by its title from four letters on, where nothing narrowed the list: typing 'the' or 'si' in a sentence
+                # brought up a list of titles under every word (the intent-box recording) - four in the word at the caret, or in whole words of
+                # its title before it ('user management ski' -> the user management skill)
+                elif not only and kind in TITLED and len(qw[-1]) < 4 and not (len(''.join(qw[:-1])) >= 4 and all(x in thing['words'] for x in qw[:-1])): continue
                 # ...a fragment under three letters brings a person ('er' -> Erin) or a step of a system his line names, nothing else
                 elif not only and len(''.join(qw)) < 3 and not (kind == 'person' or rel): continue
                 # ...a system his words already named before the caret is offered by its steps, not as its name again
@@ -533,7 +566,9 @@ def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: 
 
 def facts(store, picked, task_id=None) -> str:
     """His picks as facts his line carries to its agent, one a line - each read again from the store, never taken from the page: an act
-    his connections no longer take, a person nobody knows, a task, file or note that is not there is left out."""
+    his connections no longer take, a person nobody knows, a task, file, note, skill or routine that is not there is left out. A skill is
+    said as the agent's own list says it (skills.line), a routine as the `routines` tool lists it (workflows.setups) - by its name the agent
+    reads or runs it."""
     from . import peoplesearch
     from .store import TYPED_REF, task_ref
     lines, seen = [], set()
@@ -566,6 +601,14 @@ def facts(store, picked, task_id=None) -> str:
         elif kind == 'file':
             f = next((f for f in _files(store, task_id) if f['id'] == pid), None)
             if f: line = f"[{f['label']}] the file: {f['id']}"
+        elif kind == 'skill':
+            from . import skills
+            b = next((b for b in skills.offered(store) if b['slug'] == pid), None)
+            if b: line = f"[{p.get('label') or b['slug']}] his skill: {skills.line(b)[2:]}"
+        elif kind == 'routine':
+            from . import workflows
+            r = next((r for r in workflows.setups(store) if r['id'] == pid), None)
+            if r: line = f"[{p.get('label') or r['title']}] his {r['kind']}: {r['line']}"
         elif kind == 'note' and pid.isdigit():
             n = store.lore_get(int(pid))
             if n: line = f"[{p.get('label') or n['Title']}] the Hub note #{n['LoreId']}: {' '.join(str(n.get('Title') or '').split())}"

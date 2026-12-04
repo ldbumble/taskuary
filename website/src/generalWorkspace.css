@@ -219,4 +219,4 @@
 .tq-tok-layer { position: absolute; z-index: 0; box-sizing: border-box; margin: 0; border: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tq-tok { border-radius: 4px; background: rgba(111, 138, 110, .2); box-shadow: 0 0 0 1px rgba(111, 138, 110, .2); }
 .tq-tok[data-tq-token=person] { background: rgba(90, 111, 134, .2); box-shadow: 0 0 0 1px rgba(90, 111, 134, .2); }
-.tq-tok[data-tq-token=task], .tq-tok[data-tq-token=file], .tq-tok[data-tq-token=note] { background: rgba(150, 125, 70, .2); box-shadow: 0 0 0 1px rgba(150, 125, 70, .2); }
+.tq-tok[data-tq-token=task], .tq-tok[data-tq-token=file], .tq-tok[data-tq-token=note], .tq-tok[data-tq-token=skill], .tq-tok[data-tq-token=routine] { background: rgba(150, 125, 70, .2); box-shadow: 0 0 0 1px rgba(150, 125, 70, .2); }

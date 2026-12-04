@@ -2,6 +2,45 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.6.43 - 2026-12-03
+
+- Suggestions as he types: one server road, two engines (own quick model, Intent-1)
+- Chips under every prompt box: Tab takes one, Esc hides, Enter sends the box
+- A press told in a turn is said once; a home under /tmp is still the owner's
+- An app killed outright ends its agents on Linux too; the suite's home is not under /tmp
+- Prompt-box chips: clear of New's card, no blank beat, nothing after a send; Settings' suggestion knobs together
+- Prompt box: pick acts, people, tasks, files and notes inline as tokens; Jev orders them
+- Prompt-box picks: no blink at a space, the list holds still, no titles under prose
+- A path an agent names is the thing: one owner-only door resolves it, and show takes a folder
+- SubQ Snap card: one decision-model client for Jev and SubQ, by the card's type
+- Prompt-box ranker: the decision-model card picked in Settings, not Jev by name
+- Chat: a path on his computer in the agent's words is a link; a shown folder is one artifact
+- Demo: a scripts task whose agent line names a folder of the demo's own home
+- Recording: the demo's scripts line before (plain words) and after (a link that answers)
+- A SubQ card: one key, its Savant writes on the OpenAI shape and its Snap decides on Jev's road - one decision client keyed by the card's type, offered wherever a decision model judges, Test connection proving both
+- show's words stay in the core's budget; the demo's tour is TQ-0037 now the scripts task is before it
+- Delete the last real-Chrome pytest file (test_sitepost_page); its one unshared rule is locked without a browser
+- His own line in a room with several open tasks is read by triage, not filed by newest-before
+- The hard-work mark says where hard work goes by his AI routing, not 'the strong model'
+- The chat held at its foot follows what is drawn there, whole
+- Opening a task is one read: its header, its transcript and its agent's state in one answer, nothing asked again on mount
+- A tab's Try again refused before it ran is handed on, never left waiting
+- A Connect its press's answer names is on the card at once
+- A card keeps the width it was drawn at, and its head sticks on every card
+- A Bluesky post carries its picture, said from the one catalogue; no sign-in after his no
+- A reply draft its sender wrote past on the thread is over, on every engine
+- New mail while a call is held at a card is kept, and is that call's answer once settled
+- Set a reply draft aside at its sender's newer mail on every arrival road
+- SubQ names no chat model of its own, like every OpenAI-shaped card; the reachable-cards test counts decision cards by their one road
+- A run's turn ends no earlier than it started: one clock for a run's start
+- The Board's finished column holds an agent's task he closed himself today, not only the ones the agent closed
+- A turn's answer and its summary are one step: no read sees one without the other
+- A finished turn is never lit again by a read: reconcile reads and sets in one step
+- A turn never ends before it started, on every road that writes one
+- A card come up from the queue never splits the turn at work: either write order draws the same
+- The desktop window test's server stand-in says it has exited, and its watcher ends with the test
+- Where a card stands and its row are one step: a turn written beside it is never split by it
+
 ## 0.4.6.42 - 2026-12-03
 
 - A task's age is its arrival on every surface: a routine's run that reopened it, never its creation

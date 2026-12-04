@@ -201,3 +201,27 @@ def test_a_tabs_try_again_refused_before_it_ran_is_handed_on_and_its_card_no_lon
     w.says('LinkedIn did not take it - connect it and I will post it.')
     got = w.read()                                   # ...World.read: nothing of the agent's under a card that waits
     assert not [r for r in drawn(got) if r[1] == ids[2] and r[2] == 'pending'], drawn(got)
+
+
+def test_try_again_on_a_failed_tab_the_chat_moved_past_is_a_new_card_at_the_foot_never_the_old_one_relit(w):
+    """The recorded walk of 0.4.6.43 (every road): a tabbed post card - X dismissed, Reddit dismissed, LinkedIn failed; the agent was woken and
+    wrote words below. His Try again on the failed LinkedIn tab lit that tab again ABOVE the agent's later words - the chat went backwards
+    (locked rule 10: a card the chat moved past is never relit; what still applies comes as a new card at the foot). His Try again there is a
+    new card at the chat's foot with his words, its press going on there; the old card keeps that tab's mark."""
+    from taskuary.card import drawn as _card
+    ids = w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('x', 'reddit', 'linkedin')])
+    w.says('Three posts are set up below.')
+    press(w, ids[0], 'reject'); press(w, ids[1], 'reject')
+    fail(w); press(w, ids[2], text=MINE)
+    assert len(w.woken) == 1, w.woken
+    w.says('LinkedIn did not take it - Try again when it is back.')
+    before = drawn(w.read())
+    w.net.fail = False
+    with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes():      # ...his Try again, as the card shows his words
+        out = c.post(f'/api/reviews/{ids[2]}/decide', headers=OWNER, json={'verb': 'approve', 'final_text': MINE}).json()
+    got = w.read()                                   # ...World.read: nothing drawn before is gone, nothing under a card that waits
+    assert drawn(got)[:len(before)] == before, f'the chat went backwards: {before} -> {drawn(got)}'
+    assert _card(w.s.get_review(ids[2]))['status'] == 'failed', 'the old card keeps that tab\'s mark'
+    [new] = [r for r in drawn(got)[len(before):] if r[0] == 'card']
+    assert new[1] != ids[2] and w.s.get_review(new[1])['Status'] in ('approved', 'edited'), (new, out)
+    assert w.net.posted[-1] == MINE, 'his words are what went, from the new card'

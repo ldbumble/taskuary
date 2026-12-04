@@ -6230,13 +6230,30 @@ class SQLiteStore:
     def review_told(self, rid):
         "Its agent was told the act's press failed (card.told_failed): the card says so under its error."
         self._exec('UPDATE review SET ActTold=1 WHERE ReviewId=?', (rid,)); self._review_changed(rid)
-    def review_try_again(self, rid) -> bool:
-        "His Try again on an act whose press failed (proposals.retryable): it waits again as it stood, its one second try spent."
+    def review_try_again(self, rid) -> int:
+        """His Try again on an act whose press failed (proposals.retryable), its one second try spent -> the card his press goes on now (0: none).
+        It waits again as it stood - unless the chat has moved past it (anything drawn after it), which no road lights again (locked rule 10;
+        walk 11: a tab's Try again lit above the agent's later words): then a new card at the chat's foot carries it, his words kept, and the old
+        one keeps its mark."""
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+            # ...moved past: something is drawn in its chat after where its card stands (its turn's own end is not past it)
+            at = self.cx.execute("SELECT c.TaskId, IFNULL(c.Parent, c.Id) AS a FROM chatlog c JOIN review r ON r.TaskId=c.TaskId WHERE r.ReviewId=? AND "
+                                 "c.Kind='card' AND (c.Key=? OR EXISTS (SELECT 1 FROM json_each(c.Body, '$.rids') WHERE value=r.ReviewId)) ORDER BY c.Id LIMIT 1",
+                                 (rid, f'r:{int(rid)}')).fetchone()
+            if not (at and self.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? LIMIT 1', (at['TaskId'], at['a'])).fetchone()):
+                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+                self.cx.commit(); self._writes += 1
+                if cur.rowcount: self._review_changed(rid)
+                return rid if cur.rowcount else 0
+            cur = self.cx.execute("UPDATE review SET ActRetry=2 WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
             self.cx.commit(); self._writes += 1
-        if cur.rowcount: self._review_changed(rid)
-        return bool(cur.rowcount)
+            rv = self.cx.execute('SELECT * FROM review WHERE ReviewId=?', (rid,)).fetchone() if cur.rowcount else None
+        if not rv: return 0
+        # ...as he pressed it (its failed press keeps that as its FinalText), and what he typed since
+        new = self.add_review({**{k: rv[k] for k in REVIEW_COLS if rv[k] is not None and k not in ('FinalText', 'Status')},
+                               'DraftText': rv['FinalText'] or rv['DraftText'], 'Status': 'pending'})
+        if rv['OwnerEdit']: self.hold_review_edit(new, his_edit(dict(rv)))
+        return new
     def hold_review_edit(self, rid, edit) -> bool:
         """WHAT HE TYPED INTO A WAITING CARD IS HIS, FROM THE KEYSTROKE (the owner, 2026-11-26: no edit of his is ever written over):
         `edit` is the card as he has left it and not pressed yet - {text, cc, bcc, subject, vals, words, answers}, only what he changed; None or

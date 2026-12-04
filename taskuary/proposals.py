@@ -210,7 +210,7 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     except ValueError: p = {}
     if not is_post(p): return {'ok': False, 'why': 'Only a post goes through the browser.'}
     # ...his Try again on one that failed (retryable - its agent ended its turn without putting it up, cardqueue.unfinished) hands it over again
-    if retryable(store, rv) and store.review_try_again(int(rid)): rv = store.get_review(int(rid)) or {}
+    if retryable(store, rv) and (rid := store.review_try_again(int(rid))): rv = store.get_review(rid) or {}
     # ...and only one whose network is not connected (the owner, 2026-11-25: "if you can't connect then use the browser site"): a connected
     # card's one road is its connection - the press its card shows
     from .outbound import review_connect

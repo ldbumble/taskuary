@@ -1667,7 +1667,7 @@ class TheBrowserTool(unittest.TestCase):
         self.assertEqual(seen, [('browser_open', 'https://portal.vendor.example/register')], 'the click on the old page was never run')
         self.assertIn('was not done', said); self.assertIn('New supplier registration', said)
         with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run3')), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': False}), \
-             mock.patch.object(bv, 'last_page', lambda t: ''):
+             mock.patch.object(bv, 'last_page', lambda t: ''), mock.patch.object(bv, 'installed', lambda: True):     # ...a runner with no browser would set one up
             self.assertIn('no page open', agenttools.call(s, tid, 'browser', {'act': 'read'}, {}), 'none ever opened: said so, as before')
 
     def test_a_click_set_up_for_his_press_is_its_card_named_by_the_control_and_never_run_or_judged(self):

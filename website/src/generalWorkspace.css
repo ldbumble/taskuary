@@ -133,7 +133,7 @@
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
 .tq-aui-chat .tq-aui-message:has(+ .tq-aui-thinking) { margin-bottom: 7px; }
 .tq-aui-chat .tq-aui-user { justify-items: end; }
-.tq-aui-chat .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: 75%; background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
+.tq-aui-chat .tq-aui-user .tq-aui-user-bubble { justify-self: safe end; max-width: 75%; background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
 .tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 2px 0 14px; padding: 8px 12px; background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px; }

@@ -77,6 +77,10 @@ export const actState = (row, live = true) => {
   return { done: false, said: aside ? `${aside} - ${w.undone.toLowerCase()}` : v.mark === "dismissed" ? `${w.undone} · dismissed` : w.undone };
 };
 const ASIDE = ["Replaced by the routine's next run", "Not needed - the agent finished without it"];
+// ...THE STATE AN ACT'S CARD IS DRAWN IN (ActionCard's data-tq-act-state): over once the chat moved past it, settled once his press went - a page
+// step of putting it up then drawn on it as its next step keeps it settled (both engines' eval round: a posted X tab went back to waiting at
+// its sign-in, shrank 16 px and was lit again above his newest line) - waiting while it is his to press, else not done
+export const cardState = ({ past = false, gone = false, live = false } = {}) => (past ? "passed" : gone ? "done" : live ? "waiting" : "not-done");
 
 // WHAT A PRESS DID, said on every pressed card (PassedCard, ReviewDecision): its failed or dismissed mark - the approved one is the act's own
 // (reviewProposal.outcomeOf names it in the act's word)

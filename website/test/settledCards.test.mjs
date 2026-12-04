@@ -43,7 +43,7 @@ const act = (p, more = {}) => ({ ReviewId: 41, TaskId: 7, Kind: "action", Status
 const reply = (more = {}) => ({ ReviewId: 31, TaskId: 7, Kind: "reply", Status: "pending", Channel: "email", MessageId: 5, FromName: "Erin Blake", FromEmail: "erin@northwind.example",
   DraftText: "Thanks Erin - the plans are attached.", CanSend: 1, Deliver: JSON.stringify({ channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" }), ...more });
 
-test("a questions card answered keeps every choice, greyed, the picked one marked, and its Send greyed", async () => {
+test("a questions card answered keeps every choice, greyed, the picked one marked - and ONE green mark, its result", async () => {
   const { card } = await P;
   const Q = { action: "questions", title: "Before I book the room", questions: [{ question: "Which day?", choices: ["Tuesday", "Thursday"] }, { question: "How long?", choices: ["30 min", "1 hour"] }] };
   const waits = card(act(Q)), done = card(act(Q, { Status: "approved", FinalText: JSON.stringify({ ...Q, result: { answers: [{ question: "Which day?", answer: "Thursday" }, { question: "How long?", answer: "1 hour" }] } }) }));
@@ -52,8 +52,14 @@ test("a questions card answered keeps every choice, greyed, the picked one marke
   assert.ok(after.every((c) => c.off), "all greyed");
   assert.deepEqual(after.filter((c) => c.on).map((c) => c.label), ["Thursday", "1 hour"], "the picked ones marked");
   assert.deepEqual(kept(done).map(text), live(waits), "the same buttons");
-  assert.deepEqual(took(done), ["Send answers"]); assert.ok(allOff(done), "nothing to press");
-  assert.match(done, /data-tq-pressed="approved"/, "and what came of it");
+  assert.deepEqual(kept(done).map(text), ["Dismiss"], "its picks were its press: no Send drawn, before or after");
+  assert.deepEqual(took(done), [], "no button marked as pressed"); assert.ok(allOff(done), "nothing to press");
+  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "its one result mark");
+  // ...answered in his own words, by its Send: the Send stays, greyed, never a second green beside "✓ Answered"
+  const O = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
+  const own = card(act(O, { ReviewId: 42, Status: "approved", FinalText: JSON.stringify({ ...O, result: { answers: [{ question: "Build it as planned?", answer: "Change something first - the wage spread" }] } }) }));
+  assert.deepEqual(kept(own).map(text), ["Send answers", "Dismiss"]); assert.deepEqual(took(own), []);
+  assert.deepEqual(choices(own, "data-tq-ask-choice").map((c) => [c.label, c.off, c.on]), [["Yes, build it", true, false], ["Change something first", true, true]]);
 });
 
 test("a question asked in words keeps its choices and Send once answered", async () => {

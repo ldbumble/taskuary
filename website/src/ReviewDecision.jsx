@@ -43,7 +43,7 @@ import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
 import { LineSettled, ReviewCard } from "./Artifact.jsx";
-import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picksAnswer, unwritten } from "./questionsCard.js";
+import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picker, typed, unwritten } from "./questionsCard.js";
 const hint = btnHint;
 
 // What they wrote, above what we would say back. The queue used to show only the draft: you
@@ -164,7 +164,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const setWords2 = (f) => { const n = f(words2); hold(r, { words: Object.keys(n).length ? n : null }); setWords2Now(n); };
   // ...and his answers to the agent's questions, by place (questionsCard.js), held as his other edits are
   const [answers, setAnswersNow] = useState(() => heldOf(r)?.answers ?? []);
-  const answer = (i, v) => { const n = [...answers]; n[i] = v; hold(r, { answers: answeredAny(n) ? n : null }); setAnswersNow(n); };
+  // ...his click on a choice is the press (questionsCard.pickSends): the one that answers the card sends it, once - the card's own decide
+  const picks = useRef(null); picks.current ||= picker();
+  const answer = (i, v) => { const n = picks.current.pick(proposalFrom(r), answers, i, v, (a) => decide("approve", false, false, a)); hold(r, { answers: answeredAny(n) ? n : null }); setAnswersNow(n); };
   // ...and what he attaches in its own-words box - the one prompt box (AgentSummary.PromptBox), its files going with his answers
   const askPics = usePromptImages({ files: true });
   const rNow = useRef(r); rNow.current = r;
@@ -191,6 +193,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const sentOr = (w) => (sent ? pw.done : w);
   const [err, setErr] = useState("");
   const [sendErr, setSendErr] = useState("");       // approved, but the channel refused it
+  // ...a pick's press that failed is pressed again by his next pick (questionsCard.pickSends)
+  useEffect(() => { if (err || sendErr) picks.current.again(); }, [err, sendErr]);
   // ...and after a reload the review says so itself (savedSendFailure) - until the owner closes the line, or presses again
   const [shutErr, setShutErr] = useState(false);
   useEffect(() => { setShutErr(false); }, [r.ReviewId, r.DecidedAt]);
@@ -308,7 +312,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     : isEmail ? { bcc: bccNow, subject: subj != null && subj !== subjFiled ? subj : null }
     : newMeeting ? { subject: subj != null && subj !== subjFiled ? subj : null } : {};
   // `always`: "Always approve this step" on a routine's write card - it runs now, and that step as saved runs unpressed after (flow.grant)
-  const decide = async (verb, anyway = false, always = false) => {
+  const decide = async (verb, anyway = false, always = false, asked = answers) => {
     if (delivery.active || (delivery.frozen && verb !== "approve")) return;
     announce(no(verb));
     if (verb === "approve") setMark({ state: "going", pressed: "approve" });
@@ -322,7 +326,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           // ...a change card's boxes he changed, by their keys (workflows.edit_change): what he edited is what is saved
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
-          ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), answers), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
+          ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
       // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
       // its delivery draws Sending… or Check delivery (cardView.deliveryState) - the check it already has, not a line of ours
       if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
@@ -423,8 +427,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         why: blocked ? gh.reason.split(" - ")[0] : sendable && !words.trim() ? "write the reply first" : "" },
       ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off, run: () => decideBoth(co.alt.verb) }] : []),
     ] : proposal ? [
-      // ...a questions card the chat's box answers has no Send of its own: only one whose every question has choices (questionsCard.picksAnswer)
-      ...(proposal.asks && !picksAnswer(proposalFrom(r)) ? [] : [{ id: no("approve"), label: busy ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && (!answeredAny(answers) || unwritten(proposalFrom(r), answers))), run: () => decide("approve"),
+      // ...a questions card has a Send only where he has to type (questionsCard.typed): his click on a choice is its press, the box answers the rest
+      ...(proposal.asks && !typed(proposalFrom(r), answers) ? [] : [{ id: no("approve"), label: busy ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", ...(proposal.asks ? { marks: false } : {}), disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && (!answeredAny(answers) || unwritten(proposalFrom(r), answers))), run: () => decide("approve"),
         why: proposal.kind === "closeout" && blocked ? gh.reason.split(" - ")[0] : proposal.asks && !answeredAny(answers) ? "answer a question first" : "",
         title: proposal.asks ? "Sends your answers to the agent, which goes on from them" : proposal.kind === "closeout" && blocked ? gh.reason : proposal.kind === "skill" ? "Save this process in Reports → Skills; nothing is sent to the sender"
           : proposal.kind === "closeout" ? `${proposal.approveLabel} - the text above goes with it` : "Run the proposed action; nothing is sent to the sender" }]),
@@ -455,7 +459,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...AND ONCE IT SETTLED, THE SAME BUTTONS, GREYED (ReviewCard `settled`; the owner, 2026-12-04: "keep the options that were there just gray
   // them out"): named as they were while it waited - the row it drew then, where this page drew it (ReviewCard keeps it), else these
   const keptMoves = [
-    ...(proposal?.asks && !picksAnswer(proposalFrom(r)) ? [] : [{ id: no("approve"), tone: "p",
+    ...(proposal?.asks && !typed(proposalFrom(r), r.Status === "approved" ? answersOf(receiptOf(r)) : answers) ? [] : [{ id: no("approve"), tone: "p", ...(proposal?.asks ? { marks: false } : {}),
       label: co ? co.approveLabel : proposal ? proposal.approveLabel : !canSendIt ? btn("copy") : simulated ? "Simulate approval" : sendWord }]),
     ...(proposalFrom(r)?.flow_run?.key ? [{ id: no("always"), label: "Always approve this step", tone: "s" }] : []),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s" }] : []),
@@ -667,17 +671,20 @@ export function SentReview(p) {
 export function AskedCard({ qs, onAnswer = null }) {
   const [answers, setAnswers] = useState([]), [going, setGoing] = useState(false), [err, setErr] = useState("");
   const open = askedOpen(qs) && !!onAnswer, line = answerLine(qs, answers), done = !open && (qs || []).some((q) => q.answer);
-  const pick = (i, v) => { heldPick(qs[i]?.request_id, v); setAnswers((a) => Object.assign([...a], { [i]: v })); };
-  const send = async () => {
-    if (going || !line) return;
+  // ...his click on a choice is the press (questionsCard.pickSends): the one that answers every question sends them as his line, once
+  const send = async (a = answers) => {
+    const said = answerLine(qs, a);
+    if (going || !said) return;
     setGoing(true); setErr("");
-    try { await onAnswer(line); } catch (e) { setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
+    try { await onAnswer(said); } catch (e) { picks.current.again(); setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
   };
+  const picks = useRef(null); picks.current ||= picker();
+  const pick = (i, v) => { heldPick(qs[i]?.request_id, v); setAnswers(picks.current.pick(askedCard(qs), answers, i, v, send)); };
   // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
   const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
-  // ...answered or passed, the same card: its choices and its Send, greyed (ReviewCard `settled`)
+  // ...answered or passed, the same card: its choices greyed, his pick marked (ReviewCard `settled`)
   return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open}
-    press={picksAnswer(askedCard(qs)) ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", run: send, disabled: going || !line || unwritten(askedCard(qs), answers), spin: going }] : []} />;
+    press={typed(askedCard(qs), answers) ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", marks: false, run: () => send(), disabled: going || !line || unwritten(askedCard(qs), answers), spin: going }] : []} />;
 }
 
 // WHERE THE PAGE OF HIS STEP IS (browserSplit.pageOpen; the owner's live app, 2026-11-29: "The page is open beside this card" over no page): the

@@ -35,13 +35,14 @@ export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismiss
 const DROPS = ["reject", "dismiss", "drop", "discard"];
 const last = (id) => String(id ?? "").split(":").pop();
 export const tookOf = (press, mark) => {
-  const rows = (press || []).filter((v) => v && !v.hidden);
+  // ...a press that is not the card's act (a questions card's Send: his picks were its press) is never the one marked - its result mark says it
+  const rows = (press || []).filter((v) => v && !v.hidden && v.marks !== false);
   if (["dismissed", "discard"].includes(mark)) return rows.find((v) => DROPS.includes(last(v.id)))?.id ?? null;
   if (!mark || mark === "moved") return null;
   return (rows.find((v) => v.tone === "p" && !DROPS.includes(last(v.id))) || rows.find((v) => !DROPS.includes(last(v.id))))?.id ?? null;
 };
 // ...the row a press list keeps once its card settled: its words and looks, never what it ran
-export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label, tone, hidden, attrs }) => ({ id, label, tone, hidden, attrs }));
+export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label, tone, hidden, attrs, marks }) => ({ id, label, tone, hidden, attrs, ...(marks === false ? { marks } : {}) }));
 export const KeptPresses = ({ press, took = null }) => !press?.length ? null : (
   <Box component="span" data-tq-kept-presses="" aria-hidden="true" inert="" sx={{ display: "contents" }}>
     {press.map((v) => { const on = v.id === took, plain = v.tone === "q" || v.tone === "x";

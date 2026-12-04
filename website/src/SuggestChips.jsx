@@ -24,7 +24,8 @@ const store = (init) => {
     set: (f) => { const n = typeof f === "function" ? f(v) : f; if (n !== v) { v = n; subs.forEach((x) => x()); } } };
 };
 const EMPTY = { chips: [], key: "", active: 0 };
-const idle = (f) => { if (typeof requestIdleCallback === "function") { const id = requestIdleCallback(f, { timeout: 120 }); return () => cancelIdleCallback(id); }
+const idle = (f) => { const w = typeof window !== "undefined" ? window : {};
+  if (typeof w.requestIdleCallback === "function") { const id = w.requestIdleCallback(f, { timeout: 120 }); return () => w.cancelIdleCallback(id); }
   const id = setTimeout(f, 30); return () => clearTimeout(id); };
 const caretIn = (key) => { const n = parseInt(String(key), 10); return Number.isFinite(n) ? n : null; };
 

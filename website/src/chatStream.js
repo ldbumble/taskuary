@@ -344,7 +344,7 @@ export const continues = (messages, i) => { for (let j = i - 1; j >= 0; j--) { c
    takes it again. A scroll event that finds the end far away is NOT him: the chat grew between the pin and the event - forty "Show all"
    buttons measured in after the first draw, a picture getting its size - and reading that as "he moved away" left a long chat opened ~900px
    short of its end, never to follow again. */
-export const AT_END = 56;
+export const AT_END = 40;
 export const heldAtEnd = (held, { top, was, gap, own }) => gap < AT_END || (held && !(own && top < was - 1));
 // ...AND AWAY FROM ITS END, WHAT HE WAS READING STAYS WHERE IT WAS (walk 12, recorded: the browser pane opened and shut beside the chat, every line
 // re-wrapped to the new width, the chat grew from 997 to 1502 px and back, and what he read jumped ~500 px each time). The row at the top of the
@@ -388,16 +388,18 @@ export const openAt = (view, root) => {
   const top = rows[i].getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
   return Math.max(0, Math.min(end, Math.round(top)));
 };
-/* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT NO FURTHER THAN THAT (the card gallery, 2026-11-25: a view taller than the window was
-   drawn a beat after its chat opened, and the chat, held at its end, went down to the view's foot - its title and the reply's head off the top).
-   A turn at work is followed to its last word, as it was; in a chat at rest the top of the newest reply never leaves the view by the chat's own
-   doing - once he has read past it, the end is followed as before. -> the scrollTop to stand at */
-export const endAt = (view, root) => {
+/* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT, WHOLE (the card gallery, 2026-11-25: a view taller than the window, drawn a beat after
+   its chat opened, carried its title off the top; 2026-12-03: a card drawn under a short reply at rest was left half under the fold - the chat
+   held the reply's top). One rule for every kind of thing drawn at the foot: the chat goes to its new end, but never so far that the top of what
+   came since he stood at the end (`from`: the chat's height then) leaves the view - what fits is seen whole, what is taller from its top.
+   A turn at work is followed to its last word, as it was. -> the scrollTop to stand at */
+export const endAt = (view, root, from = Infinity) => {
   const end = Math.max(0, view.scrollHeight - view.clientHeight);
   if (root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]')) return end;
-  const top = openAt(view, root);
-  return view.scrollTop > top + 1 ? end : top;
+  return Math.round(Math.min(end, Math.max(view.scrollTop, from - 8)));
 };
+// ...where what is new starts: the chat's height whenever he stands within AT_END of its end
+export const footOf = (view, was) => (view.scrollHeight - view.scrollTop - view.clientHeight < AT_END ? view.scrollHeight : was);
 /* ...AND A CARD THAT COMES FORWARD IS BROUGHT INTO THE VIEW (the owner's live routine, 2026-11-29: "it did not move to the next card?? ... it
    deadended again???" - three posts raised one after another, his Post on LinkedIn brought the X card forward under it, and the chat, holding the
    reply's top, left it under the fold: nothing to press in sight). A card that waits for his press and was not drawn before, drawn just after

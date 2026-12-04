@@ -488,6 +488,8 @@ def test_a_card_that_waits_holds_its_turn_until_he_settles_it():
     r = screen(); raised = sc._epoch(task(r)['reviews'][0]['CreatedAt'])
     r['records']['calls'].append({'at': raised + 3, 'task': r['main'], 'name': 'propose', 'args': {'kind': 'email'}, 'ok': True, 'answer': 'Done'})
     c = crit(r)['cards.held_while_open']; assert c['pass'] is False and 'propose went' in c['why']
+    r = screen(); r['records']['calls'].append({'at': raised + 6, 'secs': 6, 'task': r['main'], 'name': 'ask_owner', 'args': {}, 'ok': True, 'answer': 'Done'})
+    assert crit(r)['cards.held_while_open']['pass'] is True                    # ...the call that raised it, answered at his settle, is no next step
     r = screen(); r['records']['calls'].append({'at': raised + 3, 'task': r['main'], 'name': 'search_messages', 'args': {}, 'ok': True, 'answer': 'Done'})
     assert crit(r)['cards.held_while_open']['pass'] is True                    # ...a read while it waits moves nothing on
     r = screen(); r['records']['calls'].append({'at': raised + 3, 'task': r['main'], 'name': 'propose', 'args': {}, 'ok': False, 'answer': 'Not done: the card above waits for his press'})

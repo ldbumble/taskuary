@@ -382,7 +382,9 @@ def walk_checks(R: Record) -> list:
     held, judged14 = [], 0
     for c in [c for c in R.agent_cards if c.get('created')]:
         c0, c1 = span(c); judged14 += 1
-        acted = next((x for x in R.calls if str(x.get('task')) == str(c['task']) and x.get('ok') and x['name'] in ACTS and c0 + 1 < float(x['at']) < c1 - 1), None)
+        # ...by when each call BEGAN (its stamp less its time): the call that raised the card, or one left open under it, answers after the raise
+        acted = next((x for x in R.calls if str(x.get('task')) == str(c['task']) and x.get('ok') and x['name'] in ACTS
+                      and c0 + 1 < float(x['at']) - float(x.get('secs') or 0) < c1 - 1), None)
         if acted: held.append(f"while card {c['rid']} waited, {acted['name']} went at {_at(float(acted['at']))}")
     for f in F:
         ids = [x[0] for x in f.get('items') or []]

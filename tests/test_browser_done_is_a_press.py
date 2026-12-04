@@ -170,6 +170,25 @@ class DoneIsAPress(unittest.TestCase):
             self.assertTrue(ws.answer(self.s, self.tid, rid, '', press=True)['delivered'])
         self.assertIn('the page was at', woke[0]); self.assertEqual(self.open(), [])
 
+    def test_his_im_done_on_a_sign_in_card_whose_run_died_under_its_held_call_wakes_the_agent_once(self):
+        """The recorded walk of 0.4.6.43 (Claude CLI): the agent handed him a sign-in step, its call held at the card; the CLI's turn died under
+        it and its session ended. His later I'm done on the card answered "Failed, no live worker" - a press into nothing. A card no call waits
+        on (locked rule 3): his press does its act and wakes the agent once with what came of it."""
+        from taskuary import card, pagestep, signin
+        signin.needs(self.s, self.tid, 'run1', SITE, watch=None)
+        rid = next(r for r in self.open() if r.startswith(signin.PREFIX)); pagestep.sync(self.s, self.tid)
+        step, woke = pagestep.card_of(self.s, self.tid, rid)['ReviewId'], []
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {}, clear=True), \
+                mock.patch.object(general, 'to_agent', lambda s, t, w, *a, **kw: woke.append((w, kw.get('frm', 'taskuary'))) or 'woke'):
+            got = card.press(self.s, step, 'approve')
+        self.assertTrue(got['ok'], got)
+        self.assertEqual(self.s.get_review(step)['Status'], 'approved', 'the card reads done, never "Failed, no live worker"')
+        [(words, frm)] = woke
+        self.assertEqual(frm, 'taskuary'); self.assertIn("pressed I'm done", words)
+        self.assertEqual(self.open(), [], 'the step is closed')
+        self.assertFalse(any('no live worker' in (c['Body'] or '') or 'open it to continue' in (c['Body'] or '')
+                             for c in self.s.list_comments(self.tid, internal=True)), 'and no dead end is said')
+
     def test_a_step_whose_page_closed_says_so_and_its_press_brings_it_back(self):
         # the owner, 2026-11-10 ("i cant see the screen"): a step handed over on portal.vendor.example, then the session gone (a restart, a
         # stop) and its browser with it. The card still read "on the page" with Done over no page, and Done told the agent he had finished.

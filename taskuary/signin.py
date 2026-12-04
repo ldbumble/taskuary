@@ -794,10 +794,7 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     sess, (did, said) = ws._live(tid), words or signed_in_words(site, actor, code)
     from . import browserview
     if sess and getattr(sess, 'sid', None): browserview.keep_soon(sess.sid)     # past the sign-in: what the site set is kept now (keep)
-    if not sess:
-        store.add_comment(tid, actor, 'agent', f'{did}, but no agent is running on this task to tell - open it to continue.')
-        return False
-    if term.stranger_now(store, tid, sess): return False             # the task says why nothing went in
+    if sess is not None and term.stranger_now(store, tid, sess): return False             # the task says why nothing went in
     # ...and NO LINE UNDER ITS CARD (the owner, 2026-11-27: "if you write something it's not the card, not below it"): the step's card
     # (pagestep) reads done; a trigger line filed here stood under it as "You pressed Signed in on <site>"
     # THE ASK IS OVER THE MOMENT THE SIGN-IN IS PAST, not when the agent's next turn ends (the recorded walk, 2026-11-11: a chat agent's turn
@@ -808,9 +805,16 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     # the ask closes, so the call it lets go has it
     from . import events, presswait
     if (held := presswait.holds_task(store, tid)): events.note(store, tid, said)
-    ws.record(store, tid, sess.sid, 'answered', request_id=rid, text=DONE, source='owner' if actor == 'owner' else 'api')
+    sid = sess.sid if sess else next((r['Sid'] for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
+    ws.record(store, tid, sid, 'answered', request_id=rid, text=DONE, source='owner' if actor == 'owner' else 'api')
     if held:
         store.add_comment(tid, actor, 'agent', f'{did} - the agent goes on.')
+        return True
+    # ...AND ITS RUN GONE (its CLI died under the call held at the card, a restart): told as every press no call waits on (locked rule 3) - its
+    # agent woken once with it, never "no agent is running" and nothing moving
+    if sess is None:
+        from .browsergate import _tell
+        _tell(store, tid, said, wake=True)
         return True
     try:
         # ...once: a turn that ends after this moment - his line's, begun while the sign-in went in - has worked the page signed in

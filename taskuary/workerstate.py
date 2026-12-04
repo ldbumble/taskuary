@@ -658,9 +658,12 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
         if req['kind'] == 'approval_needed' and req.get('choices') and not pick_of(req['choices'], text): return dict(LINE)
         return _answer_held(store, tid, h, {request_id: text}, actor)
     sess = _live(tid)
-    # THE VIEW'S DONE closes the hand-over and Taskuary tells the agent - the one that asked, or none running (it is started on it). A
-    # different run on the task is never handed it: stale, below
-    if press and (not sess or str(sess.sid) == str(req['sid'])):
+    from . import signin
+    # THE STEP'S OWN HAND-BACK - the view's Done, a sign-in's Signed in - closes it and Taskuary tells the agent: the one that asked, or none
+    # running (it is started on it: walk 11, a sign-in whose CLI died under its held call answered "no live worker"). A different run on the
+    # task is never handed it: stale, below
+    if (press or signin.said_done(request_id, text)) and (not sess or str(sess.sid) == str(req['sid'])):
+        if not press: return signin.signed_in(store, tid, request_id)
         return ({'delivered': True, 'state': 'delivered'} if browsergate.done(store, tid, request_id)
                 else {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'})
     text = text or browserview.TURN_DONE
@@ -671,9 +674,6 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
         store.add_comment(tid, actor, 'human', f'Answer to "{req["text"][:160]}": {text[:500]} - not delivered: the run that asked ({req["sid"]}) is gone and a different worker has the task.')
         return {'delivered': False, 'state': 'stale', 'why': 'the run that asked is no longer the one on the task'}
     who = getattr(sess, 'agent', None) or getattr(sess, 'label', None) or 'the agent'
-    # a sign-in's "Signed in" is told as a fill's is - the site and "continue" - on a chat or a terminal alike (signin.signed_in)
-    from . import signin
-    if signin.said_done(request_id, text): return signin.signed_in(store, tid, request_id)
     # A CHOOSER IS ANSWERED BY ITS NUMBER. A request read off the screen belongs to a list the pane
     # is standing on, where the option's own words are not an answer at all - they would land in
     # whatever "type something" field the list offers last. The owner's words stay the owner's words

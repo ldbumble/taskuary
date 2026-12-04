@@ -200,21 +200,27 @@ def test_thirty_messages_from_all_sides_each_stand_once_in_the_order_they_were_h
 # ── WALK 7b (2026-12-03), each finding as its shape ─────────────────────────────────────────────────────────────────────────────
 def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_and_his_press_wakes_it_once(tmp_path, monkeypatch):
     """Locked rule 7: the app restarted while a call waited at its card - "Cut short ... type to carry on" was drawn under the waiting card,
-    and what came in meanwhile under that. The card stays the chat's foot; his press runs it and wakes the agent once - its turn was cut,
-    so its job is unmet - and what came in is heard then, once."""
+    and what came in meanwhile under that. The card stays the chat's foot; her newer mail then ends it (walk 42) and wakes the agent once."""
     with W.world(tmp_path, monkeypatch) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.at_work()
         h = r.held('propose_reply', text='Hi Erin - yes, Tuesday at 3 works.')
         r.crash(h)
         assert kinds(r)[-1] == 'card', kinds(r)
-        r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again under the card')
-        assert kinds(r)[-1] == 'card', kinds(r)
         n = r.wakes
-        r.send(h.rid)
-        p = r.turn('Sent. She also offered Wednesday at 10 - Tuesday stands.', DONE)
+        # ...and her newer mail on the thread ends the reply that waited for the earlier one (walk 42, the owner 2026-12-03: a draft its sender
+        # wrote past is over) - restarted or not: greyed where it stands, and its agent woken once to answer both
+        time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
+        r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again under the card')
+        assert r.s.get_review(h.rid)['Status'] == 'superseded', r.s.get_review(h.rid)['Status']
+        p = r.at_work()
         assert 'Wednesday at 10' in p, p
-        assert r.quiet(label='one wake for the press') and r.wakes == n + 1, r.wakes
+        h2 = r.held('propose_reply', text='Hi Erin - Wednesday at 10 works better, thanks.')
+        assert kinds(r)[-1] == 'card' and r.bad == [], (kinds(r), r.bad)
+        r.send(h2.rid)
+        h2.answer(); r.results += [r.tool(DONE[0], **DONE[1])]
+        r.answer('Sent: Wednesday at 10.')
+        assert r.quiet(label='one wake for her mail') and r.wakes == n + 1 and 'Wednesday at 10' in str(r.sent), (r.wakes, r.sent)
         assert r.bad == [], r.bad
 
 

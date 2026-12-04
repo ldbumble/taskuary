@@ -194,3 +194,25 @@ def test_a_turn_that_asks_to_be_tried_again_ends_on_its_own_words_never_a_bare_t
     lines, _ = _codex_turn(SAID, AGAIN, retry=True)
     assert lines[-1] == AGAIN, lines
     assert (_codex_turn.turn.get('summary') or {}).get('retry'), 'its Try again stands under its words'
+
+
+def test_a_turns_answer_and_its_summary_are_one_step_no_read_sees_one_without_the_other():
+    """Windows CI, 2026-12-04: the chat read twice drew a finished turn with no summary, then with it - its answer and its summary were filed
+    as two writes, the turn's files kept between them. A read begun the moment the answer lands waits for its summary. People invented."""
+    import threading
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
+    selfclose._MARKS.clear()
+    selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'}))
+    seen, readers, real = [], [], chatlog.answered
+    def read():
+        t = next((json.loads(r['Body'] or '{}') for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))), {})
+        seen.append((bool(t.get('answer')), bool(t.get('summary'))))
+    def answered(*a, **k):
+        real(*a, **k)
+        readers.append(r := threading.Thread(target=read, daemon=True)); r.start(); r.join(.3)     # ...a read on another thread, as the page's
+    with mock.patch.object(chatlog, 'answered', answered), mock.patch.object(general, 'is_dock', return_value=False), \
+         mock.patch('taskuary.browserview.done_with', lambda st, t, sid: False):
+        _api(s, tid, 'Friday suits Erin.', [])
+    for r in readers: r.join(5)
+    assert seen and all(x == (True, True) for x in seen), seen

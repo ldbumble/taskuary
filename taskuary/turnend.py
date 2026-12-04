@@ -45,9 +45,8 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
         woke = general.woke_for_silence(s, reply, getattr(s, 'owned', False))
         if not woke and judge:
             general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
-    rid = store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, reply) if answer else None
+    rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
-    general.file_summary(store, tid, summ, rid)
     cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
     end = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
     # ...AND ITS BROWSER CLOSES AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs - a posted page, a portal's last page -

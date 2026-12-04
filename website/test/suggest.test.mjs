@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { PAUSE, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, segments, skipOf, suggester } from "../src/suggest.js";
+import { PAUSE, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 // a hand-turned clock and timer, so a test says exactly when he paused
@@ -177,4 +177,15 @@ test("Enter carries the tokens: New's start and a task's line post them with his
   assert.match(gw, /const things = given == null \? boxPicks\.list : \[\];/, "only a line typed in the box carries them");
   assert.match(gw, /assistant\/messages`, \{ text: w, [^\n]*\n\s*\.\.\.\(things\.length \? \{ picked: things \} : \{\}\) \}/);
   assert.match(gw, /suggest=\{\{ text: boxText, put: \(w\) => runtime\.thread\.composer\.setText\(w\), where: "task", taskId: task\?\.TaskId \?\? null, picks: start \? null : boxPicks \}\}/);
+});
+
+// WALK 11: typing a long line into a task's box crashed the page ("Maximum update depth exceeded") - the layer behind the words re-laid
+// itself over the box each render while the box moved again, and each correction was a render of its own. One correction a line of his:
+// what it cannot settle waits for his next key, or a resize
+test("the layer behind the words is laid over the box again once a line of his, never in a loop", () => {
+  const box = { top: 100.4, left: 600.6 }, off = { top: 99, left: 602 }, held = { current: null };
+  assert.equal(relayOnce(held, "Ray says", box, off), true);
+  assert.equal(relayOnce(held, "Ray says", box, off), false, "the same line: no second correction, whatever the layer reads");
+  assert.equal(relayOnce(held, "Ray says h", box, off), true, "his next key may correct it once more");
+  assert.equal(relayOnce({ current: null }, "Ray", box, { top: 100.6, left: 600.3 }), false, "under half a pixel off: nothing to do");
 });

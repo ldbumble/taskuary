@@ -295,3 +295,14 @@ test("a card keeps the width it was drawn at, waiting or settled, and a kept car
   assert.match(f, /height:164px/); assert.doesNotMatch(f, /overflow/, "the frame itself never scrolls - a sticky head would stick inside it");
   assert.match(html, /data-tq-card-head=""[\s\S]*data-tq-card-body="" style="[^"]*overflow-y:auto/, "under the head, its body scrolls");
 });
+
+// WALK 11 (.43): a settled card's head stuck 14-18 px under the chat's top - the scroller's own top padding - and the card's words scrolled
+// into that band over it ("To erin@...", "Hi Erin and Gail," above "Reply"). A sticky head sticks at the scroller's padding edge, so its `top`
+// takes that padding back: the chat's top padding is one variable, and every head's top is minus it, on every chat that sets one
+test("a card's sticky head stands at the chat's very top: its top takes back the chat's own top padding", async () => {
+  const { readFileSync } = await import("node:fs"), css = (n) => readFileSync(new URL(`../src/${n}`, import.meta.url), "utf8");
+  const head = css("appTheme.css").match(/\[data-tq-card-head\], \[data-tq-line-head\] \{([^}]*)\}/)[1];
+  assert.match(head, /top:\s*calc\(-1 \* var\(--tq-vp-top, 0px\)\)/, head);
+  for (const rule of css("generalWorkspace.css").match(/[^}\n]*\.tq-aui-viewport \{[^}]*padding:[^}]*\}/g))
+    assert.match(rule, /padding:\s*var\(--tq-vp-top\)/, `a chat whose top padding is not the variable the head takes back: ${rule}`);
+});

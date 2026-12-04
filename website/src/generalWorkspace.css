@@ -1,5 +1,5 @@
 .tq-aui-thread { width: 100%; max-width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--tq-panel, #fbfaf7); color: var(--tq-text, #292824); }
-.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; padding: 18px; box-sizing: border-box; scrollbar-width: thin; }
+.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px 18px; box-sizing: border-box; scrollbar-width: thin; }
 .tq-aui-welcome { margin: auto 0 18px; max-width: none; display: flex; align-items: flex-start; gap: 10px; color: var(--tq-secondary, #667164); }
 .tq-aui-welcome-title { color: var(--tq-text, #343832); font-weight: 600; font-size: 15px; }
 .tq-aui-welcome-copy { color: var(--tq-muted, #77766f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
@@ -80,7 +80,7 @@
 .tq-aui-hint[data-tq-card-queue] { margin: 12px 0 6px; text-align: left; font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--tq-secondary, #5f5a50); }
 /* on the assistant canvas the room is the agent's answer, not the keyboard help (the owner, 2026-10-18); a closed chat's notice keeps its line */
 [data-tq-canvas-item] .tq-aui-footer { padding: 8px 14px 7px; }
-[data-tq-canvas-item] .tq-aui-viewport { padding: 14px 18px 2px; }
+[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; padding: var(--tq-vp-top) 18px 2px; }
 [data-tq-canvas-item] .tq-aui-message { margin-bottom: 14px; }
 [data-tq-canvas-item] .tq-aui-hint:not([role]) { display: none; }
 @media (max-width: 700px) {

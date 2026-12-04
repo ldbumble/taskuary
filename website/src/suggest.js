@@ -105,6 +105,13 @@ export const picking = (text, caret = text.length) => TRIGGER.test(String(text ?
 
 // WHERE THE LIST STANDS: under the caret where the box is in the window's top half, over it in the bottom half (a chat's box at the foot) -
 // beside his caret, inside the window. `caret`: the caret's rect, `box`: the box's
+// THE LAYER BEHIND HIS WORDS IS LAID OVER THE BOX AGAIN ONCE A LINE OF HIS (SuggestChips.TokenLayer; walk 11: a long line crashed the page,
+// "Maximum update depth exceeded" - each correction a render, the box moving again under it): `held` keeps the line last corrected
+export const relayOnce = (held, text, box, layer) => {
+  if (!(Math.abs(box.top - layer.top) > 0.5 || Math.abs(box.left - layer.left) > 0.5) || held.current === text) return false;
+  held.current = text; return true;
+};
+
 export function placeList(caret, box, winH, winW, width = 360, gap = 6) {
   const below = box.top + (box.bottom - box.top) / 2 < winH / 2;
   const left = Math.max(8, Math.min(Math.round(caret.left) - 14, winW - width - 8));

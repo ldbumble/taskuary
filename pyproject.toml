@@ -22,7 +22,7 @@ classifiers = [
     "Topic :: Software Development :: Build Tools",
 ]
 dependencies = [
-    "fastapi>=0.115",
+    "fastapi>=0.115,<0.165",   # 0.165 calls opentelemetry-api get_logger with a newer signature than the api CI resolves (TypeError on every request)
     # ...the web server's own floor: 0.49.1 closes the Range-header DoS (CVE-2025-62727), 0.47.2 the multipart one (CVE-2025-54121)
     "starlette>=0.49.1",
     "uvicorn>=0.23",

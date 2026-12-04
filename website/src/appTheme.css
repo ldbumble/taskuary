@@ -39,5 +39,5 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 /* A CARD'S HEAD STAYS IN VIEW WHILE ANY OF THE CARD IS (the owner, 2026-12-03; walk 30: Post at the foot of a long pane, its tab row above the view,
    nothing saying two more waited): its title row, or its row of tabs, sticks to the chat's top, and the chat never moves to show it. One head a
    card: a card inside a card (a tab's, a bulk row's) scrolls with it */
-[data-tq-card-head], [data-tq-line-head] { position: sticky; top: 0; z-index: 2; background: var(--tq-frame-bg); padding-top: 4px; margin-top: -4px; }
+[data-tq-card-head], [data-tq-line-head] { position: sticky; top: calc(-1 * var(--tq-vp-top, 0px)); z-index: 2; background: var(--tq-frame-bg); padding-top: 4px; margin-top: -4px; }
 .tq-turn-frame .tq-turn-frame [data-tq-card-head] { position: static; }

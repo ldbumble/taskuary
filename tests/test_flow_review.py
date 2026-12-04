@@ -236,9 +236,11 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     # ...and what the run did after his press is a new turn under the card, its outcome its own - the turn that stopped for his yes keeps
     # what it said (rule 10: what comes back comes at the bottom; it read "Waiting for your yes" over the write that had gone)
     from taskuary import conversation
+    from taskuary import chatlog
+    chatlog.settled(10)                 # ...the run's last turn is filed by the chatlog worker: read the chat once it has landed (Windows CI)
     items = conversation.items(s, out['task_id'])['items']
     xs = [x for x in items if x['kind'] == 'turn']
-    assert [x['text'].split(' ')[0] for x in xs] == ['Waiting', 'Ran'] and [x['state'] for x in xs] == ['done', 'done'], xs
+    assert [str(x.get('text') or '').split(' ')[0] for x in xs] == ['Waiting', 'Ran'] and [x['state'] for x in xs] == ['done', 'done'], xs
     card = next(i for i, x in enumerate(items) for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['review'] == rv['ReviewId'])
     assert card < items.index(xs[1]) and not xs[1].get('cards'), items
     out = scheduled()

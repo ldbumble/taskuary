@@ -442,3 +442,23 @@ test("held at the foot, what is drawn under it is seen whole, a thing taller tha
   view.scrollHeight = 2500;
   assert.equal(endAt(view, working, 1300), 1900, "a turn at work is followed to its last word");
 });
+
+// A TURN THAT ENDS ON A CARD IS NEVER WITHDRAWN while the page catches up (the evals' frames, 2026-12-04: the turn at work was drawn, it
+// ended on a question card, and for one read the chat listed the card while the task's reviews did not yet hold it - the turn had nothing to
+// draw and went for ~110 ms, then came back). A card the chat lists and the page has not read is still coming; one it has read is drawn or not
+// by its own rules. Invented ids.
+test("a card listed before its row is read is still coming, never nothing", async () => {
+  const { unread } = await import("../src/chatStream.js");
+  const ask = { id: "r:1", kind: "card", review: 1, what: "action", status: "pending" };
+  assert.ok(unread(ask, { nodes: [], posts: [], reviews: [] }), "the chat names it, the reviews read is behind: it is coming");
+  assert.ok(!unread(ask, { nodes: [{ rid: 1, key: "rv:1" }], posts: [], reviews: [] }), "its node is here: drawn by its own rules");
+  assert.ok(!unread(ask, { nodes: [], posts: [], reviews: [{ ReviewId: 1 }] }), "its row is read: nothing still coming");
+  const set = { id: "r:2", kind: "card", review: 2, what: "batch", status: "pending" };
+  assert.ok(unread(set, { nodes: [], reviews: [{ ReviewId: 2 }] }), "a set waits for its own whole card");
+  assert.ok(!unread(set, { nodes: [{ rid: 2, steps: true }] }), "its whole card is here");
+  assert.ok(!unread({ ...ask, status: "superseded", was: "Hi" }, {}), "a card moved past draws from its own words");
+  // ...and the turn that holds it is drawn through that beat (GeneralWorkspace ConvTurn: `behind` keeps it from going quiet)
+  const src = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
+  assert.match(src, /!marks\.length && !behind &&/, "a turn whose card is still coming is not quiet");
+  assert.match(src, /behind=\{\(x\.cards \|\| \[\]\)\.some\(\(c\) => unread\(c,/, "each turn is told whether a card of it is still coming");
+});

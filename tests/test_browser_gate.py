@@ -485,7 +485,7 @@ class Holding(unittest.TestCase):
         switched = []
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': other['url']}),                 mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT, 'type': 'page'}, other]),                 mock.patch.object(browserview, 'active_tab', side_effect=lambda sid: switched[-1] if switched else 'T2'),                 mock.patch.object(browserview, 'switch_tab', side_effect=lambda sid, t: switched.append(t) or True),                 mock.patch.object(bg, 'page', return_value={'url': CHECKOUT, 'open': True, 'elements': SNAP}),                 mock.patch.object(bg, '_run', return_value=(0, 'done')) as run, mock.patch('taskuary.workerstate._live', return_value=self.sess):
             out = verdicts.decide(self.s, rv, 'approve')
-        self.assertTrue(out['ok'], out); self.assertEqual(switched, ['T1']); run.assert_called_once()     # on its own tab, never the one shown
+        self.assertTrue(out['ok'], out); self.assertEqual(switched, ['T1']); self.assertEqual([c.args[1] for c in run.call_args_list if c.args[3] == 'act'], [['click', '@e12']])     # on its own tab, never the one shown (then its page read for its agent)
         # ...and where its tab has left its page: nothing runs, said plainly
         self.tid = Factory(self.s).task('Pay the parking invoice')
         with mock.patch.object(browserview, 'active_tab', return_value='T1'),                 mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT, 'type': 'page'}]):
@@ -1651,3 +1651,23 @@ class NothingAfterHisNo(unittest.TestCase):
         self.assertIn('dismissed the Bluesky card', bg.card_first(s, tid, 'https://bsky.app/login'))
         post()                                                   # ...a new card of its own: his no was about the one before
         self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
+
+
+def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
+    """Both engines' eval round (a supplier registration, reviewed, a restart, then his Submit): the agent was told the address the press left -
+    the same as before it - and never the portal's own reference on the page that came back, which no address brings back. It hears the page
+    after his press as every act of its browser answers it."""
+    from taskuary import apiagent, events, general, signin
+    s = MemoryStore(); tid = Factory(s).task('Register Northwind Catering as a supplier')
+    p = {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e8'], 'command': 'agent-browser click @e8', 'what': 'click the "Submit registration" button',
+         'site': 'portal.vendor.example', 'url': 'https://portal.vendor.example/register'}
+    came = 'PAGE https://portal.vendor.example/register\n- heading "Registration received" [level=2, ref=e14]\n- StaticText "Thank you. Reference PR-7731."'
+    told = []
+    with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': p['url']}), mock.patch.object(bg, 'held_tab', return_value=''), \
+         mock.patch.object(signin, 'form_state', return_value={}), mock.patch.object(signin, 'acting'), \
+         mock.patch.object(bg, 'page', return_value={'url': p['url'], 'elements': ''}), mock.patch.object(apiagent, '_look', lambda sid, a: came), \
+         mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: told.append(said) or 'woke'):
+        out = bg._perform(s, tid, p, run=lambda sid, a: (0, '✓ Done'))
+    heard = '\n'.join([*told, *map(str, events.take(s, tid))])
+    assert out['performed'] and 'Reference PR-7731' in heard, f'the page that came back was not told: {heard[:400]}'
+    assert 'PR-7731' not in json.dumps(out), "the card says what ran, never the whole page"

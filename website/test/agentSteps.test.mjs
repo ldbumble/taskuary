@@ -655,3 +655,27 @@ test("the skill a turn read is named on its row and leads the turn's one line, w
   assert.doesNotMatch(foldLine(listed), /^5 steps - read your skill/);
   assert.equal(describeCall("mcp__taskuary__skills", {}).summary, "Read your skills");
 });
+
+// A FINISHED TURN'S LONG OUTPUTS ARE LEFT OUT OF ITS CHAT (chatlog._cut - the owner, 2026-12-04: "loading of tasks still is not instant") and
+// fetched when he opens a row (AgentStepRows, the turn's `more`): the shut row reads exactly as it did with them - its words, its mark, its
+// count - and once they come its detail is what it was. Invented people.
+test("a finished turn's left-out outputs draw the same row, and its detail once fetched is the whole one", async () => {
+  const { turnSteps, turnParts } = await import("../src/chatStream.js");
+  const { withOutputs } = await import("../src/agentSteps.js");
+  const log = "12 passed in 0.4s\n".repeat(40), mail = JSON.stringify({ messages: [{ from: "erin@vendor.example" }, { from: "gail@vendor.example" }] });
+  const whole = [{ id: "s:1:c1", k: "tool", name: "Bash", args: { command: "pytest tests" }, output: log, outcome: "12 passed", status: "completed" },
+    { id: "s:1:c2", k: "tool", name: "mcp__taskuary__mail", args: { query: "renewal" }, output: mail, status: "completed" },
+    { id: "s:1:c3", k: "said", text: "Two letters from Erin and Gail; the tests pass." }];
+  const cut = whole.map((s) => (s.output ? { ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "output")), cut: s.output.length,
+    ...(s.output === mail ? { count: 2 } : {}) } : s));
+  const rows = (t) => turnParts(eventsOf(turnSteps(t), false)).flatMap((p) => p.steps || [{ kind: "said", summary: p.text }]);
+  const was = rows({ kind: "turn", steps: whole }), now = rows({ kind: "turn", steps: cut, more: "/api/tasks/7/turns/40/outputs" });
+  const drawn = (rs) => rs.map((r) => [r.id, r.summary, r.status, r.kind]);
+  assert.deepEqual(drawn(now), drawn(was), "the shut rows read the same, the mail's count included");
+  const shut = now.find((r) => r.id === "s:1:c1");
+  assert.equal(shut.more, "/api/tasks/7/turns/40/outputs", "it knows where its output is fetched");
+  assert.ok(!shut.detail.includes("12 passed in"), "its output is not in the answer");
+  const got = { "s:1:c1": log, "s:1:c2": mail };
+  for (const r of now.filter((x) => x.more)) assert.equal(withOutputs(r.outs, got), was.find((x) => x.id === r.id).detail, "opened, it is the whole detail");
+  assert.ok(!was.some((r) => r.more), "a turn whose outputs ride whole fetches nothing");
+});

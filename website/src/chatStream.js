@@ -26,7 +26,12 @@ const ended = (s, output) => (s.status && !OVER.includes(s.status) ? { result: o
   : { result: output, is_error: s.status === "failed" });
 // A TURN WITH ITS FAILED LINE SAYS THE FAILURE ONCE (chatlog.read's rule, on the steps the open chat patched in as they came - walk 19: "No AI is
 // connected" stood twice, the error step pushed live and the turn's own line under it)
-export const turnSteps = (t) => (t?.fail ? (t.steps || []).filter((s) => s.k !== "error") : t?.steps || []);
+// ...AND A FINISHED TURN'S LONG OUTPUTS ARE FETCHED WHEN HE OPENS ONE (chatlog._cut: its chat carries their size, `cut`): each such step knows
+// where from (the turn's `more`)
+export const turnSteps = (t) => {
+  const ss = t?.fail ? (t.steps || []).filter((s) => s.k !== "error") : t?.steps || [];
+  return t?.more ? ss.map((s) => (s.cut ? { ...s, more: t.more } : s)) : ss;
+};
 // A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you"): each of
 // `cards` among the turn's steps right after the step it came after (chatlog.read `after`; none: before them all) - a card whose step is not
 // among them at its foot. Drawn there at work and after alike, so nothing moves when the turn ends or writes on under it
@@ -69,9 +74,9 @@ export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) =>
       // ...the agent's own words for it - its title, its kind, its files (agentSteps.agentWords)
       ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}),
       // ...and when it began, its row's own time on the server (chatlog._item `at`): a call at work says how long it has waited (workingLine)
-      ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}) } },
+      ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}), ...(s.cut ? { cut: s.cut, more: s.more } : {}) } },
     ...(heldAt(steps, i, s, output) ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: true } }]
-      : runs(s, running, tail && i === steps.length - 1) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output) } }])];
+      : runs(s, running, tail && i === steps.length - 1) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output), ...(s.count !== undefined ? { count: s.count } : {}) } }])];
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];
   if (s.k === "said") return [{ type: "progress", name: "text", detail: s.text, ...(s.id ? { id: s.id } : {}) }];

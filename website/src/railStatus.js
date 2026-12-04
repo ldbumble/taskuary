@@ -76,7 +76,8 @@ const railStatus_ = (item, cantSend = false, page = null) => {
 export const unlitWhy = (rec) => (rec && !rec.verb && rec.why) || "";
 // ...AND A ROW WHOSE AGENT LANE A NEWER READ TOOK BACK SAYS THAT READ'S OWN SENTENCE, never what its state means (walk 31: a row read "a reply, an
 // action or a task's finish on GitHub or a tracker ... waits for your yes" - lanes.json's definition of the lane, under its own status pill)
-export const rowWhy = (item, page = null) => (agentGone(item, page) ? unlitWhy(page.rec) : unlitWhy(item?.recommended) || item?.why || "");
+// ...and A WORKING ROW WHOSE MODEL ANSWERS SLOWER THAN ITS USUAL SAYS THAT (taskstate `slow`, aiusage.pace) - the chat's working line says the same
+export const rowWhy = (item, page = null) => (agentGone(item, page) ? unlitWhy(page.rec) : statusOf(item?.tid, item?.State)?.slow || unlitWhy(item?.recommended) || item?.why || "");
 // a TASK'S STATE (taskstate.py: a lane, or `theirs`, `agentdone`, `closed`, `dropped`) - the Tasks list's row, and a task with no rail row
 export const stateStatus = (key) => {
   const m = key && taskStateMeta(key);

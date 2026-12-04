@@ -4965,6 +4965,10 @@ class SQLiteStore:
         q, p = 'SELECT * FROM brainroute WHERE At>=?', [since]
         if task_id is not None: q, p = q + ' AND TaskId=?', p + [int(task_id)]
         return self._rows(q + ' ORDER BY Id DESC LIMIT ?', p + [int(limit)])
+    def brain_paces(self, since: str, limit: int = 20000) -> list:
+        "Each route row's time and calls since `since`, newest first - only what aiusage.pace reads, never the reason or the words."
+        return self._rows('SELECT Id, At, Job, TaskId, Pick, Model, Ran, Tier, Ms, Calls, Sid FROM brainroute WHERE At>=? ORDER BY Id DESC LIMIT ?',
+                          (since, int(limit)))
     def brain_route_of_session(self, sid: str):
         return self._one('SELECT * FROM brainroute WHERE Sid=? ORDER BY Id DESC LIMIT 1', (str(sid),))
     # ── how hard a task's work is, and what data it carries (triage's judgements; brainroute reads them) ────────

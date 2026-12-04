@@ -503,7 +503,13 @@ export const waitingChips = (pending, came = "") => {
 // wait - "Opening youtube.com in the browser - 25s" - from its row's own start (`at`, epoch seconds) on the clock `now` (ms)
 export const WAIT_SAID = 5;
 const waited = (st, now) => { const s = now && st?.at ? Math.floor(now / 1000 - st.at) : 0; return s >= WAIT_SAID ? s : 0; };
-export const workingLine = (parts, label, { starting = false, later = false, ask = "", thinking = "", open = false, now = 0 } = {}) => {
+// ...AND A MODEL ANSWERING SLOWER THAN ITS USUAL IS SAID BESIDE IT (the owner, 2026-12-04: a hard model at 45-60 s a call read as stuck): the
+// task's status says it while its calls are slow (taskstate `slow`, aiusage.pace), and it goes once they are back to usual
+export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
+  const line = working_(parts, label, o);
+  return slow && !o.ask ? `${line.replace(/…$/, "")} · ${slow}` : line;
+};
+const working_ = (parts, label, { starting = false, later = false, ask = "", thinking = "", open = false, now = 0 } = {}) => {
   if (ask) return ask;
   // the newest thing the turn did: its last step, or an edit made after it (an edit is a part of its own, editRow)
   const newest = (parts || []).flatMap((p) => (p.type === "work" ? (p.steps || []).map((st) => ({ st, row: String(label(st) || "") }))

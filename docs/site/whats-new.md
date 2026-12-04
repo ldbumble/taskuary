@@ -2,6 +2,27 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.7.1 - 2026-12-04
+
+- Suggestions list every connected system's own objects by one road, not a database's tables alone
+- An act that needs the agent after his press is its own card, never a tab
+- His press on a held send covers that site's own submit of its words, whatever its label
+- A model's own citation markers never reach his screen
+- A settled card keeps its whole body, and code is drawn whole on every card
+- A restart keeps the task on his screen, and his press reads under way from its claim
+- A task open works out its held reads' roots once, not once a card
+- Opening a task starts no process and reads its chat once
+- A finished turn's rows keep their plain words: the one line every surface says of a call (tests/test_chatlog pins it)
+- Update can never leave a broken install: final quit, folder-wide wait, atomic swap, self-check
+- spawn.output goes through popen again; only once closing does it bypass the gate
+- A model answering slower than its usual says so on the task's working line and rail row
+- Prompt completion offers his skills and routines, by the same road as tasks
+- An agent adds a skill on his one press - alone, or carried on the routine that uses it
+- A step another model answered says so on the working line: "Neon did not answer - Hydrogen took this step"
+- A failed or restart-cut press is told to its agent again; the ai_usage stand-in takes install
+- A card's newest word stands whichever of the page's reads brought it; a press under a working turn is read as it lands
+- Evals: a task that has the browser finds browser and hand_over listed up front, as every road lists them
+
 ## 0.4.7.0 - 2026-12-04
 
 - SubQ's guide names Ranked by in its own sentence, so its 'pick it' points where the brain pickers are

@@ -184,21 +184,21 @@ class SupersedeTests(Base):
         self.assertEqual(spawned, [('reply_to_agent', rid)])                       # the SAME review, the agent's to write again - never a second one
         self.assertEqual(len(self.s.list_reviews('pending')), 1)
 
-    def test_a_second_line_judged_a_task_still_repoints_the_pending_reply_and_hands_it_to_the_agent(self):
-        """Ray asked for the budgets link, then wrote again asking for access to the files. Triage
-        called the second mail a task, so the draft was ONLY marked behind: still pinned to the
-        first mail, warned as stale, with nothing behind the warning but a Refresh link (TQ-0665,
-        2026-09-21). What the new line was judged to be does not change that a reply is owed to it."""
+    def test_her_second_line_judged_a_task_ends_the_draft_she_wrote_past_and_goes_to_the_agent(self):
+        """Ray asked for the budgets link, then wrote again asking for access to the files, before the draft went. What the new line
+        was judged to be does not change that it is owed (TQ-0665, 2026-09-21: the draft was only marked behind, nothing behind the
+        warning). Her newer mail ends the reply that waited for her earlier one (walk 42): set aside, never left lit answering what is
+        no longer her last word, and her line goes to the agent - or the task says why it cannot start. Stamped so: on a slow runner
+        her mail landed a second after the draft, on a fast one in the same second, and the old rule held only there."""
         tid, first, rid = mail_task(self.s)
-        spawned = []
+        self.s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (stamp(-30), stamp(-30), rid))
         llm = lambda *a, **k: json.dumps({'intent': 'task', 'kind': 'coding', 'why': 'he needs access granted'})
-        with mock.patch.object(ingest, '_spawn', side_effect=lambda f, *a: spawned.append((f.__name__, a[2] if len(a) > 2 else None))):
-            out = ingest.ingest_message(self.s, mail('I also need access to the census files.', 'm:second'), llm=llm)
-        rv = self.s.get_review(rid)
+        out = ingest.ingest_message(self.s, mail('I also need access to the census files.', 'm:second'), llm=llm)
         self.assertEqual(out['task_id'], tid)
-        self.assertNotEqual(rv['MessageId'], first)                                # re-pointed at the line it must answer
-        self.assertIn(('reply_to_agent', rid), spawned)                            # ...and the agent's to write from it
-        self.assertEqual(len(self.s.list_reviews('pending')), 1)
+        self.assertEqual(self.s.get_review(rid)['Status'], 'superseded')               # ...over, his edits kept where it stands
+        self.assertEqual(self.s.list_reviews('pending'), [])                          # ...no card left lit answering her first mail
+        said = [c['Body'] for c in self.s.list_comments(tid)]
+        self.assertTrue(any(b.startswith('No agent started:') for b in said), said)    # ...a stranger held here: the task says why, never silence
 
     def test_a_reply_nobody_wrote_yet_stays_owed_to_whom_it_was_raised_for_when_somebody_else_writes(self):
         """The owner, 2026-11-15: "shouldn't the agent decide this. It's not a hard coded decision." Gail asked, the reply owed to her waited

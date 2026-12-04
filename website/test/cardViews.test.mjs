@@ -47,17 +47,7 @@ test("each pressed card says its press as the view marks it", () => {
   }
   assert.deepEqual(rowState(at("bulk", "failed"), null), { failed: at("bulk", "failed").view.error });
   assert.deepEqual(rowState(at("bulk", "done"), null), { done: true });
-  assert.deepEqual(rowState(at("tabs", "moved"), null), { moved: true });
   assert.deepEqual(rowState(at("bulk", "pending"), null), { waiting: true });
-});
-
-test("a tab moved to the card below says so on its own card, never a not-done he never pressed (walk 5: Reddit read ✗ Not posted)", async () => {
-  const row = at("tabs", "moved"), st = actState(cardOf(row));
-  assert.ok(st.moved && !st.live && !st.failed, JSON.stringify(st));
-  assert.equal(st.said, "Moved to the card below");
-  const html = (await page()).card(row, false);
-  assert.doesNotMatch(html, /Not posted|✗/, "no ✗ on a tab he never pressed");
-  assert.match(html, /Moved to the card below/);
 });
 
 // ...AND THE SAME ROWS THROUGH THE COMPONENTS THEMSELVES, server-rendered (as oneReviewCard.test.mjs draws them): every cell draws, and a

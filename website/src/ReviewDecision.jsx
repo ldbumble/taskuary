@@ -832,7 +832,6 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : handed ? "Handed to the agent" : st.said}`,
     line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
-    : st.moved ? { mark: "moved", label: `↓ ${st.said}` }
     : !st.live && !st.failed ? { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}

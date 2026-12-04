@@ -6,10 +6,9 @@
 import { actionFor, wordsOf } from "./actionCard.js";
 import { label } from "./buttons.js";
 
-// ── the server's rules, for a row that came without its view (taskuary/card.py state_of, view; proposals.passed; cardqueue.moved/handed) ──
+// ── the server's rules, for a row that came without its view (taskuary/card.py state_of, view; proposals.passed; cardqueue.handed) ──
 const PASSED = ["set aside when you moved on", "not needed - the agent finished without it", "the browser left the page it was held on", "replaced by the routine's next run"];
 const FAILED = ["it failed - the agent was told and goes on from there", "not run - a step before it failed"];
-const MOVED = "moved to the card below - Taskuary raises it again once the work on the tab pressed is over";
 const REPLACED = "superseded - a later turn's reply took its place";
 export const REPLACED_SAID = "Replaced by the agent's later reply";
 const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { approved: "yes", sent: "yes", edited: "edited", rejected: "no", no_reply: "no", closed_unsent: "no" };
@@ -32,11 +31,11 @@ export const HANDING = "Handing it over to the agent…";
 // ...a row read by those rules: the demo world's, a test's - and what a press answered before the next read brings its view
 export const built = (r) => {
   if (!r) return EMPTY;
-  const state = stateOfRow(r), verb = ["done", "handed"].includes(state) ? VERBS[r.Status] ?? null : null, moved = r.Status === "superseded" && r.DecideNote === MOVED;
-  const mark = state === "done" ? (verb === "no" ? "dismissed" : "approved") : moved ? "moved" : MARKS[state] || "";
+  const state = stateOfRow(r), verb = ["done", "handed"].includes(state) ? VERBS[r.Status] ?? null : null;
+  const mark = state === "done" ? (verb === "no" ? "dismissed" : "approved") : MARKS[state] || "";
   const waits = state === "pending" && r.Status === "pending";
   return { id: r.ReviewId, state, verb, words: "", mark, error: errorOf(r), url: String(result(r).url || ""), presses: [],
-    waits, lit: waits, aside: moved ? "Moved to the card below" : mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",
+    waits, lit: waits, aside: mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",
     doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || ""), post: "" };      // ...where a post he pressed stands is the server's alone (cardqueue.post_state)
 };
 const asideOf = (r) => ({ "not needed - the agent finished without it": "Not needed - the agent finished without it",
@@ -69,9 +68,6 @@ export const actState = (row, live = true) => {
   if (v.state === "pending" && live) return { live: true };
   // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
   if (v.state === "failed") return { done: false, failed: true, said: "" };
-  // ...A TAB MOVED OFF ITS CARD (cardqueue.move_on) WENT NOWHERE AND WAS NOT REFUSED (walk 5: Reddit's tab read "✗ Not posted" while it waited
-  // to come back below): it says where it went, never a not-done he never pressed
-  if (v.mark === "moved") return { done: false, moved: true, said: v.aside || "Moved to the card below" };
   // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30); only his own no is "dismissed"
   const aside = ASIDE.find((a) => v.aside.startsWith(a));
   return { done: false, said: aside ? `${aside} - ${w.undone.toLowerCase()}` : v.mark === "dismissed" ? `${w.undone} · dismissed` : w.undone };
@@ -90,7 +86,7 @@ export const notDone = (r) => (isFailed(r) ? { mark: "failed", label: "✗ Faile
 export const stepState = (r) => { const v = viewOf(r);
   return ["pending", "pressed"].includes(v.state) ? "waiting" : ["approved", "handed"].includes(v.mark) ? "ran" : v.state === "failed" ? "failed" : "dismissed"; };
 
-// WHERE EACH ROW OF A BULK CARD STANDS (bulkCard): done, failed (its error), left out, set aside as the chat moved on, moved, or waiting.
+// WHERE EACH ROW OF A BULK CARD STANDS (bulkCard): done, failed (its error), left out, set aside as the chat moved on, or waiting.
 // `run`: the card's run, and what it said of each row (bulkcard.summary rows)
 export const running = (run) => ["running", "cancelling"].includes(run?.state);
 export const rowState = (r, run) => {
@@ -100,7 +96,6 @@ export const rowState = (r, run) => {
   // ...a send that did not go still waits on the card (bulkcard.summary): once the run is over, ticked for the next press, its error beside it
   if (said) return open && !running(run) ? { waiting: true, failed: said } : { failed: said };
   if (v.mark === "aside") return { aside: true };
-  if (v.mark === "moved") return { moved: true };
   if (v.state === "failed") return { failed: v.error };
   return open ? { waiting: true } : { left: true };
 };

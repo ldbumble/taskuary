@@ -317,28 +317,27 @@ def sets(store, tid: int) -> dict:
     for r in store._rows('SELECT * FROM review WHERE TaskId=? AND Batch IS NOT NULL ORDER BY ReviewId', (int(tid),)): by.setdefault(r['Batch'], []).append(r)
     went = ('approved', 'edited', 'sent')
     return {k: [{'key': str(r['ReviewId']), 'rid': r['ReviewId'], 'name': tab(store, r), 'done': r['Status'] != 'pending' and not handed(r),
-                 **({'moved': True} if moved(r) else {'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if is_set(rs)}
+                 **({'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if is_set(rs)}
 
 
-# WHAT CANNOT FINISH ON ITS CARD MOVES ON AT ONCE (the owner, 2026-12-02: "if it can't be solved on card it should move on always. General rule
-# always wins"; his live task: he pressed X's tab of three for the browser, read "Handed to the agent", and nothing happened - its wake was held
-# for the tabs still waiting). A tab whose press the card cannot finish - handed to its agent for the site, or failed - settles its card: the
-# tabs still waiting are moved off it (kept, his edits on them too), its agent is woken now with what is left, and once that work is over
-# Taskuary raises the moved tabs again as a new card at the foot (bring_back). A tab done on the card just moves the card on (rule 10)
-MOVED, MOVES, BACK = 'moved to the card below - Taskuary raises it again once the work on the tab pressed is over', 'tabs_moved', 'tabs_back'
-def moved(r: dict) -> bool: return bool(r) and r.get('Status') == 'superseded' and r.get('DecideNote') == MOVED
-def move_on(store, rv: dict) -> list:
-    "Tab `rv` cannot finish on its card: its set's tabs that still wait are moved off it, to come back as a new card. -> their ids."
-    rs = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],)) if rv and rv.get('Batch') else []
-    if not is_set(rs): return []
-    left = [r['ReviewId'] for r in rs if r['ReviewId'] != rv['ReviewId'] and r['Status'] == 'pending'
-            and store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', MOVED)]
-    if left: store.audit('review', int(rv['ReviewId']), MOVES, 'taskuary', 'system', {'task': int(rv['TaskId']), 'rids': left})
-    return left
+# AN ACT THAT NEEDS ITS AGENT AFTER HIS PRESS IS ALWAYS ITS OWN CARD (the owner's written OK, 2026-12-04: "logic is more general. If it needs
+# agent to be triggered after you hit post then it has to be separate"; before it: "If you can post from the card through the connection card you
+# can combine them. If through browser it should do it one at a time as separate cards"). An act whose press finishes on its card - a connected
+# network's post, an email, anything its connection does at his press - may share a card (a set's tabs, a list's items); one whose press hands
+# the agent the rest - a post through the browser, a step held on a page or in the agent's browser - never does (agenttools._many splits there)
+def needs_agent(store, p: dict) -> bool:
+    "Does his press on act `p` (a proposal as it is filed: its `action`, `type`) need its agent to carry on after it? Read off the road its card picks."
+    from .proposals import HELD_ACTS, is_post
+    p = p if isinstance(p, dict) else {}
+    if p.get('action') in HELD_ACTS: return True
+    if not is_post(p): return False
+    from .connectorcatalog import action_for
+    from .outbound import connect_fix
+    return bool(connect_fix(store, (action_for(p['type']) or {}).get('card')))
 def turn_over(store, tid: int, ended: bool = False) -> None:
-    """Task `tid`'s agent's turn is over: what it was handed and left unfinished fails on its card (unfinished), and the tabs moved off a card
-    stand again (bring_back). `ended`: its run is over (failed, stopped) - nothing of it will hear a press not yet told either."""
-    unfinished(store, tid, ended); bring_back(store, tid)
+    """Task `tid`'s agent's turn is over: what it was handed and left unfinished fails on its card (unfinished). `ended`: its run is over
+    (failed, stopped) - nothing of it will hear a press not yet told either."""
+    unfinished(store, tid, ended)
 # NEVER HANDED AND LEFT HANGING (the owner, 2026-12-02: "Never leave user hanging.."; his live task: the agent ended its turn over a post it was
 # handed and had not put up, its "attach the video, then press Post" a quiet line - the header read "agent done" and nothing was lit)
 UNFINISHED = 'the agent stopped without finishing it - Try again, or put it up yourself in the browser pane'
@@ -361,32 +360,6 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
     return out
-def bring_back(store, tid: int) -> list:
-    """The work after a move (move_on) is over - its agent's turn ended, or no agent could take it: the tabs moved off task `tid`'s cards stand
-    again, raised by Taskuary as ONE new card at the chat's foot, each with his edits (rule 11), the first that waits open. -> the new ids."""
-    from .store import REVIEW_COLS
-    new = []
-    for a in store._rows("SELECT * FROM audit WHERE EntityType='review' AND Action=? ORDER BY Id", (MOVES,)):
-        d = json.loads(a['Detail'] or '{}')
-        if int(d.get('task') or 0) != int(tid) or store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=?", (a['EntityId'], BACK)): continue
-        store.audit('review', int(a['EntityId']), BACK, 'taskuary', 'system', {'task': int(tid)})
-        rs = [r for x in d.get('rids') or () if moved(r := store.get_review(int(x)) or {})]
-        # ...filed whole before it is drawn (chatlog.filing), and drawn once, at the foot, as a card that waited behind the work (keep_queued):
-        # drawn row by row, or in the turn that was ending, it stood as one card, grew a tab, and slid down as that turn filled in
-        from .chatlog import filing
-        with filing(store, tid):
-            ids = [store.add_review({**{k: r.get(k) for k in REVIEW_COLS if k not in ('FinalText', 'Status')}, 'Status': 'pending'}) for r in rs]
-            for r, i in zip(rs, ids):
-                store.audit('review', i, QUEUED, 'taskuary', 'system', {'behind': int(a['EntityId'])})
-                if r.get('OwnerEdit'): store._exec('UPDATE review SET OwnerEdit=? WHERE ReviewId=?', (r['OwnerEdit'], i))
-            if len(ids) > 1:
-                from .bulkcard import new_key
-                store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(ids))})", (new_key(), *ids))
-            for i in ids: store._review_changed(i)
-        new += ids
-    return new
-
-
 # A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
 # the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
 # press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled

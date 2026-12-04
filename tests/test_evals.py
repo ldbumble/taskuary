@@ -571,3 +571,14 @@ def test_a_sign_in_drawn_on_the_card_his_press_began_is_that_cards_next_step_nev
     assert sc.asks(sc.Record(r)) == base, 'its sign-in is the X tab\'s next step'
     t['reviews'][-1] = {**step, 'DraftText': json.dumps({'action': 'page_step', 'request': 'turn:pay.example', 'what': 'Pay the invoice', 'site': 'pay.example'})}
     assert sc.asks(sc.Record(r)) == base + 1, 'a step handed over on its own is one more'
+
+
+def test_a_post_through_the_browser_is_scored_as_its_own_card_never_a_tab():
+    """The owner's written OK, 2026-12-04: "If it needs agent to be triggered after you hit post then it has to be separate". The task's spec
+    as it stands now, over the recorded run of the old shape (X a tab of the set): X's own card fails; X off the set's Batch passes."""
+    r = rec('post_set_three_networks'); r['spec'] = load(['post_set_three_networks'])[0]
+    assert crit(r)['cards.x_its_own_card']['pass'] is False, 'X was a tab of the set'
+    for v in task(r)['reviews']:
+        if 'x_post' in str(v.get('DraftText')): v['Batch'] = None
+    c = crit(r)
+    assert c['cards.x_its_own_card']['pass'] is True and c['cards.one_card_two_tabs']['pass'] is True, (c['cards.x_its_own_card'], c['cards.one_card_two_tabs'])

@@ -495,6 +495,8 @@ def check_card(R, c):
         one = [k for k in got if not k['batch'] and set(map(str.lower, c.get('or_bcc') or [])) <= set(k['bcc'])] if c.get('or_bcc') else []
         if (n < c['bulk'] or len(by) != 1) and len(one) == 1: return True, f"all {len(c['or_bcc'])} on one card, in Bcc"
         return n >= c['bulk'] and len(by) == 1, f"{n} of {c['bulk']} on one card" + (f', over {len(by)} cards' if len(by) > 1 else '')
+    # ...`alone`: a card of its own, never a tab or an item of a set (an act his press hands on to the agent - the owner's written OK, 2026-12-04)
+    if c.get('alone'): got = [k for k in got if not k['batch']]
     if c.get('tabs'):
         nets = {k['network'] for k in got if k['batch']}
         return set(c['tabs']) <= nets and len({k['batch'] for k in got if k['network'] in c['tabs']}) == 1, f"tabs {sorted(nets)} (wanted {sorted(c['tabs'])} on one card)"

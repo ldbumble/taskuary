@@ -235,8 +235,6 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     from . import cardqueue, connectorcatalog as cat, general, outputs
     rv = store.get_review(int(rid)) or {}
     p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
-    # ...its tabs still waiting leave its card, to come back as a new one once this post is over (cardqueue.move_on, bring_back)
-    cardqueue.move_on(store, rv)
     p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
     store.review_result(int(rid), json.dumps(p))
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit
@@ -251,9 +249,8 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
         for x in (int(rid), *(r['ReviewId'] for r in owed)): store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how})
         store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark)
-    if not told:                                          # ...no agent took it: nothing runs - said on its card, the tabs moved stand again
+    if not told:                                          # ...no agent took it: nothing runs - said on its card
         store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
-        cardqueue.bring_back(store, tid)
     return told
 NO_AGENT = 'handed to no agent'
 

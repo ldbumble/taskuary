@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { PAUSE, QUIET, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
+import { PAUSE, boxKey, cut, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 // a hand-turned clock and timer, so a test says exactly when he paused
@@ -79,21 +79,19 @@ test("the layer behind the words: each token its own piece, and a mark at the ca
 
 // ---- the asks ------------------------------------------------------------------------------------------------------------------
 
-test("a burst asks nothing per keystroke: once he is quiet a moment the things, at a pause Jev's order - stale answers never drawn", async () => {
+// PROMPT COMPLETION ONLY ON PAUSE (the owner, 2026-12-04: "Typing should never be slow.. Prompt completion only on pause.."): nothing is asked
+// while he types - one ask, at his pause, in the decision model's order (its plain order where there is none)
+test("a burst asks nothing per keystroke; one ask at his pause - stale answers never drawn", async () => {
   const w = clockwork(), asked = [], drawn = [];
-  const s = suggester({ ...w, post: async (b) => { asked.push([b.text, b.rank]); return { chips: [b.rank ? ERIN : EMAIL], ranker: b.rank ? "subq" : "plain" }; },
+  const s = suggester({ ...w, post: async (b) => { asked.push([b.text, b.rank]); return { chips: [ERIN], ranker: "subq" }; },
     show: (c, k, ranked) => drawn.push([k, c.map((x) => x.label), ranked]) });
   for (const t of ["e", "em", "email", "email e", "email er"]) { s.typed(t, t.length); await w.pass(40); }
-  assert.deepEqual(asked, [], "(a) nothing while he types");
-  await w.pass(QUIET);
-  assert.deepEqual(asked, [["email er", false]], "(a) once he is quiet a moment: the box as it stands");
+  assert.deepEqual(asked, [], "nothing while he types");
   await w.pass(PAUSE);
-  assert.deepEqual(asked.at(-1), ["email er", true], "(b) once he pauses");
+  assert.deepEqual(asked, [["email er", true]], "one ask, at the pause, for the box as it stands");
   assert.deepEqual(drawn.at(-1), [boxKey("email er", 8), ["Erin Blake"], true]);
 });
 
-// TYPING NEVER WAITS ON SUGGESTIONS (the owner, 2026-12-04: "the typing is now slowed down since it's calculating for prompt completion. Don't
-// like it."): a 40-character burst at 30 ms a key - faster than QUIET - sends no request until it ends, then one plain and one ranked
 test("a 40-character burst sends no request per keystroke, and the same box asked again re-arms nothing", async () => {
   const w = clockwork(), asked = [];
   const s = suggester({ ...w, post: async (b) => { asked.push(b.rank); return { chips: [EMAIL] }; }, show: () => {} });
@@ -101,34 +99,29 @@ test("a 40-character burst sends no request per keystroke, and the same box aske
   for (let i = 1; i <= 40; i++) { s.typed(line.slice(0, i), i); s.typed(line.slice(0, i), i); await w.pass(30); }
   assert.deepEqual(asked, [], "no request during the burst");
   await w.pass(PAUSE);
-  assert.deepEqual(asked, [false, true], "one plain, one ranked, after it");
-  assert.ok(QUIET < PAUSE && QUIET <= 150, "the plain list follows a short quiet gap");
+  assert.deepEqual(asked, [true], "one ask after it");
 });
 
-test("a plain answer never overwrites Jev's order, and a Jev that fails leaves the plain list standing", async () => {
+test("a late answer for words he has typed past is never drawn; a failed ask leaves what stands", async () => {
   const w = clockwork(), drawn = [], waits = [];
   const s = suggester({ ...w, show: (c, k, r) => drawn.push([c.map((x) => x.label), r]),
     post: (b) => new Promise((res, rej) => waits.push([b, res, rej])) });
   s.typed("email er", 8); await w.pass(PAUSE);
-  const [[plain, plainDone], [ranked, rankDone]] = waits;
-  assert.equal(plain.rank, false); assert.equal(ranked.rank, true);
-  rankDone({ chips: [ERIN, EMAIL] }); await w.pass(0);
-  plainDone({ chips: [EMAIL, ERIN] }); await w.pass(0);
-  assert.deepEqual(drawn, [[["Erin Blake", "Email"], true]], "the late plain answer is not drawn over Jev's");
-  s.typed("email eri", 9); await w.pass(PAUSE);
-  waits[2][1]({ chips: [EMAIL, ERIN] }); await w.pass(0);
-  waits[3][2](new Error("slow")); await w.pass(0);
-  assert.deepEqual(drawn.at(-1), [["Email", "Erin Blake"], false], "a failed rank leaves (a)'s list, never a blank one");
+  s.typed("email eri", 9);
+  waits[0][1]({ chips: [ERIN] }); await w.pass(0);
+  assert.deepEqual(drawn, [], "the answer for 'email er' is nobody's once he typed on");
+  await w.pass(PAUSE); waits[1][2](new Error("slow")); await w.pass(0);
+  assert.deepEqual(drawn, [], "a failed ask draws no blank list over what stands");
 });
 
 test("typing on aborts what was asked; the server's off quiets the box", async () => {
   const w = clockwork(), aborted = [], asked = [];
   const s = suggester({ ...w, show: () => {}, post: (b, signal) => { asked.push(b.text); signal?.addEventListener?.("abort", () => aborted.push(b.text)); return new Promise(() => {}); } });
-  s.typed("draft", 5); await w.pass(QUIET); s.typed("draft the", 9);
+  s.typed("draft", 5); await w.pass(PAUSE); s.typed("draft the", 9);
   assert.deepEqual(aborted, ["draft"]);
   const q = suggester({ ...w, show: () => {}, post: async (b) => { asked.push(`q:${b.text}`); return { chips: [], why: "off" }; } });
   q.typed("reply", 5); await w.pass(PAUSE); q.typed("reply to", 8); await w.pass(PAUSE);
-  assert.deepEqual(asked.filter((a) => a.startsWith("q:")), ["q:reply", "q:reply"], "nothing more once it said off");
+  assert.deepEqual(asked.filter((a) => a.startsWith("q:")), ["q:reply"], "nothing more once it said off");
 });
 
 test("after a send nothing is drawn or asked for those words until he types again", async () => {
@@ -138,7 +131,7 @@ test("after a send nothing is drawn or asked for those words until he types agai
   s.typed("email er", 8); await w.pass(PAUSE * 2);
   assert.deepEqual(asked, [], "the words he sent, put back by a refused start, are not asked again");
   s.typed("email er today", 14); await w.pass(PAUSE);
-  assert.deepEqual(asked, ["email er today", "email er today"]);
+  assert.deepEqual(asked, ["email er today"]);
 });
 
 // ---- the keys ----------------------------------------------------------------------------------------------------------------

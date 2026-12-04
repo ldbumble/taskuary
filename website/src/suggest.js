@@ -1,14 +1,12 @@
 // WHAT HE CAN PICK AS HE TYPES (the owner, 2026-12-03: "it's not just suggesting next word but also action cards, like email something ...
 // where you can select action or people while typing"): one controller behind every prompt box (AgentSummary.OneBox, SuggestChips).
 // TYPING NEVER WAITS ON IT (the owner, 2026-12-04: "the typing is now slowed down since it's calculating for prompt completion. Don't like
-// it."): a keystroke only re-arms a timer. After a short quiet gap (QUIET ms) POST /api/suggest is asked for the things the words under the
-// caret may stand for (plain match on the server, a few ms) and, after a pause (PAUSE ms), once more in the decision model's order
-// (suggest.py (b)) - never a request per keystroke. Typing again cancels both; only the answer for the box as it stands now is ever drawn,
-// and a ranked answer is never overwritten by a plain one. Nothing here writes his words: an answer draws the list, never the box.
+// it." - "Prompt completion only on pause.."): a keystroke only re-arms a timer. At his pause (PAUSE ms) POST /api/suggest is asked once, in
+// the decision model's order (suggest.py (b); its plain order where there is none) - never a request while he types. Typing again cancels it;
+// only the answer for the box as it stands now is ever drawn. Nothing here writes his words: an answer draws the list, never the box.
 // A pick is a TOKEN in his words - one unit - and nothing here sends, writes or runs: Enter sends his line, and the tokens in it
 // go with it as {kind, id, label} for the server to read again (suggest.facts).
 export const PAUSE = 250;
-export const QUIET = 120;            // the quiet gap in his typing before the plain list is asked for
 export const TARGET_MS = 300;        // a list within this of a pause feels live
 const QUIET_MS = 60000;             // the server said off: nothing is asked for a minute
 export const KIND_WORDS = { action: "Act", person: "Person", system: "Connection", table: "Table", task: "Task", file: "File", note: "Hub note" };
@@ -126,10 +124,10 @@ export function placeList(caret, box, winH, winW, width = 360, gap = 6) {
 // ---- the asks ---------------------------------------------------------------------------------------------------------------
 // `post(body, signal)` -> {chips, ms, ranker, why}; `show(chips, key, ranked)` draws them for the box `key` ([] hides). `clock` for tests.
 export const boxKey = (text, caret) => `${caret}\u0000${text}`;
-export function suggester({ post, show, pause = PAUSE, quiet = QUIET, clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+export function suggester({ post, show, pause = PAUSE, clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
   timer = setTimeout, untimer = clearTimeout }) {
-  let wait = null, soon = null, flights = [], seq = 0, quietUntil = 0, went = null, ranked = {}, armed = null;
-  const cancel = () => { if (wait) untimer(wait); if (soon) untimer(soon); wait = soon = null; armed = null; flights.forEach((c) => c.abort()); flights = []; };
+  let wait = null, flights = [], seq = 0, quietUntil = 0, went = null, ranked = {}, armed = null;
+  const cancel = () => { if (wait) untimer(wait); wait = null; armed = null; flights.forEach((c) => c.abort()); flights = []; };
   const ask = (mine, body, k, at) => {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : { abort() {}, signal: null };
     flights.push(ctrl);
@@ -155,14 +153,13 @@ export function suggester({ post, show, pause = PAUSE, quiet = QUIET, clock = ()
       if (clock() < quietUntil) return;
       armed = k;
       const at = clock(), body = { text: t, caret, ...more };
-      // ...nothing on the keystroke itself: the plain list once he is quiet a moment, the ranked one at a pause
-      soon = timer(() => { soon = null; if (mine === seq) ask(mine, { ...body, rank: false }, k, at); }, Math.min(quiet, pause));
+      // ...nothing while he types (the owner, 2026-12-04: "Typing should never be slow.. Prompt completion only on pause.."): one ask, at his pause
       wait = timer(() => { wait = null; if (mine === seq) ask(mine, { ...body, rank: true }, k, at); }, pause);
     },
     cancel,
     // ...he sent these words: the list goes, and nothing is drawn or asked for them again until the box holds other words
     sent(text) { cancel(); seq++; went = String(text ?? ""); show([], boxKey(went, went.length), false); },
-    get pending() { return !!(wait || soon || flights.length); },
+    get pending() { return !!(wait || flights.length); },
   };
 }
 

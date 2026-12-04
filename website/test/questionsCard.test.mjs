@@ -110,11 +110,11 @@ test("a question asked in words is the questions card, answered as one line, and
   assert.deepEqual([...free.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
   assert.doesNotMatch(free, /data-tq-ask-line=|data-tq-ask-choice=|data-tq-press=|<input|<textarea/, "the question alone");
   const done = asked([{ ...ONE[0], open: false, answer: "Approvals that wait" }], null);
-  assert.doesNotMatch(done, /✓ Answered/, "no chip: the ✓ is on the question");
+  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "its one result mark, where every card has it");
   // ...HIS WORDS ARE HIS LINE IN THE CHAT, NEVER DRAWN A SECOND TIME ON THE CARD (walk 28 Q1: in "✓ Answered" and again as his "You" line; a
-  // line that is taken away breaks locked rule 10, so the card is what stops repeating them): the question stays, ticked
+  // line that is taken away breaks locked rule 10, so the card is what stops repeating them): the question stays
   assert.doesNotMatch(done, /data-tq-ask-answer=|Approvals that wait/, "the answer is not restated");
-  assert.deepEqual([...done.matchAll(/data-tq-ask-question="">.*?data-tq-ask-said=""[^>]*>✓<\/span>([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
+  assert.deepEqual([...done.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
   assert.deepEqual([...done.matchAll(/<button[^>]*disabled=""[^>]*data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Skip today"], "its choice stays, greyed");
   assert.doesNotMatch(done, /data-tq-kept-press="approve"|data-tq-kept-took/, "no Send it never drew, and nothing marked a second time");
   assert.doesNotMatch(done, /<textarea|<button(?![^>]*disabled="")|data-tq-press=/, "nothing left to press or type");
@@ -131,11 +131,11 @@ test("his line in the box carries the picks he made on a card it answers, each t
   assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "a pick let go goes nowhere");
 });
 
-test("a questions card answered by his line in the chat ticks its questions and does not repeat his words", async () => {
+test("a questions card answered by his line in the chat says Answered once, where every card says it, and does not repeat his words", async () => {
   const { settled } = await page();
   const was = JSON.parse(pressed.FinalText), html = settled({ ...pressed, FinalText: JSON.stringify({ ...was, result: { ...was.result, by_line: true } }) });
-  assert.doesNotMatch(html, /✓ Answered</, "no press was made: no chip"); assert.doesNotMatch(html, /data-tq-ask-answer=/);
-  assert.equal((html.match(/data-tq-ask-said=/g) || []).length, P.questions.length);
+  assert.equal((html.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "one result mark"); assert.doesNotMatch(html, /data-tq-ask-answer=/);
+  assert.doesNotMatch(html, /data-tq-ask-said=/, "never a tick on each question as well");
 });
 
 test("a choice for his own words opens his box: his words are the answer, with its label - the label alone answers nothing", async () => {

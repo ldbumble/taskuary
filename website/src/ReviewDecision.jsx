@@ -509,8 +509,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...the words it stands with once settled: as they went (the receipt keeps his edit), else as they were drawn while it waited - never a JSON
   const kept = !shut ? "" : sp?.text || (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : over ? String(r.FinalText || r.DraftText || "") : "");
   const after = sp ? { mark: "sent", label: sentMark(sp), line: `${sentSaid(sp)}${sp.at ? ` · ${fmtDateTime(sp.at)}` : ""}` }
-    // ...a questions card his line in the chat answered took no press: its ✓ is on each question, never a chip
-    : done && byLine(receiptOf(r)) ? null
+    // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
+    : done && byLine(receiptOf(r)) ? ANSWERED
     : done ? ((o) => ({ mark: o.mark, label: o.label, line: o.line, ...(o.url ? { link: { href: o.url, text: o.url.replace(/^https?:\/\//, "").slice(0, 80) } } : {}) }))(outcomeOf(r))
     : over ? { mark: r.Status === "rejected" ? "dismissed" : "discard", label: `✗ ${upFirst(reviewStatusLabel(r.Status))}` } : null;
   // ...TO, THEN CC AND BCC AS A MAIL CLIENT DRAWS THEM (the owner, 2026-11-13: "make it look normal"): "Cc" and "Bcc" at the To line's end,
@@ -668,6 +668,8 @@ export function SentReview(p) {
 // the questions it raises together, at the foot of the turn that asked - a pick where it gave choices, the question alone where it gave none.
 // The box answers it (his line); where every question has choices its Send is that line too (`onAnswer`, the box's own road). Answered, each
 // question is ticked - his words are his line in the chat, never drawn on the card a second time
+// ...answered, by its picks or by his line: the one mark a questions card settles with, on either card
+const ANSWERED = { mark: "approved", label: "✓ Answered" };
 export function AskedCard({ qs, onAnswer = null }) {
   const [answers, setAnswers] = useState([]), [going, setGoing] = useState(false), [err, setErr] = useState("");
   const open = askedOpen(qs) && !!onAnswer, line = answerLine(qs, answers), done = !open && (qs || []).some((q) => q.answer);
@@ -683,7 +685,7 @@ export function AskedCard({ qs, onAnswer = null }) {
   // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
   const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
   // ...answered or passed, the same card: its choices greyed, his pick marked (ReviewCard `settled`)
-  return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open}
+  return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={done ? ANSWERED : null}
     press={typed(askedCard(qs), answers) ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", marks: false, run: () => send(), disabled: going || !line || unwritten(askedCard(qs), answers), spin: going }] : []} />;
 }
 

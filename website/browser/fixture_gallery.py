@@ -211,7 +211,8 @@ def install(app, store):
             run.gallery = True; browsergate._run = run
         args = body.get("args") or ["click", "@e20"]
         return proposals.queue(store, tid, {"action": "browser_act", "sid": sid, "args": args, "command": " ".join(["agent-browser", *args]), "what": body["what"],
-                                            "site": body.get("site") or "", "url": PAGES.get(sid, "")}, "taskuary")
+                                            "site": body.get("site") or "", "url": PAGES.get(sid, ""),
+                                            **({"fields": body["fields"]} if body.get("fields") else {})}, "taskuary")
 
     @app.post("/api/fixture/gallery/signin")
     def gallery_signin(body: dict = Body(...)):

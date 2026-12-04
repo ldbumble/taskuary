@@ -134,7 +134,7 @@ const SHAPES = {
   replyversions: async () => { const t = await task("Erin asks to move the review", "Answer Erin.", { mail: "Hi Alex, could we move the vendor review to Thursday 2pm? Erin" });
     await agent(t, "propose", { kind: "reply", versions: [{ label: "Yes", text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },
       { label: "Keep Friday", text: "Hi Erin,\n\nThursday is full for me - can we keep Friday at 10?\n\nAlex" }] });
-    await end(t, "Two versions of the reply to Erin - a yes and a no; pick one."); return { ...t, press: [[(page) => page.click("[data-tq-pick-choice='1']").then(() => "picked version 1"), "picked", 1500]] }; },
+    await end(t, "Two versions of the reply to Erin - a yes and a no; pick one."); return { ...t, press: [[(page) => page.click("[data-tq-picks] li:nth-child(2) button").then(() => "picked version 1"), "picked", 1500]] }; },
   chatreply: async () => { const t = await task("Erin asks on WhatsApp", "Answer Erin.", { mail: "Are the plans ready?", channel: "whatsapp" });
     await agent(t, "propose", { kind: "reply", text: "Yes - the plans are on their way, Erin." }); await end(t, "The reply is set up."); return t; },
   post: async () => { const t = await task("LinkedIn post, connected", "Post about the expense tools on LinkedIn."); await files(t, "expense-tools.png");
@@ -213,6 +213,16 @@ const SHAPES = {
   syswrite: async () => { const t = await task("Move the ticket to Done", "Move NW-12 to Done."); const w = await fx("world", { connect: ["jira"], lands: ["jira_move"] });
     await agent(t, "run_system", { type: "jira_move", connector_id: w.connectors.jira, item: "NW-12", status: "Done" });
     await end(t, "The move is set up for your press."); return { ...t, press: [[/^Approve$/, "approved"]] }; },
+  // ...a form the agent filled on a page, its Submit held for his press with the values it sends (browsergate): the form review card
+  form: async () => { const t = await task("Register with the caterer", "Fill in the caterer's order form."); await fx("session", { taskId: t.taskId, url: "https://order.vendor.example/form" });
+    await fx("browserhold", { taskId: t.taskId, what: "Press Submit on the order form", site: "order.vendor.example", args: ["click", "@e12"],
+      fields: [{ t: "text", v: "Northwind" }, { t: "text", v: "Gail Moreno" }, { t: "textarea", v: "Lunch for 40 on March 12, vegetarian options for 8." }] });
+    await end(t, "The order form is filled in; its Submit waits for your press."); return { ...t, press: [[/^Approve$/, "approved"]] }; },
+  // ...a meeting set up from who is free when (calwrite.from_people): the invite card with its slot grid
+  meeting: async () => { const t = await task("Book the vendor review", "Find a time with Erin and Gail for the vendor review.");
+    await agent(t, "set_up_meeting", { subject: "Vendor review", minutes: 30, people: [{ name: "erin@northwind.example", ranges: [{ day: "2026-12-08", from: "10:00", to: "12:00" }] },
+      { name: "gail@northwind.example", ranges: [{ day: "2026-12-08", from: "11:00", to: "15:00" }] }] });
+    await end(t, "The invite for Monday 11:00 is set up."); return { ...t, press: [[/^Send/, "sent"]] }; },
   bulk: async () => { const t = await task("Tell the three approvers", "Tell Erin, Gail and Paula the portal goes live Monday.");
     await agent(t, "propose", { kind: "email", items: LETTERS, why: "one note to each approver" }); await end(t, "Three emails, one card.");
     return { ...t, before: () => api("/api/fixture/outbox", { delay: 2.5 }), after: () => api("/api/fixture/outbox", { delay: 0.6 }),
@@ -411,7 +421,7 @@ try {
         const d = await yes(t); await api("/api/fixture/outbox", { delay: 0.6 }); await fx("world", { lands: ["linkedin_post", "jira_comment", "jira_move", "quickbooks_bill"] }).catch(() => {}); return d; },
       restart: async (t) => { await fx("down", { taskId: t.taskId }); await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); await watch(); await sleep(400); return `restarted; ${await yes(t)}`; } };
     const KINDS = (process.env.KINDS || "email,reply,replyversions,chatreply,post,postbrowser,postset,postline,reddit,push,comment,jira,qbobill,syswrite,settings,skill,bulk,bulkposts,line,shell,handover,signin,"
-      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
+      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,form,meeting,signform,skilluse,pr,issue,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
     const table = ["kind | settle | what was done | cards: heights seen (px) | frames | off the foot | moves up | verdict"];
     for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
       if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;

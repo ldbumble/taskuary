@@ -1741,3 +1741,21 @@ def test_a_tabs_sign_in_step_settled_with_its_card_is_never_drawn_again_as_a_car
     s.decide_review(step, 'approved', None, 'owner')
     chatlog.advance(s, tid); chatlog.advance(s, tid)
     assert not chatlog.get(s, tid, f'r:{step}'), [(x['kind'], x['id']) for x in chatlog.read(s, tid, 'everything')['items']]
+
+
+def test_a_card_come_up_from_the_queue_after_the_turn_began_leaves_the_turn_whole_above_it():
+    """CI under load, 2026-12-04: his line set aside the card that waited; the one queued behind it came up, and the chatlog worker wrote its
+    row a beat after the turn his line began. The turn was cut there and went on under the card - where nothing of the agent's is drawn - so
+    his line read with no turn at work under it. Written before or after the turn's row, the card stands under the whole turn. Invented people."""
+    from taskuary import cardqueue
+    s, tid = world()
+    chatlog.put(s, tid, 'line', 'l-two', {'text': 'Actually, the Quay.', 'at': time.time()})
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time(), 'ended': None, 'text': ''}, state='working')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Ray - call me about the Quay.', 'Reason': 'your email',
+                        'Deliver': json.dumps({'channel': 'email', 'to': ['ray@northwind.example'], 'cc': [], 'subject': 'Venues'})})
+    chatlog.forget(s, tid, f'r:{rid}')                                                       # ...not on his screen: it waited behind another
+    s.audit('review', rid, cardqueue.QUEUED, 'taskuary', 'system', {'behind': None})        # ...which is settled now, so it comes up
+    chatlog.put(s, tid, 'card', f'r:{rid}', {'id': f'r:{rid}', 'kind': 'card', 'review': rid, 'what': 'slot'}, state='pending', src=f'review:{rid}')
+    turns = s._rows("SELECT Key, State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
+    assert [(t['Key'], t['State']) for t in turns] == [('t:1', 'working')], turns
+    assert [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id", (tid,))] == ['l-two', 't:1', f'r:{rid}']

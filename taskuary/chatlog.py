@@ -89,7 +89,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 _update(store, tid, old, state, body); store.cx.commit(); n = old['Id']
             else:
                 n = cur.lastrowid
-                if kind != 'turn' and parent is None: _goes_on(store, tid, n)
+                if kind != 'turn' and parent is None and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 if kind == 'turn' and parent is None: n = _under_it(store, tid, n)
                 store.cx.commit()
     _poke(store, tid)
@@ -112,6 +112,15 @@ def _under_it(store, tid: int, n: int) -> int:
         store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],))       # ...its row again, after the turn: the same key, body and state
         store.cx.execute(f"INSERT INTO chatlog ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [r[c] + 1 if c == 'Rev' else r[c] for c in cols])
     return n
+
+
+def _came_up(store, tid: int, kind: str, src) -> bool:
+    """A CARD THAT WAITED BEHIND ANOTHER, COME UP AT THE FOOT, NEVER SPLITS THE TURN AT WORK (CI under load, 2026-12-04): written before the
+    turn's row it is moved under it (_under_it) and the turn stands whole above it; written a beat after, the turn was cut there and went on under
+    the card - where nothing of the agent's is drawn, so his line read with no turn at work under it. Either order is now the same."""
+    if kind != 'card' or not (rid := str(src or '').partition('review:')[2]).isdigit(): return False
+    from .cardqueue import waited
+    return waited(store, tid, int(rid))
 
 
 def forget(store, tid: int, key: str) -> None:

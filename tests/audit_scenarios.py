@@ -430,7 +430,9 @@ def world(backend: str, tmp: Path, monkeypatch):
             # ...and what its threads still do: a turn's retry or a wake that ends after this world opened a session into the suite's own
             # registry, where the next test's task 1 read it as its live agent (processing/test_one_task_state, run after the corpus)
             end = time.time() + 3
-            for t in set(threading.enumerate()) - was: t.join(max(0, end - time.time()))
+            # ...one listed but not yet started (threading's limbo) cannot be joined: it is about to run, so its start is waited for first
+            for t in set(threading.enumerate()) - was:
+                if t._started.wait(max(0, end - time.time())): t.join(max(0, end - time.time()))
     for k, t in list(terminal.SESSIONS.items()):
         if getattr(t, 'store', None) is s:
             try: t.close()

@@ -3696,6 +3696,16 @@ class SQLiteStore:
         return self.backfill_processing('canonical-reads-' + uuid.uuid4().hex,
             fixed_now=fixed_now, live_state=live_state, _activate_reads=True)
 
+    def processing_item_subject(self, key):
+        """What a rail row stands for, by its own key: ('task', id) where a task is the row, else ('message', id) - None where it is neither."""
+        with self._processing_read() as cur:
+            t = self._processing_read_target(cur, key)
+            if not t: return None
+            rows = cur.execute("SELECT EntityKind,LocalId FROM processing_member WHERE ItemId=? AND RetiredAt IS NULL AND EntityKind IN ('task','message')",
+                               (t[0],)).fetchall()
+        got = {r['EntityKind']: r['LocalId'] for r in rows}
+        return next(((k, int(got[k])) for k in ('task', 'message') if str(got.get(k) or '').isdigit()), None)
+
     def processing_item_ideas(self, key):
         """The Advisor ideas a rail row IS - none when a task is the row, since the task decides then."""
         with self._processing_read() as cur:

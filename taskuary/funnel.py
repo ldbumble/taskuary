@@ -1809,6 +1809,12 @@ def item_for_key(store, key: str) -> dict | None:
     """An item for a Timeline row that is NOT on the pile - a newsletter, a filed note, anything the
     Recent list pulls into the chat by hand. The pile's own producers run on that one row with the
     quiet filter off; the concierge can then talk about it like anything else."""
+    # ...A ROW'S OWN KEY (processing:<item>) IS ITS TASK OR ITS MAIL (eval round 2, both engines: a restart under a card, and while the first
+    # rail was built the row on the table was read here alone - unknown, so the table came back empty and his open task closed under the card)
+    if str(key or '').startswith('processing:'):
+        sub = store.processing_item_subject(key)
+        it = sub and item_for_key(store, f"{'task' if sub[0] == 'task' else 'msg'}:{sub[1]}")
+        return it | {'key': key, 'aliases': [*(it.get('aliases') or ()), it['key']]} if it else None
     t = re.match(r'^task:(\d+)$', key or '')
     if t:
         tid = int(t.group(1))
@@ -2004,15 +2010,16 @@ def later_until(store, now: datetime = None, hours: float = None) -> tuple:
     return back, f"I'll bring it back {day}at {clock(back)}."
 
 
-def reset_walk(store):
+def reset_walk(store, keep: bool = False):
     """A new chat. Read stays read - a mail you saw yesterday is not new again because the conversation is - but an alert put down in
-    the old chat may speak once more in this one, and the walk starts again from the top (railwalk.reset; the Walk button's start)."""
+    the old chat may speak once more in this one, and the walk starts again from the top (railwalk.reset; the Walk button's start).
+    `keep`: a relaunch's - the row on his screen stays on it (railwalk.reset)."""
     # ...but a notice the owner put down stays down: a new chat does not raise a finished agent again (PW-166)
     for k, st in store.funnel_states().items():
         if k.startswith('notice:') and st.get('Status') == 'ack': store.clear_funnel_state(k)
     store.clear_funnel_states(('ack',))
     from . import railwalk
-    railwalk.reset(store)
+    railwalk.reset(store, keep)
     invalidate()
 
 

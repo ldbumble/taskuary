@@ -152,6 +152,21 @@ class RestoreTests(unittest.TestCase):
         st = self.c.get('/api/concierge').json()
         self.assertEqual((st['messages'], st['current']), ([], None))
 
+    def test_a_relaunch_keeps_the_row_on_his_screen_while_its_first_rail_is_built(self):
+        # ...locked rule 7 (eval round 2, both engines): a restart between a card and his press opened the new chat, which put the table
+        # down - and while the first rail was still built the row's own key was read as nothing - so his open task closed under the card
+        t, m = asked(self.s)
+        key = self.c.post('/api/concierge/next', json={}).json()['item']['key']
+        self.assertTrue(key.startswith('processing:'), key)
+        server._new_walk()                                                                               # the relaunch's new chat
+        with mock.patch.object(type(self.s), 'rail_cold_building', return_value=True):                   # ...its first rail not built yet
+            cold = self.c.get('/api/concierge').json()
+        warm = self.c.get('/api/concierge').json()
+        self.assertEqual((cold['messages'], cold['current']['key'], cold['current']['tid']), ([], key, t))   # a new chat, the same row up
+        self.assertEqual(warm['current']['key'], key)
+        self.c.post('/api/assistant/dock/new')                                                           # ...his New chat still puts it down
+        self.assertIsNone(self.c.get('/api/concierge').json()['current'])
+
 
 if __name__ == '__main__':
     unittest.main()

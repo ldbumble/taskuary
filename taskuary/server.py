@@ -143,7 +143,7 @@ def _new_walk():
     try:
         from . import funnel as _f
         from .general import retire_dock
-        if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
+        if retire_dock(store, ACTOR) is not None: _f.reset_walk(store, keep=True)      # ...a relaunch: his screen stays where it was
     except Exception as e: logger.warning(f'assistant dock retire failed: {e}')
     finally: _WALK_READY.set()
 

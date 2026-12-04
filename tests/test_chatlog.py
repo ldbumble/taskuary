@@ -1826,3 +1826,33 @@ def test_a_card_and_the_turn_written_beside_it_never_split_that_turn_whatever_th
     for t in ran: t.join(5)
     turns = s._rows("SELECT Key, State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
     assert [(t['Key'], t['State']) for t in turns] == [('run:1:1', 'working')], turns
+
+
+@pytest.mark.timeout(60)
+def test_his_press_reads_under_way_on_its_card_from_its_claim_until_its_act_comes_back():
+    """Eval round 2, both engines: a restart between a held Submit and his press - its press opened the page again before it clicked, and the
+    card stood waiting, lit, until the act came back. His press is under way on its card from the moment it is claimed, on whatever road it
+    came (the desk, the phone), and the task is told then - not only once the act is over (locked rule 2: working while it runs)."""
+    import threading
+    from taskuary import browsergate, conversation, general, proposals, verdicts
+    s, tid = world()
+    rid = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'site': 'portal.vendor.example', 'what': 'Submit the registration',
+                                   'why': 'he asked to review it first', 'args': ['click', '@e9'], 'command': 'agent-browser click @e9'}, 'agent')['reviewId']
+    chatlog.advance(s, tid)
+    def state():
+        cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+        return next(((c.get('view') or {}).get('state') for c in cards if c.get('review') == rid), None)
+    assert state() == 'pending'
+    running, let_go, told = threading.Event(), threading.Event(), []
+    def perform(store, t, p, run=None): running.set(); let_go.wait(10); return {'performed': 'clicked Submit registration'}
+    poke = s._poke
+    with mock.patch.object(browsergate, 'perform', perform), mock.patch.object(general, 'to_agent', return_value='woke'), \
+         mock.patch.object(s, '_poke', side_effect=lambda *k, **kw: (told.append(kw.get('review_id')), poke(*k, **kw))):
+        press = threading.Thread(target=lambda: verdicts.decide(s, s.get_review(rid), 'approve', None, None, 'owner'), daemon=True)
+        press.start()
+        assert running.wait(10), 'the act never ran'
+        try:
+            assert rid in told, 'the task was not told his press began'
+            assert state() == 'pressed', 'his press is not drawn under way on its card while its act runs'
+        finally: let_go.set(); press.join(10)
+    assert not verdicts.pressing(rid) and state() != 'pressed'

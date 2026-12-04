@@ -16,7 +16,7 @@ from . import aiusage, card, chatlog, shipped, skills
 
 SYSTEM = shipped.prompt('skill-learn')
 AFTER = 'skill_learn_after'          # the outcome ledger's Id of the last task.closed this pass read
-BATCH, FIT, LINE = 8, 12000, 600
+BATCH, FIT, LINE, EARLIER = 8, 12000, 600, 60      # ...EARLIER: his other finished tasks a new skill must show its kind of work repeats in
 AGENT, HIS = ('agent', 'assistant_agent'), ('human', 'assistant_user')
 UPDATED, NEW = 'Updated the skill {} from your corrections', 'Saved a new skill {}'
 
@@ -61,8 +61,13 @@ def learn(store, tid: int, llm, facts: str = None, key: str = None) -> dict | No
     have = skills.offered(store, profile=skills.profile_of(store, task))
     used = skills.of_task(task)
     page = skills.read(used) if used and any(b['slug'] == used for b in have) else None
+    # ...a NEW skill only for work that repeats (the owner, 2026-12-04: "not every chat has to be turned into a skill. Only ones that are
+    # there multiple times"): his other finished tasks are facts, and a new skill must name the earlier ones of its kind - checked below
+    ago = store._rows("SELECT TaskId, Title FROM task WHERE Status IN ('done','dropped') AND TaskId<>? ORDER BY TaskId DESC LIMIT ?", (int(tid), EARLIER))
     user = ("HIS SKILLS:\n" + ('\n'.join(skills.line(b) for b in have) or '(none yet)')
-            + (f"\n\nTHE SKILL THIS TASK WAS WORKED FROM ({used}):\n{page}" if page else '') + f"\n\nTHE TASK'S WORK:\n{facts}")
+            + (f"\n\nTHE SKILL THIS TASK WAS WORKED FROM ({used}):\n{page}" if page else '')
+            + "\n\nHIS EARLIER FINISHED TASKS:\n" + ('\n'.join(f"#{r['TaskId']} {_cut(r['Title'], 120)}" for r in ago) or '(none)')
+            + f"\n\nTHE TASK'S WORK:\n{facts}")
     a = _answer(llm(SYSTEM, user, max_tokens=1500))
     text = str(a.get('text') or '').strip()
     if not text: return None
@@ -70,6 +75,8 @@ def learn(store, tid: int, llm, facts: str = None, key: str = None) -> dict | No
     known = {b['slug'] for b in have}
     slug = skills.key(name) if skills.key(name) in known else skills.free(skills.filed_as(name or 'new', text))
     was = skills.read(slug) if slug in known else None
+    if was is None and not ({int(x) for x in re.findall(r'\d+', json.dumps(a.get('like') or []))} & {r['TaskId'] for r in ago}):
+        logger.info(f'skills: no new skill from task {tid} - no earlier task of its kind'); return None
     try: skills.check(text)
     except ValueError as e: logger.info(f'skills: nothing learned from task {tid} - {e}'); return None
     if was is not None and ' '.join(was.split()) == ' '.join(skills.named(text, slug).split()): return None

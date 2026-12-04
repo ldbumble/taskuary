@@ -42,6 +42,9 @@ class SkillsLearn(unittest.TestCase):
         return t
 
     def lines(self, t): return [x for x in chatlog.read(self.s, t)['items'] if x.get('skill')]
+    def before(self, title='Vendor asked for our W-9'):
+        "An earlier finished task of the same kind - what a new skill must show the work repeats in."
+        return self.s.create_task({'Title': title, 'Status': 'done'}, 'owner')
 
     def test_his_corrections_rewrite_the_skill_it_used_old_words_kept_and_a_line_at_the_foot(self):
         skills.write('vendor-bill', BILL)
@@ -64,8 +67,10 @@ class SkillsLearn(unittest.TestCase):
         self.assertEqual(skill_learn.run(self.s, llm=brain), []); self.assertEqual(len(brain.asked), 1)
 
     def test_a_new_repeatable_job_is_saved_as_a_new_skill(self):
-        t = self.worked(title='Customer wants our W-9')
-        got = skill_learn.run(self.s, llm=Brain({'skill': 'send-w9', 'text': W9, 'why': 'asked monthly'}))
+        e = self.before(); t = self.worked(title='Customer wants our W-9')
+        brain = Brain({'skill': 'send-w9', 'text': W9, 'why': 'asked monthly', 'like': [e]})
+        got = skill_learn.run(self.s, llm=brain)
+        self.assertIn(f'#{e} Vendor asked for our W-9', brain.asked[0])           # ...his earlier finished tasks, as facts
         self.assertEqual([(g['skill'], g['new']) for g in got], [('send-w9', True)])
         self.assertIn('signed W-9', skills.read('send-w9'))
         [x] = self.lines(t)
@@ -73,10 +78,20 @@ class SkillsLearn(unittest.TestCase):
 
     def test_a_new_skill_never_lands_on_one_he_has_switched_off_or_another_profiles(self):
         skills.write('send-w9', W9); skills.set_on('send-w9', False)
-        self.worked(title='Customer wants our W-9')
-        [g] = skill_learn.run(self.s, llm=Brain({'skill': 'send-w9', 'text': W9.replace('two lines', 'three lines')}))
+        e = self.before(); self.worked(title='Customer wants our W-9')
+        [g] = skill_learn.run(self.s, llm=Brain({'skill': 'send-w9', 'text': W9.replace('two lines', 'three lines'), 'like': [e]}))
         self.assertEqual((g['skill'], g['new']), ('send-w9-2', True))
         self.assertIn('two lines', skills.read('send-w9'))
+
+    def test_one_chat_is_never_a_new_skill(self):
+        # ...the owner, 2026-12-04: "not every chat has to be turned into a skill. Only ones that are there multiple times" - a new skill
+        # naming no earlier task of its kind, or one that is not his finished task, writes nothing
+        t = self.worked(title='Review a vendor export script')
+        open_one = self.s.create_task({'Title': 'Another export script', 'Status': 'open'}, 'owner')
+        for like in ([], [open_one], [t], [99999]):
+            self.assertEqual(skill_learn.run(self.s, llm=Brain({'skill': 'review-export', 'text': W9, 'like': like})), [])
+            self.s.set_setting(skill_learn.AFTER, '0', 'test')
+        self.assertEqual(skills.list_all(), []); self.assertEqual(self.lines(t), [])
 
     def test_nothing_to_learn_asks_no_model(self):
         self.worked(agent=False, corrected=False)                 # ...no agent work on it: the stored facts say there is nothing
@@ -107,7 +122,7 @@ class SkillsLearn(unittest.TestCase):
 
     def test_undo_removes_a_new_skill(self):
         t = self.worked(title='Customer wants our W-9')
-        [g] = skill_learn.run(self.s, llm=Brain({'skill': 'send-w9', 'text': W9}))
+        [g] = skill_learn.run(self.s, llm=Brain({'skill': 'send-w9', 'text': W9, 'like': [self.before()]}))
         self.assertTrue(skill_learn.undo(self.s, t, g['key'])['ok'])
         self.assertIsNone(skills.read('send-w9'))
         self.assertIn('send-w9', [d['slug'] for d in skills.recently_deleted()])    # ...recoverable, like any delete
@@ -123,8 +138,8 @@ class SkillsLearn(unittest.TestCase):
         self.assertIn('first name, always', skills.read('vendor-bill'))
 
     def test_it_runs_on_the_memorys_clock(self):
-        self.worked(title='Customer wants our W-9')
-        brain = Brain({'skill': 'send-w9', 'text': W9})
+        e = self.before(); self.worked(title='Customer wants our W-9')
+        brain = Brain({'skill': 'send-w9', 'text': W9, 'like': [e]})
         from unittest import mock
         with mock.patch('taskuary.llm.build_llm', return_value=brain), mock.patch.object(learning, 'reflect', return_value=False):
             learning.reflect_if_due(self.s)

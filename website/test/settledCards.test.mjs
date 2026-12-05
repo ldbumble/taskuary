@@ -43,7 +43,7 @@ const act = (p, more = {}) => ({ ReviewId: 41, TaskId: 7, Kind: "action", Status
 const reply = (more = {}) => ({ ReviewId: 31, TaskId: 7, Kind: "reply", Status: "pending", Channel: "email", MessageId: 5, FromName: "Erin Blake", FromEmail: "erin@northwind.example",
   DraftText: "Thanks Erin - the plans are attached.", CanSend: 1, Deliver: JSON.stringify({ channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" }), ...more });
 
-test("a questions card answered keeps every choice, greyed, the picked one marked, and its Send greyed", async () => {
+test("a questions card answered keeps every choice, greyed, the picked one marked - and ONE green mark, its result", async () => {
   const { card } = await P;
   const Q = { action: "questions", title: "Before I book the room", questions: [{ question: "Which day?", choices: ["Tuesday", "Thursday"] }, { question: "How long?", choices: ["30 min", "1 hour"] }] };
   const waits = card(act(Q)), done = card(act(Q, { Status: "approved", FinalText: JSON.stringify({ ...Q, result: { answers: [{ question: "Which day?", answer: "Thursday" }, { question: "How long?", answer: "1 hour" }] } }) }));
@@ -52,8 +52,14 @@ test("a questions card answered keeps every choice, greyed, the picked one marke
   assert.ok(after.every((c) => c.off), "all greyed");
   assert.deepEqual(after.filter((c) => c.on).map((c) => c.label), ["Thursday", "1 hour"], "the picked ones marked");
   assert.deepEqual(kept(done).map(text), live(waits), "the same buttons");
-  assert.deepEqual(took(done), ["Send answers"]); assert.ok(allOff(done), "nothing to press");
-  assert.match(done, /data-tq-pressed="approved"/, "and what came of it");
+  assert.deepEqual(kept(done).map(text), ["Dismiss"], "its picks were its press: no Send drawn, before or after");
+  assert.deepEqual(took(done), [], "no button marked as pressed"); assert.ok(allOff(done), "nothing to press");
+  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "its one result mark");
+  // ...answered in his own words, by its Send: the Send stays, greyed, never a second green beside "✓ Answered"
+  const O = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
+  const own = card(act(O, { ReviewId: 42, Status: "approved", FinalText: JSON.stringify({ ...O, result: { answers: [{ question: "Build it as planned?", answer: "Change something first - the wage spread" }] } }) }));
+  assert.deepEqual(kept(own).map(text), ["Send answers", "Dismiss"]); assert.deepEqual(took(own), []);
+  assert.deepEqual(choices(own, "data-tq-ask-choice").map((c) => [c.label, c.off, c.on]), [["Yes, build it", true, false], ["Change something first", true, true]]);
 });
 
 test("a question asked in words keeps its choices and Send once answered", async () => {
@@ -178,4 +184,40 @@ test("a questions card answered keeps every question's words", async () => {
   const { card } = await P, Q = { action: "questions", title: "Before I book the room", questions: [{ question: "Which day suits the review?", choices: ["Tuesday", "Thursday"] }] };
   const waits = card(act(Q)), done = card(act(Q, { Status: "approved", FinalText: JSON.stringify({ ...Q, result: { answers: [{ question: "Which day suits the review?", answer: "Thursday" }] } }) }));
   keepsBody(waits, done, ["Which day suits the review?"], "answered");
+});
+
+// A SETTLED CARD SAYS WHAT CAME OF IT ONCE (the owner, 2026-12-04, over an answered card with a greyed "✓ Send answers" AND "✓ Answered", both
+// green: "think through all cards that green sent is not shown in 2 places"): every kind, through the real component, pressed - exactly one
+// success mark (data-tq-pressed, green, ✓), its pressed button kept greyed like the rest, never tinted or ticked a second time. Invented people.
+const successes = (html) => [...strip(html).matchAll(/data-tq-pressed="(?!dismissed|discard|failed)[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]);
+const secondMarks = (html) => kept(html).filter((b) => /✓|tint-sage|tq-success/.test(b)).map(text);
+const ok = (more) => ({ Status: "approved", DecidedAt: "2026-12-04 09:05:00", ...more });
+const done = (p, result) => act(p, ok({ FinalText: JSON.stringify({ ...p, result }) }));
+const SETTLED = {
+  "a reply sent": (k) => k.card(reply(ok({ FinalText: "Thanks Erin - the plans are attached." }))),
+  "a post posted": (k) => k.card(done({ action: "run_tool", type: "linkedin_post", connector_id: 3, text: "Three expense tools, compared.", visibility: "CONNECTIONS", publish: "now" }, { url: "https://www.linkedin.com/feed/update/x" })),
+  "a bill entered": (k) => k.card(done({ action: "run_tool", type: "quickbooks_bill", connector_id: 4, vendor: "Payworth", amount: 200 }, { said: "Bill entered" })),
+  "a form pressed on a page": (k) => k.card(done({ action: "browser_act", sid: "s", command: "agent-browser click @e12", what: "press Submit", fields: [{ t: "text", v: "Gail Moreno" }] }, { said: "Submitted" })),
+  "a query run": (k) => k.card(done(SQL, { said: "10 rows" })),
+  "a routine saved": (k) => k.card(done({ action: "save_routine", name: "Weekly vendor summary", steps: [{ kind: "ai", text: "Sum the week's invoices" }] }, { said: "Saved" })),
+  "a skill saved": (k) => k.card(done({ action: "save_skill", name: "vendor-renewal", content: "1. Check the plan.\n2. Renew it." }, { said: "Saved" })),
+  "a pull request opened": (k) => k.card(done({ action: "open_pr", repo: "northwind/ledger", title: "Fix the rounding", branch: "fix-rounding" }, { url: "https://github.example/northwind/ledger/pull/7" })),
+  "a questions card answered by its picks": (k) => k.card(done({ action: "questions", questions: [{ question: "Which day?", choices: ["Tuesday", "Thursday"] }, { question: "How long?", choices: ["30 min", "1 hour"] }] },
+    { answers: [{ question: "Which day?", answer: "Thursday" }, { question: "How long?", answer: "1 hour" }] })),
+  "a questions card answered in his own words": (k) => k.card(done({ action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] },
+    { answers: [{ question: "Build it as planned?", answer: "Change something first - the wage spread" }] })),
+  "a questions card answered by his line": (k) => k.card(done({ action: "questions", questions: [{ question: "Which vendors?" }, { question: "How long?", choices: ["30 min"] }] },
+    { answers: [{ question: "Which vendors?", answer: "Payworth" }, { question: "How long?", answer: "30 min" }], by_line: true })),
+  "a question asked in words, answered": (k) => k.asked([{ request_id: "r9", text: "Which room?", choices: ["North", "South"], open: false, answer: "South" }], null),
+  "a held step run": (k) => k.held([act({ action: "shell_act", sid: "s", command: "git push", about: "Push the fix" }, { Status: "approved" })]),
+  "a bulk card done": (k) => k.bulk([1, 2, 3].map((i) => reply({ ReviewId: 70 + i, Batch: "b2", Status: "approved", FromEmail: `p${i}@northwind.example`,
+    Deliver: JSON.stringify({ channel: "email", to: [`p${i}@northwind.example`], subject: "Hi" }) }))),
+  "a card drawn by another component once settled": (k) => { const press = [{ id: "approve", label: "Run it", tone: "p", run() {} }, { id: "reject", label: "Dismiss", tone: "x", run() {} }];
+    k.review({ id: "k9", press }); return k.review({ id: "k9", press: [], after: { mark: "approved", label: "✓ Done" } }); },
+};
+for (const [what, draw] of Object.entries(SETTLED)) test(`settled, one success mark: ${what}`, async () => {
+  const html = draw(await P);
+  assert.equal(successes(html).length, 1, `exactly one result mark, got: ${JSON.stringify(successes(html))}`);
+  assert.deepEqual(secondMarks(html), [], "its pressed button stays greyed like the rest - never a second green or ✓");
+  assert.doesNotMatch(strip(html), /data-tq-ask-said=/, "never a tick per question beside it");
 });

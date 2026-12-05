@@ -98,7 +98,7 @@ const SHAPES = {
     await end(t, "The email to Ray is set up with the budget attached."); return { ...t, press: [[/^Send/, "sent"]] }; },
   reply: async () => { const t = await task("Erin asks for the plans", "Answer Erin.", { mail: "Hi Alex, could you send me the vendor plans before Friday? Thanks, Erin" });
     await agent(t, "propose", { kind: "reply", text: "Hi Erin,\n\nYes - the three plans are below, and I would go with Payworth Basic.\n\nAlex" });
-    await end(t, "The reply to Erin is set up."); return t; },
+    await end(t, "The reply to Erin is set up."); return { ...t, press: [[/^Send/, "sent"]] }; },
   // ...a form signed with his saved signature (handsign): the file on its card opens SIGNED, the bytes his Send carries (the owner, 2026-11-29)
   signform: async () => { const t = await task("Sign the offsite budget", "Sign the budget and send it back to Erin.", { mail: "Hi Alex, could you sign page 2 of the budget and send it back? Erin" });
     await fx("handsign", {}); await files(t, "offsite-budget.pdf");
@@ -134,9 +134,9 @@ const SHAPES = {
   replyversions: async () => { const t = await task("Erin asks to move the review", "Answer Erin.", { mail: "Hi Alex, could we move the vendor review to Thursday 2pm? Erin" });
     await agent(t, "propose", { kind: "reply", versions: [{ label: "Yes", text: "Hi Erin,\n\nYes - Thursday 2pm works. I will move the invite.\n\nAlex" },
       { label: "Keep Friday", text: "Hi Erin,\n\nThursday is full for me - can we keep Friday at 10?\n\nAlex" }] });
-    await end(t, "Two versions of the reply to Erin - a yes and a no; pick one."); return { ...t, press: [[(page) => page.click("[data-tq-pick-choice='1']").then(() => "picked version 1"), "picked", 1500]] }; },
+    await end(t, "Two versions of the reply to Erin - a yes and a no; pick one."); return { ...t, press: [[(page) => page.click("[data-tq-picks] li:nth-child(2) button").then(() => "picked version 1"), "picked", 1500]] }; },
   chatreply: async () => { const t = await task("Erin asks on WhatsApp", "Answer Erin.", { mail: "Are the plans ready?", channel: "whatsapp" });
-    await agent(t, "propose", { kind: "reply", text: "Yes - the plans are on their way, Erin." }); await end(t, "The reply is set up."); return t; },
+    await agent(t, "propose", { kind: "reply", text: "Yes - the plans are on their way, Erin." }); await end(t, "The reply is set up."); return { ...t, press: [[/^Send/, "sent"]] }; },
   post: async () => { const t = await task("LinkedIn post, connected", "Post about the expense tools on LinkedIn."); await files(t, "expense-tools.png");
     await agent(t, "propose", { kind: "post", network: "linkedin", text: POST, picture: "expense-tools.png", then: "tell Gail it is up" });
     await end(t, "The LinkedIn post is set up with its picture."); return { ...t, press: [[/^Post to LinkedIn$/, "posted"]] }; },
@@ -176,10 +176,15 @@ const SHAPES = {
   reddit: async () => { const t = await task("Reddit post", "Ask r/smallbusiness which expense tool they use.");
     await agent(t, "propose", { kind: "post", network: "reddit", subreddit: "smallbusiness", title: "Which expense tool for a 40-person team?", text: "We are choosing between three. What mattered most to you?" });
     await end(t, "The Reddit post is set up."); return t; },
+  // ...a push is the agent's own `git push`, held by the shell gate where it goes to the default branch (shellgate.check): the held command card
   push: async () => { const { repo } = await fx("checkout", { git: GIT }); const t = await task("Fix the ledger rounding", `Fix the rounding bug in the ledger totals and push it on my press. My checkout is at ${repo}`);
     await fx("checkout", { git: GIT, repo });
-    await agent(t, "propose", { kind: "act", action: "push", cwd: repo, why: "the rounding fix", then: "reply to Gail that it is live" });
-    await end(t, "Fixed the rounding to cents and committed it in your checkout."); return { ...t, press: [[/^Push$/, "pushed", 5000]] }; },
+    t.said.push(`    hold: ${JSON.stringify(await fx("hold", { taskId: t.taskId, command: "git push origin master", cwd: repo, about: "Push the rounding fix" })).slice(0, 260)}`);
+    await end(t, "Fixed the rounding to cents and committed it in your checkout."); return { ...t, press: [[/^Approve|^Push/, "pushed", 5000]] }; },
+  // ...a delete: the agent's own `rm -rf` of a folder of his, held for his press with the folder it aims at
+  delete: async () => { const t = await task("Clear last year's exports", "Delete last year's invoice exports."); const dir = "/srv/exports-2025";              // ...a folder of his, outside the scratch places a delete runs in unasked
+    t.said.push(`    hold: ${JSON.stringify(await fx("hold", { taskId: t.taskId, command: `rm -rf ${dir}`, about: "Delete last year's invoice exports" })).slice(0, 260)}`);
+    await end(t, "The delete waits for your press."); return { ...t, press: [[/^Approve|^Delete/, "deleted"]] }; },
   pushdeploy: async () => { const { repo } = await fx("checkout", { git: GIT }); const t = await task("Fix and deploy the ledger", `Fix the rounding in the ledger and put it live. My checkout is at ${repo}`);
     await fx("checkout", { git: GIT, repo });
     await agent(t, "propose", { kind: "act", action: "push", cwd: repo, deploy: "production", why: "the rounding fix, live" });
@@ -213,6 +218,16 @@ const SHAPES = {
   syswrite: async () => { const t = await task("Move the ticket to Done", "Move NW-12 to Done."); const w = await fx("world", { connect: ["jira"], lands: ["jira_move"] });
     await agent(t, "run_system", { type: "jira_move", connector_id: w.connectors.jira, item: "NW-12", status: "Done" });
     await end(t, "The move is set up for your press."); return { ...t, press: [[/^Approve$/, "approved"]] }; },
+  // ...a form the agent filled on a page, its Submit held for his press with the values it sends (browsergate): the form review card
+  form: async () => { const t = await task("Register with the caterer", "Fill in the caterer's order form."); await fx("session", { taskId: t.taskId, url: "https://order.vendor.example/form" });
+    await fx("browserhold", { taskId: t.taskId, what: "Press Submit on the order form", site: "order.vendor.example", args: ["click", "@e12"],
+      fields: [{ t: "text", v: "Northwind" }, { t: "text", v: "Gail Moreno" }, { t: "textarea", v: "Lunch for 40 on March 12, vegetarian options for 8." }] });
+    await end(t, "The order form is filled in; its Submit waits for your press."); return { ...t, press: [[/^Approve$/, "approved"]] }; },
+  // ...a meeting set up from who is free when (calwrite.from_people): the invite card with its slot grid
+  meeting: async () => { const t = await task("Book the vendor review", "Find a time with Erin and Gail for the vendor review.");
+    await agent(t, "set_up_meeting", { title: "Vendor review", note: "Hi Erin and Gail,\n\nCould we go over the vendor plans together?\n\nAlex", minutes: 30, people: [{ name: "erin@northwind.example", ranges: [{ day: "2026-12-08", from: "10:00", to: "12:00" }] },
+      { name: "gail@northwind.example", ranges: [{ day: "2026-12-08", from: "11:00", to: "15:00" }] }] });
+    await end(t, "The invite for Monday 11:00 is set up."); return { ...t, press: [[/^Send/, "sent"]] }; },
   bulk: async () => { const t = await task("Tell the three approvers", "Tell Erin, Gail and Paula the portal goes live Monday.");
     await agent(t, "propose", { kind: "email", items: LETTERS, why: "one note to each approver" }); await end(t, "Three emails, one card.");
     return { ...t, before: () => api("/api/fixture/outbox", { delay: 2.5 }), after: () => api("/api/fixture/outbox", { delay: 0.6 }),
@@ -243,7 +258,7 @@ const SHAPES = {
     t.said.push(`    second: ${two.text.replace(/\s+/g, " ")}`); await end(t, "Both emails wait for your press."); return t; },
   question: async () => { const t = await task("Which plan to renew", "Renew the expense tool.");
     await agent(t, "ask_owner", { question: "Which plan should I renew? I would take Basic - the approval flow is the same.", choices: ["Basic - $200/mo", "Pro - $540/mo", "Let it lapse"] });
-    await end(t, "One thing I need from you before I renew."); return { ...t, press: [[/^Basic/, "picked"], [/^Send answer/, "answered", 2500]] }; },
+    await end(t, "One thing I need from you before I renew."); return { ...t, press: [[/Basic - \$200/, "answered", 3000]] }; },     // ...his click on a choice is the press (questionsCard.picker)
   // ...A QUESTION WITH NO CHOICES IS THE QUESTION ALONE (the owner, 2026-11-29): no line, no Answer - he answers in the chat's box
   freeq: async () => { const t = await task("Who gets the vendor summary", "Send the weekly vendor summary.");
     await agent(t, "ask_owner", { question: "Who should the weekly vendor summary go to this time?" });
@@ -411,7 +426,7 @@ try {
         const d = await yes(t); await api("/api/fixture/outbox", { delay: 0.6 }); await fx("world", { lands: ["linkedin_post", "jira_comment", "jira_move", "quickbooks_bill"] }).catch(() => {}); return d; },
       restart: async (t) => { await fx("down", { taskId: t.taskId }); await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); await watch(); await sleep(400); return `restarted; ${await yes(t)}`; } };
     const KINDS = (process.env.KINDS || "email,reply,replyversions,chatreply,post,postbrowser,postset,postline,reddit,push,comment,jira,qbobill,syswrite,settings,skill,bulk,bulkposts,line,shell,handover,signin,"
-      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
+      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,form,meeting,delete,signform,skilluse,pr,issue,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
     const table = ["kind | settle | what was done | cards: heights seen (px) | frames | off the foot | moves up | verdict"];
     for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
       if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;

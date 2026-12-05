@@ -31,10 +31,20 @@ export const askFields = (p, answers = [], onChange = null, said = false, pics =
 // ...a questions card answered by his line in the chat (proposals.by_line marks its receipt)
 export const byLine = (receipt) => !!receipt?.result?.by_line;
 export const picksAnswer = (p) => { const qs = asksOf(p); return qs.length > 0 && qs.every((q) => q.choices.length > 0 || !!q.other); };
+// ...AND HIS CLICK ON A CHOICE IS THE PRESS (the owner, 2026-12-04: "Click on multiple choice options should be considered press"): on a card the
+// picks answer, the click that leaves no question unanswered - none waiting on his own words - sends them all, once. Send is drawn only where he
+// has to TYPE: its own-words choice picked, its box open (`typed`); a question with no choices has none (the box answers it). ONE rule, both cards
+export const pickSends = (p, answers = []) => picksAnswer(p) && asksOf(p).every((q, i) => String(answers[i] ?? "").trim() && !isOther(q, answers[i]));
+export const typed = (p, answers = []) => picksAnswer(p) && asksOf(p).some((q, i) => isOther(q, answers[i]));
+// ...his click, on either card: `pick(p, answers, i, v, send)` records it and returns his answers; the click that answers the card calls
+// `send(answers)`, once - a second click after it went does nothing; `again()` after a send that failed lets his next click press it again
+export const picker = () => { let went = false;
+  return { pick: (p, answers, i, v, send) => { const n = Object.assign([...(answers || [])], { [i]: v });
+    if (!went && pickSends(p, n)) { went = true; send(n); } return n; }, again: () => { went = false; } }; };
 // ...its head by its count (walk 35: one question stood under "The agent has a few questions"), unless the agent named the card
 export const asksTitle = (p) => String(p?.title || "").trim() || (asksOf(p).length === 1 ? "The agent has a question" : "The agent has a few questions");
 export const asksLine = (p) => { const n = asksOf(p).length, s = n === 1 ? "" : "s";
-  return picksAnswer(p) ? `${n} question${s} · your answers go to the agent together` : `${n} question${s} · answer in the box below`; };
+  return picksAnswer(p) ? `${n} question${s} · ${n === 1 ? "your pick goes to the agent" : "your picks go to the agent together"}` : `${n} question${s} · answer in the box below`; };
 // the answers as the press sends them: one per question, trimmed, "" where he left one empty
 export const answersFor = (p, answers = []) => asksOf(p).map((q, i) => (isOther(q, answers[i]) && !otherWords(q, answers[i]).trim() ? "" : String(answers[i] ?? "").trim()));
 // ...AND A QUESTION THE AGENT ASKED IN WORDS IS THE SAME CARD (taskuary/chatlog.py asked_in; the owner, 2026-11-27: "shouldn't all questions if

@@ -1736,7 +1736,8 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 # description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers. ...AND ONLY THE VIEW AND
 # THE CARDS WHOLE, THE REST ONE LINE EACH (the owner, 2026-11-29: "Why can't it say what it can do with progressive disclosure?"): 9,499
 # characters of nine whole tools became the view, the two cards, find_tools and a roster line for each other tool and what is connected now
-CORE_CHARS, DESC_CHARS = 9_000, 450      # ...the four whole and end_turn, under the old 9,500 - with what each kind of card needs (task 1381)
+CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under the old 9,500 - with what each kind of card needs (task 1381)
+# ...and the view's two general types, a plot (a Vega-Lite spec) and a flow (the owner, 2026-12-04: "all sorts of JSON visuals"): +120
 WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools'}      # ...the turn's end too: the locked agents.md names it
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 

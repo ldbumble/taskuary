@@ -271,3 +271,12 @@
 @keyframes tq-avl-in { from { transform: scaleX(0); opacity: 0; } }
 @keyframes tq-avl-fade { from { opacity: 0; } }
 @keyframes tq-avl-land { from { transform: translateY(5px); opacity: .35; } }
+
+/* a plot (PlotView.jsx: Vega's SVG) and a flow (FlowView.jsx: a Sankey), each as wide as its card; the room held while their module comes */
+.tq-view-plot, .tq-view-flow { width: 100%; min-width: 0; overflow-x: auto; }
+.tq-view-plot-draw svg { display: block; max-width: 100%; height: auto; }
+.tq-view-plot-wait { width: 100%; }
+.tq-view-flow svg { display: block; overflow: visible; }
+.tq-view-flow text { font-size: 11px; fill: var(--d-ink); }
+.tq-view-flow text .v { fill: var(--d-muted); }
+.tq-view-flow .link:hover { stroke-opacity: .55; }

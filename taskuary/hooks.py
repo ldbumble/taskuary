@@ -803,7 +803,7 @@ def safety(payload: dict, sid: str = '', task: str = '') -> dict:
     out = shellgate.check(st, t.task_id, t.sid, cmd, tool if cmd else 'Bash', cwd, about=str(inp.get('description') or ''), reads=[ask], waits=True)
     if not out.get('wait'): return dec(False)
     got, said = presswait.wait(out['wait'], PRESS_WAIT - 30, gone=lambda: getattr(t, 'alive', True) is False)
-    return dec(True) if got == presswait.APPROVED else dec(False, said if got == presswait.DISMISSED else '')
+    return dec(True) if got == presswait.APPROVED else dec(False, said if got in (presswait.DISMISSED, presswait.RAN) else '')
 
 
 def own_gate(payload: dict) -> bool:
@@ -967,7 +967,7 @@ def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = ''
         if str(payload.get('tool_name') or '') in readgate.WRITE_TOOLS:        # ...what it was let write is its own work (readgate.wrote)
             readgate.wrote(getattr(t, 'task_id', None), readgate.tool_paths(payload.get('tool_input') or {}, cwd=str(payload.get('cwd') or '')))
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': 'the owner approved it on his card'}}
-    return gate.deny(said) if got == presswait.DISMISSED and said else bare
+    return gate.deny(said) if got in (presswait.DISMISSED, presswait.RAN) and said else bare
 
 
 def _outside(tool: str):

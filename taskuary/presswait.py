@@ -16,6 +16,7 @@ import contextvars, threading, uuid
 _W: dict = {}
 _LOCK = threading.Lock()
 APPROVED, DISMISSED = 'approved', 'dismissed'
+RAN = 'ran'                       # his press ran the act itself (a walled agent's call has no sign-ins of his): the call hears what came of it
 
 
 def new(token: str = None) -> str:

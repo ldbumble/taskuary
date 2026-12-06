@@ -526,7 +526,7 @@ def _pressed(tid, sid, held: dict) -> str:
     if not held.get('wait'): return gate.reason(held) or f'{gate.HELD_SAID}.'
     stop = STOPS.get((tid, sid))
     got, said = presswait.wait(held['wait'], gone=lambda: stop is not None and stop.is_set())
-    return '' if got == presswait.APPROVED else said if got == presswait.DISMISSED and said else gate.reason(held) or f'{gate.HELD_SAID}.'
+    return '' if got == presswait.APPROVED else said if got in (presswait.DISMISSED, presswait.RAN) and said else gate.reason(held) or f'{gate.HELD_SAID}.'
 
 
 def _kill(p):

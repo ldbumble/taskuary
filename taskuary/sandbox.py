@@ -104,7 +104,11 @@ def walled_env(env=None) -> dict:
         out.pop(guard.AGENT_ENV)
     for k, d in _HOMES:
         if not (out.get(k) and any(_under(out[k], p) for p, _ in back())): out[k] = str(h / d)
-    return {**out, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), str(h / 'tmp')), WALLED_ENV: '1'}
+    # ...GIT IN HIS FOLDERS (the walled push test, 2026-12-06: "detected dubious ownership" - his repo is his, the agent another user): the wall
+    # decides what it reaches, so git's own owner check is let go, added to any it was handed
+    n = int(out.get('GIT_CONFIG_COUNT') or 0)
+    git = {'GIT_CONFIG_COUNT': str(n + 1), f'GIT_CONFIG_KEY_{n}': 'safe.directory', f'GIT_CONFIG_VALUE_{n}': '*'}
+    return {**out, **git, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), str(h / 'tmp')), WALLED_ENV: '1'}
 
 def popen(argv, task=None, **kw):
     "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built."

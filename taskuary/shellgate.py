@@ -887,7 +887,11 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     cmd, cwd = str(p.get('command') or ''), str(p.get('cwd') or '')
     from . import gate, presswait, readgate
     readgate.grant(store, tid, p.get('reads'))
-    # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears
+    # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears -
+    # unless the agent is walled (sandbox.on): there his sign-ins are out of its reach (the walled push test, 2026-12-06: its pressed `git push`
+    # failed on "could not read Username" and the card read "performed"), so his press runs it here, as him, and the call hears what came of it
+    from . import sandbox
+    if p.get('wait') and cmd and sandbox.on() and presswait.live(p.get('wait')): return _ran_for(store, tid, p, cmd, cwd, run)
     if presswait.release(p.get('wait'), presswait.APPROVED):
         gate.remember(store, tid, p.get('keys'), 'approved')
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
@@ -918,6 +922,22 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
                                                                    **(kept or {})})
     return {'performed': p.get('what') or cmd[:200], 'said': said[-300:], **(kept or {})}
 
+
+
+def _ran_for(store, tid: int, p: dict, cmd: str, cwd: str, run=None) -> dict:
+    "His press on a walled agent's held call: the command run here, as him, exactly as shown - its true result on the card and in the call's answer."
+    from . import gate, presswait
+    gate.remember(store, tid, p.get('keys'), 'approved')
+    rc, said = (run or run_)(replay(p), cwd)
+    bad = rc != 0 or bool(_FAILED_LINE.search(str(said or '')))
+    tail = ' '.join(str(said or '').split())[-600:]
+    why = failed(said, rc, p.get('what')) if bad else ''
+    presswait.release(p.get('wait'), presswait.RAN, f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "
+                      + (f"It failed: {why}" if bad else f"It said: {tail[-300:] or 'done'}"))
+    store.audit('task', tid, 'shell_act_failed' if bad else 'shell_act_done', 'owner', 'human',
+                {'what': p.get('what'), 'command': cmd[:300], 'said': tail[-1500:], 'by': 'his press, as him'})
+    if bad: raise RuntimeError(why)
+    return {'performed': p.get('what') or cmd[:200], 'said': tail[-300:]}
 
 FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not run - a step before it failed'
 # ONE APPROVE FOR A TURN'S HELD STEPS (approve_steps): each step is approved through the one decide door, in order; the agent hears once, at the end

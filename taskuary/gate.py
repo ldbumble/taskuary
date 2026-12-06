@@ -411,6 +411,7 @@ def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
         if t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS:     # ...what it was let write is its own work (readgate.wrote)
             readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
         return acp.pick(params.get('options'), True)
+    if got == presswait.RAN: return _no(params, iid, held, told, ctx, said)
     if got == presswait.DISMISSED and said:
         return _no(params, iid, held, told, ctx, f"`{t['command'][:200]}` was not run - {said}" if t['command'] else f'That step was not run - {said}')
     return acp.pick(params.get('options'), False)

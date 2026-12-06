@@ -127,6 +127,32 @@ class Holding(unittest.TestCase):
         presswait.release(out['wait'], presswait.DISMISSED, 'no'); th.join(5)
         self.assertIsNone(general.needs_him(self.s, self.tid), 'answered: nothing waits on him')
 
+    def test_a_walled_agents_held_push_is_run_by_his_press_as_him_and_its_call_hears_the_true_result(self):
+        """The walled push test, 2026-12-06: the walled agent's own `git push`, released by his press, failed on "could not read Username" (his
+        sign-ins are out of the wall's reach) while the card read "performed". Walled, his press runs it here, as him; a failure is the card's
+        and the call's, never "performed"."""
+        import threading
+        from taskuary import presswait
+        for rc, said, ok in ((0, 'To github.example:northwind/ledger.git\n * [new branch] fix-export -> fix-export', True),
+                             (128, "fatal: could not read Username for 'https://github.example'", False)):
+            with mock.patch('taskuary.shellgate.os.path.isdir', side_effect=self.held_dir):
+                out = sg.check(self.s, self.tid, 'run1', 'git push -u origin fix-export', 'Bash', r'C:\work\ledger', waits=True)
+            heard = []
+            th = threading.Thread(target=lambda: heard.append(presswait.wait(out['wait'], 10)), daemon=True); th.start()
+            until(lambda: presswait.live(out['wait']), 5)
+            [rv] = self.pending(); p = json.loads(rv['DraftText'])
+            ran = []
+            with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('taskuary.shellgate.os.path.isdir', return_value=True):
+                if ok: got = sg.perform(self.s, self.tid, p, run=lambda argv, cwd: (ran.append(cwd), (rc, said))[1])
+                else:
+                    with self.assertRaises(RuntimeError) as e: sg.perform(self.s, self.tid, p, run=lambda argv, cwd: (ran.append(cwd), (rc, said))[1])
+            th.join(5)
+            self.assertEqual(ran, [r'C:\work\ledger'], 'run here, once, in the folder it was held in')
+            self.assertEqual(heard[0][0], presswait.RAN, 'the call is answered with what came of it, never let run inside the wall')
+            if ok: self.assertIn('new branch', heard[0][1]); self.assertIn('new branch', got['said'])
+            else: self.assertIn('could not read Username', str(e.exception)); self.assertIn('failed', heard[0][1])
+            self.s._exec("UPDATE review SET Status='done' WHERE ReviewId=?", (rv['ReviewId'],))
+
     def test_a_push_is_refused_and_put_on_the_task_once(self):
         d = self.held()['hookSpecificOutput']
         self.assertEqual((d['hookEventName'], d['permissionDecision']), ('PreToolUse', 'deny'))

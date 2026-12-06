@@ -145,6 +145,38 @@ def _():
                     ('revoke the grant', lambda: sw.set_ace(str(root), S, sw.REVOKE))):
         t = time.monotonic(); f(); print(f'   {what}: {round((time.monotonic()-t)*1000)} ms')
 
+PTY = r'''
+import ctypes, glob, os, sys, threading, time
+import importlib.util as iu
+d = os.path.dirname(iu.find_spec('winpty').origin)
+for f in sorted(glob.glob(os.path.join(d, '*.dll')) + glob.glob(os.path.join(d, '*.pyd'))):
+    try: ctypes.WinDLL(f); print('load', os.path.basename(f), 'ok')
+    except OSError as e: print('load', os.path.basename(f), 'NO', e)
+try:
+    from winpty import PtyProcess
+    p = PtyProcess.spawn(['cmd', '/c', 'echo', 'through-the-pty']); got = []
+    def rd():
+        try:
+            while True: got.append(p.read(4096))
+        except Exception: pass
+    threading.Thread(target=rd, daemon=True).start(); time.sleep(4)
+    print('pty', 'through-the-pty' in ''.join(got))
+except Exception as e: print('pty NO', type(e).__name__, e)
+'''
+@step("a pty made BY the agents' user (pywinpty in a relay): which desktop, which flags")
+def _():
+    f = Path(os.environ.get('SystemDrive', 'C:') + '\\') / 'p0-pty.py'; f.write_text(PTY, encoding='utf-8')
+    for dn, d in (('his desktop', None), ('own desktop', sw.desktop(S))):
+        for fn, fl in (('no window', 0x08000000), ('new console', 0x10), ('no flag', 0)):
+            for std in ('pipes', 'out to a file'):
+                try:
+                    o = open(str(f) + '.out', 'w+') if std != 'pipes' else subprocess.PIPE
+                    p = sw.Walled([PY, '-I', str(f)], {'pw': PW, 'desk': d}, stdin=subprocess.PIPE, stdout=o, stderr=subprocess.STDOUT, text=True, creationflags=fl)
+                    out = p.communicate(timeout=60)[0]
+                    if std != 'pipes': o.seek(0); out = o.read(); o.close()
+                    print(f'   [{dn}, {fn}, {std}] rc={p.returncode}:', ' | '.join((out or '').strip().splitlines())[-700:])
+                except Exception as e: print(f'   [{dn}, {fn}, {std}] {type(e).__name__}: {e}')
+
 @step("Codex's own Windows sandbox (mxc), run by the agents' user")
 def _():
     import shutil

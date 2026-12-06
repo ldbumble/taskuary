@@ -2353,7 +2353,7 @@ def card_argv(cli: str, task_id, argv: list) -> list:
             return [*out, '--mcp-config', stranger_config(task_id), '--strict-mcp-config', '--allowedTools', ','.join(f'mcp__{SERVER}__{t}' for t in STRANGER_TOOLS)]
         return [*argv, '-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', 'mcp_servers.%s.env_http_headers={"X-Taskuary-Token"="%s"}' % (SERVER, guard.AGENT_ENV),
                 '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
-    except Exception as e: logger.warning(f'the card tool was not wired into task {task_id}: {e}'); return list(argv)
+    except Exception as e: raise unwired(cli, e) from e
 
 
 def codex_args(task_id) -> list:
@@ -2401,5 +2401,11 @@ def session_args(store, cli: str, task_id, argv: list = ()) -> list:
             deny = [] if hooks.carries_gate(argv) else sendfilter.claude_denied(store)
             return out + (['--disallowedTools', ','.join(deny)] if deny and '--disallowedTools' not in argv else [])
         if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id)) + sendfilter.codex_args(store)
-    except Exception as e: logger.warning(f'agent tools not wired into the {cli} session: {e}')
+    except Exception as e: raise unwired(cli, e) from e
     return []
+
+
+def unwired(cli: str, e) -> RuntimeError:
+    """A session of a CLI we wire that would start without our server: it is told its tools (agents.md) and would end its turn saying they
+    were not there (his live app, 0.4.7.1) - so it does not start, and the owner reads why where it would have, with the way on."""
+    return RuntimeError(f"Taskuary's tools could not be added to this {cli} session ({e}) - try again, or reconnect the AI under Connections")

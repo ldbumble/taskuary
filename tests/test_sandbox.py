@@ -135,4 +135,16 @@ class InsideTheWallTheCommandReadsNothingOfTheHome(unittest.TestCase):
             self.assertEqual(cli.session(), (True, 7))           # ...no token of its own: a stranger's, and refused as one (NO_TOKEN)
 
 
+class APushInsideTheWall(unittest.TestCase):
+    "A raw `git push` with none of his sign-ins is answered as that, with Taskuary's git tool as the way on - only where the wall is up."
+    U = {'toolCallId': 'c1', 'status': 'failed', 'rawOutput': {'exit_code': 128, 'output':
+         "fatal: could not read Username for 'https://github.com': terminal prompts disabled"}}
+
+    def test_said_with_the_git_tool(self):
+        with mock.patch.object(sandbox, 'on', return_value=True): fact = agents.sandbox_fact(self.U, 'Claude')
+        self.assertIn("could not read Username for 'https://github.com'", fact); self.assertIn('kind git', fact)
+
+    def test_outside_the_wall_it_is_no_fact_of_ours(self): self.assertEqual(agents.sandbox_fact(self.U), '')
+
+
 if __name__ == '__main__': unittest.main()

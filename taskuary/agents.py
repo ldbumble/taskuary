@@ -1758,9 +1758,18 @@ NO_GOES_ON = 8                   # turns one prompt may go on for after a no of 
 # card (gate.outside - the command is remembered on its task here), whose press runs it in its folder and keeps a server up (serve.py)
 SANDBOX = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E|WSAEACCES|(?:WinError|os error) 10013\b'
                      r'|\b(?:listen|bind|connect) E(?:ACCES|PERM)\b|sandbox denied', re.I)
+# ...AND A PUSH INSIDE TASKUARY'S OWN WALL (sandbox.py), which holds none of his sign-ins: git's own messages for a credential it could not read
+# or that was refused, said as that and the way on - Taskuary's git tool, whose press pushes with his sign-in
+WALL_GIT = re.compile(r"could not read (?:Username|Password) for '[^']*'|Authentication failed for '[^']*'|Permission denied \(publickey")
 def sandbox_fact(u: dict, cli: str = 'Codex') -> str:
     "What an ACP update says when a command it reports met its sandbox's own refusal - '' for any other."
-    if not (m := SANDBOX.search(json.dumps(u, ensure_ascii=False, default=str))): return ''
+    from . import sandbox
+    said = json.dumps(u, ensure_ascii=False, default=str)
+    if sandbox.on() and (m := WALL_GIT.search(said)):
+        return (f"That command ran inside the wall Taskuary runs its agents in, which holds none of the owner's sign-ins: \"{m[0]}\" is git's answer "
+                "for want of one, not the remote's. A push or a pull request goes through Taskuary's git tool - propose with kind git and how push "
+                "or pr - whose press runs it with his sign-in.")
+    if not (m := SANDBOX.search(said)): return ''
     return (f"That command ran inside {cli}'s sandbox, which carries no network, no port to listen on and none of the owner's sign-in: \"{m[0]}\" "
             "is the sandbox's answer, not the server's - nothing outside it was reached. The same command asked to run outside the sandbox is his "
             "one card: his press runs it in this folder, and one that keeps listening (a server) stays up for this task, its link on that card; "
@@ -1811,11 +1820,12 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # ...and a command Codex's sandbox refused (sandbox_fact) is said so INTO the turn at work (its steering), else at its next turn by the one
     # road - off the reader's thread, which the steer's own answer comes in on - and remembered on its task: the same command asked again,
     # outside the sandbox, is his one card (gate.outside)
-    if _cli_name(name) == 'codex':
+    from . import sandbox
+    if _cli_name(name) == 'codex' or sandbox.on():
         def heard(u, seen=client.on_update, once=[], lines={}):
             seen(u)
             if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
-            if not (fact := sandbox_fact(u)): return
+            if not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
             gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
             if once: return
             once.append(fact)

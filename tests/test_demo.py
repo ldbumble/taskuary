@@ -712,6 +712,19 @@ class DemoChatTurnTests(unittest.TestCase):
             self.assertEqual(server._demo_turn(tid, 'the second one'), demo.CHAT_TURN)
         self.assertNotIn('above', demo.NEW_CHAT_TURN)
 
+    def test_his_line_stands_in_the_chat_above_its_answer(self):
+        # ...the screen checks, 2026-12-06 (website/browser/rules.mjs `still-line`): kept but never heard, his line left the chat when the
+        # answer came and waited by the box under it, for a turn the demo never has
+        from taskuary import conversation, server
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Plan the team lunch', 'Kind': 'general', 'Status': 'open', 'Source': 'assistant'}, 'owner')
+        with mock.patch.object(server, 'store', s), mock.patch.object(demo, 'enabled', return_value=True):
+            server._demo_turn(tid, 'book it', 'line-1')
+        got = conversation.items(s, tid)
+        self.assertEqual(got.get('pending') or [], [])
+        kinds = [x.get('kind') for x in got['items']]
+        self.assertIn('line', kinds); self.assertLess(kinds.index('line'), len(kinds) - 1, kinds)
+
 
 class TheDemoWorldIsConnectedTests(unittest.TestCase):
     """F31 + F47 (2026-11-08): Connections said "0 connected" while the demo's tasks posted to LinkedIn and read Teams, and the AI tool

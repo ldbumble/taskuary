@@ -20,7 +20,9 @@ jobs:
     name: ci-required
     if: always()
     # ...the browser suites and the walk are gone (the owner, 2026-11-05: "remove the browser test suites"); a release is gated by the suite and the web build
-    needs: [test, build-web, docker]
+    # ...and the screen checks are back as ONE small suite (the owner, 2026-12-06: "I need this perfect ... only general fixes, don't sprawl code"):
+    # rule-checks pins the standing rules he kept finding regressed, as geometry and timing - never a layout, never a word
+    needs: [test, build-web, docker, rule-checks]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every CI job to pass
@@ -135,6 +137,28 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: web-as-ci-built-it, path: taskuary/web, retention-days: 3 }
+
+  rule-checks:
+    # THE OWNER'S STANDING SCREEN RULES - the one table the walks' scorer reads too (evals/screenrules.py, one row each): the demo world -
+    # invented people, recorded agents, no model - driven in the runner's own headless Chrome at 1400 and 1000 px (rule-checks.mjs plays
+    # the scenes and judges nothing; `python -m evals rules` judges them by the table). A row that fails is a regression of something he
+    # ruled on: the product is fixed, never the row. rule-checks.json holds each row's verdict and why.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: "22" }
+      - run: pip install -e .[dev]
+      - run: npm ci
+        working-directory: website
+      - run: node browser/rule-checks.mjs --out rule-checks.json
+        working-directory: website
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: rule-checks, path: website/rule-checks.json, retention-days: 7 }
 
   docker:
     if: startsWith(github.event.head_commit.message, 'Release ') || github.event_name != 'push'

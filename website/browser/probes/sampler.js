@@ -1,0 +1,93 @@
+/* HIS SCREEN, SAMPLED AFTER EVERY PAINT THAT CHANGED IT - the one sampler (the owner, 2026-12-06: one rule table, one sampler). Put into the page
+   as TEXT before anything of the app loads, by the walk's camera (evals/shots.py, over DevTools) and by CI's demo-world check
+   (rule-checks.mjs, puppeteer); the rows of evals/screenrules.py judge what it wrote, wherever it ran. Plain script, no import.
+
+   window.__tqFrames - one frame each time what was painted differs while a task is open (and every 2 s regardless), read after the paint
+   (before it a frame can hold a layout an observer still corrects, which he never sees), and only when something changed - a mutation, a
+   scroll, a resize, a transition - or 250 ms passed:
+     task, hash, theme, L (this load of the page: a reload starts a new one), t (epoch s), cam (1 while the runner itself moved the page)
+     items  [id, kind (line | turn | press | item), top, height]            - what the chat holds, in order
+     cards  {k, s, w, h, y, item, inert, tab, words, vis, hd, tall}          - each card: key, state, box, its turn, the agent's words beside it
+     chat   [left, right] of the chat's own column;  over - px that run past the window
+     boxes  [key, kind (line | item | bubble | frame | dashboard | table), left, top, width, height, state, inside (0, 1 a card, 2 a dashboard)]
+     work   1 while the agent is drawn at work;  wk - [left, top] of the working indicator;  rail, head - the rail row's state, the header's
+     sc     [scrollTop, scrollHeight, clientHeight]
+   Every top is counted from the chat's first line, so a chat that only grows at its foot never changes one. A box's key is its place in its
+   own item, never the element: a card React draws again where it stood is the same card.
+   window.__tqMarks - his hands, timed where they happen: ["press", t, task, card key, cam, verb] a pointer going down on a card's button,
+     ["line", t, task, "", cam, ""] his Enter in the task's box.
+   window.__tqErrors - what the page threw.  window.__tqChanged - when the last frame that differed was written (ms). */
+(() => {
+  if (window !== window.top || window.__tqSampler) return; window.__tqSampler = 1;
+  const CAP = 6000, IDLE = 250, BEAT = 2000, HOT = 300;
+  const F = (window.__tqFrames = []), M = (window.__tqMarks = []), E = (window.__tqErrors = []);
+  const L = Math.random().toString(36).slice(2, 8), R = Math.round, now = () => R(performance.timeOrigin + performance.now()) / 1000;
+  let last = "", wrote = 0, read = -1e9, dirty = true, hot = 0;
+  const tidNow = () => { const m = /task=(\d+)/.exec(location.hash || ""), p = m ? null : document.querySelector("[data-tq-task-page]");
+    return m ? +m[1] : p ? +p.getAttribute("data-tq-task-page") || null : null; };
+  // ...each card that stands by itself (never one drawn inside another), under the key the records know it by
+  const cardsOf = (vp) => { const out = []; let i = 0;
+    for (const c of vp.querySelectorAll("[data-tq-act-state]")) {
+      if (c.parentElement && c.parentElement.closest("[data-tq-act-state]")) continue; i++;
+      out.push([c, String(c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || (c.hasAttribute("data-tq-held-steps") ? "held:" + c.getAttribute("data-tq-held-steps") : "") || "#" + i)]);
+    } return out; };
+  const snap = () => {
+    read = performance.now(); dirty = false;
+    const tid = tidNow(); if (!tid) return;
+    const page = document.querySelector(`[data-tq-task-page="${tid}"]`), vp = page && page.querySelector(".tq-aui-viewport");
+    const f = { task: tid, cam: window.__tqCam ? 1 : 0, items: [], cards: [], work: 0, rail: null, head: null, sc: null, hash: location.hash,
+      theme: document.documentElement.getAttribute("data-theme") || "", chat: null, boxes: [], wk: null, over: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
+    const r = document.querySelector(`[data-tq-tid="${tid}"] [data-tq-status]`); f.rail = r ? r.getAttribute("data-tq-status") : null;
+    const h = page && page.querySelector("[data-tq-task-head] [data-tq-status-pill]"); f.head = h ? h.getAttribute("data-tq-status-pill") : null;
+    if (vp) {
+      const vr = vp.getBoundingClientRect(), cs = getComputedStyle(vp), y0 = vr.top - vp.scrollTop, n = {};
+      f.sc = [R(vp.scrollTop), R(vp.scrollHeight), R(vp.clientHeight)];
+      f.chat = [R(vr.left + parseFloat(cs.paddingLeft)), R(vr.right - parseFloat(cs.paddingRight))];
+      f.over = Math.max(f.over, vp.scrollWidth - vp.clientWidth, R(vr.right - innerWidth));
+      for (const e of vp.querySelectorAll("[data-tq-item], .tq-turn-frame, .tq-aui-user-bubble, table")) {
+        const item = e.closest("[data-tq-item]"), id = String(item ? item.getAttribute("data-tq-item") : ""), own = e === item;
+        if (own && e.parentElement && e.parentElement.closest("[data-tq-item]")) continue;
+        const kind = own ? (e.classList.contains("tq-aui-user") ? "line" : "item") : e.matches(".tq-aui-user-bubble") ? "bubble" : e.matches("table") ? "table" : e.matches(".tq-turn-wide") ? "dashboard" : "frame";
+        const b = ((kind === "table" && e.closest("[data-tq-fit]")) || e).getBoundingClientRect();
+        if (!b.width && !b.height) continue;
+        if (own) f.items.push([id, kind === "line" ? "line" : e.hasAttribute("data-tq-turn") ? "turn" : e.classList.contains("tq-aui-press") ? "press" : "item", R(b.top - y0), R(b.height)]);
+        const fr = e.closest(".tq-turn-frame"), outer = fr === e ? e.parentElement && e.parentElement.closest(".tq-turn-frame") : fr;
+        const k = own ? id : `${id}/${kind}${(n[`${id}/${kind}`] = (n[`${id}/${kind}`] || 0) + 1)}`;
+        f.boxes.push([k, kind, R(b.left), R(b.top - y0), R(b.width), R(b.height), e.getAttribute("data-tq-act-state") || "", outer ? (outer.matches(".tq-turn-wide") ? 2 : 1) : 0]);
+      }
+      for (const [c, key] of cardsOf(vp)) {
+        const b = c.getBoundingClientRect();
+        if (!b.width && !b.height) continue;
+        const it = c.closest("[data-tq-item]"), hd = c.querySelector("[data-tq-card-head]");
+        const tab = c.querySelector('[data-tq-tab-state][aria-selected="true"], [data-tq-tab][aria-selected="true"]');
+        // ...the agent's words in the same turn as this card (its [data-tq-said] blocks, none inside a card)
+        const words = it ? [...it.querySelectorAll("[data-tq-said]")].filter((w) => !w.closest("[data-tq-act-state]")).reduce((n, w) => n + (w.innerText || "").trim().length, 0) : 0;
+        f.cards.push({ k: key, s: c.getAttribute("data-tq-act-state") || "", w: R(b.width), h: R(b.height), y: R(b.top - y0), item: it ? String(it.getAttribute("data-tq-item")) : "",
+                       inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", words,
+                       vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });
+      }
+      f.work = page.querySelector('[data-tq-working], [data-tq-working-line], [data-tq-turn="working"], [data-tq-turn="starting"]') ? 1 : 0;
+      const w = [...vp.querySelectorAll("[data-tq-working], [data-tq-working-line], [data-tq-pending-turn]")].map((e) => e.getBoundingClientRect()).find((b) => b.width && b.height);
+      if (w) f.wk = [R(w.left), R(w.top - y0)];
+    }
+    const k = JSON.stringify(f), same = k === last;
+    if (same && Date.now() - wrote < BEAT) return;
+    last = k; wrote = Date.now(); f.t = now(); f.L = L;
+    if (!same) window.__tqChanged = wrote;
+    if (F.length < CAP) F.push(f);
+  };
+  const touched = () => { dirty = true; hot = performance.now() + HOT; };
+  const ch = new MessageChannel(), next = () => requestAnimationFrame(() => ch.port2.postMessage(0));
+  ch.port1.onmessage = () => { const t = performance.now(); if (dirty || t < hot || t - read >= IDLE) snap(); next(); };
+  setInterval(() => { if (performance.now() - read >= IDLE) snap(); }, IDLE);          // ...a page that paints nothing is still read
+  new MutationObserver(touched).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  for (const ev of ["scroll", "load", "transitionrun", "transitionend", "animationstart", "animationend"]) document.addEventListener(ev, touched, true);
+  for (const ev of ["hashchange", "resize"]) addEventListener(ev, touched);
+  const mark = (kind, key, verb) => { if (M.length < 2000) M.push([kind, now(), tidNow(), key, window.__tqCam ? 1 : 0, verb || ""]); touched(); };
+  addEventListener("pointerdown", (e) => { const b = e.target.closest && e.target.closest("[data-tq-press]"), vp = b && b.closest(".tq-aui-viewport");
+    const hit = vp && cardsOf(vp).find(([c]) => c.contains(b)); if (hit) mark("press", hit[1], b.getAttribute("data-tq-press")); }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches && e.target.matches("[data-tq-task-page] textarea") && e.target.value.trim()) mark("line", ""); }, true);
+  const threw = (m) => { m = String(m || "").slice(0, 200); if (m && !m.startsWith("ResizeObserver loop") && E.length < 50) E.push(m); };
+  addEventListener("error", (e) => threw(e.message)); addEventListener("unhandledrejection", (e) => threw(e.reason && (e.reason.message || e.reason)));
+  next();
+})();

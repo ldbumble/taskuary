@@ -3026,6 +3026,11 @@ def _demo_turn(task_id: int, text: str, line_id=None):
     if not demo.enabled() or general.is_dock(store.get_task(task_id)) or not str(text or '').strip(): return None
     said = demo.chat_turn(any(c.get('ActorType') == general.ASSISTANT_TYPE and c.get('Body') not in (demo.CHAT_TURN, demo.NEW_CHAT_TURN)
                               for c in store.list_comments(task_id)))
+    # ...heard as the real road hears it (general.take_line), so it stands in the chat where he typed it, the answer under it - kept unheard it
+    # waited by the box for a turn that never comes, under its own answer
+    from . import conversation
+    line_id = line_id or general.new_line_id()
+    conversation.hear(store, task_id, [line_id], standing=True, said=str(text).strip())
     store.add_comment(task_id, 'owner', general.USER_TYPE, str(text).strip(), line_id=line_id)
     store.add_comment(task_id, 'assistant', general.ASSISTANT_TYPE, said)
     return said

@@ -202,7 +202,7 @@ def test_a_bare_one_shot_takes_the_spare_started_by_the_call_before_and_each_ans
         with mock.patch.object(agents, '_resolve_cmd', return_value=FAKE):
             t = time.time(); a, sid_a, _ = agents.run_cli(prof, 'mail one', lambda *x: None, extra_env=env); cold = time.time() - t
             assert clipool.spares() == 1                                          # ...the next one up and waiting
-            time.sleep(2)                                                          # ...its start-up paid between the calls
+            time.sleep(2)                                                          # sleep is the point: the spare's 1.5 s start-up is paid between the calls (a spare has no 'up' state to read)
             t = time.time(); b, sid_b, _ = agents.run_cli(prof, 'mail two', lambda *x: None, extra_env=env); warm = time.time() - t
         assert a == b == 'verdict' and sid_a != sid_b                             # ...a conversation each: nothing of mail one in mail two
         assert cold > 1.5 > warm, (cold, warm)

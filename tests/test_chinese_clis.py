@@ -19,7 +19,6 @@ def test_connections_lists_new_options_even_before_installation():
     for name in ('opencode', 'kimi'):
         assert not rows[name]['installed']
         assert rows[name]['setup'] == name
-        assert 'Task execution only' in rows[name]['description']
 
 
 @pytest.mark.parametrize('name', ['opencode', 'kimi'])

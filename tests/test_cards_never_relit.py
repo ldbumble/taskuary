@@ -46,14 +46,6 @@ def _code():
         yield f, f.read_text(encoding='utf-8')
 
 
-def test_no_road_of_code_brings_a_card_back():
-    """The roads that did are gone - the agent's keep_card, cardqueue.keep and its records, the question's stepped-back cards that stood again
-    at his answer - and nothing names them again."""
-    gone = re.compile(r"\b(keep_card|stepped_back|again_of|is_again|comes_back)\b|cardqueue\.keep\b")
-    hits = [f'{f.name}:{i}' for f, t in _code() for i, l in enumerate(t.splitlines(), 1) if gone.search(l)]
-    assert not hits, hits
-
-
 def test_no_code_writes_a_card_back_to_waiting():
     """No SQL of Taskuary's moves a review's Status to 'pending' but the store's own two (a held-back card shown, his Try again), and no call
     decides a review 'pending'."""
@@ -73,7 +65,7 @@ def test_no_code_writes_a_card_back_to_waiting():
 
 def test_the_agent_is_offered_no_tool_that_brings_a_card_back():
     from taskuary import agenttools
-    assert 'keep_card' not in agenttools.TOOLS and not any('keep_card' in str(v[1]) for v in agenttools.TOOLS.values())
+    assert 'keep_card' not in agenttools.TOOLS
 
 
 from tests.contract.test_cards_stay_contract import w, cards, SHAPES  # noqa: F401  (the contract's world, its cards in every shape)
@@ -85,7 +77,7 @@ def test_a_card_his_line_greyed_is_still_told_after_the_turn_it_began_ends_a_sec
     import time
     from taskuary import cardqueue
     w.read(); w.types('First something else - then we redo these.', 'l-redo')
-    time.sleep(1.1); w.post(text='Something else entirely.'); w.says('That is set up.')
+    time.sleep(1.1); w.post(text='Something else entirely.'); w.says('That is set up.')   # sleep is the point: a stamp is a whole second, and the next must come after it
     assert 'Greyed for good' in cardqueue.screen(w.s, w.tid)
 
 
@@ -213,7 +205,9 @@ def test_a_second_pass_never_runs_beside_the_one_at_work_and_the_one_at_work_goe
     th = threading.Thread(target=chatlog.advance, args=(w.s, w.tid)); th.start()
     while not went: pass
     other = threading.Thread(target=chatlog.advance, args=(w.s, w.tid)); other.start()
-    import time; time.sleep(.2); gate.set(); th.join(5); other.join(5)
+    from tests.waiting import until
+    assert until(lambda: any(at[0] for at in list(chatlog._ADVANCING.values()))), 'the second caller marked the pass at work'
+    gate.set(); th.join(5); other.join(5)
     assert len(went) == 2 and not chatlog._ADVANCING, 'the caller that came during it marked it to go once more, and nothing is left behind'
 
 

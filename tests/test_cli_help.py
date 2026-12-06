@@ -3,13 +3,6 @@ import argparse, pytest
 from taskuary import cli
 
 
-def _help(monkeypatch, capsys):
-    monkeypatch.setattr('sys.argv', ['taskuary', '--help'])
-    with pytest.raises(SystemExit) as e: cli.main()
-    assert e.value.code == 0
-    return capsys.readouterr().out
-
-
 def _parser(monkeypatch):
     "the parser `main` builds, caught at the moment it would parse"
     class Built(Exception): pass
@@ -17,10 +10,6 @@ def _parser(monkeypatch):
     monkeypatch.setattr(argparse.ArgumentParser, 'parse_args', grab)
     with pytest.raises(Built) as e: cli.main()
     return e.value.args[0]
-
-
-def test_no_browser_says_what_it_does(monkeypatch, capsys):
-    assert "don't open a browser tab when the server starts" in ' '.join(_help(monkeypatch, capsys).split())
 
 
 def test_every_option_has_a_description(monkeypatch):

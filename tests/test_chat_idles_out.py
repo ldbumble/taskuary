@@ -17,7 +17,7 @@ class Brain:
     "The model on Claude Code: keeps what each turn was handed, and the conversation id its CLI gave it."
     session_id = 'cli-conv-1'
     def __init__(self, delay=0.0): self.calls, self.delay = [], delay
-    def __call__(self, system, user, **k): time.sleep(self.delay); self.calls.append(user); return 'Here is the plan for the pilot.'
+    def __call__(self, system, user, **k): time.sleep(self.delay); self.calls.append(user); return 'Here is the plan for the pilot.'   # sleep is the point: a slow model
 
 
 def store():

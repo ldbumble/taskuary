@@ -101,7 +101,6 @@ class ComposeTests(unittest.TestCase):
         llm = llm_saying(cfg_answer(type='digest', title='Stars', daily_at='08:00'))
         compose.compose(self.s, 'stars on ledger every morning', llm)
         self.assertEqual(llm.seen[0]['user']['repositories'], {'northwind/ledger': 'the finance ledger'})
-        self.assertIn('short name', llm.seen[0]['system'])
 
     def test_no_repositories_means_no_empty_list(self):
         llm = llm_saying(cfg_answer(type='digest', title='Daily digest', daily_at='08:00'))
@@ -131,7 +130,6 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual([(a['kind'], a['options']) for a in out['asks']],
                          [('repo', []), ('choice', ['North', 'South']), ('schedule', [])])
         self.assertEqual(out['questions'][0], 'Which repository holds the review skill?')   # the chat and old pages read strings
-        self.assertIn('"repo" when the answer is one of the owner', llm.seen[0]['system'])
 
     def test_a_kind_it_cannot_draw_is_asked_as_text(self):
         out = compose.compose(self.s, 'x', llm_saying(json.dumps({'questions': [

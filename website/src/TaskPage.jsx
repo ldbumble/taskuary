@@ -981,6 +981,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // pixels off this width, and set a beat later they drew one frame at the old one - the chat 479px wide, then 655, as the task list folded
     bodyRO.current = new ResizeObserver(([e]) => flushSync(() => setBodyW(Math.round(e.contentRect.width))));
     bodyRO.current.observe(el);
+    // ...AND FROM ITS FIRST LAYOUT (the screen rules on the demo world, 2026-12-06: every task opened with its chat sized for the whole window -
+    // 371 px past its edge - until the observer's first word): measured here, as the page is put, so no layout stands at the window's width
+    const cs = getComputedStyle(el), w = Math.round(el.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0));
+    if (w > 0) setBodyW(w);
   }, []);
   useEffect(() => { setFromOpen(false); }, [selected]);
   const phoneFromTap = (e) => {

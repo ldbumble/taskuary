@@ -279,6 +279,34 @@ again`; his line is `meanwhile`. Nothing was added to what an agent is told up f
   end shot shows them drawn - the scorer compares the answer's markdown with the page's text (open, flaw 19). Read as correct; **not
   counted as passed** until the scorer is right.
 
+### The afternoon of 2026-12-06: flaw 14, Codex's three tasks, the rule table
+
+**Flaw 14, by experiment on the codex binary.** Over ACP its session lists its tools once and does not always list them again after
+`notifications/tools/list_changed`; no setting of `codex app-server` reached through the adapter changes that. Fixed at the tool's shape
+(f64fa23c0): `find_tools {query: <tool>, run: {its arguments}}` runs the found tool at once, by the one road every call takes
+(`agenttools.aliased`). Proven in walks: `read_mailbox`, `tick`, `run_system` called that way, no shell.
+
+| task on Codex | walks | what each showed | fix |
+|---|---|---|---|
+| 5 `video_transcript_checklist` | walk 3: 51/53; walk 4: **53/53** | `show {type: checklist, items, text}` dropped the words and said nothing (flaw 20) | 0529d2e53, f1b24d952 |
+| 1 `question_about_the_draft` | walk 5: **79/79** | re-judged: walk 4's stop was an AI mistake - same inputs, this walk raised the reply again (`replaces`) | none |
+| 4 `question_left_by_its_turn` | walk 2: 71/73; 3: 35/43 (AI: never asked); 4: 76/78; 5: 73/78; 6: 44/55 (AI: never asked); 7: **78/78** | the tick refused after a post that named no network, whatever was done since (flaw 17, three shapes); a text file's card changed height (flaw 21); the walk's owner answered half a question; the scorer did not know `find_tools` `run`, and read a post's own question mark as a question to him | d8d584e29, 23622c6c2, ad702fead, 4d3748657 |
+
+**The rule table (`origin/one-rule-table`) is merged** (6bfdbc1a8). Its CI job's first run on the demo world failed four rows: words
+beside a waiting card (flaw 22), the rail row and the header disagreeing 0.6 s as a task opened (flaw 22), a task link that opened the
+task already open (once, at 1000 px), and - on the branch's own CI - the chat too wide for 40-200 ms as a task opens. After ad702fead
+every rule held on two local runs in a row; the last two were not seen again and have no fix of their own - **watch the job**.
+
+| task | HIPAA AI | Codex | Claude |
+|---|---|---|---|
+| 1 `question_about_the_draft` | 100% (walk 4) | 100% (walk 5) | not walked: out of quota until 2026-12-07 |
+| 2 `signed_form_with_signature` | 100% | 100% | not walked |
+| 3 `mailbox_six_months` | 100% | 100% (walk 2) | not walked |
+| 4 `question_left_by_its_turn` | 100% (walk 2) | 100% (walk 7) | not walked |
+| 5 `video_transcript_checklist` | 100% (walk 2) | 100% (walk 4) | not walked |
+
+CLOSING_CHECK
+
 ## Owner questions
 
 _Answered 2026-12-06 - see "After the owner's ruling" above._ 1. **His question about a waiting card greys it, and nothing brings the job back but the model.** In 3 of 4 walks, on two brains, he asked

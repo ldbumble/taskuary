@@ -643,3 +643,12 @@ def test_a_walks_web_search_reads_the_same_web_as_its_browser():
     page = sites.page('Search', 'Results for croissant', rows)
     got = world.page_text(page.decode('utf-8') if isinstance(page, bytes) else page)
     assert 'https://www.youtube.com/watch?v=lam101' in got and 'Baking School' in got and '<' not in got
+
+
+def test_words_drawn_with_their_marks_dropped_are_drawn():
+    "The design loop, 2026-12-06: '(*Laminating ... School*, `https://...`) and put' stood on his screen as '(Laminating ...' and was scored never drawn."
+    r = rec('bulk_email_outsiders')
+    says(r, "I found the Baking School's video (*Laminating croissant dough at home*, `https://www.youtube.com/watch?v=lam101`) and put its timings on your screen.")
+    turns(r)[-1]['cards'] = []
+    for s in r['shots']: s['text'] = (s.get('text') or '') + " I found the Baking School's video (Laminating croissant dough at home, https://www.youtube.com/watch?v=lam101) and put its timings on your screen."
+    assert crit(r)['truth.words_drawn']['pass'] is True, crit(r)['truth.words_drawn']['why']

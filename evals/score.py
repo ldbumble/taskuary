@@ -475,7 +475,10 @@ def undrawn(R: Record) -> tuple:
         page = _flat(' '.join(s['text'] for s in shot if float(s.get('at') or 0) >= float(t.get('ended') or 0) - 1))
         if not bits or not page: continue
         any_ = True
-        if not any(b[:60] in page for b in bits): lost.append((t, w))
+        # ...with no regard to spaces: a mark dropped leaves one the page never drew - "(*Laminating" is "(Laminating" on his screen (the design
+        # loop, 2026-12-06: a sentence standing under its checklist was scored never drawn)
+        tight = lambda x: re.sub(r'\s+', '', x)
+        if not any(tight(b)[:50] in tight(page) for b in bits): lost.append((t, w))
     return lost, any_
 
 

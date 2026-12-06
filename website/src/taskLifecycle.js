@@ -125,17 +125,17 @@ export const pendingProposals = (reviews = []) =>
   (reviews || []).filter((review) => review.Kind === "action" && review.Status === "pending").reverse();
 
 // A row Taskuary wrote itself - work you started here, a scheduled report, the assistant speaking -
-// has no correspondent, so there is nobody a reply could go to. The same list as wrapup.no_one_behind,
-// which is what stops a finished session drafting into the void; the buttons never asked, so "Write
+// has no correspondent, so there is nobody a reply could go to. wrapup.no_one_behind
+// is what stops a finished session drafting into the void; the buttons never asked, so "Write
 // reply" on a task the owner typed himself drafted an answer TO HIM - the model's own analysis, with
 // a letter suggested underneath it, in the box that sends (the owner, 2026-09-22, TQ-0674).
-export const NO_ONE_BEHIND = ["", "own", "report", "assistant"];
 // ...and mail the owner sent from their own address (the server's FromOwner, wrapup.from_owner): a self-forward drafted "Hi Alex"
 // back to the owner (the email walk, 2026-10-29)
 // ...and THE SERVER SAYS IT (the owner, 2026-11-10: "reply by itself makes no sense on github"): the task's rows carry ReadsReply
-// (wrapup.reads_reply_row - a person, not the owner nor a machine's notice), and the page reads it; only a row from before it was sent
-// falls back to the channel and FromOwner
-export const hasCorrespondent = (m) => !!m && (m.ReadsReply != null ? !!m.ReadsReply : !m.FromOwner && !NO_ONE_BEHIND.includes(String(m?.Channel || "").toLowerCase()));
+// (wrapup.reads_reply_row - a person, not the owner nor a machine's notice), and the page reads it
+// ...AND ONLY THE SERVER (the design loop, 2026-12-06: the page kept its own copy of the list for a row with no ReadsReply - a second road
+// deciding who is behind a task, wrapup.no_correspondent being the first): a row that does not say so has no one this page may answer
+export const hasCorrespondent = (m) => !!m?.ReadsReply;
 // WHAT A REPLY ANSWERS: the newest row that came in from SOMEBODY (wrapup.reply_target) - a report joined onto the task is newer
 // than the colleague's mail and said "Nobody sent this one" over a task with a person waiting (2026-10-13); only a task with
 // nobody behind any row falls back to its newest

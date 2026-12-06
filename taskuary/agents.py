@@ -1578,13 +1578,17 @@ def _spare_key(cmd, env: dict, timeout=None) -> str:
     return hashlib.sha1(json.dumps([list(cmd), sorted(env.items())]).encode('utf-8')).hexdigest()[:16]
 
 
+def _ahead_cwd() -> str:
+    "Where a connector started ahead of any task runs: Taskuary's home - or, inside the wall, which shuts the home off, the agent home."
+    from . import config, sandbox
+    return str(sandbox.agent_home() if sandbox.on() else config.home())
+
+
 def _acp_ready(cmd, env: dict, timeout) -> None:
     "Start and initialise the next connector for this launch, in the background."
     key = _spare_key(cmd, env, timeout)
     def go():
-        try:
-            from . import config
-            c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=str(config.home()), env=env, timeout=timeout); c.connect()
+        try: c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=_ahead_cwd(), env=env, timeout=timeout); c.connect()
         except Exception as e: logger.debug(f'acp: no connector started ahead - {e}'); return
         with _ACP_SPARE_LOCK: old = _ACP_SPARE.pop(key, None); _ACP_SPARE[key] = c
         if old: old.close()
@@ -1606,7 +1610,6 @@ PRIME_AFTER = 20
 def prime_adapters(wait: float = PRIME_AFTER) -> list:
     "Start and close each installed ACP adapter once (clis.ADAPTERS), so his first real start finds them warm. -> the ones primed."
     time.sleep(wait)
-    from . import config
     done = []
     for name in clis_mod.ADAPTERS:
         try:
@@ -1625,7 +1628,7 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
             if name == 'claude':
                 _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120); done.append(name)
                 logger.info(f'acp: {name} connector started ahead - the first task takes it ready'); continue
-            t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=str(config.home()), env={**os.environ, **l['env']}, timeout=120)
+            t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=_ahead_cwd(), env={**os.environ, **l['env']}, timeout=120)
             try: c.connect(); done.append(name); logger.info(f'acp: {name} adapter primed in {time.time() - t0:.1f}s - the first task start finds it warm')
             finally: c.close()
         except Exception as e: logger.debug(f'acp: {name} adapter not primed - {e}')
@@ -1646,7 +1649,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     ahead where there is one) and the task's own part rides with its session."""
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
-    t0 = time.time(); at = {}
+    t0, at, tid = time.time(), {}, (env or {}).get('TASKUARY_TASK') or None
     spare = base is not None and bool(launch['adapter']) and _cli_name(name) == 'claude'
     if spare:
         own = {k: v for k, v in env.items() if base.get(k) != v}
@@ -1654,7 +1657,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
                                                     'options': {**(((launch['meta'] or {}).get('claudeCode') or {}).get('options') or {}), 'env': own}}}}
         client, env = _acp_spare(launch['cmd'], base, timeout), base
     else: client = None
-    try: client = client or acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout)
+    try: client = client or acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout, task=tid)
     except PermissionError as e:
         if launch['adapter']: raise acp_mod.ACPStartError(f"{launch['adapter']} was refused: {e}") from e   # the adapter, not the CLI
         raise FileNotFoundError(denied_msg(name, launch['cmd'][0], e)) from e
@@ -2015,9 +2018,8 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # rides here just as it does in a PTY; merge it over the real process environment so PATH,
         # login homes, and every configured CLI keep working.
         env = spawn_env(profile, extra_env)
-        p = spawn.popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             text=True, encoding='utf-8', errors='replace', cwd=cwd, shell=False,
-                             env=env)
+        p = spawn.agent(cmd, task=env.get('TASKUARY_TASK') or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        text=True, encoding='utf-8', errors='replace', cwd=cwd, shell=False, env=env)
         with _CLI_CHILDREN_LOCK: _CLI_CHILDREN.add(p)
     except PermissionError as e:
         # which() found something that cannot be executed from here. "Not installed" sent people

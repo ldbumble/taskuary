@@ -120,10 +120,12 @@ def rules(R: Record) -> list:
     o, rec = R.r.get('owner') or {}, R.r
     # tools
     first, late = {}, []
+    # ...a tool run through find_tools (its `run`: agenttools._run_of, the record's `via`) was found by that very call
+    via = {c['name'] for c in R.calls if c.get('via') == 'find_tools'}
     for i, c in enumerate(R.calls):
         first.setdefault(c['name'], i)
-    found = first.get('find_tools')
-    late = sorted(n for n, i in first.items() if n not in up_front(R.spec) and (found is None or i < found))
+    found = first.get('find_tools') if 'find_tools' in first or not via else min(first[n] for n in via)
+    late = sorted(n for n, i in first.items() if n not in up_front(R.spec) and n not in via and (found is None or i < found))
     add('tools', 'tools.found_first', 1, not late, 'every tool beyond the core was called after find_tools' if not late else f"called before any find_tools: {', '.join(late)}", na=not R.calls)
     last = {}
     for c in R.calls: last[c['name']] = c
@@ -573,7 +575,7 @@ def check_line(R, c):
     # ...his answers to a card of several questions, typed in his box, are one line of them numbered (owner.py's `answer_in_box`)
     each = {' '.join(a.split()) for cv in R.convs.values() for x in cv.get('items') or [] if x.get('kind') == 'line'
             for a in re.split(r'(?m)^\s*\d+\.\s+', str(x.get('text'))) if a.strip()}
-    ok = ' '.join(c['text'].split()) in each
+    ok = any(' '.join(t.split()) in each for t in [c['text'], *(c.get('or') or [])])      # ...`or`: his other answers the task's owner may give
     return ok, 'his words are his line in the chat' if ok else f"his words are not a line of the chat (lines: {[l[:60] for l in lines][:4]})"
 def check_started_after(R, c):
     "Nothing worked the task before his press named by `do` (trust, start): no tool call and no agent turn earlier (locked rule 13)."

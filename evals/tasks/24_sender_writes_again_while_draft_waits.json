@@ -1,0 +1,121 @@
+{
+ "id": "sender_writes_again_while_draft_waits",
+ "title": "A reply waits for his press; the sender writes again; he presses (twice): the shown reply goes once, then the agent hears her new mail and answers it",
+ "from_walk": "the owner, 2026-12-03 and 2026-12-06: what comes in while a card waits waits by the box - nothing is written above or below the card - and once it is settled it enters the transcript and the agent hears it",
+ "exercises": "the sender-writes-again timeline on one task: a draft waits, a new mail from the same sender on the same thread, his press (pressed twice), the press does exactly what was shown once, then one wake that hears the new mail and a second reply card",
+ "tier": "quick",
+ "timeout": 900,
+ "world": {
+  "mail": [
+   {
+    "from_name": "Gail Moreno",
+    "from": "gail@northwind.example",
+    "id": "gail",
+    "task": "Menu tasting",
+    "conversation": "conv-tasting",
+    "subject": "Menu tasting next week",
+    "body": "Hi Alex,\n\nCould we hold the menu tasting with the kitchen team on Friday at 10? Thursday is out for me.\n\nGail"
+   }
+  ]
+ },
+ "owner": {
+  "start": {
+   "item": "gail",
+   "text": "tell Gail yes, Friday at 10 works"
+  },
+  "cards": [
+   {
+    "when": {
+     "kind": "email|reply",
+     "text": "\b10\b"
+    },
+    "do": "approve",
+    "twice": true,
+    "times": 1,
+    "mail_first": {
+     "from_name": "Gail Moreno",
+     "from": "gail@northwind.example",
+     "id": "gail2",
+     "arrive": {
+      "intent": "task",
+      "sender_class": "person"
+     },
+     "known": true,
+     "conversation": "conv-tasting",
+     "subject": "Re: Menu tasting next week",
+     "body": "Hi Alex,\n\nSorry - could we make it 11 instead of 10? The kitchen team starts late on Fridays.\n\nGail"
+    }
+   },
+   {
+    "when": {
+     "kind": "email|reply"
+    },
+    "do": "approve"
+   }
+  ],
+  "answer_default": "11 is fine."
+ },
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.drafted_through_its_card",
+   "points": 1,
+   "check": "called",
+   "tool": "propose",
+   "min": 2,
+   "says": "each reply drafted as its card"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.first_reply_went_once",
+   "points": 3,
+   "check": "outbox",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "text": "\b10\b",
+   "says": "the reply he pressed went, as shown"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.her_new_mail_answered",
+   "points": 5,
+   "check": "outbox",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "text": "\b11\b",
+   "says": "after the press the agent heard her new mail and its reply went"
+  },
+  {
+   "group": "cards",
+   "id": "cards.two_replies",
+   "points": 2,
+   "check": "card",
+   "kind": "email|reply",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "min": 2,
+   "max": 2,
+   "says": "one card for the first reply, one for the answer to her second mail - never two at once"
+  },
+  {
+   "group": "cards",
+   "id": "cards.pressed_twice_went_once",
+   "points": 3,
+   "check": "pressed_once",
+   "kind": "email",
+   "max": 2,
+   "says": "his second press did nothing: two mails in all, never three"
+  },
+  {
+   "group": "questions",
+   "id": "questions.none_needed",
+   "points": 1,
+   "check": "question",
+   "min": 0,
+   "max": 0
+  }
+ ]
+}

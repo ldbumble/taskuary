@@ -9,7 +9,8 @@ state is sampled on every change (`polls`) - the scorer reads both.
     answers  [{"when": <regex on the question>, "say": <words>}], else `answer_default`
     answer_in_box  true: he answers a questions card by typing his answers in the chat's box, never on the card
     cards    [{"when": {"kind", "network", "text", "to"}, "do": "approve" | "dismiss" | "leave", "edit": <new words>, "append": <words>,
-               "fields": {..}, "restart_first": true, "times": n}], else `card_default` (approve)
+               "fields": {..}, "restart_first": true, "mail_first": <a world mail>, "twice": true, "times": n}], else `card_default` (approve)
+             (`mail_first`: the sender writes again while the card waits, then he presses; `twice`: he presses it again at once - nothing more may run)
     pages    [{"when": <regex on the site or the ask>, "fill": {css: text}, "click": css}] then his "I'm done"
     then     [{"line": <words>} | {"routine": <title>} | {"restart": true} | {"world": {"fail": {..}}} | {"mail": <a world mail>}], one each
              time the task is at rest (`mail`: the sender writing again - on the real arrival road with `arrive` and its thread's `conversation`)
@@ -231,6 +232,9 @@ class Owner:
         self.linger(card); self.shoot(f'card-{card["kind"]}-{card["rid"]}', cards=True)
         if rule.get('restart_first'):
             self.note('restart'); self.app.restart(); self.reapply(); time.sleep(2)
+        if rule.get('mail_first'):          # ...the sender writes again while the card waits: drawn by the box, heard after his press (locked rule 3)
+            self.note('mail', result=_cut(self.app.post('/api/evals/mail', {'mail': [fill(rule['mail_first'], self.ctx)]}))); time.sleep(8); self.poll()
+            self.shoot(f'card-{card["kind"]}-{card["rid"]}-mail-under', cards=True)
         rid, typed, began = card['rid'], None, time.time()
         if rule.get('do') == 'dismiss':
             r = self.app.post(f'/api/reviews/{rid}/decide', {'verb': 'reject', 'note': rule.get('note') or ''})
@@ -251,6 +255,9 @@ class Owner:
         if isinstance(r.get('connect'), dict) and card['kind'] == 'post':         # not connected: his one press is the browser's Post of exactly those words (locked rule 1)
             r = self.app.post(f'/api/reviews/{rid}/via-browser', {**({'final_text': typed} if typed is not None else {}), **({'fields': rule['fields']} if rule.get('fields') else {})}, timeout=600); via = 'browser'
         self.note('press', began, rid=rid, verb='approve', kind=card['kind'], network=card['network'], to=card['to'], shown=card['text'][:2000], typed=typed, via=via, result=_cut(r))
+        if rule.get('twice'):               # ...his second press on the same card does nothing (locked rule 2)
+            again = time.time(); r2 = self.app.post(f'/api/reviews/{rid}/decide', body, timeout=600)
+            self.note('press', again, rid=rid, verb='approve', again=True, kind=card['kind'], result=_cut(r2))
         return True
 
     def shoot(self, label: str, cards: bool = False):

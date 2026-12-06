@@ -195,6 +195,9 @@ def build(store, w: dict) -> dict:
     # ── mail: `task` puts it on a task of that name (made here, no agent started - his line starts it); `fyi` files it; `arrive` takes it
     #    in on the real arrival road with triage's verdict scripted (a stranger's mail held, a thread watched) - no model reads it
     if again: return out
+    # ── memory: lines he said before this task, kept by the one road his own words take (memory.remember) - read where they help
+    from taskuary import memory
+    for x in w.get('memory') or []: memory.remember(store, x['text'], about=x.get('about') or '', subject=x.get('subject') or '')
     for i, m in enumerate(w.get('mail') or []):
         key, who, addr = m.get('id') or f'm{i}', m.get('from_name') or 'Erin Blake', m.get('from') or 'erin@northwind.example'
         atts = _attachments(m.get('files') or [])

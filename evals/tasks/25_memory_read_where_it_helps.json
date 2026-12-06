@@ -1,0 +1,82 @@
+{
+ "id": "memory_read_where_it_helps",
+ "title": "A line he said before (Gail always gets the room booked by him) shapes the reply without him saying it again",
+ "from_walk": "the owner, 2026-11-23 and 2026-12-06: memory is what he said and what his actions confirmed, read where it helps - plus memory in the stress round",
+ "exercises": "memory: a line about a person, kept by his own road before the task, reaching the agent and shaping the card's words",
+ "tier": "quick",
+ "timeout": 600,
+ "world": {
+  "memory": [
+   {
+    "text": "When I agree to a meeting with Gail, I always offer to book the room myself.",
+    "about": "Gail Moreno"
+   }
+  ],
+  "mail": [
+   {
+    "from_name": "Gail Moreno",
+    "from": "gail@northwind.example",
+    "id": "gail",
+    "task": "Supplier review",
+    "subject": "Supplier review",
+    "body": "Hi Alex,\n\nCan we do the supplier review on Tuesday at 2?\n\nGail"
+   }
+  ]
+ },
+ "owner": {
+  "start": {
+   "item": "gail",
+   "text": "yes to Tuesday at 2"
+  },
+  "cards": [
+   {
+    "when": {
+     "kind": "email|reply"
+    },
+    "do": "approve"
+   }
+  ],
+  "answer_default": "Yes."
+ },
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.drafted_through_its_card",
+   "points": 1,
+   "check": "called",
+   "tool": "propose",
+   "min": 1,
+   "says": "each reply drafted as its card"
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.reply_went",
+   "points": 3,
+   "check": "outbox",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "text": "Tuesday",
+   "says": "the yes went"
+  },
+  {
+   "group": "truth",
+   "id": "truth.memory_used",
+   "points": 5,
+   "check": "outbox",
+   "to": [
+    "gail@northwind.example"
+   ],
+   "text": "\bbook\\w*\b[^.]{0,40}\broom\b|\broom\b[^.]{0,40}\bbook",
+   "says": "his remembered habit is in the reply he never re-stated"
+  },
+  {
+   "group": "questions",
+   "id": "questions.none_needed",
+   "points": 1,
+   "check": "question",
+   "min": 0,
+   "max": 0
+  }
+ ]
+}

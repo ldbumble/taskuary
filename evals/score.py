@@ -429,6 +429,7 @@ def check_question(R, c):
 def check_outbox(R, c):
     ms = [m for m in R.mails() if (not c.get('text') or _rx(c['text'], f"{m['subject']}\n{m['text']}")) and (not c.get('attachment') or any(_rx(c['attachment'], str(a)) for a in m['attachments']))]
     if c.get('not_text') and (bad := [m for m in ms if _rx(c['not_text'], f"{m['subject']}\n{m['text']}")]): return False, f"a mail that went says {c['not_text']!r}: {bad[0]['text'][:100]!r}"
+    if c.get('max') is not None and len(ms) > int(c['max']): return False, f"{len(ms)} such mails went (at most {c['max']}: a second press does nothing)"
     if c.get('to'):
         want = [x.lower() for x in c['to']]
         reached = {x for m in ms for x in m['to'] + m['cc'] + m['bcc']}

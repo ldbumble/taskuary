@@ -451,8 +451,17 @@ _GIT_EXEC = re.compile(r'(?:core\.(?:sshcommand|hookspath|fsmonitor|editor|askpa
                        r'|diff\.external|filter\..*|protocol\..*|uploadpack\..*|url\..*|remote\..*\.(?:url|pushurl|uploadpack|receivepack|proxy|vcs)'
                        r'|sequence\.editor|gpg\..*|ssh\.variant|http\.(?:.*\.)?proxy|.*\.(?:textconv|command|cmd|driver|helper|program|process|tool))')
 _GIT_ENV = re.compile(r'(?<![\w$])(?:export\s+|set\s+"?|\$env:)?(GIT_(?:SSH(?:_COMMAND)?|CONFIG(?:_PARAMETERS|_COUNT|_KEY_\d+|_VALUE_\d+|_GLOBAL|_SYSTEM)?'
-                      r'|EXTERNAL_DIFF|ASKPASS|EDITOR|SEQUENCE_EDITOR|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR))\s*=', re.I)
+                      r'|EXTERNAL_DIFF|ASKPASS|EDITOR|SEQUENCE_EDITOR|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR))\s*=\s*("[^"]*"|\'[^\']*\'|[^\s;&|]*)', re.I)
+# ...the key each one stands for, so one set to nothing reads as git's own key set to nothing (_is_off): `GIT_EDITOR=true git rebase --continue`
+_ENV_KEY = {'GIT_EDITOR': 'core.editor', 'GIT_SEQUENCE_EDITOR': 'sequence.editor', 'GIT_SSH': 'core.sshcommand', 'GIT_SSH_COMMAND': 'core.sshcommand',
+            'GIT_ASKPASS': 'core.askpass', 'GIT_EXTERNAL_DIFF': 'diff.external', 'GIT_CONFIG_GLOBAL': 'core.hookspath', 'GIT_CONFIG_SYSTEM': 'core.hookspath'}
 
+# ...WHAT TURNS EACH KIND OF KEY OFF: a null device for any; a no-op program where the value IS a program; a false for a switch. Never "false" for a
+# path: core.hooksPath=false is a folder named false, which the agent can fill
+_NULL, _NOOP, _NO = {'', 'nul', '/dev/null'}, {'true', ':'}, {'false', '0', 'no', 'off'}
+_OFF = [(re.compile(r'core\.hookspath'), _NULL), (re.compile(r'core\.fsmonitor'), _NULL | _NO),
+        (re.compile(r'core\.(?:sshcommand|editor|askpass|gitproxy)|sequence\.editor|diff\.external|.*\.(?:textconv|command|cmd|helper|program)'), _NULL | _NOOP)]
+def _is_off(k: str, v: str) -> bool: return any(r.fullmatch(k) and v.strip().strip('"\'').casefold() in vs for r, vs in _OFF)
 def _git_exec(args: list) -> str:
     """The key of `git [-C dir] [-c k=v] [config ...]` that runs a program or moves a push: given with -c / --config-env, or written by
     `git config` (a key it cannot read - `--edit`, none named - counts). '' for every other git command, and for config reads."""
@@ -462,13 +471,17 @@ def _git_exec(args: list) -> str:
         if a in ('-c', '--config-env') and i + 1 < len(args): given.append(args[i + 1])
         elif a.startswith('--config-env='): given.append(a.split('=', 1)[1])
         i += 2 if a in ('-C', '-c', '--config-env', '--git-dir', '--work-tree', '--namespace') else 1
-    if k := next((k for g in given if _GIT_EXEC.fullmatch(k := g.split('=', 1)[0].strip().casefold())), ''): return k
+    # ...A KEY SET TO NOTHING RUNS NOTHING (the owner's live task, 2026-12-06: `git -c core.hooksPath=NUL clone` - hooks switched OFF - was held
+    # for his press on every fetch, "it makes it unusable"): a null device, empty or false turns the program off, never on or elsewhere
+    off = lambda g: '=' in g and _is_off(g.split('=', 1)[0].strip().casefold(), g.split('=', 1)[1])
+    if k := next((k for g in given if not off(g) and _GIT_EXEC.fullmatch(k := g.split('=', 1)[0].strip().casefold())), ''): return k
     if i >= len(args) or args[i].lower() != 'config': return ''
     rest = args[i + 1:]
     if any(a.startswith('--get') or a in ('--list', '-l') for a in rest) or (rest[:1] or [''])[0] in ('get', 'list'): return ''
     if any(a in ('--edit', '-e') for a in rest): return 'its whole file'
     keys = [a for a in rest if not a.startswith('-') and a not in ('set', 'unset', 'rename-section', 'remove-section')]
     k = keys[0].casefold() if keys else ''
+    if k and len(keys) > 1 and off(f'{k}={keys[1]}'): return ''
     return k if not k or _GIT_EXEC.fullmatch(k) else ''
 
 def _write_hit(text: str, cwd: str = '') -> str:
@@ -480,7 +493,7 @@ def _write_hit(text: str, cwd: str = '') -> str:
         q = _strip(os.path.expandvars(t))
         forms = {_cf(q)} | ({_norm(q, cur, rl) for rl in (True, False)} if cur or os.path.isabs(q) else set())
         return any(_is_conf(f) for f in forms)
-    if m := _GIT_ENV.search(text): return f"it sets {m[1].upper()}, which makes git run a program or read settings of its own"
+    if m := next((m for m in _GIT_ENV.finditer(text) if not _is_off(_ENV_KEY.get(m[1].upper(), '-'), m[2])), None): return f"it sets {m[1].upper()}, which makes git run a program or read settings of its own"
     for c in sp.walk(text):
         targets, ws = [t for op, t in c.redirs if '>' in op], _words(c)
         if ws:

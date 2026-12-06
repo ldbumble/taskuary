@@ -154,7 +154,10 @@ def test_an_agent_terminal(frozen, monkeypatch):
 # subprocess.Popen somewhere is a new child that may sit in the unpack folder - so it fails here first.
 DIRECT = re.compile(r'\bsubprocess\.(Popen|run|call|check_call|check_output)\(|PtyProcess\.spawn\(|os\.(system|startfile|spawn\w*)\(|create_subprocess_')
 NOT_ON_THE_EXE = {('imessage.py', "['open'"), ('imessage.py', "['osascript'"), ('wabridge.py', "['lsof'"),
-                  ('terminal.py', 'PtyProcess.spawn(argv, cwd=spawn.cwd_for')}
+                  ('terminal.py', 'PtyProcess.spawn(argv, cwd=spawn.cwd_for'),
+                  # ...a walled pane's relay: the agents' user's own process, started by spawn.agent with a folder and environment already
+                  # clear of ours - its pty is made there, where no handle of this app's reaches
+                  ('ptyrelay.py', 'PtyProcess.spawn(args[2:]')}
 
 
 def test_nothing_starts_a_process_around_spawn():

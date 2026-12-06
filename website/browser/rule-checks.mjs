@@ -19,6 +19,8 @@ const CHAT = (tid) => `[data-tq-task-page="${tid}"] .tq-aui-viewport [data-tq-it
 const quiet = async (ms = 600, cap = 15000) => { for (let n = -1, at = Date.now(), t0 = at; Date.now() - t0 < cap; await sleep(100)) {
   const now = await page.evaluate(() => window.__rc.frames.length); if (now !== n) { n = now; at = Date.now(); } else if (Date.now() - at >= ms) return; } };
 const take = async () => { const d = await page.evaluate(() => ({ frames: window.__rc.frames, marks: window.__rc.marks })); all.push(...d.frames); return d; };
+// ...a click that lands: what React draws again between the look and the click is looked up again
+const click = async (sel) => { for (let i = 0; i < 4; i++) { try { await page.click(sel); return true; } catch { await sleep(250); } } return false; };
 const reset = () => page.evaluate(() => window.__rc.reset());
 // the page loaded afresh; `home`: ...and where that brings back the task he was on, the Assistant's new chat - the home
 const load = async () => { if (page.url().startsWith(h.ui)) { await page.evaluate(() => history.replaceState(null, "", "/")); await page.reload({ waitUntil: "domcontentloaded" }); } else await page.goto(h.ui, { waitUntil: "domcontentloaded" });
@@ -96,11 +98,11 @@ const SCENES = {
       { timeout: 8000 }, href).then(() => true, () => false);
     const ask = Object.keys(JSON.parse(await readFile(process.env.TASKUARY_DEMO_ANSWERS || new URL("demo_answers.json", import.meta.url), "utf8"))).find((k) => /^open TQ-\d+$/.test(k)), tid = +ask.slice(8);
     await home(); await page.type("textarea", ask); await page.keyboard.press("Enter");
-    const a = await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).then(() => quiet(), () => 0).then(() => page.$(`a[href="#task=${tid}"]`));
-    if (a) { await a.click(); got.push({ href: `#task=${tid}`, from: "the Assistant's answer", opened: await shown(`#task=${tid}`), got: await page.evaluate(() => location.hash) }); }
+    await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).then(() => quiet(), () => 0);
+    if (await click(`a[href="#task=${tid}"]`)) { got.push({ href: `#task=${tid}`, from: "the Assistant's answer", opened: await shown(`#task=${tid}`), got: await page.evaluate(() => location.hash) }); }
     const c = ctx.chats.find((c) => c.links.some((l) => l.startsWith("#report=")));
     if (c) { const href = c.links.find((l) => l.startsWith("#report="));
-      await open(c.tid); await page.click(`[data-tq-task-page="${c.tid}"] .tq-aui-viewport a[href="${href}"]`);
+      await open(c.tid); await click(`[data-tq-task-page="${c.tid}"] .tq-aui-viewport a[href="${href}"]`);
       got.push({ href, from: `task ${c.tid}'s chat`, opened: await shown(href), got: await page.evaluate(() => location.hash) }); }
     return got;
   },

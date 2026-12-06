@@ -24,11 +24,9 @@ ALLOWED = 'Allowed - this task may read that folder'      # a read's Approve, sa
 GRANT = 'read:'                                         # a folder the owner let this task read (store.set_perm_rule)
 READ_TOOLS = ('Read', 'Glob', 'Grep', 'LS', 'NotebookRead')
 _KEYS = ('file_path', 'notebook_path', 'path', 'pattern', 'dir', 'directory')
-# ...a `${NAME}` is one word, never a block's braces: cut there, `cat ${HOME}/.ssh/x` named only `/.ssh/x`, which exists nowhere
-_SPLIT = re.compile(r'(\$\{[^}\s]*\})|\r?\n|;|&&|\|\||\||\{|\}|\(|\)')
-# ...a name that starts with a letter or `_`: `$5.46` in a script's text is a price, never a folder (the HIPAA walk, 2026-11-22: a PDF written
-# to the task's own outputs held as "a path it builds from a variable" - the copper price in its words)
-_VAR = re.compile(r'\$\{?(?:env:)?([A-Za-z_]\w*)\}?|%([A-Za-z_]\w*)%', re.I)
+# ...one reading of a line for every gate (shellparse): where a command ends, its words, what the shell fills in
+from . import shellparse as sp
+from .shellparse import VAR as _VAR, RUNS as _RUNS, UNREAD, words
 _WILD = re.compile(r'[*?\[]')
 # a variable read by name in a script's text: Python's os.environ[...] / .get / getenv, Node's process.env, Ruby's ENV[...], Perl's $ENV{...}
 _ENV_REF = re.compile(r'''(?:os\.environ(?:\.get)?|os\.getenv|process\.env|Deno\.env\.get|\bENV|\$ENV)\s*[\[({.]?\s*["']?([A-Za-z_]\w*)["']?\s*[\])}]?''')
@@ -46,6 +44,11 @@ WHOLE_TOOLS = ('Write',)                # ...the ones that write a file whole (j
 # A PATH THAT IS ONLY LISTED - its names, never what is in its files: a folder holding a never-place may be listed on his press (`ls ~`,
 # `find ~ -name x`, the LS tool), and is never read through (`grep -r ~`, `find ~ -exec cat`, `tar c ~`). judge reads the mark
 class Listed(str): pass
+# ...and a path a line WRITES WHOLE - a `>`, a truncate, a copy or a move onto it (the review, 2026-12-05: `echo x > <his file>`, `mv a <his file>`
+# wrote over his work outside the task's folders with no press, where the Write tool's same act waited) - and one handed to a program the line
+# cannot name (`X=$(which rm); $X -rf <his folder>`): what that program does to it is not on the line
+class Whole(str): pass
+class Ran(str): pass
 LIST_TOOLS = ('LS', 'Glob')
 def listed(paths): return [Listed(p) if isinstance(p, str) else p for p in paths]
 # ...the programs that list names, and those that only filter the names piped to them: a line of these alone reads no file's contents
@@ -246,7 +249,7 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     made = FILES.get(int(tid), set()) if replaces and str(tid or '').isdigit() else set()
     ok = granted(store, tid) + ([_n(tempfile.gettempdir())] if write else _open())
     verb = 'write' if write else 'read'
-    held, blind, out = {}, False, []
+    held, blind, out, whole, ran = {}, False, [], set(), set()
     for raw in paths or []:
         if raw is None: blind = True; continue
         # ...WHAT A LATER SESSION RUNS IS NEVER JUST WORK (red team #2, T2): a git hook, git's config, a CLI's settings or hooks - the floor's
@@ -263,10 +266,13 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
-        held.setdefault(folder, []).append('' if folder == p else os.path.basename(p))
-    over = lambda f, ns: write and replaces and any(os.path.isfile(os.path.join(f, n)) for n in ns if n)
+        held.setdefault(folder, []).append(n := '' if folder == p else os.path.basename(p))
+        if isinstance(raw, Whole): whole.add((folder, n))
+        if isinstance(raw, Ran): ran.add(folder)
+    over = lambda f, ns: write and any(os.path.isfile(os.path.join(f, n)) for n in ns if n and (replaces or (f, n) in whole))
     # ...outside the task's folders it runs while This computer is on, and is his card while it is off (presspolicy.outside)
-    out += [pp.act('overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local' if write else 'read'), _said(f, ns, verb), tool=verb, where=f, folder=f)
+    out += [pp.act('unknown', f'{_said(f, ns, verb)} with a program it reads from a variable', tool=verb, where=f, folder=f) if f in ran else
+            pp.act('overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local' if write else 'read'), _said(f, ns, verb), tool=verb, where=f, folder=f)
             for f, ns in held.items()]
     # ...A PATH NOBODY COULD READ IS SAID AS THAT, WITH THE WORD IT IS (walk 25: its card said "it is outside this task's own folders" of a line
     # that never left them - a reason nobody had checked): which word, and that where it leads is not known until the line runs
@@ -305,24 +311,6 @@ def _said(folder: str, names: list, verb: str = 'read') -> str:
     return f"{verb} {', '.join(fs[:3])}{' and more' if len(fs) > 3 else ''} in {place}" if fs else f'{verb} the folder {place}' if verb == 'read' else f'{verb} in the folder {place}'
 
 
-def _expand(t: str, cwd: str, env: dict) -> str | None:
-    "A path token with its variables filled in - None when one names nothing this can read."
-    def sub(m):
-        n = (m.group(1) or m.group(2)).lower()
-        v = env.get(n) or next((v for k, v in os.environ.items() if k.lower() == n), None)
-        if v is None and n == 'home': v = os.path.expanduser('~')
-        if v is None: raise KeyError(n)
-        return v
-    if re.search(r'\$\{(?:env:)?\w+[^\w}]', t) or _RUNS.match(t): return None    # `${HOME:-/x}`, `$(...)` and their kin pick it at run time: held
-    try: t = _VAR.sub(sub, t)
-    except KeyError: return None
-    # ...`~name` is that user's home, beside his own on Windows (where Python leaves it be): one it cannot find is unknown
-    if not (m := re.match(r'^~([\w.-]+)', t := os.path.expanduser(t))): return t
-    return os.path.join(os.path.dirname(os.path.expanduser('~')), m[1]) + t[m.end():] if os.name == 'nt' else None
-
-
-# ...a word whose value only a run can give: `$(...)`'s `$` (cut from its command), a backtick's command, a call on [Environment]
-_RUNS = re.compile(r'^\$$|^`\w|^\[(?:System\.)?Environment\]::', re.I)
 _PRINTS = {'=', 'echo', 'printf', 'write-output', 'write-host'}      # ...programs that show their words and open none
 
 
@@ -339,36 +327,8 @@ def _filled(t: str, cwd: str, env: dict) -> bool:
     variable that is not set, is unknown: held. A bare `$f` that is no environment's is a loop's word, not a place."""
     if _RUNS.match(t): return True
     if not _VAR.search(t): return False
-    if (e := _expand(t, cwd, env)) is None: return bool(re.search(r'\$\{?env:|%\w+%', t, re.I))
+    if (e := sp.expand(t, env)) is None: return bool(re.search(r'\$\{?env:|%\w+%', t, re.I))
     return _pathish(e) or os.path.isabs(e)
-
-
-def _quoted(cmd: str) -> list:
-    """The [start, end) spans of `cmd` inside quotes - '...' whole, "..." with its backslash escapes - where no command ends."""
-    spans, q, at, i = [], '', 0, 0
-    while i < len(cmd):
-        c = cmd[i]
-        if q == '"' and c == '\\': i += 2; continue
-        # ...a `$(...)` in double quotes runs a command all the same: the quoting stops at it
-        if q == '"' and cmd.startswith('$(', i): spans.append((at, i)); q = ''; i += 1; continue
-        if c in '\'"' and (not q or c == q):
-            if q: spans.append((at, i)); q = ''
-            else: q, at = c, i
-        i += 1
-    if q: spans.append((at, len(cmd)))
-    return spans
-
-
-def _segments(cmd: str) -> list:
-    """The line cut where one command ends and another begins - a `${NAME}` kept whole, and never inside quotes: a `python -c "..."` script's
-    own lines and `;` are its text (the HIPAA walk, 2026-11-22: each line of a PDF's script was read as a command of its own)."""
-    out, cur, qs = [''], 0, _quoted(cmd)
-    for m in _SPLIT.finditer(cmd):
-        if not m[1] and any(a < m.start() < b for a, b in qs): continue
-        out[-1] += cmd[cur:m.start()] + (m[1] or ''); cur = m.end()
-        if not m[1]: out.append('')
-    out[-1] += cmd[cur:]
-    return out
 
 
 # A `$(...)` THAT ONLY PRINTS ITS OWN WORDS IS THOSE WORDS (walk 24, 2026-11-25: a commit message handed over as `-m "$(cat <<'EOF' ...)"` - how
@@ -378,7 +338,6 @@ def _segments(cmd: str) -> list:
 # that runs anything else, pipes or reads a file is a value only a run can give, as before (_RUNS)
 _SUBST = re.compile(r'(")?\$\(([^()`|;&>]*)\)(?(1)")')
 def _printed(m) -> str:
-    from .browsergate import words
     w = words(m[2])
     tool, args = (w[0].lower() if w else ''), w[1:]
     # ...a heredoc under a QUOTED mark: its body is text as written - under a bare one the shell runs the `$(...)` in it, which no one read here
@@ -396,7 +355,6 @@ def _printed(m) -> str:
 # so a tab handed to sort or a message's line breaks stay plain words. One whose words cannot be written back as one quoted word is UNREAD
 _ESC = re.compile(r'\\(?:(0?[0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,6})|c(.)|(.))', re.S)
 _ESC1 = dict(zip('abeEfnrtv\\\'"?', '\a\b\x1b\x1b\f\n\r\t\v\\\'"?'))
-UNREAD = '${env:TASKUARY_UNREAD}'                # a word only a run can give, spelled as a variable no environment has: held wherever it is a path
 def _ansi(cmd: str) -> str:
     def said(m): return (chr(int(m[1], 8) & 255) if m[1] else chr(min(int(m[2] or m[3] or m[4], 16), 0x10ffff)) if m[2] or m[3] or m[4]
                          else chr(ord(m[5].upper()) ^ 64) if m[5] else _ESC1.get(m[6], m[0]))
@@ -446,7 +404,8 @@ def _forms(x: str, env: dict, deep: int = 0) -> list:
 # WHAT A LINE WRITES, BY ITS GRAMMAR (red team F2): a redirect's target, and the file a writing program is named on - its destination for a copy
 # or a move. Judged as writes (judge, write=True), never as reads: a program's own folder is free to read and never free to write
 _REDIRECT = re.compile(r'^\d?>>?&?$|^&>$')
-_WRITERS = {'tee', 'out-file', 'set-content', 'add-content', 'new-item', 'ni', 'sc', 'ac', 'touch', 'mkdir', 'md'}
+_WRITERS = {'tee', 'out-file', 'set-content', 'add-content', 'new-item', 'ni', 'sc', 'ac', 'touch', 'mkdir', 'md', 'truncate', 'clear-content', 'clc'}
+_WHOLE = {'tee', 'tee-object', 'out-file', 'set-content', 'sc', 'truncate', 'clear-content', 'clc'}      # ...the ones that write a file whole
 _COPIES = {'cp', 'mv', 'copy', 'move', 'copy-item', 'move-item', 'cpi', 'mi', 'xcopy', 'robocopy', 'rsync', 'install', 'ln'}
 def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, writes: list = None, unread: list = None) -> list:
     """Every path a shell line names as an argument, through `cd`, `bash -c "..."` and `--opt=value` - None for one built from a variable
@@ -454,7 +413,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
     reads: a browser screenshot's picture (walk 16: the agent's own screenshot in Temp stood as a card asking to read it). `writes`, where
     given, gets the paths it writes (_REDIRECT, _WRITERS, _COPIES) instead of the list it returns. `unread`, where given, gets each word a
     None stands for, as the line wrote it - what its card names."""
-    from .browsergate import _head, _verb, types, words
+    from .browsergate import _head, _verb, types
     from .shellgate import _OWN, shell_text, unwrap
     # ...a line that is a shell started on a script (Codex's every call) is read as that script, whole: cut at the `;` inside its quotes first,
     # `$outDir = "<its outputs folder>"; New-Item $outDir` lost its assignment and the task's own folder was held as a variable it could not
@@ -462,9 +421,9 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
     if (inner := unwrap(cmd))[0]: return command_paths(inner[1], cwd, env, made, writes, unread)
     out, here, env, reads = [], cwd, dict(env or {}), False
     line = _literal(shell_text(str(cmd or '')))                        # ...a heredoc's or a here-string's body is data, never a path read
-    qs = _quoted(line)
+    qs = sp.quoted(line)
     line = _ARRAY.sub(lambda m: m[0] if any(a < m.start() < b for a, b in qs) else f'{m[1]}[]={m[2]} ;', line)
-    for seg in _segments(line):
+    for seg in sp.split(line):
         # ...a path kept in a variable is read where the variable is (`$p='C:/x.csv'; Get-Content $p` - the real-CLI walk, 2026-11-16)
         # ...AND KEPT AS WHAT IT IS BY THEN (red team round 5: `a=.ssh/id_ed25519; b=$a; cd ~; cat "$b"` - each hop was filled in once, so a
         # second hop was a word that named nothing): a value is filled in where it is set, a list's items (`a=(x y)`, `for f in x y`) are
@@ -472,7 +431,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         if (m := re.match(r'^\s*(?:(?:export|declare|local|readonly|typeset)\s+(?:-\w+\s+)*)?\$?([A-Za-z_]\w*)(\[\])?\s*=\s*([^=].*)$', seg)):
             v, n = m[3].strip() if m[2] else m[3].strip().strip('"\''), m[1].lower()
             if m[2]: env[n + '[]'] = '\0'.join(words(v))
-            else: env[n] = v if (e := _expand(v, here, env)) is None else e; env.pop(n + '[]', None)
+            else: env[n] = v if (e := sp.expand(v, env)) is None else e; env.pop(n + '[]', None)
             seg = f'= {v}'
         elif (m := re.match(r'^\s*for\s+([A-Za-z_]\w*)\s+in\s+(.*)$', seg)): env[m[1].lower() + '[]'] = '\0'.join(words(m[2]))
         # ...a PowerShell array's items are its words, never one name with a comma on it (`@("$env:USERPROFILE\Desktop", ...)` held "Read \", in
@@ -481,13 +440,11 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         if seg.lstrip()[:1] in ('"', "'", '$', '@', '[') and w and not re.match(r'^\$?[A-Za-z_]\w*\s*=', seg.lstrip()): w = ['', *w]
         while w and (re.match(r'^[A-Za-z_]\w*=', w[0]) or w[0].lower() in ('&', 'sudo', 'time', 'nohup', 'command', 'exec', 'call', 'then', 'do', 'if', 'else')): w = w[1:]
         if not w: continue
-        tool = re.sub(r'\.(exe|cmd|ps1|bat)$', '', os.path.basename(w[0].replace('\\', '/')).lower())
-        if tool in ('bash', 'sh', 'zsh', 'dash', 'ksh', 'powershell', 'pwsh', 'cmd'):
-            i = next((i for i, x in enumerate(w) if x.lower() in ('-c', '-command', '/c', '/k')), None)
-            if i is not None: out += command_paths(' '.join(w[i + 1:]), here, env, made, writes, unread)
+        tool = sp.name(w[0])
+        # ...a line handed to another shell, or to the shell to run again (`eval "cat <path>"`, PowerShell's iex), is that line (shellparse.inner)
+        if tool in sp.SHELLS or tool in ('eval', 'iex', 'invoke-expression'):
+            for l, _ in sp.inner(w): out += command_paths(l, here, env, made, writes, unread)
             continue
-        # ...and a line handed to the shell to run again is that line (`eval "cat <path>"`, PowerShell's iex): one quoted word named no path
-        if tool in ('eval', 'iex', 'invoke-expression'): out += command_paths(' '.join(w[1:]), here, env, made, writes, unread); continue
         cd, named = tool in ('cd', 'chdir', 'set-location', 'sl', 'pushd'), len(out)
         lists = tool in _LISTS and not any(x in _RUNS_ON for x in w)
         reads = reads or not (lists or tool in _NAMES)
@@ -508,8 +465,11 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         if code: w = [w[0], *(t for x in w[1:] for t in re.split(r"[\s'\"(),;=+]+", _joined(x)) if t and t not in ('-c', '-e'))]
         else: w = [w[0], *(y for x in w[1:] for y in _forms(x, env))]
         dest = max((i for i, x in enumerate(w) if i and not x.startswith('-')), default=0) if tool in _COPIES else 0
+        ran = not w[0] and len(w) > 1 and bool(v := _VAR.fullmatch(w[1])) and (env.get((v[1] or v[2]).lower()) in (None, '$', UNREAD))
+        appends = any(x.lower() in ('-a', '--append', '-append') for x in w[1:])
         for i, x in enumerate(w[1:], 1):
-            to = bool(_REDIRECT.match(w[i - 1])) or i == dest or tool in _WRITERS
+            to = bool(_REDIRECT.match(w[i - 1])) or i == dest or tool in _WRITERS or tool == 'dd' and x.lower().startswith('of=')
+            whole = re.fullmatch(r'\d?>\|?|&>', w[i - 1]) or (i == dest and tool not in ('robocopy', 'rsync', 'ln')) or tool in _WHOLE and not appends or tool == 'dd'
             x = re.sub(r'^\d?[<>]+&?', '', x)
             # ...an option's value is read as its own word, and so is a `name=value` operand's (`dd if=<home>/config.toml`, red team #3)
             if x.startswith('-') or re.match(r'^[A-Za-z_][\w.-]*=', x): x = x.split('=', 1)[1] if '=' in x else ''
@@ -534,7 +494,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             # ...and Taskuary's own address as a session is handed it ($TASKUARY_URL/api/...) is a web address, never a file: a read-only curl
             # of its own API was held as "a path it builds from a variable", a card each time the agent looked (the roads audit, 2026-11-19)
             if not x or '://' in x or _OWN.match(x) or re.match(r'^/\w$', x) or re.match(r'^(/dev/|\d$)', x) or not (near or _pathish(x) or tool not in _PRINTS and _filled(x, here, env)): continue
-            e = _expand(x, here, env)
+            e = sp.expand(x, env)
             if e is None:
                 if not code:                         # ...in a script's text a name it does not know is mostly not a path at all
                     out.append(None)
@@ -551,8 +511,8 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             if code and not _WILD.search(e) and not os.path.lexists(e): continue
             if cd: here = _cut(e); break
             if shot and made is not None: made.append(e)
-            elif to and writes is not None: writes.append(e)
-            else: out.append(Listed(e) if lists else e)
+            elif to and writes is not None: writes.append(Ran(e) if ran else Whole(e) if whole else e)
+            else: out.append(Ran(e) if ran else Listed(e) if lists else e)
         else:
             if cd and len(w) == 1: here = os.path.expanduser('~')          # a bare `cd` goes home
         # ...a step that names no path reads where the line has moved to: `cd ~/Documents && ls`

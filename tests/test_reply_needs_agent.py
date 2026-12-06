@@ -245,7 +245,10 @@ def test_a_reply_nothing_has_written_is_not_called_a_draft_left_behind():
     assert went == ['reply_to_agent'] and rv['MessageId'] < out['message_id'] and not rv.get('Stale')
     assert not any('drafted reply is behind' in x for x in lines(s, tid))
     s.update_review_draft(rv['ReviewId'], 'Tuesday works.', None)                  # ...and one that IS written is behind the next line, as before
-    arrived(s, mail(**{**WORK, 'external_id': 'm3', 'sent_at': '2026-10-28 11:00', 'body': 'Or Thursday?'}), says(intent='reply_only', kind='task', refines=False))
+    # ...a line from someone else on the thread: Erin's own next mail sets her draft aside and owes a new one (proposals.bears) once it comes a
+    # clock second after the draft - inside the draft's own second it did not, and this test passed only while it raced inside it (CI, 2026-12-06)
+    arrived(s, mail(**{**WORK, 'external_id': 'm3', 'sent_at': '2026-10-28 11:00', 'body': 'Or Thursday?', 'from_email': 'gail@northwind.example',
+                       'from_name': 'Gail Moreno'}), says(intent='reply_only', kind='task', refines=False))
     assert s.pending_review(tid, kind='draft').get('Stale') and any('drafted reply is behind' in x for x in lines(s, tid))
 
 

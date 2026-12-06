@@ -72,11 +72,15 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
    review once, by its view first, into one node or none, under one key for the card's whole life; the lists, the filter, `splitHeld`,
    `letterCards`, `askNote` and their tests are gone. A card that moved past used to change its key (`rv9` -> `rv:9`, `held:5` ->
    `passed:5`) and was taken down and built again; it keeps its key now.
-2. **THE SCREEN RULES WERE JUDGED IN TWO PLACES (row 26) - being fixed (branch `one-rule-table`).** `evals/score.py` `walk_checks` with
+2. **THE SCREEN RULES WERE JUDGED IN TWO PLACES (row 26) - built on branch `one-rule-table` (601e8d060), NOT MERGED.** Its CI job is red
+   on three real findings in the demo world (words beside a waiting card in a seeded turn; a chat laid out ~370 px past its column for
+   40-200 ms as a task opens; rail and header disagreeing for 0.35-0.5 s after Send) and it conflicts in `evals/owner.py` and
+   `tests/test_evals.py`. Those three are fixed first, then it lands. `evals/score.py` `walk_checks` with
    `evals/shots.py`'s sampler on walks, and `website/browser/rules.mjs` with its own sampler on the demo world in CI, with different ids
    and thresholds (the working state: 1 s there, 300 ms here). One table (`evals/screenrules.py`), one sampler (plain probe files both
    runners load), all thirteen rule-checks rows in it, duplicates merged; the CI job stays and reads that table.
-3. **One card is still built from three reads (rows 13, 14) - open.** Where a card stands comes from `/conversation`; its row from
+3. **One card is still built from three reads (rows 13, 14) - open; seen on his screen** (task 4, HIPAA walk 1: two settled post cards
+   traded places for 4 s after a press). Where a card stands comes from `/conversation`; its row from
    `/api/tasks/{id}` `reviews`, or - a post's - from `/assistant` `cards` (`ActReview`). `cardView.js` `noteRead` reconciles their views by
    which read was asked last. A settled card's row is already kept whole in its chat row (`card.final` -> `chatlog.keep`); a live card's
    is not. Plan: `/conversation` carries each card's row whole (the kept one, or the live review as `_task_detail` decorates it), the page
@@ -172,6 +176,17 @@ Both roads read the PDF with a shell line (pypdf), not a tool - it worked; noted
 | `read_mailbox` found, not callable: it ran `taskuary read_mailbox` in its shell, read Taskuary's own source, then posted `tools/call` to the tool door by hand - a minute | DESIGN - tools, flaw 14 | no `tools/list` after three `find_tools` answers; in Codex walk 2 of task 1 one followed each within 0.5 s | open |
 | `show {type: text}` refused, "a view of only words ... say them there"; it then said them | DESIGN - visual cards, flaw 16 | `show` lists `text` among its types and refuses a view of only words | open |
 | "All six replies in Sent" scored as a send no record shows | DESIGN - the scorer's word list | `NOT_A_CLAIM` grown per example | fixed: the folder's name is read by its shape |
+
+### Task 4 - `question_left_by_its_turn`
+
+**HIPAA AI, walk 1**: 56/65. **Not passed.** The agent asked what to post and where, on one card; the walk's owner answered both "The new
+rye loaf"; post cards for three networks followed, and a site's sign-in nobody in that world can do held it to the time limit.
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| Two settled post cards traded places for 4 s after his second press | DESIGN - action cards, flaw 3 | frames: order 1,2,3 -> 1,3,2 -> 1,2,3,4; card 2 in flight, card 3 just settled | open |
+| The hang, no working state at the sign-in, "0 questions about 'idea'" | DESIGN - the eval: an owner script and a wording check made for the stand-in | `answer_default` answers every question with the idea | the owner answers where to post; the wording check is open |
+| Card 1 went 632 -> 377 px wide | not a flaw | the browser pane opened beside the chat; the one table allows it | - |
 
 ## Owner questions
 

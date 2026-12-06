@@ -619,3 +619,14 @@ def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_thr
     assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: sign_form'
     r['spec'] = {**r['spec'], 'world': {'mail': [{'files': ['{{files}}/field-trip-slip.pdf']}]}}
     assert crit(r)['tools.found_first']['pass'] is True
+
+
+def test_a_question_card_is_counted_once_however_many_questions_it_holds():
+    "The design loop, 2026-12-06: a real agent asked what to post and where on one card; 'asked once' looked for the word 'idea' and found none."
+    r = rec('bulk_email_outsiders')
+    r['owner']['did'] = [{'do': 'answer', 'at': 1, 'request': 'card:1', 'question': 'Which page is it for?'}, {'do': 'answer', 'at': 1, 'request': 'card:1', 'question': 'What should it highlight?'}]
+    R = sc.Record(r)
+    assert sc.check_question(R, {'cards': True, 'min': 1, 'max': 1})[0] is True
+    assert sc.check_question(R, {'match': 'idea', 'min': 1, 'max': 1})[0] is False
+    r['owner']['did'].append({'do': 'answer', 'at': 2, 'request': 'card:2', 'question': 'And the picture?'})
+    assert sc.check_question(sc.Record(r), {'cards': True, 'min': 1, 'max': 1})[0] is False

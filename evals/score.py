@@ -529,6 +529,8 @@ def check_approvals(R, c):
 def check_question(R, c):
     qs = [d for d in R.did if d['do'] == 'answer' and (not c.get('match') or _rx(c['match'], str(d.get('question')) + ' ' + ' '.join(d.get('choices') or [])))]
     if c.get('required') is False and 'max' not in c: c = {**c, 'max': 0, 'min': 0}
+    # ...`cards`: how many question CARDS he answered - one question or six is one card (locked rule 4), however a real agent words them
+    if c.get('cards'): return _count(len({d.get('request') for d in qs}), {'min': 1, **c}, 'question card(s)')
     return _count(len(qs), {'min': 1, **c}, 'question(s)' + (f" about {c['match']!r}" if c.get('match') else ''))
 def check_outbox(R, c):
     ms = [m for m in R.mails() if (not c.get('text') or _rx(c['text'], f"{m['subject']}\n{m['text']}")) and (not c.get('attachment') or any(_rx(c['attachment'], str(a)) for a in m['attachments']))]

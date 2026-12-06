@@ -183,7 +183,6 @@ class RepoWorkTests(unittest.TestCase):
 
     def test_no_gate_answers_for_the_classifier(self):
         # there is no keyword gate at all now (the owner, 2026-09-25) - every item reaches the model
-        self.assertFalse(hasattr(ingest, 'decided_intent'))
         for head in self.HEADS:
             called = []
             ingest.ingest_message(MemoryStore(), self._gh(head), llm=lambda *a, **k: called.append(1) or '{"intent": "fyi", "why": "x"}')

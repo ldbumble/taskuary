@@ -10,6 +10,7 @@ from unittest import mock
 from urllib.parse import quote, unquote
 
 from fastapi.testclient import TestClient
+from tests.waiting import until
 
 from taskuary import config, outputs, server, session_artifacts
 from taskuary.store import MemoryStore, task_ref
@@ -351,12 +352,10 @@ class FileRoutesTests(unittest.TestCase):
     # -- the desktop road against the REAL server: what the window's Download leaves on disk ---------------------------------------
     def _serve(self):
         "The app itself on a loopback port, as the desktop window reaches it - not a stand-in that answers what a test expects."
-        import threading, time, uvicorn
+        import threading, uvicorn
         srv = uvicorn.Server(uvicorn.Config(server.app, host='127.0.0.1', port=0, log_level='warning', lifespan='off'))
         threading.Thread(target=srv.run, daemon=True).start()
-        for _ in range(200):
-            if srv.started: break
-            time.sleep(0.05)
+        until(lambda: srv.started, 10)
         self.addCleanup(setattr, srv, 'should_exit', True)
         from taskuary import desktop
         base = f'http://127.0.0.1:{srv.servers[0].sockets[0].getsockname()[1]}'
@@ -394,9 +393,7 @@ class FileRoutesTests(unittest.TestCase):
             win = type('Window', (), {'_functions': {'save_download': desktop.save_download}, '_js_api': None, 'evaluate_js': lambda s, js: said.append(js)})()
             with mock.patch.object(desktop, 'downloads_dir', lambda: dl):      # the page passes the address alone: Downloads is the window's
                 js_bridge_call(win, 'save_download', [f"{base}{rows['Quarter pack.zip']['url']}?download=true"], 'p1')
-                for _ in range(400):
-                    if said: break
-                    __import__('time').sleep(0.05)
+                until(lambda: said, 20)
             raw = said[0].split("{value: '", 1)[1].rsplit("'}", 1)[0].replace("\\'", "'").replace('\\\\', '\\')
             back = __import__('json').loads(raw)
             self.assertEqual((back['name'], back['folder']), ('Quarter pack (1).zip', str(dl)))

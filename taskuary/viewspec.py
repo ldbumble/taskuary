@@ -511,7 +511,11 @@ def _one(spec):
     # ...AND CONTENTS ITS TYPE DOES NOT DRAW ARE AN ELEMENT OF THEIR OWN, UNDER IT (the design loop, 2026-12-06: Codex showed {type: checklist,
     # items, text: where the figures came from}; the words were dropped, the answer said "a checklist of 5 items", and it showed them again as
     # a view of only words - refused, a failed step on his screen, on three walks of three): read by what they hold, where that draws
-    rest = {k: v for k, v in spec.items() if k in CONTENTS and k not in el and v not in (None, '', [])}
+    # ...but never what the element itself already says (a list shown with its one item again as `text` drew the post twice, and the agent
+    # called show again to put that right - refused)
+    says = ' '.join(json.dumps(el, ensure_ascii=False).split())
+    rest = {k: v for k, v in spec.items() if k in CONTENTS and k not in el and v not in (None, '', [])
+            and not (isinstance(v, str) and ' '.join(json.dumps(v, ensure_ascii=False)[1:-1].split()) in says)}
     beside = [rest] if rest and isinstance(_guess('_', {'props': rest}, ()), dict) else []
     return {**{k: v for k, v in spec.items() if k not in el and k not in rest and k != 'elements'}, 'elements': [el, *beside, *(more or [])]}
 def _listed(els) -> dict:

@@ -6982,7 +6982,8 @@ async def mcp_rpc(request: Request, task: int = 0):
     go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
-    holds = any(agenttools.holder(store, task, agenttools.aliased(n, {})[0]) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
+    # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
+    holds = any(agenttools.holder(store, task, agenttools.runs(n, (m.get('params') or {}).get('arguments'))) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
     try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:

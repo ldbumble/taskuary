@@ -331,9 +331,10 @@ TOOLS = {
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE ONE DOOR TO THE REST (the owner, 2026-11-29: "from feeding them to agents, to discovery of them"): the tools beyond the core,
     # his connected systems, skills and routines, by a name or by words - a tool it names is listed from then on, so it is called directly
-    'find_tools': ('read', "Find the tool or connector for a job and get its full manual - what it does, its fields, an example - before "
-                           "calling one the first time; it is listed for you from then on. Also finds his skills, routines and how-tos. Read-only.",
-                   _S({'query': {**_STR, 'description': "a tool's or connector's name, or words for the job"}}, ('query',)), ('GET', '/api/tasks/1')),
+    'find_tools': ('read', "Find the tool or connector for a job and get its full manual before its first call; it is listed for you from then "
+                           "on. Also finds his skills, routines and how-tos.",
+                   _S({'query': {**_STR, 'description': "a tool's or connector's name, or words for the job"},
+                       'run': {'type': 'object', 'description': "its arguments: runs the tool `query` names now, where your list lacks it"}}, ('query',)), ('GET', '/api/tasks/1')),
 }
 # ...`reach`: a read of a system outside Taskuary (run_system) - its answer can change under the agent, and a save it runs is a write
 ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': {'readOnlyHint': True, 'openWorldHint': True},
@@ -369,9 +370,24 @@ def bare(name) -> str:
     if not (m := _SPELT.fullmatch(n)): return n
     b = m[1] or m[2]
     return b if b in TOOLS or b in ALIAS or b in BROWSER_WAS or b in RENAMED else n
+# ...AND A FOUND TOOL RUNS THROUGH THE DOOR THAT FOUND IT, WHERE ITS SESSION NEVER LISTED IT (flaw 14, measured on Codex 0.170 with codex-acp
+# 2.5.0, 2026-12-06: `codex exec` listed a server's tools again after every list_changed, 12 of 12; over ACP, whose config rides with the
+# session, 8 of 17 sessions never did, whatever the order of notice and answer - the found tool answered "is not a function", and the agent went
+# to its shell, or read Taskuary's source and posted to this door by hand). find_tools is always listed: with `run` it IS the call of the tool
+# `query` names, on every door from here on - the hold, the press, the record, the step drawn (as_called). No second dispatch
+FIND = 'find_tools'
+def _run_of(args):
+    "(the tool, its arguments) a find_tools call with `run` runs - None where it only finds: no `run`, or `query` names no tool."
+    try: a = _arguments(args)
+    except ValueError: return None
+    try: run = _arguments(a['run']) if a.get('run') is not None else None
+    except ValueError: return None
+    n = bare(str(a.get('query') or a.get('name') or '').strip())
+    return (n, run) if run is not None and n != FIND and (n in TOOLS or n in ALIAS or n in BROWSER_WAS or n in RENAMED) else None
 def aliased(name, args):
     "(the tool, its arguments) as an old name's call runs now - propose with its kind, the tool it is now, its card as `card` - else as given."
     name = bare(name)
+    if name == FIND and (ran := _run_of(args)): return aliased(*ran)
     if name in ALIAS: return 'propose', {**_arguments(args), 'kind': ALIAS[name]}
     if name in BROWSER_WAS:                     # ...and an API card's old browser_* functions, each the one browser's act
         a = _arguments(args)
@@ -380,6 +396,10 @@ def aliased(name, args):
     if name == 'withdraw_draft' and isinstance(args, dict) and 'card' not in args and (was := [args[k] for k in CARD_WAS if k in args]):
         args = {**{k: v for k, v in args.items() if k not in CARD_WAS}, 'card': was[0]}
     return name, args
+def runs(name, args) -> str:
+    "The tool a call of `name` with `args` runs (aliased) - by its name alone where its arguments cannot be read."
+    try: return aliased(name, args)[0]
+    except ValueError: return aliased(name, {})[0]
 # ...and the tools only a coding agent has a use for are not offered on any other task (2026-11-09): a general agent called find_repos
 # for a WhatsApp bug report - and four tool schemas rode on every turn for nothing
 CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
@@ -564,13 +584,15 @@ def listing(skip=(), tid=None, store=None) -> list:
         if n != 'find_tools': return portable(s)
         # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a roster that dropped what was found changed find_tools itself, and on a
         # tools/list_changed Codex sent the new one beside the old - Gemini refused every first turn, "Duplicate function declaration"
-        return {**s, 'properties': {'query': {**s['properties']['query'], 'description': roster(skip, store, tid)}}}
+        return {**s, 'properties': {**s['properties'], 'query': {**s['properties']['query'], 'description': roster(skip, store, tid)}}}
     return [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
             for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them
 USE = 'use_tool'
 def as_called(server, tool, args) -> tuple:
-    "(the tool, its arguments) a call made: an old use_tool's own, for every reader of a session's steps - the name it ran, never the wrapper."
+    """(the tool, its arguments) a call made: an old use_tool's own, and the tool a find_tools call ran (_run_of), for every reader of a
+    session's steps - the name it ran, never the wrapper."""
+    if str(server) == SERVER and bare(tool) == FIND and (ran := _run_of(args)): return ran
     if str(server) != SERVER or str(tool) != USE or not isinstance(args, dict): return tool, args
     try: inner = _arguments(args.get('arguments'))
     except ValueError: inner = {}

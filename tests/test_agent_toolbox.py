@@ -134,6 +134,25 @@ class TheServer(unittest.TestCase):
         r = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'person'}}, headers=sse)
         self.assertTrue(r.headers['content-type'].startswith('application/json'))
 
+    def test_a_found_tool_runs_through_find_tools_where_its_session_never_listed_it(self):
+        """Flaw 14 (Codex over ACP, 2026-12-06): a session that never lists its tools again cannot call what find_tools named - one agent went
+        to its shell, another read Taskuary's source and posted here by hand. find_tools is always listed; with `run` it is the named tool's
+        own call - its answer, its record, its hold, the step drawn - and without one, or naming no tool, it only finds."""
+        fields = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}['find_tools']['inputSchema']['properties']
+        self.assertEqual(fields['run']['type'], 'object'); self.assertIn('- search_messages: ', fields['query']['description'])
+        with mock.patch.object(agenttools, '_call', side_effect=lambda st, tid, n, a, doors, skip=(): json.dumps({'ran': n, 'with': a})) as made:
+            text, err = tool(self.tid, 'find_tools', query='person', run={'name': 'Gail Moreno'})
+            self.assertFalse(err, text); self.assertEqual(made.call_args[0][2:4], ('person', {'name': 'Gail Moreno'}))
+            text, err = tool(self.tid, 'mcp__taskuary__find_tools', query='my_task', run='{}')      # ...however spelt, and a tool that takes nothing
+            self.assertEqual(made.call_args[0][2:4], ('my_task', {}))
+        self.assertIn('person', agenttools.found_on(self.tid))                       # ...and listed from then on, as any first call's tool is
+        self.assertEqual(agenttools.as_called('taskuary', 'find_tools', {'query': 'person', 'run': {'name': 'Gail Moreno'}}), ('person', {'name': 'Gail Moreno'}))
+        self.assertEqual(agenttools.runs('find_tools', {'query': 'propose', 'run': {'kind': 'email'}}), 'propose')      # ...so a card it raises holds its call
+        for a in ({'query': 'person'}, {'query': 'who is this person', 'run': {}}, {'query': 'find_tools', 'run': {}}):
+            self.assertEqual(agenttools.aliased('find_tools', a), ('find_tools', a)); self.assertEqual(agenttools.as_called('taskuary', 'find_tools', a), ('find_tools', a))
+        text, err = tool(self.tid, 'find_tools', query='use_repo', run={})            # ...a tool this session is not offered is refused as its own call is
+        self.assertTrue(err and text.startswith(agenttools.NOT_DONE), text)
+
     def test_the_invoice_an_agent_made_rides_on_its_email_card(self):
         "Fill an invoice and mail it (2026-11-15): the .docx file_write made in the task folder is the email card's attachment, as made."
         from taskuary import apiagent, outputs
@@ -1750,7 +1769,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertFalse(tool(self.tid, 'routines', routine='Social posts')[1])
         ls = {n: agenttools.TOOLS[n][2] for n in ('guide', 'find_tools', 'routines')}
         self.assertEqual(set(ls['guide']['properties']), {'topic'})
-        self.assertEqual(set(ls['find_tools']['properties']), {'query'})
+        self.assertEqual(set(ls['find_tools']['properties']), {'query', 'run'})
         self.assertEqual(set(ls['routines']['properties']), {'routine', 'run'})
 
     def test_a_field_the_card_does_not_use_is_named_in_its_answer(self):

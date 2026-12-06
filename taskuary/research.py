@@ -150,8 +150,14 @@ def run_reader(cfg):
     rate limit; without one it still works, which is the point.
     """
     if not cfg.get('url'): raise RuntimeError('no url to read')
-    if monid_key := os.environ.get('MONID_API_KEY'):
+    backend = cfg.get('reader_backend') or 'jina'
+    if backend == 'monid':
+        monid_key = os.environ.get('MONID_API_KEY', '').strip()
+        if not monid_key:
+            raise RuntimeError('set MONID_API_KEY in the Taskuary server environment to use Monid')
         return _monid_reader(cfg['url'], monid_key)
+    if backend != 'jina':
+        raise RuntimeError(f'unknown Reader backend: {backend}')
     key = _key(cfg, 'api_key', 'secret')
     hdr = {'Authorization': f'Bearer {key}'} if key else {}
     r = requests.get(f"https://r.jina.ai/{cfg['url']}", headers=hdr, timeout=TIMEOUT)

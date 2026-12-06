@@ -46,8 +46,10 @@ The first run asks for an AI and at least one inbox, and tests each connection b
 
 ### Using Monid (optional)
 
-Set `MONID_API_KEY` in Taskuary's environment to fetch public pages for Reader reports
-as Markdown through Monid (one API key, pay per call). Reader uses Jina Reader by default.
+To fetch public pages as Markdown through Monid, set `MONID_API_KEY` in Taskuary's
+server environment and choose **Monid (pay per call)** on each Reader report source
+that should use it. In report JSON, use `"reader_backend": "monid"` on the `reader`
+source. Existing Reader reports and Jina Reader tool calls use Jina by default.
 See the [Monid docs](https://docs.monid.ai).
 
 ## What it does

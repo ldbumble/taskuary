@@ -273,7 +273,7 @@ class Term:
     """One live pty session. The reader thread fans output out to every attached socket
     and keeps a scrollback so reopening the tab shows the session as it stands."""
 
-    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None, cli='', mode='full'):
+    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None, cli='', mode='full', env=None):
         self.mode = mode                                  # 'full' or 'auto': how the CLI was started (a stranger's task never runs full)
         self.sid = uuid.uuid4().hex[:12]
         self.argv, self.cwd, self.label, self.task_id, self.agent = argv, cwd, label, task_id, agent
@@ -328,7 +328,7 @@ class Term:
         # no arguments to know which agent, task and checkout it is speaking for
         self.pty = (_WinPty if os.name == 'nt' else _UnixPty)(
             argv, cwd, rows, cols, {**terminal_host_env(argv, self.sid), **_bv.env(self.sid),
-                                    **session_env(agent or label, task_id, cwd, sid=self.sid, stranger=mode != 'full')}, mode != 'full')
+                                    **session_env(agent or label, task_id, cwd, sid=self.sid, stranger=mode != 'full'), **(env or {})}, mode != 'full')
         self.alive = True
         # started LAST, and store comes in through the constructor: a CLI that dies immediately
         # used to reach keep() before the caller had handed the session anywhere to file itself

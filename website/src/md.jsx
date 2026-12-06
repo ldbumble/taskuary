@@ -11,7 +11,7 @@ import { linkOpened, linkOpener } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
 import { linkRefs, looksMd, refParts } from "./mdText.js";
-import { appLink, linkRoad, openAppLink, ownPath, placeOnly } from "./appLinks.js";
+import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
 import { codeLocalPaths, localFile, plainCitations } from "./taskOutputs.js";
 import { isPath, linkPaths, lookup, pathOf } from "./localPaths.js";
 import CopyCorner from "./CopyCorner.jsx";
@@ -40,7 +40,7 @@ const openLink = linkOpener((tid, url) => api.post(`/api/tasks/${tid}/browser/op
 const opener = (tid) => (url) => openLink(tid, url)
   .then((r) => linkOpened(r.data?.sid), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
 export function TaskLinks({ tid, children }) {
-  const open = React.useMemo(() => (tid ? opener(tid) : null), [tid]);
+  const open = React.useMemo(() => (taskNum(tid) ? opener(taskNum(tid)) : null), [tid]);   // no task, no task browser: the link opens as the web does
   return <TaskBrowser.Provider value={open}>{children}</TaskBrowser.Provider>;
 }
 const fileName = (u) => { const n = String(u).split(/[?#]/)[0].split("/").pop() || "PDF"; try { return decodeURIComponent(n); } catch { return n; } };

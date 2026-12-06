@@ -70,3 +70,9 @@ test("a local server's link on another port is the web's road, not the app's", (
   assert.equal(linkRoad("http://127.0.0.1:3456/", here), "outside");
   assert.equal(linkRoad("http://127.0.0.1:8765/#settings", here), "page");
 });
+
+test("a web link in a report's run opens as the web does: only a task's number has a task browser (the owner, 2026-12-05)", async () => {
+  const { taskNum } = await import("../src/appLinks.js");
+  assert.equal(taskNum(12), 12); assert.equal(taskNum("12"), 12);
+  for (const x of ["processing:pi_3a09", "idea-4", "", null, undefined, "TQ-0012"]) assert.equal(taskNum(x), null, String(x));
+});

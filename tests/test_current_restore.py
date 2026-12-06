@@ -152,21 +152,20 @@ class RestoreTests(unittest.TestCase):
         st = self.c.get('/api/concierge').json()
         self.assertEqual((st['messages'], st['current']), ([], None))
 
-    def test_a_relaunch_keeps_the_row_on_his_screen_while_its_first_rail_is_built(self):
-        # ...locked rule 7 (eval round 2, both engines): a restart between a card and his press opened the new chat, which put the table
-        # down - and while the first rail was still built the row's own key was read as nothing - so his open task closed under the card
+    def test_a_relaunch_puts_the_table_down_and_a_rows_own_key_still_reads_on_a_cold_rail(self):
+        # ...the owner, 2026-12-05: "nothing should be selected before i start anything and if something is, it should be the first one" -
+        # a relaunch that kept the row up (633ee4cb9) drew it ringed on the rail under the day's opener at startup
         t, m = asked(self.s)
         key = self.c.post('/api/concierge/next', json={}).json()['item']['key']
         self.assertTrue(key.startswith('processing:'), key)
         server._new_walk()                                                                               # the relaunch's new chat
-        with mock.patch.object(type(self.s), 'rail_cold_building', return_value=True):                   # ...its first rail not built yet
+        st = self.c.get('/api/concierge').json()
+        self.assertEqual((st['messages'], st['current']), ([], None))                                    # nothing on the table
+        self.assertEqual(self.c.post('/api/concierge/next', json={}).json()['item']['key'], key)         # ...Walk starts at the top
+        # ...and a row's own key still reads while the first rail is built (eval round 2: read as nothing, its task closed under its card)
+        with mock.patch.object(type(self.s), 'rail_cold_building', return_value=True):
             cold = self.c.get('/api/concierge').json()
-        warm = self.c.get('/api/concierge').json()
-        self.assertEqual((cold['messages'], cold['current']['key'], cold['current']['tid']), ([], key, t))   # a new chat, the same row up
-        self.assertEqual(warm['current']['key'], key)
-        self.c.post('/api/assistant/dock/new')                                                           # ...his New chat still puts it down
-        self.assertIsNone(self.c.get('/api/concierge').json()['current'])
-
+        self.assertEqual((cold['current']['key'], cold['current']['tid']), (key, t))
 
 if __name__ == '__main__':
     unittest.main()

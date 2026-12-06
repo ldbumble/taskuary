@@ -143,7 +143,10 @@ def _new_walk():
     try:
         from . import funnel as _f
         from .general import retire_dock
-        if retire_dock(store, ACTOR) is not None: _f.reset_walk(store, keep=True)      # ...a relaunch: his screen stays where it was
+        # ...A RELAUNCH PUTS THE TABLE DOWN: nothing is selected before he starts anything (the owner, 2026-12-05: "nothing should be selected
+        # before i start anything and if something is, it should be the first one") - kept up (633ee4cb9), the row he was last on stood
+        # ringed on the rail under the day's opener. A card that waits still waits on its task (locked rule 7); Walk starts at the top
+        if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
     except Exception as e: logger.warning(f'assistant dock retire failed: {e}')
     finally: _WALK_READY.set()
 

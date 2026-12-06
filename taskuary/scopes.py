@@ -229,11 +229,12 @@ def _gql_op(query) -> str:
 def kind_of(action, cfg: dict = None, tool: dict = None) -> str:
     """An agent's call to this executor as one kind of the owner's rulebook (presspolicy): a read, Taskuary's own store, his saved script (no
     agent's call reaches it), else a send or write through his connection (locked rule 9). An MCP tool is a read only where its own server
-    marks it read-only (gate.kind_of_tool, fail closed); a GraphQL document only where it is a query; an executor nobody classified is a write."""
+    marks it read-only or its one verdict (`tool['sends']`, sendfilter.sends) is that it only reads (gate.kind_of_tool, fail closed); a GraphQL
+    document only where it is a query; an executor nobody classified is a write."""
     a = (action or '').strip().lower()
     if a == 'mcp':
         from .gate import kind_of_tool
-        return 'read' if kind_of_tool(tool) == 'read' else 'send_connector'
+        return 'read' if kind_of_tool(tool, (tool or {}).get('sends')) == 'read' else 'send_connector'
     if a == 'aws':
         from .aws import is_read
         return 'read' if is_read(cfg) else 'send_connector'

@@ -194,6 +194,29 @@ def judge(store, server: str, t: dict, verdicts: dict, brain=None) -> dict:
     return v
 
 
+def _brain(store):
+    try:
+        from .llm import build_llm
+        return build_llm(store, job='judge')
+    except Exception as e: logger.info(f'send filter has no brain to judge with ({e}) - unjudged tools stay out'); return None
+
+
+# ONE VERDICT PER TOOL, WHICHEVER ROAD CALLS IT (the permission audit, 2026-12-06: a connector card's MCP read whose server set no readOnlyHint
+# waited as a card, where the same tool on his CLI's server ran - that road never asked this filter). His correction, else the server's own
+# annotation, else the verdict judged once for the tool's own words and kept; None where nothing could judge it - FAIL CLOSED, its caller holds
+def sends(store, server: str, t: dict, brain=None):
+    "Does calling tool `t` of `server` do anything beyond reading: True, False, or None where nobody has judged it."
+    if (mine := _load(store, OVERRIDES, {}).get(f'{server}/{t["name"]}')): return mine == 'block'
+    seen = _load(store, CACHE, {}).get('verdicts') or {}
+    vs = dict(seen)
+    v = judge(store, server, t, vs)                    # its annotation, or the verdict kept: no model asked
+    if v['sends'] is None and (b := brain or _brain(store)): v = judge(store, server, t, vs, b)
+    if len(vs) > len(seen):                            # ...kept beside what a scan judged meanwhile
+        cache = _load(store, CACHE, {})
+        store.set_setting(CACHE, json.dumps({**cache, 'verdicts': {**(cache.get('verdicts') or {}), **vs}}), 'sendfilter')
+    return v['sends']
+
+
 def scan(store, brain=None, relist: bool = False) -> dict:
     """List every server's tools and judge each one that is not marked read-only. Slow (each stdio server is started once), so it runs
     in the background (refresh); its answer is cached for the launches in between. `relist` reads the claude.ai connectors again."""
@@ -201,11 +224,7 @@ def scan(store, brain=None, relist: bool = False) -> dict:
     ai = _claude_ai(cache, relist)
     every = [(cli, n, c) for cli, found in (('claude', claude_servers()), ('codex', codex_servers())) for n, c in found.items()]
     every += [('claude', n, {'claudeai': v}) for n, v in (ai.get('servers') or {}).items() if n not in claude_servers()]
-    if brain is None and every:                      # no servers, no brain started
-        try:
-            from .llm import build_llm
-            brain = build_llm(store, job='judge')
-        except Exception as e: logger.info(f'send filter has no brain to judge with ({e}) - unjudged tools stay out'); brain = None
+    if brain is None and every: brain = _brain(store)                      # no servers, no brain started
     verdicts = cache.get('verdicts') or {}
     servers = {}
     for cli, name, cfg in every:

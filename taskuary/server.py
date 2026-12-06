@@ -7763,10 +7763,11 @@ def report_rerun(sid: int, request: Request):
         src = store.get_source(sid)
         if tid is None or not store.get_task(tid) or not src or src.get('Channel') != 'report':
             raise HTTPException(403, "agents cannot do this: running a report again is the owner's press, or the Assistant's")
-        from .workflows import rerun_card
-        try: q = rerun_card(store, tid, src)
+        # ...and one that only reads is read now, as its `routines` tool reads it (workflows.run_now - one rule, rule 9: a read runs with no card)
+        from .workflows import run_now
+        try: q = run_now(store, tid, src)
         except ValueError as e: raise HTTPException(422, str(e))
-        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202)
+        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202) if 'review' in q else {'ok': True, 'output': q['says']}
     return _rerun_report(sid)
 
 
@@ -9665,15 +9666,23 @@ def proposals_words(t: str, conn: dict, body: dict) -> str:
     return proposals.tool_words(store, {**query_only(body), 'type': t, 'connector_id': conn['ConnectorId']})
 
 def _mcp_tool(conn, body):
-    """The MCP tool an agent named, as its own server describes it - None when the server cannot be asked or does not list it, which
-    scopes.reaches reads as "not read-only": a tool that cannot say what it is waits for the owner."""
+    """The MCP tool an agent named, as its one verdict reads ({'sends': bool|None}) - None when the server cannot be asked or does not list it,
+    which scopes.reaches reads as "not read-only": a tool that cannot say what it is waits for the owner."""
     from .mcp import list_tools
     from .reports import query_only, resolve_cfg
     try: hit = next((x for x in list_tools(resolve_cfg(store, {**query_only(body), 'type': 'mcp', 'connector_id': conn['ConnectorId']}))
                      if x['name'] == (body or {}).get('tool')), None)
     except Exception as e:
         logger.info(f'mcp tool list for an agent call failed ({e}) - it waits for the owner'); return None
-    return {'annotations': {'readOnlyHint': True}} if hit and hit.get('read_only') else None
+    if not hit: return None
+    # ...and what it is is the ONE verdict every road reads (sendfilter.sends): his correction, its server's own annotation, else the send
+    # filter's judgement of its own words, kept - a read its server never marked runs here as it does on his CLI's server
+    from . import sendfilter
+    try: v = sendfilter.sends(store, conn.get('Name') or 'mcp', {'name': hit['name'], 'description': hit.get('description') or '',
+                                                                 'annotations': hit.get('annotations') or ({'readOnlyHint': True} if hit.get('read_only') else {})})
+    except Exception as e:
+        logger.info(f'mcp tool not judged for an agent call ({e}) - it waits for the owner'); return None
+    return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
 _NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write')

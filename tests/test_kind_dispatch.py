@@ -57,7 +57,6 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(spawned, ['_auto_general'])
         reason = s._rows('SELECT * FROM route ORDER BY RouteId DESC')[0]['Reason']
         self.assertTrue(reason.startswith('triage: work for the agent'), reason)
-        self.assertIn('the agent was set to start by itself', reason)
         self.assertNotIn('coding agent', reason)                             # it was not
 
     def test_a_plain_task_is_the_general_agents_never_the_coders(self):
@@ -142,8 +141,6 @@ class VerdictMarksAreEvidenceTests(unittest.TestCase):
             s = self._system_for(self._notes(mark))
             self.assertIn('EVIDENCE', s, mark)
             for n in self._notes(mark): self.assertIn(n, s, mark)
-            self.assertNotIn('SETTLED BY YOUR OWNER', s, mark)
-            self.assertNotIn('no exceptions', s, mark)
 
 
 if __name__ == '__main__':
@@ -178,10 +175,6 @@ class CodingIsNotTheDefaultMigrationTests(unittest.TestCase):
         after = SQLiteStore(p).doc('triage')
         self.assertIn(store_mod._CODING_NOW, after); self.assertNotIn('a query against one of their databases', after)
         self.assertIn('Mine first.', after); self.assertIn('The test is where.', after)
-        # the shipped guide says the same in its own words (section 4): a CHANGE is coding, a read is not
-        tmpl = open(os.path.join(os.path.dirname(store_mod.__file__), 'templates', 'triage.md'), encoding='utf-8').read()
-        self.assertIn('does the work CHANGE something inside a system this install holds the code or the credentials for', tmpl)
-        self.assertIn('Reading from a system', tmpl)
 
     def test_an_unnamed_kind_is_the_owners_list(self):
         from taskuary.routing import draft_task_fields

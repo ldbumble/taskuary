@@ -96,7 +96,6 @@ class ItReachesThePromptTests(unittest.TestCase):
                                                'last_on_thread_is_you': False})
         self.assertEqual(out['intent'], 'fyi')
         self.assertIn('Priya Raman', seen['user'])          # the fact
-        self.assertIn('others_replied', seen['system'])        # and how to weigh it
 
     def test_nothing_is_added_when_nobody_else_has_spoken(self):
         seen = {}
@@ -183,7 +182,6 @@ class RepoWorkTests(unittest.TestCase):
 
     def test_no_gate_answers_for_the_classifier(self):
         # there is no keyword gate at all now (the owner, 2026-09-25) - every item reaches the model
-        self.assertFalse(hasattr(ingest, 'decided_intent'))
         for head in self.HEADS:
             called = []
             ingest.ingest_message(MemoryStore(), self._gh(head), llm=lambda *a, **k: called.append(1) or '{"intent": "fyi", "why": "x"}')

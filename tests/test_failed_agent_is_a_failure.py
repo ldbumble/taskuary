@@ -5,12 +5,13 @@ reads as "waiting on you": the card's chip, the rail row, the Board's column. It
 was "New task to fix this", and the reason reached the screen as "connect a CLI agent or an AI provider before starting general
 work". Now the session ends on a failed turn, its conversation kept, so the run's own last word (failed) is what every surface
 reads: the step says "Failed - <why>", Try again picks it back up, and with no AI connected the fix is Connect an AI."""
-import time, unittest
+import unittest
 from unittest import mock
 
 from taskuary import funnel, general, taskstate, terminal, workerstate as ws, rulebook
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import stays, until
 
 
 class FailedAgent(unittest.TestCase):
@@ -26,9 +27,7 @@ class FailedAgent(unittest.TestCase):
         terminal.SESSIONS[sess.sid] = sess
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), self.assertRaises(RuntimeError):
             sess.send_prompt('compare them')
-        for _ in range(40):                                  # the session ends off the failing thread
-            if not sess.alive: break
-            time.sleep(0.05)
+        until(lambda: not sess.alive, 2)                     # the session ends off the failing thread
         return sess
 
     def test_no_ai_ends_the_session_and_reads_failed_everywhere(self):
@@ -63,9 +62,7 @@ class FailedAgent(unittest.TestCase):
             sess = general.GeneralSession(self.s, self.tid)
         terminal.SESSIONS[sess.sid] = sess
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), self.assertRaises(requests.ReadTimeout): sess.send_prompt('sum it up')
-        for _ in range(40):
-            if not sess.alive: break
-            time.sleep(0.05)
+        until(lambda: not sess.alive, 2)
         line = funnel.agent_story(self.s, self.tid)['line']
         self.assertTrue(line.startswith("The AI didn't answer - trying again at "), line)
         self.assertNotRegex(line, r'ConnectionPool|northwind|443|\(API\)')
@@ -97,8 +94,7 @@ class FailedAgent(unittest.TestCase):
         def brain(system, user, **kw): raise RuntimeError('cancelled')
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), self.assertRaises(RuntimeError):
             sess.send_prompt('compare them', cancel=stop)
-        time.sleep(0.3)
-        self.assertTrue(sess.alive, 'the owner pressed stop - the conversation stays open')
+        self.assertTrue(stays(lambda: sess.alive, 0.3), 'the owner pressed stop - the conversation stays open')
 
 
 if __name__ == '__main__': unittest.main()
@@ -170,9 +166,7 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
              mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(acp.ACPAgentError):
             self.assertEqual(sess.road(), f'cli:card-{cid}')
             sess.send_prompt('compare them')
-        for _ in range(40):
-            if not sess.alive: break
-            time.sleep(0.05)
+        until(lambda: not sess.alive, 2)
         return s, tid, funnel.agent_story(s, tid)['line']
 
     def test_a_gateway_that_is_down_is_tried_again_and_never_said_as_high_demand(self):
@@ -204,9 +198,7 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
              mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(harness.NotReady):
             sess.send_prompt('compare them')
-        for _ in range(40):
-            if not sess.alive: break
-            time.sleep(0.05)
+        until(lambda: not sess.alive, 2)
         line = funnel.agent_story(s, tid)['line']
         self.assertIn("HIPAA AI's Codex could not start (Authentication required). Open HIPAA AI on Connections and press Update Codex", line)
         self.assertNotIn('signed in', line); self.assertNotIn('AI CLI agents', line); self.assertNotIn('trying again at', line)

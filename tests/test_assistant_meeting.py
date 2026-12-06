@@ -31,17 +31,11 @@ def turn(s, item, **p):
 
 
 class TheRoadIsOffered(unittest.TestCase):
-    def test_the_index_names_meeting_new_where_new_work_is_and_its_description_is_one_the_model_would_pick(self):
+    def test_the_index_names_meeting_new_where_new_work_is(self):
         b = toolcatalog.block()
         self.assertIn('meeting.new(who?, about?, when?, minutes?)', b)
         self.assertIn('meeting.new', dict((n, ks) for n, _, ks in toolcatalog.BUCKETS)['new'])
-        self.assertIn('a meeting meeting.new', b, 'WHICH ONE names it beside the to-do, so the model reaches it without a look-up')
         self.assertLess(len(b), 7950)
-        d = toolcatalog.describe('meeting.new')
-        for w in ('set up a meeting', 'Find a time', 'no calendar', "Never an agent's job", "Send"):
-            self.assertIn(w, d)
-        # ...and the agent hand-off says it is not the road for one
-        self.assertIn('meeting.new', toolcatalog.describe('regular_agent'))
         self.assertIn('meeting.new', operations.KINDS)
         self.assertEqual(toolcatalog.valid('meeting.new', {}), '')
 

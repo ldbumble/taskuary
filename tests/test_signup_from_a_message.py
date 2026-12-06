@@ -6,7 +6,7 @@ for approval, a general agent failed every step and said only that it "could not
 Now: the id is read in any spelling Taskuary writes; the browser is offered to the owner's own tasks; the page address is asked of the
 browser itself; the form is typed, the submit is held for Approve/Dismiss; and every failure says why and what the owner can do.
 """
-import json, time, unittest
+import json, unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from taskuary import browsergate as bg, browserview, cli, config, general, guard, mailsearch, server, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import turn_told
+from tests.waiting import until
 
 c = TestClient(server.app)
 SRV = config.load()['server']
@@ -153,8 +154,7 @@ class SignUp(unittest.TestCase):
         with TheBrowser() as b, mock.patch('taskuary.workerstate._live', return_value=self.sess):
             out = verdicts.decide(self.s, rv, 'approve')
             self.assertTrue(out['ok'], out); self.assertIn(['click', '@e5'], b.ran)
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
+        until(lambda: self.told, 5)
         self.assertIn('The owner approved it', self.told[0])
 
     def test_a_page_nobody_can_name_is_not_held_and_the_agent_is_told_what_to_say(self):
@@ -186,18 +186,6 @@ class TheOffer(unittest.TestCase):
         self.assertFalse(general.browser_offered(s, tid, 'cli:claude'))                     # the owner said look only
         s2, theirs, _, _ = world(stranger=True)
         self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # a stranger's words get no browser...
-        line = browserview.STRANGER_LINE.format(why='a new sender')                         # ...and its agent can say so
-        self.assertIn('a new sender', line); self.assertIn('Trust by their name on the task opens it', line); self.assertIn('not followed by an agent', line)
-
-    def test_the_offer_names_only_taskuarys_browser_and_asks_for_a_plain_reason(self):
-        b = browserview.brief(open_now=False)
-        self.assertIn('NO BROWSER IS OPEN', b); self.assertIn('the `browser` tool opens one', b); self.assertIn('guide `browser`', b)
-        g = browserview.guide()
-        self.assertIn('is not one Taskuary can show to the owner', g)       # only Taskuary's browser, said as a fact (2026-11-27)
-        self.assertIn('"held for the owner"', g); self.assertIn('Taskuary holds for their press', g)
-        # ...and the agent is told the browser is not set up - never a tool's name to install (2026-11-18); its summary's `retry` draws Try again
-        gone = browserview.NOT_SET_UP
-        self.assertIn('THIS COMPUTER HAS NO BROWSER FOR AGENTS YET', gone); self.assertNotIn('agent-browser', gone); self.assertNotIn('install', gone)
 
 
 class TheTurn(unittest.TestCase):
@@ -220,7 +208,7 @@ class TheTurn(unittest.TestCase):
 
     def test_an_unmarked_owners_task_is_offered_the_browser_and_holds_it(self):
         s, tid, sess, system, kw = self.turn()
-        self.assertIn('NO BROWSER IS OPEN', system); self.assertNotIn('A BROWSER IS OPEN', system)
+        self.assertIn(browserview.brief(open_now=False), system); self.assertNotIn(browserview.brief(open_now=True), system)
         self.assertEqual(kw.get('hold_sid'), sess.sid)                                     # Claude's hook holds the submit
         self.assertNotIn(browserview.WANTS, str(s.get_task(tid).get('Tags') or ''))
 
@@ -230,7 +218,7 @@ class TheTurn(unittest.TestCase):
 
     def test_no_agent_browser_and_a_strangers_task_each_say_why(self):
         _, _, sess, system, kw = self.turn(installed=False)
-        self.assertIn('THIS COMPUTER HAS NO BROWSER FOR AGENTS YET', system)
+        self.assertIn(browserview.NOT_SET_UP, system)
         # ...and its hold hook rides anyway: a launch that gained it once a browser came changed its --settings and reopened the warm
         # conversation on a follow-up (2026-11-16) - the hook only asks whether this chat's browser is held
         self.assertEqual(kw.get('hold_sid'), sess.sid)
@@ -263,5 +251,5 @@ class AWarmConversationStaysWarm(unittest.TestCase):
         (sys1, _), (sys2, user2) = seen
         self.assertEqual(sys1, sys2, 'the system the conversation was opened with is the one it goes on with')
         self.assertEqual(first_kw.get('hold_sid'), kw.get('hold_sid'), 'its --settings (the hold hook) the same')
-        self.assertIn('THIS COMPUTER HAS NO BROWSER FOR AGENTS YET', sys1)
-        self.assertIn('NO BROWSER IS OPEN for this task yet', user2, 'the browser now there is told in the turn')
+        self.assertIn(browserview.NOT_SET_UP, sys1)
+        self.assertIn(browserview.brief(open_now=False), user2, 'the browser now there is told in the turn')

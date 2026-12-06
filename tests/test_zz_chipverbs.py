@@ -174,17 +174,14 @@ class ChipsTeachTests(unittest.TestCase):
             out = T.arrive(s, subject='Can you fix the export?', body='rows drop',
                            llm=T.brain('task', 'coding'))          # triage said: a CODING task
         item = T.pile(s)[0]
-        self.assertEqual(s.list_corrections() if hasattr(s, 'list_corrections') else [], [])
+        self.assertEqual(s.corrections(), [])
         # the owner disagrees by clicking: it is not code, it is mine
         p = concierge.propose_direct(s, 'mine', item['key'], table=True)
-        self.assertTrue(p.get('verdict') or True)
         r = T.run(s, p)
         self.assertEqual(r.status_code, 200, r.text[:200])
         op = s.get_operation(p['id'])
         self.assertEqual(op['Status'], 'done')
         self.assertIn(op.get('Evidence'), ('recorded', 'none'))
-        made = s.corrections() if hasattr(s, 'corrections') else None
-        print(f"\n  chip 'mine' on a coding verdict -> op evidence: {op.get('Evidence')} | verdict on the op: {op.get('Verdict')!r}")
         self.assertTrue(op.get('Verdict'), 'the proposal must carry what triage said, or nothing can be learned')
 
     def test_the_verdict_rides_on_a_chip_proposal_exactly_as_on_a_card_one(self):

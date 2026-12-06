@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import bugreport, guard, server
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 c = TestClient(server.app)
 AGENT = {'X-Taskuary-Token': server.cfg['server']['agent_token']}
@@ -55,9 +56,10 @@ class DraftTests(unittest.TestCase):
 
     def test_a_draft_does_not_stall_the_server(self):
         import threading
-        with mock.patch.object(bugreport, '_ask', side_effect=lambda *a: time.sleep(1) or {}):
-            t = threading.Thread(target=_post, args=('/api/bug-report/draft', CLIENT)); t.start(); time.sleep(.3)
-            t0 = time.time(); c.get('/api/health'); dt = time.time() - t0; t.join()
+        asking, answered = threading.Event(), threading.Event()
+        with mock.patch.object(bugreport, '_ask', side_effect=lambda *a: (asking.set(), answered.wait(10), {})[-1]):
+            t = threading.Thread(target=_post, args=('/api/bug-report/draft', CLIENT)); t.start(); self.assertTrue(asking.wait(10))
+            t0 = time.time(); c.get('/api/health'); dt = time.time() - t0; answered.set(); t.join()
         self.assertLess(dt, .3)
 
     def test_no_session_reaches_it(self):
@@ -68,15 +70,13 @@ class OpenUrlTests(unittest.TestCase):
     def test_the_new_issue_page_opens(self):
         with mock.patch('webbrowser.open') as o:
             r = _post('/api/open-url', {'url': GH + '?title=a%20b&body=x&labels=bug'})
-            for _ in range(100):
-                if o.called: break
-                time.sleep(.02)
+            until(lambda: o.called)
         self.assertEqual((r.status_code, r.json()), (200, {'opened': True}))
         o.assert_called_once_with(GH + '?title=a%20b&body=x&labels=bug')
 
     def test_the_validated_form_is_what_opens(self):
         with mock.patch('webbrowser.open') as o:
-            _post('/api/open-url', {'url': GH + '?a=1#f'}); time.sleep(.2)
+            _post('/api/open-url', {'url': GH + '?a=1#f'}); until(lambda: o.called)
         o.assert_called_once_with(GH + '?a=1#f')
 
     def test_nothing_else_opens(self):

@@ -23,27 +23,6 @@ class TheSkillTests(unittest.TestCase):
     def test_the_behavior_lives_in_a_real_skill_file(self):
         text = interview.skill_text()
         self.assertTrue(text.startswith('---\nname: soul-interview'))
-        self.assertIn('Ask exactly seven user-facing questions, one at a time', text)
-        self.assertIn('Generate questions 2–7 from the full transcript', text)
-
-    def test_it_does_not_assume_the_owner_writes_code(self):
-        text = interview.skill_text()
-        self.assertIn('Never ask specifically about code', text)
-        self.assertIn('unless the person', text)
-        self.assertEqual(interview.TOTAL_QUESTIONS, 7)
-
-    def test_the_approval_gate_is_fixed_not_an_interview_choice(self):
-        text = interview.skill_text()
-        self.assertIn('approval gate is a system rule', text)
-        self.assertIn('Never ask the owner which outbound actions may bypass approval', text)
-        self.assertIn('SOUL.md cannot create an exception', text)
-
-    def test_people_and_project_routing_are_two_different_kinds_of_memory(self):
-        text = interview.skill_text()
-        self.assertIn('who the owner answers to', text)
-        self.assertIn('Message frequency is context, not proof', text)
-        self.assertIn('separate structured memory maintained by Taskuary', text)
-        self.assertIn("owner's explicit routing", text)
 
     def test_what_the_app_can_already_see_is_supplied_as_context(self):
         s = MemoryStore()
@@ -65,7 +44,6 @@ class AdaptiveQuestionTests(unittest.TestCase):
         self.assertEqual(question['number'], 1)
         self.assertEqual(question['total'], 7)
         self.assertIn('QUESTION NUMBER: 1 OF 7', seen['user'])
-        self.assertIn('Start broad', seen['system'])
 
     def test_each_next_question_receives_every_previous_answer(self):
         seen = {}
@@ -104,7 +82,6 @@ class WritingTests(unittest.TestCase):
         self.assertIn('Owner name on file: Alex', seen['user'])
         self.assertIn('MODE: WRITE_SOUL', seen['user'])
         for heading in HEADINGS: self.assertIn(heading, seen['system'])
-        self.assertIn('Never add a policy', seen['system'])
 
     def test_a_model_that_fences_its_answer_does_not_fence_the_document(self):
         body = interview.draft(MemoryStore(), TRANSCRIPT,

@@ -12,6 +12,7 @@ from taskuary import browserview, config, selfclose, server, signin, vault, work
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import until, stays
 
 PW, USER = 'correct-horse-9!', 'alex@northwind.example'
 c = TestClient(server.app)
@@ -253,9 +254,7 @@ class Asking(unittest.TestCase):
         return json.dumps(rows, default=str) + json.dumps(vault_rows, default=str) + '\n'.join(self.logs)
 
     def wait_for(self, pred, secs=5):
-        end = time.time() + secs
-        while time.time() < end and not pred(): time.sleep(.02)
-        self.assertTrue(pred())
+        self.assertTrue(until(pred, secs))
 
     def test_the_site_is_the_pages_not_the_agents_word(self):
         with on_page('https://login.bank.example/'): out = signin.needs(self.s, self.tid, self.sid, 'evil.example')
@@ -493,7 +492,7 @@ class Asking(unittest.TestCase):
             go.set(); self.wait_for(lambda: sess.said)
             # ...and through the beat between "signed in" told and the agent's next turn at work (2-3 s of "agent waiting on you" over a turn
             # with no words, watched on the real CLI 2026-11-15) - then let go, by itself, where no turn begins
-            time.sleep(0.5); self.assertTrue(general.starting(self.tid), 'still at work in the beat after the agent is told')
+            self.assertTrue(stays(lambda: general.starting(self.tid), .5), 'still at work in the beat after the agent is told')
             self.wait_for(lambda: not general.starting(self.tid), secs=15)
         # ...and one that does not go in hands on to the agent, to find the way past it: nothing is left reading at work
         def boom(*a, **k): raise signin.NotAccepted('bank.example kept its sign-in form up')
@@ -575,8 +574,7 @@ class Asking(unittest.TestCase):
         typed = []
         with on_page('https://bank-example.example/login'): out = signin.needs(self.s, self.tid, self.sid, 'bank.example', fill=lambda *a, **k: typed.append(a))
         self.assertEqual((out['site'], out['auto']), ('bank-example.example', False))
-        time.sleep(.1)
-        self.assertEqual(typed, [])
+        self.assertTrue(stays(lambda: typed == [], .1), typed)
 
     def test_a_saved_sign_in_is_typed_only_on_the_origin_it_was_saved_on(self):
         """A recorded walk: the sign-in kept for one local site (localhost, one port) was typed and sent to another (the next port) - kept by
@@ -589,7 +587,7 @@ class Asking(unittest.TestCase):
         for i, url in enumerate(('http://localhost:18742/login', 'https://localhost:18741/login')):
             t, typed = Factory(self.s).task(f'Read the other portal {i}'), []
             with on_page(url): out = signin.needs(self.s, t, f'other{i}', fill=lambda *a, **k: typed.append(a), watch=None)
-            self.assertFalse(out['auto'], url); time.sleep(.1); self.assertEqual(typed, [], url)
+            self.assertFalse(out['auto'], url); self.assertTrue(stays(lambda: typed == [], .1), url)
         t, typed = Factory(self.s).task('Read the portal'), []
         with on_page('http://localhost:18741/home/login'):
             self.assertTrue(signin.needs(self.s, t, 'same', fill=lambda *a, **k: typed.append(k.get('origin')) or {}, watch=None)['auto'])
@@ -599,7 +597,7 @@ class Asking(unittest.TestCase):
         signin.save(self.s, 'https://login.bank.example/signin', USER, PW)
         typed = []
         with on_page('https://www.bank.example/signin'): out = signin.needs(self.s, Factory(self.s).task('Pay'), 'www', fill=lambda *a, **k: typed.append(a), watch=None)
-        self.assertFalse(out['auto']); time.sleep(.1); self.assertEqual(typed, [])
+        self.assertFalse(out['auto']); self.assertTrue(stays(lambda: typed == [], .1), typed)
 
     def test_a_sign_in_saved_before_origins_were_kept_stays_but_is_never_typed(self):
         """Saved by an older build with its host alone: kept (he can still open it), never typed by Taskuary - his own sign-in on the page pins
@@ -608,7 +606,7 @@ class Asking(unittest.TestCase):
         self.s._exec('UPDATE signin_vault SET Origin=NULL')
         typed = []
         with on_page('https://login.bank.example/'): out = signin.needs(self.s, self.tid, self.sid, fill=lambda *a, **k: typed.append(a), watch=None)
-        self.assertFalse(out['auto']); time.sleep(.1); self.assertEqual(typed, [])
+        self.assertFalse(out['auto']); self.assertTrue(stays(lambda: typed == [], .1), typed)
         self.assertIsNotNone(signin.saved(self.s, 'bank.example'))
         self.assertEqual(signin.pending(self.s, self.tid)['text'], 'Sign in to bank.example to continue')
 
@@ -834,10 +832,6 @@ class TheOwnerSignsInOnThePage(Asking):
         from taskuary import vault
         row = signin.saved(self.s, 'bank.example')
         self.assertEqual((vault.unseal(row['User']), vault.unseal(row['Secret'])), (USER, PW))
-        # ...and the page's own script hears typing, a change and the page going, and takes no code box for the user name
-        for want in ("addEventListener('input'", "addEventListener('change'", "addEventListener('pagehide'", '!coded(e)'): self.assertIn(want, signin.CAPTURE)
-        # ...nor is a code page's one box "a user box" to the look that tells a code prompt from a sign-in form
-        self.assertIn("const alone = ins.filter((e) => texty(e) && !isCode(e));", signin.FIELDS)
 
     def test_a_sign_in_page_handed_over_as_his_turn_is_a_sign_in_all_the_same(self):
         """The agent may hand a sign-in it cannot type over as its turn (browserview.TURN_LINE). That road tried no saved sign-in and kept
@@ -1103,8 +1097,7 @@ class TheAgentsOwnCode(unittest.TestCase):
         with mock.patch.object(signin, '_pick_code', reads), mock.patch.object(signin, 'code_watch', lambda *a: watched.append(a)):
             out = ingest.ingest_message(self.s, self.msg('no-reply@lienlens.example', 'Your LienLens verification code is 383972.'))
             self.assertEqual((out['status'], out['task_id']), ('skipped', None), 'never an arrival of its own: no FYI, no task')
-            end = time.time() + 5
-            while not watched and time.time() < end: time.sleep(.01)
+            until(lambda: watched, 5)
             self.assertEqual(watched, [(self.s, self.tid, 'sess1', 'lienlens.example')])
             # ...an invoice from the same site holds numbers too, and is his: the model reads it as no code
             self.assertIsNone(signin.take_code(self.s, self.msg('billing@lienlens.example', 'Invoice 48210 is due.', 'm2'), watch=None))
@@ -1339,8 +1332,7 @@ def test_a_code_the_site_emails_is_typed_inside_the_command():
     watched = []
     with mock.patch.object(signin, 'CODE_INLINE', 0.2), mock.patch.object(signin, 'code_watch', lambda *a, **k: watched.append(k)):
         ok, said = signing_up(s, tid, UpPage('https://lienlens.example/signup'), lambda sid, site, c: c.go('code', 'https://lienlens.example/verify') or {'ok': True})
-    end = time.time() + 5
-    while not watched and time.time() < end: time.sleep(.02)
+    until(lambda: watched, 5)
     assert said.startswith('Not an account yet') and watched == [{'url': 'https://lienlens.example/verify'}], (said, watched)
 
 

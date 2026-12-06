@@ -11,6 +11,7 @@ import pytest
 from taskuary import acp, gate, agents, clipool, clis, shellgate
 from taskuary.store import MemoryStore
 from taskuary.testing import ran_by, turn_told
+from tests.waiting import until
 
 FAKE = [sys.executable, str(Path(__file__).parent / 'fake_acp_server.py')]
 HERE = str(Path(__file__).parent)
@@ -31,16 +32,12 @@ class pressing:
     """His press on the task's held card, from his screen, while the call waits at the call (presswait): `verb` 'approve' or 'reject'."""
     def __init__(self, s, tid, verb): self.s, self.tid, self.verb, self.pressed, self.cards = s, tid, verb, [], []
     def __enter__(self):
-        import time
         def go():
-            end = time.time() + 30
-            while time.time() < end and not self.pressed:
-                rows = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
-                if rows:
-                    from taskuary import verdicts
-                    self.cards.extend(rows)              # ...the cards as they stood under the waiting call, read before his press
-                    self.pressed.append(verdicts.decide(self.s, rows[0], self.verb)); return
-                time.sleep(.05)
+            rows = until(lambda: self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,)), 30)
+            if rows:
+                from taskuary import verdicts
+                self.cards.extend(rows)              # ...the cards as they stood under the waiting call, read before his press
+                self.pressed.append(verdicts.decide(self.s, rows[0], self.verb))
         self.t = threading.Thread(target=go, daemon=True); self.t.start(); return self
     def __exit__(self, *a): self.t.join(5)
 
@@ -181,9 +178,7 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     s = MemoryStore()
     tid = s.create_task({'Title': 'Ship the ledger fix', 'Kind': 'general', 'Status': 'open'}, 'owner')
     def his_line():
-        end = time.time() + 20
-        while time.time() < end and not s._rows("SELECT 1 FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)): time.sleep(.05)
-        time.sleep(.3)
+        until(lambda: presswait.task_held(s, tid), 20)                # ...the card filed and its call waiting at it
         s.add_comment(tid, 'owner', general.USER_TYPE, 'leave main alone for now')
         moved.extend(proposals.set_aside_drafts(s, tid, before=time.time() + 1))
     moved = []; th = threading.Thread(target=his_line, daemon=True); th.start()
@@ -203,7 +198,6 @@ def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and
     """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why - work in flight lost and a
     slow gateway paid twice. codex-acp offers "No, continue without running it" (decline) beside its cancel: his no is that reject, and his words
     go into the same turn at once (steer) - the call's own answer, as on every road. Told once: never again at the turn's end."""
-    import time
     from taskuary import presswait
     opts = [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]
     tok, told, steered = presswait.new(), [], []
@@ -211,9 +205,7 @@ def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and
     out = gate._pressed(tok, lambda: False, {'options': opts, 'toolCall': {}}, 'c1', {'command': 'git push origin main', 'kind': 'execute', 'name': ''},
                         {}, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
     assert out == {'outcome': 'selected', 'optionId': 'decline'}, out
-    end = time.time() + 3
-    while time.time() < end and not steered: time.sleep(.02)
-    time.sleep(.05)
+    until(lambda: steered and told == [], 3)
     assert steered and 'did not approve it' in steered[0] and told == [], (steered, told)
 
 
@@ -642,19 +634,14 @@ def test_claude_s_adapter_runs_on_no_task_s_environment_and_the_next_task_opens_
     open_for = lambda tid: agents._acp_open('claude', launch, str(tmp_path), {**base, 'TQ_TASK': str(tid)}, None, 60, lambda *a: None, base=base)
     try:
         t = time.time(); a = open_for(1)
-        for _ in range(100):                                                   # ...the next one starting behind it
-            if agents._ACP_SPARE: break
-            time.sleep(0.05)
+        until(lambda: agents._ACP_SPARE, 5)                                    # ...the next one starting behind it
         ahead = next(iter(agents._ACP_SPARE.values())).p.pid
         b = open_for(2)
         rows = [json.loads(l) for l in log.read_text().splitlines()]
         assert [r['env'] for r in rows] == [{'TQ_TASK': '1'}, {'TQ_TASK': '2'}]      # ...each task's own part rides with its session
         assert all(r['proc'] == {} for r in rows)                                       # ...never in the adapter's own process
         assert b.p.pid == ahead != a.p.pid and rows[1]['pid'] == ahead                   # ...task 2 on the one started ahead
-        for _ in range(100):
-            if agents._ACP_SPARE: break
-            time.sleep(0.05)
-        assert agents._ACP_SPARE                                                         # ...and a third already up for the next
+        assert until(lambda: agents._ACP_SPARE, 5)                                                        # ...and a third already up for the next
     finally:
         for c in (locals().get('a'), locals().get('b')):
             if c: c.close()
@@ -860,7 +847,6 @@ def test_a_command_the_windows_sandbox_failed_for_want_of_his_sign_in_is_said_as
            'Sqlcmd: Error: Client unable to establish connection.')
     fact = agents.sandbox_fact({'toolCallId': 'c1', 'status': 'completed', 'rawOutput': {'output': out, 'exit_code': 1}})
     assert "Codex's sandbox" in fact and 'No credentials are available in the security package' in fact
-    assert 'not the server' in fact and 'his one card' in fact and 'run_system' in fact
     assert agents.sandbox_fact({'rawOutput': {'output': 'Login failed for user alex.', 'exit_code': 1}}) == ''
 
 

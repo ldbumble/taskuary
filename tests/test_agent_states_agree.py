@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import concierge, demo, faults, server, terminal, workerstate
 from taskuary.store import SQLiteStore
+from tests.waiting import until
 
 # world state -> (the task list's and Board's key, the rail's lane)
 AGREE = {'working': ('working', 'working'), 'asking': ('blocked', 'blocked'), 'finished': ('agentdone', 'yours'),
@@ -25,7 +26,8 @@ class AgentStatesAgreeTests(unittest.TestCase):
             demo.seed(cls.s); cls.w = faults.world(cls.s)
         from taskuary import processing_startup
         processing_startup.initialize(cls.s)             # the rail reads the processing inventory, as the app's startup turns it on
-        import time; time.sleep(0.6)                     # the asking replays finish typing and park
+        asking = {cls.w['coding-asking'], cls.w['general-asking']}       # the asking replays finish typing and park
+        assert until(lambda: all(not r.busy for r in list(terminal.SESSIONS.values()) if getattr(r, 'task_id', None) in asking))
         # what the pages read: the session rows (the header), the task list (its chip and the Board's column), the rail
         with mock.patch.object(server, 'store', cls.s):
             c = TestClient(server.app, base_url='http://127.0.0.1')

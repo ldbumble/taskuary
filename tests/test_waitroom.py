@@ -8,6 +8,7 @@ from unittest import mock
 from taskuary import terminal, waitroom
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import stays, until
 
 
 class FakeTerm:
@@ -119,16 +120,12 @@ class PhaseTests(unittest.TestCase):
             self.assertEqual((out['delivered'], out['state']), (0, 'working'))
             self.assertNotIn('second', t.typed())
             go.set()
-            for _ in range(100):
-                if not t.typing: break
-                time.sleep(.05)
+            until(lambda: not t.typing, 5)
             # ...taken: latched at work from its Enter (never a second paste inside the dwell), then parked by its own screen, and the next goes in
             self.assertEqual(terminal.stable_phase_of(t, 900.0), 'working')
             terminal.stable_phase_of(t, 901.0); self.assertEqual(terminal.stable_phase_of(t, 902.0 + terminal.PHASE_DWELL), 'parked')
             self.assertEqual(waitroom.deliver(s, tid)['delivered'], 1)
-            for _ in range(100):
-                if not t.typing: break
-                time.sleep(.05)
+            until(lambda: not t.typing, 5)
             self.assertIn('second', t.typed())
 
     def test_a_real_prompt_has_to_hold_then_publishes_once(self):
@@ -202,7 +199,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(len(s.waiting_notes(tid)), 2); self.assertEqual(t.writes, [])
             t._idle = terminal.IDLE_WAITING + 1                      # it parked at its prompt
             out = waitroom.tick(s)
-            time.sleep(0.5)
+            until(lambda: '(2) rename the flag' in t.typed())
         self.assertEqual(out, 2)
         typed = t.typed()
         self.assertIn('(1) also handle the null case', typed); self.assertIn('(2) rename the flag', typed)
@@ -221,9 +218,8 @@ class DeliveryTests(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True), mock.patch.object(origin, 'of_task', return_value=('stranger', 'a new sender')):
             out = waitroom.add(s, tid, 'NEW ITEMS JOINED THIS BATCH: (3) outside pull request', 'router')
             waitroom.deliver(s, tid)
-            time.sleep(0.3)
             self.assertEqual((out['delivered'], out['state']), (0, 'held_stranger'))
-            self.assertEqual(t.writes, []); self.assertEqual(len(s.waiting_notes(tid)), 1, 'it keeps its place')
+            self.assertTrue(stays(lambda: t.writes == [])); self.assertEqual(len(s.waiting_notes(tid)), 1, 'it keeps its place')
             self.assertEqual(sum(c['Body'] == waitroom.HELD_STRANGER for c in s.list_comments(tid)), 1, 'said once')
             t.mode = 'auto'                                       # ...the owner's Continue relaunched it under the reviewer
             self.assertEqual(waitroom.deliver(s, tid)['state'], 'parked')
@@ -233,7 +229,7 @@ class DeliveryTests(unittest.TestCase):
         t = FakeTerm(tid, idle=terminal.IDLE_WAITING + 5, tail=['Done - all tests pass.'])
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
             out = waitroom.add(s, tid, 'now do the same for the export path', 'owner')
-            time.sleep(0.5)
+            until(lambda: 'export path' in t.typed())
         self.assertEqual((out['delivered'], out['state']), (1, 'parked'))
         self.assertIn('export path', t.typed())
         # ...and it was not working (agent walk 2, 2026-11-10: "While you were working, the owner queued 1 note ... after finishing the step
@@ -259,7 +255,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(waitroom.state(s, tid)[0], 'asking')
             out = waitroom.add(s, tid, 'use the 8/17 file', 'owner')
             self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
-            time.sleep(0.5)
+            until(lambda: t.typed() == 'use the 8/17 file')
         self.assertEqual(t.typed(), 'use the 8/17 file')               # the answer itself, nothing wrapped round it
         self.assertEqual(s.waiting_notes(tid), [])
         self.assertIn('Answered "Which repo should I use?"', ' '.join(c['Body'] for c in s.list_comments(tid)))   # bound to the request
@@ -278,7 +274,7 @@ class DeliveryTests(unittest.TestCase):
             t._tail, t._idle = ['Two files match. Which one should I use?'], terminal.IDLE_WAITING + 5
             ws.record(s, tid, 'fake', 'input_needed', request_id=ws.request_id_for('Which file should I use?'), text='Which file should I use?', source='hook')
             out = waitroom.deliver(s, tid)
-            time.sleep(0.5)
+            until(lambda: t.typed() == 'use the 8/17 file')
         self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
         self.assertEqual(t.typed(), 'use the 8/17 file', 'his answer alone, nothing of Taskuary\'s in his name')
         self.assertEqual([x['CreatedBy'] for x in s.waiting_notes(tid)], ['router'], "Taskuary's note keeps its place")
@@ -344,10 +340,10 @@ class TurnOverTests(unittest.TestCase):
             general.wait_line(s, tid, 'comment the totals', line_id='l-one'); conversation.hear(s, tid, ['l-one'], standing=True)
             self.assertTrue(general.working(s, tid), 'handed over, its pane not yet showing it: owed')
             t._tail = ['✻ Thinking… (esc to interrupt)']
-            for _ in range(3): self.assertTrue(general.working(s, tid), 'its pane shows the turn: at work'); time.sleep(.06)
+            for _ in range(3): self.assertTrue(general.working(s, tid), 'its pane shows the turn: at work'); time.sleep(.06)      # the sleep is the point: the dwell (PHASE_DWELL) runs on the real clock
             t._tail = ['● Added the comment.', '> ', '  ? for shortcuts']
             self.assertTrue(general.working(s, tid), 'one frame of its prompt is no end: the screen holds its dwell first')
-            for _ in range(3): general.working(s, tid); time.sleep(.06)
+            for _ in range(3): general.working(s, tid); time.sleep(.06)      # the sleep is the point: the prompt must hold its dwell
             self.assertFalse(general.working(s, tid), 'its pane showed the turn and is back at its prompt: the turn is over')
             self.assertFalse(conversation.items(s, tid)['working'])
 
@@ -372,7 +368,7 @@ class GeneralTests(unittest.TestCase):
         s = MemoryStore(); tid, ses = self.general(s)
         with mock.patch.dict(terminal.SESSIONS, {'g': ses}, clear=True):
             out = waitroom.add(s, tid, 'Also put Northwind Payroll on the list.', 'owner')
-            time.sleep(0.3)
+            until(lambda: ses.sent)
         self.assertEqual((out['delivered'], out['state']), (1, 'parked'))
         # ...his line alone: the head round it is the agent's, typed with it - filed, it drew on his screen as a line saying nothing
         self.assertEqual(self.said(s, tid), [('owner', 'Also put Northwind Payroll on the list.')])
@@ -387,7 +383,7 @@ class GeneralTests(unittest.TestCase):
         s = MemoryStore(); tid, ses = self.general(s)
         said = 'The owner pressed Approve on what you set up, and it went through: saved the skill vendor-review.'
         with mock.patch.dict(terminal.SESSIONS, {'g': ses}, clear=True):
-            waitroom.add(s, tid, said, 'router'); time.sleep(0.3)
+            waitroom.add(s, tid, said, 'router'); until(lambda: ses.sent)
         self.assertEqual(self.said(s, tid), [('taskuary', said)], "the word itself, kept as Taskuary's for the record - and nothing else")
         self.assertIn('Taskuary left 1 note for you', ses.sent[0][0])
 
@@ -397,7 +393,7 @@ class GeneralTests(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]), \
              mock.patch.object(general, 'start_session', return_value=ses):
             out = waitroom.add(s, tid, 'and sort it', 'owner')
-            time.sleep(0.3)
+            until(lambda: ses.sent)
         self.assertEqual(out['state'], 'restarted')
         self.assertEqual([w for w, _ in self.said(s, tid)], ['owner'])
         self.assertIn('after the last session ended', ses.sent[0][0])
@@ -415,16 +411,13 @@ class SteerGeneralTests(unittest.TestCase):
         conn = {'cmd': 'claude', 'args': ['-p', '--output-format', 'stream-json', '--verbose']}
         s.upsert_agent('claude', 'general', 'cli', json.dumps(conn)); s.set_setting('assistant_ai', 'cli:claude', 'owner')
         tmp = tempfile.mkdtemp()
-        def until(cond, secs=20):
-            end = time.time() + secs
-            while not cond() and time.time() < end: time.sleep(0.02)
-            return cond()
         with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(clis, 'ADAPTERS', {}),              mock.patch.object(agents, 'connection_brains', lambda store, cfg=None: [('claude', conn)]),              mock.patch.object(agents, '_resolve_cmd', lambda name: [sys.executable, fake]),              mock.patch.object(session_artifacts, 'root', lambda: Path(tmp)), mock.patch.object(general, 'idle_for', lambda: 3600):
             try:
                 general.take_line(s, tid, 'absorb:2 add up the vendor totals', wait=False)
-                assert until(lambda: (t := general._live_of(tid)) is not None and t.busy and clipool.is_live(f'general:{tid}')), 'the first turn is at work'
-                time.sleep(0.3)
-                for w in ('use the March export', 'and leave Payworth out'): general.take_line(s, tid, w, wait=False); time.sleep(0.1)
+                assert until(lambda: (t := general._live_of(tid)) is not None and t.can_steer() and clipool.is_live(f'general:{tid}')
+                             and not general.waiting_lines(s, tid), 20), 'the first turn is at work, its own line taken'
+                for w in ('use the March export', 'and leave Payworth out'):         # ...each gone into the turn before the next is typed: a steer each
+                    general.take_line(s, tid, w, wait=False); assert until(lambda: not general.waiting_lines(s, tid), 20)
                 assert until(lambda: not general.at_work(tid) and any(c['ActorType'] == general.ASSISTANT_TYPE for c in s.list_comments(tid, internal=True)), 30)
                 said = [(c['ActorType'], c['Body']) for c in s.list_comments(tid, internal=True) if c['ActorType'] in (general.USER_TYPE, general.ASSISTANT_TYPE)]
             finally:
@@ -450,20 +443,18 @@ class DripTests(unittest.TestCase):
         t = FakeTerm(tid, idle=terminal.IDLE_WAITING + 5, tail=['Done.'])
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
             out = waitroom.add_many(s, tid, '1. add the null check\n2) rename the flag\n- write the test\n\n   for the edge case\n', 'owner')
-            time.sleep(0.4)
+            until(lambda: '(1) add the null check' in t.typed())
             self.assertEqual((out['queued'], out['delivered'], out['left']), (3, 1, 2))
             typed = t.typed()
             self.assertIn('(1) add the null check', typed); self.assertNotIn('rename the flag', typed)
             self.assertIn('2 more notes wait behind this one', typed)               # told, so it does not go looking
             self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['rename the flag', 'write the test for the edge case'])
             self.assertEqual(waitroom.tick(s), 0)                                   # its paste still going in: nothing typed over it
-            for _ in range(100):
-                if not t.typing: break
-                time.sleep(.05)
+            until(lambda: not t.typing, 5)
             t.writes.clear(); t._idle = 3
             self.assertEqual(waitroom.tick(s), 0)                                   # working again: the rest wait
             t._idle = terminal.IDLE_WAITING + 5
-            self.assertEqual(waitroom.tick(s), 1); time.sleep(0.4)                  # next stop: exactly one more
+            self.assertEqual(waitroom.tick(s), 1); until(lambda: '1 more note waits' in t.typed())      # next stop: exactly one more
             self.assertIn('(1) rename the flag', t.typed()); self.assertIn('1 more note waits', t.typed())
             self.assertEqual(len(s.waiting_notes(tid)), 1)
 
@@ -481,8 +472,7 @@ class DripTests(unittest.TestCase):
             t._idle = terminal.IDLE_WAITING + 5
             self.assertEqual(waitroom.tick(s), 9)
             # ...typed on a thread of its own: waited for by what is typed and the pane's own "typing", never by a clock (0.4 s was short on CI)
-            end = time.time() + 20
-            while time.time() < end and ('flood 9 of 9' not in t.typed() or t.typing or len(s.waiting_notes(tid)) > 1): time.sleep(.05)
+            until(lambda: 'flood 9 of 9' in t.typed() and not t.typing and len(s.waiting_notes(tid)) <= 1, 20)
             typed = t.typed()
             for i in range(1, 10): self.assertEqual(typed.count(f'flood {i} of 9'), 1)
             self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['and rename the flag'])
@@ -566,13 +556,12 @@ class OwnerTypingTests(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
             out = waitroom.add(s, tid, 'Erin wrote again: the download goes to the local computer', 'router')
             for _ in range(3): self.assertEqual(waitroom.tick(s), 0)
-            time.sleep(0.3)
             self.assertEqual((out['delivered'], out['state']), (0, 'owner_typing'))
-            self.assertEqual(t.writes, [], 'nothing typed into the half-written line')
+            self.assertTrue(stays(lambda: t.writes == []), 'nothing typed into the half-written line')
             self.assertEqual(len(s.waiting_notes(tid)), 1, 'it keeps its place')
             t.keyed('ick\r'); t.show('')                          # the owner sent their own line
             self.assertEqual(waitroom.tick(s), 1)
-            time.sleep(0.5)
+            until(lambda: 'Erin wrote again' in t.typed())
         self.assertIn('Erin wrote again', t.typed()); self.assertNotIn('also if you', t.typed())
 
     def test_a_relayed_message_to_a_parked_agent_waits_while_the_owner_types(self):
@@ -581,8 +570,7 @@ class OwnerTypingTests(unittest.TestCase):
         t.keyed('also if you cl'); t.show('also if you cl')
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
             self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Erin Blake', 'Channel': 'whatsapp', 'BodyText': 'use the shared folder'}, new=True))
-            time.sleep(0.3)
-            self.assertEqual(t.writes, [])
+            self.assertTrue(stays(lambda: t.writes == []))
             self.assertEqual([n['Note'][:22] for n in s.waiting_notes(tid)], ['Erin Blake wrote again'])
             self.assertTrue(any('until you send what you are typing' in c['Body'] for c in s.list_comments(tid)))
 

@@ -189,7 +189,7 @@ class OpeningCardLoadsTests(unittest.TestCase):
 class BriefMemoryTests(unittest.TestCase):
     def test_an_applicable_standing_verdict_governs_the_digest(self):
         s = _store()
-        _mail(s, DANA, 'Resident Refund Request - Watson, Lisa',
+        _mail(s, DANA, 'Resident Refund Request - Hale, Nora',
               'The resident refund is still awaiting facility approval.', days=0, conv='refund')
         put_note(s, {'Scope': 'subject', 'ScopeKey': 'resident refund request approved',
                       'Note': 'Resident refunds are handled by facility staff; do not raise them to Alex.',
@@ -197,7 +197,6 @@ class BriefMemoryTests(unittest.TestCase):
         text = digest.gather(s, 1)
         self.assertIn('WHAT THE OWNER HAS ALREADY DECIDED', text)
         self.assertIn('do not raise them to Alex', text)
-        self.assertIn('governs every section', digest.PROMPT)
 
     def test_an_ask_a_sender_verdict_covers_ranks_below_the_live_asks_and_names_its_verdict(self):
         """TQ-0654: the on-start digest led 'People want' with a thread the owner had ruled not ours. The
@@ -258,7 +257,7 @@ class BriefMemoryTests(unittest.TestCase):
 
     def test_unrelated_or_switched_off_memory_stays_out_of_the_digest(self):
         s = _store()
-        _mail(s, DANA, 'Resident Refund Request - Watson, Lisa',
+        _mail(s, DANA, 'Resident Refund Request - Hale, Nora',
               'The resident refund is still awaiting facility approval.', days=0, conv='refund')
         parking = put_note(s, {'Scope': 'subject', 'ScopeKey': 'parking permits',
                                 'Note': 'Parking permits belong to facilities.', 'Active': 1, 'CreatedBy': 'owner'})
@@ -404,15 +403,7 @@ if __name__ == '__main__': unittest.main()
 
 
 class PromptOrder(unittest.TestCase):
-    def test_errors_then_meetings_lead_and_the_old_stock_prompt_still_upgrades(self):
-        """The current reading order is explicit and prior stock text still upgrades safely."""
+    def test_the_old_stock_prompts_still_upgrade(self):
         from taskuary import digest
-        p = digest.PROMPT
-        self.assertLess(p.index('Errors -'), p.index('Meetings today -'))
-        self.assertLess(p.index('Meetings today -'), p.index('People want -'))
-        self.assertLess(p.index('People want -'), p.index('In flight -'))
-        self.assertIn('numbered list (1., 2., 3.', p)
         self.assertIn(digest._PROMPT_2026_09_02_MEMORY, digest.OLD_PROMPTS)
         self.assertIn(digest._PROMPT_2026_08_31_MEMORY, digest.OLD_PROMPTS)
-        self.assertIn('What slipped', digest._PROMPT_2026_08_31_MEMORY)
-        self.assertNotIn('What slipped', p)

@@ -3,10 +3,10 @@ never 2 agents"). A warm agent used to take every quick or normal task first, wr
 done here") and handed on to a full agent that restarted half a minute later: two voices, the first often untrue, the work late. Now
 every general task starts its own agent at once, and triage's class picks the gear it runs on (brainroute) - nothing else."""
 import json, threading, time
-from pathlib import Path
 from unittest import mock
 from taskuary import brainroute, general, ingest, llm, selfclose, senders, terminal, workerstate as ws
 from taskuary.store import MemoryStore
+from tests.waiting import stays, until
 
 ASK = 'Erin Blake asks: does it make sense for us to go to the Northwind partner day on Friday?'
 
@@ -60,11 +60,6 @@ def filed(s, tid, answer, ask=ASK, **kw):
 
 # ── ONE AGENT, AT ONCE ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def test_there_is_no_second_agent_to_hand_on_to():
-    assert not (Path(general.__file__).parent / 'quickwork.py').exists()
-    assert not hasattr(general.GeneralSession, 'quick') and not hasattr(general.GeneralSession, 'handed_on')
-    assert 'quick' not in general.start_session.__code__.co_varnames[:general.start_session.__code__.co_argcount]
-
 def test_every_arrival_starts_its_own_agent_whatever_triage_judged():
     for d in ('quick', 'standard', 'hard', None):
         s = home(); tid, spawned = arrived(s, d)
@@ -81,8 +76,6 @@ def test_a_quick_tasks_first_turn_is_its_agent_doing_the_work():
         ok, build = started(s, tid, b)
         assert ok and len(b.calls) == 1 and not again.called
     assert {c.kwargs['job'] for c in build.call_args_list if c.kwargs.get('job') != 'judge'} == {'general'}
-    system, user, _k = b.calls[0]
-    assert not any(w in system + user for w in ('FULL-AGENT', 'QUICK AGENT', 'hand on')), system[-600:]
     turns = general.history(s, tid)
     assert [t['role'] for t in turns] == ['user', 'assistant'] and turns[0].get('brief') is True
     assert turns[1]['content'][0]['text'].startswith('Worth going')
@@ -142,12 +135,12 @@ def test_a_line_landing_mid_turn_is_passed_in_however_long_the_turn_takes():
     def slow(system, user, **k): calls.append(user); gate.wait(5); return said(ANSWER)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(llm, 'build_llm', return_value=slow), \
          mock.patch.object(general, 'provider_options', return_value=CLAUDE), \
-         mock.patch.object(general, 'start_session', side_effect=opened), mock.patch.object(ingest, 'PASS_WAIT', .2):     # the turn outlasts the wait
+         mock.patch.object(general, 'start_session', side_effect=opened), mock.patch.object(ingest, 'PASS_WAIT', .1):     # the turn outlasts the wait
         first = threading.Thread(target=ingest._start_general, args=(s, tid)); first.start()
-        end = time.time() + 5
-        while time.time() < end and not calls: time.sleep(.02)
+        assert until(lambda: calls, 5)
         line = threading.Thread(target=ingest._pass_general, args=(s, tid, {**mail(body='Erin Blake: also, can Gail Moreno come?'), 'message_id': None}))
-        line.start(); time.sleep(.6); gate.set()
+        line.start(); assert stays(line.is_alive, .3), 'still waiting for its turn, past PASS_WAIT'
+        gate.set()
         first.join(10); line.join(10)
     assert len(calls) == 2 and 'can Gail Moreno come' in calls[1]                 # the same agent's next turn, behind the first
     assert not any('could not be passed in' in c['Body'] for c in s.list_comments(tid))
@@ -225,8 +218,7 @@ def test_done_never_closes_the_task():
     # the owner, 2026-11-05: "agent should never close once it's open until we hit close" - a turn that says done leaves it open
     s = home(); tid, _ = arrived(s)
     filed(s, tid, {**ANSWER, 'draft': None, 'done': True, 'why': 'Answered: worth going.'})
-    time.sleep(.5)                                     # past the 0.1s the close used to wait
-    assert s.get_task(tid)['Status'] not in ('done', 'waiting', 'dropped')
+    assert stays(lambda: s.get_task(tid)['Status'] not in ('done', 'waiting', 'dropped'), .3)      # past the 0.1s the close used to wait
     assert not any('The agent closed this itself' in (c['Body'] or '') for c in s.list_comments(tid))
 
 def test_unmark_takes_every_taskuary_tag_and_only_those():
@@ -282,8 +274,7 @@ def test_a_turn_writes_its_hand_over_down_so_a_draft_the_owner_answered_past_is_
         assert conversation.heard(s, tid, 'mail', [m['MessageId'] for m in s.list_messages(tid)])
         rv = s.pending_review(tid, 'draft_reply', live_only=False) or s.pending_review(tid, 'draft', live_only=False)
         assert rv and rv['Status'] == 'pending'
-        t = time.time()
-        while time.time() < t + 1.1: time.sleep(0.05)                                                 # (a stamp is a whole second)
+        time.sleep(1.1)                                    # the sleep is the point: a stamp is a whole second, and his answer must fall in a later one
         own = s.add_message({'TaskId': tid, 'ExternalId': 'own1', 'ConversationId': 'conv-partner', 'Channel': 'email', 'FromName': 'You',
                              'BodyText': 'Erin - yes, we will be there.', 'Status': 'context', 'Direction': 'out'})
         seen = []

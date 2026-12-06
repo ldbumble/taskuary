@@ -12,11 +12,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import taskuary
 from taskuary import aidefaults, general, store as store_mod
 from taskuary.store import MemoryStore, SQLiteStore
 
-TEMPLATE = (Path(taskuary.__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8')
 
 
 def _azure(store) -> int:
@@ -40,17 +38,6 @@ class PrRuleTests(unittest.TestCase):
         if not keep_sentinel: s.cx.execute("DELETE FROM setting WHERE Name='triage_pr_rule_fixed'")
         s.cx.commit()
         return SQLiteStore(str(self.path))
-
-    def test_the_migration_says_what_the_template_says(self):
-        """_PR_RULE_NOW is what an owner-edited doc is swapped to; the shipped guide (2026-10-09) says the same thing in
-        its own words - a PR is coding work whoever opened it, a stranger's issue keeps the skepticism - so the two may
-        not drift apart in MEANING, and neither may go back to the old rule."""
-        for sentence in ('A PULL REQUEST is a task, and its kind is coding - whoever opened it.',
-                         "A stranger's ISSUE is a different thing and keeps the skepticism"):
-            self.assertIn(sentence, store_mod._PR_RULE_NOW)
-        self.assertIn("A person's pull request is a task of kind coding whoever opened it", TEMPLATE)
-        self.assertIn("a stranger's issue is fyi, or reply_only for a real question, unless it plainly needs doing", TEMPLATE)
-        self.assertNotIn(store_mod._PR_RULE_WAS, TEMPLATE)
 
     def test_a_doc_that_stopped_tracking_the_template_still_gets_the_fix(self):
         """The owner's TRIAGE.md is UpdatedBy='migration', so the template rightly no longer

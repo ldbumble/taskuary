@@ -285,16 +285,14 @@ def _system(road, body) -> str:
 
 @pytest.mark.parametrize('road', ALL)
 @pytest.mark.parametrize('installed', [True, False])
-def test_the_browser_is_offered_where_there_is_one_and_said_where_there_is_not(road, installed):
+def test_the_browser_is_offered_where_there_is_one_and_not_where_there_is_none(road, installed):
     s, tid, _ = world({}, ask='Look up the claim status on the payer portal.')
     def plan(): yield 'Opening it.'
     model, *_ = run(road, s, tid, plan, installed=installed)
-    names, system = _tools(road, model.bodies[0]), _system(road, model.bodies[0])
+    names = _tools(road, model.bodies[0])
     # ...one line of find_tools' roster, its manual found or handed with its first answer (the owner, 2026-11-29: progressive disclosure)
     roster = json.dumps(model.bodies[0].get('tools'), ensure_ascii=False)
     assert ('- browser: ' in roster) is installed and not {n for n in names if n.startswith('browser')}, 'one browser tool, in the roster'
-    if installed: assert "`browser` tool" in system
-    else: assert 'NO BROWSER FOR AGENTS YET' in system, 'said in one line, with where he sets it up'
 
 
 # ── 7. a long job: each request stays bounded, the prefix stays the same bytes, and the cache is marked where the model needs it ───

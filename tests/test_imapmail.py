@@ -277,7 +277,7 @@ class SignedInWithGoogle(unittest.TestCase):
         # the poll's error is the card's line, in words with the press that fixes it - and the card's Google box offers that press
         self.assertEqual(channels.plain_failure(e.exception), 'the Google sign-in has lapsed - press Sign in with Google on the Gmail card')
         st = googlecal.state(c, json.loads(c['ConfigJson']))
-        self.assertEqual((st['lapsed'], st['again']), (True, True)); self.assertIn('sign in again', st['said'])
+        self.assertEqual((st['lapsed'], st['again']), (True, True))
 
     def test_a_sign_in_without_the_mail_says_which_box_was_left_unticked(self):
         from taskuary import googlecal

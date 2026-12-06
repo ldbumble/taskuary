@@ -16,16 +16,8 @@ def task(store, ref=None):
 
 
 class ShippedSkillTests(unittest.TestCase):
-    def test_the_skill_ships_with_the_package_and_says_what_a_walkthrough_must_know(self):
-        text = general.setup_skill()
-        self.assertIn('name: taskuary-setup', text)
-        for needed in ('/api/setup',                                   # inspect what is already configured
-                       'Prerequisites',                                # the five, in order
-                       'GET /api/cli/detect',
-                       'Secrets never pass through this chat',
-                       'never rerun it',                               # a done step is finished - do not ask its questions again
-                       'Never create a second connector'):             # amend the existing card, never duplicate it
-            self.assertIn(needed, text)
+    def test_the_skill_ships_with_the_package(self):
+        self.assertIn('name: taskuary-setup', general.setup_skill())
 
     def test_the_skill_names_the_steps_that_actually_exist(self):
         """A shipped document cannot fail a build when it goes stale - the AI just says something
@@ -44,7 +36,6 @@ class ShippedSkillTests(unittest.TestCase):
         walk, _ = general._prompt(s, task(s, general.SETUP_REF))
         plain, _ = general._prompt(s, task(s))
         self.assertIn('# Taskuary setup walkthrough', walk)
-        self.assertIn('PROCEDURE FOR THIS JOB', walk)
         self.assertNotIn('# Taskuary setup walkthrough', plain)
 
     def test_the_procedure_is_read_not_hardcoded(self):

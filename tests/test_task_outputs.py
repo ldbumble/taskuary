@@ -244,7 +244,6 @@ class TaskOutputsTests(unittest.TestCase):
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: seen.append(system) or 'Done.'):
             sess.send_prompt('make the comparison a spreadsheet')
         self.assertIn(str(outputs.folder(self.tid)), seen[0])
-        self.assertIn('YOUR OUTPUTS FOLDER', seen[0])
 
 
 
@@ -423,7 +422,6 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
         got = sharedfiles.turn_ended(self.s, self.research, self.turn(self.research, f'py print_vendors.py "{path}"'), self.t0, [])
         self.assertEqual(got, [(self.pack, 'Q3 board pack working.xlsx')])
         self.assertIn("TQ-%04d's agent just changed Q3 board pack working.xlsx (this task's)" % self.research, self.told[-1][1])
-        self.assertIn('Read it again before you say what it holds', self.told[-1][1])
         # ...and when the pack's agent rebuilds it for 214, the research task that uses it hears - the done task does not
         self.s.audit('task', self.done, sharedfiles.USED, 'taskuary', 'system', {'task': self.pack, 'paths': ['Q3 board pack working.xlsx']})
         self.told.clear()

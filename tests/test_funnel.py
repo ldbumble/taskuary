@@ -7,6 +7,7 @@ from unittest import mock
 
 from taskuary import funnel, lanes, railwalk
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def ago(hours=0, days=0, minutes=0):
@@ -53,7 +54,7 @@ class CacheTests(unittest.TestCase):
              mock.patch.object(funnel, 'build', side_effect=slow_build), \
              mock.patch.object(funnel, 'alerts', return_value=[]):
             first = threading.Thread(target=read); first.start(); self.assertTrue(started.wait(1))
-            second = threading.Thread(target=read); second.start(); time.sleep(.03); release.set()
+            second = threading.Thread(target=read); second.start(); time.sleep(.03); release.set()      # the sleep is the point: the second read reaches the lock (no state shows a thread waiting on one) before the build ends
             first.join(2); second.join(2)
         self.assertEqual(calls, [1])
         self.assertEqual(answers, ['fresh', 'fresh'])
@@ -74,7 +75,7 @@ class CacheTests(unittest.TestCase):
              mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]):
             first = threading.Thread(target=read, kwargs={'force': True}); first.start(); self.assertTrue(started.wait(1))
             top[0] = 2                                                     # the write, while the first build runs
-            second = threading.Thread(target=read, kwargs={'quiet': True}); second.start(); time.sleep(.03); release.set()
+            second = threading.Thread(target=read, kwargs={'quiet': True}); second.start(); time.sleep(.03); release.set()      # the sleep is the point: the second read reaches the lock (no state shows a thread waiting on one) before the build ends
             first.join(2); second.join(2)
         self.assertEqual(answers, ['build 1', 'build 2'])
 
@@ -98,7 +99,7 @@ class CacheTests(unittest.TestCase):
              mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]):
             first = threading.Thread(target=read); first.start(); self.assertTrue(started.wait(1))
             top[0] = 2                                             # the write, after the first build took its mark
-            second = threading.Thread(target=read); second.start(); time.sleep(.03); release.set()
+            second = threading.Thread(target=read); second.start(); time.sleep(.03); release.set()      # the sleep is the point: the second read reaches the lock (no state shows a thread waiting on one) before the build ends
             first.join(2); second.join(2)
         self.assertEqual(len(calls), 2)
         self.assertEqual(answers, ['build0', 'build1'])
@@ -141,8 +142,7 @@ class CacheTests(unittest.TestCase):
                 n = len(builds)
                 with mock.patch('taskuary.terminal.live_sessions', return_value=live(['editing export.py'], files=['export.py'])):
                     # warm() never waits on a build (2026-11-09); one a neighbouring test left running may hold the lock a moment
-                    deadline = time.time() + 5
-                    while not (ok := funnel.warm(s)) and time.time() < deadline: time.sleep(0.05)
+                    ok = until(lambda: funnel.warm(s), 5, .05)
                     if ok: row = funnel.pile(s)['items'][0]
                 if ok: break
             self.assertTrue(ok)

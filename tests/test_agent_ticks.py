@@ -167,7 +167,7 @@ class NeverDoneOverAFailedAct(unittest.TestCase):
         with mock.patch.object(agenttools, '_call', return_value='{"done": "rv1 approved", "came_of_it": "He answered: write it here"}'):
             agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Where should it go?'}]}, doors)
         agenttools.call(s, tid, 'tick', {'item': item}, doors); agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
-        time.sleep(0.01); conversation.hear(s, tid, turn=True)                         # ...a new turn: the failure is its past
+        time.sleep(0.01); conversation.hear(s, tid, turn=True)                         # ...a new turn: the failure is its past (the sleep is the point: a later stamp)
         agenttools.call(s, tid, 'tick', {'item': item}, doors)
         self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
 

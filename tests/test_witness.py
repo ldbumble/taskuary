@@ -1,5 +1,7 @@
 """Said and did: what an agent holds, read off Claude's hooks and Codex's rollout, in one shape."""
 import json, os, tempfile, time, unittest
+from datetime import datetime, timedelta
+from unittest import mock
 from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from taskuary import hooks, server, witness
@@ -44,8 +46,9 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(any('stray' in f for f in s['files']))
         self.assertEqual(s['flags'], [])                                                    # nothing is late while the agent still works
         feed({'hook_event_name': 'Stop', 'last_assistant_message': 'All done.'})
-        time.sleep(1.1)                                                                     # a write AFTER done, a second later
-        feed({'hook_event_name': 'PostToolUse', 'tool_name': 'Write', 'tool_input': {'file_path': r'C:\repo\taskuary\store.py'}})
+        later = (datetime.now() + timedelta(seconds=2)).isoformat(sep=' ', timespec='seconds')   # a write AFTER done, a second later
+        with mock.patch.object(witness, '_now', return_value=later):
+            feed({'hook_event_name': 'PostToolUse', 'tool_name': 'Write', 'tool_input': {'file_path': r'C:\repo\taskuary\store.py'}})
         s = w.snapshot([], CWD, '')
         late = next(f for f in s['files'] if f['path'] == 'taskuary/store.py')
         self.assertTrue(late['late']); self.assertEqual(s['flags'][0]['level'], 'check'); self.assertIn('store.py written after the agent said done', s['flags'][0]['text'])

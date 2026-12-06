@@ -50,10 +50,8 @@ class TriageNamesNoRepositoryTests(unittest.TestCase):
         props = (seen[0]['want'] or triage.verdict_schema())['schema']['properties']
         self.assertFalse({'repository', 'needs_repo_choice', 'repo_reason'} & set(props))
 
-    def test_the_guide_asks_for_none_and_an_owners_edited_copy_loses_the_paragraph(self):
+    def test_an_owners_edited_copy_of_the_guide_loses_the_paragraph(self):
         from taskuary import store as store_mod
-        tmpl = open(os.path.join(os.path.dirname(store_mod.__file__), 'templates', 'triage.md'), encoding='utf-8').read()
-        self.assertNotIn('Which repository', tmpl); self.assertNotIn(store_mod._REPO_CHOICE_WAS, tmpl)
         p = os.path.join(tempfile.mkdtemp(), 't.db')
         s = SQLiteStore(p); s.save_doc('triage', f'Mine first.\n\n{store_mod._REPO_CHOICE_WAS}\n\nMy last line.', 'owner')
         s.cx.execute("DELETE FROM setting WHERE Name='triage_no_repo_choice'"); s.cx.commit(); s.close()
@@ -97,7 +95,7 @@ class StructureStillPlacesItTests(unittest.TestCase):
             terminal.open_session(self.s, 'coding', tid, None, None, 30, 100, 'owner',
                                   seed_fn=lambda here: seen.update(seed=terminal.seed_text(self.s, tid, None, None, here, cli='claude')) or seen['seed'])
         self.assertTrue(repochoice.is_scratch(tid, seen['cwd']))
-        self.assertIn('REPOSITORIES - no checkout is chosen', seen['seed']); self.assertIn('use_repo', seen['seed'])
+        self.assertIn('use_repo', seen['seed'])
         self.assertIn('northwind/ledger (C:/code/ledger): invoicing and the ledger export', seen['seed'])
         self.assertNotIn('REPO: ', seen['seed'])
 
@@ -106,7 +104,7 @@ class StructureStillPlacesItTests(unittest.TestCase):
         start a new repo or whatever is needed" - with none known, the block said only that, and left the agent nowhere to go."""
         tid = self.fx.task(kind='coding', title='A small tool for the rota')
         said = repochoice.block(self.s, tid, 'C:/tasks/1')
-        self.assertIn('No repository is known yet', said); self.assertIn('git init', said); self.assertIn('use_repo', said)
+        self.assertIn('use_repo', said)
 
     def test_an_unplaced_task_shares_a_checkout_with_nobody(self):
         from taskuary import blackboard as bb

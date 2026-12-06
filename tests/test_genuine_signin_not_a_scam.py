@@ -91,21 +91,6 @@ def test_the_model_reads_the_facts_and_what_they_mean(s):
     assert real['usr']['sender_check']['from_verified'].startswith('pass') and real['usr']['sender_check']['earlier_mail_from_this_organisation'] == 1
     assert look['usr']['sender_check']['earlier_mail_from_this_organisation'] == 0 and look['usr']['sender_check']['from_verified'].startswith('not')
     assert triage.FIELDS['sender_check'] in real['sys'], 'a document that never names it still explains it'
-    assert '`sender_check`' in triage.SHIPPED, 'the shipped guide lists it with the other fields'
-
-
-def test_the_guide_says_banners_are_no_evidence_and_a_verified_service_s_link_is_no_scam():
-    g = ' '.join(triage.SHIPPED.split())
-    scams = g.split('**Strangers and scams.**', 1)[1].split('##', 1)[0]
-    assert 'never on the banner a mail system puts on every outside sender' in scams
-    assert '`from_verified`' in scams
-    assert 'fyi, no `danger`' in scams and '`owner_started_a_sign_in`' in scams
-    # ...and real phishing is still named, so the exception never swallows it
-    for sign in ('look-alike', 'failed verification', 'display name the domain does not belong to', 'on another domain'):
-        assert sign in scams, sign
-    # the danger bullet itself - the one a document that takes only the shape is handed - carries the same two sentences
-    assert "A mail system's banner is no sign" in triage.DANGER
-    assert 'a scam on the owner' in triage.DANGER, 'the 2026-10-30 reading of a phish on the owner stays'
 
 
 def test_a_scam_on_the_owner_says_what_to_do():

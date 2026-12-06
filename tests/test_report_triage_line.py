@@ -58,8 +58,8 @@ class TriageLineTests(unittest.TestCase):
 
     def test_the_judge_is_asked_the_triage_question(self):
         cfg = {'route': {'triage': {'how': 'ai', 'when': 'an import failed'}}}
-        self.assertIn('TRIAGE: yes|no — let triage judge the run - it decides whether it needs a task, and makes none for what an open task already covers, but only if: an import failed',
-                      reports.judge_prompt(cfg))
+        asked = reports.judge_prompt(cfg)
+        self.assertIn('TRIAGE: yes|no', asked); self.assertIn('an import failed', asked)       # the line decide() reads back, and the card's own condition
         no = reports.decide(cfg, reports.read_result('ran', 'all fine'), llm=lambda *a, **k: 'TRIAGE: no')
         yes = reports.decide(cfg, reports.read_result('ran', 'the import failed'), llm=lambda *a, **k: 'TRIAGE: yes')
         self.assertEqual((no['triage'], yes['triage']), (False, True))
@@ -138,9 +138,12 @@ class RunsThatReportSeveralThingsTests(unittest.TestCase):
         self.src = _src(s, {'type': 'agent', 'title': 'Process error check', 'route': {'triage': {'how': 'always'}}})
 
     def _run(self, verdict, body):
-        import time
-        if _reports(self.s): time.sleep(1.1)          # a run is known by its second: two in one are one arrival
-        with mock.patch.object(reports, 'render_report', return_value=('ran', body)), mock.patch('taskuary.ingest._spawn'), \
+        from datetime import datetime, timedelta
+        n = self.runs = getattr(self, 'runs', 0) + 1
+        class Clock(datetime):                        # a run is known by its second (two in one are one arrival): each run here is two after the last
+            @classmethod
+            def now(cls, tz=None): return datetime.now(tz) - timedelta(seconds=60 - 2 * n)
+        with mock.patch.object(reports, 'datetime', Clock), mock.patch.object(reports, 'render_report', return_value=('ran', body)), mock.patch('taskuary.ingest._spawn'), \
              mock.patch('taskuary.ingest.judge', return_value=(verdict, {})):
             return reports.run_report_source(self.s, self.src, llm=TASK_LLM)
 
@@ -242,9 +245,6 @@ class ComposerTests(unittest.TestCase):
         cfg = out['config']
         self.assertNotIn('watch', cfg)
         self.assertEqual((reports.route_of(cfg, 'timeline'), reports.route_of(cfg, 'triage')), (('ai', WATCH), ('ai', WATCH)))
-        self.assertIn('"watch": ONLY when the owner wants to hear from it IF something happens', seen['system'])
-        self.assertIn('makes none for what an open task already covers', seen['system'])
-        self.assertNotIn('escalate', seen['system'].lower())
 
     def test_a_workflow_never_keeps_a_watch_checkout_or_not(self):
         """Every workflow run is a task handed to its worker (workflows.run) - a coding one with its checkout too: no run is

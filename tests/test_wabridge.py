@@ -4,6 +4,7 @@ import json, os, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
+from tests.waiting import stays, until
 from taskuary import server, wabridge
 from taskuary.store import MemoryStore
 
@@ -498,8 +499,7 @@ class LaunchGraceIsSpentByThePollTests(unittest.TestCase):
             first = threading.Thread(target=wabridge.ready); first.start()
             assert inside.wait(5)                     # the first poller is IN its grace (a slow runner took longer than a sleep)
             second = threading.Thread(target=lambda: seen.append(wabridge.ready())); second.start()
-            time.sleep(.2)
-            self.assertEqual(seen, [], 'the second poller went ahead while the bridge was still starting')
+            self.assertTrue(stays(lambda: seen == [], .2), 'the second poller went ahead while the bridge was still starting')
             release.set(); first.join(5); second.join(5)
         self.assertEqual(seen, [True])
 
@@ -716,7 +716,7 @@ class LinkCheckTests(unittest.TestCase):
         with mock.patch.object(wabridge, 'restart') as rs, mock.patch.object(wabridge, 'managed', return_value=True):
             for i in range(20):
                 self.check({'connected': False, 'reconnect': {'at': 1, 'reason': 'Connection Failure (405)'}}, 1000 + i * wabridge.LINK_EVERY)
-            time.sleep(0.05); self.assertEqual(rs.call_count, 0)
+            self.assertTrue(stays(lambda: rs.call_count == 0, 0.05), rs.call_count)
 
     def test_a_bridge_not_trying_is_restarted_once_per_grace(self):
         """...but one with no reconnect due on two reads a minute apart (an older bridge that paused, a wedged socket) has nothing else
@@ -724,14 +724,12 @@ class LinkCheckTests(unittest.TestCase):
         with mock.patch.object(wabridge, 'restart') as rs, mock.patch.object(wabridge, 'managed', return_value=True):
             st = {'connected': False, 'reconnect': {'paused': True, 'at': 0}}
             self.assertIsNone(self.check(st, 1000))
-            time.sleep(0.05); self.assertEqual(rs.call_count, 0, 'one read is not yet "not trying"')
+            self.assertTrue(stays(lambda: rs.call_count == 0, 0.05), 'one read is not yet "not trying"')
             self.check(st, 1000 + wabridge.LINK_EVERY)
-            for _ in range(50):
-                if rs.called: break
-                time.sleep(0.01)
+            until(lambda: rs.called, 2)
             self.assertEqual(rs.call_count, 1)
             for i in range(2, 6): self.check(st, 1000 + i * wabridge.LINK_EVERY)       # inside the grace: not again
-            time.sleep(0.05); self.assertEqual(rs.call_count, 1)
+            self.assertTrue(stays(lambda: rs.call_count == 1, 0.05), rs.call_count)
 
     def test_logged_out_says_pair_again_at_once(self):
         self.assertIn('Pair again', self.check({'connected': False, 'loggedOut': True, 'reconnect': {'paused': True}}, 1000))

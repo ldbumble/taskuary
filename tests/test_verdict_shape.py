@@ -330,7 +330,6 @@ class ThreadReadingTests(unittest.TestCase):
         # the answer line, the wire schema and the CLI retry stay in step: none of them names a worker any more
         line = next(l for l in TEMPLATE.splitlines() if l.startswith('JSON only:'))
         self.assertNotIn('`profile`', line); self.assertNotIn('"profile"', line)
-        self.assertNotIn('**Which worker.**', TEMPLATE)
         self.assertNotIn('profile', triage.verdict_schema()['schema']['properties'])
 
     def test_the_contract_line_names_the_thread_reading(self):

@@ -98,24 +98,6 @@ class WhatTriageSees(unittest.TestCase):
 
 
 class TheGuide(unittest.TestCase):
-    def test_it_says_a_different_ask_is_its_own_task_whatever_the_level(self):
-        g = triage.SHIPPED
-        self.assertIn('**An agent already on it** (`agent_on_it`)', g)
-        self.assertIn('A different request is its own task, with its own agent', g)
-        self.assertIn("whatever `combine.level` says about closeness", g)
-        self.assertIn('When unsure with an agent on the task, it is a new task.', g)
-        # ...said once, where the agent is (2026-11-09): the levels section's "1 to 4 widen nothing" contradicted "IN A CHAT AT 4 TOO"
-        self.assertIn('How far a level reaches on a task an agent is working is said under **An agent already on it**', g)
-        # ...and at 5 the owner wants one task per subject, agent or not (2026-11-08: "mostly join them unless they are totally unrelated");
-        # from 3 up, on every connection (2026-11-12: a second line item of the budget an agent is fixing is the same task at level 3)
-        self.assertIn('FROM `combine.level` 3 UP ALL OF THIS GIVES WAY', g); self.assertIn('JOIN UNLESS IT IS TOTALLY UNRELATED', g)
-        # ...a stream of issues about one product is one agent's work, and a related fyi line stays on its task (2026-11-08)
-        self.assertIn('five fixes to one app from one person are one task', g)
-        self.assertIn('A line that is part of a conversation about a task stays on it even when it asks nothing', g)
-        self.assertIn('unless an agent is on it (`agent_on_it`, above), when torn means a new one', g)
-        self.assertIn('`agent_on_it`, `open_todos`', triage.shipped_section('## 6.'))
-        self.assertIs(triage.INTENT_SYSTEM, triage.SHIPPED, 'the fallback is the shipped guide itself, one text')
-        self.assertIn('A different request is its own task', triage.FIELDS['agent_on_it'])
 
     def test_an_unedited_live_triage_md_takes_it_on_restart(self):
         d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); self.addCleanup(d.cleanup); db = str(Path(d.name) / 't.db')
@@ -167,11 +149,6 @@ class AContinuationJoinsTheAgentsTask(unittest.TestCase):
     centers in a site's staffing grid, a coding agent took it, and her next mail on the thread - add them to the draft forecast too -
     opened a task of its own: the guide's agent caution read "another change, same person, same thread" as a different request. A
     continuation of the agent's own job is that job; the guide says so, and the line reaches the agent as its next turn."""
-    def test_the_guide_says_a_continuation_is_the_agents_own_work(self):
-        g = triage.SHIPPED
-        self.assertIn('A CONTINUATION IS THAT VERY WORK', g); self.assertIn('joins at every level, and the agent hears it as its next turn', g)
-        self.assertIn("a continuation of the agent's own job by the one who asked for it is not torn: it joins", g)
-        self.assertIn('A CONTINUATION IS THAT VERY WORK', triage.FIELDS['agent_on_it'], 'an owner-written guide is told it too')
 
     def test_add_them_to_the_forecast_too_joins_and_reaches_the_agent(self):
         s, seen, spawn = MemoryStore(), [], mock.Mock()

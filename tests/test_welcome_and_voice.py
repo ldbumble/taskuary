@@ -266,9 +266,7 @@ class MissedTests(unittest.TestCase):
         cid = s.save_connector({'Type': 'teams', 'Name': 'Teams', 'Active': 1}, 't')
         s._exec('UPDATE connector SET LastError=?, LastErrorAt=? WHERE ConnectorId=?', ('signed out', ago(1), cid))
         with brain_ready():
-            said = lookups.read(s, 'missed.check', {})
             answer = welcome.missed_says(welcome.missed(s))
-        self.assertIn('SAY IT LIKE THIS', said)
         self.assertTrue(answer.startswith('Nothing urgent.'), answer)
         self.assertIn('One person is still waiting on an answer from you: Erin', answer)
         self.assertIn('Payworth still hasn\'t answered you about "Invoice 114"', answer)

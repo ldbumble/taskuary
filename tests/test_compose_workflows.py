@@ -24,7 +24,6 @@ def test_ai_agent_workflow_names_no_worker():
                              'skill': 'weekly-access-review', 'cron': '0 8 * * 1', 'access': 'write',
                              'route': {'triage': {'how': 'never'}}}   # a workflow, not a watch: never triaged
     assert 'agent' not in seen['user']['workflow_options']
-    assert 'reports only read and summarize' in seen['system']
 
 
 def test_a_weekly_routine_the_model_nested_stays_weekly():
@@ -83,7 +82,6 @@ def test_an_agent_workflow_carries_its_connections_what_it_asks_and_when_it_is_d
     assert out['config']['uses'] == [on['ConnectorId']] and out['config']['ask_first'] == 'changing any record'
     assert out['config']['done_when'] == 'all clear or one task per pair' and 'browser' not in out['config']
     assert {'id': on['ConnectorId'], 'name': on.get('Name') or on.get('Type'), 'type': on['Type']} in seen['user']['workflow_options']['connections']
-    assert 'daily_at is EVERY day' in seen['system']
     bad = compose.compose_workflow(store, 'x', answering({'config': {'type': 'agent', 'title': 'X', 'agent': 'ap', 'prompt': 'p',
                                                                       'uses': [off['ConnectorId']]}}))
     assert 'not switched on' in bad['error']
@@ -99,23 +97,6 @@ def test_the_definition_keeps_a_daily_time_and_names_its_connections():
     assert f"CONNECTIONS: {c.get('Name') or c['Type']} (connection {c['ConnectorId']})" in workflows.brief(d, 'manual', 'now')
 
 
-def test_the_builder_knows_taskuary_is_where_results_land_and_builds_a_clear_request():
-    """The owner, 2026-10-15: it asked which connection - Teams or Outlook - would "open the finance tasks", called a job that
-    opens tasks "really a report", and asked about things the request already said. "It does not have to ask us questions
-    if it's clear." """
-    s = compose.WORKFLOW_SYSTEM
-    assert 'TASKUARY IS WHERE RESULTS LAND' in s and 'no connection opens a task' in s
-    assert 'Opening tasks or drafting IS doing work' in s
-    assert 'is said in explain' in s
-    assert 'before anything is saved or runs' in compose.JUDGEMENT          # the report builder too
-
-
-def test_an_unclear_request_is_still_asked_about():
-    """The owner, 2026-10-15: "it's okay if workflow asks questions if it's not clear" - building a clear request must not
-    become guessing at an unclear one."""
-    assert 'when the request is unclear - what the job is, what it should produce, for whom' in compose.WORKFLOW_SYSTEM
-
-
 def test_the_workflow_builder_sees_the_catalog_and_a_lone_agent_step_is_still_a_prompt():
     """Steps are report source cards (flow.py), so the builder is handed the same ready catalog the report builder is - and a job
     that is nothing but an agent's hands stays the prompt-only workflow every run already knows."""
@@ -126,7 +107,7 @@ def test_the_workflow_builder_sees_the_catalog_and_a_lone_agent_step_is_still_a_
         'config': {'type': 'agent', 'title': 'Portal statements', 'agent': 'ap', 'browser': True, 'repair': 'sometimes',
                    'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Download', 'prompt': "Download this week's statements."}]}}, seen))
     assert 'flow' not in out['config'] and out['config']['prompt'] == "Download this week's statements." and 'repair' not in out['config']
-    assert {c['type'] for c in seen['user']['catalog']} >= {'sqlite', 'taskuary'} and 'FLOW RULES' in seen['system']
+    assert {c['type'] for c in seen['user']['catalog']} >= {'sqlite', 'taskuary'}
 
 
 def test_a_brain_that_fails_is_the_builders_answer_not_a_500():

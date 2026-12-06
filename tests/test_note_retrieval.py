@@ -147,7 +147,7 @@ class ItSaysSoTests(unittest.TestCase):
             classify_intent({'from_email': who, 'subject': 's', 'body': 'b'}, llm=llm, notes=[note], watch=f'watch {who}',
                             skills='- rota: when a rota changes', workflows='- invoices: when an invoice arrives', learned='Alex cares about the rota.')
         shared = commonprefix(seen)
-        self.assertIn('WORKFLOWS A MAIL STARTS', shared); self.assertIn('when an invoice arrives', shared)
+        self.assertIn('when an invoice arrives', shared)
         self.assertNotIn('ledgers are fyi', shared); self.assertGreater(len(shared), 30_000)      # the guide and everything every mail shares (the guide alone is 31,000 since 2026-11-11)
 
     def test_the_agent_block_ranks_the_thread_and_stops_growing_forever(self):

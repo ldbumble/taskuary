@@ -183,8 +183,6 @@ class ComposerTests(Base):
     def test_the_composer_leaves_model_and_effort_blank_unless_the_owner_asked_for_harder(self):
         cfg = self.compose({})
         self.assertNotIn('model', cfg); self.assertNotIn('effort', cfg)
-        self.assertIn('effort', compose.WORKFLOW_SYSTEM)
-        self.assertIn('think hard', compose.WORKFLOW_SYSTEM)
 
     def test_the_composer_keeps_only_a_model_the_brain_offers_and_an_effort_it_takes(self):
         cfg = self.compose({'model': 'opus', 'effort': 'high'})

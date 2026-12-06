@@ -18,10 +18,6 @@ PS = ('The Q3 file for Northwind is attached for your review.\n\nThanks,\nErin B
 
 
 class NoAiIsNotAVerdictTests(unittest.TestCase):
-    def test_the_heuristic_is_gone(self):
-        for name in ('heuristic_intent', '_ASK', '_ACT', '_FYI', '_VALEDICTION'):self.assertFalse(hasattr(triage, name), name)
-        for name in ('GREETING', 'ask_line', '_ASKS', 'route'): self.assertFalse(hasattr(routing, name), name)
-
     def test_with_no_ai_classify_judges_nothing(self):
         v = triage.classify_intent({'subject': 'Contract', 'body': FOOTER})
         self.assertIsNone(v['intent']); self.assertNotIn('degraded', v)

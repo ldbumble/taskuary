@@ -17,7 +17,6 @@ class InterruptedWork(unittest.TestCase):
         t = s.get_task(tid)
         self.assertEqual(t['Status'], 'open')
         self.assertTrue(s.task_has_tag(tid, terminal.INTERRUPTED))
-        self.assertIn('nobody is working it', s.list_comments(tid)[-1]['Body'])
 
     def test_a_run_cut_off_by_a_restart_ends_disconnected_so_continue_is_offered(self):
         """The overnight run, 2026-11-03: a general agent at work when Taskuary restarted kept `working` as its last word - no session

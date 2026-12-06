@@ -12,9 +12,12 @@ from loguru import logger
 from . import sandbox
 from .climodels import claude_home as _claude, codex_home as _codex, tomllib
 
-# the Windows install C's sandbox_win runs elevated: the user, its password, its ACLs (the one admin prompt). Frozen, Taskuary.exe runs it
-# as an interpreter would (desktop.as_module)
-WIN_INSTALL = ('-m', 'taskuary.sandbox_win', 'install')
+def win_install() -> tuple:
+    """The Windows install sandbox_win runs elevated: the user, its password, its ACLs (the one admin prompt). Built at the press, as HIM: its
+    password sealed for his account first, and his places named, since the elevated process may be another admin's. Frozen, Taskuary.exe
+    runs it as an interpreter would (desktop.as_module)."""
+    from . import sandbox_win
+    return ('-m', 'taskuary.sandbox_win', *sandbox_win.prepare())
 WAITING: set = set()                   # tasks whose start a wall that could not be built holds (general.queue_retry): tried again at the press
 
 def cli_env() -> dict:
@@ -176,7 +179,7 @@ def set_up(store=None, cfg: dict = None) -> dict:
     p = sandbox.platform()
     if not p: return card()
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
-    if p == 'win' and (why := _elevate(WIN_INSTALL)): return {**card(), 'error': why}
+    if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
     if (why := sandbox.why_not()): return {**card(), 'error': why}
     c = cfg if cfg is not None else config.load()
     c.setdefault('sandbox', {})['set_up'] = True; config.save(c)

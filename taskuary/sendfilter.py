@@ -165,7 +165,9 @@ def _ai_tools(v: dict) -> list:
 
 
 def _key(server: str, t: dict) -> str:
-    h = hashlib.sha256(json.dumps([t.get('description'), t.get('annotations')], sort_keys=True).encode()).hexdigest()[:12]
+    # ...and the question asked: a verdict given to an older question is asked again (the permission audit, 2026-12-06: judged only on "does it
+    # send", a tool that deletes or writes was kept as a read, and ran unpressed - rule 9: every write waits for his press)
+    h = hashlib.sha256(json.dumps([t.get('description'), t.get('annotations'), JUDGE], sort_keys=True).encode()).hexdigest()[:12]
     return f'{server}/{t["name"]}/{h}'
 
 

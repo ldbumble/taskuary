@@ -106,12 +106,19 @@ def uncomment(cmd: str) -> str:
     return ''.join(out)
 
 
+# A WINDOWS PATH IS ITS WORDS, UNQUOTED TOO (the HIPAA walk, 2026-12-05): `C:\PROGRA~1\Git\bin\git.exe push --force origin x:main` read
+# as the program "C:PROGRA~1Gitbingit.exe" - a POSIX split takes a bare backslash for an escape - so no gate knew it was git, and the force
+# push to main ran with no press. A backslash between a path's characters is its separator, read as /; an escaped quote, space or $ stays
+_WIN_SEP = re.compile(r'(?<=[\w~.%$:-])\\+(?=[\w~.%-])')
+def _win_paths(s: str) -> str: return _WIN_SEP.sub('/', s)
+
+
 # ── which part of a shell command is a browser act ────────────────────────────────────────────────────────────────────────
 def _segments(cmd: str, comments: bool = True):
     """The simple commands in a shell line, as argv lists - split on ; && || | and on newlines outside quotes. None when it cannot be read.
     `comments` False: a line for cmd.exe, which has no `#` comment - every word of it is read."""
     try:
-        lx = shlex.shlex(_unquoted_breaks(uncomment(cmd) if comments else cmd), posix=True, punctuation_chars=';&|()<>')
+        lx = shlex.shlex(_unquoted_breaks(_win_paths(uncomment(cmd) if comments else cmd)), posix=True, punctuation_chars=';&|()<>')
         lx.whitespace_split, lx.commenters = True, ''
         toks = list(lx)
     except ValueError: return None

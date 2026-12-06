@@ -18,6 +18,8 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
+from tests import waiting
+
 HERE = Path(__file__).parent
 FAKE_ACP, FAKE_CLAUDE = [sys.executable, str(HERE / 'fake_acp_server.py')], str(HERE / 'fake_claude.py')
 BACKENDS = ['cli', 'acp', 'api', 'coding']
@@ -26,20 +28,15 @@ ME, ERIN, PAULA, RAY = 'alex@northwind.example', 'erin@northwind.example', 'paul
 
 # EVERY WAIT IS FOR A STATE, its limit only how long a slow machine may take to reach it (CI's runners, macOS's above all): it returns the
 # moment the state holds, so the budget costs nothing on a fast one
-SLACK = 3 if os.environ.get('CI') else 1
 # ...and never past CI's own watchdog (faulthandler_timeout=120, which ends the whole shard): a state that never comes fails its scenario
-# with what it saw, inside it
-def until(cond, secs=20):
-    end = time.time() + min(secs * SLACK, 90)
-    while time.time() < end:
-        if (got := cond()): return got
-        time.sleep(0.03)
-    return cond()
+# with what it saw, inside it (tests/waiting.py, the one wait every test uses)
+def until(cond, secs=20): return waiting.until(cond, secs, 0.03)
+SLACK = waiting.SLACK
 
 
 # ...A SECOND BETWEEN ONE THING AND THE NEXT: the app stamps to the second, and a model's call, or the owner's press, never lands in the
 # second the answer before it was filed - a stand-in that answers in milliseconds would put two moves in one stamp
-def pace(): time.sleep(1.02 - time.time() % 1)               # ...into the next second, never a second more than that
+def pace(): time.sleep(1.02 - time.time() % 1)               # ...into the next second, never a second more than that   # the sleep is the point: two stamps a second apart
 
 
 def text_of(m) -> str: return ''.join(x.get('text', '') for x in m.get('content') or [])
@@ -207,7 +204,7 @@ class Run:
 
     def settle(self, secs=40):
         "Until no turn is at work and nothing waits to be taken: the page's own `working` and `waiting`."
-        time.sleep(0.2)
+        time.sleep(0.2)   # the sleep is the point: a turn just asked for has no state to read until it begins, so one beat for it to begin before the state wait below
         # ...or until its next turn has begun by itself (a wake, a note told it): that turn is the script's next to answer
         until(lambda: (self.d / f'{self.k}.in').is_file() or not (p := self.payload())['working'] and not p['waiting'], secs)
 
@@ -250,7 +247,7 @@ class Run:
         pace()
         r = self.c.post(path, json=body or {})
         if ok: assert r.status_code < 300, f'{self.backend}: {path} -> {r.status_code} {r.text[:300]}'
-        time.sleep(0.3)
+        time.sleep(0.3)   # the sleep is the point: what a press starts (a wake, an execution) has no state to read until it begins: one beat, then the snap
         self.pressed.append(len(self.snaps))
         self.snap(label or f'press {path}')
         return r
@@ -855,7 +852,7 @@ def w_owed_answer(r: Run):
     r.turn('Three caterers with prices - the reply to Gail waits for your Send.',
            ('propose_reply', {'text': 'Hi Gail - three options for 40: Harbor Kitchen $780, Elm Street Catering $1,050, Bluebird from $1,200.'}))
     old = r.card()['id']
-    time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
+    time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)   # the sleep is the point: two stamps a second apart
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'refines': False}, from_name='Gail Moreno', from_email='gail@northwind.example',
              body='Quick one - did you hear back from any caterers?', label='arrive again: Gail asks before the reply went')
     prompt = r.at_work(('propose_reply', {'text': 'Hi Gail - three options for 40: Harbor Kitchen $780, Elm Street Catering $1,050, Bluebird from $1,200. '

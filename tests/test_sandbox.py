@@ -4,6 +4,7 @@ import os, subprocess, sys, types, unittest
 from pathlib import Path
 from unittest import mock
 
+import taskuary
 from taskuary import acp, agents, apiagent, clipool, config, guard, sandbox, spawn
 from taskuary.store import MemoryStore
 
@@ -71,7 +72,9 @@ class OnceSetUpTheStartGoesThroughTheWall(unittest.TestCase):
     def test_the_wall_gets_the_task_and_the_walled_environment(self):
         got, home = {}, Path(config.home()).parent / 'agent-home-wired'
         fake = types.SimpleNamespace(why_not=lambda: '', popen=lambda argv, pol, task=None, **kw: got.update(argv=argv, pol=pol, task=task, **kw))
-        with mock.patch.dict(sys.modules, {'taskuary.sandbox_mac': fake}), mock.patch.object(sandbox, 'platform', return_value='mac'), \
+        # ...the package's attribute too: once the real sandbox_mac was imported, `from . import sandbox_mac` takes that first
+        with mock.patch.dict(sys.modules, {'taskuary.sandbox_mac': fake}), mock.patch.object(taskuary, 'sandbox_mac', fake, create=True), \
+             mock.patch.object(sandbox, 'platform', return_value='mac'), \
              mock.patch.object(sandbox, 'set_up', return_value=True), mock.patch.dict(os.environ, {'TASKUARY_AGENT_HOME': str(home)}):
             spawn.agent(['cli'], task=7, bare=True, cwd='/work', env={'TASKUARY_TASK': '7'})
             self.assertEqual(agents._ahead_cwd(), str(home))

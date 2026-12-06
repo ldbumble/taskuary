@@ -33,6 +33,15 @@ export const CliConnectionsPage = ({ onBack }) => {
   const installerRef = useRef(null);
   useEffect(() => { if (installPane) installerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [installPane]);
   const { openSetup, opening, pane, note: setupNote } = useCliSetup();
+  // THE WALL AROUND THE AGENTS, one line and its press (sandboxsetup.card; docs/plans/agent-sandbox.md): "agents are not walled in" with
+  // Set up before he set it up, why it cannot be built with Retry after, walled in once it is - and which MCP servers of his may not work
+  const [wall, setWall] = useState(null), [walling, setWalling] = useState(false);
+  useEffect(() => { api.get("/api/cli/wall").then(({ data }) => setWall(data)).catch(() => {}); }, []);
+  const setUpWall = async () => {
+    setWalling(true);
+    try { const { data } = await api.post("/api/cli/setup/wall"); setWall(data); }
+    catch (e) { setWall((w) => ({ ...w, error: failure(e) })); } finally { setWalling(false); }
+  };
   const load = useCallback(async () => {
     try { const { data } = await api.get("/api/cli/connections"); setClis(data.data || []); setErr(""); }
     catch (e) { setErr(e?.response?.status === 404 ? "Restart Taskuary to load the updated CLI connections configuration." : failure(e)); }
@@ -93,6 +102,10 @@ export const CliConnectionsPage = ({ onBack }) => {
       <Typography variant="body2" sx={{ color: DIM, flex: 1 }}>Configure each CLI once. Its command and arguments are shared by every agent that runs on it.</Typography>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDraft({ ...BLANK_CONNECTION })}>Add CLI connection</Button>
     </Box>
+    {wall && <Box data-tq-wall="" sx={{ display: "flex", gap: 1, alignItems: "center", mb: 1 }}>
+      <Typography variant="body2" sx={{ color: wall.error ? "error.main" : DIM, flex: 1 }}>{wall.error ? `${wall.line} - ${wall.error}` : wall.line}</Typography>
+      {wall.press && <Button size="small" variant="outlined" disabled={walling} onClick={setUpWall}>{walling ? "Setting up…" : wall.press}</Button>}
+    </Box>}
     {err && !draft && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
     <UndoLine kinds={["cli"]} onRestored={load} />
     {!clis && !err && <CircularProgress size={22} />}

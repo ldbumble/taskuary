@@ -248,8 +248,8 @@ class _UnixPty:
         self.fd, slave = pty.openpty()
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
         from . import spawn             # tied: it ends with the app, however it ends (spawn.tie)
-        self.p = spawn.bare(argv, cwd=cwd, stdin=slave, stdout=slave, stderr=slave,
-                            close_fds=True, start_new_session=True, env=clean_env(env, strict))
+        self.p = spawn.agent(argv, task=(env or {}).get('TASKUARY_TASK') or None, bare=True, cwd=cwd, stdin=slave, stdout=slave, stderr=slave,
+                             close_fds=True, start_new_session=True, env=clean_env(env, strict))
         os.close(slave)
         import codecs
         self.dec = codecs.getincrementaldecoder('utf-8')(errors='replace')

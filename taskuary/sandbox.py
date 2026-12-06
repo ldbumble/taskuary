@@ -26,9 +26,17 @@ SECRET_PLACES = {
               'AppData/Local/BraveSoftware', 'AppData/Local/Microsoft/Outlook', 'AppData/Roaming/Microsoft/Credentials',
               'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect'),
 }
-# the parts of Taskuary's home a walled agent still reaches: (name, writable)
-AGENT_PARTS = (('scratch', True), ('connectors', False), ('agent-tools', False), ('harness', False), ('node', False), ('bin', False),
-               ('packages', False), ('skills', False))
+# the parts of Taskuary's home a walled agent still reaches: (name, writable) - each one a thing its process opens at run time:
+# scratch its task folders; harness a card's CODEX_HOME, where Codex keeps its sessions; connectors/node the adapters and the node they run on;
+# agent-tools its --mcp-config; bin the `taskuary` command and the gate's launchers; context, prompts, sessions the context file, the
+# system-prompt file and the --settings (hooks) file its argv names; hooks the token header files those hooks hand curl; attachments the
+# files that came on its task and those he dropped in the box. Never config.toml, taskuary.db, launch/, browser-profiles/, the card keys
+AGENT_PARTS = (('scratch', True), ('harness', True), ('connectors', False), ('agent-tools', False), ('node', False), ('bin', False),
+               ('packages', False), ('skills', False), ('context', False), ('prompts', False), ('sessions', False), ('hooks', False),
+               ('attachments', False))
+WALLED_ENV = 'TASKUARY_WALLED'       # set in a walled agent's environment: its `taskuary` command then reads nothing of the home (config._read)
+
+def inside() -> bool: return os.environ.get(WALLED_ENV) == '1'
 
 def platform() -> str:
     "'mac', 'win' or '' - where a wall can be built at all."
@@ -41,7 +49,8 @@ def agent_home() -> Path:
 def set_up() -> bool:
     "Has he pressed Set up? Until then every agent runs as today."
     from . import config
-    try: return bool((config.load().get('sandbox') or {}).get('set_up'))
+    # ...config.toml as it stands, not load(): asked at every agent start, it mints nothing and overlays nothing
+    try: return bool((config._read().get('sandbox') or {}).get('set_up'))
     except Exception: return False
 
 def on() -> bool: return bool(platform()) and set_up()
@@ -70,10 +79,32 @@ def why_not() -> str:
     else: from . import sandbox_win as m
     return m.why_not()
 
+def _under(p, root) -> bool:
+    try: return Path(p).resolve().is_relative_to(Path(root).resolve())
+    except (OSError, ValueError): return False
+
+_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'))
+def walled_env(env=None) -> dict:
+    """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
+    own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is the agent
+    token or a stranger's, never the owner's. Its CLI's config, the agent browser's home and temp in the agent home - a CLAUDE_CONFIG_DIR or
+    CODEX_HOME the caller set inside back() kept (an AI card's Codex home is harness/card-N)."""
+    from . import config, guard, launchkey
+    from .terminal import strict_ok
+    env, h = dict(os.environ if env is None else env), agent_home()
+    out = {k: v for k, v in env.items() if strict_ok(k) or os.environ.get(k) != v or k.upper().startswith('TASKUARY_') and 'SECRET' not in k.upper()}
+    tok = out.get(guard.AGENT_ENV)
+    if tok and not (launchkey.STRANGER_TOKEN.fullmatch(tok) or guard.token_matches(tok, config.load()['server'].get('agent_token'))):
+        out.pop(guard.AGENT_ENV)
+    for k, d in _HOMES:
+        if not (out.get(k) and any(_under(out[k], p) for p, _ in back())): out[k] = str(h / d)
+    return {**out, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), str(h / 'tmp')), WALLED_ENV: '1'}
+
 def popen(argv, task=None, **kw):
     "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built."
     if (why := why_not()): raise WallError(why)
-    agent_home().mkdir(parents=True, exist_ok=True)
+    kw['env'] = walled_env(kw.get('env'))
+    for d in ('claude', 'codex', 'agent-browser', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
     if platform() == 'mac':
         from . import sandbox_mac
         return sandbox_mac.popen(argv, policy(), task=task, **kw)

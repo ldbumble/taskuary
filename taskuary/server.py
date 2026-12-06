@@ -6958,7 +6958,7 @@ async def mcp_rpc(request: Request, task: int = 0):
     if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
         skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)
         def shut(*a, **k): raise HTTPException(403, guard.STRANGER_WHY)
-        doors = {k: v if k in guard.STRANGER_DOORS else shut for k, v in doors.items()}
+        doors = {**{k: v if k in guard.STRANGER_DOORS else shut for k, v in doors.items()}, 'own_roots': agenttools.own_roots}   # ...its show, this task's files alone
     told = []
     def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
     go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync

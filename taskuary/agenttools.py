@@ -346,7 +346,10 @@ ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': 
 # ...AND THE ONE CARD TOOL (the owner, 2026-12-03: "Never hide things.. All cards should work the same.."): its letter is a card raised by
 # `propose`, held at that call until his press, as every session's is - never a mark in its answer, filed once the turn was over. Nothing goes
 # before his press, and what it may put on a card is what its token may already reach (guard.STRANGER_DOORS): a reply, an email
-STRANGER_TOOLS = ('remind', 'check_back', 'propose')
+# ...AND WHAT IT IS TOLD IT HAS (agents.md: show, ask_owner, end_turn - the owner, 2026-12-05, "Add all three"; his live app: a stranger's Codex
+# chat ended "Taskuary's show and end_turn controls were unavailable"): ask_owner and end_turn write only Taskuary's own store, and show hands
+# him only a file of this task's own folders (own_roots) - nothing leaves the computer; sends, posts, the shell and the browser stay off
+STRANGER_TOOLS = ('remind', 'check_back', 'propose', 'show', 'ask_owner', 'end_turn')
 STRANGER_CLIS = ('claude',)                 # the CLIs a stranger's session is wired on (stranger_args)
 
 
@@ -1523,7 +1526,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         drawn = a.get('elements') is not None or a.get('type') is not None
         if not a.get('files') and not drawn: raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`type` and its contents)')
         # ...the files first: the chat reads a view's spec from its mark to the end of the answer (viewSpec.specIn)
-        said = [show_files(store, tid, a['files'])] if a.get('files') else []
+        said = [show_files(store, tid, a['files'], roots=doors['own_roots'](tid) if 'own_roots' in doors else None)] if a.get('files') else []
         # ...and the files stand whatever the view: one refused beside them took the pictures down with it. Its why goes ahead of their rows,
         # which the chat reads to their last "]" (viewSpec.filesOf)
         try: view = viewspec.shown(a) if drawn else ''
@@ -1879,13 +1882,21 @@ def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
                       for k in kids if not k.name.startswith('.')]}
 
 
-def show_files(store, tid: int, paths, refused: list = None) -> str:
-    "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`."
+def own_roots(tid: int) -> list:
+    "The task's own folders - its outputs and a stranger's work folder: all a stranger's session may show him."
+    from . import origin, outputs
+    return [outputs.folder(int(tid)).resolve(), origin.stranger_path(int(tid)).resolve()]
+
+
+def show_files(store, tid: int, paths, refused: list = None, roots: list = None) -> str:
+    """show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`.
+    `roots` keeps them to those folders, and no folder is listed (a stranger's session: own_roots)."""
     from pathlib import Path
     from . import outputs, session_artifacts
     from .general import file_name
     if isinstance(paths, str): paths = [paths]
-    roots, rows, why, reads, ok = _show_roots(), [], [], [], []
+    kept, roots = roots is not None, roots or _show_roots()
+    rows, why, reads, ok = [], [], [], []
     for raw in list(paths or [])[:12]:
         # ...EACH FILE MAY CARRY ITS OWN TITLE (walk 26, 2026-11-27: a call per file, to title each, made three artifacts of one hand-over)
         raw, title = (raw.get('path') or '', ' '.join(str(raw.get('title') or '').split())[:120]) if isinstance(raw, dict) else (raw, '')
@@ -1899,7 +1910,7 @@ def show_files(store, tid: int, paths, refused: list = None) -> str:
         n = file_name(raw)
         # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed
         # where it is under his home or a folder the task worked in (localpaths.roots), each file opened on his computer by the chat's path door
-        if p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
+        if not kept and p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
             rows.append(row); reads.extend(Path(f['path']) for f in row['files'] if not f['folder']); continue
         if p is None or not any(p.is_relative_to(r) for r in roots):
             why.append((n, 'outside')); continue

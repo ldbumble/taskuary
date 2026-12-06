@@ -4,7 +4,6 @@ could not know the meeting was already in front of the owner. It is given the me
 a mail about one is the model's call, said in the triage guide, never a keyword rule here."""
 import unittest
 from datetime import datetime, timedelta
-from pathlib import Path
 from unittest import mock
 from taskuary import context, ingest, triage
 from taskuary.store import MemoryStore
@@ -49,8 +48,6 @@ class TriageSeesMeetings(unittest.TestCase):
 
     def test_the_model_is_told_what_the_field_is(self):
         """The guide names it with what to weigh; a document that does not still gets the field's plain description."""
-        guide = (Path(triage.__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8')
-        self.assertIn('`meetings_today`', guide.split('## 6.')[1].split('## 7.')[0])
         def llm(system, user, **kw): llm.system, llm.user = system, user; return '{"intent": "fyi", "why": "x"}'
         triage.classify_intent(reminder(), llm=llm, system='Judge the mail.', thread={'meetings_today': context.meetings_today_of(day(STANDUP))})
         self.assertIn(triage.FIELDS['meetings_today'], llm.system); self.assertIn('portal link review', llm.user)

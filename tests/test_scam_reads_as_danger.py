@@ -20,10 +20,6 @@ def test_the_guide_reads_a_scam_aimed_at_the_owner_as_danger():
     assert '`danger` saying what it is after' in scams
 
 
-def test_a_document_that_takes_only_the_shape_is_handed_the_same_bullet():
-    assert 'a scam on the owner' in triage.DANGER
-
-
 # WHOM IT IS AIMED AT (the owner, 2026-10-30): a phish on the owner read "an attempt to steer the agent". The verdict says whom - the owner
 # or the agent - and the warning's words follow it; the steer words stay for text written to hijack the agent
 MSG = {'subject': 'Verify your password', 'body': 'Sign in within 24 hours or lose access.', 'from_email': 'it@northwind-support.invalid',

@@ -100,10 +100,11 @@ def test_before_set_up_nothing_changes_and_the_card_says_agents_are_not_walled_i
 
 def test_set_up_writes_the_flag_only_where_the_wall_can_be_built_after_the_one_admin_prompt(his, tmp_path, monkeypatch):
     c = _cfg(tmp_path, monkeypatch)
+    monkeypatch.setattr(sandboxsetup, 'win_install', lambda: ('-m', 'taskuary.sandbox_win', 'install'))     # ...its DPAPI seal: test_sandbox_win
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandboxsetup, '_elevate', return_value='') as up, \
          mock.patch.object(sandbox, 'why_not', return_value='the agents\' user is not made yet'):
         out = sandboxsetup.set_up(cfg=c)
-    up.assert_called_once_with(sandboxsetup.WIN_INSTALL)
+    up.assert_called_once_with(('-m', 'taskuary.sandbox_win', 'install'))
     assert not c.get('sandbox') and out['press'] == 'Set up' and out['error']
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandboxsetup, '_elevate', return_value='the admin prompt was declined'), \
          mock.patch.object(sandbox, 'why_not', return_value=''):

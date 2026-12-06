@@ -59,7 +59,7 @@ def wall(tmp_path, monkeypatch, capsys):
     t = time.monotonic()
     with capsys.disabled(): assert sw.main(args) == 0        # ...the elevated helper's own entry, in-process
     assert not (home / 'wall.new').exists()
-    with capsys.disabled(): print(f'install {time.monotonic() - t:.2f}s')
+    with capsys.disabled(): print(f'install {time.monotonic() - t:.2f}s (with its first sign-in)')
     # ...a secret made AFTER Set up: the next start walls it (mend)
     (me / '.ssh').mkdir(exist_ok=True); (me / '.ssh' / 'id_ed25519').write_text('ssh-secret', encoding='utf-8')
     yield pol

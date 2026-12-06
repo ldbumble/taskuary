@@ -193,7 +193,12 @@ def install(policy: dict = None, pw: str = None) -> dict:
     for p in (policy['home'], *(b for b, w in policy['back'] if w)): Path(p).mkdir(parents=True, exist_ok=True)
     s = sid(name)
     acl_t = time.monotonic(); done = mend(policy, s)
-    return {'user': name, 'sid': sid_str(s), 'acl': done, 'acl_secs': round(time.monotonic() - acl_t, 2), 'secs': round(time.monotonic() - t, 2)}
+    # ...and its first sign-in now, which makes its Windows profile (~10 s on a runner): his first walled start would wait for it
+    k, w = _dll('kernel32'), time.monotonic()
+    pi = logon_start(f'"{os.environ.get("COMSPEC", "cmd.exe")}" /c exit', pw, cwd=policy['home'], flags=0x08000000)
+    k.ResumeThread(W.HANDLE(pi.ht)); k.WaitForSingleObject(W.HANDLE(pi.hp), 60000); k.CloseHandle(W.HANDLE(pi.ht)); k.CloseHandle(W.HANDLE(pi.hp))
+    return {'user': name, 'sid': sid_str(s), 'acl': done, 'acl_secs': round(w - acl_t, 2), 'profile_secs': round(time.monotonic() - w, 2),
+            'secs': round(time.monotonic() - t, 2)}
 
 def uninstall(policy: dict = None) -> dict:
     "Take it all back (elevated): our ACEs off every place, the user and its profile gone, the key deleted."

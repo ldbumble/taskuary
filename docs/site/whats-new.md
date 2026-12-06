@@ -2,6 +2,91 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.7.3 - 2026-12-06
+
+- Send to agent draws its turn at work from the press; a post with no network says so
+- An agent's table in its words is the view's table; a path drawn as a link is the file handed over
+- An agent's table in its words keeps its own cells inside the view's frame
+- A column of words is as wide as its longest cell, and gives way before a table scrolls
+- A table draws where its columns cannot be measured
+- Send to agent opens its chat on the start's own answer: nothing drawn moves
+- The wall's core: sandbox.py's one policy and spawn.agent, as popen until he sets it up; a proof workflow on real runners
+- The macOS wall: a Seatbelt profile around his secrets and Taskuary's home, phase-0 measurements, and the stand-in proof
+- taskuary --demo serves its own world on a port of its own, never opening the Taskuary already running there
+- Every agent start goes through spawn.agent; inside the wall its environment is its own
+- Inside the wall the taskuary command reads nothing of the home
+- The Windows wall: agents start as a user of their own, in a job of their own
+- Setting the wall up: his Set up press, his settings copied one way into the agents' home, their own sign-in, a held start queued
+- A push the wall refused for want of his sign-in is said as that, with the git tool as the way on
+- The AI CLI agents card says whether agents are walled in, with Set up before and Retry where the wall cannot be built; bundles rebuilt
+- A walled start copies his changed settings first; the agents' homes named once (sandbox._HOMES)
+- Windows wall: the environment is sandbox.walled_env's alone; the proof prints its timings and checks uninstall
+- Windows wall: Set up seals the key as him and hands the elevated install his places by argument
+- macOS wall: a pane starts by spawn.bare; the proof takes the real Popen the suite's guard wraps; phase 0 bisects what refuses a nested sandbox and the keychain hang
+- Set up builds the Windows install's argv at the press, and signs the agents' user in once
+- One shell parser for every gate: what a reviewer's bypass spells waits for his press
+- Gates fail closed: a forged yes, an unread switch, an unnamed local caller
+- macOS wall: the keychain's command refused at exec (with its services denied it hangs); the proof takes spawn's own road past the suite's guard
+- WIP card width vs chat
+- On a Mac, Codex inside the wall runs with no sandbox of its own: a second Seatbelt cannot start under ours
+- A Windows pane inside the wall: the agents' user makes the pty itself, through a relay
+- A reply card and its files wake the screen once; end_turn says when its newest card was set aside unsent
+- Inside the wall the agents' Codex runs the Windows sandbox that needs no setup; phase 0 measures it as the agents' user
+- Evals: a sentence naming his Sent folder is no claim of a send; one read_mailbox call may read both folders
+- The wall command's read of the wall asks what it always asked; --all rides only inside the wall
+- A walled pane's relay says its own failure in the pane
+- A git setting that switches a program off is never held: hooksPath=NUL, editor=true, GIT_CONFIG_GLOBAL=/dev/null
+- The agents' desktop is made for the user that runs on it: a user made again gets its own
+- A web link in the chat says it is opening at once: the task's browser took 5-8 s and the link stood as if dead
+- A branch goes free only to its own origin; an empty hooks path or editor setting reads as git does
+- A pane is told it is his own only where it is: every stand-in pty keeps its six arguments
+- Add Monid as an opt-in backend for Reader reports (#280)
+- Revert the draw-time de-duplication of cards: one card has one producer, never a filter after two
+- Only a read runs unpressed: a composer's look-up and an outside tool that writes or deletes wait for his press
+- The demo's typed line stands in the chat above its answer
+- A card is one width in a turn at work and in one that ended
+- Evals: a walk shows its screen live - the camera's view and the task's conversation beside the run, swapped in whole at each poll
+- A read runs with no card on every road: one verdict for an outside tool, a query started, the catalogue, a report read by either door
+- A send waits and a sign-in is walled on every road: mail by a cloud CLI, the mail command, a card pointed at ~/.ssh
+- The approval corpus: 211 real commands and calls replayed through each road's one decision, and the questions that are the owner's
+- One card, one producer: every review is read once into one node, under one key for its whole life
+- A reply that names whom is the email to them where nobody is behind the task
+- The agent matrix: every input and output of an agent task, the one function that makes it on each road, and the flaws where there are two
+- end_turn says an email his line set aside is unsent, as it says a reply; a reply made an email keeps the subject of the mail it answers
+- One sampler for his screen: the walk's camera and the demo-world check read the same files
+- One table of screen rules: the walk's scorer and CI's demo-world check judge by the same rows
+- end_turn's set-aside fact carries the way on: propose raises what still applies as a new card
+- Matrix: the HIPAA walks 2 and 3 of the first task, and the owner's question under them
+- A card Taskuary set aside is told to its agent as Taskuary's doing, never his no - in the call that raised it and at end_turn alike
+- Matrix: the Codex walks 2 and 3 of the first task; the owner's question says which two rulings meet
+- end_turn's set-aside fact reads the card's state through card.state_of, the one state machine, not the raw columns
+- Evals: a tool the product lists for a task's files is no tool left unfound - the scorer reads the product's own table
+- Evals: his Sent folder, named, is no claim of sending - read by how it is written, not by a list of the nouns after it
+- Matrix: tasks 2 and 3 walked on both roads; flaw 16
+- Evals: the owner of the question-left-open task answers where to post when a real agent asks it
+- Evals: a question asked once is one question card he answered, not a word in its wording; matrix: task 4
+- Matrix: tasks 4 and 5 walked; flaws 17 and 18
+- show offers as a view's own type only what draws: a view of only words was offered, then refused
+- Evals: what he sent is no claim of the agent's; matrix: the Codex re-walks and where each task stands
+- A card he never answered is told to its agent as that, and its call as not done; a walk's web search reads the walk's own web
+- The never-answered answer keeps the locked words "set aside"; evals: his question is answered from her mail where it is named or quoted; matrix
+- His rulings on what waits for his press: applies and deploys wait, spending runs to a limit, an actor waits once, AWS secrets stay behind
+- No card stands above one raised before it; who is behind a task is the server's alone; evals: words drawn are found with their marks dropped; bundles rebuilt
+- Matrix: flaws 3, 15, 19 as they stand; the shape proposed for flaw 14
+- One read per fact per answer, until a write touches its tables
+- A found tool runs through find_tools where its session never listed it
+- Words given with a view whose type does not draw them stand under it
+- What went in front of him after a failed act makes it good: a card, a view, a file
+- A view does not draw again under an element what the element already says
+- An act that failed is made good by a question asked after it too; a tool run through find_tools is on the record as that
+- The demo's card turns stand as a real one does; a short text file is drawn whole at once; one made-good rule at the turn's end
+- Matrix: flaws 17, 21, 22
+- The walk's scorer: words the agent called the result are not a question to him
+- A task's body is measured as it is put: no layout stands at the window's width; a mail's files draw at once on a re-open
+- Matrix: the closing check, what it fixed and what is open
+- Hold the agent sandbox back for a release of its own: today's work ships first as 0.4.7.3, the sandbox alone in the next
+- Master as it was before the agent sandbox (648edc384): the hold-back commit reverted the wrong side of the merge
+
 ## 0.4.7.2 - 2026-12-05
 
 - Questions card: a click on a choice is the press; Send only where he types

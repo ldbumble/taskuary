@@ -370,6 +370,31 @@ class TheServer(unittest.TestCase):
         self.assertFalse(r['isError'], r); self.assertTrue(self.s.get_task(theirs).get('CheckBackAt'))
         self.assertTrue(agenttools.url(1).split(':', 2)[2].split('/', 1)[1].startswith('api/'))   # under /api: token and origin gates apply
 
+    def test_a_strangers_session_has_what_it_is_told_and_shows_only_its_own_tasks_files(self):
+        """His live app (0.4.7.1): a stranger's Codex chat, told to hand its file over with show and end with end_turn, had neither and told
+        him so. The owner, 2026-12-05 ("Add all three"): show, ask_owner and end_turn - show only a file of the task's own folders, nothing
+        else widened."""
+        from taskuary import outputs
+        theirs = self.s.create_task({'Title': 'Look at this', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
+        st = {'X-Taskuary-Token': guard.stranger_token(SRV, theirs)}
+        names = {t['name'] for t in rpc(theirs, 'tools/list', headers=st).json()['result']['tools']}
+        self.assertEqual(names, {'remind', 'check_back', 'propose', 'show', 'ask_owner', 'end_turn'})
+        call = lambda n, **a: rpc(theirs, 'tools/call', {'name': n, 'arguments': a}, headers=st).json()['result']
+        # ...a file of the owner's elsewhere - another task's outputs, the shared scratch, the temp folder - is never put before him
+        out = outputs.folder(theirs); out.mkdir(parents=True, exist_ok=True)
+        others = [outputs.folder(self.tid) / 'ledger.txt', config.home() / 'scratch' / 'notes.txt', agenttools._show_roots()[1] / 'tq-stranger-probe.txt']
+        for f in others:
+            f.parent.mkdir(parents=True, exist_ok=True); f.write_text('private')
+            self.addCleanup(f.unlink, missing_ok=True)
+            r = call('show', files=[str(f)])
+            self.assertTrue(r['isError'], r); self.assertNotIn('private', str(r))
+        r = call('show', files=[str(config.home())]); self.assertTrue(r['isError'], r)        # ...nor a folder listed
+        (out / 'brief.md').write_text('# The brief')
+        r = call('show', files=[str(out / 'brief.md')]); self.assertFalse(r['isError'], r)
+        r = call('end_turn', name='A look at the brief', did='Wrote the brief.', nothing_left=True); self.assertFalse(r['isError'], r)
+        # ...the same files any session of his may show: the owner's own session is not kept to the task's folders
+        self.assertFalse(tool(self.tid, 'show', files=[str(others[0])])[1])
+
     def test_how_he_signs_told_to_an_agent_waits_as_one_card_and_his_approve_sets_it(self):
         """Red team round 4: on an agent's word alone, the line under every email he sends changed with no press."""
         from taskuary import general, proposals

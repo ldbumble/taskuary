@@ -2629,6 +2629,10 @@ def held_start(store, tid, err) -> bool:
     store.clear_dispatch(tid); not_started(store, tid, senders._said(str(err)[:1].upper() + str(err)[1:], stranger=True))
     # ...recorded as a refusal (the task's record: what was refused, and when); the hold's one way on is Trust (senders.trust_offer)
     store.audit('task', tid, REFUSED, 'router')
+    # ...AND A STRANGER'S PULL REQUEST IS READ, WITH NO HANDS, FOR HIM TO DECIDE ON (the owner, 2026-12-05: "how else would i know if i should
+    # trust it"): the start the hold refused is the agent's read-only review instead (strangerpr) - the hold and its Trust stay as they are
+    from . import strangerpr
+    if strangerpr.held_pulls(store, tid): _spawn(strangerpr.review, store, tid)
     return True
 
 

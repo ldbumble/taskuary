@@ -203,6 +203,10 @@ READONLY = {'claude': (('--dangerously-skip-permissions',), ('--tools', '', '--d
             # approves reads inside the folder and asks before every write or shell command -
             # and headlessly there is nobody to ask, which is exactly the point.
             'devin': (('--permission-mode', 'dangerous'), ('--permission-mode', 'normal'))}
+# ...and the ones whose floor above takes EVERY tool away, reads included - not a sandbox that still runs read-only commands (codex), nor a
+# mode that is only refused for want of someone to ask (gemini, muse, devin). A stranger's code is read before his Trust only on these
+# (strangerpr): what it reads could otherwise go to the provider, and his files with it.
+TOOLLESS = frozenset({'claude', 'qwen'})
 
 # A STRANGER'S TASK runs in the CLI's own reviewer mode instead of its bypass (spec 2026-10-14). A CLI enters this
 # table only after a live probe shows its reviewer engaging in the argv Taskuary builds; absent means "refuse

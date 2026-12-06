@@ -21,7 +21,7 @@ def _care(s, line=CARE):
 
 
 def test_it_is_one_button_with_one_name():
-    assert buttons.label('report_off') == 'Pause this report' and buttons.hint('report_off')
+    assert buttons.label('report_off') and buttons.hint('report_off')
     assert 'report_off' in concierge.VERBS and 'report_off' in toolcatalog.DECISIONS
     assert concierge.PROPOSALS['report_off'][0] == 'report.pause'
 

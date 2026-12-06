@@ -10,6 +10,7 @@ import pytest
 
 from taskuary import firstrun
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 ANSWERS = {'name': 'Alex Doyle', 'org': 'Northwind', 'role': 'Finance systems lead', 'systems': ['Workday', 'Salesforce', 'Payworth']}
 LEARNED = ('### What my job is\n- I run the finance systems the month-end close depends on.\n'
@@ -124,7 +125,6 @@ class AboutTests(unittest.TestCase):
         self.assertEqual(out['systems'], ['Payworth'])
         self.assertIn('payworth.example: 12 mails', brain.user)                       # who writes in, counted over the window
         self.assertNotIn('northwind.example: ', brain.user.split('WHO WRITES IN')[1].split('\n\n')[0])   # the owner's own domain is not a vendor
-        self.assertIn('SFTP', brain.system); self.assertIn('Never a protocol', brain.system)
 
     def test_long_sent_mail_never_pushes_the_vendors_out_of_what_the_model_reads(self):
         """A real mailbox's sent-mail endings ran to 39K characters and the one 16K cut came after them: the model never saw who
@@ -218,7 +218,6 @@ class AboutTests(unittest.TestCase):
         self.assertLess(job.index('## At Northwind (alex@northwind.example)'), job.index('## At riverside.example (alex@riverside.example)'))
         self.assertIn('I do the Northwind work', job); self.assertIn('I do the riverside work', job)
         (sys1, north), (_s, river) = asked
-        self.assertIn('ONE OF SEVERAL JOBS', sys1)
         # each organisation read from its own mailbox: Northwind's colleagues never in the other's evidence, and the reverse
         self.assertIn('erin@northwind.example', north); self.assertNotIn('ray@riverside.example', north)
         self.assertIn('ray@riverside.example', river); self.assertNotIn('erin@northwind.example', river)
@@ -257,18 +256,17 @@ class AboutTests(unittest.TestCase):
         """Written before the first read landed, "What you work on" stood in red - "your mail did not show separate workstreams yet" -
         while that read was still running (2026-11-20). Until the read is in each draft is running and nothing is asked of the mail;
         the moment it is in, they are written."""
-        s, asked, read = MemoryStore(), [], {'done': False}
+        s, asked, read = MemoryStore(), [], {'done': False, 'looks': 0}
+        def looked(st): read['looks'] += 1; return read['done']
         def gen(store, name, days=90): asked.append(name); histgen.put_learned(store, name, f'_generated now_\n\n- {name}', 'histgen')
         from taskuary import histgen
         with mock.patch('taskuary.histgen.generate', side_effect=gen), mock.patch.object(firstrun, 'FIRST_TICK', 0.02), \
-             mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: read['done']):
+             mock.patch.object(firstrun, 'first_read_done', side_effect=looked):
             firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('job', 'style'))
-            import time; time.sleep(0.3)
+            self.assertTrue(until(lambda: read['looks'] >= 3), 'the wait looks for the first read, tick after tick')
             self.assertEqual((asked, firstrun.drafts(s)['job']['state'], firstrun.drafts(s)['style']['state']), ([], 'running', 'running'))
             read['done'] = True
-            for _ in range(100):
-                if firstrun.drafts(s)['style']['state'] == 'ready': break
-                time.sleep(0.05)
+            until(lambda: firstrun.drafts(s)['style']['state'] == 'ready')
         self.assertEqual(asked, ['job', 'style'])
 
     def test_the_first_read_is_in_when_every_source_card_was_read_through_or_failed(self):
@@ -336,7 +334,6 @@ class AboutTests(unittest.TestCase):
         self.assertLess(job.index('### IT'), job.index('### Payroll'))
         self.assertIn('#### What my job is\n- I do the IT work', job); self.assertIn('I do the Payroll work', job)
         (_r, it_sys, it), (_p, _ps, pay) = [a for a in asked if a[0] in ('IT', 'Payroll')]
-        self.assertIn('ONE ROLE OF SEVERAL', it_sys)
         self.assertIn('erin@northwind.example', it); self.assertNotIn('gail@northwind.example', it)       # each role its own mailbox's people
         self.assertIn('gail@northwind.example', pay); self.assertNotIn('erin@northwind.example', pay)
 

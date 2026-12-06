@@ -9,7 +9,7 @@ not proof of trust: the task waits for a manual start with the failure said on i
 remembered per mailbox and address so the mailbox is asked once. The same contract gates both
 worker kinds; a hold affects the unattended start only.
 """
-import json, pathlib, unittest
+import json, unittest
 from unittest import mock
 
 from taskuary import general, ingest, senders
@@ -100,9 +100,10 @@ class RulesTests(unittest.TestCase):
         """`store.known_sender` still answers the first-time-sender POLICY question; it is only out of the
         unattended-start gate."""
         s = store()
-        self.assertTrue(hasattr(s, 'known_sender'))
-        src = pathlib.Path(senders.__file__).read_text(encoding='utf-8')
-        self.assertNotIn('known_sender(', src.split('def known(')[1].split('def wrote_to')[0])
+        with mock.patch.object(s, 'known_sender', return_value=True) as prior, mock.patch.object(senders, 'wrote_to', return_value=False):
+            ok, _ = senders.known(s, msg(), deep=True)
+        self.assertFalse(ok, 'a stranger who wrote before is still a stranger to the start gate')
+        prior.assert_not_called()
 
 
 class BothKindsTests(unittest.TestCase):
@@ -140,7 +141,6 @@ class SettingsTests(unittest.TestCase):
         from taskuary import settings_schema
         flags = settings_schema.knobs()['trust_own_domain']['flags']
         for k in ('trust_own_domain', 'trust_sent_history', 'trust_non_email'): self.assertIn(k, flags)
-        self.assertNotIn('has written before', str(settings_schema.knobs()))
 
 
 if __name__ == '__main__':

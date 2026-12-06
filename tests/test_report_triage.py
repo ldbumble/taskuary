@@ -1,14 +1,20 @@
 """A report may become work when its triage line sends the run (reports.LINES - the owner, 2026-10-16); a run sent there is an
 inbound message TRIAGE.md judges, and what triage calls informational stays a row under Reports. test_report_triage_line has the
 line itself. And the Board's Done lane is agent work only."""
-import json, unittest
+import itertools, json, unittest
+from datetime import datetime, timedelta
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import reports, server
 from taskuary.store import MemoryStore
+from tests.fake_clock import fake_clock
 
 TASK_LLM = lambda sys_, usr, **kw: '{"intent": "task", "kind": "coding", "why": "the research names a doc to build"}'
 FYI_LLM = lambda sys_, usr, **kw: '{"intent": "fyi", "why": "a weekly trend, nothing to do"}'
+
+# A RUN IS NAMED BY ITS SECOND (two in one are one arrival): each run here gets a minute of its own on a clock the test sets
+_T0, _TICK = datetime(2026, 10, 20, 8, 0), itertools.count()
+def _own_minute(): return fake_clock(_T0 + timedelta(minutes=next(_TICK)))
 
 
 TRIAGED = {'route': {'triage': {'how': 'always'}}}
@@ -35,8 +41,7 @@ class ReportTriageTests(unittest.TestCase):
         def brain(sys_, usr, **kw): read.append(usr); return '{"intent": "fyi", "why": "a weekly trend, nothing to do"}'
         src = self._src(s, {'type': 'agent', 'title': 'Trends', **TRIAGED})
         def run(words, trigger='schedule'):
-            import time; time.sleep(1.1)           # a run is named by its second
-            with mock.patch.object(reports, 'render_report', return_value=('ran', words)): return reports.run_one(s, src, brain, trigger)
+            with _own_minute(), mock.patch.object(reports, 'render_report', return_value=('ran', words)): return reports.run_one(s, src, brain, trigger)
         run('# Trends\nall steady this week'); run('# Trends\nall steady this week')
         self.assertEqual(len(read), 1)
         rows = s._rows("SELECT * FROM message WHERE Channel='report' ORDER BY MessageId")

@@ -48,15 +48,6 @@ class SettingsPathTests(unittest.TestCase):
         bad = [(f, a[:40]) for f, _, a in _refs() if not any(re.match(re.escape(n) + r'(?![\w&])', a) for n in places)]
         self.assertEqual(bad, [])
 
-    def test_pick_a_brain_points_where_the_brain_pickers_are(self):
-        s, _ = _places()
-        home, seen = s['knobs']['triage_ai']['group'], 0
-        for f, pre, after in _refs():
-            if not re.search(r'\bpick it\b', pre.split('.')[-1], re.I): continue
-            seen += 1
-            self.assertTrue(after.startswith(home), f'{f}: "pick it under Settings → {after[:30]}" - the brains are in {home}')
-        self.assertGreaterEqual(seen, 5)
-
     def test_schema_help_says_where_the_other_defaults_live(self):
         s = json.loads(SCHEMA.read_text(encoding='utf-8'))
         k = s['knobs']

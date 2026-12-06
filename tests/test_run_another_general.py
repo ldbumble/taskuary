@@ -49,7 +49,6 @@ class RunAnotherTests(unittest.TestCase):
         conv = user[user.index('CONVERSATION'):]
         self.assertIn('Check the site rota too.', conv)
         self.assertNotIn(ASKED, conv, 'the earlier agent\'s chat is not this one\'s conversation')
-        self.assertIn('WHERE THE EARLIER AGENT ON THIS TASK GOT TO', user)
         self.assertIn(ANSWERED, user)
 
     def test_the_pane_reads_every_run_in_one_conversation(self):

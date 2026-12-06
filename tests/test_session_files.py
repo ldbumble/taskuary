@@ -6,7 +6,7 @@ spells its directory differently the fix is one entry in sessionfiles.SOURCES.
 """
 import hashlib
 import json
-import time
+import os
 from unittest import mock
 
 import pytest
@@ -72,8 +72,8 @@ def test_the_newest_session_wins_when_a_pane_has_written_more_than_one(tmp_path)
     home, cwd = tmp_path / 'home', tmp_path / 'repo'; cwd.mkdir()
     first = gemini_home(home, cwd, name='session-2026-09-15T10-00-aaaaaaaa.json',
                         body={'sessionId': 'aaaaaaaa-0000-4000-8000-000000000001'})
-    time.sleep(0.02)
-    gemini_home(home, cwd, name='session-2026-09-15T10-30-bbbbbbbb.json',
-                body={'sessionId': 'bbbbbbbb-0000-4000-8000-000000000002'})
+    second = gemini_home(home, cwd, name='session-2026-09-15T10-30-bbbbbbbb.json',
+                         body={'sessionId': 'bbbbbbbb-0000-4000-8000-000000000002'})
+    os.utime(second, (first.stat().st_mtime + 60, first.stat().st_mtime + 60))      # written after the first, whatever the disk's clock grain
     with mock.patch.object(sessionfiles, '_home', return_value=home):
         assert sessionfiles.find('gemini', str(cwd), first.stat().st_mtime - 5).startswith('bbbbbbbb')

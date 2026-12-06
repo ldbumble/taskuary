@@ -812,11 +812,13 @@ def came(store, rids, said: str, base: dict = None) -> str:
     so his no reads "rejected", never "done" (rule 2: his no is told as his own); `came_of_it`, what came of it, said once."""
     from . import card
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
-    st = lambda r: (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
+    # ...A CARD HE NEVER ANSWERED IS NO CALL THAT WENT (the owner, 2026-12-06, as left_open): its call answered {"ok": true, "done": "rv1 set
+    # aside"} - a finished act by every sign a model reads - with his line folded into "what came of it" as if it were his answer to the card
+    aside = [r for r in rows if card.state_of(r) == 'set_aside']
+    st = lambda r: 'never answered' if r in aside else (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
-    # ...and a card Taskuary set aside is told as that, with the way on, in the call that raised it - the one fact end_turn gives (left_open)
-    left = left_open(store, rows[0]['TaskId']).strip() if any(card.state_of(r) == 'set_aside' for r in rows) else ''
-    return _j({**(base or {}), 'done': done, 'came_of_it': '\n\n'.join([said, left]) if left else said})
+    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", 'meanwhile': said})
+    return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -1045,6 +1047,9 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     try: got = json.loads(out)
     except ValueError: got = None
     if isinstance(got, dict) and got.get('ok') is False: _failed(store, tid, name)
+    # ...and one that went makes good the one that failed before it in this turn (the design loop, 2026-12-06: a post refused for its shape,
+    # the work done another way, and every tick after it refused "propose failed in this turn" with a next step that could never be taken)
+    elif isinstance(got, dict) and got.get('ok') is True: _FAILED.pop((id(store), int(tid)), None)
     # ...AND WHEN ITS STEP AFTER HIS PRESS WAKES IT, SAID AS IT STANDS (the design audit, 2026-11-27: `then: "When Gail and Ray reply ..."` ran
     # at his Send, waking the agent with nothing to do): a wait on other people reads wrong here at once
     if isinstance(got, dict) and got.get('ok') and str(then or '').strip():
@@ -1690,7 +1695,9 @@ def left_open(store, tid) -> str:
     r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'action' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
     from .card import state_of
     if r and state_of(r) == 'set_aside':
-        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was set aside unsent by Taskuary when he wrote past it - a waiting card is greyed by any line of his, it is not his no; no card has replaced it.\nNext: propose raises what still applies as a new card")
+        # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
+        # up to finish the task"): never answered - "set aside" and "greyed" read as something decided, and five walks left it there
+        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was never answered: he neither pressed nor dismissed it - it left his screen when he wrote his line, as any waiting card does. Nothing went and no card stands in its place.\nNext: propose puts it in front of him again")
     return ''.join(f' {f}' for f in facts)
 
 

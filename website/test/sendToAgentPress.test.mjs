@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { sendToAgent } from "../src/itemHand.js";
 import { trustPressedAt, trustStarted } from "../src/trustStart.js";
+import { heldTask, openRead } from "../src/taskDetail.js";
 
 const fakeApi = (outcome) => {
   const posted = [];
@@ -46,4 +47,18 @@ test("the press draws its turn at work from the moment it is made, and lets go o
   assert.equal(trustPressedAt(51), 0, "a start the door held draws nothing at work");
   const no = { post: async (url) => (url === "/api/operations" ? { data: { id: "o", version: 1 } } : { data: { status: "error", error: "No AI is connected" } }) };
   await assert.rejects(sendToAgent(no, 51)); assert.equal(trustPressedAt(51), 0, "nor a start refused");
+});
+
+// ...and the chat opens on the start's own answer (server execute_operation `open`): the lines the start wrote - his ask, "You stopped watching
+// it" - stand with the turn at work under them in the first frame, so nothing drawn moves when they land (a walk, 2026-12-05: the dots went down 75 px)
+test("the start's answer is held as the task's open read: the chat draws its lines and turn from it and asks none again", async () => {
+  const items = [{ id: "a:61", kind: "line", text: "Schema sign-off" }, { id: "p:8", kind: "press", text: "You stopped watching it" },
+    { id: "t:1", kind: "turn", state: "starting", steps: [] }];
+  const open = { task: { task: { TaskId: 61 } }, conversation: { rev: "r1", items, pending: [] }, chat: { State: "working" } };
+  const api = { post: async (url) => (url === "/api/operations" ? { data: { id: "o", version: 1 } } : { data: { status: "done", outcome: { started: true, taskId: 61 }, open } }) };
+  const out = await sendToAgent(api, 61);
+  assert.equal(out.started, true);
+  assert.deepEqual(openRead(61, "conv").items.map((x) => x.id), ["a:61", "p:8", "t:1"]);
+  assert.equal(openRead(61, "chat").State, "working"); assert.equal(heldTask(61).task.TaskId, 61);
+  trustStarted(61);
 });

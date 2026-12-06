@@ -6,7 +6,7 @@ The shape: a mail came in, the agent answered with a draft, and nobody touched t
 (clipool.IDLE_SECONDS). The session closes with no report, no learning, no draft touched, no line in the chat and the task as it was.
 Then the owner types a correction, or the sender writes again, and the same run picks the saved conversation back up.
 """
-import json, threading, time, unittest
+import json, unittest
 from unittest import mock
 
 from taskuary import clipool, continuity, general, ingest, llm as llm_mod, senders, terminal, workerstate as ws
@@ -16,8 +16,8 @@ from taskuary.store import MemoryStore
 class Brain:
     "The model on Claude Code: keeps what each turn was handed, and the conversation id its CLI gave it."
     session_id = 'cli-conv-1'
-    def __init__(self, delay=0.0): self.calls, self.delay = [], delay
-    def __call__(self, system, user, **k): time.sleep(self.delay); self.calls.append(user); return 'Here is the plan for the pilot.'   # sleep is the point: a slow model
+    def __init__(self): self.calls = []
+    def __call__(self, system, user, **k): self.calls.append(user); return 'Here is the plan for the pilot.'
 
 
 def store():

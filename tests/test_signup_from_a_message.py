@@ -185,7 +185,7 @@ class TheOffer(unittest.TestCase):
         s.set_setting('general_agent_hands', 'look', 'owner')
         self.assertFalse(general.browser_offered(s, tid, 'cli:claude'))                     # the owner said look only
         s2, theirs, _, _ = world(stranger=True)
-        self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # a stranger's words get no browser
+        self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # a stranger's words get no browser...
 
 
 class TheTurn(unittest.TestCase):
@@ -208,7 +208,7 @@ class TheTurn(unittest.TestCase):
 
     def test_an_unmarked_owners_task_is_offered_the_browser_and_holds_it(self):
         s, tid, sess, system, kw = self.turn()
-        self.assertIn('NO BROWSER IS OPEN', system); self.assertNotIn('A BROWSER IS OPEN', system)
+        self.assertIn(browserview.brief(open_now=False), system); self.assertNotIn(browserview.brief(open_now=True), system)
         self.assertEqual(kw.get('hold_sid'), sess.sid)                                     # Claude's hook holds the submit
         self.assertNotIn(browserview.WANTS, str(s.get_task(tid).get('Tags') or ''))
 
@@ -218,7 +218,7 @@ class TheTurn(unittest.TestCase):
 
     def test_no_agent_browser_and_a_strangers_task_each_say_why(self):
         _, _, sess, system, kw = self.turn(installed=False)
-        self.assertIn('THIS COMPUTER HAS NO BROWSER FOR AGENTS YET', system)
+        self.assertIn(browserview.NOT_SET_UP, system)
         # ...and its hold hook rides anyway: a launch that gained it once a browser came changed its --settings and reopened the warm
         # conversation on a follow-up (2026-11-16) - the hook only asks whether this chat's browser is held
         self.assertEqual(kw.get('hold_sid'), sess.sid)
@@ -251,5 +251,5 @@ class AWarmConversationStaysWarm(unittest.TestCase):
         (sys1, _), (sys2, user2) = seen
         self.assertEqual(sys1, sys2, 'the system the conversation was opened with is the one it goes on with')
         self.assertEqual(first_kw.get('hold_sid'), kw.get('hold_sid'), 'its --settings (the hold hook) the same')
-        self.assertIn('THIS COMPUTER HAS NO BROWSER FOR AGENTS YET', sys1)
-        self.assertIn('NO BROWSER IS OPEN for this task yet', user2, 'the browser now there is told in the turn')
+        self.assertIn(browserview.NOT_SET_UP, sys1)
+        self.assertIn(browserview.brief(open_now=False), user2, 'the browser now there is told in the turn')

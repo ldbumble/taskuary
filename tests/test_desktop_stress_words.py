@@ -17,8 +17,8 @@ def test_claudes_retries_are_said_while_it_cannot_reach_its_servers():
 
 
 class Ses:
-    def __init__(self): self.sent, self.tried = [], False
-    def send_prompt(self, text, *a, **kw): self.tried = True; raise RuntimeError("claude: API Error: Connection refused (ECONNREFUSED)")
+    def __init__(self): self.sent = []
+    def send_prompt(self, text, *a, **kw): self.sent.append(text); raise RuntimeError("claude: API Error: Connection refused (ECONNREFUSED)")
 
 
 class ContinueFailure(unittest.TestCase):
@@ -27,11 +27,12 @@ class ContinueFailure(unittest.TestCase):
         the turn's failure is its run's to say, with Try again."""
         s = MemoryStore(); tid = s.create_task({'Title': 'Folder summary', 'Kind': 'general', 'Status': 'open'}, 'router')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Read three of nine files.')
-        with mock.patch.object(server, 'store', s), mock.patch.object(general, 'start_session', return_value=(ses := Ses())), \
+        ses = Ses()
+        with mock.patch.object(server, 'store', s), mock.patch.object(general, 'start_session', return_value=ses), \
              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
             self.assertEqual(TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={}).status_code, 200)
-            self.assertTrue(until(lambda: ses.tried))                        # ...the turn was tried, and failed
-            self.assertTrue(stays(lambda: not any('could not continue' in c['Body'] for c in s.list_comments(tid)), 0.3))
+            self.assertTrue(until(lambda: ses.sent), 'the turn was never sent')
+            self.assertTrue(stays(lambda: not any('could not continue' in c['Body'] for c in s.list_comments(tid)), 0.2))
 
     def test_a_session_that_cannot_start_still_says_so(self):
         s = MemoryStore(); tid = s.create_task({'Title': 'Folder summary', 'Kind': 'general', 'Status': 'open'}, 'router')

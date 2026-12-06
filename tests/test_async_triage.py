@@ -180,7 +180,7 @@ class LaneTests(unittest.TestCase):
             c, k = map(int, re.findall(r'\[(\d+)-(\d+)\]', usr_)[-1])
             with lk:
                 self.assertNotIn(c, live, f'conversation {c} judged twice at once'); live[c] = k
-            time.sleep(wait)   # sleep is the point: a model that takes `wait` seconds, so the lanes show in the wall time
+            time.sleep(wait)                            # the sleep is the point: a model slow enough for two calls to overlap
             with lk: live.pop(c); log.append((c, k))
             return '{"intent": "task", "why": "a concrete ask", "title": "Check the ledger"}'
         return f, log
@@ -208,7 +208,7 @@ class LaneTests(unittest.TestCase):
         live, most, lk = [0], [0], threading.Lock()
         def f(sys_, usr_, **kw):
             with lk: live[0] += 1; most[0] = max(most[0], live[0])
-            time.sleep(0.2)   # sleep is the point: a judgement long enough for a second lane to overlap it
+            time.sleep(0.2)                             # the sleep is the point: a model slow enough for two calls to overlap
             with lk: live[0] -= 1
             return '{"intent": "fyi", "why": "nothing asked"}'
         self.assertEqual(ingest.drain(self.s, llm=f), 3)

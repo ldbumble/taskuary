@@ -15,10 +15,9 @@ which is what opens the same named browser restored from the owner's own profile
 import json, os, unittest
 from unittest import mock
 
-from tests.waiting import until
-
 from taskuary import blackboard, browserview, general, ingest, reports, selfclose, terminal, triage, workflows
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def store():
@@ -411,15 +410,14 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
             browsergate.HANDS['turn:x'] = {'tid': 7, 'sid': 'run-b', 'kind': 'turn', 'site': 'portal.example'}
             with mock.patch.object(workerstate, 'open_requests', return_value=[]), mock.patch.object(workerstate, 'events', return_value=[]):
                 self.assertTrue(browsergate._close(mock.Mock(), 7, 'turn:x', 'done on the page'))
-            until(lambda: len(kept) >= 2)
+            until(lambda: len(kept) >= 2, 2)
             self.assertEqual(sorted(kept), ['run-a', 'run-b'])
             kept.clear(); opened = {'on': True}
             with mock.patch.object(browserview, 'KEEP_EVERY', .02), mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: {'open': opened['on']}):
                 browserview.clock('run-c')
-                until(lambda: len(kept) >= 2)
-                self.assertGreaterEqual(len(kept), 2)
+                self.assertGreaterEqual(len(until(lambda: len(kept) >= 2 and kept, 2) or kept), 2)
                 opened['on'] = False
-                self.assertTrue(until(lambda: 'run-c' not in browserview._CLOCKS))   # a closed browser stops its clock
+                self.assertTrue(until(lambda: 'run-c' not in browserview._CLOCKS, 5))    # a closed browser stops its clock
             kept.clear(); (self.dir / 'tq-run-d.stream').write_text('9')
             with mock.patch.object(browserview, 'program', return_value='agent-browser'), mock.patch.object(browserview.spawn, 'output', return_value=(0, '')):
                 browserview.close('run-d')

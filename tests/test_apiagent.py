@@ -4,14 +4,14 @@ A client on an API card alone - no CLI on the machine - asked its agent to sign 
 told "logging in cannot be done from here - paste the claim information" (2026-11-09). The browser road was there; the API brain had
 no way onto it.
 """
-import json, threading, time, unittest
+import json, threading, unittest
 from pathlib import Path
 from unittest import mock
 
 from taskuary import apiagent, browserview as bv, llm
 from taskuary.store import MemoryStore
-from tests.test_linked_documents import pdf
 from tests.waiting import until
+from tests.test_linked_documents import pdf
 
 
 class _R:
@@ -714,7 +714,7 @@ class TheSessionTests(unittest.TestCase):
             for line in ('draft the launch posts', 'any luck?'):
                 try: self._down_session(s, tid).send_prompt(line, echo=False)
                 except Exception: pass
-                time.sleep(0.3)                          # sleep is the point: each failed try is earlier than the one that answers
+                time.sleep(0.3)                         # the sleep is the point: each failed try's stamp must differ from the next
         last_try = time.time()
         with self._patched(Up()):
             self._down_session(s, tid).send_prompt(general.RETRY_ASK, as_owner=False, echo=False)
@@ -749,10 +749,10 @@ class TheSessionTests(unittest.TestCase):
         seen = []
         def brain(system, user, **kw): seen.append(system); return 'Here is the plan.'
         with mock.patch.object(capabilities, 'other_ais', return_value=[]): self._turn(brain)
-        self.assertIn(capabilities.HANDS['none'], seen[0]); self.assertNotIn('Claude Code', seen[0])
-        self.assertNotIn(apiagent.BRIEF, seen[0])
+        self.assertIn(capabilities.HANDS['none'], seen[0]); self.assertIn('No other AI is connected here', seen[0])
+        self.assertNotIn('switch this task to one?', seen[0]); self.assertNotIn(apiagent.BRIEF, seen[0])
         with mock.patch.object(capabilities, 'other_ais', return_value=['Claude Code']): self._turn(brain)
-        self.assertIn('Claude Code', seen[1])
+        self.assertIn('Another AI could do this task: Claude Code - he picks it in the Agent menu on this task.', seen[1])
 
     def test_what_it_states_can_be_checked_so_it_is_told_the_day_the_addresses_and_the_roads_here(self):
         """The API walk, 2026-11-19: an email said "Thursday, March 12" (a Friday); "I guessed Ray's address" of a man whose invite was on the
@@ -774,6 +774,7 @@ class TheSessionTests(unittest.TestCase):
             session.send_prompt('can we move it to Friday?', echo=False)
         self.assertIn(f"TODAY: {datetime.now().strftime('%A %d %B %Y')}", seen[0])
         self.assertIn('Ray Colton <ray@northwind.example>', seen[0])
+        self.assertIn('An AI CLI - a shell, files and a browser on this computer - can be installed from', seen[0])
         # ...and no hint at a tool or a setting it was not asked about (walk 9, 2026-11-23: a routine and Developer mode on every task)
         self.assertNotIn('save_routine', seen[0]); self.assertNotIn('Developer mode', seen[0])
 
@@ -962,9 +963,9 @@ class TheHandsTests(unittest.TestCase):
     def press(self, verb):
         "His press on the held card while the call waits at the call (presswait)."
         def go():
+            from taskuary import verdicts
             if (rows := until(lambda: self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,)), 20)):
-                from taskuary import verdicts
-                return verdicts.decide(self.s, rows[0], verb)
+                verdicts.decide(self.s, rows[0], verb)
         threading.Thread(target=go, daemon=True).start()
 
     def test_a_command_the_cli_would_hold_waits_at_the_call_and_his_no_is_its_answer(self):
@@ -1753,7 +1754,7 @@ class ABrowserThatHangsNeverHoldsTheTurn(unittest.TestCase):
              mock.patch.object(bv, 'close', lambda sid, tid=None: closed.append(sid)), mock.patch.object(apiagent, 'PAGE_WAIT', 0.6), \
              mock.patch.object(apiagent, 'LAUNCH', 0.4):
             t0 = time.monotonic(); said = agenttools.call(s, tid, 'browser', a, {}); took = time.monotonic() - t0
-            release.set(); time.sleep(0.3)             # sleep is the point: a bounded look - the late act runs on, and what it sends next is in `ran`
+            release.set(); time.sleep(0.3)              # the sleep is the point: a bounded look - the late act gets its chance to reach the browser, and must not
         return said, took, ran, closed
 
     def test_an_open_onto_a_browser_that_never_answers_is_not_done_within_its_bound_and_the_browser_is_closed(self):

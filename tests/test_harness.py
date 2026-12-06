@@ -6,10 +6,10 @@ except ImportError: import tomli as tomllib
 from unittest import mock
 
 import pytest
+from tests.waiting import until
 
 from taskuary import agents, cliinstall, config, harness, llm, relay
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 KEY = 'sk-card-secret-0001'
 
@@ -185,7 +185,7 @@ def test_a_card_switched_off_starts_no_install(monkeypatch):
     monkeypatch.setattr(cliinstall, 'start', lambda n, **k: started.append(n))
     s = MemoryStore(); cid = _card(s); s.save_connector({'ConnectorId': cid, 'Active': 0}, 't')
     line = harness.line(s, _row(s, cid))
-    assert started == []
+    assert started == [] and 'once this card is on' in line['line']
 
 
 def test_a_card_whose_harness_is_not_here_never_runs_its_agent_on_the_gateway_its_task_waits_for_the_cards_install(monkeypatch):
@@ -201,10 +201,11 @@ def test_a_card_whose_harness_is_not_here_never_runs_its_agent_on_the_gateway_it
     with mock.patch.object(llm, 'make_cli_llm') as cli, mock.patch.object(llm, 'make_llm') as api, pytest.raises(harness.NotReady) as e:
         llm._build_llm(s, f'connector:{cid}', keep='general:7', task_id=7, gear='main', cli_tools=True)
     assert not api.called and not cli.called
-    assert 'HIPAA AI' in str(e.value) and 'Codex' in str(e.value)
+    assert str(e.value) == "HIPAA AI's Codex isn't on this computer yet. Open HIPAA AI on Connections and press Install Codex - this task starts once it is ready."
     assert e.value.fix == {'label': 'Open HIPAA AI', 'href': f'#connector={cid}'}
     h = harness.line(s, _row(s, cid))
     assert (h['install'], h['installed'], h['installable'], h['updatable']) == ('codex', False, True, False)
+    assert 'wait' in h['line'] and 'simpler agent' not in h['line'] and "Taskuary's own" not in h['line']
     # ...installing, it says so; installed, the card offers its Update and the task's start goes ahead
     monkeypatch.setattr(cliinstall, 'state', lambda: {'phase': 'installing', 'name': 'codex'})
     assert str(harness.not_ready(s, cid, harness.why_not(s, cid))) == "HIPAA AI's Codex is installing - this task starts once it is ready."
@@ -289,8 +290,8 @@ def test_a_cards_codex_that_cannot_read_the_settings_taskuary_wrote_waits_for_it
     monkeypatch.setattr(spawn, 'run', lambda cmd, **k: SimpleNamespace(returncode=1 if cmd[1:] == ['features', 'list'] else 0, stdout='', stderr=said))
     s = MemoryStore(); cid = _card(s)
     with pytest.raises(harness.NotReady) as e: harness.ensure(s, f'connector:{cid}')
-    assert 'unknown variant `mxc`' in str(e.value)                 # ...the CLI's own words ride in it
-    assert agents.agent_row(s, f'card-{cid}') is None
+    assert str(e.value).startswith("HIPAA AI's Codex could not start (it could not read its settings: Error loading configuration")
+    assert 'press Update Codex' in str(e.value) and agents.agent_row(s, f'card-{cid}') is None
     assert harness.line(s, _row(s, cid))['fault'] is True
     monkeypatch.setattr(spawn, 'run', lambda cmd, **k: SimpleNamespace(returncode=0, stdout='', stderr=''))
     monkeypatch.setattr(harness.os.path, 'getmtime', lambda p: 2.0)            # ...his Update: a new binary, asked again
@@ -411,7 +412,7 @@ def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_i
     said = json.loads(out)['input'][1]['output']
     assert n and model == 'm' and said.startswith(agenttools.NOT_DONE) and 'unsupported' not in said
     # ...one of Taskuary's own is said as there, not listed yet - never "no tool named calendar" (walk 29: "calendar tools are not connected")
-    assert 'no tool named' not in said and agenttools.NEXT_STEP in said and 'calendar' in said, said
+    assert 'no tool named' not in said and "it is Taskuary's" in said and f'{agenttools.NEXT_STEP}call calendar again' in said, said
     body = body.replace('mcp__taskuary__calendar', 'not_a_tool')
     said = json.loads(relay.masked(body.encode(), {})[0])['input'][1]['output']
     assert 'no tool named' in said and f'{agenttools.NEXT_STEP}find_tools' in said, said
@@ -448,7 +449,7 @@ def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
         out = json.loads(relay.masked(body, {})[0])
         again = json.loads(relay.masked(json.dumps(out).encode(), {})[0])
     ds = {t['name']: t['description'] for t in out['tools']}
-    assert ds['exec_command'].startswith('Runs a command in a PTY.') and 'PowerShell' in ds['exec_command'] and ds['search_messages'] == 'Search mail.'
+    assert ds['exec_command'] == 'Runs a command in a PTY. Commands run in Windows PowerShell on Windows.' and ds['search_messages'] == 'Search mail.'
     assert again['tools'][0]['description'] == ds['exec_command'], 'said once, the same bytes every turn'
 
 
@@ -521,7 +522,7 @@ def test_a_card_whose_harness_runs_here_takes_a_coding_level_and_says_so(here, m
     assert brainroute._said(s, f'cli:card-{cid}') == 'HIPAA AI'
     monkeypatch.setattr(harness, 'ON', False)                    # no harness can run here: the card has no shell for coding
     assert next(b for b in brainroute.brains(s) if b['pick'] == p)['coding'] is False
-    assert brainroute._level(s, 'coding', 'strong', None, None, hands, None)[1]
+    assert 'has no shell' in brainroute._level(s, 'coding', 'strong', None, None, hands, None)[1]
 
 
 # THE RELAY KEEPS WHAT EACH CALL CAME BACK AS (walk 27): Codex says any 500 as "We're currently experiencing high demand", and the relay let an
@@ -561,7 +562,7 @@ def test_the_relay_keeps_each_calls_status_its_model_and_the_endpoints_own_reaso
     assert _call(s, cid, _Said(400, said), model='gpt-x') == (400, said), 'the refusal goes back to the CLI as the very bytes it came as'
     last = relay.heard(cid)[-1]
     assert (last.model, last.status, last.path) == ('gpt-x', 400, 'responses')
-    assert 'Invalid model name passed in model=gpt-x' in failures.refused(relay.failure(cid, t0))
+    assert failures.refused(relay.failure(cid, t0)).startswith('HIPAA AI refused the request - it said: /responses: Invalid model name passed in model=gpt-x')
     assert _down(relay.failure(cid, t0)) == '', 'a refused request is said once, never tried again by itself'
 
 
@@ -575,7 +576,7 @@ def test_a_key_the_gateway_tells_no_total_shows_what_its_calls_were_said_to_cost
     paid = _Said(200, b'data: ok\n\n'); paid.headers = {**paid.headers, 'x-litellm-response-cost': '0.125'}
     for _ in range(2): _call(s, cid, paid)
     _call(s, cid, _Said(200, b'data: ok\n\n'))                     # ...a call that said no cost and no usage is one with no price (walk 29)
-    assert until(lambda: json.loads(s.get_setting(llm.SPENT.format(cid)) or '{}').get('unpriced'), 2), 'priced behind the answer, on a thread of its own (relay.metered)'
+    until(lambda: json.loads(s.get_setting(llm.SPENT.format(cid)) or '{}').get('unpriced'), 2)    # ...priced behind the answer's end, on a thread of its own (relay.metered)
     s._exec("INSERT INTO brainroute (At, Job, Pick, Cost) VALUES (?, 'triage', ?, 0.01)", (time.strftime('%Y-%m-%d %H:%M:%S'), f'connector:{cid}'))
     refused = type('R', (), {'status_code': 403, 'text': '{"error": {"message": "Virtual key is not allowed to call this route"}}',
                              'json': lambda self: {'error': {}}})()
@@ -607,7 +608,7 @@ def test_a_gateway_down_is_tried_again_and_the_relays_own_failure_is_never_a_bar
     assert isinstance(relay.failure(cid, t0), llm.ProviderDown) and _down(relay.failure(cid, t0)) == general.DOWN[2]
     # ...the walk's own shape: the socket under the call raised what no request library names - said in words, never let out as a 500
     st, back = _call(s, cid, RuntimeError("blocked outbound socket connection to ('2001:db8::1', 443, 0, 0)"))
-    assert st == 502 and json.loads(back)['error']['message']
+    assert st == 502 and 'Taskuary could not send the call on' in json.loads(back)['error']['message']
     assert isinstance(relay.failure(cid, t0), llm.ProviderDown) and _down(relay.failure(cid, t0)) == general.DOWN[2]
     assert _call(s, cid, requests.ConnectionError('no route'))[0] == 502 and _down(relay.failure(cid, t0)) == general.DOWN[3]
 
@@ -660,7 +661,8 @@ for line in sys.stdin:
     elif meth == "tools/list": send({"jsonrpc": "2.0", "id": i, "result": {"tools": [{"name": "ask_owner", "description": "a card",
                                      "inputSchema": {"type": "object", "properties": {}}}]}})
     elif meth == "tools/call":
-        time.sleep(5); send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "He answered: Thursday at ten."}]}})
+        time.sleep(5)        # the sleep is the point: his press comes 5s later, past the code cell's 1s yield
+        send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "He answered: Thursday at ten."}]}})
     elif i is not None: send({"jsonrpc": "2.0", "id": i, "result": {}})
 '''
 

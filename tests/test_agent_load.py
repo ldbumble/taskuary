@@ -3,9 +3,9 @@ add this in settings." An agent's own subagents count against "Agents at once" a
 import threading, time
 from types import SimpleNamespace as NS
 from unittest import mock
-from tests.waiting import until
 from taskuary import blackboard as bb, ingest, terminal
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 def home(**kw):
     s = MemoryStore()
@@ -63,14 +63,14 @@ def test_a_full_queue_fills_every_free_slot_and_each_freed_one_at_once():
         ses = NS(alive=True, task_id=tid, subagents=[], phase=lambda: 'working')
         terminal.SESSIONS[f'general:{tid}'] = ses
         with lock: peak[0] = max(peak[0], bb.live_count())
-        time.sleep(1.0)                                                         # sleep is the point: a turn that takes a second
+        time.sleep(1.0)                                                         # the sleep is the point: a turn that holds its slot while the rest queue
         ses.phase = lambda: 'parked'; ended.append(tid); bb.freed(st)           # the turn ends, its slot frees (general.send_prompt)
         return True
     # ...AT ONCE: a freed slot's own drain runs; the slow retry (its seconds-long timer) never fires, so only a start on the free fills a slot
     retries = []
     def later(st, delay=2.0): threading.Thread(target=bb._safe, args=(st,)).start() if delay < 1 else retries.append(delay)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(ingest, '_start_general', side_effect=turn),          mock.patch.object(bb, 'drain_later', later):
-        bb.drain(s); until(lambda: len(ended) >= 12, 30)
+        bb.drain(s); until(lambda: len(ended) == 12, 30)
     assert sorted(ended) == sorted(tids), f'{len(ended)} of 12 ran on freed slots alone (retries asked: {retries})'
     assert peak[0] == 4, peak                                                    # every free slot filled, never one over the cap
     assert not s.queued_dispatches()

@@ -93,7 +93,8 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(out['say'], 'Dana wants the corrected file; the draft below says "Attached." - I would send it.')
         self.assertEqual(out['options'], ['send it', 'redraft it'])
         # the model saw the item, the draft and the pile - and was told what it is
-        self.assertIn('Attached.', seen['user'])
+        self.assertIn('I am Taskuary', seen['system']); self.assertIn('## What I see', seen['system'])   # COUNSEL.md's own facts now (PW-248/256), then the contract
+        self.assertIn('THE DRAFT', seen['user']); self.assertIn('Attached.', seen['user'])
         self.assertIn('Can you send the corrected file?', seen['user'])
         # shown once: a reply for your yes stays in the pipe, in its place - shown is not acted on, and nothing is "passed" (2026-10-30)
         self.assertEqual([i['key'] for i in funnel.build(s)['items']], [out['item']['key']])
@@ -435,6 +436,7 @@ class BrainTests(unittest.TestCase):
             self.assertEqual((seen['name'], seen['model'], seen['resume'], seen['cwd']), ('claude', None, None, None))   # the CLI's own model - none named (2026-12-02) - tools off
             self.assertEqual(seen['extra'], ['--include-partial-messages'])     # its words drawn as they are written (agents.spoken)
             self.assertTrue(str(seen['keep']).startswith(f'{concierge.LIVE_KEY}:'))    # one live CLI process per chat (clipool)
+            self.assertIn('I am Taskuary', seen['system'])
             concierge.say(s, 'and when did she send it?', key=f'review:{r}')                            # ...and the same conversation, resumed
             self.assertEqual((seen['name'], seen['model'], seen['resume'], seen['cwd']), ('claude', None, 'sess-1', None))   # tools off
             self.assertNotIn('WHAT YOU CAN DO YOURSELF', seen['system'])                                # ...so it is not told it has any
@@ -444,6 +446,7 @@ class BrainTests(unittest.TestCase):
             self.assertEqual(seen['resume'], 'sess-1')                                                   # the next turn resumes it
             self.assertIsNone(seen['cwd'])                                                               # a typed ask too: tools off, the assistant runs nothing
             self.assertNotIn('WHAT YOU CAN DO YOURSELF', seen['system'])
+            self.assertIn('Their press on a button does the acting', seen['system'])       # COUNSEL.md's own facts (PW-248/256); it said "I have no tools" until 2026-09-24
         s.set_setting('assistant_ai', 'connector:3', 't')
         self.assertTrue(concierge.is_cli(s))                                                            # the old dock's pick is not this page's
         s.set_setting(concierge.AI_KEY, 'connector:3', 't')
@@ -503,8 +506,8 @@ class BrainTests(unittest.TestCase):
             self.assertIn('I reran it', lines[1]['say'])
             with mock.patch('taskuary.reports.run_report_source', return_value={'ran': True, 'message_id': m}) as ran:
                 out = c.post(f'/api/reports/{sid}/rerun').json()
-                until(lambda: ran.called)                                                                # ...run behind the answer
-            self.assertEqual((out['queued'], out['title']), (True, 'GitHub Trending')); self.assertTrue(ran.called)   # queued, run in the background
+                self.assertTrue(until(lambda: ran.called))
+            self.assertEqual((out['queued'], out['title']), (True, 'GitHub Trending'))   # queued, run in the background
             self.assertEqual(c.post('/api/reports/999/rerun').status_code, 404)
 
 

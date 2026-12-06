@@ -67,7 +67,7 @@ class EveryRoadFilesItOnceTests(unittest.TestCase):
         sess = general.GeneralSession(self.s, self.tid); sess.pick, sess.provider = 'cli:claude', 'Claude Code'
         with mock.patch.object(llm, 'build_llm', return_value=lambda system, user, **k: 'answered'), mock.patch.object(handbook, 'enabled', return_value=False):
             sess.write(LINE + '\r')
-            self.assertTrue(until(lambda: any(c['ActorType'] == general.ASSISTANT_TYPE for c in self.s.list_comments(self.tid))))
+            until(lambda: any(c['ActorType'] == general.ASSISTANT_TYPE for c in self.s.list_comments(self.tid)), 5)
         self.assertEqual(mine(self.s, self.tid), [LINE])
 
     def test_a_line_typed_while_it_works_keeps_its_files_when_the_turn_ahead_takes_it(self):
@@ -75,11 +75,13 @@ class EveryRoadFilesItOnceTests(unittest.TestCase):
         it. They were dropped: the turn that took the line carried only its own (send_prompt's queue kept the words alone)."""
         sess = general.GeneralSession(self.s, self.tid); sess.pick, sess.provider = 'cli:claude', 'Claude Code'
         seen, gate = [], threading.Event()
-        def brain(system, user, **k): seen.append(user); gate.wait(10); return 'answered'       # the turn ahead works until both lines wait
+        def brain(system, user, **k): seen.append(user); gate.wait(10); return 'answered'      # the first turn works until both lines wait behind it
+        kept = lambda: len(general.waiting_lines(self.s, self.tid))
         with mock.patch.object(llm, 'build_llm', return_value=brain), mock.patch.object(handbook, 'enabled', return_value=False):
-            first = threading.Thread(target=lambda: sess.send_prompt('look at the sheet')); first.start(); self.assertTrue(until(lambda: seen))
+            first = threading.Thread(target=lambda: sess.send_prompt('look at the sheet')); first.start()
+            self.assertTrue(until(lambda: seen and not kept()), 'the first turn is at work, its own line taken')
             more = [threading.Thread(target=lambda w=w, a=a: sess.send_prompt(w, attachments=a)) for w, a in ((LINE, ['C:/x/one.png']), ('and this one', ['C:/x/two.png']))]
-            for n, t in enumerate(more, 1): t.start(); self.assertTrue(until(lambda: len(general.waiting_lines(self.s, self.tid)) == n))
+            for n, t in enumerate(more, 1): t.start(); self.assertTrue(until(lambda: kept() == n and sess.waiting_turns == n))
             gate.set()
             for t in [first, *more]: t.join(15)
         self.assertEqual(mine(self.s, self.tid), ['look at the sheet', LINE, 'and this one'])

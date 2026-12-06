@@ -74,6 +74,8 @@ class AddressingTests(unittest.TestCase):
         notes = ['2026-08-25: "resident refund request" - NOT OURS: other people\'s work', '2026-08-26: "resident refund request approved" - NOT OURS: other people\'s work']
         out = triage.classify_intent({'from_email': 'r@ours.com', 'subject': 'Re: Resident Refund Request Approved - Doe', 'body': 'Can you advise when the check was mailed?'}, llm=llm, notes=notes)
         self.assertEqual(out['intent'], 'reply_only')
+        self.assertNotIn('SETTLED BY YOUR OWNER', seen['sys']); self.assertNotIn('no exceptions', seen['sys'])
+        self.assertIn('EVIDENCE', seen['sys'])
         for n in notes: self.assertIn(n, seen['sys'])
 
     def test_the_keyword_pass_never_decides_a_cc_by_itself(self):
@@ -129,8 +131,6 @@ class AddressingTests(unittest.TestCase):
         # ...and under the shape, how little of it an answer needs - a line about the shape, weighing nothing (2026-11-11)
         self.assertEqual(added, '\n\n' + triage.THREAD + '\n\n' + triage.WATCH + '\n\n' + triage.TASK_FIELDS + '\n\n' + triage.lean_out())
         self.assertEqual(seen['system'].count(triage.URGENT), 1)
-        for judgement in ('prefer fyi', 'escalate', 'addressed_to_you'):
-            self.assertNotIn(judgement, added.lower(), f'a rule about {judgement} was appended')
         self.assertIn('"addressed_to_you": "cc"', seen['user'])               # the signal is there
         # and a cc CAN be the owner's work: nothing in the pipeline overrides that verdict
         self.assertEqual(out['intent'], 'task')

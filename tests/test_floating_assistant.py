@@ -99,18 +99,24 @@ class FloatingAssistantTests(unittest.TestCase):
         senders.vouch(store, store.list_messages(tid))      # ...a stranger's card waits behind Trust (origin.hold)
         store.add_comment(tid, 'coding', 'agent', 'AGENT REPORT\nCorrected the CSV escaping and added a regression test.')
         snapshot = general.dock_snapshot(store)
+        self.assertIn('NEEDS THE OWNER NOW', snapshot)
         self.assertIn('Export still broken', snapshot)
+        self.assertIn('ACTIVE TASKS', snapshot)
         self.assertIn('TQ-0001 | waiting | important | Fix the export', snapshot)
+        self.assertIn('PENDING REVIEW', snapshot)
         self.assertIn('rv1 | TQ-0001', snapshot)
-        self.assertIn('Attached.', snapshot)
+        self.assertIn('Draft ready: Attached.', snapshot)
+        self.assertIn('RECENT TIMELINE', snapshot)
+        self.assertIn('RECENT AGENT OUTPUT', snapshot)
         self.assertIn('Corrected the CSV escaping', snapshot)
 
-    def test_dock_prompt_contains_the_fresh_snapshot(self):
+    def test_dock_prompt_teaches_links_and_contains_the_fresh_snapshot(self):
         store = MemoryStore()
         tid = store.create_task({'Title': 'Taskuary guide', 'Kind': 'general', 'Status': 'open',
                                  'SourceRef': general.DOCK_TAG}, 'owner')
         work = store.create_task({'Title': 'Review launch plan', 'Kind': 'general', 'Status': 'open'}, 'owner')
         system, user = general._prompt(store, tid)
+        self.assertIn('WORKSPACE SNAPSHOT', user)
         self.assertIn(f'TQ-{work:04d}', user)
 
     def test_starting_the_dock_session_does_not_put_it_on_the_timeline(self):

@@ -8,8 +8,8 @@ from unittest import mock
 from taskuary import agentdesktop as ad, clis, hooks, proposals, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
+from tests.waiting import stays, until
 from test_browser_gate import Brain, verdict
-from tests.waiting import until
 
 
 def one(store, act, ctl, brain=None, **kw): return ad.judge(store, [act], [ctl], brain, **kw)[0]
@@ -105,8 +105,7 @@ class Holding(unittest.TestCase):
             return ad.check(self.s, self.tid, 'run1', cmd, Brain(None))
 
     def heard(self):
-        until(lambda: self.told, 5)
-        return self.told
+        return until(lambda: self.told, 5)
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
     def denied(self, out): return out['hookSpecificOutput']['permissionDecision'] == 'deny'
@@ -118,7 +117,7 @@ class Holding(unittest.TestCase):
         self.assertIn("the owner's to press", self.check()['hookSpecificOutput']['permissionDecisionReason'])
         self.assertEqual(self.check('agent-desktop snapshot --app Notepad -i'), {})
         (card,) = self.pending()                                                             # ...one card, however often it is tried
-        self.assertEqual(json.loads(card['DraftText'])['action'], 'use_desktop')
+        self.assertEqual(json.loads(card['DraftText'])['action'], 'use_desktop'); self.assertIn('let this task use your desktop', card['Reason'])
         with installed(): proposals.execute(self.s, card, 'owner')
         self.assertTrue(ad.wanted(self.s.get_task(self.tid))); self.assertTrue(ad.card(self.s)['Active'])
         self.assertEqual(self.check(v={'irreversible': False, 'sure': True, 'what': 'types'}), {})
@@ -208,7 +207,7 @@ class Holding(unittest.TestCase):
         run.assert_not_called()
         # ...told as his own with the agent's next turn: his no never wakes it (the owner, 2026-11-26)
         from taskuary import events
-        self.assertEqual(self.heard(), []); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
+        self.assertTrue(stays(lambda: not self.told)); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
 
     def test_his_yes_to_a_press_in_an_app_stands_for_the_task_and_his_no_is_told_not_asked_again(self):
         # the roads audit, 2026-11-19 (#7): the desktop gate asks the one rule the browser's and the shell's do (gate.decide)
@@ -289,8 +288,8 @@ class TheMark(unittest.TestCase):
         with installed():
             self.assertNotIn('agent-desktop', terminal.seed_text(self.s, self.tid, cli='claude'))
             ad.mark(self.s, self.tid)
-            self.assertIn('agent-desktop', terminal.seed_text(self.s, self.tid, cli='claude'))
-            self.assertIn('agent-desktop', terminal.seed_text(self.s, self.tid, cli='codex'))
+            self.assertIn('HELD for the owner', terminal.seed_text(self.s, self.tid, cli='claude').split('agent-desktop', 1)[1])
+            self.assertIn('HELD for the owner', terminal.seed_text(self.s, self.tid, cli='codex').split('agent-desktop', 1)[1])
 
     def test_the_owner_marks_it_and_an_agent_cannot(self):
         from taskuary import guard

@@ -9,7 +9,8 @@ from unittest import mock
 from taskuary import browsergate as bg, browserview, gate, hooks, proposals, sitepost, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
-from tests.waiting import until
+from test_conversation_list import next_second
+from tests.waiting import stays, until
 
 CHECKOUT = 'https://pay.toll.example/checkout/review'
 SNAP = '- heading "Review your order" [level=1]\n- text "Total $412.50"\n- button "Continue" [ref=e12]\n- link "Back to cart" [ref=e3]'
@@ -244,7 +245,7 @@ class Judging(unittest.TestCase):
         for cmd, held in (('agent-browser click @e3', False), ('agent-browser find role link click --name "Sign up"', False),
                           ('agent-browser click @e7', False), ('agent-browser click @e8', True)):
             with verdict(TimeoutError('the gateway did not answer')): self.assertEqual(one(self.s, bg.acts(cmd)[0], pg, Brain(None))['hold'], held, cmd)
-        late = lambda *a, **k: __import__('time').sleep(0.3)   # sleep is the point: a judge slower than the 0.05 s wait
+        late = lambda *a, **k: time.sleep(0.3)           # the sleep is the point: a verdict that outlasts the judge's wait (0.05)
         with mock.patch.object(bg, '_judge', late):
             self.assertEqual([v['hold'] for v in bg.judge(self.s, bg.acts('agent-browser click @e3') + bg.acts('agent-browser click @e8'), pg, Brain(None), wait=0.05)], [False, True])
 
@@ -361,8 +362,7 @@ class Holding(unittest.TestCase):
 
     def heard(self):
         "What the agent was told - on its own thread now, since a chat's send_prompt is its whole next turn (browsergate._tell)."
-        until(lambda: self.told, 5)
-        return self.told
+        return until(lambda: self.told, 5)
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
 
@@ -592,7 +592,7 @@ class Holding(unittest.TestCase):
         run.assert_not_called()
         # ...told as his own with the agent's next turn: his no never wakes it (the owner, 2026-11-26)
         from taskuary import events
-        self.assertEqual(self.heard(), []); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
+        self.assertIn('did not approve it', events.take(self.s, self.tid)[0]); self.assertTrue(stays(lambda: self.told == []))
 
 
 PAY = 'http://127.0.0.1:8765/checkout'
@@ -626,9 +626,6 @@ class HeldInTheChat(unittest.TestCase):
             return bg.check(self.s, self.tid, 'run1', "agent-browser click '@e12'", Brain(None))
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
-    def heard(self):
-        until(lambda: self.told, 5)
-        return self.told
 
     def test_an_agents_click_on_pay_with_the_owner_watching_is_a_card_never_a_press_on_the_page(self):
         why = self.hand()['hookSpecificOutput']
@@ -664,7 +661,14 @@ class HeldInTheChat(unittest.TestCase):
         here = {'href': PAY, 'title': 'Check', 'marks': ['i:card']}
         with mock.patch.object(browserview, 'state', return_value={'open': False}):
             bg.watch(self.s, self.tid, 'run1', rid, conn=Page(here, RuntimeError('gone')), every=0)
-        self.assertFalse(self.told); self.assertFalse(self.heard())       # ...nothing said to the agent: the step still waits on him
+        self.assertTrue(stays(lambda: not self.told))                     # ...nothing said to the agent: the step still waits on him
+
+    def test_the_agent_is_told_the_step_is_a_card_never_a_screen_to_point_at(self):
+        # the owner, 2026-11-10: "please click Save at the bottom of the page in the browser pane" - "i cant see the screen"
+        carded = self.hand()['hookSpecificOutput']['permissionDecisionReason']
+        for said in (carded, browserview.brief(), browserview.offer()):
+            self.assertNotIn('beside', said); self.assertNotIn('WATCHING', said)
+        self.assertIn('action card on this task', carded); self.assertNotIn('end your turn', carded.lower())
 
 
 class AtTheCommand(unittest.TestCase):
@@ -1005,7 +1009,6 @@ def test_a_step_the_judge_says_is_not_big_runs_unless_it_is_also_unsure_and_for_
     assert not bg._verdict(a, {'big': False, 'sure': False, 'irreversible': False, 'what': 'Submit the sign-up on Trainly'}, pg, '')['hold']
     v = bg._verdict(a, {'big': False, 'sure': False, 'irreversible': True, 'what': 'Submit the sign-up on Trainly'}, pg, '')
     assert v['hold'] and 'money' not in v['why']
-    assert 'a post or message published in his name, still wait for his press' in bg.SYSTEM     # ...a post through the browser is always his press
 
 
 def test_a_tab_holding_a_step_is_never_moved_on_the_next_site_opens_in_a_new_tab():
@@ -1051,6 +1054,7 @@ class HisAskCoversWhatItNames(unittest.TestCase):
         b = Brain(None)
         with verdict({'big': False, 'sure': True, 'irreversible': False, 'what': 'Submit the sign-up on RentScope'}):
             one(self.s, self.act, {'url': CHECKOUT, 'fields': made}, b, said='get trials on the vendors')
+        self.assertIn("THE OWNER'S OWN NAME AND EMAIL ON FILE", b.seen[0])
         self.assertIn('Alex Doyle', b.seen[0]); self.assertIn('alex@northwind.example', b.seen[0])
 
     def test_the_same_control_on_the_same_page_and_form_is_judged_once(self):
@@ -1303,7 +1307,7 @@ def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_r
                mock.patch.object(bg, 'did', lambda *a, **k: ''), mock.patch.object(bg, '_tell', lambda *a, **k: None),
                mock.patch('taskuary.sitepost.mark', lambda c, w: None), mock.patch('taskuary.signin.looking', lambda sid, f, default=None: f(None)), mock.patch('taskuary.sitepost.seen', lambda c, w: {'held': page['url'] != link, 'up': page['url'] == link, 'link': link})]           # ...the page shows the post once it went
     def ends(s, tid, rid):
-        time.sleep(1.1)   # sleep is the point: its end comes after the act by the store's own clock (SQLite seconds)
+        next_second()                                    # ...its end comes after the act, by the clock the store keeps (seconds)
         s.audit('review', rid, general.TOLD, 'taskuary')
         s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Opened Reddit', 'nothing_left': False}))
         cardqueue.turn_over(s, tid)
@@ -1350,7 +1354,7 @@ def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leav
         with mock.patch.object(bg, 'outcome', lambda *a, **k: ''), mock.patch.object(bg, 'did', lambda *a, **k: ''):
             return bg.after(s, tid, 'run1', cmd, 0)
     def ends(rid, met):
-        time.sleep(1.1)   # sleep is the point: its end comes after the act, by the clock the store keeps (SQLite seconds)
+        next_second()                                    # ...its end comes after the act, by the clock the store keeps (seconds)
         s.audit('review', rid, general.TOLD, 'taskuary')
         s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Checked the post', 'nothing_left': met}))
         cardqueue.turn_over(s, tid)

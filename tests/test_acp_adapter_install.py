@@ -7,10 +7,10 @@ from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.waiting import until
 
 from taskuary import acpadapter, agents, cliinstall, clis, guard, server, troubleshoot
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 pytestmark = pytest.mark.acp                     # keeps clis.ADAPTERS (conftest.no_real_acp_adapters)
 PKG, WANT = acpadapter.split(clis.ADAPTERS['claude']['pkg'])
@@ -51,7 +51,7 @@ def npm_installs(f): return [c for c in f.ran if c != 'ls' and c[1:3] == ['insta
 # ── 1. the CLI's install takes one more visible step ──────────────────────────────────────────────────────────────────────
 def test_installing_claude_also_installs_its_pinned_connector_as_a_visible_step(npm):
     out = cliinstall.install('claude', runner=npm)
-    assert out['phase'] == 'done'
+    assert out['phase'] == 'done' and 'Agent connector' in out['detail']
     assert npm.ran[0] == ['claude-installer']                                         # the CLI first
     assert npm_installs(npm) == [cliinstall.npm_install(f'{PKG}@{WANT}')]                # then the pinned connector, once
     assert acpadapter.STEP in npm.said and npm.pkgs[PKG] == WANT
@@ -61,19 +61,21 @@ def test_a_connector_already_installed_is_skipped(npm):
     npm.pkgs[PKG] = WANT
     out = cliinstall.install('claude', runner=npm)
     assert out['phase'] == 'done' and not npm_installs(npm)
+    assert any('already installed' in t for t in npm.said)
 
 
 def test_no_npm_still_finishes_the_cli_install_and_says_so(npm, monkeypatch):
     monkeypatch.setattr(cliinstall, 'npm', lambda: '')
     out = cliinstall.install('claude', runner=npm)
     assert out['phase'] == 'done' and out['path']                                     # the CLI is installed all the same
-    assert npm.ran == [['claude-installer']] and out['detail']
+    assert npm.ran == [['claude-installer']]
+    assert 'npm is not on this machine' in out['detail'] and 'still work' in out['detail']
 
 
 def test_a_connector_that_fails_to_install_never_fails_the_cli(npm):
     npm.fails = True
     out = cliinstall.install('claude', runner=npm)
-    assert out['phase'] == 'done' and out['detail']
+    assert out['phase'] == 'done' and 'did not install' in out['detail']
 
 
 def test_an_update_brings_the_connector_up_to_the_pin_too(npm, monkeypatch):
@@ -170,11 +172,11 @@ def test_a_slow_agent_start_is_answered_with_the_connector_install(npm):
     s = MemoryStore()
     for asked in ('claude', 'Claude Code', 'the agent connector'):
         h = troubleshoot.health(s, asked)
-        assert not h['ok'] and 'npx' in h['why'] and h['fix']['href'] == '#cli-agents' and h['fix']['label'], asked
-    assert troubleshoot.chips(h) == [{'verb': 'go', 'href': '#cli-agents', 'label': h['fix']['label']}]
-    assert h['fix']['label'] in troubleshoot.words(h)
+        assert not h['ok'] and 'npx' in h['why'] and h['fix'] == {'label': 'Install the connector', 'href': '#cli-agents'}, asked
+    assert troubleshoot.chips(h) == [{'verb': 'go', 'href': '#cli-agents', 'label': 'Install the connector'}]
+    assert 'Install the connector' in troubleshoot.words(h)
     npm.pkgs[PKG] = '0.1.0'; acpadapter.forget()
-    assert troubleshoot.health(s, 'claude')['fix']['label'] != h['fix']['label']         # ...an old one is an update, not an install
+    assert troubleshoot.health(s, 'claude')['fix']['label'] == 'Update the connector'
     npm.pkgs[PKG] = WANT; acpadapter.forget()
     assert troubleshoot.health(s, 'claude')['ok']
 
@@ -200,7 +202,7 @@ def test_with_no_global_adapter_the_first_start_fetches_taskuary_s_own_copy_and_
     with mock.patch.object(agents.pathcache, 'which', return_value=None), \
          mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else ['/opt/bin/claude']):
         assert launch() == ['npx', '-y', f'{PKG}@{WANT}']                      # ...the first start is not held up: npx, the fetch behind it
-        assert until(lambda: acpadapter.kept(ad), 5)                            # ...the fetch behind it lands
+        assert until(lambda: acpadapter.kept(ad))
         assert launch() == [acpadapter.kept(ad)]                                # ...and the next runs the copy, no npx
     assert len(fetched) == 1 and fetched[0][1:4] == ['install', '--prefix', str(acpadapter._kept_dir(ad))] and fetched[0][-1] == f'{PKG}@{WANT}'
     assert not npm_installs(npm)                                                # ...the owner's global npm untouched

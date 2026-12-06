@@ -99,11 +99,10 @@ class RulesTests(unittest.TestCase):
     def test_prior_incoming_history_stays_available_to_the_policy_engine(self):
         """`store.known_sender` still answers the first-time-sender POLICY question; it is only out of the
         unattended-start gate."""
-        s = store()
-        with mock.patch.object(s, 'known_sender', return_value=True) as prior, mock.patch.object(senders, 'wrote_to', return_value=False):
-            ok, _ = senders.known(s, msg(), deep=True)
-        self.assertFalse(ok, 'a stranger who wrote before is still a stranger to the start gate')
-        prior.assert_not_called()
+        s = store(); row(s, 'rita@partner.example')
+        with mock.patch.object(s, 'known_sender', wraps=s.known_sender) as asked, mock.patch.object(senders, 'wrote_to', return_value=False):
+            self.assertFalse(senders.known(s, msg(), deep=True)[0])
+        asked.assert_not_called()
 
 
 class BothKindsTests(unittest.TestCase):
@@ -141,6 +140,7 @@ class SettingsTests(unittest.TestCase):
         from taskuary import settings_schema
         flags = settings_schema.knobs()['trust_own_domain']['flags']
         for k in ('trust_own_domain', 'trust_sent_history', 'trust_non_email'): self.assertIn(k, flags)
+        self.assertNotIn('has written before', str(settings_schema.knobs()))
 
 
 if __name__ == '__main__':

@@ -15,10 +15,12 @@ from tests.waiting import until
 
 def _answered(c, tid):
     "The chat's state once its turn has answered (a line answers when kept; its turn answers in the chat)."
-    def got():
-        g = c.get(f'/api/tasks/{tid}/assistant').json()
-        return g if any(m['role'] == 'assistant' for m in g.get('messages') or []) and not general.at_work(tid) else None
-    return until(got, 15, 0.05) or c.get(f'/api/tasks/{tid}/assistant').json()
+    got = {}
+    def answered():
+        got.clear(); got.update(c.get(f'/api/tasks/{tid}/assistant').json())
+        return any(m['role'] == 'assistant' for m in got.get('messages') or []) and not general.at_work(tid)
+    until(answered, 15)
+    return got
 
 
 def general_task(store, kind='general'):
@@ -279,7 +281,7 @@ class SharedSessionTests(unittest.TestCase):
             session = general.start_session(store, tid)
             session.write('Do this from xterm\r')
             # the answer is filed before it is echoed to the screen: wait for both (CI's Windows box lost that race)
-            assert until(lambda: len(general.history(store, tid)) >= 2 and 'Done from terminal.' in session.scrollback())
+            until(lambda: len(general.history(store, tid)) >= 2 and 'Done from terminal.' in session.scrollback())
         self.assertEqual([m['role'] for m in general.history(store, tid)], ['user', 'assistant'])
         self.assertIn('Done from terminal.', session.scrollback())
 
@@ -617,7 +619,7 @@ class GeneralWaitroomTests(unittest.TestCase):
              mock.patch.object(general, 'start_session', return_value=fake) as start, \
              mock.patch.object(terminal, 'start_on_task') as coding:
             out = waitroom.add(store, tid, 'Compare the competitors', 'owner')
-            assert until(lambda: fake.send_prompt.called)          # the note is handed over on a thread of its own
+            until(lambda: fake.send_prompt.called)
         self.assertEqual((out['state'], out['delivered']), ('restarted', 1))
         start.assert_called_once(); coding.assert_not_called(); fake.send_prompt.assert_called_once()
 

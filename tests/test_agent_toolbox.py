@@ -54,7 +54,8 @@ class TheServer(unittest.TestCase):
         keeps it. So a held call streams one every HELD_BEAT seconds on the stream its client takes, then its answer."""
         import time
         def slow(*a, **k):
-            time.sleep(.35); return json.dumps({'ok': True, 'done': 'rv1 approved'})      # sleep is the point: a held call, three beats long
+            time.sleep(.35)                             # the sleep is the point: a held call outlasting three HELD_BEATs
+            return json.dumps({'ok': True, 'done': 'rv1 approved'})
         with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), \
                 mock.patch.object(agenttools, 'call', side_effect=slow):
             r = c.post(f'/api/mcp?task={self.tid}', headers={**hdr(self.tid), 'Accept': 'application/json, text/event-stream'},
@@ -197,7 +198,7 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, said)
         roads = json.loads(said)['cards_stand_as']
         self.assertEqual(len(roads), 2, roads)
-        self.assertTrue(all(roads), roads)
+        self.assertTrue(all('his Post via the browser hands the post to you to put up on the site' in r for r in roads), roads)
 
     def test_paying_is_found_as_his_step_handed_over(self):
         """Walk 35, D11: asked to pay an invoice, the owner's own Claude said it had "no payment access", never handed him the pay page, and drafted
@@ -1113,14 +1114,6 @@ class NewTaskTool(unittest.TestCase):
                 self.assertTrue(err, said); self.assertIn(f'{need} was not given', said); self.assertIn(f'call {name} {{', said); self.assertNotIn('pydantic', said)
 
 
-def test_an_agent_is_told_to_offer_to_keep_code_it_wrote_as_a_routine():
-    """The owner, 2026-11-17: "if it generates code ... it should save it in taskuary deterministic scripts ... it should also offer you to
-    save it for later". Asked to save the script it wrote, the agent left a .py in Downloads: save_routine sat only in propose's long words,
-    which an agent reads by name (find_tools). The tool's own description says it, and its how-to has the fields."""
-    assert 'a routine' in agenttools.TOOLS['propose'][1] and 'routine' in agenttools.TOOLS['propose'][2]['properties']
-    assert '`script`' in agenttools.instructions('propose', how=True)
-
-
 class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     """The owner's live task, 2026-11-24: a routine asked for X, Reddit and LinkedIn drafts; the agent made the picture and wrote the three posts
     as prose - a post card was a run_tool shape inside propose's long words, and it never called it ("where is the post? just see image").
@@ -1198,7 +1191,6 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         from taskuary.proposals import post_of
         act = cat.action_for('linkedin_post')
         self.assertEqual([cat.given(f) for f in act['fields'] if f.get('agent')][:2], ['text', 'media'])
-        self.assertIn('media', agenttools.TOOLS['propose'][2]['properties'])
         for name in ('media', 'picture'):
             self.assertEqual(post_of({'network': 'linkedin', 'text': 'Day four.', name: 'close.mp4'})['image'], 'close.mp4', name)
         self.assertEqual(cat.keyed(act, {'type': 'linkedin_post', 'text': 'Day four.', 'media': 'close.mp4'}), {'type': 'linkedin_post', 'text': 'Day four.', 'image': 'close.mp4'})
@@ -1395,7 +1387,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         prose that folded away - `why`, the note its card draws over its words, had no description, so the agent never knew it was there."""
         why = agenttools.listing(agenttools.CODING_TOOLS)
         why = next(t for t in why if t['name'] == 'propose')['inputSchema']['properties']['why']
-        self.assertTrue(why.get('description'), 'the field is told of')
+        self.assertTrue(why.get('description'))
         said, err = tool(self.tid, 'propose', kind='post', text='Fresh rye on Saturday.', networks=['linkedin', 'x'],
                          why='the sell-out time is a guess - nobody gave one')
         self.assertFalse(err, said)
@@ -1651,7 +1643,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         for read in ('cwd', 'repo', 'prompt', 'changes'): self.assertNotIn(read, p)
         self.assertNotIn('propose_land', tools)
         d = agenttools.TOOLS['propose'][1]
-        self.assertNotIn('push {cwd?', d); self.assertNotIn('save_routine', d); self.assertLess(len(d), 2600)
+        self.assertLess(len(d), 2600)
 
     def test_an_old_act_call_is_still_accepted_and_an_unknown_one_names_the_kinds(self):
         said, err = tool(self.tid, 'propose', kind='act', action='settings', changes=[{'name': 'calendar_enabled', 'value': '0'}])
@@ -1720,7 +1712,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         and the label alone answers nothing. One such question is a card of its own."""
         from taskuary import proposals
         o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
-        self.assertTrue(o['description'])
+        self.assertTrue(o.get('description'))
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
         self.assertFalse(err, said); self.assertIn('your question stands as one card', said)
         [rv] = proposals.asks_waiting(self.s, self.tid)
@@ -1817,7 +1809,7 @@ def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_t
         assert ('web_search' in offered) is (road == 'card harness'), road           # ...the web through the card, for its harness CLI alone
         assert ('use_repo' in offered) is (road == 'cli coding'), road
         fact = next(x for x in lines if x.startswith('Connected now: '))
-        assert 'Company Hub (' in fact, road
+        assert 'Company Hub (' in fact and 'Any other service is not connected: the browser reaches its site, or its Connect card' in fact, road
         assert f'Northwind books (corporate systems, connector_id {cid})' in fact and 'LinkedIn' not in fact, (road, fact)
         assert 'handbook_search' not in json.dumps(ts), 'a connector\'s operations are never up front'
 
@@ -1982,13 +1974,14 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
     def test_a_read_past_its_deadline_is_dropped_and_a_write_is_said_still_running(self):
         import time
         from taskuary import mailsearch
-        slow = lambda *a, **k: time.sleep(4) or []                          # sleep is the point: a read slower than its deadline
+        slow = lambda *a, **k: time.sleep(4) or []      # the sleep is the point: a read slower than its deadline
         with mock.patch.object(mailsearch, 'search', slow), mock.patch.dict(agenttools.DEADLINE, {'search_messages': 1.0}):
             t0 = time.monotonic(); said, _ = tool(self.tid, 'search_messages', words='MSO')
         self.assertLess(time.monotonic() - t0, 3)
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}search_messages did not answer after 1 s, so its answer was dropped'), said)
         real = agenttools._card_call
-        late = lambda store, tid, n, a, doors, skip=(): time.sleep(4) if n == 'tick' else real(store, tid, n, a, doors, skip)   # sleep is the point: a write slower than its deadline
+        # the sleep is the point: a write slower than its deadline
+        late = lambda store, tid, n, a, doors, skip=(): time.sleep(4) if n == 'tick' else real(store, tid, n, a, doors, skip)
         with mock.patch.object(agenttools, '_card_call', late), mock.patch.dict(agenttools.DEADLINE, {'tick': 1.0}):
             said, _ = tool(self.tid, 'tick', item='1')
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)

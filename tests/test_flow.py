@@ -477,10 +477,10 @@ def test_the_composer_drafts_a_valid_flow_and_refuses_one_that_does_not_hold():
         return json.dumps({'config': {'type': 'agent', 'title': 'Stuck work check', 'agent': 'assistant', 'flow': steps, 'repair': 'propose'}})
     out = compose.compose_workflow(s, 'every morning, open a task if work is stuck', llm)
     assert out['config']['flow'] == steps and out['config']['repair'] == 'propose' and 'prompt' not in out['config']
-    assert any(c['type'] == 'taskuary' for c in seen[0]['catalog'])
+    assert any(c['type'] == 'taskuary' for c in seen[0]['catalog']) and 'FLOW RULES' in compose.WORKFLOW_SYSTEM
     bad = compose.compose_workflow(s, 'x', lambda *a, **k: json.dumps({'config': {'type': 'agent', 'title': 'X', 'agent': 'assistant',
                                                                                   'flow': [{'id': 's1', 'kind': 'agent', 'prompt': 'p'}, {'id': 's2', 'kind': 'task', 'title': 't'}]}}))
-    assert bad.get('error') and 'config' not in bad
+    assert 'always the last step' in bad['error']
 
 
 def test_the_composer_may_peek_at_a_schema_before_it_writes_a_step(db):
@@ -495,6 +495,40 @@ def test_the_composer_may_peek_at_a_schema_before_it_writes_a_step(db):
 
 
 TELL = {'id': 's2', 'kind': 'task', 'label': 'Tell finance', 'title': 'Duplicate bills: {{s1.rows}}'}
+
+
+# ── a workflow that only reads is a report (the owner, 2026-10-18) ──────────────────────────────────────────────────────
+def test_an_ask_that_only_pulls_and_summarizes_gets_the_report_verdict_not_steps():
+    """The model judges the ask; the door says plainly it is a report and hands back the report drafted from the same read."""
+    s, seen = MemoryStore(), {}
+    s.upsert_agent('assistant', 'assistant', 'general', '{}')
+    report = {'type': 'taskuary', 'card': 'work', 'title': 'Open work summary', 'daily_at': '08:00', 'ai_prompt': 'Summarize what is open.'}
+    def llm(system, user, **_):
+        seen.update(system=system); return json.dumps({'report': report, 'explain': 'It only reads and summarizes.'})
+    out = compose.compose_workflow(s, 'every morning pull the open work and summarize it for me', llm)
+    assert out['verdict'] == 'report' and 'config' not in out and 'flow' not in out['report']
+    assert out['report']['type'] == 'taskuary' and out['report']['ai_prompt'] == 'Summarize what is open.'
+    assert out['explain'].startswith(compose.REPORT_VERDICT) and 'every run of one is a task' in out['explain']
+
+
+def test_drafted_steps_that_only_read_come_back_as_the_report_with_the_same_query(db):
+    s = MemoryStore(); s.upsert_agent('assistant', 'assistant', 'general', '{}')
+    steps = [read_dupes(db), {'id': 's2', 'kind': 'ai', 'label': 'Summary', 'prompt': 'Summarize these:\n{{s1}}\n{{s1.rows}} found', 'output': 'text'}]
+    out = compose.compose_workflow(s, 'x', lambda *a, **k: json.dumps({'config': {'type': 'agent', 'title': 'Dupes', 'agent': 'assistant',
+                                                                                   'flow': steps, 'cron': '0 8 * * 1'}}))
+    r = out['report']
+    assert out['verdict'] == 'report' and (r['type'], r['db'], r['query']) == ('sqlite', db, read_dupes(db)['query'])
+    assert r['ai_prompt'] == 'Summarize these:\n[sqlite.read ap bills]\n found' and r['cron'] == '0 8 * * 1' and 'access' not in r
+    assert flow.only_reads(steps) and not flow.only_reads([*steps, TELL]) and not flow.only_reads([])
+
+
+def test_every_run_of_a_read_only_flow_is_still_a_task(db):
+    """No record-only road: a saved workflow runs as a task whatever its steps are."""
+    s = MemoryStore()
+    src = source(s, [read_dupes(db)])
+    with mock.patch.object(workflows, '_spawn', lambda fn: fn()):
+        out = workflows.run(s, src, trigger='schedule')
+    assert s.get_task(out['task_id'])['Source'] == 'workflow'
 
 
 def test_a_run_of_steps_the_restart_cut_says_so_and_is_not_walked_again(db):

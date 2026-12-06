@@ -4,12 +4,12 @@ import email, json, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
+from tests.waiting import until
 
 from taskuary import funnel, guard, ingest, server, unsubscribe
 from taskuary.channels import _header_marks
 from taskuary.imapmail import protocol_marks
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 c = TestClient(server.app)
 AGENT = {'X-Taskuary-Token': server.cfg['server']['agent_token']}
@@ -111,7 +111,7 @@ class RunTests(unittest.TestCase):
         mid2 = _ingest(self.s, {'via': 'url', 'url': HTTPS}, ext='g:news2')
         with mock.patch('webbrowser.open') as o:
             r = c.post(f'/api/messages/{mid2}/unsubscribe', json={'open': True})
-            until(lambda: o.called)
+            until(lambda: o.called, 2)
         self.assertEqual(r.json(), {'via': 'url', 'link': HTTPS, 'opened': True}); o.assert_called_once_with(HTTPS)
 
     def test_only_the_owner_presses_it(self):

@@ -82,7 +82,7 @@ def _run(road, shape):
     put = []
     with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.done_with', lambda st, t, sid: put.append(sid) or False):
         sid = ROADS[road](s, tid, said, woken)
-        until(lambda: got.get('end') != 'done' or put, 2)
+        until(lambda: got.get('end') != 'done' or put, 2, step=.01)
     evs = [(e['Kind'], e.get('Text') or '') for e in ws.events(s, tid, sid) if e['Kind'] in ('turn_end', 'input_needed')]
     summ = [json.loads(c['Body']).get('did') for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
     return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed'),

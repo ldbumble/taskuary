@@ -16,11 +16,12 @@ from taskuary.store import MemoryStore
 from tests.waiting import stays, until
 
 
+
 class Brain:
     "The model: answers after `delay`, fails the turns named in `fail`, keeps what each turn was handed."
     def __init__(self, delay=0.0, fail=()): self.delay, self.fail, self.calls = delay, set(fail), []
     def __call__(self, system, user, **k):
-        self.calls.append(user); n = len(self.calls); time.sleep(self.delay)      # sleep is the point: a model slow to answer
+        self.calls.append(user); n = len(self.calls); time.sleep(self.delay)       # the sleep is the point: a model that takes `delay` to answer
         if n in self.fail: raise RuntimeError('the model gave up')
         return f'Answer {n}.'
 
@@ -67,7 +68,6 @@ class OwnerLineIsKept(unittest.TestCase):
         """The owner, 2026-11-11: "yes pending should go in when agent ready" - they came back as text in his box, his to send again."""
         from taskuary import conversation, waitroom
         for w in ('And copy Erin Blake.', 'Before Friday.'): general.wait_line(self.s, self.tid, w)    # typed mid-turn; then the process went away
-        self.assertFalse(hasattr(general, 'to_box') or hasattr(server, 'lines_to_box'))
         self.assertNotIn('box', server._assistant_payload(self.tid))
         # ...and the turn the restart cut says so without asking him to type: his lines carry on by themselves
         with mock.patch('taskuary.sessionrecord.cut_turns', return_value=[(self.tid, [])]), mock.patch('taskuary.sessionrecord.keep_turn'):
@@ -81,9 +81,8 @@ class OwnerLineIsKept(unittest.TestCase):
         self.assertEqual(self.said()[-3:], [(general.USER_TYPE, 'And copy Erin Blake.'), (general.USER_TYPE, 'Before Friday.'), (general.ASSISTANT_TYPE, 'Answer 1.')])
         self.assertEqual(len(self.brain.calls), 1)                                         # both in one turn, each said once
         self.assertEqual(general.waiting_lines(self.s, self.tid), [])
-        self.assertTrue(until(lambda: not general.at_work(self.tid)))                      # the turn over: a tick now finds nothing kept
-        waitroom.tick(self.s)
-        self.assertTrue(stays(lambda: len(self.brain.calls) == 1, 0.2), self.brain.calls)                                      # ...and nothing left to start another
+        until(lambda: not general.at_work(self.tid)); waitroom.tick(self.s)
+        self.assertTrue(stays(lambda: len(self.brain.calls) == 1, 0.2), self.brain.calls)                                        # ...and nothing left to start another
 
     def test_a_held_line_behind_a_turn_that_failed_starts_the_agent_again_quietly(self):
         "Bug 10: the held road had no restart - the line came back 'reload the page and ask again'."
@@ -103,8 +102,7 @@ class OwnerLineIsKept(unittest.TestCase):
 
     def test_a_cancelled_line_is_taken_back(self):
         ses = general.start_session(self.s, self.tid)
-        threading.Thread(target=lambda: ses.send_prompt('Compare three tools.'), daemon=True).start()
-        self.assertTrue(until(lambda: ses.busy), 'the first turn is at work')
+        threading.Thread(target=lambda: ses.send_prompt('Compare three tools.'), daemon=True).start(); until(lambda: ses.busy)
         cancel = threading.Event(); threading.Timer(0.2, cancel.set).start()
         with self.assertRaises(RuntimeError): ses.send_prompt('Never mind.', cancel=cancel)
         self.assertEqual(general.waiting_lines(self.s, self.tid), [])

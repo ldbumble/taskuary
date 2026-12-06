@@ -562,7 +562,7 @@ def test_his_line_under_a_question_whose_held_call_outlived_its_turn_starts_the_
         rid = _held_then_turn_ends(w)
         with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
-            until(lambda: w.woken, 5)                 # ...the starter runs behind the answer (take_line wait=False)
+            until(lambda: w.woken, 5)
     assert not got.get('answered') and w.woken == ['a turn of its own'], (got, w.woken)
     assert w.s.get_review(rid)['Status'] == 'approved', 'his line answers the card where it stands'
     assert general.waiting_lines(w.s, w.tid), 'his line waits for the turn it starts - never swallowed'
@@ -655,7 +655,7 @@ def test_his_typed_answer_starts_the_agent_once_on_every_road_whatever_became_of
         with mock.patch.object(general, 'waits', lambda st, x: True), \
              mock.patch.object(general, '_start_behind', lambda st, t, task, text, *a: w.woken.append(text)):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
-            until(lambda: w.woken, 5)                 # ...the starter runs behind the answer (take_line wait=False)
+            until(lambda: w.woken, 5)
     assert not got.get('answered') and w.woken == ['Approvals that wait for a press'], (road, how, got, w.woken)
     assert w.s.get_review(asks[0]['ReviewId'])['Status'] == 'approved', 'his line answers the card where it stands'
     assert general.waiting_lines(w.s, w.tid), 'his line waits for the turn it starts - never swallowed'

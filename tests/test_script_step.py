@@ -67,6 +67,7 @@ def test_what_an_earlier_step_read_reaches_the_script_as_data_and_the_rule_is_co
 def test_a_script_that_fails_or_runs_on_fails_the_step_with_its_own_last_words(invoices):
     with pytest.raises(RuntimeError, match=r'exit code 3: .*no amount column'):
         run(script='import sys\nsys.stderr.write("Traceback...\\nKeyError: no amount column")\nsys.exit(3)')
+    # the sleep is the point: a script that runs past its timeout
     with pytest.raises(RuntimeError, match='ran past its 1 second and was stopped'): run(script='import time\ntime.sleep(60)', timeout=1)
     s = MemoryStore()
     src = source(s, [invoices, {**STEP, 'script': 'raise SystemExit("the export has no days column")'}])

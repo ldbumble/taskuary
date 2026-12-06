@@ -11,13 +11,13 @@ import pytest
 from taskuary import acpcoding, agents, blackboard, chatlog, codingchat, devphone, general, peers, session_artifacts, shellgate, terminal, turnend, waitroom
 from taskuary.store import MemoryStore
 from taskuary import cardqueue, llm, origin
-from tests.waiting import stays, until as _until
+from tests.waiting import until as wait_until
 
 pytestmark = pytest.mark.acp
 FAKE = [sys.executable, str(Path(__file__).parent / 'fake_acp_server.py')]
 
 
-def until(cond, secs=20): return _until(cond, secs)          # this file's budget: an adapter process starts under every wait
+def until(cond, secs=20): return wait_until(cond, secs)          # ...this file's budget: an adapter process starts behind most of its waits
 
 
 @pytest.fixture
@@ -60,13 +60,13 @@ def test_a_turn_his_line_began_runs_from_his_press_and_its_clock_never_moves(wor
     def watch():
         while not done.is_set():
             if (v := general.line_state(s, tid)['turnStarted']): seen.append(v)
-            time.sleep(0.005)                          # sleep is the point: the watcher's sampling beat
+            time.sleep(0.005)                # the sleep is the point: the watcher's sampling pace
     w = threading.Thread(target=watch, daemon=True); w.start()
     pressed = time.time(); general.take_line(s, tid, 'Comment the totals function.', line_id='l-one')
     assert idle(t, 1); done.set(); w.join(2)
     assert seen and len(set(seen)) == 1 and abs(seen[0] - pressed) < 1.0, (sorted(set(seen))[:4], pressed)      # one value, from the press
     # ...and nothing after sets it again: the CLI's own prompt hook (hooks._events) moved it on a slow runner, where the press had gone
-    was = t.turn_at; time.sleep(0.05)                          # sleep is the point: the hook's own time must differ from the press
+    was = t.turn_at; time.sleep(0.05)       # the sleep is the point: a later clock, so a hook that set the turn's start again would move it
     from taskuary import hooks; hooks._events(t, {'hook_event_name': 'UserPromptSubmit', 'prompt': 'x'})
     assert t.turn_at == was
 
@@ -338,7 +338,7 @@ def test_a_steered_line_is_drawn_above_the_answer_even_when_the_turn_ends_first(
     s, tid, repo = world
     for k in ('FAKE_ACP_HANG', 'FAKE_ACP_STEER', 'FAKE_ACP_STEER_ECHO'): monkeypatch.setenv(k, '1')
     real = acp.ACPClient.steer
-    def slow(self, text, **kw): got = real(self, text, **kw); time.sleep(0.5); return got        # sleep is the point: a slow steer - the turn ends before it returns
+    def slow(self, text, **kw): got = real(self, text, **kw); time.sleep(0.5); return got        # the sleep is the point: the turn ends before the steer returns
     monkeypatch.setattr(acp.ACPClient, 'steer', slow)
     t = open_(s, tid, repo, seed='look at the totals')
     assert until(lambda: t.in_turn) and t.steerable()
@@ -360,14 +360,14 @@ def test_a_note_two_deliveries_race_for_is_handed_over_once(world, monkeypatch, 
     for k in ('FAKE_ACP_HANG', 'FAKE_ACP_STEER') if steer else (): monkeypatch.setenv(k, '1')
     t = open_(s, tid, repo, seed='look at the totals')
     assert until(lambda: t.in_turn) if steer else idle(t)
-    real, first = s.deliver_waiting, threading.Event()
+    real, first, passed = s.deliver_waiting, threading.Event(), threading.Event()
     def slow(wids, how):
-        if not first.is_set(): first.set(); time.sleep(1.5)                # sleep is the point: a slow store, still marking while the clock looks
+        if not first.is_set(): first.set(); passed.wait(1.5)        # ...held until the clock's look has passed it (a slow store)
         real(wids, how)
     monkeypatch.setattr(s, 'deliver_waiting', slow)
     th = threading.Thread(target=lambda: waitroom.add(s, tid, 'are both fixes pushed?', 'owner')); th.start()
     assert first.wait(10)
-    waitroom.deliver(s, tid)                                               # the clock's look, while the POST's is still marking
+    waitroom.deliver(s, tid); passed.set()                                 # the clock's look, while the POST's is still marking
     th.join(10)
     assert until(lambda: not t.busy, 10)
     ups = [u['content']['text'] for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and (u.get('_meta') or {}).get('taskuary') == 'owner']
@@ -385,8 +385,8 @@ def test_a_coding_session_idle_past_its_period_closes_quietly_and_the_next_input
     assert acpcoding.idle_sweep() == [] and t.alive                                                    # not idle long enough
     # ...the note first, then the short period: added after it, a sweep on slow CI closed the session in the gap (2026-11-08)
     s.add_waiting(tid, 'a held note', 'owner')
-    monkeypatch.setattr(clipool, 'IDLE_SECONDS', 0.1); time.sleep(0.2)          # sleep is the point: the shortened idle period passes
-    assert t.idle_why() == 'notes wait for it' and acpcoding.idle_sweep() == []
+    monkeypatch.setattr(clipool, 'IDLE_SECONDS', 0.1)
+    assert until(lambda: t.idle_why() == 'notes wait for it', 5) and acpcoding.idle_sweep() == []
     s.deliver_waiting([w['WId'] for w in s.waiting_notes(tid)], 'typed')
     # ...NOR UNDER A CALL OF IT HELD AT HIS CARD (agenttools.held, the owner 2026-12-01): his press may come days later, and is that call's answer
     from taskuary import presswait
@@ -445,7 +445,7 @@ def test_an_adapter_that_will_not_start_runs_nothing_and_the_task_says_why(world
     assert until(lambda: t.sid not in terminal.SESSIONS and not t.alive)
     assert not [x for x in terminal.SESSIONS.values() if x.task_id == tid]
     said = [c.get('Body') or '' for c in s.list_comments(tid)]
-    assert any(said), 'the task says why'
+    assert any("couldn't start" in b and 'nothing ran' in b and 'Try again' in b for b in said) and not any('terminal' in b for b in said)
 
 
 @pytest.mark.parametrize('how', ['no adapter', 'a stranger'])
@@ -630,10 +630,10 @@ def test_a_turn_he_stops_before_its_first_step_leaves_nothing_at_work_under_his_
         while not done.is_set():
             got = conversation.items(s, tid); xs = got['items']; at = next((i for i, x in enumerate(xs) if x['kind'] == 'press'), None)
             if at is not None and (got['working'] or [x for x in xs[at:] if x.get('state') in ('working', 'starting')]): bad.append([(x['kind'], x.get('state')) for x in xs])
-            time.sleep(.02)                                          # sleep is the point: the reader's sampling beat
+            time.sleep(.02)                  # the sleep is the point: the reader's sampling pace
     r = threading.Thread(target=read, daemon=True); r.start()
     assert turnend.stop(s, tid) and idle(t)
-    stays(lambda: not bad, .3); done.set(); r.join(2)                 # a bounded look past the stop
+    time.sleep(.3); done.set(); r.join(2)    # the sleep is the point: a bounded look - the reader keeps reading a beat past the stop
     assert not bad, bad[:3]
 
 

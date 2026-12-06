@@ -6,7 +6,7 @@ the first guide; it follows the guide while its guide part is still the one last
 import hashlib, tempfile, unittest
 from pathlib import Path
 
-from taskuary import histgen
+from taskuary import histgen, triage
 from taskuary.store import SQLiteStore
 
 HIST = '_generated 2026-08-30_\n\n### What history shows is ignorable\n- vendor newsletters'
@@ -16,7 +16,8 @@ sha = lambda t: hashlib.sha256(t.strip().encode()).hexdigest()
 class GuideTracksTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); self.db = str(Path(self.dir.name) / 't.db')
-        s = SQLiteStore(self.db); self.head = next(l for l in s.doc('triage').splitlines() if l.startswith('# ')); s.close()   # the shipped guide's title, whatever it says
+        self.guide = (Path(triage.__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8')
+        self.head = self.guide.strip().splitlines()[0]          # the shipped guide's own first line, whatever it says
 
     def tearDown(self): self.dir.cleanup()
 

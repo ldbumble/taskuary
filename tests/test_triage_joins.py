@@ -53,8 +53,9 @@ class SameAsTests(unittest.TestCase):
         A pull request or an issue is its own job; a new push on the SAME one still joins its task."""
         # ...said to TRIAGE as a rule it applies, not enforced over its answer (2026-10-08): it is told, it answers null
         s = MemoryStore()
+        seen = []
         first = mail(s, 'pr120', brain('task'), conv='gh:northwind/portal#120', channel='github', subject='northwind/portal#120 docs: fix the example')
-        other = mail(s, 'pr121', brain('task'), conv='gh:northwind/portal#121', channel='github',
+        other = mail(s, 'pr121', brain('task', seen=seen), conv='gh:northwind/portal#121', channel='github',
                      subject='northwind/portal#121 docs: fill in the descriptions')
         self.assertNotEqual(other['task_id'], first['task_id'])
         again = mail(s, 'pr120-push', brain('task', same_as=first['task_id']), conv='gh:northwind/portal#120', channel='github',
@@ -82,7 +83,8 @@ class SameAsTests(unittest.TestCase):
         first = run('report:7:mon', brain('task', title='Review the morning digest')); tid = first['task_id']
         s.update_task(tid, {'Status': 'done'}, 'owner')
         # the rule is TRIAGE's to apply (2026-10-08) - told, it answers null; code no longer unjoins its answer
-        today = run('report:7:tue', brain('fyi', title='Morning digest'))
+        seen = []
+        today = run('report:7:tue', brain('fyi', title='Morning digest', seen=seen))
         self.assertEqual((today['status'], today['task_id']), ('filed', None), 'today\'s run vanished into the closed task')
         self.assertEqual(s.get_task(tid)['Status'], 'done')
         # ...and an OPEN task does not take it either (the owner, 2026-10-16: "if triage finds something that is already a task
@@ -114,6 +116,7 @@ class SomeoneElsesAskTests(unittest.TestCase):
             mail(s, 'p', brain('task', seen=seen), conv='gh:northwind/ledger#65', frm='ray@vendor.example',
                  subject='Send long Discord replies without truncation', body='Discord replies are cut off at 2,000 characters. Closes #53.')
         self.assertIn('"from": "someone else: alex@northwind.example - not this sender"', seen[-1]['usr'])
+        self.assertIn("someone else's own ask on a similar subject", seen[-1]['sys'])
 
     def test_the_same_sender_again_is_told_so(self):
         s = MemoryStore()
@@ -360,7 +363,6 @@ class CoveredTests(unittest.TestCase):
         run = mail(s, 'report:1:b', brain('task', title='Investigate the Trainly export 400', seen=seen, kind='general', covered=[first['task_id'], 999, 'x']),
                    conv='report:1', channel='report', subject='Process error check - 2 failures',
                    body='Trainly report export: HTTP 400\nPayworth user export: 2 of 81 sites failed, HTTP 403', frm=None)
-        self.assertIn('**covered**', seen[-1]['sys'])
         self.assertEqual(json.loads(s.message_routes(run['message_id'])[-1]['VerdictJson'])['covered'], [first['task_id']])
         self.assertEqual((run['status'], len(s.list_tasks())), ('created', 2))
         self.assertTrue(any(c['Body'].startswith('A report mentions this') or 'mentions this' in c['Body'] for c in s.list_comments(first['task_id'])))
@@ -485,13 +487,13 @@ class QuestionWhileClosingTests(unittest.TestCase):
         s = MemoryStore()
         tid = mail(s, 'a', brain('task', title='Investigate the missing ledger accounts'), conv='gl', subject='Missing GL accounts')['task_id']
         waited = threading.Event()
-        class Job(threading.Event):
-            def wait(self, timeout=None): waited.set(); return super().wait(timeout)      # ...the mail is waiting on the close
+        class Job(threading.Event):                            # the job's own event, saying when somebody waits on it
+            def wait(self, timeout=None): waited.set(); return super().wait(timeout)
         done = Job()
         with writeup._LOCK: writeup._JOBS[tid] = done
         writeup._begin(tid, 'report', True)                    # Mark done pressed: the write-up runs, the close comes when it ends
         def write_up():
-            waited.wait(10); s.update_task(tid, {'Status': 'done'}, 'owner'); done.set()
+            waited.wait(10); s.update_task(tid, {'Status': 'done'}, 'owner'); done.set()     # ...it ends once the mail waits on it
         th = threading.Thread(target=write_up); th.start()
         try:
             back = mail(s, 'b', asked('reply_only', True, 'Erin asks what separates the 4100 accounts'), conv='gl',

@@ -4,16 +4,14 @@ What an agent may ask for was two lists that had drifted: the marker's refused a
 own "held step" and have the owner's Approve run it. A press that FAILED lived only in the answer to that press: after a reload the card
 stood as if never pressed, and the agent was told nothing. An approved held step told only an agent that was running - one that rested was
 left asleep. The owner's words typed into an empty merge box went nowhere. Invented people."""
-import json, unittest
-from datetime import datetime, timedelta
+import json, time, unittest
 from types import SimpleNamespace
 from unittest import mock
-from tests.fake_clock import fake_clock
-from tests.waiting import stays, until
 
 from taskuary import agenttools, card, events, general, proposals, shellgate as sg, terminal as term, turnend, verdicts
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory, ran_by
+from tests.waiting import until, stays
 
 
 def next_turn(s, tid) -> str: return events.take(s, tid)[0]      # what the agent's next turn is told
@@ -69,11 +67,11 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         from taskuary import checkback, reshape
         checkback.set_check(self.s, self.tid, (date.today() + timedelta(days=3)).isoformat(), 'see whether Erin answered', 'assistant')
         checkback.cancel(self.s, self.tid, 'owner')
-        [line] = self.lines(); self.assertIn('see whether Erin answered', line)
+        self.assertEqual(self.lines(), ['You took off the check-back - see whether Erin answered.'])
         f = Factory(self.s); other = f.task('Seats again'); f.message(other, from_name='Erin Blake', body='And the seats?')
         reshape.merge_tasks(self.s, other, self.tid, 'owner')
-        self.assertEqual(len(self.lines()), 2); self.assertIn(task_ref(other), self.lines()[-1])
-        [there] = self.lines(other); self.assertIn(task_ref(self.tid), there)
+        self.assertEqual(self.lines()[-1], f'You merged {task_ref(other)} into this task.')
+        self.assertEqual(self.lines(other), [f'You merged this task into {task_ref(self.tid)}.'])
 
     def test_the_x_on_a_turn_is_one_press_whatever_agent_works_it(self):
         # ...a general chat's turn stopped read "cancelled" as a failure, a coding one's nothing at all (the side-by-side walk, 2026-11-11)
@@ -85,7 +83,7 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         turnend.STOPPED_AT.clear()
         with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(turnend, '_cancel', return_value=False):
             self.assertFalse(turnend.stop(self.s, self.tid), 'nothing at work: nothing stopped, nothing said')
-        self.assertEqual(len(self.lines()), 2); self.assertEqual(len(set(self.lines())), 1, 'the same press, said the same')
+        self.assertEqual(self.lines(), ['You stopped the agent.', 'You stopped the agent.'])
 
     def test_a_stopped_turn_is_a_turn_in_the_chat(self):
         # the overnight walk, 2026-11-11: a general turn he stopped filed no answer, so the page it showed stood under his line with no AGENT
@@ -287,7 +285,9 @@ class AnApprovedHeldStepWakesItsAgent(Acts):
         with mock.patch('taskuary.workerstate._live', return_value=None), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), run, \
              mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'handles', return_value=True):
             self.assertTrue(verdicts.decide(self.s, self.rv, verb)['ok'])
-            until(lambda: told, 5) if verb == 'approve' else stays(lambda: not told, .3)
+            # ...a yes ends with its agent told, or the task saying nobody was; a no wakes nobody (a bounded look)
+            if verb == 'approve': until(lambda: told or any('No agent is running' in n for n in self.notes()), 5)
+            else: stays(lambda: not told, .3)
 
     def notes(self): return [c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('Actor') == 'taskuary']
 
@@ -445,11 +445,11 @@ def test_a_yes_its_agent_was_handed_is_said_once_not_again_under_what_the_owner_
     up, and it went through" - and the same turn's WHAT THE OWNER DID said "pressed Approve on rv1 and it was done" again. A yes its agent was
     handed is said by that handing alone; one nobody was told of is still said there."""
     s = MemoryStore()
-    with fake_clock(datetime.now() - timedelta(seconds=5)):               # the card was raised seconds before his press
-        tid = s.create_task({'Title': 'Post the Payworth notice', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Set up the post - press Approve, then I share its link with Erin.')
-        told, kept = [], s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'post it',
-                                       'NextStep': 'share its link with Erin'})
+    tid = s.create_task({'Title': 'Post the Payworth notice', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Set up the post - press Approve, then I share its link with Erin.')
+    told, kept = [], s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'post it',
+                                   'NextStep': 'share its link with Erin'})
+    time.sleep(1.1)                                         # the sleep is the point: the press is stamped a whole second after its card
     s.decide_review(kept, 'approved', '{}', 'owner')
     with mock.patch.object(general, 'to_agent', side_effect=lambda st, t, said, actor='owner', heard=None, **kw: told.append(said) or (heard and heard('told')) or 'told'):
         assert general.approved(s, tid, 'Approve', 'post - {"url": "https://social.example/p/1"}', review=kept) == 'told'
@@ -484,12 +484,11 @@ def test_a_press_with_nothing_after_it_never_wakes_its_agent_and_is_said_once_in
     under the card that already read Sent. An agent at rest that said nothing comes after the press is not handed it; its next turn's
     WHAT THE OWNER DID says it, once."""
     s = MemoryStore()
-    with fake_clock(datetime.now() - timedelta(seconds=5)):               # the card was raised seconds before his press
-        tid = s.create_task({'Title': 'Reply to Gail', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted the reply to Gail.')
-        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Drafted the reply to Gail.'}))
-        kept = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'reply'})
-    s.decide_review(kept, 'approved', '{}', 'owner')
+    tid = s.create_task({'Title': 'Reply to Gail', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted the reply to Gail.')
+    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Drafted the reply to Gail.'}))
+    kept = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'reply'})
+    time.sleep(1.1); s.decide_review(kept, 'approved', '{}', 'owner')   # the sleep is the point: the press is stamped a whole second after its card
     with mock.patch.object(general, 'to_agent') as to:
         assert general.approved(s, tid, 'Send', 'reply to gail@northwind.example', review=kept) == ''
     to.assert_not_called()

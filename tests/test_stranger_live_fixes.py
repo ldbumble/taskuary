@@ -154,7 +154,6 @@ def test_the_server_s_exit_flag_stops_the_waits_and_a_new_server_clears_it():
     srv.handle_exit(2, None); assert srv.should_exit and ws.STOP.is_set()      # the signal road (SIGINT, CTRL_BREAK)
     desktop.Server(desktop.server_config('taskuary.server:app', '127.0.0.1', 1)); assert not ws.STOP.is_set()
 
-
 # ── L5: a stranger's subject never reaches the prompt as one of the owner's standing notes ────────────────────────
 MARK = 'zq-marker-README-title-77'
 

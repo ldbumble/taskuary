@@ -3,12 +3,14 @@ whole scrollback, 0.2-1 s a pane. It ran on the event loop, so opening the Wall 
 live pane included, for seconds. It is drawn on one worker now, and these pin what must NOT change with it: the frames
 a pane receives and their order, and the text of the seed."""
 import asyncio, os, sys, threading, time, unittest
+from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import server, terminal
 from tests.waiting import until
 
 c = TestClient(server.app)
+HERE = Path(__file__).resolve().parent.parent / 'taskuary'
 
 
 class ReplayOffTheLoopTests(unittest.TestCase):
@@ -28,7 +30,7 @@ class ReplayOffTheLoopTests(unittest.TestCase):
         real = terminal.replay_text
         def slow(term, *a, **k):
             term._emit('LIVE-DURING-DRAW')            # a chunk arrives while the seed is still being drawn
-            time.sleep(.3)                            # sleep is the point: a slow draw, so the live chunk is queued before the seed is ready
+            time.sleep(.3)                            # the sleep is the point: a slow draw, the live chunk landing inside it
             return real(term, *a, **k)
         with mock.patch.object(terminal, 'replay_text', slow), c.websocket_connect(f'/api/terminals/{t.sid}/ws') as ws:
             frames = [ws.receive_json(), ws.receive_json()]

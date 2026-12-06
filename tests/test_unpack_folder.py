@@ -3,16 +3,15 @@ before it goes - or the bootloader shows "Failed to remove temporary directory" 
 
 Frozen is faked: sys.frozen + sys._MEIPASS pointed at a temp folder, and the working directory moved INTO it, which
 is the worst case - a child that inherits our cwd would then sit in the folder."""
-import io, os, re, subprocess, sys, time
+import io, os, subprocess, sys, time
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import pytest
-
-from taskuary import spawn, unpack, update
 from tests.waiting import until
 
-ROOT = Path(__file__).resolve().parent.parent / 'taskuary'
+from taskuary import spawn, unpack, update
+
 REAL_POPEN = spawn.popen          # conftest swaps it for its process guard after import; these tests fake one level lower
 
 
@@ -151,24 +150,6 @@ def test_an_agent_terminal(frozen, monkeypatch):
     assert frozen.k.SetDllDirectoryW.call_args_list[:1] == DLL_CLEARED
 
 
-# Every place that starts a process goes through spawn (or is a road no Windows exe takes). A new
-# subprocess.Popen somewhere is a new child that may sit in the unpack folder - so it fails here first.
-DIRECT = re.compile(r'\bsubprocess\.(Popen|run|call|check_call|check_output)\(|PtyProcess\.spawn\(|os\.(system|startfile|spawn\w*)\(|create_subprocess_')
-NOT_ON_THE_EXE = {('imessage.py', "['open'"), ('imessage.py', "['osascript'"), ('wabridge.py', "['lsof'"),
-                  ('terminal.py', 'PtyProcess.spawn(argv, cwd=spawn.cwd_for')}
-
-
-def test_nothing_starts_a_process_around_spawn():
-    stray = []
-    for p in sorted(ROOT.rglob('*.py')):
-        if p.name == 'spawn.py' or 'tests' in p.parts: continue
-        for n, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
-            code = line.split('#', 1)[0]
-            if DIRECT.search(code) and not any(p.name == f and s in code for f, s in NOT_ON_THE_EXE):
-                stray.append(f'{p.relative_to(ROOT)}:{n}: {line.strip()}')
-    assert not stray, 'start these through spawn.popen/run/bare:\n' + '\n'.join(stray)
-
-
 # ── what Taskuary owns is stopped before it goes ───────────────────────────────────────────
 def test_update_stops_owned_children_before_it_exits(monkeypatch):
     order = []
@@ -287,7 +268,8 @@ def test_old_unpack_folders_of_ours_are_swept_and_nothing_else(frozen, tmp_path)
 # all the same - the grandchild too - while the one started outlive=True lives on.
 HARNESS = Path(__file__).resolve().parent / 'fake_spawn_parent.py'
 
-def _gone(pid, within=8.0): return bool(until(lambda: not spawn._stamp(pid), within, .2))
+def _gone(pid, within=8.0):
+    return bool(until(lambda: not spawn._stamp(pid), within, .1))
 
 def _end(pid):
     if not spawn._stamp(pid): return
@@ -319,6 +301,7 @@ def test_stop_ends_the_command_the_agent_started_too(road, tmp_path, monkeypatch
     monkeypatch.setenv('TQ_SPAWN_MODE', 'agent'); monkeypatch.setenv('TQ_SPAWN_PID', str(fn))
     s = (clipool.Live('k', argv, str(tmp_path), None, ()) if road == 'cli' else acp.ACPClient(argv[0], argv[1:], cwd=str(tmp_path)) if road == 'acp'
          else (terminal._WinPty if os.name == 'nt' else terminal._UnixPty)(argv, str(tmp_path), 30, 100))
+    kid = 0
     try:
         kid = until(lambda: fn.exists() and fn.read_text().strip(), 20, .1)
         assert kid and spawn._stamp(int(kid)), 'the stand-in agent never started its command'

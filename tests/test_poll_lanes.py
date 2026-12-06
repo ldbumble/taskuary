@@ -174,7 +174,7 @@ class LaneTests(unittest.TestCase):
                    for lane in ('full', 'quick')]
         for thread in threads: thread.start()
         barrier.wait()
-        until(lambda: len(claims) == 2)
+        until(lambda: len(claims) >= 2)
         self.assertEqual(len(claims), 2)
         self.assertEqual(sorted(bool(got) for _, got in claims), [False, True])
         self.assertIn('teams', server._FETCHING)
@@ -270,7 +270,8 @@ class LaneTests(unittest.TestCase):
         started, calls = threading.Event(), []
         def poll(store, days, progress=None, only=None):
             calls.append(only)
-            if 'outlook' in (only or []): started.set(); time.sleep(0.3)      # sleep is the point: a fetch still in flight when the gate asks
+            # the sleep is the point: the first fetch is still in flight when the gate arrives, and the gate gives no sign that it waits
+            if 'outlook' in (only or []): started.set(); time.sleep(0.3)
             return 1
         with mock.patch('taskuary.channels.poll_channels', poll), mock.patch('taskuary.ingest.drain', return_value=0):
             t = threading.Thread(target=server._poll_reports, kwargs={'what': 'syncing'}, daemon=True); t.start()

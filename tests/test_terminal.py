@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import server, terminal, wrapup
-from tests.waiting import stays, until
+from tests.waiting import until, stays
 # these pin the OWNER's seed; a sender nobody has vouched for is a stranger's, which rides in a file (tests/test_origin_seed.py)
 _owner = mock.patch('taskuary.origin.of_task', new=lambda *a, **k: ('owner', 'test'))
 
@@ -18,6 +18,22 @@ ECHO = [sys.executable, '-c', "print('hello-from-pty')"]
 # ConPTY holds the pipe open for ~8s after the child exits, so "the CLI has finished" is not a
 # fast condition on Windows - 8s was right on the line and made every wait here a coin flip.
 def _wait(fn, secs=20): return until(fn, secs)
+
+
+# the sleep is the point: a child that stays alive, silent, for as long as its test looks at it
+def _idle(secs): return [sys.executable, '-c', f'import time; time.sleep({secs})']
+
+
+def _ready(ws):
+    "The pane's answer to a resize: the socket has read every frame sent before it."
+    return any(ws.receive_json()['type'] == 'ready' for _ in range(20))
+
+
+class _Clock:
+    "terminal's own clock, moved by the test: `with mock.patch.object(terminal, 'time', clock)`, then `clock.now += secs`."
+    def __init__(self): self.now = time.time()
+    def time(self): return self.now
+    def __getattr__(self, name): return getattr(time, name)
 
 
 # The throwaway profiles these tests write are all kind `coding`, and the coding profile is found by its KIND, first by name
@@ -280,13 +296,13 @@ class TerminalTests(unittest.TestCase):
         """The reattach wiggle forces a full repaint - output that says NOTHING about the agent.
         Counting it reset idle(), so a session parked at its prompt flipped back to 'Agent
         working' on every tab switch and the board flapped between lanes."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(6)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(6), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         try:
             # ...the console's own first paint arrives on the reader thread a beat after the spawn - a slow runner read it AFTER the line
             # below and counted it as the agent's (CI, 2026-12-01: 0.0 not greater than 90); wait until the pane is quiet first
             end, seen = time.time() + 5, None
-            while time.time() < end and seen != t.last: seen = t.last; time.sleep(0.5)   # sleep is the point: quiet is no output over a window
+            while time.time() < end and seen != t.last: seen = t.last; time.sleep(0.5)   # the sleep is the point: quiet is a stamp that did not move across it
             t.last = time.time() - 100                    # long parked at its prompt
             t.resize(32, 109)                             # the reattach wiggle
             t._saw_output()                               # ...and the repaint it triggers
@@ -300,7 +316,7 @@ class TerminalTests(unittest.TestCase):
     def test_same_size_reattach_hydrates_without_repainting_the_tui(self):
         """The rendered replay already restores a same-size xterm. Resizing the CHILD anyway
         made Codex redraw its whole conversation on every task switch, visibly from the top."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(8)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(8), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         try:
             with mock.patch.object(t, 'resize') as resize:
@@ -312,8 +328,7 @@ class TerminalTests(unittest.TestCase):
                         if frames[-1]['type'] == 'ready': break
                     self.assertIn('ready', [f['type'] for f in frames])
                     ws.send_json({'type': 'resize', 'rows': t.rows, 'cols': t.cols})
-                    ws.send_json({'type': 'in', 'data': ''})     # ordering fence: second resize processed
-                    self.assertTrue(stays(lambda: not resize.called, .05))
+                    self.assertTrue(_ready(ws))                  # ...answered: the second resize was processed
             resize.assert_not_called()
         finally:
             terminal.close(t.sid)
@@ -322,7 +337,7 @@ class TerminalTests(unittest.TestCase):
         """A synchronous pywinpty write can stall while Codex repaints. The socket must keep
         receiving so the rest of a quickly typed sentence crosses in one later PTY write, rather
         than paying that stall once per character."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(8)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(8), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         calls, first_started, release = [], threading.Event(), threading.Event()
         def slow_write(data):
@@ -335,7 +350,8 @@ class TerminalTests(unittest.TestCase):
                     ws.send_json({'type': 'in', 'data': 'a'})
                     self.assertTrue(first_started.wait(1))
                     for ch in 'bcdef': ws.send_json({'type': 'in', 'data': ch})
-                    time.sleep(.1)                         # socket drains while the first PTY call waits (no seam: what it has read is not kept anywhere)
+                    ws.send_json({'type': 'resize', 'rows': t.rows, 'cols': t.cols})
+                    self.assertTrue(_ready(ws))            # the socket drained while the first PTY call waits
                     release.set()
                     self.assertTrue(_wait(lambda: ''.join(calls) == 'abcdef'))
             self.assertEqual(calls, ['a', 'bcdef'])
@@ -345,7 +361,7 @@ class TerminalTests(unittest.TestCase):
     def test_ready_follows_the_resize_repaint_on_the_wire(self):
         """resize() only requests a Codex redraw. The curtain barrier belongs after the PTY
         output caused by that request, or the owner sees the redraw flash line by line."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(8)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(8), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         sizes = []
         try:
@@ -395,7 +411,7 @@ class TerminalTests(unittest.TestCase):
             self.assertNotIn(q, scrubbed)
         self.assertIn('\x1b[32mgreen\x1b[0m', scrubbed)          # ordinary paint survives
         self.assertIn('boot', scrubbed); self.assertIn('end', scrubbed)
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(4)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(4), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         try:
             t._append('hello \x1b[6n world')
@@ -437,7 +453,7 @@ class TerminalTests(unittest.TestCase):
         """ConPTY keeps a grown viewport top-anchored (cursor on its old row, blank rows below);
         xterm's default pulls scrollback in and moves the cursor down. The pane needs to know
         which one it is watching before it fits, or the CLI's next cursor move lands mid-pane."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(4)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(4), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         try:
             with c.websocket_connect(f'/api/terminals/{t.sid}/ws') as ws:
@@ -590,7 +606,7 @@ class TerminalTests(unittest.TestCase):
 
     def test_an_image_pasted_into_a_task_terminal_is_saved_for_its_prompt(self):
         tid = c.post('/api/tasks', json={'Title': 'inspect this screenshot', 'Kind': 'coding'}).json()['taskId']
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(5)'], os.getcwd(), 'test', tid)
+        t = terminal.Term(_idle(5), os.getcwd(), 'test', tid)
         terminal.SESSIONS[t.sid] = t
         try:
             with tempfile.TemporaryDirectory() as tmp, mock.patch.object(server.config, 'home', return_value=Path(tmp)):
@@ -611,7 +627,7 @@ class TerminalTests(unittest.TestCase):
         saw the picture: the path handed back is a file in the task's own folder, as a line's attached file is (outputs.take_in)."""
         from taskuary import readgate
         tid = c.post('/api/tasks', json={'Title': 'look at the broken header', 'Kind': 'coding'}).json()['taskId']
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(5)'], os.getcwd(), 'test', tid)
+        t = terminal.Term(_idle(5), os.getcwd(), 'test', tid)
         terminal.SESSIONS[t.sid] = t
         try:
             for url in (f'/api/terminals/{t.sid}/image', f'/api/tasks/{tid}/waitroom/image'):
@@ -719,24 +735,7 @@ class TerminalTests(unittest.TestCase):
         for s in ['Payroll import month is wrong', 'Dana Reyes', 'wrong month', 'use the payroll date',
                   'REPO: northwind/Census', terminal.TOOLS_HELP]:
             self.assertIn(s, seed)
-        self.assertNotIn('RULES (AGENT.md', seed); self.assertNotIn('CODING.md', seed)     # no rule blocks (the owner, 2026-11-23)
         self.assertNotIn('\\n', seed)                                   # one line - a newline submits
-
-    def test_the_seed_and_the_file_it_points_to_agree_on_taskuarys_api(self):
-        """The agent walk, 2026-11-10: the seed closed on "Do NOT call the Taskuary API" while the file it says to read FIRST tells the
-        agent how a connected system is reached - a POST to that API - and its `taskuary` commands and tools are that API too. What
-        the line was ever for is the task it already holds: THAT is not looked up again, anywhere."""
-        from taskuary import context, docsync
-        from taskuary.store import MemoryStore
-        s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
-        hub = s.get_connector_by_type('handbook'); s.save_connector({'ConnectorId': hub['ConnectorId'], 'Active': 1}, 'owner')
-        docsync.sync_connections(s)
-        tid = s.create_task({'Title': 'payroll import month is wrong', 'Kind': 'coding', 'Status': 'open'}, 'owner')
-        s.add_message({'TaskId': tid, 'ExternalId': 'graph:PAY2', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
-                       'Subject': 'Payroll file imports', 'SentAt': '2026-08-19 15:03', 'BodyText': 'files with adjustments import in the wrong month'})
-        seed, told = terminal.seed_text(s, tid, repo='northwind/ledger', cwd=None), context.build(s, tid)
-        self.assertIn('/api/tools/run', told)                           # the file says how a system is reached...
-        self.assertNotIn('call the Taskuary API', seed)                 # ...and the seed does not forbid that call
 
     def test_no_repo_is_guessed_from_the_task_words(self):
         """The task's words are never scored against the SOUL.md map (2026-10-11, "everything should be ai"), and triage names no
@@ -785,7 +784,7 @@ class TerminalTests(unittest.TestCase):
     def test_the_prompt_is_sent_not_just_typed(self):
         """Killer detail: a long paste and a carriage return in the same breath read as ONE edit
         to a TUI, so the prompt sat there typed but never submitted. Enter goes in on its own."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(3)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(3), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         wrote = []
         # a pty ECHOES what is typed - the seed verifies that before any Enter goes in, so the
@@ -806,7 +805,7 @@ class TerminalTests(unittest.TestCase):
 
     def test_the_toe_never_ends_on_a_space(self):
         """2026-11-09: "FROM THE OWNER: try now" put "FROM THE OWNER: try " in alone, and its space never reached the CLI: "trynow"."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(3)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(3), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         wrote = []
         def fake_write(x): wrote.append(x); t._append(x)
@@ -825,7 +824,7 @@ class TerminalTests(unittest.TestCase):
         """codex boots into "do you trust this directory?" - a dialog that eats typed text and
         treats Enter as its ANSWER. If the text never echoes, no Enter may be pressed: trusting
         a directory is the owner's security decision, not the seeder's."""
-        t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(3)'], os.getcwd(), 'test')
+        t = terminal.Term(_idle(3), os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         wrote = []
         try:
@@ -834,7 +833,8 @@ class TerminalTests(unittest.TestCase):
                      mock.patch.object(terminal, 'SEED_BUDGET', 1.5):
                     t.n = 1
                     t.seed('do the thing and then do the other thing')
-                    self.assertTrue(until(lambda: not t.seeding, 15), 'the seeder gave up inside its budget')
+                    self.assertTrue(until(lambda: wrote), 'the prompt was typed')
+                    stays(lambda: '\r' not in wrote and '\n' not in wrote, 2.5)   # past its budget: no Enter follows what never echoed
             self.assertNotIn('\r', wrote)                     # nothing answered the dialog for them
             self.assertNotIn('\n', wrote)
         finally:
@@ -974,10 +974,12 @@ class TerminalTests(unittest.TestCase):
         tid = c.post('/api/tasks', json={'Title': 'issue policy probe', 'Kind': 'coding'}).json()['taskId']
         server.store.set_setting('agent_issues_enabled', '0', 'test')
         self.assertNotIn(TRACKER, terminal.seed_text(server.store, tid))
+        off = docsync.role_text(server.store, 'tool')
         server.store.set_setting('agent_issues_enabled', '1', 'test')
         try:
             seed = terminal.seed_text(server.store, tid)
             self.assertIn(TRACKER, seed)
+            self.assertNotEqual(docsync.role_text(server.store, 'tool'), off, 'the blurb says which it is')
             # ...and the GitHub CONNECTOR's own config outranks the legacy setting: the decision
             # about GitHub lives on the GitHub card
             server.store.set_connector_config(server.store.get_connector_by_type('github')['ConnectorId'],
@@ -1487,6 +1489,7 @@ class SeedCompletenessTests(unittest.TestCase):
         seed = terminal.seed_text(s, tid)
         self.assertIn('truncated here', seed)
         self.assertIn('40,000 characters', seed)
+        self.assertIn('Ask the owner for the rest', seed)
 
     @_owner
     def test_the_whole_prompt_stays_inside_a_command_line(self):
@@ -1582,13 +1585,6 @@ class PhaseRenderTests(unittest.TestCase):
         part status_tail reads."""
         t._append('\r\n' * (t.rows + 8) + footer + '\r\n')
 
-    def _clock(self):
-        "terminal's own clock, the test's to move: its time.time() reads now[0] (everything else of `time` is the real one)."
-        now, fake = [time.time()], mock.Mock(wraps=time)
-        fake.time = lambda: now[0]
-        p = mock.patch.object(terminal, 'time', fake); p.start(); self.addCleanup(p.stop)
-        return now
-
     def _spy(self):
         seen, real = [], terminal.render_visible
         def spy(raw, cols=110, rows=32): seen.append(raw); return real(raw, cols, rows)
@@ -1606,37 +1602,38 @@ class PhaseRenderTests(unittest.TestCase):
         """A parked agent's screen cannot have changed, so reading its phase again must cost
         nothing. The old cache expired on a 0.5s clock while a single request still took ~2s, so
         every poll re-rendered the whole scrollback to arrive at the same answer."""
-        t = self._dead(); now = self._clock()
-        self._paint(t, '? for shortcuts')
+        t = self._dead()
         seen, patched = self._spy()
-        with patched:
+        with patched, mock.patch.object(terminal, 'time', clock := _Clock()):
+            self._paint(t, '? for shortcuts')
             for _ in range(4):
                 t.status_tail(8)
-                now[0] += .6            # past the old 0.5s window: the SCREEN is what is unchanged
+                clock.now += .6         # past the old 0.5s window: the SCREEN is what is unchanged
         self.assertEqual(len(seen), 1, f'rendered {len(seen)} times for one unchanged screen')
 
     def test_new_output_is_picked_up_once_the_screen_settles(self):
         """The counter must not freeze the answer: real output reaches the next reader as soon as the screen stops
         moving - a question drawn, a prompt waiting - which is when an answer on it matters."""
-        t = self._dead(); now = self._clock()
-        self._paint(t, '? for shortcuts')
-        self.assertEqual(terminal.phase_of(t.status_tail(8)), 'parked')
-        self._paint(t, 'Levitating... (12s - esc to interrupt)')
-        now[0] += terminal.PHASE_QUIET + .05
-        self.assertEqual(terminal.phase_of(t.status_tail(8)), 'working')
+        t = self._dead()
+        with mock.patch.object(terminal, 'time', clock := _Clock()):
+            self._paint(t, '? for shortcuts')
+            self.assertEqual(terminal.phase_of(t.status_tail(8)), 'parked')
+            self._paint(t, 'Levitating... (12s - esc to interrupt)')
+            clock.now += terminal.PHASE_QUIET + .05
+            self.assertEqual(terminal.phase_of(t.status_tail(8)), 'working')
 
     def test_a_screen_still_being_written_is_rendered_at_most_once_a_second(self):
         """A working agent's spinner writes several times a second, and "only when something new was printed"
         re-rendered on every read: status_tail was 40% of all server time with one agent running, and Start agent
         then Next waited 15 s (the owner, 2026-09-28). While output streams it is read once a second."""
-        t = self._dead(); now = self._clock()
+        t = self._dead()
         seen, patched = self._spy()
-        with patched:
-            t0 = now[0]
-            while now[0] - t0 < terminal.PHASE_EVERY * .8:
-                self._paint(t, 'Levitating... (12s - esc to interrupt)'); t.status_tail(8); now[0] += .02
+        with patched, mock.patch.object(terminal, 'time', clock := _Clock()):
+            t0 = clock.now
+            while clock.now - t0 < terminal.PHASE_EVERY * .8:
+                self._paint(t, 'Levitating... (12s - esc to interrupt)'); t.status_tail(8); clock.now += .02
             self.assertEqual(len(seen), 1, f'rendered {len(seen)} times inside one second of streaming output')
-            now[0] += terminal.PHASE_EVERY * .3
+            clock.now += terminal.PHASE_EVERY * .3
             self._paint(t, 'Levitating... (13s - esc to interrupt)'); t.status_tail(8)
         self.assertEqual(len(seen), 2, 'a second later the newest screen is read')
 

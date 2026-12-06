@@ -49,6 +49,10 @@ class AskingForOneTests(unittest.TestCase):
         with mock.patch.object(terminal.shutil, 'which', return_value=None):
             self.assertNotIn('A BROWSER IS OPEN', terminal.seed_text(s, tid, repo=None, cwd=''))
 
+    def test_what_the_agent_is_told_never_points_it_at_the_owners_own_door(self):
+        said = bv.guide()
+        self.assertNotIn('$TASKUARY_URL', said); self.assertNotIn('--link', said)   # (walk 19, M5)
+
 
 class TheChatIsNamedTooTests(unittest.TestCase):
     """A browser the CHAT opens is one the pane can find.
@@ -221,7 +225,7 @@ class StartingItTests(unittest.TestCase):
     def test_two_simultaneous_starts_launch_one_browser_for_the_session(self):
         opened, calls = threading.Event(), []
         def launch(cmd, **kwargs):
-            calls.append(cmd); time.sleep(.05); opened.set()   # sleep is the point: a launch slow enough for the second start to overlap it
+            calls.append(cmd); time.sleep(.05); opened.set()      # the sleep is the point: a launch slow enough for the second start to arrive during it
         with mock.patch.object(bv.shutil, 'which', return_value='ab'), \
              mock.patch.object(bv, 'state', side_effect=lambda *a, **k: {'open': opened.is_set()}), \
              mock.patch.object(bv.spawn, 'popen', side_effect=launch):

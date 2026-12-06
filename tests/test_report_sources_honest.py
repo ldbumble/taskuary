@@ -181,4 +181,3 @@ def test_a_mail_home_is_read_as_before():
     assert head == 'the last 8 hours of Outlook and your Taskuary work'
     line = next(l for l in body.splitlines() if 'subject=Renewal decision' in l)
     assert 'state=on TQ-' in line and 'where=' not in line          # a mail row on a task reads where its task stands
-

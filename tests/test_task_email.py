@@ -69,6 +69,10 @@ def test_a_chat_target_is_named_by_its_name_and_channel(s):
     assert said == f"{buttons.label('share')} to Ops channel on teams"
 
 
+def test_the_writer_road_is_gone():
+    assert not hasattr(outbox, 'task_email') and not hasattr(outbox, 'redraft_review')
+
+
 def test_the_files_on_its_card_go_with_it_when_it_is_sent(s):
     tid = work(s)
     rid = letter(s, tid)
@@ -131,7 +135,7 @@ def test_it_signs_with_the_owners_own_name(s):
         seen['system'] = system
         return 'Done.'
     outbox.draft_message(s, 'email', ['erin@northwind.example'], 'tell her', llm=llm)
-    assert 'Alex Doyle - Head of Operations' in seen['system']
+    assert 'Alex Doyle' in seen['system'] and 'Head of Operations' in seen['system']
 
 
 def test_a_task_email_with_no_message_behind_it_still_offers_send(s):

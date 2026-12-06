@@ -147,9 +147,9 @@ class PostTests(unittest.TestCase):
             reports.REGISTRY.pop('_finance_watch', None)
         self.assertEqual(out['said'], 1)
         self.assertIn('assistant would read', preview_head); self.assertIn('total=125000', preview)
+        self.assertIn('CONFIGURED SYSTEM CHECKS', seen['user'])
         self.assertIn('Intacct payments (3 payments today)', seen['user'])
         self.assertIn('total=125000', seen['user'])
-        self.assertNotIn('This report has its own summary prompt', seen['user'])
         self.assertIsNone(s.get_source(watched).get('LastPolledAt'))
         self.assertFalse(any(m.get('Channel') == 'report' for m in s.recent_messages(_ago(1), limit=20)))
 
@@ -205,10 +205,12 @@ class PostTests(unittest.TestCase):
             reports.REGISTRY.pop('_backend_watch', None)
 
         for text in (preview, seen['user'], out['inputs']):
+            self.assertIn('CONFIGURED DATA SOURCES (the only facts available to this report)', text)
             self.assertIn('process=Import success=0', text)
             self.assertNotIn('WHAT PEOPLE SAID', text)
             self.assertNotIn('OPEN WORK', text)
             self.assertNotIn('Private mailbox distraction', text)
+        self.assertIn("THE OWNER'S RULE FOR THIS MONITOR", seen['system'])
         self.assertIn('Raise any process whose success is zero', seen['system'])
         self.assertNotIn('images', seen['kwargs'])
         self.assertEqual((out['reviewed']['scope'], out['reviewed']['systems'], out['reviewed']['people']),
@@ -243,7 +245,7 @@ class PostTests(unittest.TestCase):
         # second run, same facts: the model is told what was said, and even if it echoes, nothing posts
         out2 = assistant.run(s, llm=llm, force=True)
         self.assertEqual(out2['said'], 0)
-        self.assertIn('Dana owes you', seen[1])
+        self.assertIn('ALREADY SAID (in front of the owner already):', seen[1]); self.assertIn('- (open) Dana owes you', seen[1])
         self.assertEqual(len([r for r in s.feed(limit=10) if r['Channel'] == 'assistant']), 1)
 
     def test_every_line_carries_its_why_and_the_post_says_what_it_reviewed(self):
@@ -295,7 +297,7 @@ class PostTests(unittest.TestCase):
         s._exec('UPDATE source SET ConfigJson=? WHERE SourceId=?', (json.dumps(c), src['SourceId']))
         from taskuary.reports import run_report_source
         out = run_report_source(s, s.get_source(src['SourceId']), llm)
-        self.assertTrue(out['ran']); self.assertIn('Only chase vendors', seen[0])
+        self.assertTrue(out['ran']); self.assertIn('Only chase vendors', seen[0]); self.assertIn('At most 5 of your own lines', seen[0])
         self.assertEqual([r for r in s.feed(limit=10) if r['Channel'] == 'report'], [])           # no report row - the assistant posts its own kind
         # switched off on the Reports tab: the scheduler's call does nothing, 'ask now' still answers
         s._exec('UPDATE source SET Active=0 WHERE SourceId=?', (src['SourceId'],))
@@ -534,6 +536,7 @@ class ButtonTests(unittest.TestCase):
         for n in range(4):
             _mail(s, 'digest@vendor.example', f'Weekly numbers {n}', 'Numbers attached.', days=n, name='Vendor Digest')
         self.assertIn(assistant.AUTOMATION_HEAD, assistant.facts(s))                         # never read: due
+        self.assertIn('[taskuary.automation]', assistant.PROMPT)                            # the prompt places it
         self.assertIsNone(s.get_settings().get('assistant_automation_read'))                # a preview starts nothing
         with mock.patch('taskuary.llm.build_llm', return_value=None):
             assistant.run(s, llm=lambda *a, **k: '{"say": []}', force=True)
@@ -666,6 +669,7 @@ class NotesToSelf(unittest.TestCase):
         self.assertIn('(none yet', seen[0])                                         # the first check had none to read
         assistant.run(s, llm=llm, force=True)
         self.assertIn('Tuesdays', seen[1])                                          # the second one does
+        self.assertIn('rewrite them', seen[1])
 
     def test_an_empty_note_keeps_the_last_one(self):
         s = _store()
@@ -826,7 +830,7 @@ class WhatItReadsTests(unittest.TestCase):
         _mail(s, DANA, 'Q3 ledger', 'Here is the ledger.', days=6, conv='c1')
         _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=ASK)
         def llm(system, user, **k):
-            time.sleep(0.2)   # sleep is the point: a model slow enough for the two checks to overlap
+            time.sleep(0.2)                # the sleep is the point: a slow model, so the two checks overlap
             return json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'mid': None}]})
         outs = []
         ts = [threading.Thread(target=lambda: outs.append(assistant.run(s, llm=llm, force=True))) for _ in range(2)]

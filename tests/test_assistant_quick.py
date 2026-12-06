@@ -197,17 +197,17 @@ def test_a_general_agent_killed_mid_turn_reads_stopped_offers_continue_and_conti
     with pytest.raises(RuntimeError, match='stopped in the middle of its turn'):
         sess.send_prompt('now write it up')
     assert len(_args(fast_fake)) == 1                                # nothing started again, not even as a fresh conversation
-    until(lambda: not sess.alive)
+    until(lambda: not sess.alive, 2.5)
     assert not sess.alive and workerstate.ended(s, tid) == 'failed'
     assert taskstate.state(s, s.get_task(tid)) == 'stopped'
     monkeypatch.setattr(server, 'store', s)
     c = TestClient(server.app)
     assert c.get(f'/api/tasks/{tid}').json()['runEnded'] == 'failed'
     assert c.post(f'/api/tasks/{tid}/continue-work', json={}).json()['continued']
-    until(lambda: len(_args(fast_fake)) == 2 and any('"ev": "turn"' in l and '"n": 1' in l for l in fast_fake.read_text().splitlines()[-3:]))
+    until(lambda: len(_args(fast_fake)) == 2 and any('"ev": "turn"' in l and '"n": 1' in l for l in fast_fake.read_text().splitlines()[-3:]), 5)
     resumed = _args(fast_fake)[-1]
     assert resumed[resumed.index('--resume') + 1] == sid                # the same conversation, on a new process
-    until(lambda: (live := general.session_for(tid)) is None or not live.busy)   # ...and once its turn is answered, nothing is left live
+    until(lambda: (lv := general.session_for(tid)) is None or not lv.busy, 5)      # ...and once its turn is answered, nothing is left live
     if (live := general.session_for(tid)): live.close(learn=False)
     general.drop_session(tid)
 
@@ -234,6 +234,13 @@ def test_continue_lit_with_notes_carries_them_and_says_so():
         assert (out['say'], out['light']['line']) == ('', '')
         bare = said({'kind': 'agent.continue', 'params': {'ref': 'TQ-0012'}})
         assert bare['say'] == '' and 'note' not in bare['light']
+
+
+def test_the_tool_text_tells_marking_read_from_putting_down():
+    """"mark the FYI read" over one FYI chose Next on the real CLI: the decision and the tool now say which is which."""
+    from taskuary import toolcatalog
+    assert 'mark the FYI read' in toolcatalog.PURPOSE['pipe.clear'] and 'only marks read' in toolcatalog.PURPOSE['pipe.clear']
+    assert 'marked nothing' in toolcatalog.DECISIONS['next'] and 'pipe.clear' in toolcatalog.DECISIONS['next']
 
 
 def test_the_page_opening_new_chat_and_a_new_brain_each_warm_it(monkeypatch):

@@ -8,7 +8,7 @@ from unittest import mock
 from taskuary import cardqueue, conversation, events, general, selfclose, turnend
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
-from tests import waiting
+from tests.waiting import until
 
 
 class Brain:
@@ -20,16 +20,13 @@ class Brain:
         self.calls.append(f'{system}\n{user}'); n = len(self.calls); end = time.time() + self.delay; self.inside += 1
         # ...a wait that ends the moment it is let go, as a real brain's process ends when its turn is stopped
         try:
-            while self.delay and n > self.let and time.time() < end: time.sleep(0.02)      # sleep is the point: the stand-in brain held at work until let go
+            while self.delay and n > self.let and time.time() < end: time.sleep(0.02)      # the sleep is the point: a brain at work until let go
         finally: self.inside -= 1
         return self.said.get(n, f'Answer {n}.')
     def go(self): self.let = len(self.calls)
 
 
 HOLD = 30       # a Brain delay that holds its turn at work until the test lets go
-
-
-def until(ok, secs=30): return waiting.until(ok, secs)      # a held turn may take a slow runner long: thirty seconds, not ten
 
 
 def next_second():

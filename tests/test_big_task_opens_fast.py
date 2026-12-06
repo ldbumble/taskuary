@@ -4,7 +4,7 @@ sessions, drafts. Its read (GET /api/tasks/{id}) judged where the task's words c
 each line asked the database whether the owner had answered that person - a query that tried every pair of lines in the chat against
 the lines between them. 200 lines took 1.4-2 s; 1,500 did not finish in twelve minutes. Here: a synthetic home of that shape, built once.
 Invented people throughout."""
-import os, sqlite3, threading, time
+import os, sqlite3, threading
 from datetime import datetime, timedelta
 
 import pytest

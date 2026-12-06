@@ -30,8 +30,9 @@ def drafted(s):
 
 class Buttons(unittest.TestCase):
     def test_both_sends_are_on_the_one_list_and_each_says_what_it_does(self):
-        self.assertTrue(buttons.label('approve') and buttons.label('send_close') and buttons.label('approve') != buttons.label('send_close'))
-        self.assertTrue(buttons.hint('approve') and buttons.hint('send_close') and buttons.hint('approve') != buttons.hint('send_close'))
+        self.assertEqual((buttons.label('approve'), buttons.label('send_close')), ('Send', 'Send and close'))
+        self.assertEqual(buttons.hint('approve'), 'Sends the reply - the task stays open until you Mark done')
+        self.assertTrue(buttons.hint('send_close').startswith('Sends the reply, then closes the task - its agent is stopped, and it stays open only while'))
         self.assertEqual(buttons.VERBS['send_close']['row'], ['send_close'])
 
     def test_send_and_close_is_offered_only_on_a_reply_drafted_on_a_task(self):
@@ -47,7 +48,7 @@ class Buttons(unittest.TestCase):
     def test_the_index_names_it_and_stays_under_its_cap(self):
         b = toolcatalog.block()
         self.assertLess(len(b), 7950)
-        self.assertIn(f'send_close "{buttons.label("send_close")}"', b); self.assertIn(f'approve "{buttons.label("approve")}"', b)
+        self.assertIn('send_close "Send and close"', b); self.assertIn('approve "Send"', b)
         self.assertIn('send_close', toolcatalog.DECISIONS['approve'], "Send's own line says which one closes")
 
 

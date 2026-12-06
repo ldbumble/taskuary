@@ -216,7 +216,7 @@ class Holding(unittest.TestCase):
         with mock.patch('taskuary.workerstate._live', return_value=self.sess):
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
         said = events.take(self.s, self.tid)[0]
-        self.assertTrue(stays(lambda: not self.told), self.told); self.assertIn('did not approve it', said); self.assertIn('git push origin fix-export', said)
+        self.assertTrue(stays(lambda: not self.told), 'his no wakes nobody'); self.assertIn('did not approve it', said); self.assertIn('git push origin fix-export', said)
 
 
 class Running(unittest.TestCase):
@@ -282,13 +282,17 @@ class Hook(unittest.TestCase):
 
     def held(self): return self.s._rows("SELECT DraftText FROM review WHERE Kind='action' AND Status='pending'")
 
+    def waiters(self, token):
+        "How many calls wait on this token right now (presswait.wait)."
+        from taskuary import presswait
+        return (presswait._W.get(str(token)) or {}).get('n', 0)
+
     def press(self, verb):
         "His press on the one card, from his screen, while the call waits at the call."
         import threading
-        from taskuary import presswait
         def go():
             [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
-            until(lambda: json.loads(rv['DraftText'])['wait'] in presswait.held_keys(), 5)        # ...the call is at its wait
+            until(lambda: self.waiters(json.loads(rv['DraftText']).get('wait')), 5)
             verdicts.decide(self.s, rv, verb)
         threading.Thread(target=go, daemon=True).start()
 
@@ -306,7 +310,7 @@ class Hook(unittest.TestCase):
         with mock.patch('taskuary.serve.run', side_effect=AssertionError('Taskuary ran it - the call itself was to')):
             got = hooks.pressed(self.push, out['wait'], out)
         self.assertEqual(got['hookSpecificOutput']['permissionDecision'], 'allow')
-        until(lambda: not self.held(), 5)                                   # ...the press settles its card as the call goes on
+        until(lambda: not self.held(), 5)                                 # ...the press settles its card as the call goes on
         self.assertEqual(self.held(), [])
 
     def test_his_dismiss_is_the_waiting_calls_answer_as_his_no(self):
@@ -347,7 +351,7 @@ class Hook(unittest.TestCase):
         from taskuary import presswait
         out, got = self.hook(self.push), {}
         th = threading.Thread(target=lambda: got.update(w=presswait.wait(out['wait'], 10)), daemon=True); th.start()
-        self.assertTrue(until(lambda: out['wait'] in presswait.held_keys(), 5), 'the first waiter is at its wait')
+        self.assertTrue(until(lambda: self.waiters(out['wait']) == 1))
         self.assertEqual(presswait.wait(out['wait'], gone=lambda: True), (None, ''), 'the other waiter gives up')
         self.assertTrue(presswait.live(out['wait']), 'still waited on')
         [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
@@ -942,7 +946,7 @@ class ReadingOutside(unittest.TestCase):
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
         from taskuary import events
         said = events.take(self.s, self.tid)[0]            # ...with its next turn: his no wakes nobody (2026-11-26)
-        self.assertTrue(stays(lambda: not self.told), self.told); self.assertIn('did not approve it', said); self.assertIn(browsergate.OWNER_NO, said)
+        self.assertTrue(stays(lambda: not self.told), 'his no wakes nobody'); self.assertIn('did not approve it', said); self.assertIn(browsergate.OWNER_NO, said)
 
     def test_the_context_file_taskuary_wrote_for_the_task_is_its_to_read_and_no_other_tasks(self):
         """Recorded on the real CLI, 2026-11-16: the brief points the agent at its context file in Taskuary's home, and its Read was refused

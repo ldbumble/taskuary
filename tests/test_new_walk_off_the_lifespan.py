@@ -33,7 +33,7 @@ class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
             t = server._start_new_walk()
             c = TestClient(server.app)
             reader = threading.Thread(target=lambda: got.update(c.get('/api/funnel/pile').json())); reader.start()
-            self.assertTrue(stays(lambda: got == {}, .3), f'the rail was answered from the old walk: {got}')
+            self.assertTrue(stays(lambda: got == {}, .3), 'the rail was answered from the old walk')
             self.assertEqual(c.get('/api/health').status_code, 200)       # the desktop's "is it up" never waits
             self.gate.set(); t.join(10); reader.join(10)
         self.assertEqual(got, {'walk': 'new chat'})
@@ -66,7 +66,7 @@ class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
              mock.patch('taskuary.remote_assistant.push_alerts', side_effect=self._once(order)):
             w = server._start_new_walk(); catch = server.catch_up_on_startup()
             chat = threading.Thread(target=lambda: self.assertRaises(SystemExit, server.quick_forever)); chat.start()
-            self.assertTrue(stays(lambda: order == [], .3), f'read before the new chat existed: {order}')
+            self.assertTrue(stays(lambda: order == [], .3), 'read before the new chat existed')
             self.gate.set(); w.join(10); catch.join(10); chat.join(10)
         self.assertCountEqual(order, [('mail', 'new chat'), ('chat', 'new chat')])
 

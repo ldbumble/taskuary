@@ -12,6 +12,7 @@ import pytest
 import httpx
 import requests
 from fastapi.testclient import TestClient
+from tests.waiting import until
 
 from taskuary import hooks, server, spawn, terminal
 
@@ -119,8 +120,7 @@ def test_fixture_subprocesses_receive_distinct_homes_and_registered_api(isolated
 def test_python_test_child_remains_available_for_native_pty_regressions():
     child = terminal.Term([sys.executable, '-c', "print('synthetic-child-ok')"], os.getcwd(), 'fixture')
     try:
-        from tests.waiting import until
-        assert until(lambda: 'synthetic-child-ok' in child.scrollback(), 20, .05)
+        assert until(lambda: 'synthetic-child-ok' in child.scrollback(), 20)
     finally:
         child.close()
         terminal.SESSIONS.pop(child.sid, None)

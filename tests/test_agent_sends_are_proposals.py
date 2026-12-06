@@ -7,7 +7,6 @@ import pytest
 from taskuary import card
 from unittest import mock
 from fastapi.testclient import TestClient
-from tests.waiting import until
 from taskuary import config, guard, proposals, scopes, server
 from taskuary.reports import REGISTRY
 
@@ -65,6 +64,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
         with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
             th = threading.Thread(target=lambda: got.update(r=c.post('/api/tools/run', headers=agent(self.tid), json={
                 'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})), daemon=True); th.start()
+            from tests.waiting import until
             until(lambda: presswait.holds_task(server.store, self.tid) or not th.is_alive(), 5)
             self.assertTrue(th.is_alive(), f"the call answered before his press: {got.get('r') and got['r'].text}")
             [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))

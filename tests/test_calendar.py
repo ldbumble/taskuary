@@ -116,7 +116,7 @@ class AgendaTests(unittest.TestCase):
         import time
         d = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
         def get(url, **kw):
-            mb = url.split('/users/')[1].split('/')[0]; h = 9 + self.BOXES.index(mb); time.sleep(wait)   # sleep is the point: a slow Graph
+            mb = url.split('/users/')[1].split('/')[0]; h = 9 + self.BOXES.index(mb); time.sleep(wait)     # the sleep is the point: a slow Graph, so reading three at once is measured
             class R:
                 status_code, text = (500, 'server error') if mb == down else (200, '')
                 def json(self): return {'value': [{'subject': f'With {mb}', 'start': {'dateTime': f'{d}T{h:02d}:00:00'},
@@ -247,7 +247,7 @@ class AgendaNeverBlocksThePileTests(unittest.TestCase):
             assistant._agenda(s, block=False)
             self.assertTrue(started.wait(self.STARTED), 'the refresh never ran')
             release.set()
-            until(lambda: assistant._AGENDA.get('events'))
+            self.assertTrue(until(lambda: assistant._AGENDA.get('events')))
         self.assertEqual([e['subject'] for e in assistant._agenda(s)], ['Budget review'])
 
     def test_a_brief_still_gets_the_meetings_it_is_composing_about(self):

@@ -2,18 +2,12 @@
 through triage ... unless it's a report if something fails, it should be setting. if it's always show up then it's just a report
 fyi, not a optional if this happens, then triage then fix type of thing." And: "if triage finds something that is already a task
 that triage should not make it a task" - a run about work that exists notes that task, and never joins it."""
-import itertools, json, os, tempfile, unittest
-from datetime import datetime, timedelta
+import json, os, tempfile, unittest
 from unittest import mock
 from taskuary import ingest, reports
 from taskuary.store import MemoryStore, SQLiteStore
-from tests.fake_clock import fake_clock
 
 TASK_LLM = lambda sys_, usr, **kw: '{"intent": "task", "kind": "general", "why": "something broke"}'
-
-# A RUN IS NAMED BY ITS SECOND (two in one are one arrival): each run here gets a minute of its own on a clock the test sets
-_T0, _TICK = datetime(2026, 10, 20, 8, 0), itertools.count()
-def _own_minute(): return fake_clock(_T0 + timedelta(minutes=next(_TICK)))
 
 
 def _brain(s): s.save_connector({'ConnectorId': s.get_connector_by_type('anthropic')['ConnectorId'], 'Active': 1, 'Secret': 'k'}, 't')
@@ -32,7 +26,8 @@ class TriageLineTests(unittest.TestCase):
         self.assertEqual(reports.route_of({'type': 'agent'}, 'triage'), ('never', ''))
         self.assertEqual(reports.full_route({'type': 'evening_inbox'})['triage'], {'how': 'never'})
         self.assertNotIn('triage', reports.route_words({'type': 'agent'}), 'a line about nothing is not said')
-        self.assertIn('triage', reports.route_words({'route': {'triage': {'how': 'rule', 'rule': 'something_came_back'}}}))
+        self.assertIn('triage: when anything came back', reports.route_words(
+            {'route': {'triage': {'how': 'rule', 'rule': 'something_came_back'}}}))
 
     def test_a_daily_report_never_reaches_triage_and_never_joins_a_task(self):
         """A daily checkup's line about an open thread was read as that task, and the whole run joined it - then the next run
@@ -64,7 +59,7 @@ class TriageLineTests(unittest.TestCase):
     def test_the_judge_is_asked_the_triage_question(self):
         cfg = {'route': {'triage': {'how': 'ai', 'when': 'an import failed'}}}
         asked = reports.judge_prompt(cfg)
-        self.assertIn('TRIAGE: yes|no', asked); self.assertIn('an import failed', asked)      # the marker its answer is parsed by, and his condition
+        self.assertIn('TRIAGE: yes|no', asked); self.assertIn('an import failed', asked)       # the line decide() reads back, and the card's own condition
         no = reports.decide(cfg, reports.read_result('ran', 'all fine'), llm=lambda *a, **k: 'TRIAGE: no')
         yes = reports.decide(cfg, reports.read_result('ran', 'the import failed'), llm=lambda *a, **k: 'TRIAGE: yes')
         self.assertEqual((no['triage'], yes['triage']), (False, True))
@@ -143,7 +138,12 @@ class RunsThatReportSeveralThingsTests(unittest.TestCase):
         self.src = _src(s, {'type': 'agent', 'title': 'Process error check', 'route': {'triage': {'how': 'always'}}})
 
     def _run(self, verdict, body):
-        with _own_minute(), mock.patch.object(reports, 'render_report', return_value=('ran', body)), mock.patch('taskuary.ingest._spawn'), \
+        from datetime import datetime, timedelta
+        n = self.runs = getattr(self, 'runs', 0) + 1
+        class Clock(datetime):                        # a run is known by its second (two in one are one arrival): each run here is two after the last
+            @classmethod
+            def now(cls, tz=None): return datetime.now(tz) - timedelta(seconds=60 - 2 * n)
+        with mock.patch.object(reports, 'datetime', Clock), mock.patch.object(reports, 'render_report', return_value=('ran', body)), mock.patch('taskuary.ingest._spawn'), \
              mock.patch('taskuary.ingest.judge', return_value=(verdict, {})):
             return reports.run_report_source(self.s, self.src, llm=TASK_LLM)
 
@@ -237,7 +237,9 @@ class ComposerTests(unittest.TestCase):
 
     def test_a_watch_shows_on_its_condition_and_triage_judges_the_same_run(self):
         from taskuary import compose
+        seen = {}
         def llm(system, user, **k):
+            seen['system'] = system
             return json.dumps({'config': {**PLAIN, 'title': 'Import watch', 'watch': WATCH}, 'explain': 'x', 'confidence': 'high'})
         out = compose.compose(MemoryStore(), 'tell me if the import job shows an error', llm)
         cfg = out['config']

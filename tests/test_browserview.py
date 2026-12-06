@@ -656,12 +656,13 @@ def test_a_finished_download_is_told_by_its_path(tmp_path):
 # never answered held every request of the app for 15 s; a Chrome that never answered, or closed as it started, took 102 s to be said
 def test_a_view_opening_onto_a_hung_browser_never_holds_the_event_loop():
     ticks = []
-    def hung(sid, fresh=False): time.sleep(.6); return {'open': False, 'url': '', 'port': 0}   # sleep is the point: the fake hung browser
+    # the sleep is the point: a browser that does not answer, blocking its thread while the loop's ticks are timed
+    def hung(sid, fresh=False): time.sleep(.6); return {'open': False, 'url': '', 'port': 0}
     class View:
         async def close(self, code=None): pass
     async def main():
         async def tick():
-            for _ in range(12): ticks.append(time.monotonic()); await asyncio.sleep(.05)   # sleep is the point: the loop's heartbeat being measured
+            for _ in range(12): ticks.append(time.monotonic()); await asyncio.sleep(.05)
         t = asyncio.create_task(tick()); await asyncio.sleep(0)
         await asyncio.gather(bv.relay(View(), 'hung'), t)
     with mock.patch.object(bv, 'state', side_effect=hung): asyncio.run(main())

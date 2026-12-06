@@ -58,6 +58,8 @@ class RulingIsEvidenceTests(unittest.TestCase):
         sys_ = seen[0]['sys']
         self.assertIn('EVIDENCE', sys_)
         self.assertIn('Priya will take care of this one', sys_)
+        self.assertIn('on this very conversation', sys_.lower())
+        self.assertNotIn('SETTLED BY YOUR OWNER', sys_); self.assertNotIn('no exceptions', sys_)
 
     def test_a_non_actionable_follow_up_is_filed_by_the_model_with_the_reason_it_gave(self):
         s, _ = ruled_thread(MemoryStore())
@@ -156,6 +158,7 @@ class NoForcedVerdictTests(unittest.TestCase):
         out = triage.classify_intent({'from_email': 'r@ours.com', 'subject': 'Re: Resident Refund Request Approved - Doe',
                                       'body': 'Can you advise when the check was mailed?'}, llm=llm, notes=self.NOTES)
         self.assertEqual(out['intent'], 'reply_only')                     # the model's answer stands
+        self.assertNotIn('SETTLED BY YOUR OWNER', seen['sys']); self.assertNotIn('no exceptions', seen['sys'])
         self.assertIn('EVIDENCE', seen['sys'])
         for n in self.NOTES: self.assertIn(n, seen['sys'])
 
@@ -164,13 +167,8 @@ class NoForcedVerdictTests(unittest.TestCase):
         def llm(sys_, usr_, **k): seen['sys'] = sys_; return '{"intent": "task", "why": "x"}'
         triage.classify_intent({'from_email': 'hr@corp.com', 'subject': 'Badges', 'body': 'order badges'}, llm=llm,
                                notes=['2026-08-26: "Badges" - NOT A CODING TASK: yours', '2026-08-27: "Badges" - NOT A CODING TASK: yours'])
-        self.assertIn('NOT A CODING TASK', seen['sys'])
+        self.assertNotIn('SETTLED', seen['sys']); self.assertIn('NOT A CODING TASK', seen['sys'])
 
-
-class ChainBeforeEvaluationTests(unittest.TestCase):
-    """PW-021: the arrival is merged into its chain BEFORE it is evaluated. The poll shows the new line
-    at once and completes the thread from the provider; the triage worker judges afterwards, so the model
-    reads the conversation rather than the one line that happened to land first."""
     def test_the_coverage_row_is_complete_before_the_worker_judges_the_message(self):
         from datetime import timedelta
         from taskuary import chains, channels

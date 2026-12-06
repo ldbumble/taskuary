@@ -26,20 +26,14 @@ class ParallelPollTests(unittest.TestCase):
         s = MemoryStore()
         arm(s, 'outlook')
         arm(s, 'slack')
-        # each read stays open until the other has begun (or 5 s): they overlap only where the poll runs them side by side
-        began, met = {'o': threading.Event(), 's': threading.Event()}, {}
-        def mail(*a, **k):
-            began['o'].set(); met.setdefault('o', began['s'].wait(5))
-            return []
-        def slack(*a, **k):
-            began['s'].set(); met.setdefault('s', began['o'].wait(5))
-            return {}
+        mail_on, slack_on, met = threading.Event(), threading.Event(), {}
+        def mail(*a, **k): mail_on.set(); met['outlook'] = slack_on.wait(10); return []      # each read stays open until the other has begun
+        def slack(*a, **k): slack_on.set(); met['slack'] = mail_on.wait(10); return {}
         with mock.patch.object(channels, '_mail_msgs', side_effect=mail), \
              mock.patch.object(channels, '_slack', side_effect=slack), \
              mock.patch.object(channels, 'graph_token', return_value='t'):
             channels.poll_channels(s)
-        self.assertTrue(met.get('o'), 'slack must start before outlook finishes')
-        self.assertTrue(met.get('s'), 'outlook must start before slack finishes')
+        self.assertEqual(met, {'outlook': True, 'slack': True}, 'each must start before the other finishes')
 
     def test_writes_hop_onto_one_thread(self):
         s = MemoryStore()

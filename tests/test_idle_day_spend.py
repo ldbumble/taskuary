@@ -5,10 +5,10 @@ day runs it. A counting stand-in answers every call. Each automatic caller has a
 for the day, so a new road that calls the model on a clock, or a follow-up that wakes an agent again and again, fails here."""
 import json, threading, time
 from unittest import mock
+from tests.waiting import until
 
 from taskuary import agenttools, aiusage, apiagent, assistant, general, ingest, llm, senders
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 ME = 'alex@northwind.example'
 PEOPLE = [('Erin Blake', 'erin@northwind.example'), ('Gail Moreno', 'gail@northwind.example'), ('Ray Colton', 'ray@northwind.example')]
@@ -67,7 +67,7 @@ def _busy() -> int:
 
 def _settle(base, wait=60):
     "Every thread the day set going has finished: a follow-up that wakes an agent again shows up as more calls, never as a hang."
-    until(lambda: _busy() <= base, wait, 0.05)
+    until(lambda: _busy() <= base, wait)
 
 
 def day(s, n=120, looks=48, model=Model, every=8) -> dict:

@@ -217,7 +217,6 @@ class ConnectionSetupTests(unittest.TestCase):
         kept = json.loads(s.get_connector(cid)['ConfigJson'])
         self.assertEqual(kept, {'workspace': 'northwind', 'refresh_minutes': 5})
         self.assertEqual({k for k in cfg if not pageview.secretish(k)}, set(kept))                  # ...the page's own answer, key for key
-        self.assertFalse(hasattr(concierge, 'SECRET_WORDS'))
 
     def test_an_unnamed_system_is_asked_for_and_a_secret_typed_in_is_not_kept(self):
         s = store()

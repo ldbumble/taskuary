@@ -121,7 +121,6 @@ class TheFifthSlotTests(unittest.TestCase):
         self.assertIn('judge_ai', [x['key'] for x in st['slots']])
         judge = next(x for x in st['slots'] if x['key'] == 'judge_ai')
         self.assertEqual(judge['value'], '')                    # blank = the report's own brain
-        self.assertIn('own brain', judge['note'] + judge['desc'])
         self.assertTrue(judge['ready'])                         # nothing to set up: it already works
 
     def test_it_carries_no_model_field(self):

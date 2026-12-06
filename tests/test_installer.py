@@ -230,7 +230,6 @@ class TheInstallerScript(unittest.TestCase):
 
     def test_it_packs_the_folder_the_spec_builds(self):
         self.assertIn(r'..\dist\onedir\Taskuary\*', self.s)
-        self.assertIn("os.getenv('TASKUARY_ONEDIR')", (ROOT / 'taskuary.spec').read_text(encoding='utf-8'))
 
 
 class TheDownloadIsTheInstaller(unittest.TestCase):

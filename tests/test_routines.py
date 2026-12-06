@@ -93,7 +93,7 @@ class RunTests(unittest.TestCase):
         import threading, time
         s = store(); sid = routine(s); real, outs = workflows.running, []
         def slow(*a, **k):
-            got = real(*a, **k); time.sleep(0.2); return got      # sleep is the point: widens the gap between the check and the task being made
+            got = real(*a, **k); time.sleep(0.2); return got       # the sleep is the point: the check stays open long enough for the other press to make it too
         with mock.patch.object(workflows, 'running', side_effect=slow), mock.patch.object(workflows, '_spawn', lambda fn: None):
             ts = [threading.Thread(target=lambda: outs.append(workflows.run(s, s.get_source(sid), trigger='manual'))) for _ in range(2)]
             for t in ts: t.start()
@@ -377,7 +377,7 @@ class ChangeTests(unittest.TestCase):
         own = self.s.create_task({'Title': 'Make the posts punchier', 'Kind': 'general', 'Status': 'open'}, 'o')
         read = agenttools.call(self.s, own, 'routines', {'name': 'Social posts'}, {})
         line = next(l for l in read.splitlines() if l.startswith('SKILL: '))
-        self.assertIn('social-posts', line); self.assertIn(f'{len(self.POSTS):,} characters', line)      # which skill, and how long its page is
+        self.assertIn(f'SKILL: social-posts - a skill of his, a page of its own ({len(self.POSTS):,} characters, read whole by find_tools with its name) that every run reads', line)
         self.assertIn('INSTRUCTIONS (30 characters):\nWrite a post for each network.', read)
         # ...and a routine with none says none, as before
         self.assertIn('SKILL: none', agenttools.call(self.s, own, 'routines', {'name': 'Weekly review'}, {}))
@@ -485,7 +485,7 @@ class SkillOnTheCard(unittest.TestCase):
         with self.assertRaises(ValueError) as e: self.call('add_skill', {'file': '/nowhere/SKILL.md'})
         self.assertIn('SKILL.md', str(e.exception)); self.assertEqual(self.cards(), [])
         got = self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': 'user-management', 'prompt': 'Run it.'})
-        self.assertFalse(got['ok']); self.assertTrue(got['why'][0]); self.assertEqual(self.cards(), [])
+        self.assertFalse(got['ok']); self.assertIn('give the path of its SKILL.md', got['why'][0]); self.assertEqual(self.cards(), [])
 
 
 if __name__ == '__main__': unittest.main()

@@ -46,8 +46,8 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(any('stray' in f for f in s['files']))
         self.assertEqual(s['flags'], [])                                                    # nothing is late while the agent still works
         feed({'hook_event_name': 'Stop', 'last_assistant_message': 'All done.'})
-        later = (datetime.now() + timedelta(seconds=2)).isoformat(sep=' ', timespec='seconds')
-        with mock.patch.object(witness, '_now', return_value=later):                        # a write AFTER done, by the witness's own clock
+        later = (datetime.now() + timedelta(seconds=2)).isoformat(sep=' ', timespec='seconds')   # a write AFTER done, a second later
+        with mock.patch.object(witness, '_now', return_value=later):
             feed({'hook_event_name': 'PostToolUse', 'tool_name': 'Write', 'tool_input': {'file_path': r'C:\repo\taskuary\store.py'}})
         s = w.snapshot([], CWD, '')
         late = next(f for f in s['files'] if f['path'] == 'taskuary/store.py')

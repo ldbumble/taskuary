@@ -7,6 +7,7 @@ import json, threading, time
 from unittest import mock
 
 import pytest
+from tests.waiting import until
 
 from taskuary import (assistant, chatlog, funnel, general, lanes, presswait, proposals, remote_assistant, rulebook, taskstate, terminal,
                       workerstate as ws)

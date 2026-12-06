@@ -121,7 +121,7 @@ class CarryOnTests(unittest.TestCase):
         s = store(); tid = finished_task(s)
         s.set_setting('answer_to_agent', 'off', 't')
         self.assertEqual(ingested(s, mail(**AGAIN))[1], [])
-        self.assertEqual(ingest.code_of(ingest.carry_on_why(s, tid, mail(**AGAIN), None, {'intent': 'task'})), 'off')
+        self.assertEqual(ingest.carry_on_why(s, tid, mail(**AGAIN), None, {'intent': 'task'}), 'passing lines to the agent is switched off')
         self.assertFalse([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)])
 
     def test_a_dismissed_task_starts_nothing_and_says_nothing(self):
@@ -192,7 +192,7 @@ class CarryOnTests(unittest.TestCase):
     def test_a_coding_task_with_no_saved_session_waits_for_the_owners_continue(self):
         s = store(); tid = finished_task(s)
         s.update_task(tid, {'Kind': 'coding'}, 't')
-        self.assertEqual(ingest.code_of(ingest.carry_on_why(s, tid, mail(**AGAIN), None, {'intent': 'task'})), 'no_coding_session')
+        self.assertEqual(ingest.carry_on_why(s, tid, mail(**AGAIN), None, {'intent': 'task'}), 'no saved coding session to reopen')
 
     def test_the_turn_is_continue_told_what_came_in(self):
         s = store(); tid = finished_task(s)
@@ -474,8 +474,8 @@ def test_two_mails_of_one_poll_are_typed_into_a_coding_session_in_the_order_they
     try:
         with mock.patch.dict(terminal.SESSIONS, {'s-live': live}), mock.patch.object(ingest, '_said_coding', said), \
              mock.patch('taskuary.waitroom._screen', return_value=''):
-            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The first mail.', 'message_id': 11}); time.sleep(0.3)    # sleep is the point: the two passes poll on staggered beats
-            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The second mail.', 'message_id': 12}); time.sleep(0.3)   # sleep is the point: (as above - a wait on the opening has no state to read)
+            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The first mail.', 'message_id': 11}); time.sleep(0.3)      # the sleep is the point: the two passes' beats are staggered
+            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The second mail.', 'message_id': 12}); time.sleep(0.3)     # the sleep is the point: ...so the second's beat comes first
             general.OPENING.discard(tid)               # the session is up: the second pass's beat comes round first
             assert done.wait(5)
     finally: general.OPENING.discard(tid)

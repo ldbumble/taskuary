@@ -1888,3 +1888,21 @@ def test_a_long_view_rides_whole_in_the_chat_while_its_turn_works_and_once_it_is
     assert drawn()['elements']['a']['props']['spec']['data']['values'] == rows, 'at work'
     s.add_comment(tid, 'assistant', 'assistant_agent', 'The busiest hour is Saturday morning.')
     assert drawn()['elements']['a']['props']['spec']['data']['values'] == rows, 'its turn over'
+
+
+def test_a_card_in_the_chat_carries_its_own_rows_so_the_page_draws_it_from_the_chat_alone():
+    """One transcript, pass 1 (the closing walk, 2026-12-05: a settled card was gone from the chat for 3.3 s - the page drew it from the
+    task's reviews, a second read that lagged the chat's): every card the chat lists carries its reviews as they stand, each with its view,
+    waiting and settled alike. Invented people."""
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'gail@northwind.example', 'subject': 'Agenda', 'text': 'Below.'})})
+    def card():
+        from taskuary import cardqueue
+        cardqueue._SEEN.clear(); chatlog.advance(s, tid)
+        return next(c for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('review') == rid)
+    c = card()
+    assert (c['row']['ReviewId'], c['row']['Status'], c['view']['state']) == (rid, 'pending', 'pending') and c['rows'] == [], c
+    s.decide_review(rid, 'rejected', None, 'owner')
+    c = card()
+    assert (c['status'], c['row']['Status'], c['view']['mark']) == ('rejected', 'rejected', 'dismissed'), c

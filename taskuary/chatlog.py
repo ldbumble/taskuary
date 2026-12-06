@@ -1825,14 +1825,24 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))
     # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's - a settled
     # one's as it settled (card.settle: its row carries it, an earlier version's is its review's kept one), only one still open worked out now
-    from .card import kept, view_of, view_set
-    ks = kept(store, tid)
+    from .card import _kept, bare, kept_card, post, shown, view, view_of, view_set
+    ks = _kept(store, tid)
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
-        if isinstance(c.get('review'), int) and not c.get('view') and (v := ks.get(c['review']) or view_of(store, c['review'])): c['view'] = v
+        if not isinstance(c.get('review'), int): continue
+        if not c.get('view') and (v := shown(ks[c['review']]) if c['review'] in ks else view_of(store, c['review'])): c['view'] = v
+        # ...A CARD DRAWS FROM ITS OWN ROW (one transcript, pass 1): its reviews as they stand - a settled one as its chat keeps it, a live one
+        # read once here - each with its view, and a post's card; the page draws it from these alone, never from a second read of the task
         # ...and a card of many rows each of its rows' (card.view_set): the read that draws the card at the foot behind it says how each tab stands
         # (eval round 3: a tab his press settled stood waiting beside the card the queue drew next, its own row a read behind)
-        if c.get('what') == 'batch' and c.get('batch') and (rs := [r for r in store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (c['batch'],)) if r['ReviewId'] not in ks]):
-            c['views'] = {str(k): v for k, v in view_set(store, rs)['rows'].items()}
+        rids = [int(r) for r in c.get('rids') or [c['review']] if str(r).isdigit()] or [c['review']]
+        live = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (c['batch'],)) if c.get('what') == 'batch' and c.get('batch') else             [r for r in (store.get_review(i) for i in rids if i not in ks) if r]
+        if c.get('what') == 'batch' and (rs := [r for r in live if r['ReviewId'] not in ks]): c['views'] = {str(k): v for k, v in view_set(store, rs)['rows'].items()}
+        # ...each said once: its own review (`row`), the others of a card of many beside it (`rows`), and a field with nothing in it (none, '', 0) not at all
+        live = {r['ReviewId']: {**bare(r), 'view': view(store, r)} for r in live if r['ReviewId'] not in ks}
+        rs = {**live, **{i: {**bare(ks[i]['row']), 'view': shown(ks[i])} for i in [*rids, *live] if i in ks and ks[i].get('row')}}
+        # ...its own review's view is the card's (`view`), never said twice
+        c['row'], c['rows'] = (r := rs.get(c['review'])) and {k: x for k, x in r.items() if k != 'view'}, [x for i, x in sorted(rs.items()) if i != c['review']]
+        if (pc := kept_card(ks[c['review']]) if c['review'] in ks else c['row'] and post(store, c['row'])): c['post'] = pc
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
     # ...AND THE TASK'S STATUS AS THIS VERY READ FINDS IT, read after what it draws (the recorded re-walk, 2026-12-02: for 0.4 s after a card was
     # raised the chat drew it waiting while the rail and the header, read apart, still said "agent working"): a card this read draws is in it

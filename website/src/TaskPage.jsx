@@ -1261,8 +1261,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // for a beat, then the row emptied and refilled (the owner, 2026-10-26: "when you load task the buttons load then go gray then reload")
   // ...the rows of a BULK CARD are its own (BulkCard, taskuary/bulkcard.py): one card for many of one act, never a card each
   const allReviews = (t ? detail?.reviews || [] : []).filter((r) => !r.Batch);
-  const batches = Object.values((t ? detail?.reviews || [] : []).filter((r) => r.Batch).reduce((m, r) => ({ ...m, [r.Batch]: [...(m[r.Batch] || []), r] }), {}))
-    .map((rs) => [...rs].sort((a, b) => a.ReviewId - b.ReviewId));
   // A TASK'S REPLIES IN ROUNDS (replyRounds.js; the owner, 2026-11-01): what was sent, closed without sending and closed with is the CURRENT
   // round's - the reply that answered an earlier message, and its "Sent ... stays open", stood over the message that reopened the task
   const sentOutsideAll = sentElsewhere(detail?.messages || [], detail?.reviews || []);
@@ -2322,10 +2320,16 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           why={rec?.state === "draft_ready" ? rec.why || "" : ""} {...live} />
       : <ReviewDecision review={r} {...(c.past ? { past: true } : c.went ? { went: sentHere?.id === r.ReviewId ? sentHere : null } : live)}
           {...(c.ask ? { toRow: inRow && !pendingReview && proposals.length === 1 } : {})} />; };
-  const turnCards = [...cards.filter((c) => inTurns || !c.ask).map((c) => ({ key: c.key, rid: c.rid, node: cardNode(c) })),
-    ...batches.map((rs) => ({ key: `batch:${rs[0].Batch}`, rid: rs[0].ReviewId, steps: true, node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> }))];
+  // ...A CARD OF THE CHAT IS DRAWN FROM ITS OWN ROWS (one transcript, pass 1): the list carries each card's reviews as they stand (`rows`), and
+  // cardNodes reads them alone - never the task's reviews, a second read that lagged the chat's by a beat
+  const drawCard = (c) => { const rs = [...(c.row ? [{ ...c.row, view: c.view }] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
+    if (c.what === "batch") return rs.length ? [{ key: `batch:${c.batch || rs[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> }] : [];
+    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && r.Status === "pending" && replyCardShown(r)) || null : null;
+    const asks = pendingProposals(rs).filter((p) => !(reply && closeoutOf(p)) && !isCardReview(p));
+    return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, inTurns, sentId: sentBox?.id }).filter((n) => inTurns || !n.ask)
+      .map((n) => ({ key: n.key, rid: n.rid, node: cardNode(n) })); };
   // ...the reply that went is that card in its turn, so the chat's cards say it no second time - no "What was sent", no To over it
-  const sentCarded = !!sentReview && turnCards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
+  const sentCarded = !!sentReview && inTurns && cards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
   // ...the reply in it only once it is written (replyCardShown): a reply owed that nobody wrote is the agent's to draft - never an empty box
   // in the chat. A to-do no agent has touched (no turns) keeps its card over its box: there it is the way in
   const chatReview = !inTurns ? pendingReview : null;        // ...in a chat with turns the reply is its turn's card (replyNode)
@@ -2336,7 +2340,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           {calAsk?.invite && <Typography data-tq-invite="" variant="body2" sx={{ mb: 1, color: INK }}>{calAsk.line}
             {!!calAsk.clash && <Box component="span" sx={{ color: "var(--tq-danger, #7a2f3c)", fontWeight: 600 }}> - it {calAsk.clash}</Box>}</Typography>}
           {/* the emails that close it (slots.py), where a task's close is decided - each with its own draft */}
-          {/* ...and where the chat has turns each stands in its own (turnCards, Letter) - here only over a to-do's box, which has none */}
+          {/* ...and where the chat has turns each stands in its own (drawCard, Letter) - here only over a to-do's box, which has none */}
           {!inTurns && <SlotList taskId={t?.TaskId} checklist={detail?.checklist || []} reviews={allReviews}
             onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} />}
           {/* the bar comes FIRST, above the letter it acts on. What it no longer holds is
@@ -2424,7 +2428,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               taking a fourth stage: lanes.json has one `approve` lane for a reply and an
               action alike, and one lane on the rail is one section on the page. */}
           {/* ...in the chat an act with its card is drawn in the turn that set it up (GeneralWorkspace, ActionCard) - never a second time here */}
-          {/* ...and where the chat has turns each stands in its own (turnCards) - here only over a to-do's box, which has none */}
+          {/* ...and where the chat has turns each stands in its own (drawCard) - here only over a to-do's box, which has none */}
           {!inTurns && askCards.length > 0 && (
             <Box sx={{ mt: 1.4, pt: liveAsks ? 1.1 : 0, borderTop: liveAsks ? `1px solid ${BORDER}` : 0 }}>
               {/* ...each card says itself: no heading of Taskuary's own over them (the owner, 2026-11-27) */}
@@ -2708,7 +2712,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         came={{ label: detail?.madeBy?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
                           title: "Where this came from - opens it", onOpen: twoUp ? () => openSection("from") : null }}
                         closedLine={closedSaid} term={term}
-                        turnCards={made ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : turnCards} made={made}
+                        drawCard={made ? (c) => (c.review === MADE_RUN ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : []) : drawCard} made={made}
                         landing={detail?.checkout && <LandingCard key={`land-${t.TaskId}`} taskId={t.TaskId} inChat
                           onChanged={() => { loadDetail(selected); onChanged?.(); }} />}
                         onChanged={() => { findTerm(selected); loadDetail(selected); onChanged?.(); }} />

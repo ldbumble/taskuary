@@ -481,6 +481,9 @@ def kept(store, tid) -> dict:
 def kept_rows(store, tid) -> list:
     "Every review of task `tid` whose card settled, as it settled (its View's `row`), with its view: the page draws these, never the review."
     return [{**v['row'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('row')]
+def bare(r: dict) -> dict:
+    "Review row `r` with a field that holds nothing (none, '', 0) left out - as a chat's card carries it (chatlog._serve)."
+    return {k: x for k, x in r.items() if x not in (None, '', 0)}
 
 
 # A POST'S CARD (a tool a catalogue card declares an action view for - a post, a tracker comment: connectorcatalog.action_for): what ActionCard

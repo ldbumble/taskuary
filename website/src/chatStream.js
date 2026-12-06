@@ -321,15 +321,7 @@ const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards ||
 // ...AND NOTHING OF TASKUARY'S IS DRAWN AFTER A CARD THAT WAITS (locked rule 10; the owner, 2026-11-27): while one does, the page's own pieces
 // under the chat - its trailing block, a start's why, the queued line - are not drawn; only his own line may come after the card
 export const cardWaits = (items) => (items || []).some((x) => cardsIn(x).some((c) => c.status === "pending"));
-// ...and whether the page holds no card of a review he said no to (GeneralWorkspace `one`): then, and only then, the plain "you said no" note
-export const noCard = (review, nodes, posts) => !(nodes || []).some((n) => n.rid === review) && !(posts || []).some((p) => p.ReviewId === review);
 export const hasParts = (parts) => (parts || []).some((p) => p.type !== "said" || p.text);
-// ...AND A CARD THE CHAT LISTS BEFORE THE PAGE HAS READ ITS ROW (the evals' frames, 2026-12-04: a turn at work was drawn, its turn ended on a card,
-// and for the ~100 ms until the task's reviews were read again it had nothing to draw - so it went, then came back with its card): the chat's
-// log and the task's reviews are two reads, and a card one names that the other has not caught up with is still coming, never nothing to draw
-export const unread = (c, { nodes, posts, reviews } = {}) => !!c && c.what !== "land" && !isPastCard(c)
-  && (c.what === "batch" ? !(nodes || []).some((n) => n.rid === c.review && n.steps)
-    : noCard(c.review, nodes, posts) && !(reviews || []).some((r) => r.ReviewId === c.review));
 
 // WHICH AGENT a task's chat is typed to: a coding task, or any task with a coding CLI live on it, is its CLI's; every other the general agent's.
 // The chat itself is the same either way (the owner, 2026-11-25: "exactly the same") - one list, one payload; this picks only the default

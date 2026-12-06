@@ -121,3 +121,9 @@ def test_a_reply_his_line_set_aside_unsent_is_what_end_turn_says_is_open():
     s.decide_review(rid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
     said = agenttools.left_open(s, tid)
     assert 'set aside unsent' in said and 'support@vendor.example' in said
+    # ...and an email card alike (the Codex walk, same day: the card his line set aside was an email, and end_turn answered only "Kept.")
+    eid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'an email', 'DraftText': 'Yes, Friday at 10 works.',
+                        'Deliver': '{"to": ["gail@northwind.example"]}'})
+    assert 'set aside' not in agenttools.left_open(s, tid)
+    s.decide_review(eid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
+    assert 'set aside unsent' in agenttools.left_open(s, tid)

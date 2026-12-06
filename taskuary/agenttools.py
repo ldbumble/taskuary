@@ -1680,8 +1680,10 @@ def left_open(store, tid) -> str:
                                                                                      if s and s['owed'] and not s['ask'] and not s.get('passed') else [])
     # ...AND ITS NEWEST CARD, SET ASIDE UNSENT (the HIPAA walk, 2026-12-06: he asked "why did you say Friday?" under the reply to Gail, his line set
     # the card aside, the agent answered him and ended its turn "done" - nothing waited and the reply never went): the fact, as every fact here
+    # ...a reply or an email alike (the Codex walk, same day: the card was an email, this read only replies, and its end_turn - "nothing_left:
+    # false ... the reply hasn't been sent" - was answered "Kept." with the chat at rest and no card to press)
     from .cardqueue import what
-    r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'slot' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
+    r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'action' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
     if r and r.get('Status') == 'superseded' and r.get('DecideNote') == proposals.SET_ASIDE:
         facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was set aside unsent when he wrote past it; no card has replaced it.")
     return ''.join(f' {f}' for f in facts)
@@ -1701,7 +1703,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         # email): `to`, else the person who wrote the mail it `answers` - a mail this task may read, from someone who reads a reply
         from . import mailsearch
         from .wrapup import reads_reply_row
-        m = store.get_message(int(a['answers'])) if a.get('answers') and not a.get('to') and mailsearch.message(store, a['answers'], tid) else None
+        m = store.get_message(int(a['answers'])) if a.get('answers') and mailsearch.message(store, a['answers'], tid) else None
         to = a.get('to') or (m and reads_reply_row(store, m) and m.get('FromEmail'))
         if not to: raise ValueError(refusal("nobody is behind this task to read a reply - it is the owner's own ask, or a machine's notice",
                                             'an email to someone is kind email with `to`; anything else for his press is its own kind'))

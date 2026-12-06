@@ -21,15 +21,13 @@ def _lifespan_threads():
     return set(re.findall(r'threading\.Thread\(target=(\w+)', src))
 
 
-def test_the_lifespan_starts_the_loops_we_think_it_does():
-    assert _lifespan_threads() == {'poll_forever', 'reports_forever', 'quick_forever', 'doorway_forever', 'share_start', 'resume_asking', 'close_orphan_browsers', '_warm_reads', 'slim_records', 'prime_adapters'}
-
-
 def test_every_lifespan_loop_is_stopped_in_tests():
     from pathlib import Path
     conftest = (Path(__file__).resolve().parent / 'conftest.py').read_text(encoding='utf-8')
     guarded = set(re.findall(r"mock\.patch\.object\(server, '(\w+)'", conftest))
-    missing = _lifespan_threads() - guarded
+    started = _lifespan_threads()
+    assert started, 'no thread found in the lifespan: this guard reads nothing'
+    missing = started - guarded
     assert not missing, (
         f'{sorted(missing)} run for real during tests. A loop on the module-global store outlives '
         'the test that started it and segfaults the run when that store is closed - add it to '

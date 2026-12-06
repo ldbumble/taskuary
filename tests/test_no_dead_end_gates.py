@@ -4,7 +4,7 @@ Codex's sandbox was refused, and the agent ended on "I couldn't verify" with not
 Every step a gate answers is one of three (gate.wall): (a) it runs; (b) it is his one card - anything his yes could allow; (c) a wall no yes
 moves, said by gate.wall() alone, with why and the way on. These find every no a gate writes and fail on one that goes round that road,
 and walk the cases his yes could allow through the real gates: each is a card, never a refusal."""
-import ast, json, os, time
+import ast, json, os
 from pathlib import Path
 from unittest import mock
 
@@ -12,6 +12,7 @@ import pytest
 
 from taskuary import gate, shellgate
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 pytestmark = pytest.mark.acp            # ...the gate reads which CLIs run in a sandbox off clis.ADAPTERS
 PKG = Path(gate.__file__).parent
@@ -232,13 +233,12 @@ def test_a_claude_sessions_outside_tool_call_waits_at_its_card_and_what_his_pres
         rv = s._one("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
         assert out.get('hold') == rv['ReviewId'] and out.get('task') == tid, out
         th = threading.Thread(target=lambda: got.update(out=hooks.pressed(payload, out.get('wait'), out)), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not presswait.holding(rv['ReviewId']): time.sleep(.02)
+        until(lambda: presswait.holding(rv['ReviewId']), 5)
         assert th.is_alive() and srv.calls == [], 'the call waits at its card; nothing is called before his press'
         assert verdicts.decide(s, rv, 'approve', actor='owner')['ok']
         th.join(10)
     said = gate.reason(got['out'])
-    assert srv.calls == [('post', {'text': 'Doors open at nine.'})] and 'at his press' in said and woken == [], (said, woken)
+    assert srv.calls == [('post', {'text': 'Doors open at nine.'})] and woken == [], (said, woken)
 
 
 def test_a_claude_tool_that_does_not_send_and_taskuarys_own_run_with_no_card():

@@ -63,8 +63,7 @@ class GeometryOwnerTests(unittest.TestCase):
                 self.assertTrue(_wait(lambda: sizes == [] or sizes[-1] == (40, 140)))
                 with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as second:
                     second.send_json({'type': 'resize', 'rows': 20, 'cols': 70})
-                    second.send_json({'type': 'in', 'data': ''})      # ordering fence
-                    time.sleep(.15)
+                    _until_ready(second)                              # its resize was answered: refused, and told the size
         self.assertNotIn((20, 70), sizes,
                          'the second pane resized the PTY out from under the first')
 
@@ -96,7 +95,7 @@ class GeometryOwnerTests(unittest.TestCase):
         with mock.patch.object(self.t, 'resize', side_effect=lambda r, cl: sizes.append((r, cl))):
             with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as first:
                 first.send_json({'type': 'resize', 'rows': 40, 'cols': 140})
-                time.sleep(.1)
+                _until_ready(first)                                   # its resize was answered before it closes
             with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as second:
                 second.send_json({'type': 'resize', 'rows': 20, 'cols': 70})
                 second.send_json({'type': 'in', 'data': ''})
@@ -112,8 +111,7 @@ class GeometryOwnerTests(unittest.TestCase):
             with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as kept:
                 kept.send_json({'type': 'resize', 'rows': 40, 'cols': 140})
                 kept.send_json({'type': 'release'})
-                kept.send_json({'type': 'in', 'data': ''})
-                time.sleep(.15)
+                self.assertTrue(_wait(lambda: self.t.geom_owner is None), 'the release let the geometry go')
                 with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as wall:
                     wall.send_json({'type': 'resize', 'rows': 20, 'cols': 70})
                     wall.send_json({'type': 'in', 'data': ''})

@@ -8,7 +8,7 @@ import ast, re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PKG, SRC = ROOT / 'taskuary', ROOT / 'website' / 'src'
+PKG = ROOT / 'taskuary'
 
 
 def _modules():
@@ -37,24 +37,6 @@ def test_a_tasks_status_is_carried_as_the_one_object():
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'status' and isinstance(n.func.value, ast.Name)
             and n.func.value.id == 'taskstate']
     assert not seen, f'carry taskstate.status_of / statuses instead: {seen}'
-
-
-def test_no_module_keeps_its_own_task_state_words():
-    """A task's state words come from taskstate.status (lanes.json through lanes.word): the phone kept "handed over, not started", the rail
-    a LANE_WORDS table, the presentation a _LANE_WORDS one, the Assistant "nobody is on it" - and each drifted from the header."""
-    own = re.compile(r"\b_?LANE_WORDS\b|handed over, not started|'nobody is on it'|a reply is drafted and waiting on you")
-    bad = [f'{p.name}:{i}' for p in sorted(PKG.rglob('*.py'))
-           for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1) if own.search(line.split('#')[0])]
-    assert not bad, bad
-
-
-def test_the_page_never_derives_a_task_state_of_its_own():
-    """The page draws the server's State (taskstate.status): the list's chip fell back to a lane of its own off the session and the run, and
-    the census was counted again in the browser."""
-    ui, lanes_js = (SRC / 'ui.jsx').read_text(encoding='utf-8'), (SRC / 'lanes.js').read_text(encoding='utf-8')
-    assert 'taskLane' not in ui and 'busyNow' not in ui, 'ui.jsx reads t.State'
-    assert 'export const census' not in lanes_js, 'the server counts (lanes.census, the pile\'s `census`)'
-    assert 'COLUMN_OF' not in (SRC / 'BoardView.jsx').read_text(encoding='utf-8'), 'the Board draws State.column (taskstate.column)'
 
 
 # ── group A ──

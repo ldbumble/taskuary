@@ -17,11 +17,19 @@ from taskuary.reports import run_local_file
 c = TestClient(server.app)
 
 
+T0 = time.time() - 3600
+
+
+def _stamp(p, n):
+    "The file's mtime set n seconds after a fixed start: later files are newer, with no waiting for the clock to tick."
+    os.utime(p, (T0 + n, T0 + n))
+
+
 def _dir(**files):
     d = Path(tempfile.mkdtemp(prefix='taskuary_lf_'))
-    for name, body in files.items():
-        (d / name.replace('__', '.')).write_text(body, encoding='utf-8')
-        time.sleep(0.01)                     # distinct mtimes, so "newest" means something
+    for i, (name, body) in enumerate(files.items()):
+        (p := d / name.replace('__', '.')).write_text(body, encoding='utf-8')
+        _stamp(p, i)                         # distinct mtimes, so "newest" means something
     return d
 
 
@@ -71,9 +79,8 @@ class WhichFileTests(unittest.TestCase):
     file exactly is a report that works for a day."""
     def _two(self):
         d = _dir()
-        (d / 'sales-2026-08-25.csv').write_text('name,qty\nnew,2\n', encoding='utf-8')
-        time.sleep(0.02)
-        (d / 'sales-2026-08-01.csv').write_text('name,qty\nold,1\n', encoding='utf-8')   # copied LATER
+        (d / 'sales-2026-08-25.csv').write_text('name,qty\nnew,2\n', encoding='utf-8'); _stamp(d / 'sales-2026-08-25.csv', 0)
+        (d / 'sales-2026-08-01.csv').write_text('name,qty\nold,1\n', encoding='utf-8'); _stamp(d / 'sales-2026-08-01.csv', 1)   # copied LATER
         return d
 
     def test_newest_by_default_means_the_one_that_just_arrived(self):

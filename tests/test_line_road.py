@@ -33,7 +33,7 @@ def until(cond, secs=30):
 class Brain:
     "An API card's model (apiagent's plain road): slow to answer, its answer naming what it was asked last."
     def __call__(self, system, user, **kw):
-        time.sleep(1.5)
+        time.sleep(1.5)                # sleep is the point: a model slow to answer, so the payload is sampled mid-turn
         return f"Answered: {user.strip().splitlines()[-1][:200]}"
 
 
@@ -158,7 +158,7 @@ def test_a_typed_line_is_his_once_and_at_work_from_the_press_to_the_answer(world
         # ...mid-turn, the turn at work finishes first, its answer over his line: what may never stand there is the turn HE asked for
         if r['lines'].count(LINE) != 1 or not r['working'] or (r['before'] and state != 'midturn'): bad.append((round(time.time() - pressed, 2), r['lines'].count(LINE), r['working'], r['before']))
         if r['at']: ats.append(r['at'])
-        time.sleep(0.05)
+        time.sleep(0.05)               # sleep is the point: the payload is sampled every 50 ms from the press to the answer
     assert answered(r), f'the line was answered: {r}'
     assert bad == [], f'from the press to the answer the payload said (s, times his line, working, new turn before it): {bad[:6]}'
     if state != 'midturn':
@@ -181,5 +181,5 @@ def test_a_coding_line_waiting_is_named_by_the_page_s_own_id_wherever_it_waits(w
     while time.time() < end and not answered(r := read(kind, c, tid)):
         d = c.get(f'/api/tasks/{tid}/conversation').json()
         seen += [p for p in d['items'] + d['pending'] if p['kind'] == 'line' and p['text'] == LINE]
-        time.sleep(0.05)
+        time.sleep(0.05)               # sleep is the point: sampled every 50 ms while the line waits
     assert seen and all(p['id'] == 'held-7' for p in seen), {p['id'] for p in seen}

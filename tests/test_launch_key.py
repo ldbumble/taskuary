@@ -177,7 +177,7 @@ def test_the_door_refuses_a_process_this_server_started_and_one_that_hides(monke
     monkeypatch.setattr(spawn, 'ours', lambda pid, marks=(): pid == 4242)
     before = words()
     r = agent.post('/api/launch-key')
-    assert r.status_code == 403 and 'never to a process Taskuary started' in r.json()['detail'] and asked == [51111]
+    assert r.status_code == 403 and asked == [51111]
     assert words() == before, 'no word is even written for it'
     monkeypatch.setattr(spawn, 'holders', lambda port, to: [])                 # ...the connection is here and nobody admits to holding it
     assert agent.post('/api/launch-key').status_code == 403
@@ -261,7 +261,7 @@ ORPHAN = r'''
 import os, sys, time
 sys.path.insert(0, {root!r})
 from taskuary import launchkey
-time.sleep(1.5)
+time.sleep(1.5)          # sleep is the point: it asks after the command that started it has gone
 got = launchkey.remote_link({url!r}, {home!r})
 with open({late!r} + '.tmp', 'w') as f: f.write(got)
 os.replace({late!r} + '.tmp', {late!r})

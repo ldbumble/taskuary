@@ -5,7 +5,7 @@ each group is that record with ONE thing a model or the app could get wrong put 
 card, a send before his press, a question beside a card, an id in its words, a customer left out - and the test says which criterion
 must then fail, and that the ones beside it still pass. The specs themselves are checked too: every check exists, every group is
 scored, and nobody real is in them (CLAUDE.md: invented people only - asserted as the invariant, never by naming a real domain)."""
-import copy, json, re
+import copy, json, re, time
 from pathlib import Path
 
 import pytest
@@ -632,3 +632,14 @@ def test_a_question_card_is_counted_once_however_many_questions_it_holds():
     assert sc.check_question(R, {'match': 'idea', 'min': 1, 'max': 1})[0] is False
     r['owner']['did'].append({'do': 'answer', 'at': 2, 'request': 'card:2', 'question': 'And the picture?'})
     assert sc.check_question(sc.Record(r), {'cards': True, 'min': 1, 'max': 1})[0] is False
+
+
+def test_a_walks_web_search_reads_the_same_web_as_its_browser():
+    """The design loop, 2026-12-06: web_search read the real internet and the browser the stand-in sites - an agent that searched first
+    could never find the walk's video. The stand-in's results answer a search (world.sites_search), as its pages answer the browser."""
+    import html
+    from evals import sites, world
+    rows = ''.join(f'<div class="p"><a href="{a}">{html.escape(t)}</a><br><small>{a}</small><br>{html.escape(d)}</div>' for a, t, d in sites.RESULTS)
+    page = sites.page('Search', 'Results for croissant', rows)
+    got = world.page_text(page.decode('utf-8') if isinstance(page, bytes) else page)
+    assert 'https://www.youtube.com/watch?v=lam101' in got and 'Baking School' in got and '<' not in got

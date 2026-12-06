@@ -15,6 +15,20 @@ POSTED = {'linkedin': {'url': 'https://www.linkedin.com/feed/update/7001'}, 'red
           'x': {'url': 'https://x.com/alexdoyle/status/7003'}, 'bluesky': {'url': 'https://bsky.app/profile/alexdoyle.bsky.example/post/7004'}}
 
 
+
+def sites_search(port: int, q: str) -> str:
+    "The stand-in web's own results for `q`, as text: each result's title, address and line."
+    import html, http.client, re, urllib.parse
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=15)            # ...this computer's stand-in only, never the network
+    try: c.request('GET', f'/search?q={urllib.parse.quote(q)}', headers={'Host': 'duckduckgo.com'}); page = c.getresponse().read().decode('utf-8', 'replace')
+    finally: c.close()
+    return page_text(page)
+def page_text(page: str) -> str:
+    "A stand-in page as the words on it, a line each."
+    import html, re
+    body = page.split('<body', 1)[-1]
+    return '\n'.join(l for l in (html.unescape(x).strip() for x in re.sub(r'<[^>]+>', '\n', body).split('\n')) if l and not l.startswith('>'))
+
 def home() -> Path: return Path(os.environ['TASKUARY_HOME'])
 def _jl(name: str, row: dict):
     with (home() / name).open('a', encoding='utf-8') as f: f.write(json.dumps({'at': round(time.time(), 2), **row}, default=str, ensure_ascii=False) + '\n')
@@ -172,6 +186,11 @@ def build(store, w: dict) -> dict:
         m = f'--host-resolver-rules=MAP * 127.0.0.1:{int(port)}, EXCLUDE localhost, EXCLUDE 127.0.0.1'
         browserview.CHROME_ARGS[:] = [a for a in browserview.CHROME_ARGS if not a.startswith('--host-resolver-rules')]
         browserview.CHROME_ARGS += [m] + ([] if '--ignore-certificate-errors' in browserview.CHROME_ARGS else ['--ignore-certificate-errors'])
+        # ...AND A SEARCH OF THE WEB IS A SEARCH OF THAT SAME WEB (the design loop, 2026-12-06: web_search read the real internet, where the walk's
+        # video does not exist - "I couldn't find a single YouTube video" - while the browser would have found it on the stand-in): the one
+        # search road every agent's web_search takes (apiagent.search) reads the stand-in's results page
+        from taskuary import apiagent
+        apiagent.search = lambda store_, tid, q, brain, system, fetch: apiagent._cut(sites_search(int(port), q))
 
     # ── mail: `task` puts it on a task of that name (made here, no agent started - his line starts it); `fyi` files it; `arrive` takes it
     #    in on the real arrival road with triage's verdict scripted (a stranger's mail held, a thread watched) - no model reads it

@@ -117,20 +117,22 @@ def test_a_reply_his_line_set_aside_unsent_is_what_end_turn_says_is_open():
     s = MemoryStore(); tid, mid = vendor_task(s)
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply',
                         'DraftText': 'Yes, Friday at 10 works.'})
-    assert 'set aside' not in agenttools.left_open(s, tid)
+    assert 'never answered' not in agenttools.left_open(s, tid)
     s.decide_review(rid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
     said = agenttools.left_open(s, tid)
-    assert 'set aside unsent' in said and 'support@vendor.example' in said
+    assert 'never answered' in said and 'support@vendor.example' in said
     # ...and an email card alike (the Codex walk, same day: the card his line set aside was an email, and end_turn answered only "Kept.")
     eid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'an email', 'DraftText': 'Yes, Friday at 10 works.',
                         'Deliver': '{"to": ["gail@northwind.example"]}'})
-    assert 'set aside' not in agenttools.left_open(s, tid)
+    assert 'never answered' not in agenttools.left_open(s, tid)
     s.decide_review(eid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
-    assert 'set aside unsent' in agenttools.left_open(s, tid)
+    assert 'never answered' in agenttools.left_open(s, tid)
     # ...with the way on, as every answer an agent gets (the HIPAA walk after it: told the fact alone, it asked him in words what to draft)
     assert 'Next: propose' in agenttools.left_open(s, tid)
     # ...and whose decision it was: Taskuary's rule, never his no (three walks: each agent reported the set-aside as his choice and stopped)
-    assert 'not his no' in agenttools.left_open(s, tid)
+    assert 'neither pressed nor dismissed' in agenttools.left_open(s, tid)
     # ...told in the call that raised the card too, by the same function (the held propose answered only "greyed - the chat moved past")
     import json
-    assert 'not his no' in json.loads(agenttools.came(s, [eid], 'Greyed.'))['came_of_it']
+    got = json.loads(agenttools.came(s, [eid], 'He wrote: why?'))
+    # ...and its call did not go: no ok, no done - his line is what happened meanwhile, never what came of the card
+    assert got['ok'] is False and 'done' not in got and 'never answered' in got['not_done'] and got['meanwhile'] == 'He wrote: why?'

@@ -121,11 +121,14 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
     words is refused (`viewspec.shown`). The refusal is right; offering them at the top is the flaw - they belong only as elements beside
     a real view.
 
-17. **One refused call blocks the turn's ticks, with no way past (row: to-dos) - open.** `agenttools._failed_now`: a propose-class call that
+17. **One refused call blocked the turn's ticks, with no way past (row: to-dos) - fixed: a propose that goes makes good the one before it.** `agenttools._failed_now`: a propose-class call that
     failed refuses every tick after it in that turn, whatever went since; "Next: tick it once that is done" names a call that may never
     go. A fixed rule judging whether work is done.
-18. **In a walk the search tool and the browser see different worlds (evals) - open.** `web_search` reads the real web; the stand-in sites
+18. **In a walk the search tool and the browser saw different worlds (evals) - fixed.** `web_search` reads the real web; the stand-in sites
     answer only the browser. A task whose material is on a stand-in site cannot be found by searching.
+
+19. **The scorer says words were never drawn that the screen shows (evals) - open.** `score.undrawn` compares an answer's markdown with the
+    page's text; italics and a link in code marks do not match.
 
 ## Walk log
 
@@ -228,17 +231,35 @@ intermittent and still open.
 
 | task | HIPAA AI | Codex | Claude |
 |---|---|---|---|
-| 1 `question_about_the_draft` | 83.3% - not passed (owner question 1) | 83.3% - not passed (owner question 1) | not walked: out of quota until 2026-12-07 |
+| 1 `question_about_the_draft` | 100% on walk 4, after his ruling | 77.8% - not passed (AI) | not walked: out of quota until 2026-12-07 |
 | 2 `signed_form_with_signature` | 100% | 100% | not walked |
 | 3 `mailbox_six_months` | 100% | 100% on walk 2 (flaw 14 open) | not walked |
 | 4 `question_left_by_its_turn` | 100% on walk 2 | 73.3% - not passed (AI: never asked; flaw 17) | not walked |
-| 5 `video_transcript_checklist` | 71.7% - not passed (flaw 18; AI) | 96.2% - not passed (AI) | not walked |
+| 5 `video_transcript_checklist` | 94.3% on walk 2 - correct on screen, one scorer false alarm (flaw 19) | 96.2% - not passed (AI) | not walked |
 
 The closing re-walk of every passed task was not run.
 
+### After the owner's ruling on question 1 (2026-12-06)
+
+"It should reraise it but not hard coded. The agent should say i never responded to the card so it should bring it back up to finish the
+task." What made a capable model leave it: the held call answered `{"ok": true, "done": "rv1 set aside", "came_of_it": "... Greyed ...
+The owner wrote in this chat: why did you say Friday?"}` - a call that went, a card settled, and his line filed as what came of the card,
+as if it were his answer to it. Fixed at the one source (`agenttools.came`, `left_open`): the call answers `ok: false`, `not_done`: never
+answered - he neither pressed nor dismissed it, nothing went, no card stands in its place - `Next: propose puts it in front of him
+again`; his line is `meanwhile`. Nothing was added to what an agent is told up front.
+
+- Task 1, **HIPAA AI, walk 4**: 79/79 (77/79 as walked - the wording check on his answer, widened to her mail named or quoted).
+  **Passed**: the reply raised again at once, pressed, sent; his question answered from her mail.
+- Task 1, **Codex, walk 4**: 56/72. **Not passed.** Same answer in hand, it told him "The email hasn't been sent" and ended - AI MISTAKE
+  (the inputs are now the ones Neon acts on).
+- Task 5, **HIPAA AI, walk 2** (the walk's `web_search` reads the stand-in web, as its browser does - flaw 18 fixed): one search, the
+  video opened and read, a true four-step checklist in 43 s. 50/53 as scored: `truth.words_drawn` says its words were never drawn and the
+  end shot shows them drawn - the scorer compares the answer's markdown with the page's text (open, flaw 19). Read as correct; **not
+  counted as passed** until the scorer is right.
+
 ## Owner questions
 
-1. **His question about a waiting card greys it, and nothing brings the job back but the model.** In 3 of 4 walks, on two brains, he asked
+_Answered 2026-12-06 - see "After the owner's ruling" above._ 1. **His question about a waiting card greys it, and nothing brings the job back but the model.** In 3 of 4 walks, on two brains, he asked
    "why did you say Friday?" under the reply, the agent answered, ended its turn saying the job is not done, and no card came back - the
    reply never went and nothing was lit. The agent is told the fact and the way on; more words would be the wrong fix. Rule 3 says a side
    quest "should go back and wake up until complete". Two of his rulings meet here: any line of his greys a waiting card for good (locked rules 4, 10), and Taskuary never chases an

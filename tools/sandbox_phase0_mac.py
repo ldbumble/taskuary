@@ -35,6 +35,18 @@ print('\n== (a) nesting ==', flush=True)
 say('trivial', [SX, '-p', '(version 1)(allow default)', '/usr/bin/true'])
 say('nested trivial in trivial', [SX, '-p', '(version 1)(allow default)', SX, '-p', '(version 1)(allow default)', '/usr/bin/true'])
 say('nested trivial in ours', [*W, SX, '-p', '(version 1)(allow default)', '/bin/echo', 'nested-ok'])
+# ...which rule of ours refuses a nested sandbox: each rule alone over allow-default, and ours without each
+rules = prof.read_text().splitlines()[2:]
+def variant(name, ls):
+    f = root / f'v_{name}.sb'; f.write_text('\n'.join(['(version 1)', '(allow default)', *ls]) + '\n'); return f
+blockers = []
+for i, r in enumerate(rules):
+    rc, _ = say(f'nest under only rule {i}: {r[:50]}', [SX, '-f', variant(f'only{i}', [r]), SX, '-p', '(version 1)(allow default)', '/usr/bin/true'])
+    if rc: blockers.append(i)
+    say(f'nest under ours without rule {i}', [SX, '-f', variant(f'wo{i}', rules[:i] + rules[i+1:]), SX, '-p', '(version 1)(allow default)', '/usr/bin/true'])
+print('rules that alone refuse nesting:', blockers, flush=True)
+say('nest under deny of an unrelated literal file', [SX, '-p', '(version 1)(allow default)(deny file-read* (literal "/nonexistent-p0"))', SX, '-p', '(version 1)(allow default)', '/usr/bin/true'])
+say('nest under deny mach only', [SX, '-p', '(version 1)(allow default)(deny mach-lookup (global-name "com.apple.pasteboard.1"))', SX, '-p', '(version 1)(allow default)', '/usr/bin/true'])
 
 print('\n== the profile on everyday things ==', flush=True)
 say('read store (want refused)', [*W, '/bin/cat', tq / 'store.db'])
@@ -58,6 +70,12 @@ say('security add inside (want refused)', [*W, '/usr/bin/security', 'add-generic
 say('osascript plain inside', [*W, '/usr/bin/osascript', '-e', 'return 1'])
 say('osascript Finder outside', ['/usr/bin/osascript', '-e', 'tell application "Finder" to get name of startup disk'], t=30)
 say('osascript Finder inside (want refused)', [*W, '/usr/bin/osascript', '-e', 'tell application "Finder" to get name of startup disk'], t=30)
+kc = Path.home() / 'Library' / 'Keychains'
+pk = {**pol, 'deny': [*pol['deny'], str(kc)]}
+fk = root / 'kc.sb'; fk.write_text(m.profile(pk))
+say('security add inside, real Keychains denied too', [SX, '-f', fk, '/usr/bin/security', 'add-generic-password', '-a', 'p0', '-s', 'p0-test', '-w', 'x'], t=30)
+fx = root / 'nosec.sb'; fx.write_text(m.profile(pk) + '(deny process-exec (literal "/usr/bin/security"))\n')
+say('security exec denied', [SX, '-f', fx, '/usr/bin/security', 'list-keychains'], t=30)
 say('launchctl secur* services', ['/bin/sh', '-c', 'launchctl print system 2>/dev/null | grep -iE "secur|pasteboard|secd|trustd" | head -20'])
 
 print('\n== (b)/(c) the CLIs ==', flush=True)
@@ -73,6 +91,10 @@ if codex.exists():
     for sub in (['sandbox', 'macos'], ['debug', 'seatbelt']):
         say(f'codex {" ".join(sub)} outside', [codex, *sub, '--', '/bin/echo', 'hi'], env=env, t=60)
         say(f'codex {" ".join(sub)} inside ours', [*W, codex, *sub, '--', '/bin/echo', 'hi'], env=env, t=60)
+    say('codex sandbox --help', [codex, 'sandbox', '--help'], env=env)
+    say('codex sandbox -- echo, outside', [codex, 'sandbox', '--', '/bin/echo', 'hi'], env=env, t=60)
+    say('codex sandbox -- echo, inside ours', [*W, codex, 'sandbox', '--', '/bin/echo', 'hi'], env=env, t=60)
+    for i in blockers: say(f'codex sandbox -- echo, inside ours without rule {i}', [SX, '-f', root / f'v_wo{i}.sb', codex, 'sandbox', '--', '/bin/echo', 'hi'], env=env, t=60)
     ch = ah / 'codex'; ch.mkdir(exist_ok=True)
     (ch / 'auth.json').write_text(json.dumps({'OPENAI_API_KEY': 'sk-p0-fake-not-a-key'}))
     for store in ('file', 'keyring', 'auto'):
@@ -99,8 +121,13 @@ if claude.exists():
     say('claude auth status, plaintext planted, inside', [*W, claude, 'auth', 'status'], env=cenv, t=60)
     say('claude -p with planted plaintext, inside', [*W, claude, '-p', 'say hi', '--max-turns', '1'], env=cenv, t=90)
     say('security calls after', ['/bin/sh', '-c', f'cat "{root}/security.log" 2>/dev/null || echo none'])
+    for f, n in ((fk, 'Keychains denied'), (fx, 'security exec denied')):
+        open(root / 'security.log', 'w').close()
+        say(f'claude -p planted, {n}', [SX, '-f', f, claude, '-p', 'say hi', '--max-turns', '1'], env=cenv, t=120)
+        say(f'security calls, {n}', ['/bin/sh', '-c', f'cat "{root}/security.log"'])
     say('files claude made', ['/bin/sh', '-c', f'ls -la "{cc}"'])
     real = Path(os.path.realpath(claude))
     say('claude binary', ['/bin/sh', '-c', f'file "{real}"; ls -la "{real}"'])
     say('claude strings: keychain + plaintext', ['/bin/sh', '-c', f'strings -n 8 "{real}" | grep -E "find-generic-password|add-generic-password|\\.credentials\\.json|Claude Code-credentials" | sort -u | head -20'], t=120)
+    say('claude strings: fallback', ['/bin/sh', '-c', f'strings -n 8 "{real}" | grep -oiE ".{{0,160}}(plaintext|fallback).{{0,40}}(storage|keychain|credential).{{0,160}}" | sort -u | head -12'], t=120)
 print('\nphase 0 done', flush=True)

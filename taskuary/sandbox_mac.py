@@ -65,6 +65,7 @@ def write(policy) -> Path:
     return f
 
 def popen(argv, policy, task=None, **kw):
-    "Start `argv` inside the wall: tied and listed exactly as spawn.popen starts any child (kw as it takes - a pane's stdin=slave too)."
+    """Start `argv` inside the wall: tied and listed exactly as spawn starts any child - a pane (its own session on the pty, terminal._UnixPty)
+    by spawn.bare, as it would be unwalled; everything else by spawn.popen."""
     from . import spawn
-    return spawn.popen([SANDBOX_EXEC, '-f', str(write(policy)), *map(str, argv)], **kw)
+    return (spawn.bare if kw.get('start_new_session') else spawn.popen)([SANDBOX_EXEC, '-f', str(write(policy)), *map(str, argv)], **kw)

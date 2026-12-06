@@ -5,8 +5,10 @@ from pathlib import Path
 import pytest
 from taskuary import sandbox_mac
 
-# the real ones, taken before the suite's guard stands in for them: the proof starts real children
-_POPEN, _RUN = subprocess.Popen, subprocess.run
+def _real(f):
+    "The suite's guard stands in for subprocess (conftest.guarded_popen/run); the proof starts real children, so it takes the real one it wraps."
+    cells = dict(zip(getattr(getattr(f, '__code__', None), 'co_freevars', ()), getattr(f, '__closure__', None) or ()))
+    return next((c.cell_contents for k, c in cells.items() if k.startswith('real_')), f)
 REAL_MAC = sys.platform == 'darwin' and os.environ.get('SANDBOX_PROOF') == '1' and os.environ.get('GITHUB_ACTIONS') == 'true'
 
 def test_profile_denies_then_allows_back_and_escapes():
@@ -63,7 +65,7 @@ print(json.dumps(out))
 @pytest.mark.skipif(not REAL_MAC, reason='the real wall: macOS in the sandbox-proof workflow only')
 def test_stand_in_agent_is_walled(tmp_path, monkeypatch):
     from taskuary import config, spawn, sandbox
-    monkeypatch.setattr(subprocess, 'Popen', _POPEN); monkeypatch.setattr(subprocess, 'run', _RUN)
+    monkeypatch.setattr(subprocess, 'Popen', _real(subprocess.Popen)); monkeypatch.setattr(subprocess, 'run', _real(subprocess.run))
     tq, fake, ah = tmp_path / 'tq', tmp_path / 'user', tmp_path / 'agent'
     for d in (tq, fake / '.ssh', fake / 'Documents', ah): d.mkdir(parents=True)
     (tq / 'store.db').write_text('the store'); (fake / '.ssh' / 'id_ed25519').write_text('PRIVATE KEY')

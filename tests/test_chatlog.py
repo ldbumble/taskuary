@@ -1927,3 +1927,43 @@ def test_a_held_call_his_press_did_reads_as_his_press_went_never_as_the_hook_err
                                              'content': [{'type': 'content', 'content': {'type': 'text', 'text': said}}]})
     [st] = chatlog.read(s, tid, 'everything')['items'][0]['steps']
     assert st['status'] == ('completed' if went else 'failed'), st
+
+
+def test_a_read_of_a_task_writes_nothing_a_handed_step_raises_no_card_there_and_what_came_in_is_the_writers():
+    """One transcript, pass 2 (AGENT-MATRIX flaw 13): reading a task wrote its chat - the first open caught the log up, and that pass raised the
+    card of a step handed to him on a page (pagestep.sync) and appended mail. A read draws what was written; the card of a step is raised where
+    the step is asked (workerstate.record), and what came in is written by the one worker its own write queued."""
+    from taskuary import browserview, workerstate
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='done')
+    # ...a step on a page recorded on its own (an older build, another process) - its card was never raised where it was asked
+    s.add_worker_event({'TaskId': tid, 'Sid': 'sid1', 'Kind': 'input_needed', 'RequestId': f'{browserview.TURN_PREFIX}pay', 'Text': 'Pay the invoice', 'Source': 'api'})
+    reviews = lambda: s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (tid,))
+    rows = lambda: s._rows('SELECT Id, State, Body FROM chatlog WHERE TaskId=? ORDER BY Id', (tid,))
+    before = rows()
+    chatlog.serve(s, tid); chatlog.serve(s, tid, 'everything')
+    assert reviews() == [] and rows() == before, 'a read wrote nothing: no card raised, no row written'
+    # ...where the step IS asked, its card is raised once
+    workerstate.record(s, tid, 'sid1', 'input_needed', f'{browserview.TURN_PREFIX}fill', 'Fill the form', source='taskuary')
+    assert len(reviews()) == 2, 'each step asked has its card, raised where it was asked'
+
+
+def test_the_landing_card_is_a_row_written_where_it_was_raised_and_stays_there_on_every_read():
+    """One transcript, pass 2 (flaw 11): the landing question had no row - every read placed it again by the clock (chatlog._land), in the
+    newest turn begun by its second, so his line and the turn it began within that second took the card down into the next turn on a reload."""
+    from taskuary import landing
+    s, tid = world()
+    t0 = time.time()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': t0 - 5}, state='working', at=t0 - 5)
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose_land', 'what': 'Raise the landing'}, state='completed')
+    landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
+    chatlog.advance(s, tid)
+    where = lambda: [(x['id'], c['after']) for x in chatlog.read(s, tid, 'everything', catch=False)['items'] if x['kind'] == 'turn' for c in x['cards'] if c.get('what') == 'land']
+    assert where() == [('t:1', 's:sid1:call-1')], 'a row of its own, in the turn that raised it'
+    landing.pass_over(s, tid, time.time() + 1)                   # ...his line moved the chat past it, and the turn it began came that same second
+    chatlog.put(s, tid, 'line', 'l-2', {'text': 'Leave it for now, Erin will look first'})
+    chatlog.put(s, tid, 'turn', 't:2', {'started': time.time()}, state='working')
+    chatlog.advance(s, tid)
+    assert where() == [('t:1', 's:sid1:call-1')], 'on every read after, where it was raised - never moved into the next turn'
+    [c] = [c for x in chatlog.read(s, tid, catch=False)['items'] if x['kind'] == 'turn' for c in x['cards']]
+    assert c['status'] == 'passed', 'and its state is its own row, written in place'

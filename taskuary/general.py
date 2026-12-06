@@ -2500,6 +2500,10 @@ class GeneralSession:
             # ...the END is the turn's news, never the answer to the press that started it: the turn runs in that request's context (live.TAB),
             # and a wake-up naming his tab as its writer made that tab's rail wait out its own writes' window (~1.5 s) over a finished turn
             if flipped: handraise.moved(int(tid)) if self.busy else contextvars.Context().run(handraise.moved, int(tid))
+            # ...and a session that let go leaves its chat at rest: what came in under the turn, the cards, written by the one worker (chatlog.rest)
+            if flipped and not self.busy and (st := self.__dict__.get('store')) is not None:
+                from . import chatlog
+                chatlog.advance_soon(st, int(tid), whole=chatlog.REST)
         except Exception as e: logger.debug(f'general: run-tail not sent for task {tid}: {e}')
     label = 'Agent'                     # how a task's agent is named everywhere (kinds.SHOWN)
     agent = 'assistant'

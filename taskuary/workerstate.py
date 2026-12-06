@@ -146,7 +146,9 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
                             'ChoicesJson': json.dumps(list(choices)) if choices else None, 'Source': source, 'EventId': event_id})
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
-    if kind == 'answered' or kind in TERMINAL:   # ...a step on a page closed: its card is settled with it, here, where it closed (pagestep.sync)
+    # ...A STEP ON A PAGE HANDED TO HIM HAS ITS CARD RAISED HERE, WHERE IT IS ASKED, and settled here where it closes (pagestep.sync) - never by a
+    # read of the task (one transcript, pass 2: a read writes nothing)
+    if kind in REQUESTS or kind == 'answered' or kind in TERMINAL:
         try:
             from . import pagestep
             pagestep.sync(store, tid)
@@ -156,6 +158,9 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
             from . import waiton
             waiton.settle(store, tid)
         except Exception as e: logger.debug(f'task {tid}: its wait was not settled - {e}')
+    if kind == 'turn_end' or kind in TERMINAL or kind == 'idled':      # ...the chat at rest is written by the one worker (chatlog.rest), never a read
+        from . import chatlog
+        chatlog.advance_soon(store, tid, whole=chatlog.REST)
     if kind == 'turn_end' or kind in TERMINAL:   # a batch close that waited for the turn (batch.close_if_settled)
         try:
             from . import batch

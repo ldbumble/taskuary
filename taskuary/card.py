@@ -199,6 +199,11 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
         line, h = waiting(store, tid, asks=False, trust=False), origin.keeps_him(store, tid) if trust and not watch.watching(store.get_task(tid)) else None
         out = [{'id': f'trust:{tid}', 'task': tid, 'kind': TRUST, 'sort': 'trust', 'state': 'pending', 'verb': None, 'what': cq._flat(h.get('line')),
                 'rids': [], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': True}] if h else []
+        # ...A STEP ON A PAGE IS ONE CARD (pagestep): its ask (`on_page`) where asks are read, never its review's card beside it as well
+        if asks:
+            from .pagestep import _cards
+            pg = {r['ReviewId'] for r in _cards(store, tid)}
+            line = [x for x in line if not (x.get('rids') and set(x['rids']) <= pg)]
         return out + line + (_asks(store, tid) if asks else [])
     out, st = [], cq.state(store, tid)
     for i, u in enumerate(st['units']):

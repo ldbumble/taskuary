@@ -137,7 +137,10 @@ def record(store, tid: int) -> dict:
     except (TypeError, ValueError): return {}
 
 
-def _save(store, tid: int, r: dict): store.set_setting(f'{KEY}:{int(tid)}', json.dumps(r), 'system')
+def _save(store, tid: int, r: dict):
+    store.set_setting(f'{KEY}:{int(tid)}', json.dumps(r), 'system')
+    from . import chatlog                           # ...its card's row written as the record changes (chatlog._land_row), never at a read
+    chatlog.advance_soon(store, int(tid))
 def keep_then(store, tid: int, then: str):
     "The agent's own step after his press on the landing question it just raised (card.raising) - '' for none."
     if (r := record(store, tid)).get('proposal'):

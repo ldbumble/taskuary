@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { noteChat } from "./chatRows.js";
-import { landingKey, landingTurn } from "./landing.js";
+import { landingKey } from "./landing.js";
 import { says, subState } from "./laneSays.js";
 import {
   AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useLocalRuntime,
@@ -507,8 +507,6 @@ const ConvTurn = ({ t, more, ran = 0, cards, foot = null, name, ask = null, aske
       {live && !(drawn.at(-1)?.type === "card" && drawn.at(-1).card.status === "pending" && !said) && <div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
         ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
         : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div>}
-      {/* ...and the work's card, where its change landed (landing.landingTurn) */}
-      {!!foot && <div data-tq-turn-cards="">{foot}</div>}
       {/* ...AND WHAT IT ASKED HIM IN WORDS, THE QUESTIONS CARD AT ITS FOOT (the owner, 2026-11-27: "shouldn't all questions if possible be a card?"):
           answered on it or in the box, and kept there with his answer (chatlog.asked_in) */}
       {!!asked?.length && <div data-tq-turn-asked=""><AskedCard qs={asked} onAnswer={asked.some((q) => q.open) ? onAnswer : null} /></div>}
@@ -580,19 +578,16 @@ function SkillLine({ x, tid, onChanged, more }) {
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
    `next`: the reply that waits, at the card it is. */
-function Conversation({ items, drawCard = null, next = null, landing = null, landAt, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
+function Conversation({ items, drawCard = null, next = null, landing = null, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
-  // THE WORK'S CARD IS PART OF THE AGENT TURN THAT DID IT, or not drawn at all (the owner, 2026-11-13: "stop putting worked on master at the
-  // bottom ... it's part of the agent turn or doesn't belong at all"): the turn its newest change came in (landing.landingTurn); until the card
-  // has read its state it is mounted hidden, so it can say when
-  // ...WHERE THE AGENT RAISED IT, once the list places it among its turn's steps (chatlog._land): never under what its agent wrote after his press
+  // THE WORK'S CARD IS PART OF THE AGENT TURN THAT RAISED IT (the owner, 2026-11-13: "it's part of the agent turn or doesn't belong at all"): a
+  // row of the list like every card (chatlog._land_row), drawn where it stands and nowhere else
   const placed = items.find((x) => (x.cards || []).some((c) => c.what === "land"))?.id || null;
-  const landIn = landAt && !placed ? landingTurn(items.filter((x) => x.kind === "turn").map((x) => ({ role: "assistant", id: x.id, createdAt: x.at })), landAt) : null;
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
   const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
-  const stands = standing(items), owes = onYouTurn(items, { askAt, landAt: landIn || (landing ? placed : null) });
+  const stands = standing(items), owes = onYouTurn(items, { askAt, landAt: landing ? placed : null });
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
   const owned = carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])]));
   // ...A CARD IS DRAWN FROM ITS OWN ROW IN THE LIST (one transcript, pass 1): its reviews (`row`, and a card of many's others: `rows`) and a post's card (`post`) ride on it, so the
@@ -615,7 +610,7 @@ function Conversation({ items, drawCard = null, next = null, landing = null, lan
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
   const draw = (cs) => (cs || []).flatMap((c) => one(c));
-  // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn); the work's card at its foot
+  // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
   const runs = runFold(items);
   const rows = items.map((x, i) => {
@@ -625,7 +620,7 @@ function Conversation({ items, drawCard = null, next = null, landing = null, lan
     // ...AND NEVER INTO ONE THAT FAILED (the Continue round, 2026-11-18): Try again's turn stands under the failure it is past, and folded, its head
     // went the moment it answered - its words left under the failure's head, with no time of their own
     if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={folds(prev, x)} ran={ranUnder(items, i)} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
-      cards={cardsOf(x)} foot={x.id === landIn ? landing : null} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
+      cards={cardsOf(x)} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
     if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
@@ -637,8 +632,7 @@ function Conversation({ items, drawCard = null, next = null, landing = null, lan
     {rows.slice(runs.at)}</> : rows}
     {/* ...EVERY CARD IS A ROW THE LOG PLACED (chatlog.advance - one road): under everything only the page's own block, never a card of the
         line - and never under a card that waits (cardWaits, locked rule 10) */}
-    {!!next && !cardWaits(items) && <Box data-tq-next-steps="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>{next}</Box>}
-    {!landIn && !placed && landing && <div hidden>{landing}</div>}</>;
+    {!!next && !cardWaits(items) && <Box data-tq-next-steps="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>{next}</Box>}</>;
 }
 /* WHAT WAITS FOR THE AGENT, BY THE BOX: accepted, not yet handed over - never in the conversation until it is (the heard rule).
    ...A ROW IS NOT MARKED [data-tq-held] (seen 2026-11-11: with lines waiting, the task's card stood 8 px under the canvas's head): that name
@@ -837,8 +831,6 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...what the card read (LandingCard's onState) places it, and is handed back so it draws at once wherever it lands
   const [landS, setLandS] = useState(undefined);
   const landNode = landing ? React.cloneElement(landing, { onState: setLandS, rev: landingKey(list), ...(landS ? { initial: landS } : {}) }) : null;
-  // ...and only when it asks for a press or says what one did: "Worked on master - 8 files" alone is the header's diff, said again
-  const landAt = landS && (landS.ask || landS.landed) ? landS.at || "" : null;
   // WHAT THE AGENT ASKS STANDS IN THE TURN THAT ASKED IT (conversation.items `asking.turn`): one node, drawn there
   // ...but a step handed to him on the page is its card (pagestep): its words and I'm done stand there once, never again as a line here
   // ...and a question it asked in words is its turn's questions card (chatlog.asked_in), never a second line here - only an approval, a stalled
@@ -860,7 +852,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
             <RetryCtx.Provider value={retry}><StopTriesCtx.Provider value={stopTries}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} landAt={landAt} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
+              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}

@@ -2968,8 +2968,8 @@ def task_open(task_id: int):
     answer on one pass of the store - three reads asked side by side queued on its lock, 110-180 ms each on a 300-row task. It is also the
     touch that keeps the agent's CLI open while the task is on screen (assistant_seen): the page posts that only once a minute after.
     It READS what was written and writes nothing of the chat: the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at
-    rest, the cards) is the pass every write queues (advance_soon), asked here behind the answer and never run inside it; what it writes
-    reaches the page as every write does (task-changed)."""
+    rest, the cards) is the pass every write queues (advance_soon), never run inside it; what it writes reaches the page as every write does
+    (task-changed)."""
     from . import chatlog, funnel_presentation
     from .readonce import once
     with store.held_settings(), once():

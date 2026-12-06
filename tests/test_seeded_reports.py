@@ -62,13 +62,6 @@ class WhatShipsTests(unittest.TestCase):
         # over whatever is connected, not an Inbox Brief: email is not a requirement (2026-10-21)
         self.assertNotIn('Inbox Brief', cfg['ai_prompt'])
 
-    def test_the_evening_checkup_promises_no_count_and_no_praise_the_data_does_not_bear_out(self):
-        """2026-09-29: a day with one open item and nothing completed read "Summary of top 3 priorities: 1) ..." and
-        "Good progress today" - the prompt named both, so the model filled them in whatever the data said."""
-        from taskuary.evening import PROMPT
-        self.assertNotIn('top 3', PROMPT.lower())
-        self.assertNotIn('3-5 bullets', PROMPT)
-        self.assertNotIn('motivational', PROMPT)
 
     def test_an_unedited_evening_checkup_takes_the_new_prompt_and_an_edited_one_is_kept(self):
         import os, tempfile

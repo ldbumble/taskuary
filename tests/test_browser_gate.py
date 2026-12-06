@@ -9,7 +9,7 @@ from unittest import mock
 from taskuary import browsergate as bg, browserview, gate, hooks, proposals, sitepost, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
-from test_conversation_list import next_second
+from tests.waiting import next_second
 from tests.waiting import stays, until
 
 CHECKOUT = 'https://pay.toll.example/checkout/review'

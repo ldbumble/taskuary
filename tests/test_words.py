@@ -1,6 +1,7 @@
-"""THE PLACES A SENTENCE SENDS THE OWNER (taskuary/words.json): a place is asked for by its id, and the words a non-coder must never
-read are found by one list."""
+"""THE PLACES A SENTENCE SENDS THE OWNER (taskuary/words.json): every link is one the page opens, and no sentence the server
+writes types its own "Settings → ..." path - one moved page was a dozen stale sentences, each spelled its own way."""
 import unittest
+
 from taskuary import words
 
 

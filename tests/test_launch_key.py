@@ -177,7 +177,7 @@ def test_the_door_refuses_a_process_this_server_started_and_one_that_hides(monke
     monkeypatch.setattr(spawn, 'ours', lambda pid, marks=(): pid == 4242)
     before = words()
     r = agent.post('/api/launch-key')
-    assert r.status_code == 403 and asked == [51111]
+    assert r.status_code == 403 and 'never to a process Taskuary started' in r.json()['detail'] and asked == [51111]
     assert words() == before, 'no word is even written for it'
     monkeypatch.setattr(spawn, 'holders', lambda port, to: [])                 # ...the connection is here and nobody admits to holding it
     assert agent.post('/api/launch-key').status_code == 403
@@ -235,9 +235,10 @@ import os, sys, threading, time
 sys.path.insert(0, {root!r})
 import uvicorn
 from taskuary import launchkey, server, spawn
+from tests.waiting import until
 srv = uvicorn.Server(uvicorn.Config(server.app, host='127.0.0.1', port={port}, lifespan='off', log_level='error'))
 threading.Thread(target=srv.run, daemon=True).start()
-while not srv.started: time.sleep(.05)
+assert until(lambda: srv.started, 30)
 print('UP', flush=True)
 # an agent's own command, as this server starts one (spawn) - with every mark of a session taken out of its environment, as one hiding would
 env = {{k: v for k, v in os.environ.items() if k not in launchkey.MARKERS and k != 'TASKUARY_TOKEN'}}
@@ -245,8 +246,7 @@ rc, out = spawn.output([sys.executable, '-I', {client!r}], timeout=60, env=env)
 print('CHILD ' + ' '.join(out.split()), flush=True)
 # ...and one that outlives the command that started it: its parent is gone by the time it asks
 spawn.output([sys.executable, '-I', {starter!r}], timeout=60, env=env)
-end = time.time() + 60
-while not os.path.exists({late!r}) and time.time() < end: time.sleep(.1)
+until(lambda: os.path.exists({late!r}), 60)
 print('LATE ' + (open({late!r}).read().strip() if os.path.exists({late!r}) else 'nothing'), flush=True)
 sys.stdin.readline()
 srv.should_exit = True
@@ -265,7 +265,7 @@ ORPHAN = r'''
 import os, sys, time
 sys.path.insert(0, {root!r})
 from taskuary import launchkey
-time.sleep(1.5)          # sleep is the point: it asks after the command that started it has gone
+time.sleep(1.5)   # the sleep is the point: it asks after the command that started it has ended
 got = launchkey.remote_link({url!r}, {home!r})
 with open({late!r} + '.tmp', 'w') as f: f.write(got)
 os.replace({late!r} + '.tmp', {late!r})

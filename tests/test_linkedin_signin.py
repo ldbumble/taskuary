@@ -219,18 +219,14 @@ class TheCallbackOverTheApi(unittest.TestCase):
         self.assertIn('cancelled the sign-in', r.text)
 
     def test_the_callback_needs_no_token_header_because_a_redirect_cannot_carry_one(self):
-        """It is exempt from the Origin and token checks. Remove it from either and the button works right up to the
-        moment LinkedIn sends the owner back: so it arrives as the redirect does - from their site, with no token -
-        on a server that asks every other /api path for both."""
+        """It is one of three paths exempt from the Origin and token checks. Remove it from either
+        list and the button works right up to the moment LinkedIn sends the owner back."""
         client, server = self._client()
         server._LI_STATES.clear()
-        there = {'Origin': 'https://www.linkedin.com'}
-        with mock.patch.dict(server.cfg['server'], {'token': 'the-owners-token'}):
-            r = client.get('/api/linkedin/callback', params={'code': 'c', 'state': 'tq-1-made-up'}, headers=there)
-            other = client.get('/api/tasks', headers=there)
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertIn('Not connected', r.text)               # the handler's own page: the state proves it, nothing else
-        self.assertIn(other.status_code, (401, 403), 'any other path from another site, with no token, is refused')
+        bare = {'X-Taskuary-Token': '', 'Origin': 'https://www.linkedin.com', 'Sec-Fetch-Site': 'cross-site'}      # as the redirect arrives
+        r = client.get('/api/linkedin/callback', params={'code': 'c', 'state': 'tq-1-made-up'}, headers=bare)
+        self.assertEqual(r.status_code, 200); self.assertIn('Not connected', r.text)        # it reached the page, past both checks
+        self.assertIn(client.get('/api/version', headers=bare).status_code, (401, 403))     # ...which still stand for every other path
 
 
 class TheStatusEndpoint(unittest.TestCase):

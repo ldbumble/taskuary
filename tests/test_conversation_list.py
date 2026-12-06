@@ -8,7 +8,7 @@ from unittest import mock
 from taskuary import cardqueue, conversation, events, general, selfclose, turnend
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
-from tests.waiting import until
+from tests.waiting import next_second, until
 
 
 class Brain:
@@ -27,11 +27,6 @@ class Brain:
 
 
 HOLD = 30       # a Brain delay that holds its turn at work until the test lets go
-
-
-def next_second():
-    "A stamp is a whole second: what comes after this is stamped in a later one."
-    t = time.time(); until(lambda: time.time() >= int(t) + 1.05)
 
 
 class TheList(unittest.TestCase):

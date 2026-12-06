@@ -43,7 +43,7 @@ def prompt(s, tid, said='NO REPLY'):
 
 def test_a_copied_mail_tells_the_writer_who_it_is_to_by_name(s):
     v = {'intent': 'fyi', 'why': 'Gail asks Erin whether the list is final; Alex is only copied'}
-    system, user = prompt(s, thread(s, 'Erin, is this the final list? Can you confirm before Friday?', verdict=v))
+    _, user = prompt(s, thread(s, 'Erin, is this the final list? Can you confirm before Friday?', verdict=v))
     assert 'To: Erin Blake\n' in user and 'Cc: you\n' in user and 'You are: only copied (Cc)' in user
     assert ERIN not in user.split('From:')[1].split('\n', 1)[1]          # names on the To/Cc lines, never the addresses
     assert 'HOW TRIAGE READ THIS MESSAGE' not in user                    # the writer reads the mail, never triage's reading of it

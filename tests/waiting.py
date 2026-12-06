@@ -27,3 +27,8 @@ def stays(cond, secs: float = 0.3, step: float = 0.02) -> bool:
         if not cond(): return False
         time.sleep(step)
     return bool(cond())
+
+
+def next_second():
+    "A stamp is a whole second: what comes after this is stamped in a later one. Waits for the clock's own tick, never a fixed 1.1 s."
+    t = time.time(); until(lambda: time.time() >= int(t) + 1.05)

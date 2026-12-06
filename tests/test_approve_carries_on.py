@@ -9,7 +9,7 @@ from taskuary import (agenttools, card, cardqueue, events, general, landing, pro
                       verdicts, waitroom, workerstate as ws)
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, ran_by
-from tests.waiting import until
+from tests.waiting import stays, until
 
 HELD = r'C:\work\ledger'
 SAID = 'https://github.com/northwind/ledger/pull/12#issuecomment-1'
@@ -154,20 +154,20 @@ class EveryYesCarriesOn(unittest.TestCase):
              mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.learning.learn_from'):
             self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'approve')['ok'])
             until(lambda: tried, 5)
-            assert until(lambda: not general._WOKEN, 5), 'the wake that failed has finished'
+            self.assertTrue(stays(lambda: words(self.s, rid) in events.take(self.s, self.tid)[0], .1), 'the failed start marked it told')
         self.assertIn(words(self.s, rid), events.take(self.s, self.tid)[0]); self.assertIn('Went to paula@northwind.example', events.take(self.s, self.tid)[0])   # ...still past its cursor: its next turn hears it
     def test_a_second_press_while_the_first_wake_is_starting_rides_in_that_turn(self):
         # two held steps on two cards, pressed a few seconds apart on a resting agent: the second found its answer already woken and no session
         # up yet, so its words went nowhere - and the turn that started answered past it, so the agent never heard it
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Two steps are held for you.')
-        told, both = [], threading.Event()               # ...the start is held until both presses are in
-        def start(*a, **kw): both.wait(5); return SimpleNamespace(send_prompt=lambda text, **k: told.append((text, k)))
+        told, second = [], threading.Event()             # the first wake's start is still under way when the second press comes
+        def start(*a, **kw): second.wait(5); return SimpleNamespace(send_prompt=lambda text, **k: told.append((text, k)))
         with mock.patch.object(general, 'start_session', side_effect=start), mock.patch.object(general, 'handles', return_value=True):
             self.assertEqual(general.to_agent(self.s, self.tid, 'The owner approved it and Taskuary ran `git push origin deploy`.'), 'woke')
             self.assertEqual(general.to_agent(self.s, self.tid, 'The owner approved it and Taskuary ran `git push origin --tags`.'), 'woke')
-            both.set(); until(lambda: told, 5)
-            for t in threading.enumerate():
-                if t.name == f'follow-up-{self.tid}': t.join(5)
+            second.set()
+            until(lambda: told, 5)
+            self.assertTrue(stays(lambda: len(told) == 1, .1), told)
         [(text, kw)] = told
         self.assertIn('origin deploy', told_with(self.s, self.tid, text)); self.assertIn('origin --tags', told_with(self.s, self.tid, text)); self.assertFalse(kw.get('as_owner', True))
 
@@ -1022,7 +1022,7 @@ class ASendIsSaidByItsCard(unittest.TestCase):
                     self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=rid), '', f'at work: {busy}')
             told.assert_not_called()
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=step), 'told')    # ...a step of its own follows
-        self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][2]['properties'], 'end_turn takes no after_press')
+        self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][1] + json.dumps(agenttools.TOOLS['end_turn'][2]) + selfclose.SUMMARY_LINE)
 
     def test_a_summary_silent_on_its_job_is_unknown_and_its_send_wakes_nobody(self):
         """Locked rule 3 wakes the agent at his press where its last turn said its job is unmet (card.unmet). A turn that said nothing of it said

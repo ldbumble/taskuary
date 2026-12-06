@@ -13,7 +13,7 @@ from taskuary import bulkcard, card, cardqueue, conversation, events, general, g
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
-from test_conversation_list import next_second
+from tests.waiting import next_second
 from tests.waiting import stays, until
 
 c = TestClient(server.app)

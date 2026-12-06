@@ -351,7 +351,7 @@ class SameWalkTests(unittest.TestCase):
              mock.patch.object(concierge, 'brain', return_value=brain), \
              mock.patch.object(messengers, 'wa_send') as send:
             remote_assistant.respond(store, 'whatsapp', JID, 'what needs me?', connector['ConnectorId'])
-        # ...and it is the SAME conversation the tab reads
+        # it is the SAME conversation the tab reads
         rows = general.chat_rows(store, general.dock_task(store)[0]['TaskId'])
         # ...the answer, then Dana's waiting draft it names brought up under it (named_drafts)
         self.assertEqual([r['ActorType'] for r in rows], [general.USER_TYPE, general.ASSISTANT_TYPE, general.ASSISTANT_TYPE])

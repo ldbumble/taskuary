@@ -36,7 +36,7 @@ def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
     a card already on screen was the same reordering as a page drawn under one): the card stays after the step it came after, the turn's
     line under it, and his press moves nothing."""
     from taskuary import chatlog, conversation
-    from test_conversation_list import next_second
+    from tests.waiting import next_second
     s = MemoryStore(); tid = s.create_task({'Title': 'Register Northwind on the portal', 'Kind': 'general', 'Status': 'open'}, 'owner')
     general.wait_line(s, tid, 'Register us on the vendor portal', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'browser', 'what': 'Filled the sign-up form'}, state='completed')

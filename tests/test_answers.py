@@ -9,6 +9,7 @@ from tests.waiting import until
 from taskuary import episodes, ingest, outbound, terminal, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import until
 
 
 def seed_review(s, draft='Hi Sarah - rerunning tonight.'):

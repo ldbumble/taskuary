@@ -68,12 +68,12 @@ def answer(prompt: str) -> str:
         # ...`events`: stream-json lines said as they are, in order, each after its own `_sleep` - a tool that fails, a compaction (chat-render)
         for e in r.get('events') or []:
             if isinstance(e, str): sys.stdout.write(e); sys.stdout.flush(); continue     # ...a line as it is, cut where its process died
-            e = dict(e); time.sleep(float(e.pop('_sleep', 0) or 0)); out({'session_id': sid, **e})
+            e = dict(e); time.sleep(float(e.pop('_sleep', 0) or 0)); out({'session_id': sid, **e})   # the sleep is the point: paces the scripted events the test set, so a reader sees them in pieces
         if r.get('exit') is not None: log('exit', code=r['exit']); sys.exit(r['exit'])   # a CLI that dies mid-turn (website/browser/agent-journey)
         for p in r.get('post') or []: act(p)
         STEPS[:] = r.get('steps') or []
         TAIL[0] = float(r.get('tail') or 0)
-        time.sleep(r.get('wait') or 0)                   # a long turn, for a stop pressed while it works
+        time.sleep(r.get('wait') or 0)                   # a long turn, for a stop pressed while it works   # the sleep is the point: the stand-in turn takes as long as the test asked
         said = r.get('then' if then else 'first') or r.get('first')
         return 'Ok.' if said is None else said             # ..."" a turn that ends on its last step, no words after it
     return 'Ok.'
@@ -89,7 +89,7 @@ def steps(sid_):
             continue
         tid_ = f'toolu_{os.getpid()}_{i}'
         out({'type': 'assistant', 'session_id': sid_, 'message': {'role': 'assistant', 'content': [{'type': 'tool_use', 'id': tid_, 'name': st['tool'], 'input': st.get('input') or {}}]}})
-        time.sleep(float(st.get('wait') or 0.2))
+        time.sleep(float(st.get('wait') or 0.2))   # the sleep is the point: a stand-in turn that takes this long, for what happens while it works
         out({'type': 'user', 'session_id': sid_, 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': tid_, 'is_error': bool(st.get('error')),
                                                                                      'content': st.get('error') or st.get('output') or 'ok'}]}})
 
@@ -102,7 +102,7 @@ def turn(prompt: str, n: int):
     log('turn', chars=len(prompt), n=n, **({'prompt': prompt} if os.environ.get('FAKE_CLAUDE_LOG_PROMPT') else {}))   # what the agent itself was handed
     if n == 1: out({'type': 'system', 'subtype': 'init', 'session_id': sid, 'model': arg('--model') or 'default', 'tools': []})
     unseen = len(prompt) + (len(system) if n == 1 else 0)
-    time.sleep(THINK + PREFILL * unseen / 10_000)
+    time.sleep(THINK + PREFILL * unseen / 10_000)   # the sleep is the point: the stand-in model's thinking time, set by the test
     # ...a scenario's own turn (fake_director.py) is an agent's - a kept conversation, or a run with Taskuary's tools (a stranger's task runs one
     # turn a process); a call beside it with no tools (a summary, a lesson) is answered at once - told by `--tools ''`, not by LIVE: a
     # one-shot runs on a process started ahead in stream-json input too (clipool.spare_turn), and each waited out the director (2026-11-21)
@@ -114,9 +114,9 @@ def turn(prompt: str, n: int):
     for i, c in enumerate(chunks):
         if PARTIAL: out({'type': 'stream_event', 'session_id': sid, 'event': {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': c}}})
         lag = start + (i + 1) / TPS - time.time()
-        if lag > 0: time.sleep(lag)
+        if lag > 0: time.sleep(lag)   # the sleep is the point: paces the stream as the test set it
     if text: out({'type': 'assistant', 'session_id': sid, 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': text}]}})
-    time.sleep(TAIL[0])
+    time.sleep(TAIL[0])   # the sleep is the point: the stand-in goes on after its last line, as long as the test asked
     log('result', n=n, out_chars=len(text))
     out({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': text, 'session_id': sid, 'num_turns': n,
          'duration_ms': int((time.time() - t) * 1000), **({'queued_turn_count': QUEUED()} if LIVE else {}),
@@ -147,18 +147,18 @@ def reflowing(n: int):
     def paint(clear):
         with lock:
             if clear: sys.stdout.write('\x1b[H\x1b[2J\x1b[3J')
-            for i in range(0, len(lines), 8): sys.stdout.write(''.join(lines[i:i + 8])); sys.stdout.flush(); time.sleep(.015)
+            for i in range(0, len(lines), 8): sys.stdout.write(''.join(lines[i:i + 8])); sys.stdout.flush(); time.sleep(.015)   # the sleep is the point: output paced so the pane reads it in pieces
             sys.stdout.write('> '); sys.stdout.flush()
     def size():
         try: return os.get_terminal_size(sys.__stdout__.fileno())
         except OSError: return None
     def watch(was):
         while True:
-            time.sleep(.05)
+            time.sleep(.05)   # the sleep is the point: the stand-in pane's own redraw tick
             if (now := size()) != was: was = now; paint(True)
     def work():
         while True:
-            time.sleep(tick)
+            time.sleep(tick)   # the sleep is the point: the stand-in pane's own redraw tick
             with lock: lines.append(line(len(lines))); sys.stdout.write('\r\x1b[2K' + lines[-1] + '> '); sys.stdout.flush()
     paint(False)
     threading.Thread(target=watch, args=(size(),), daemon=True).start()
@@ -173,7 +173,7 @@ def interactive():
     chrome = os.environ.get('FAKE_CLAUDE_CHROME') == '1'
     def say(text):
         if chrome: sys.stdout.write('\r\n✻ Thinking… (esc to interrupt)\r\n'); sys.stdout.flush()
-        time.sleep(THINK)
+        time.sleep(THINK)   # the sleep is the point: the stand-in model's thinking time, set by the test
         for r in script:
             if re.search(r['when'], text, re.I | re.S):
                 if r.get('exit') is not None: sys.exit(r['exit'])
@@ -194,11 +194,11 @@ if os.environ.get('FAKE_CLAUDE_BROKEN'): sys.exit(1)          # a CLI half-way t
 # with -p its stream-json result, error_during_execution with the line in `errors`, then exit 1 (measured on the real CLI, 2026-11-16)
 if os.environ.get('FAKE_CLAUDE_GONE') and arg('--resume'):
     said = f"No conversation found with session ID: {arg('--resume')}"
-    if '-p' not in args and '--print' not in args: sys.stdout.write(f'\x1b[38;2;171;43;63m{said}\x1b[39m\r\n'); sys.stdout.flush(); time.sleep(0.3); sys.exit(1)
+    if '-p' not in args and '--print' not in args: sys.stdout.write(f'\x1b[38;2;171;43;63m{said}\x1b[39m\r\n'); sys.stdout.flush(); time.sleep(0.3); sys.exit(1)   # the sleep is the point: the refusal is on screen a beat before the process ends, as the real CLI leaves it
     sys.stderr.write(said + '\n'); sys.stderr.flush()
     out({'type': 'result', 'subtype': 'error_during_execution', 'is_error': True, 'num_turns': 0, 'session_id': arg('--resume'), 'errors': [said]})
     sys.exit(1)
-time.sleep(SPAWN)
+time.sleep(SPAWN)   # the sleep is the point: a stand-in CLI that is slow to start, as long as the test asked
 log('ready', spawn=round(time.time() - T0, 3), live=LIVE, args=args)
 if '-p' not in args and '--print' not in args:
     interactive()

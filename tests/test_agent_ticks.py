@@ -93,6 +93,22 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
         "One set to look things up only has its one card tool (agenttools.card_argv), so nothing it does is a mark in its answer."
         for hands in ('look', 'cli'): self.assertNotIn(selfclose.TICK_MARKER, self._turn('ok', hands))
 
+    def test_a_strangers_chat_on_codex_is_launched_with_the_card_tool_it_is_told_it_has(self):
+        """His live app (0.4.7.1): an Advisor task citing a stranger's mail ran on Codex read-only, told no marks because its CLI is wired
+        (general `carded`) - but launched with no server of ours, as a headless report is (the chat passes `research`), and ended
+        "Taskuary's controls were unavailable in this session"."""
+        from taskuary import agenttools
+        self.s.update_task(self.tid, {'OriginBase': 'stranger'}, 't')
+        conns, seen = {'codex': {'cmd': 'codex', 'args': ['exec', '--dangerously-bypass-hook-trust']}}, {}
+        def run_cli(profile, prompt, trace, resume=None, **kw): seen['args'] = list(profile.get('args') or []); return 'ok', None, None
+        real = config.load
+        with mock.patch.object(config, 'load', side_effect=lambda: {**real(), 'cli_connections': conns}), \
+             mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch('taskuary.agents.run_cli', side_effect=run_cli):
+            general.start_session(self.s, self.tid, pick='cli:codex').send_prompt('Go ahead', pick='cli:codex')
+        a = seen['args']
+        self.assertEqual(a[a.index('--sandbox') + 1], 'read-only')
+        self.assertTrue(any(f'mcp_servers.{agenttools.SERVER}.url=' in x for x in a), a)
+
     def test_a_chat_is_told_one_road_for_an_email_by_the_tools_it_has(self):
         """The agent walk, 2026-11-10: one agent was handed the propose_email tool, the [[TASKUARY-DRAFT]] block and `taskuary --slot ...
         --draft` for the same email, and wrote it as a second email beside the line that asked for it. A session with Taskuary's tools

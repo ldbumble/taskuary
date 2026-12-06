@@ -58,16 +58,21 @@ would fail the same way). An error *mid-turn* never falls back either: the turn 
 
 ## Which CLIs, and how each starts
 
-| CLI | ACP | How it starts |
-|---|---|---|
-| gemini | native | `gemini --acp` |
-| qwen | native | `qwen --acp` |
-| cursor | native | `cursor-agent acp` |
-| copilot | native | `copilot --acp` |
-| devin | native | `devin acp` |
-| claude | **adapter** | `@agentclientprotocol/claude-agent-acp@0.101.0` driving the owner's `claude` binary |
-| codex | **adapter** | `@agentclientprotocol/codex-acp@2.5.0` driving the owner's `codex` binary |
-| muse, opencode, kimi | argv only | — |
+| CLI | ACP | How it starts | Taskuary's tools |
+|---|---|---|---|
+| gemini | native | `gemini --acp` (GEMINI_CLI_TRUST_WORKSPACE=true) | session/new `mcpServers` |
+| qwen | native | `qwen --acp` | session/new `mcpServers` |
+| cursor | native | `cursor-agent acp` | session/new `mcpServers` (not installed here: unverified) |
+| copilot | native | `copilot --acp` | session/new `mcpServers` |
+| opencode | native | `opencode acp` - his own and an AI card's (its config by OPENCODE_CONFIG) | session/new `mcpServers` |
+| devin | native | `devin acp` | **none**: 3000.10.21 starts no server it is handed - marker lines |
+| claude | **adapter** | `@agentclientprotocol/claude-agent-acp@0.101.0` driving the owner's `claude` binary | session/new `mcpServers` |
+| codex | **adapter** | `@agentclientprotocol/codex-acp@2.5.0` driving the owner's `codex` binary | CODEX_CONFIG `mcp_servers.taskuary.*` (a held call needs its tool_timeout_sec) |
+| muse, kimi | argv only | — | none - marker lines |
+
+Every ACP session is handed Taskuary's server by one function, `agenttools.acp_servers`, from the one place that opens a
+session, `agents._acp_open`; what differs per CLI is data in its `clis.KNOWN` row (`acp`, `acp_env`, `acp_model_arg`,
+`acp_mcp`) or its adapter row (`own_mcp`).
 
 The adapters live in `clis.ADAPTERS`, not in `clis.KNOWN`'s rows, so a pinned version never lands in a saved
 connection. Each row names the package (**pinned**: an adapter is a protocol translator, and a new release is a new

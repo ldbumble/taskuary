@@ -2392,6 +2392,37 @@ def url(task_id) -> str:
     return f'http://{host}:{srv.get("port") or 7787}/api/mcp?task={int(task_id)}'
 
 
+def headers(env: dict) -> dict:
+    "What a call to our server carries, read off a session's environment (terminal.session_env): its token, and its task's proof where it has one."
+    from . import guard
+    return {'X-Taskuary-Token': env.get(guard.AGENT_ENV, ''), **({guard.TASK_HDR: env[guard.TASK_ENV]} if env.get(guard.TASK_ENV) else {})}
+
+
+def acp_servers(env: dict) -> list:
+    """THE ONE WAY AN ACP AGENT IS HANDED OUR SERVER: session/new's (and session/load's) `mcpServers`, the protocol's own field - so every
+    agent that speaks it, native or through an adapter, lists the same tools (the owner, 2026-12-06: "shouldn't it be done through ACP so
+    everything gets the same tools?"). The task and its token are the session's environment's; [] for a session of no task or no token. The
+    token rides the session's own pipe, never a file. Verified against gemini 0.62, qwen 0.23.4, copilot 1.0.103, opencode 1.18.25 and
+    claude-agent-acp 0.101.0: each lists our tools as its session opens."""
+    from . import guard
+    tid = str((env or {}).get('TASKUARY_TASK') or '')
+    if not tid.isdigit() or not (env or {}).get(guard.AGENT_ENV): return []
+    return [{'type': 'http', 'name': SERVER, 'url': url(tid), 'headers': [{'name': k, 'value': v} for k, v in headers(env).items()]}]
+
+
+def wired(cli: str) -> bool:
+    """Does a trusted session on `cli` reach our server: claude and codex on their command line too (session_args), every other CLI over
+    ACP where it starts the servers session/new hands it (acp_servers; clis.KNOWN `acp_mcp`). The rest write their acts as marks."""
+    from .general import REPLY_TOOL_CLIS
+    return cli in REPLY_TOOL_CLIS or acp_only(cli)
+def acp_only(cli: str) -> bool:
+    "A CLI whose tools of ours come only over ACP: its command line carries none (session_args), so its agent's chat never runs on it."
+    from .clis import row
+    from .general import REPLY_TOOL_CLIS
+    r = row(cli)
+    return cli not in REPLY_TOOL_CLIS and bool(r.get('acp')) and r.get('acp_mcp', True)
+
+
 def claude_config(task_id) -> str:
     """The session's --mcp-config file: our server over HTTP, the token and task proof named by env var (Claude expands ${VAR} in an
     MCP config), so no secret is written. In Taskuary's home, one per task, rewritten only when it changes."""

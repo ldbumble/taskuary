@@ -304,10 +304,9 @@ MCP_WAIT = 300.0
 
 def _mcp(tid: int, sid: str, method: str, params: dict = None, stranger: bool = False, post=None) -> dict:
     import requests
-    from . import guard, terminal
+    from . import terminal
     env = terminal.session_env('assistant', tid, sid=sid, stranger=stranger)
-    h = {'X-Taskuary-Token': env.get(guard.AGENT_ENV, ''), **({guard.TASK_HDR: env[guard.TASK_ENV]} if env.get(guard.TASK_ENV) else {})}
-    r = (post or requests.post)(agenttools.url(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}, headers=h,
+    r = (post or requests.post)(agenttools.url(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}, headers=agenttools.headers(env),
                                 timeout=MCP_WAIT)
     if r.status_code != 200: raise RuntimeError(f'Taskuary tools answered {r.status_code}')
     got = r.json()

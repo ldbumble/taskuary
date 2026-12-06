@@ -622,7 +622,7 @@ def _failed(store, pick: str) -> bool:
     return p.startswith('cli:') and hub_agents.cli_tests(store).get(p[4:]) is False and not hub_agents.owners_pick(store, p)
 
 
-REPLY_TOOL_CLIS = ('claude', 'codex')       # the CLIs agenttools.session_args wires Taskuary's tools into
+REPLY_TOOL_CLIS = ('claude', 'codex')       # the CLIs agenttools.session_args wires Taskuary's tools into on their command line (and over ACP: wired)
 
 def _cli_of_pick(store, pick: str) -> str:
     "The CLI family a `cli:` pick runs - 'codex' - read off the row it launches."
@@ -3127,12 +3127,14 @@ class GeneralSession:
             from . import capabilities
             told = not is_dock(self.store.get_task(self.task_id)) and _origin_of(self.store, self.task_id) != 'stranger'
             if told and run.startswith('cli:'): late.append(capabilities.fact(self.store, 'all' if hands else 'look', self.pick))
-            # ...ITS TOOLS ARE HOW IT ACTS (agenttools.session_args: Claude and Codex, with hands, on the owner's task): each says how it is used.
-            # A session with none of Taskuary's tools writes its acts as marks in its answer instead (marker_lines) - its only road
-            from .agenttools import STRANGER_CLIS
-            tooled = hands and _cli_of_pick(self.store, run) in (STRANGER_CLIS if _origin_of(self.store, self.task_id) == 'stranger' else REPLY_TOOL_CLIS)
+            # ...ITS TOOLS ARE HOW IT ACTS (agenttools.wired: Claude and Codex on any road, every other CLI over ACP's mcpServers, with hands, on
+            # the owner's task): each says how it is used. A session with none of Taskuary's tools writes its acts as marks in its answer instead
+            # (marker_lines) - its only road
+            from .agenttools import STRANGER_CLIS, wired
+            cli_ = _cli_of_pick(self.store, run)
+            tooled = hands and (cli_ in STRANGER_CLIS if _origin_of(self.store, self.task_id) == 'stranger' else wired(cli_))
             # ...and one launched to read only has its card tool where its CLI is wired for it (agenttools.card_argv)
-            carded = tooled or (run.startswith('cli:') and _cli_of_pick(self.store, run) in REPLY_TOOL_CLIS)
+            carded = tooled or (run.startswith('cli:') and cli_ in REPLY_TOOL_CLIS)
             markers = '' if carded or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
             # ...and only what it was told is read off its answer as its acts (_file): words are no question from a session with ask_owner
             self.worded = bool(markers) and not api_hands

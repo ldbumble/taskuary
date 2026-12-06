@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { focusOf, signinUrl } from "../src/firstRunFocus.js";
+import { focusOf } from "../src/firstRunFocus.js";
+import { signinView } from "../src/cliSetup.js";
 
 
 test("the card being checked, or the one whose fix is open, stands alone - unless the owner asked to see them all", () => {
@@ -20,10 +21,18 @@ test("the card being checked, or the one whose fix is open, stands alone - unles
 });
 
 
-test("the sign-in link is read whole off the login's screen, wrapped rows joined; no link is ''", () => {
-  const cols = 20;
-  const lines = ["Starting local login", "If your browser did", "https://auth.openai", ".com/oauth/authorize", "?state=xyz", "", "On a remote machine"];
-  assert.equal(signinUrl({ cols, lines }), "https://auth.openai.com/oauth/authorize?state=xyz");
-  assert.equal(signinUrl({ cols, lines: ["nothing here"] }), "");
-  assert.equal(signinUrl(null), "");
+// THE SIGN-IN ON ITS CARD (the owner, 2026-12-06: "It should open it and if it needs code then the UI should show that"): the words say only
+// what happened, and the card offers the one thing asked of him - a code to enter on the page, or a box for the code the page gave him.
+test("the sign-in card says what really happened and asks only what the CLI asks", () => {
+  const st = { title: "Claude Code", alive: true, url: "https://login.vendor.example/oauth/authorize?state=x", opened: true, code: "", asks: false, sent: false };
+  assert.deepEqual(signinView({ ...st, url: "", opened: false }), { wait: true, line: "Starting Claude Code's sign-in…" });
+  assert.match(signinView(st).line, /^Claude Code's sign-in page is open in your browser - sign in there/);
+  assert.match(signinView({ ...st, opened: false }).line, /sign-in page is ready/);                  // never "open" before it was opened
+  const ask = signinView({ ...st, asks: true });
+  assert.equal(ask.ask, true); assert.match(ask.line, /paste the code it gives you here/);
+  assert.deepEqual(signinView({ ...st, sent: true }), { wait: true, line: "Signing in to Claude Code with your code…" });
+  assert.match(signinView({ ...st, sent: true, asks: true }).line, /asks for the code again/);
+  const dev = signinView({ ...st, code: "WDJB-MJHT" });
+  assert.equal(dev.code, "WDJB-MJHT"); assert.equal(dev.ask, undefined);
+  assert.equal(signinView({ ...st, alive: false }).line, "Checking the sign-in…");
 });

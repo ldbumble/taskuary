@@ -72,6 +72,7 @@ class FakeTerm:
         self.sid, self.alive, self.keep_transcript, self.seeded = 'fake123', True, True, None
 
     def seed(self, text): self.seeded = text
+    def tap(self, fn): pass
     def info(self, tail=0, details=True): return {'sid': self.sid, 'alive': True, 'label': self.label}
 
 
@@ -165,3 +166,63 @@ class SignedOutMessageTests(unittest.TestCase):
     def test_an_unknown_cli_still_gets_a_usable_sentence(self):
         from taskuary import agents
         self.assertIn('aider', agents.signed_out_msg('aider', 'x', '/usr/bin/aider'))
+
+
+class SigninFlowTests(unittest.TestCase):
+    """THE SIGN-IN ON ITS CARD (the owner, 2026-12-06: "It should open it and if it needs code then the UI should show that"): a real pty
+    running a stand-in login that breaks its link over rows and then waits for a code - the server reads the whole link off the raw output,
+    opens it in his browser once, types his code into the prompt, and the session ends signed in."""
+
+    def start(self, *args):
+        import os, sys
+        from taskuary import terminal as term
+        fake = os.path.join(os.path.dirname(__file__), 'fake_login_cli.py')
+        with mock.patch.object(clisetup, 'command', return_value=[sys.executable, fake, *args]), \
+                mock.patch.object(clisetup, 'agent_env', return_value={}), mock.patch('taskuary.acpadapter.start', return_value=False):
+            sid = c.post('/api/cli/setup', json={'name': 'claude', 'login': True}).json()['sid']
+        self.addCleanup(term.close, sid)
+        return sid
+
+    def state(self, sid, until, secs=15):
+        import time
+        end = time.time() + secs
+        while time.time() < end:
+            st = c.get(f'/api/cli/setup/{sid}/signin').json()
+            if until(st): return st
+            time.sleep(0.2)
+        self.fail(f'never got there: {st}')
+
+    def test_the_link_is_read_whole_opened_once_and_the_code_goes_into_the_prompt(self):
+        import fake_login_cli as fake
+        with mock.patch('webbrowser.open') as opened:
+            sid = self.start()
+            st = self.state(sid, lambda s: s['asks'])
+            self.assertEqual(st['url'], fake.URL)                 # whole, though the CLI broke it over 30-column rows
+            self.assertTrue(st['opened']); self.assertEqual(st['code'], '')
+            opened.assert_called_once_with(fake.URL)              # once, and never the docs link above it
+            r = c.post(f'/api/cli/setup/{sid}/code', json={'code': 'abc123#def456'})
+            self.assertEqual(r.status_code, 200, r.text)
+            st = self.state(sid, lambda s: not s['alive'])
+        self.assertIn('Login successful (13 characters)', st['last'])
+        self.assertEqual(opened.call_count, 1)
+
+    def test_a_code_it_shows_him_is_read_off_its_output_and_no_code_box_is_offered(self):
+        with mock.patch('webbrowser.open') as opened:
+            sid = self.start('--device')
+            st = self.state(sid, lambda s: s['code'] and s['url'])
+        self.assertEqual((st['code'], st['url'], st['asks']), ('WDJB-MJHT', 'https://vendor.example/login/device', False))
+        opened.assert_called_once_with('https://vendor.example/login/device')
+
+    def test_the_link_is_whole_at_any_width_and_a_link_still_arriving_is_not_one(self):
+        import fake_login_cli as fake
+        rows = [fake.URL[i:i + 15] for i in range(0, len(fake.URL), 15)]
+        self.assertEqual(clisetup.links('\r\n'.join(['Sign in:', *rows, '', 'Paste code >'])), [fake.URL])
+        self.assertEqual(clisetup.links(f'\x1b]8;;{fake.URL}\x1b\\Sign in\x1b]8;;\x1b\\\r\n'), [fake.URL])    # a hyperlink's own target
+        self.assertEqual(clisetup.links('Sign in: ' + fake.URL[:50]), [])
+        full = [fake.URL[i:i + 15] for i in range(0, 150, 15)]          # every row full: more of it may be on its way
+        self.assertEqual(clisetup.links('\r\n'.join(full) + '\r\n'), [])
+        self.assertEqual(clisetup.links('\r\n'.join(full) + '\r\n\r\nPaste code >'), [fake.URL[:150]])
+
+    def test_an_agent_may_not_type_a_code_and_a_pane_that_is_no_set_up_has_no_sign_in(self):
+        self.assertTrue(guard.denied('POST', '/api/cli/setup/abc/code'))
+        self.assertEqual(c.get('/api/cli/setup/nope/signin').status_code, 404)

@@ -10362,6 +10362,28 @@ def cli_setup(body: CliSetupBody):
     except (ValueError, RuntimeError, OSError) as e:
         raise HTTPException(422, f'{name} could not be opened in a live pane - {e}')
 
+def _signin_of(sid: str):
+    from . import terminal as term
+    t = term.SESSIONS.get(sid); s = getattr(t, 'signin', None)
+    if not s: raise HTTPException(404, 'no set-up is open there')
+    return s
+
+@app.get('/api/cli/setup/{sid}/signin')
+def cli_setup_signin(sid: str, request: Request):
+    "A set-up pane's sign-in as its card shows it (clisetup.Signin): the link opened in his browser, a code to show or one it waits on."
+    _owner_only(request, "a sign-in is the owner's")
+    return _signin_of(sid).state()
+
+class CliCodeBody(BaseModel): code: str
+
+@app.post('/api/cli/setup/{sid}/code')
+def cli_setup_code(sid: str, body: CliCodeBody):
+    "His code from the sign-in page, typed into the CLI's prompt with Enter. On guard.DENIED under /api/cli/setup."
+    s = _signin_of(sid)
+    try: s.give(body.code)
+    except ValueError as e: raise HTTPException(422, str(e))
+    return s.state()
+
 @app.get('/api/cli/wall')
 def cli_wall():
     "The AI CLI agents card's one line about the OS wall around agents, and its press (sandboxsetup.card)."

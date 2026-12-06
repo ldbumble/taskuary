@@ -93,6 +93,23 @@ def _install_fresh_routes(app, store):
         threading.Thread(target=start, daemon=True).start()
         return {"opening": True}
 
+    @app.post("/api/fixture/signin-cli")
+    def fixture_signin_cli(body: dict = Body(...)):
+        """Every CLI's sign-in is the stand-in login (tests/fake_login_cli.py: a wrapped link, then a code prompt - `device`: a code shown to him),
+        and what Taskuary opens in his browser is kept in a list here, never opened on this machine (browser/signin-rec.mjs)."""
+        from taskuary import clisetup
+        fake, opened = str(Path(__file__).resolve().parents[2] / "tests" / "fake_login_cli.py"), []
+        clisetup.command = lambda name, login=False: [sys.executable, fake, *(["--device"] if body.get("device") else [])]
+        clisetup.agent_env = lambda: {}
+        import taskuary.acpadapter as acp; acp.start = lambda name: False
+        clisetup.webbrowser = type("Opened", (), {"open": staticmethod(opened.append), "seen": opened})
+        return {"ok": True}
+
+    @app.get("/api/fixture/signin-opened")
+    def fixture_signin_opened():
+        from taskuary import clisetup
+        return {"opened": list(getattr(clisetup.webbrowser, "seen", []))}
+
     @app.post("/api/fixture/coding")
     def fixture_coding(body: dict = Body(...)):
         """A coding task on a repository of the home's own, its agent the stand-in ACP adapter (tests/fake_acp_server.py), Developer mode on -

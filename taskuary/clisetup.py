@@ -27,7 +27,7 @@ hooks, tells the peer blackboard - and PRE-TRUSTS the folder, which exists to st
 agent parking on the trust dialog. Here the owner is sitting in front of it, and that dialog is
 part of the setup they came to do. agent=None keeps the pane off the blackboard and off the roster.
 """
-import os
+import os, re, threading, time, webbrowser
 from . import aisetup, cliinstall
 
 KIND = aisetup.KIND                   # a set-up is a setup task, and Done already knows it
@@ -123,8 +123,10 @@ def start(store, name: str, actor: str = 'owner', label: str = '', login: bool =
     # no checkout: the pane sits in Taskuary's own folder (inside the wall, which shuts that off, the agents' home), and agent=None keeps
     # it off the peer blackboard and out of the worker roster - it is not doing anyone's work
     from .agents import _ahead_cwd
-    t = term.Term(cmd, _ahead_cwd(), name, tid, None, 32, 110, store, env=agent_env())
+    # WIDE, so the sign-in link it prints is one line however long (Signin reads the raw stream anyway); a pane he opens resizes it
+    t = term.Term(cmd, _ahead_cwd(), name, tid, None, 32, WIDE, store, env=agent_env())
     t.keep_transcript = False                         # the owner types an account and a token into this one
+    t.signin = Signin(t, what); t.tap(t.signin.saw)
     term.SESSIONS[t.sid] = t
     store.add_comment(tid, actor, 'human', f'{what} is being set up in a live session.')
     store.audit('terminal', tid, 'cli_setup', actor, detail={'name': name, 'sid': t.sid})
@@ -134,3 +136,83 @@ def start(store, name: str, actor: str = 'owner', label: str = '', login: bool =
     try: con = acpadapter.start(name)
     except Exception: con = False
     return {**t.info(), 'taskId': tid, 'existing': False, 'connector': 'installing' if con else ''}
+
+
+# THE SIGN-IN, READ OFF WHAT THE CLI PRINTS AND DONE FOR HIM (the owner, 2026-12-06: "It should open it and if it needs code then the UI
+# should show that"). Walled, the CLI's own browser opened on the agents' hidden desktop, so nothing appeared; the page scraped the link off
+# a 15-column screen and offered half of it; and "Paste code here if prompted >" sat in a hidden terminal. Every CLI's login has one shape -
+# a link, then maybe a code he brings back from the page, or a code it shows him to type there - so one reader serves them all.
+WIDE = 400
+_OSC8 = re.compile(r'\x1b\]8;[^;\x07\x1b]*;([^\x07\x1b]+)(?:\x07|\x1b\\)')
+_URL = re.compile(r'https://[^\s"\'<>\x1b]+')
+_TOKEN = re.compile(r'[^\s"\'<>]+')
+_AUTH = re.compile(r'oauth|authori[sz]e|log-?in|sign-?in|device|/auth\b|consent', re.I)    # the link's own path: a sign-in, not a docs page
+_ASK = re.compile(r'\b(paste|enter|type)\b.*\b(code|token)\b', re.I)
+_DEVICE = re.compile(r'\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b')
+
+
+def links(raw: str) -> list:
+    """Every whole https link in the raw output, in order: a hyperlink's own target, then the text's, one the CLI broke over rows joined
+    again. A link still being printed (the text's last word) is not one yet."""
+    from .terminal import plain
+    out, text = _OSC8.findall(raw or ''), plain(raw)
+    rows = text.split('\n')
+    for i, row in enumerate(rows):
+        for m in _URL.finditer(row):
+            u, j, w = m.group(0), i, len(row.rstrip())
+            # ...a row the link fills to its end goes on in the next, while each row is as full: a wrap, not two lines
+            while m.end() == w >= 10 and j + 1 < len(rows) and len(rows[j].rstrip()) >= w and _TOKEN.fullmatch(nxt := rows[j + 1].strip()) \
+                    and not nxt.startswith('https://'):
+                j += 1; u += nxt
+            # ...still arriving: its row not ended yet, or a wrapped one whose last row is full with nothing printed after it
+            more = rows[j + 1:]
+            if more and not (j > i and len(rows[j].rstrip()) >= w and not any(r.strip() for r in more)): out.append(u.rstrip('.,;)\'"'))
+    return out
+
+
+class Signin:
+    """One set-up pane's sign-in: its link (opened in HIS browser once, the moment it is whole), a code it shows him, whether it waits on a
+    code from him, and the code he gave (typed into its prompt with Enter)."""
+
+    def __init__(self, t, title=''): self.t, self.title, self.url, self.opened, self.sent, self.due, self.busy = t, title, '', set(), '', 0., False
+
+    def saw(self, _data):
+        "A tap on the pane's output: read once a burst is over, so a link that arrives in two pieces is read whole."
+        self.due = time.time() + 0.4
+        if not self.busy: self.busy = True; threading.Thread(target=self._wait, daemon=True).start()
+
+    def _wait(self):
+        while (d := self.due - time.time()) > 0: time.sleep(d)
+        self.busy = False; self.read()
+
+    def read(self) -> str:
+        url = next((u for u in reversed(links(self.t.tail_chars(30000))) if _AUTH.search(u.split('://', 1)[1])), '')
+        if url and url not in self.opened:
+            self.opened.add(url); self.url = url
+            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+        return self.url
+
+    def state(self) -> dict:
+        from .terminal import plain, render_visible
+        raw, url = self.t.tail_chars(30000), self.url             # read by the tap, once a burst is over - never half of one
+        said = plain(raw).splitlines()
+        code = next((m.group(0) for i in reversed(range(len(said))) if re.search(r'\bcode\b', said[i], re.I)
+                     for m in [_DEVICE.search(' '.join(said[i:i + 3]))] if m), '')
+        rows = [r.strip() for r in render_visible(raw, self.t.cols, self.t.rows).splitlines() if r.strip()]
+        ask = next((r for r in rows[-4:] if _ASK.search(r)), '')
+        typed = bool(ask and self.sent and self.sent[:12] in ask)          # his code is in its box: it is on it, not asking again
+        return {'sid': self.t.sid, 'title': self.title, 'alive': self.alive(), 'url': url, 'opened': url in self.opened, 'code': code,
+                'asks': bool(url and ask and not code and not typed), 'sent': bool(self.sent), 'last': rows[-1] if rows else ''}
+
+    def alive(self) -> bool:
+        "Its process, asked: the pane's reader hears a Windows pty close seconds after the CLI has exited signed in."
+        try: return bool(self.t.alive and self.t.pty.alive())
+        except Exception: return bool(self.t.alive)
+
+    def give(self, code: str):
+        "His code from the page, typed into the CLI's prompt and sent."
+        code = ' '.join(str(code or '').split())
+        if not code: raise ValueError('no code to send')
+        if not self.alive(): raise ValueError('the sign-in has ended - start it again')
+        self.sent = code
+        self.t.write(code); time.sleep(0.15); self.t.write('\r')       # apart: a TUI takes a pasted Enter as part of the text

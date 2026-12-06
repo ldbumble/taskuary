@@ -16,8 +16,8 @@ import api from "./api";
 import { readFirstRun } from "./firstRunState.js";
 import { DIM, FAINT, INK } from "./theme.jsx";
 import { ChannelDetail, ConnCard, connCardOf } from "./ConnectorsView.jsx";
-import { CliPane, useCliSetup } from "./cliSetup.jsx";
-import { focusOf, signinUrl } from "./firstRunFocus.js";
+import { CliSignin, useCliSetup } from "./cliSetup.jsx";
+import { focusOf } from "./firstRunFocus.js";
 import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
 import CanvasBrowse from "./CanvasBrowse.jsx";
@@ -144,7 +144,6 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const [busy, setBusy] = useState(""), [said, setSaid] = useState("");     // a pick in flight says so under its card
   const [open, setOpen] = useState(null);                                   // {id, simple}: a card's own setup, below its shelf
   const [browse, setBrowse] = useState(false);                              // "Pick a different AI": every card again
-  const [url, setUrl] = useState(""), [details, setDetails] = useState(false);   // the login's own link; its terminal, hidden
   const [signing, setSigning] = useState(null);                             // {cid, flow, url}: ChatGPT's browser sign-in under way
   const [signFail, setSignFail] = useState(null);                           // {cid}: the last ChatGPT sign-in ENDED without signing in
   const [instFail, setInstFail] = useState(null);                           // {name, focus}: the last install of a coding tool failed
@@ -263,16 +262,6 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     window.__tqSetupShown = at;
     window.dispatchEvent(new CustomEvent("tq-setup-shown", { detail: at }));
   }, [view]);
-  // THE SIGN-IN IS A STEP, NOT A TERMINAL (the owner, 2026-10-15: "terminal is broken display"): the login's link is read off its
-  // screen and offered as a link; the pane stays mounted, hidden, so its end still runs the check
-  useEffect(() => {
-    if (!pane?.sid) { setUrl(""); setDetails(false); return undefined; }
-    let on = true;
-    const read = () => api.get(`/api/terminals/${pane.sid}/screen`, { params: { lines: 60 } })
-      .then(({ data }) => { const u = signinUrl(data); if (on && u) setUrl(u); }).catch(() => {});
-    read(); const id = setInterval(read, 2000);
-    return () => { on = false; clearInterval(id); };
-  }, [pane?.sid]);
   // A BACKGROUND READ NEVER CLEARS AN ERROR (the non-coder audit, 2026-10-17): the 3-5s poll wiped the Change AI road's error before
   // it could be read. `err` goes on a user's own press or a step change; the first load's failure is its own (loadErr).
   // ...the first one takes the answer the Assistant read a moment ago to open setup (firstRunState.js); every later one reads anew
@@ -517,17 +506,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
         {/* the why is the line at the head of the page; under the card is only the thing to press */}
         <Button variant="contained" disableElevation disabled={!!opening}
           onClick={() => openSetup({ ...cli, login: true })}>{opening ? "Opening…" : `Sign in to ${fix.title}`}</Button>
-      </> : <>
-        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
-          <Typography sx={{ fontSize: 14 }}>A sign-in page opened in your browser - finish signing in there. Taskuary checks {fix.title} by
-            itself when you're done.</Typography></Box>
-        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-          {url && <Button variant="outlined" href={url} target="_blank" rel="noreferrer">Open the sign-in page</Button>}
-          <Button size="small" onClick={check}>Check now</Button>
-          <Button size="small" sx={{ color: DIM }} onClick={() => setDetails((v) => !v)}>{details ? "Hide details" : "Show details"}</Button>
-        </Box>
-        <Box sx={{ width: "100%", display: details ? "block" : "none" }}><CliPane pane={pane} height="34vh" hint={false} onExit={ended} /></Box>
-      </>}
+      </> : <CliSignin pane={pane} onExit={ended} onCheck={check} />}
       {note?.bad && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{note.text} - try again, or pick a different AI.</Typography>}
     </Box>
   ) : stuck ? (

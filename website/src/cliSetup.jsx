@@ -9,11 +9,12 @@
 // sign-in - and it asks better than we could ask on its behalf. Nothing is typed for the owner,
 // and nothing here reads what they type back.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@mui/material";
+import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import api from "./api";
 import { SessionPane, ThemeHint } from "./TerminalView.jsx";
-import { canSetup, setupTitle } from "./cliSetup.js";
+import { canSetup, setupTitle, signinView } from "./cliSetup.js";
+import { DIM } from "./theme.jsx";
 
 export { canSetup, setupTitle };
 
@@ -64,7 +65,56 @@ export const SetupButton = ({ cli, opening, onOpen, sx = {} }) => {
 // explaining them to somebody who is not looking at them. (It was orphaned for three weeks when
 // the Terminal tab that used to carry it was removed.)
 // `hint` off where the pane is one sign-in and the knobs are not what anybody came for (the first run)
-export const CliPane = ({ pane, height = "46vh", hint = true, onExit }) => (pane?.sid ? (<>
+// ...and its sign-in, on top, wherever a set-up pane is drawn (CliSignin: nothing until the CLI prints its link; an install pane has none)
+export const CliPane = ({ pane, height = "46vh", hint = true, onExit, signin = true }) => (pane?.sid ? (<>
+  {signin && <CliSignin pane={pane} shown />}
   <SessionPane sid={pane.sid} height={height} onExit={onExit} />
   {hint && <ThemeHint cli={pane.name} />}
 </>) : null);
+
+// THE SIGN-IN AS A STEP ON THE CARD, for every CLI (clisetup.Signin reads its output; signinView says it): the link is opened in his browser
+// by Taskuary, a code it shows him stands big, a code it waits for has its box and Continue - typed into the CLI with Enter. The terminal is
+// under Show details, mounted only when shown: a hidden pane fitted itself to nothing and squeezed the CLI to 15 columns.
+// `shown`: the pane is already drawn under it (Connections' Set it up) - the strip says nothing until there is a link.
+export const CliSignin = ({ pane, shown = false, onExit, onCheck }) => {
+  const sid = pane?.sid, [st, setSt] = useState(null), [none, setNone] = useState(false);
+  const [code, setCode] = useState(""), [sending, setSending] = useState(false), [err, setErr] = useState(""), [details, setDetails] = useState(false);
+  const ended = useRef(false);
+  useEffect(() => {
+    if (!sid) return undefined;
+    let on = true; ended.current = false; setSt(null); setNone(false);
+    const read = () => api.get(`/api/cli/setup/${sid}/signin`).then(({ data }) => on && setSt(data))
+      .catch((e) => { if (e?.response?.status === 404 && on) { setNone(true); clearInterval(id); } });
+    read(); const id = setInterval(read, 1500);
+    return () => { on = false; clearInterval(id); };
+  }, [sid]);
+  // the login ended (signed in or not): once, whether or not its pane is on the screen
+  useEffect(() => { if (st && !st.alive && !ended.current) { ended.current = true; onExit?.(); } }, [st, onExit]);
+  const send = async () => {
+    setSending(true); setErr("");
+    try { setSt((await api.post(`/api/cli/setup/${sid}/code`, { code })).data); setCode(""); }
+    catch (e) { setErr(e?.response?.data?.detail || e?.message || "that did not go through"); } finally { setSending(false); }
+  };
+  if (!sid || none || (shown && !st?.url)) return null;
+  const v = signinView(st);
+  return (
+    <Box data-tq-signin="" sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start", mb: shown ? 1 : 0, width: "100%" }}>
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>{v.wait && <CircularProgress size={14} />}
+        <Typography sx={{ fontSize: 14 }}>{v.line}</Typography></Box>
+      {v.code && <Typography data-tq-signin-code="" sx={{ fontFamily: "monospace", fontSize: 30, fontWeight: 600, letterSpacing: 3, userSelect: "all" }}>
+        {v.code}</Typography>}
+      {v.ask && <Box component="form" onSubmit={(e) => { e.preventDefault(); if (code.trim()) send(); }} sx={{ display: "flex", gap: 1, width: "100%", maxWidth: 620 }}>
+        <TextField size="small" autoFocus fullWidth label="Code from the sign-in page" value={code} onChange={(e) => setCode(e.target.value)}
+          autoComplete="off" inputProps={{ spellCheck: false, "data-tq-signin-box": "" }} />
+        <Button type="submit" variant="contained" disableElevation disabled={sending || !code.trim()}>{sending ? "Sending…" : "Continue"}</Button>
+      </Box>}
+      {err && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{err}</Typography>}
+      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+        {st?.url && <Button variant="outlined" size="small" href={st.url} target="_blank" rel="noreferrer">{st.opened ? "Open the sign-in page again" : "Open the sign-in page"}</Button>}
+        {onCheck && <Button size="small" onClick={onCheck}>Check now</Button>}
+        {!shown && <Button size="small" sx={{ color: DIM }} onClick={() => setDetails((d) => !d)}>{details ? "Hide details" : "Show details"}</Button>}
+      </Box>
+      {!shown && details && <Box sx={{ width: "100%" }}><CliPane pane={pane} height="34vh" hint={false} signin={false} /></Box>}
+    </Box>
+  );
+};

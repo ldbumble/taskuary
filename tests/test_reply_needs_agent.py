@@ -204,7 +204,7 @@ def test_a_new_tasks_agent_is_at_work_from_the_moment_it_is_set_going():
     with mock.patch.object(ingest, '_auto_general', side_effect=lambda *a: gate.wait(5)), mock.patch.object(senders, 'wrote_to', return_value=True), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
         tid = ingest_message(s, mail(body='Can you draft a pilot plan for the new site?'), llm=says(intent='task', kind='general'))['task_id']
-        try: assert general.line_state(s, tid)['working'], 'at work before its thread has run'
+        try: assert general.at_work(tid), 'at work before its thread has run'
         finally: gate.set(); general.OPENING.discard(tid)
 
 

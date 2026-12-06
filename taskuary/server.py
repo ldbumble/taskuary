@@ -2846,8 +2846,7 @@ def _assistant_payload(task_id: int, session=None, left: bool = True):
     # its chat as a chat task's do. `left`: not where the same read checked it already (task_open)
     if left: _left_now(task_id)
     session = session or general.session_for(task_id)
-    was = general.at_work(task_id)                        # ...and whether a turn works, before it too (line_state `was`)
-    kept = general.waiting_lines(store, task_id)          # ...BEFORE the conversation: a turn takes a line from one into the other (line_state)
+    kept = general.waiting_lines(store, task_id)          # ...BEFORE the conversation: a turn takes a line from one into the other
     messages = general.with_failure(store, task_id, general.shown_history(store, task_id))
     took = {(m.get('line'), m.get('createdAt'), ''.join(c.get('text', '') for c in m.get('content') or [])) for m in messages if m['role'] == 'user'}
     kept = [w for w in kept if (w.get('line'), w['at'], w['text']) not in took]
@@ -2874,8 +2873,8 @@ def _assistant_payload(task_id: int, session=None, left: bool = True):
             'cards': cards,
             # THE OWNER'S LINES NO TURN HAS TAKEN YET (general.wait_line, the owner 2026-11-07): kept as they were sent, drawn on every screen as
             # waiting for the agent, each at the time it was typed
-            # ...and the turn they asked for, at work from the press: `working` and `turnStarted`, as the coding chat's payload says them
-            **general.line_state(store, task_id, kept, was),
+            # ...and whether a turn works is the chat's one answer (/conversation `working`, `started`; the task's State), never said again here
+            'waiting': kept,
             'demo': demo.enabled(),          # the demo's turns are written in advance: no AI to connect, so no banner asking for one
             # the conversations of the agents run before this one: drawn IN the chat now (shown_history: every run), never a fold of their own
             'earlier': [],

@@ -307,7 +307,7 @@ class ACPCoding:
         item = (text, brief, list(shown or []), done)
         if self.steerable(): threading.Thread(target=self._steer, args=(item,), daemon=True).start(); return True
         # ...at work from here: the turn that takes it begins a beat later, and read "at rest" in between the waiting room handed it over twice
-        # ...AND ITS CLOCK STARTS HERE, from his press (line_state reads it): the press is let go once his line is handed over - which is here,
+        # ...AND ITS CLOCK STARTS HERE, from his press (general.turn_started reads it): the press is let go once his line is handed over - which is here,
         # a beat before the turn begins - and in that beat the clock read the last turn's start, then the turn's own now (a loaded machine)
         with self._qlock:
             if not self.in_turn and self._began is None: self._began = self.turn_at = general.PRESSED.get(self.task_id) or time.time()
@@ -327,7 +327,7 @@ class ACPCoding:
             # asked again (macOS at two releases: "turn 1 never started")
             self._carried = True
         if (lines := self._his(('', True, list(shown), None))):
-            self.turn_at = general.PRESSED.get(self.task_id) or self.turn_at     # ...the turn they ride runs from his press (line_state)
+            self.turn_at = general.PRESSED.get(self.task_id) or self.turn_at     # ...the turn they ride runs from his press (turn_started)
             general.answered(self.task_id, len(lines)); self.owned, self.woke, self.silent = True, False, False
 
     def _his(self, *items, **how) -> set:

@@ -73,6 +73,18 @@ class TheList(unittest.TestCase):
         self.assertTrue(until(lambda: not self.list()['working'] and not general.waiting_lines(self.s, self.tid)
                               and not general.working(self.s, self.tid)), self.kinds())
 
+    def test_working_is_one_fact_the_chat_and_the_status_read_alike(self):
+        """One transcript, pass 5: "working" was read three ways - the chat's list (chatlog.serve), the task's status every header and rail row
+        draws (taskstate), and the /assistant payload's own `working` and `turnStarted` (general.line_state), each off the session at its own
+        moment. One answer: the payload carries none of its own, and the chat and the status say the same at rest, at work and after."""
+        from taskuary import server, taskstate
+        same = lambda: self.assertEqual(bool(self.list()['working']), bool((taskstate.status_of(self.s, self.tid) or {}).get('working')), self.kinds())
+        same()
+        self.brain.delay = HOLD; self.say('Suggest two.', 'l-one', wait=False); self.at_work(); same()
+        with mock.patch.object(server, 'store', self.s): got = server._assistant_payload(self.tid)
+        self.assertFalse({'working', 'turnStarted'} & set(got), 'the payload says no working of its own')
+        self.brain.delay = 0; self.rest(); same()
+
     def test_a_start_that_did_not_happen_says_why_in_the_chat_with_the_way_on(self):
         """Recorded on the real CLI, 2026-11-15: with "start an agent by itself" switched off, a new mail's task read "waiting to start" over
         a chat that held only the mail - no reason, no button. The reason was written on the task (ingest.not_started) and drawn nowhere.

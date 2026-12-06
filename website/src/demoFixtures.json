@@ -35378,8 +35378,6 @@
   "38:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -35672,8 +35670,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -36108,8 +36104,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -36469,8 +36463,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -36886,8 +36878,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -37273,8 +37263,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -37601,8 +37589,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -38013,8 +37999,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -38498,8 +38482,6 @@
      "after": "comment-16"
     }
    ],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -38845,8 +38827,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39150,8 +39130,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39437,8 +39415,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39729,8 +39705,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39995,8 +39969,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -40261,8 +40233,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -40565,8 +40535,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -40837,8 +40805,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41103,8 +41069,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41395,8 +41359,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41661,8 +41623,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41953,8 +41913,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42219,8 +42177,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42497,8 +42453,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42769,8 +42723,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -43061,8 +43013,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -43392,8 +43342,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -43724,8 +43672,6 @@
     }
    ],
    "cards": [],
-   "working": true,
-   "turnStarted": 1796525750.876064,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44024,8 +43970,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44340,8 +44284,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44617,8 +44559,6 @@
   "9:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44844,8 +44784,6 @@
   "8:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45071,8 +45009,6 @@
   "7:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45367,8 +45303,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45710,8 +45644,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46021,8 +45953,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46323,8 +46253,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46625,8 +46553,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46891,8 +46817,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],

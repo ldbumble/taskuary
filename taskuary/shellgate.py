@@ -891,8 +891,8 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # unless the agent is walled (sandbox.on): there his sign-ins are out of its reach (the walled push test, 2026-12-06: its pressed `git push`
     # failed on "could not read Username" and the card read "performed"), so his press runs it here, as him, and the call hears what came of it
     from . import sandbox
-    if p.get('wait') and cmd and sandbox.on() and presswait.live(p.get('wait')): return _ran_for(store, tid, p, cmd, cwd, run)
-    if presswait.release(p.get('wait'), presswait.APPROVED):
+    walled = bool(p.get('wait') and cmd and sandbox.on() and presswait.live(p.get('wait')))
+    if not walled and presswait.release(p.get('wait'), presswait.APPROVED):
         gate.remember(store, tid, p.get('keys'), 'approved')
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
@@ -911,33 +911,21 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # ...A STEP IS AS IT ENDED, NOT AS ITS LAST PIPE DID (the Claude walk, 2026-11-19: a push piped through `| tail` exited 0 and its card read
     # "Approved · it ran" with the refused push's address under it): a tool's own failure line - git's `error:` / `fatal:`, its "! [rejected]" -
     # in what it printed is a failure, read off that grammar
+    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "   # ...a walled call hears this as its answer
     if rc != 0 or _FAILED_LINE.search(str(said or '')):
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': str(said or '')[-1500:]})
+        if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {failed(said, rc, p.get('what'))}")
         raise RuntimeError(failed(said, rc, p.get('what')))
     said = ' '.join(str(said or '').split())[-600:]
     up = f" It keeps running for this task, listening at {kept['url']} - its card has the link and Stop." if kept else ''
-    if (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}` said: {said[-200:] or 'done'}{up}")
+    if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It said: {said[-300:] or 'done'}{up}")
+    elif (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}` said: {said[-200:] or 'done'}{up}")
     else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}` in {cwd or 'its folder'}. It said: {said[-300:] or 'done'}.{up}", wake=True)
     store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'about': p.get('about'), 'command': cmd[:300], 'said': said[-300:],
                                                                    **(kept or {})})
     return {'performed': p.get('what') or cmd[:200], 'said': said[-300:], **(kept or {})}
 
 
-
-def _ran_for(store, tid: int, p: dict, cmd: str, cwd: str, run=None) -> dict:
-    "His press on a walled agent's held call: the command run here, as him, exactly as shown - its true result on the card and in the call's answer."
-    from . import gate, presswait
-    gate.remember(store, tid, p.get('keys'), 'approved')
-    rc, said = (run or run_)(replay(p), cwd)
-    bad = rc != 0 or bool(_FAILED_LINE.search(str(said or '')))
-    tail = ' '.join(str(said or '').split())[-600:]
-    why = failed(said, rc, p.get('what')) if bad else ''
-    presswait.release(p.get('wait'), presswait.RAN, f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "
-                      + (f"It failed: {why}" if bad else f"It said: {tail[-300:] or 'done'}"))
-    store.audit('task', tid, 'shell_act_failed' if bad else 'shell_act_done', 'owner', 'human',
-                {'what': p.get('what'), 'command': cmd[:300], 'said': tail[-1500:], 'by': 'his press, as him'})
-    if bad: raise RuntimeError(why)
-    return {'performed': p.get('what') or cmd[:200], 'said': tail[-300:]}
 
 FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not run - a step before it failed'
 # ONE APPROVE FOR A TURN'S HELD STEPS (approve_steps): each step is approved through the one decide door, in order; the agent hears once, at the end

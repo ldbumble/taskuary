@@ -142,12 +142,14 @@ class Holding(unittest.TestCase):
             until(lambda: presswait.live(out['wait']), 5)
             [rv] = self.pending(); p = json.loads(rv['DraftText'])
             ran = []
-            with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('taskuary.shellgate.os.path.isdir', return_value=True):
-                if ok: got = sg.perform(self.s, self.tid, p, run=lambda argv, cwd: (ran.append(cwd), (rc, said))[1])
+            def srv(argv, cwd, tid, command=''): ran.append((type(argv), cwd)); return rc, said, None   # ...the default road his press takes, live
+            with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('taskuary.shellgate.os.path.isdir', return_value=True), \
+                 mock.patch('taskuary.shellgate.serve.run', side_effect=srv):
+                if ok: got = sg.perform(self.s, self.tid, p)
                 else:
-                    with self.assertRaises(RuntimeError) as e: sg.perform(self.s, self.tid, p, run=lambda argv, cwd: (ran.append(cwd), (rc, said))[1])
+                    with self.assertRaises(RuntimeError) as e: sg.perform(self.s, self.tid, p)
             th.join(5)
-            self.assertEqual(ran, [r'C:\work\ledger'], 'run here, once, in the folder it was held in')
+            self.assertEqual(ran, [(list, r'C:\work\ledger')], 'run here, once, as the argv its tool would have run, in the folder it was held in')
             self.assertEqual(heard[0][0], presswait.RAN, 'the call is answered with what came of it, never let run inside the wall')
             if ok: self.assertIn('new branch', heard[0][1]); self.assertIn('new branch', got['said'])
             else: self.assertIn('could not read Username', str(e.exception)); self.assertIn('failed', heard[0][1])

@@ -391,6 +391,24 @@ class TheWorldTests(unittest.TestCase):
             self.assertTrue(domain.endswith(ok) or '.example.' in domain,
                             f'{domain} is not a reserved domain - the demo may only invent people')
 
+    def test_the_bakery_chat_draws_its_views_and_its_figures_add_up(self):
+        """The owner, 2026-12-05: "a fake chat with cool charts an agent would make". Each view passes the server's own check, and the quarter
+        reads the same in every one of them: the weeks, the months, the flow and the products."""
+        from taskuary import viewspec
+        vs = [v for turn in demo.bakery_views() for v in turn]
+        for v in vs: viewspec.shown(v)
+        rev = sum(demo.BK_IN.values())
+        self.assertEqual(sum(demo.BK_NOW), rev); self.assertEqual(sum(map(sum, demo.BK_MONTHS.values())), rev)
+        self.assertEqual(sum(r['orders'] for r in demo._bk_orders()), demo.BK_ORDERS)
+        line = {l: sum(m[i] for m in demo.BK_MONTHS.values()) for i, l in enumerate(demo.BK_LINES)}
+        for l in demo.BK_LINES: self.assertLessEqual(sum(r for _, x, r, _ in demo.BK_PRODUCTS if x == l), line[l], l)
+        s = MemoryStore(); demo.seed(s)
+        t = next(t for t in s.list_tasks() if t['Title'] == demo.BAKERY)
+        from taskuary import chatlog
+        shown = [st for x in chatlog.read(s, t['TaskId'], 'summary')['items'] if x['kind'] == 'turn' for st in x['steps'] if st.get('name') == 'show']
+        self.assertEqual(len(shown), len(vs))
+        self.assertTrue(all(viewspec.MARK in st['output'] for st in shown))
+
     def test_the_accounting_task_is_a_general_agents_conversation(self):
         """B23: the GL reconciliation was seeded as coding, so an accountant's task opened as a terminal."""
         from taskuary import general
@@ -648,7 +666,8 @@ class TheGeneralAgentsDayTests(unittest.TestCase):
         from taskuary import terminal
         s = MemoryStore()
         with mock.patch.object(terminal, 'live_sessions', return_value=[]): demo.seed(s)
-        return s, {t['Title']: t['TaskId'] for t in s.list_tasks() if t.get('Assignee') == 'agent:general'}
+        # ...the mail it worked: the bakery chat is his own ask, opened by his line (test_the_bakery_chat_draws_its_views_and_its_figures_add_up)
+        return s, {t['Title']: t['TaskId'] for t in s.list_tasks() if t.get('Assignee') == 'agent:general' and t['Title'] != demo.BAKERY}
 
     def test_every_chat_opens_on_what_came_in_and_every_answer_has_its_summary(self):
         from taskuary import general

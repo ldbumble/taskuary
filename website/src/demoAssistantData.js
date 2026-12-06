@@ -60,6 +60,12 @@ const pileItems = [
     bind: { task: "Month-end close is short by 4,180", key: "task" }, kind: "todo", lane: "yours", title: "Month-end close is short by 4,180",
     who: "Marcus Reed", when: "2026-09-03 01:10:00", why: "a concrete ask, addressed to you, with a date on it", channel: "email",
   },
+  // ...and a chat of pictures (taskuary/demo.py BAKERY): his question on the bakery's quarter, answered in charts an agent made
+  {
+    bind: { task: "Bakery - how did the autumn quarter go?", key: "task" }, kind: "wrapup", lane: "yours", title: "Bakery - how did the autumn quarter go?",
+    who: "you", when: "2026-09-03 08:40:00", why: "agent done", channel: "own", finished: true,
+    preview: "How the bakery did from September to November, where its money comes from and goes, and what to watch next.",
+  },
   {
     bind: { task: "northwind/importers#214 - census sync fails when a site has no manager", key: "agent" },
     kind: "agent", lane: "blocked", title: "northwind/importers#214 - census sync fails when a site has no manager",
@@ -225,7 +231,7 @@ export function createDemoAssistantState(fx = {}) {
       ],
       lanes: [
         { lane: "blocked", word: WORD.blocked, role: "you", n: 1 },
-        { lane: "yours", word: WORD.yours, role: "you", n: 2 },
+        { lane: "yours", word: WORD.yours, role: "you", n: 3 },
         { lane: "approve", word: WORD.approve, role: "you", n: 2 },
         { lane: "asked", word: WORD.asked, role: "working", n: 1 },
         { lane: "forgotten", word: WORD.forgotten, role: "info", n: 1 },

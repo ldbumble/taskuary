@@ -121,6 +121,12 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
     words is refused (`viewspec.shown`). The refusal is right; offering them at the top is the flaw - they belong only as elements beside
     a real view.
 
+17. **One refused call blocks the turn's ticks, with no way past (row: to-dos) - open.** `agenttools._failed_now`: a propose-class call that
+    failed refuses every tick after it in that turn, whatever went since; "Next: tick it once that is done" names a call that may never
+    go. A fixed rule judging whether work is done.
+18. **In a walk the search tool and the browser see different worlds (evals) - open.** `web_search` reads the real web; the stand-in sites
+    answer only the browser. A task whose material is on a stand-in site cannot be found by searching.
+
 ## Walk log
 
 One entry per walk: the task, the road, the score, each deviation and its verdict - DESIGN (traced to a row above and fixed there) or AI
@@ -187,6 +193,26 @@ rye loaf"; post cards for three networks followed, and a site's sign-in nobody i
 | Two settled post cards traded places for 4 s after his second press | DESIGN - action cards, flaw 3 | frames: order 1,2,3 -> 1,3,2 -> 1,2,3,4; card 2 in flight, card 3 just settled | open |
 | The hang, no working state at the sign-in, "0 questions about 'idea'" | DESIGN - the eval: an owner script and a wording check made for the stand-in | `answer_default` answers every question with the idea | the owner answers where to post; the wording check is open |
 | Card 1 went 632 -> 377 px wide | not a flaw | the browser pane opened beside the chat; the one table allows it | - |
+
+**HIPAA AI, walk 2** (the owner answers where to post; "asked once" counts question cards): 71/71. **Passed.** One question card, his
+answer typed in the box reached the agent once, the post written in the chat.
+
+**Codex, walk 1**: 33/45. **Not passed.**
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| It asked nothing and invented a post | AI MISTAKE | five searches came back empty; `ask_owner` was in its tools; Neon asked | none |
+| `propose` (a post, no network) refused; it wrote the post to a file and showed it; `tick` then refused, "propose failed in this turn"; it told him "the checklist is still open" | DESIGN - tools, flaw 17 | `agenttools._FAILED` is never cleared in the turn; its way on names a call that cannot go | open |
+| `show {type: text}` refused again | DESIGN - flaw 16 | second task, same call | open |
+
+### Task 5 - `video_transcript_checklist`
+
+**HIPAA AI, walk 1**: 38/53. **Not passed.**
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| Four web searches, no browser; "I couldn't find a single YouTube video" | DESIGN - the eval's world, flaw 18 (part the model's: it never opened YouTube) | `web_search` reads the real web; the walk's video stands only on its stand-in site, behind the browser | open |
+| The checklist carries another baker's numbers | AI MISTAKE | it knew the video was not found, and said so beside the view | none |
 
 ## Owner questions
 

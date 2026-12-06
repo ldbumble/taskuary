@@ -168,15 +168,28 @@ def revoke(path):
     "Take the agents' own ACEs off `path` again."
     set_ace(path, sid(), REVOKE)
 
-# --- install / uninstall (admin) ---------------------------------------------------------------------------------------------------
-def install(policy: dict = None) -> dict:
-    """Set up (elevated, as HIM - DPAPI seals the key for the account that runs this): the user, its password sealed in the home, the
-    ACLs. Again on a machine where it is set up: a new password, and only the ACEs missing."""
-    from . import sandbox
-    policy, name = policy or sandbox.policy(), user_name()
-    pw, t = secrets.token_urlsafe(24) + 'aA1-', time.monotonic()    # ...every class a password policy may ask for
+# --- Set up: prepare (as him), install / uninstall (admin) ----------------------------------------------------------------------------
+def prepare() -> list:
+    """Before Set up's elevated install, as HIM: a new password, sealed by DPAPI for HIS account in wall.key (an elevated helper may run as
+    another admin, whose seal he could not open) and handed to the install in wall.new, which it reads and deletes - beside config.toml's
+    tokens, in the home no agent reads. Returns the install's arguments, after `-m taskuary.sandbox_win`: whatever account the elevated
+    process runs as, it walls HIS user name, profile, home and agent home."""
+    from . import config, sandbox
+    pw = secrets.token_urlsafe(24) + 'aA1-'                          # ...every class a password policy may ask for
+    _key_file().write_bytes(dpapi(pw.encode(), True)); (config.home() / 'wall.new').write_text(pw, encoding='utf-8'); _KEY.clear()
+    return ['install', '--user', os.environ.get('USERNAME') or os.getlogin(), '--profile', str(Path.home()), '--home', str(config.home()),
+            '--agent-home', str(sandbox.agent_home())]
+
+def install(policy: dict = None, pw: str = None) -> dict:
+    """Set up (elevated): the user with the password prepare() left in wall.new (read and deleted), off the sign-in screen, and the ACLs.
+    Again on a machine where it is set up: a new password, and only the ACEs missing."""
+    from . import config, sandbox
+    policy, name, t = policy or sandbox.policy(), user_name(), time.monotonic()
+    if pw is None:
+        f = config.home() / 'wall.new'
+        try: pw = f.read_text(encoding='utf-8').strip()
+        finally: f.unlink(missing_ok=True)
     _make_user(name, pw); _hide(name)
-    f = _key_file(); f.write_bytes(dpapi(pw.encode(), True)); _KEY.clear()
     for p in (policy['home'], *(b for b, w in policy['back'] if w)): Path(p).mkdir(parents=True, exist_ok=True)
     s = sid(name)
     acl_t = time.monotonic(); done = mend(policy, s)
@@ -303,8 +316,16 @@ def popen(argv, policy: dict, task=None, **kw):
         if e.winerror in (1326, 1385, 1909, 1330, 1331): _KEY.pop('ok', None); raise WallError(f"the agents' Windows user cannot sign in: {e.strerror}")
         raise
 
-if __name__ == '__main__':
-    import json
-    if os.name != 'nt' or sys.argv[1:2] not in (['install'], ['uninstall']): sys.exit('usage (Windows, elevated): python -m taskuary.sandbox_win install|uninstall')
-    try: print(json.dumps((install if sys.argv[1] == 'install' else uninstall)())); sys.exit(0)
-    except OSError as e: print(json.dumps({'error': str(e)})); sys.exit(1)
+def main(argv) -> int:
+    """`install|uninstall --user <his name> --profile <his profile> --home <Taskuary's home> --agent-home <path>` (prepare() writes it):
+    his places, never the elevated process's own (it may be another admin's). Prints one JSON line; 0 when done."""
+    import argparse, json
+    ap = argparse.ArgumentParser(prog='python -m taskuary.sandbox_win')
+    ap.add_argument('act', choices=('install', 'uninstall'))
+    for o in ('--user', '--profile', '--home', '--agent-home'): ap.add_argument(o, required=True)
+    a = ap.parse_args(argv)
+    os.environ.update(USERNAME=a.user, USERPROFILE=a.profile, HOME=a.profile, TASKUARY_HOME=a.home, TASKUARY_AGENT_HOME=a.agent_home)
+    try: print(json.dumps((install if a.act == 'install' else uninstall)())); return 0
+    except OSError as e: print(json.dumps({'error': str(e)})); return 1
+
+if __name__ == '__main__': sys.exit(main(sys.argv[1:]) if os.name == 'nt' else 'the Windows wall is Windows only')

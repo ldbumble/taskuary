@@ -54,14 +54,16 @@ def wall(tmp_path, monkeypatch, capsys):
     (home / 'taskuary.db').write_text('store-secret', encoding='utf-8')
     (me / 'notes.txt').write_text('his', encoding='utf-8')
     pol = sandbox.policy()
-    t = time.monotonic(); got = sw.install(pol)
-    with capsys.disabled(): print('
-install:', got, f'{time.monotonic() - t:.2f}s')
+    args = sw.prepare()
+    assert args[args.index('--home') + 1] == str(home) and (home / 'wall.new').exists()
+    t = time.monotonic()
+    with capsys.disabled(): assert sw.main(args) == 0        # ...the elevated helper's own entry, in-process
+    assert not (home / 'wall.new').exists()
+    with capsys.disabled(): print(f'install {time.monotonic() - t:.2f}s')
     # ...a secret made AFTER Set up: the next start walls it (mend)
     (me / '.ssh').mkdir(exist_ok=True); (me / '.ssh' / 'id_ed25519').write_text('ssh-secret', encoding='utf-8')
     yield pol
-    with capsys.disabled(): print('
-uninstall:', sw.uninstall(pol))
+    with capsys.disabled(): print('uninstall:', sw.uninstall(pol))
     assert sw.sid() is None and not (Path(os.environ['TASKUARY_HOME']) / 'wall.key').exists()
 
 @proof
@@ -77,8 +79,7 @@ def test_walled_agent_meets_the_wall(wall, allow_test_port, capsys):
     t = time.monotonic()
     p = spawn.agent([sys.executable, '-I', str(script), json.dumps(a)], task='t1', stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, text=True)
-    with capsys.disabled(): print(f'
-start {time.monotonic() - t:.3f}s', sw.LAST)
+    with capsys.disabled(): print(f'start {time.monotonic() - t:.3f}s', sw.LAST)
     assert isinstance(p, sw.Walled)
     p.stdin.write('ping\n'); p.stdin.flush()
     line = p.stdout.readline()

@@ -818,5 +818,8 @@ def test_words_given_with_a_view_whose_type_does_not_draw_them_stand_under_it():
     view = json.loads(said.split(viewspec.MARK, 1)[1])
     assert 'a checklist of 1 item; a text: "From the Baking School video."' in said
     assert [e['type'] for e in view['elements'].values() if e['type'] != 'grid'] == ['checklist', 'text'] and view['title'] == 'Croissants'
+    # ...and never what the element itself already says: a list given its one item again as `text` draws it once
+    twice = viewspec.shown({'type': 'list', 'title': 'Draft', 'text': 'Meet our "new" rye loaf.', 'items': [{'text': 'Meet our "new" rye loaf.'}]})
+    assert [e['type'] for e in json.loads(twice.split(viewspec.MARK, 1)[1])['elements'].values()] == ['list']
     one = json.loads(viewspec.shown({'type': 'table', 'label': 'Quotes', 'rows': [{'Vendor': 'Trainly'}]}).split(viewspec.MARK, 1)[1])
     assert [e['type'] for e in one['elements'].values()] == ['table']

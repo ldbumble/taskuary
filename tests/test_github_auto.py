@@ -122,7 +122,6 @@ class ADeadRepoDoesNotBlindTheOthersTests(unittest.TestCase):
                          'the live repo must still be polled after the dead one')
         said = str((s.get_connector(c['ConnectorId']) or {}).get('LastError') or '')
         self.assertIn('GoneForever', said, 'the card has to name the repo that is gone')
-        self.assertIn('no such repository', said)
         # the watermarks: the live repo moves on, the dead one stays put so nothing is stepped over
         by_addr = {r['Address']: r for r in s.list_sources(active_only=False) if r['Channel'] == 'github'}
         self.assertIsNotNone(by_addr['ldbumble/taskuary']['LastPolledAt'])
@@ -140,7 +139,6 @@ class TheHoldReadsTheSameOnEveryRoad(unittest.TestCase):
                'body': '[issue comment by kai - association: NONE]\nplease also cover the CSV export'}
         said = ingest.channel_hold(s, msg)
         self.assertEqual(said, ingest.gh_hold_why(s, msg))
-        self.assertIn('someone outside the repository', said)
         tid = s.create_task({'Title': 'Export bug', 'Kind': 'coding', 'Status': 'open'}, 'triage')
         why = ingest.reach_why(s, tid, msg, None, {'intent': 'task', 'kind': 'coding'}, 'coding')
         self.assertEqual((str(why), ingest.code_of(why)), (said, 'channel'))

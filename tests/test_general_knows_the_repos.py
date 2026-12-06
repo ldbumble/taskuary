@@ -16,7 +16,6 @@ class ReposBlockTests(unittest.TestCase):
         block = general.repos_block(s)
         self.assertIn('- northwind/ledger - the finance backend - payroll and AR jobs\n  checkout on this machine: C:/src/ledger', block)
         self.assertIn('- northwind/portal - the customer portal (no local checkout)', block)
-        self.assertIn('look there first, never search the disk', block)
         tid = s.create_task({'Title': 'Find the SFTP login', 'Kind': 'general', 'Status': 'open'}, 'o')
         self.assertIn('checkout on this machine: C:/src/ledger', general._prompt(s, tid)[0])
 

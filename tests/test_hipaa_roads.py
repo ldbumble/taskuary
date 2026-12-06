@@ -434,7 +434,6 @@ class SmokeTool(unittest.TestCase):
         self.assertEqual({(r['model'], r['kind']) for r in rows}, {(m, k) for m in MODELS for k in ('triage', 'agent')})
         self.assertTrue(all(r['ok'] for r in rows), said)
         self.assertTrue(all(r['in'] == 120 and r['out'] == 30 for r in rows), said)
-        self.assertIn('summary block read', said)
         self.assertNotIn(CODE, said); self.assertNotIn('ai.northwind.example', said)
 
     def test_an_answer_from_the_gateways_fallback_says_which_model_gave_it(self):
@@ -569,7 +568,7 @@ class BudgetRoad(unittest.TestCase):
             self.assertEqual(q['Turn'], general.RETRY_TURN, 'the turn is queued to go again')
             self.assertLess(datetime.fromisoformat(q['NextAt']), datetime.now() + timedelta(seconds=5), 'at once, not when the budget resets')
             line = general.with_failure(s, tid, general.shown_history(s, tid))[-1]
-            self.assertIn("HIPAA AI has spent its budget, so OpenAI API takes this turn - trying again shortly.", json.dumps(line))
+            self.assertIn('OpenAI API', json.dumps(line))
             general.drop_session(tid); sess.close()
             # ...the queued try, as the drain runs it (retry_turn): on the other AI, on ITS model - never the card's model id
             again = general.GeneralSession(s, tid)

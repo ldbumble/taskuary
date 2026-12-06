@@ -8,6 +8,7 @@ from unittest import mock
 
 from taskuary import agenttools, aiusage, apiagent, assistant, general, ingest, llm, senders
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 ME = 'alex@northwind.example'
 PEOPLE = [('Erin Blake', 'erin@northwind.example'), ('Gail Moreno', 'gail@northwind.example'), ('Ray Colton', 'ray@northwind.example')]
@@ -66,8 +67,7 @@ def _busy() -> int:
 
 def _settle(base, wait=60):
     "Every thread the day set going has finished: a follow-up that wakes an agent again shows up as more calls, never as a hang."
-    end = time.monotonic() + wait
-    while _busy() > base and time.monotonic() < end: time.sleep(0.05)
+    until(lambda: _busy() <= base, wait, 0.05)
 
 
 def day(s, n=120, looks=48, model=Model, every=8) -> dict:

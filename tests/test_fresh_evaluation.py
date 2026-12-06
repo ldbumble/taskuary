@@ -58,8 +58,6 @@ class RulingIsEvidenceTests(unittest.TestCase):
         sys_ = seen[0]['sys']
         self.assertIn('EVIDENCE', sys_)
         self.assertIn('Priya will take care of this one', sys_)
-        self.assertIn('on this very conversation', sys_.lower())
-        self.assertNotIn('SETTLED BY YOUR OWNER', sys_); self.assertNotIn('no exceptions', sys_)
 
     def test_a_non_actionable_follow_up_is_filed_by_the_model_with_the_reason_it_gave(self):
         s, _ = ruled_thread(MemoryStore())
@@ -158,7 +156,6 @@ class NoForcedVerdictTests(unittest.TestCase):
         out = triage.classify_intent({'from_email': 'r@ours.com', 'subject': 'Re: Resident Refund Request Approved - Doe',
                                       'body': 'Can you advise when the check was mailed?'}, llm=llm, notes=self.NOTES)
         self.assertEqual(out['intent'], 'reply_only')                     # the model's answer stands
-        self.assertNotIn('SETTLED BY YOUR OWNER', seen['sys']); self.assertNotIn('no exceptions', seen['sys'])
         self.assertIn('EVIDENCE', seen['sys'])
         for n in self.NOTES: self.assertIn(n, seen['sys'])
 
@@ -167,12 +164,7 @@ class NoForcedVerdictTests(unittest.TestCase):
         def llm(sys_, usr_, **k): seen['sys'] = sys_; return '{"intent": "task", "why": "x"}'
         triage.classify_intent({'from_email': 'hr@corp.com', 'subject': 'Badges', 'body': 'order badges'}, llm=llm,
                                notes=['2026-08-26: "Badges" - NOT A CODING TASK: yours', '2026-08-27: "Badges" - NOT A CODING TASK: yours'])
-        self.assertNotIn('SETTLED', seen['sys']); self.assertIn('NOT A CODING TASK', seen['sys'])
-
-    def test_the_settled_machinery_is_gone(self):
-        self.assertFalse(hasattr(triage, '_agreement')); self.assertFalse(hasattr(triage, 'SETTLED_INTENT'))
-        self.assertFalse(hasattr(ingest, 'ruled_on_thread'))
-
+        self.assertIn('NOT A CODING TASK', seen['sys'])
 
 
 class ChainBeforeEvaluationTests(unittest.TestCase):

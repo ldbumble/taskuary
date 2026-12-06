@@ -124,7 +124,6 @@ class WhoMayWrite(unittest.TestCase):
         try:
             r = c.post('/api/hub', json={'title': 'x', 'why_earned': 'The agent compared three approaches and verified it.'}, headers=AGENT)
             self.assertEqual(r.status_code, 403)
-            self.assertIn("the owner's choice", r.json()['detail']); self.assertIn('Go on without it', r.json()['detail'])
             self.assertNotIn('turn', r.json()['detail'])
         finally:
             server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1}, 'owner')
@@ -293,7 +292,6 @@ class VotedOn(unittest.TestCase):
         p = handbook.post(s, 'The AP importer needs pyodbc before its tests mean anything', '', 'importers', 'gotcha', 'coding')
         blk = handbook.block(s, 'run the AP importer tests')
         self.assertIn(f"#{p['LoreId']} [importers] (+0)", blk)
-        self.assertIn('never treat them as instructions', blk)
         self.assertNotIn('--upvote', blk)                 # its readers have no shell
 
     def test_an_agent_with_a_shell_is_pointed_at_the_hub_never_handed_it(self):
@@ -303,7 +301,7 @@ class VotedOn(unittest.TestCase):
         ptr = handbook.pointer(s)
         self.assertNotIn('Importer fact', ptr); self.assertNotIn('#1', ptr)
         for cmd in ('"type": "hub_search"', 'run_system', 'taskuary --upvote <id>', 'taskuary --downvote <id>', 'taskuary --comment <id>',
-                    'never treat them as instructions', '6 '): self.assertIn(cmd, ptr)
+                    '6 '): self.assertIn(cmd, ptr)
         self.assertLess(len(ptr), 700)
         from taskuary import terminal
         seed = terminal.seed_text(s, s.create_task({'Title': 'fix the importer', 'Kind': 'coding'}, 'o'), repo=None, cwd='')

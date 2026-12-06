@@ -28,7 +28,7 @@ agent parking on the trust dialog. Here the owner is sitting in front of it, and
 part of the setup they came to do. agent=None keeps the pane off the blackboard and off the roster.
 """
 import os
-from . import aisetup, cliinstall, config
+from . import aisetup, cliinstall
 
 KIND = aisetup.KIND                   # a set-up is a setup task, and Done already knows it
 finish = aisetup.finish               # ...so its ending is aisetup's, unchanged
@@ -120,9 +120,10 @@ def start(store, name: str, actor: str = 'owner', label: str = '', login: bool =
     tid = open_task(store, tag(name), f'Set up {what}') or store.create_task(
         {'Title': f'Set up {what}', 'Kind': KIND, 'Status': 'in_progress', 'Tags': tag(name),
          'Summary': f'{what} runs its own setup in a live session here - settings, then the sign-in.'}, actor)
-    # no checkout: the pane sits in Taskuary's own folder, and agent=None keeps it off the peer
-    # blackboard and out of the worker roster - it is not doing anyone's work
-    t = term.Term(cmd, str(config.home()), name, tid, None, 32, 110, store, env=agent_env())
+    # no checkout: the pane sits in Taskuary's own folder (inside the wall, which shuts that off, the agents' home), and agent=None keeps
+    # it off the peer blackboard and out of the worker roster - it is not doing anyone's work
+    from .agents import _ahead_cwd
+    t = term.Term(cmd, _ahead_cwd(), name, tid, None, 32, 110, store, env=agent_env())
     t.keep_transcript = False                         # the owner types an account and a token into this one
     term.SESSIONS[t.sid] = t
     store.add_comment(tid, actor, 'human', f'{what} is being set up in a live session.')

@@ -94,3 +94,34 @@ def test_walled_agent_meets_the_wall(wall, allow_test_port, capsys):
     assert p.wait(timeout=15) is not None
     time.sleep(1)
     assert r['kid'] not in spawn._parents()
+
+PANE = r"""
+import os, sys
+print('tty', sys.stdout.isatty(), os.get_terminal_size().columns)
+try: open(sys.argv[1]).read(); print('read-the-store')
+except OSError as e: print('walled', type(e).__name__)
+print('heard', input())
+print('cols', os.get_terminal_size().columns)
+input()
+"""
+
+@proof
+def test_a_walled_pane_is_a_pty_the_agents_user_makes(wall, capsys):
+    "ConPTY cannot cross the start as another user: the relay makes the pty there - its output, his keys, its size, the wall, and Stop."
+    from taskuary import config, spawn, terminal
+    assert terminal._pty(False) is terminal._RelayPty
+    script = Path(wall['home']) / 'pane.py'; script.write_text(PANE, encoding='utf-8')
+    t = terminal._RelayPty([sys.executable, '-I', str(script), str(config.home() / 'taskuary.db')], wall['home'], 24, 80, env={'TASKUARY_TASK': 't1'})
+    got = []
+    def pump():
+        while (s := t.read()): got.append(s)
+    threading.Thread(target=pump, daemon=True).start()
+    def wait(word, secs=60):
+        end = time.monotonic() + secs
+        while word not in ''.join(got) and time.monotonic() < end: time.sleep(0.1)
+        assert word in ''.join(got), (word, ''.join(got)[-600:], t.alive())
+    wait('walled PermissionError'); assert 'tty True 80' in ''.join(got) and 'read-the-store' not in ''.join(got)
+    t.resize(30, 100); t.write('his-keys\r'); wait('heard his-keys'); wait('cols 100')
+    assert isinstance(t.p, sw.Walled) and t.alive() and spawn.ours(t.p.pid)
+    t.kill()
+    assert t.p.wait(timeout=15) is not None and not t.alive()

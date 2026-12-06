@@ -152,6 +152,23 @@ class APushInsideTheWall(unittest.TestCase):
 
 
 
+class AWindowsPane(unittest.TestCase):
+    "Before Set up a pane is ConPTY's as today; once set up an agent's pane is the relay the agents' user runs - his own installer never."
+
+    @unittest.skipUnless(os.name == 'nt', 'the Windows pane')
+    def test_only_an_agents_pane_once_set_up_is_relayed(self):
+        from taskuary import ptyrelay, terminal
+        self.assertIs(terminal._pty(False), terminal._WinPty)
+        with mock.patch.object(sandbox, 'on', return_value=True):
+            self.assertEqual((terminal._pty(False), terminal._pty(True)), (terminal._RelayPty, terminal._WinPty))
+            with mock.patch.object(spawn, 'agent', side_effect=Stop) as start, self.assertRaises(Stop):
+                terminal._RelayPty(['cli', '--x'], 'C:/work', 24, 80, env={'TASKUARY_TASK': '7'})
+        (argv,), kw = start.call_args
+        self.assertEqual(argv, [sys.executable, '-m', 'taskuary.ptyrelay', '24', '80', 'cli', '--x'])
+        self.assertEqual((kw['task'], kw['cwd'], kw['stdin'], kw['stdout']), ('7', 'C:/work', subprocess.PIPE, subprocess.PIPE))
+        self.assertEqual(ptyrelay.line('r', 30, 100), b'["r", 30, 100]\n')
+
+
 class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):
     "On macOS a second Seatbelt cannot start under ours: Codex runs with none of its own there - and only there, only once he set it up."
 

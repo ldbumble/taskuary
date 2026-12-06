@@ -1,13 +1,10 @@
 """The strong gear: hard work's model, set by the owner on the Hard row under AI routing, blank by default - and blank means no
 strong model. Nothing is guessed from a model's name (setup never assumes an AI)."""
 import json
-from pathlib import Path
 from unittest import mock
 
 from taskuary import agents, aidefaults, brainroute, cli_connections, config, llm
 from taskuary.store import MemoryStore
-
-ROOT = Path(__file__).resolve().parents[1] / 'taskuary'
 
 
 def _cli_store(**gears):

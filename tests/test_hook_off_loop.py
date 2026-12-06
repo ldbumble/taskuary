@@ -59,7 +59,7 @@ class HookOffLoopTests(unittest.TestCase):
             # a pane's heartbeat: every tick must come back promptly while the hook is stuck behind the lock
             gaps, last = [], time.monotonic()
             for _ in range(20):
-                await asyncio.sleep(0.01); now = time.monotonic(); gaps.append(now - last); last = now
+                await asyncio.sleep(0.01); now = time.monotonic(); gaps.append(now - last); last = now   # the sleep is the point: the pane's heartbeat itself, its gaps measured
             in_flight = not hook.done()
             release.set()
             return max(gaps), in_flight, await asyncio.wait_for(hook, 5)
@@ -79,7 +79,7 @@ class HookOffLoopTests(unittest.TestCase):
         send = lambda m, path, **kw: t.handle_async_request(httpx.Request(m, 'http://testserver' + path, headers=hdr, **kw))
         async def main():
             hook = asyncio.create_task(send('POST', '/api/hooks/claude', json={'hook_event_name': 'UserPromptSubmit', 'session_id': 'c-sess', 'cwd': CWD}))
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.2)   # the sleep is the point: the hook has no state to read while it is stuck behind the lock: a beat for it to get there
             t0 = time.monotonic(); r = await send('GET', '/api/version'); took = time.monotonic() - t0
             in_flight = not hook.done(); release.set()
             h = await asyncio.wait_for(hook, 5); await h.aread()
@@ -92,7 +92,7 @@ class HookOffLoopTests(unittest.TestCase):
         "Earlier hooks are made SLOWER, so any pool would let a later one overtake; one worker never does."
         seen = []
         def receive(p, cli='claude'):
-            self.assertFalse(on_loop()); time.sleep((10 - p['n']) * 0.005); seen.append(p['n']); return {'bound': True}
+            self.assertFalse(on_loop()); time.sleep((10 - p['n']) * 0.005); seen.append(p['n']); return {'bound': True}   # the sleep is the point: earlier hooks are made slower, so a pool would let a later one overtake
         async def main(): return await asyncio.gather(*(self.hook('PostToolUse', n=i) for i in range(10)))
         with mock.patch.object(hooks, 'receive', receive): outs = asyncio.run(main())
         self.assertEqual(seen, list(range(10))); self.assertTrue(all(o == {'bound': True} for o in outs))
@@ -104,7 +104,7 @@ class HookOffLoopTests(unittest.TestCase):
         async def main():
             both = asyncio.gather(self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'rm -rf build'}),
                                   self.hook('PostToolUse', tool_name='Bash', tool_input={'command': 'rm -rf build'}))
-            await asyncio.sleep(0.1); release.set(); return await asyncio.wait_for(both, 5)
+            await asyncio.sleep(0.1); release.set(); return await asyncio.wait_for(both, 5)   # the sleep is the point: both hooks have no state to read while stuck behind the lock: a beat for them to queue
         asyncio.run(main())
         self.assertEqual([e['Kind'] for e in ws.events(self.s, self.tid)], ['approval_needed', 'answered'])
         self.assertEqual(ws.status(self.s, self.tid)['requests'], [])

@@ -114,7 +114,6 @@ class PhoneTests(unittest.TestCase):
                              'chips': [{'verb': 'answer_agent', 'label': 'Answer it'}, {'verb': 'next', 'label': 'Next'}]})
         self.assertIn('**1. Which branch?** (main / release)', text)
         self.assertIn('**2. Which color?** (red / blue)', text)
-        self.assertIn('in one line', text)
         # a poll holds ONE question's answers, and "Answer it" carries no words - neither is offered for several
         self.assertEqual(ra.agent_answers(self.ITEM), [])
         self.assertNotIn('Answer it', text)

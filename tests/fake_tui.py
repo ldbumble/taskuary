@@ -19,7 +19,7 @@ def frames(n, label='Levitating'):
         sys.stdout.write(f'\r\x1b[2K\x1b[36m{SPIN[i % len(SPIN)]}\x1b[0m {label}… '
                          f'({i}s · esc to interrupt · {1000 + i * 431} tokens)')
         sys.stdout.flush()
-        time.sleep(0.002)
+        time.sleep(0.002)                                   # the sleep is the point: frames a reader must see one at a time
     sys.stdout.write('\r\x1b[2K')
 
 

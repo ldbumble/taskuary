@@ -117,7 +117,7 @@ class IdentityTests(unittest.TestCase):
         the thread, and each made one - two tasks and two agents asking the same question."""
         import threading, time
         s, out = MemoryStore(), []
-        def slow(*a, **k): time.sleep(0.3); return TASK()
+        def slow(*a, **k): time.sleep(0.3); return TASK()   # the sleep is the point: a judgement slow enough that the second copy arrives while the first is still being judged
         def one(ext): out.append(ingest.ingest_message(s, {'external_id': ext, 'channel': 'email', 'from_email': 'alex@northwind.example',
                                                             'from_name': 'Alex Doyle', 'conversation_id': 'bridge-monthly spend',
                                                             'subject': 'Monthly spend', 'body': 'Erin - the monthly spend by vendor, please?'}, llm=slow))

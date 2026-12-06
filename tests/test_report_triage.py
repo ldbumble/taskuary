@@ -34,9 +34,16 @@ class ReportTriageTests(unittest.TestCase):
         s, read = MemoryStore(), []
         def brain(sys_, usr, **kw): read.append(usr); return '{"intent": "fyi", "why": "a weekly trend, nothing to do"}'
         src = self._src(s, {'type': 'agent', 'title': 'Trends', **TRIAGED})
+        from datetime import datetime, timedelta
+        class Clock(datetime):
+            "A run is named by its second: each run here is a second after the last (a minute back, so no stamp is ahead of SQLite's now)."
+            runs = 0
+            @classmethod
+            def now(cls, tz=None): return datetime.now(tz) - timedelta(seconds=60 - 2 * cls.runs)
         def run(words, trigger='schedule'):
-            import time; time.sleep(1.1)           # a run is named by its second
-            with mock.patch.object(reports, 'render_report', return_value=('ran', words)): return reports.run_one(s, src, brain, trigger)
+            Clock.runs += 1
+            with mock.patch.object(reports, 'datetime', Clock), mock.patch.object(reports, 'render_report', return_value=('ran', words)):
+                return reports.run_one(s, src, brain, trigger)
         run('# Trends\nall steady this week'); run('# Trends\nall steady this week')
         self.assertEqual(len(read), 1)
         rows = s._rows("SELECT * FROM message WHERE Channel='report' ORDER BY MessageId")

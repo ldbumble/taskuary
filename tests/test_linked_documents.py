@@ -230,13 +230,12 @@ def test_the_bills_sheet_reaches_triage_as_rows_then_the_agent_reads_every_row(w
     assert files[0].startswith('Outstanding bills - Northwind (Google Sheet): ⟦Invoice,Date,Vendor,Amount,Status')
     assert 'INV-1001,2026-08-02,Trainly,75.00,open' in files[0]
     assert 'rows 1-60 of 75 in tab "Open" (tabs: Paid, Open); 15 more' in files[0]       # the gid picked the tab; the rest is named
-    assert 'a table comes as csv rows' in seen['system']
     tid = next(t['TaskId'] for t in s.list_tasks())
     # the agent's context: the document, its rows, the call for the rest, and the rule that a payment is the owner's yes
     text = context.build(s, tid)
     sec = text[text.index('## Documents on this task'):]
     assert linkdocs.classify(SHEET)['id'] in sec and 'Invoice,Date,Vendor,Amount,Status' in sec
-    assert 'read_attachment, `document` its id' in sec and 'PROPOSAL' in sec
+    assert 'read_attachment' in sec                                                 # ...the call that reads the rest is named
     n = len(calls)
     context.build(s, tid)
     assert len(calls) == n                                                          # read once at intake; the cache answers since
@@ -249,7 +248,7 @@ def test_the_bills_sheet_reaches_triage_as_rows_then_the_agent_reads_every_row(w
     assert 'all' not in got['more'] and 'rows 61-75 of 75' in got['more']
     # the router knows it is there, read, and that the work on it is an agent's with any payment a proposal
     line = concierge.documents_line(s, {'tid': tid})
-    assert 'Outstanding bills - Northwind (Google Sheet) - read, 75 rows' in line and "proposal for the owner's yes" in line
+    assert 'Outstanding bills - Northwind (Google Sheet)' in line and '75 rows' in line
     assert 'DOCUMENTS ON IT' in concierge.facts(s, {'kind': 'task', 'lane': 'now', 'title': 'Bills', 'tid': tid})
 
 

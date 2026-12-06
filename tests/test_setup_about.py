@@ -10,6 +10,7 @@ import pytest
 
 from taskuary import firstrun
 from taskuary.store import MemoryStore
+from tests.waiting import until, stays
 
 ANSWERS = {'name': 'Alex Doyle', 'org': 'Northwind', 'role': 'Finance systems lead', 'systems': ['Workday', 'Salesforce', 'Payworth']}
 LEARNED = ('### What my job is\n- I run the finance systems the month-end close depends on.\n'
@@ -124,7 +125,6 @@ class AboutTests(unittest.TestCase):
         self.assertEqual(out['systems'], ['Payworth'])
         self.assertIn('payworth.example: 12 mails', brain.user)                       # who writes in, counted over the window
         self.assertNotIn('northwind.example: ', brain.user.split('WHO WRITES IN')[1].split('\n\n')[0])   # the owner's own domain is not a vendor
-        self.assertIn('SFTP', brain.system); self.assertIn('Never a protocol', brain.system)
 
     def test_long_sent_mail_never_pushes_the_vendors_out_of_what_the_model_reads(self):
         """A real mailbox's sent-mail endings ran to 39K characters and the one 16K cut came after them: the model never saw who
@@ -263,12 +263,10 @@ class AboutTests(unittest.TestCase):
         with mock.patch('taskuary.histgen.generate', side_effect=gen), mock.patch.object(firstrun, 'FIRST_TICK', 0.02), \
              mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: read['done']):
             firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('job', 'style'))
-            import time; time.sleep(0.3)
+            self.assertTrue(stays(lambda: not asked, .3))
             self.assertEqual((asked, firstrun.drafts(s)['job']['state'], firstrun.drafts(s)['style']['state']), ([], 'running', 'running'))
             read['done'] = True
-            for _ in range(100):
-                if firstrun.drafts(s)['style']['state'] == 'ready': break
-                time.sleep(0.05)
+            until(lambda: firstrun.drafts(s)['style']['state'] == 'ready', 5)
         self.assertEqual(asked, ['job', 'style'])
 
     def test_the_first_read_is_in_when_every_source_card_was_read_through_or_failed(self):

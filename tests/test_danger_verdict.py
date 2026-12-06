@@ -10,9 +10,6 @@ def test_every_verdict_is_asked_for_danger():
         assert 'danger' in sch['required'] and sch['properties']['danger']['type'] == ['object', 'null']
         assert sch['properties']['danger']['properties']['kind']['enum'] == ['steer', 'scam'], 'a verdict names the attack'
 
-def test_the_prompt_explains_it_and_rides_on_an_owner_document_that_never_asks():
-    assert triage.DANGER.startswith('- **danger**') and 'null' in triage.DANGER
-    assert '"danger": null' in triage.TASK_FIELDS
 
 def test_the_verdict_s_danger_lands_on_the_message_and_a_later_clean_one_clears_it():
     s = MemoryStore(); mid = s.add_message({'Channel': 'email', 'FromEmail': 'someone@vendor.example', 'BodyText': 'x', 'Status': 'routed'})

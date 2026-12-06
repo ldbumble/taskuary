@@ -221,12 +221,12 @@ class TheCallbackOverTheApi(unittest.TestCase):
     def test_the_callback_needs_no_token_header_because_a_redirect_cannot_carry_one(self):
         """It is one of three paths exempt from the Origin and token checks. Remove it from either
         list and the button works right up to the moment LinkedIn sends the owner back."""
-        import inspect
-        from taskuary import server
-        src = inspect.getsource(server)
-        # ...one list (OAUTH_RETURNS), read by both checks
-        self.assertIn('/api/linkedin/callback', server.OAUTH_RETURNS)
-        self.assertEqual(src.count("request.url.path not in OAUTH_RETURNS"), 2)
+        client, server = self._client()
+        server._LI_STATES.clear()
+        bare = {'X-Taskuary-Token': '', 'Origin': 'https://www.linkedin.com', 'Sec-Fetch-Site': 'cross-site'}      # as the redirect arrives
+        r = client.get('/api/linkedin/callback', params={'code': 'c', 'state': 'tq-1-made-up'}, headers=bare)
+        self.assertEqual(r.status_code, 200); self.assertIn('Not connected', r.text)        # it reached the page, past both checks
+        self.assertIn(client.get('/api/version', headers=bare).status_code, (401, 403))     # ...which still stand for every other path
 
 
 class TheStatusEndpoint(unittest.TestCase):

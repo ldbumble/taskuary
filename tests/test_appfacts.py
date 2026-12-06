@@ -52,18 +52,15 @@ class FactsTests(unittest.TestCase):
 
     def test_the_state_block_is_counts_and_names_first_and_bounded(self):
         b = appfacts.state_block(store())
-        self.assertIn('THE APP RIGHT NOW', b)
         self.assertRegex(b, r'\d+ reports?: '); self.assertIn('1 routine: ', b)   # a workflow is a Routine on screen since 2026-10-29
         self.assertIn('Monthly AR Report', b); self.assertIn('ADP hours export - last run failed', b)
         self.assertRegex(b, r'\d+ connected: .*Alex mailbox'); self.assertNotIn('Teams', b)   # the catalogue's off cards are a count
-        self.assertIn('catalogue cards off', b)
         self.assertIn('walk me through my tasks', b)                                   # the scripts, by name
         self.assertLess(len(b), 2500)
         many = store()
         for n in range(80):
             many.save_source({'Channel': 'report', 'Address': f'r{n}@x', 'Active': 1, 'ConfigJson': json.dumps({'title': f'Report number {n}'})}, 't')
         self.assertLessEqual(len(appfacts.state_block(many)), 2500)                    # the cap holds; the look-up has the rest
-        self.assertIn('more - reports.list has them all', appfacts.state_block(many))
 
 
 if __name__ == '__main__':

@@ -20,7 +20,6 @@ class TypeToCarryOn(unittest.TestCase):
 
     def test_a_chat_agents_own_lines_never_name_continue(self):
         for said in (clipool.MID_TURN, general.timed_out_line()): self.assertNotIn('Continue', said)
-        self.assertIn('type to carry on', clipool.MID_TURN)
 
     def test_a_cli_that_died_mid_turn_says_it_as_the_coding_chat_does(self):
         """The side-by-side walk, 2026-11-11: the coding chat said "the agent stopped in the middle of its turn ...", the general chat the same

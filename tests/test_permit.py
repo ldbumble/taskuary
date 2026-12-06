@@ -91,7 +91,7 @@ def test_the_generic_hook_leaves_a_stranger_s_approval_to_the_permit_door():
 def test_closing_a_term_releases_its_asks(monkeypatch):
     import sys, os
     got = []; monkeypatch.setattr(ws, 'release', lambda tid: got.append(tid))
-    x = terminal.Term([sys.executable, '-c', 'import time; time.sleep(4)'], os.getcwd(), 'test', task_id=41); x.close()
+    x = terminal.Term([sys.executable, '-c', 'import time; time.sleep(4)'], os.getcwd(), 'test', task_id=41); x.close()   # the sleep is the point: a child still alive at the close
     assert got == [41]
 
 def test_closing_a_session_releases_what_it_held():

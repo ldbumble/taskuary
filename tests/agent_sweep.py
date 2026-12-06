@@ -118,13 +118,13 @@ def run(app: App, ask: str, wait: float) -> dict:
     seen, c = [], {}
     while time.time() - t0 < wait:
         try: c = app.call(f'/api/tasks/{tid}/conversation?level=everything')
-        except Exception: time.sleep(2); continue
+        except Exception: time.sleep(2); continue   # the sleep is the point: a hand-run sweep of a LIVE app over HTTP: the cadence of its retry, not a wait in a test
         turns = [x for x in c.get('items', []) if x.get('kind') == 'turn']
         steps = [s for t in turns for s in t.get('steps') or [] if s.get('k') == 'tool']
         for s in steps[len(seen):]: seen.append({'name': s.get('name') or s.get('title') or '?', 'at': round(time.time() - t0, 1),
                                                  'what': str(s.get('text') or s.get('args') or s.get('summary') or '')[:160]})
         if turns and not c.get('working') and turns[-1].get('state') not in ('working', 'starting') and time.time() - t0 > 5: break
-        time.sleep(1)
+        time.sleep(1)   # the sleep is the point: a hand-run sweep of a LIVE app over HTTP: its poll cadence, each step stamped as first seen
     total = round(time.time() - t0, 1)
     for a, b in zip(seen, seen[1:] + [{'at': total}]): a['secs'] = round(b['at'] - a['at'], 1)
     turns = [x for x in c.get('items', []) if x.get('kind') == 'turn']

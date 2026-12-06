@@ -29,7 +29,7 @@ class TurnKeepsItsFile(unittest.TestCase):
                 (f := outputs.folder(self.tid) / name).parent.mkdir(parents=True, exist_ok=True); f.write_text(text, encoding='utf-8')
             return f'Done - see `{next(iter(writes))}`.'
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain): self.ses.send_prompt(ask)
-        time.sleep(0.02)
+        time.sleep(0.02)   # the sleep is the point: one turn's stamp and the next turn's write must not share a clock tick
         return max(c['CommentId'] for c in self.s.list_comments(self.tid) if c['ActorType'] == general.ASSISTANT_TYPE)
 
     def payload(self):

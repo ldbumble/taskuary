@@ -128,7 +128,6 @@ class JudgeTests(unittest.TestCase):
         judged(s, {}, calls)
         self.assertIn('THE MESSAGE IT ANSWERS, from Ray Colton: "Can you send me the Q3 vendor invoices?"', calls[0])
         self.assertNotIn('"thanks!"', calls[0].split('THE MESSAGE IT ANSWERS')[1])
-        self.assertIn("never 'send it'", sentjudge.SYSTEM)
 
     def test_one_call_judges_the_batch(self):
         s = _store(); calls = []

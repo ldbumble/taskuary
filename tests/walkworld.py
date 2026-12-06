@@ -164,7 +164,7 @@ def close_elsewhere(store, src: dict, sym: str):
 def agent_closes(store, src: dict, sym: str):
     """The task's agent finished it and closed it itself: it stays in Tasks, in its place, worded "agent finished", until read."""
     tid = src[sym]['tid']
-    import time; time.sleep(1.1)                      # after the open that read it: stamps are to the second, and a close in that second reads as seen
+    import time; time.sleep(1.1)                      # after the open that read it: stamps are to the second, and a close in that second reads as seen   # the sleep is the point: two stamps a second apart
     store._exec("UPDATE run SET Status='done' WHERE TaskId=?", (tid,))
     store.add_comment(tid, 'coding', 'agent', 'The agent closed this itself: matched every card line to the ledger.')
     store.update_task(tid, {'Status': 'done'}, 'coding')

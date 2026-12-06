@@ -48,6 +48,7 @@ TABLE = {
     'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it', _ASK),  # settings a later session runs, services, a disk
     'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
     'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
+    'spend':             Rule(PRESS, 'it spends your money past what you set for one task', _ASK),     # (the owner, 2026-12-06: "ask me above $X per task")
     # a command its sandbox refused for want of the network, a port or his sign-in (agents.sandbox_fact), asked again outside it: his press
     # runs it in its folder, and one that keeps listening stays up for its task (serve.py) - never a command handed to him to type
     'outside_sandbox':   Rule(PRESS, "its sandbox refused it (no network, no port, none of your sign-in), so it runs outside the sandbox on your press", _ASK),
@@ -91,6 +92,88 @@ def this_computer(store) -> bool:
     except Exception as e:
         logger.warning(f'presspolicy: This computer could not be read ({e}) - agents stay in their folders'); return False
     return str(v if v is not None else '1').strip().lower() not in ('0', 'false', 'off', 'no')
+
+
+# WHAT SPENDS HIS MONEY RUNS UP TO A LIMIT HE SETS ONCE (the owner, 2026-12-06: "ask me above $X per task"): each executor that spends says about
+# how much on its own line (scopes.SPENDS); what a task's calls have spent is written down as each runs; past his limit the next one is his card.
+# No limit set is no card - as it was. A limit that cannot be read holds: an unread setting never widens what an agent may do.
+SPEND_LIMIT, SPENT = 'agents_spend_limit', 'spent'
+
+
+def spend_limit(store):
+    "His limit in dollars for one task - None where he set none, 0 where it cannot be read."
+    try: v = str(store.get_setting(SPEND_LIMIT) or '').strip().lstrip('$')
+    except Exception as e: logger.warning(f'presspolicy: the spend limit could not be read ({e}) - a call that spends waits'); return 0.0
+    try: return max(float(v), 0.0) if v else None
+    except ValueError: return 0.0
+
+
+def spent(store, tid) -> float:
+    "About what this task's calls have spent so far, in dollars."
+    if not str(tid or '').isdigit(): return 0.0
+    out = 0.0
+    for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=?", (int(tid), str(tid), SPENT)):
+        try: out += float(json.loads(r.get('Detail') or '{}').get('usd') or 0)
+        except (TypeError, ValueError): continue
+    return round(out, 4)
+
+
+def spend(store, tid, action: str, actor: str = 'taskuary') -> None:
+    "Write down that a call of `action` ran for task `tid` - nothing for one that spends nothing, or with no task."
+    from .scopes import SPENDS
+    a = str(action or '').strip().lower()
+    if a not in SPENDS or not str(tid or '').isdigit(): return
+    try: store.audit('task', int(tid), SPENT, actor, detail={'type': a, 'usd': SPENDS[a]})
+    except Exception as e: logger.warning(f'presspolicy: task {tid} - what {a} spent was not written down - {e}')
+
+
+def over(store, tid, action: str) -> str:
+    "'' while one more call of `action` keeps task `tid` within his limit (or he set none, or it spends nothing) - else why it waits, in his words."
+    from .scopes import SPENDS
+    a = str(action or '').strip().lower()
+    if a not in SPENDS or store is None or (lim := spend_limit(store)) is None: return ''
+    was = spent(store, tid)
+    if round(was + SPENDS[a], 4) <= lim: return ''
+    return f"spends about ${SPENDS[a]:.2f} - this task has spent about ${was:.2f}, and you set ${lim:.2f} for one task"
+
+
+# WHAT RUNS SOMEBODY ELSE'S CODE WAITS UNTIL HE HAS PRESSED IT ONCE (the owner, 2026-12-06, of Apify's actors: "an actor WAITS until he has pressed
+# it once; after that that actor runs free"): what one does cannot be read from its name, and his press is a fact. Each such executor names the
+# field that says which (scopes.ONCE); his press on its card keeps it (proposals._run), and Settings -> Agent permissions takes it back.
+PRESSED = 'agents_pressed_once'
+
+
+def _pressed(store) -> dict:
+    try: got = json.loads(store.get_setting(PRESSED) or '{}')
+    except Exception: return {}
+    return got if isinstance(got, dict) else {}
+def _once_key(action, cfg) -> str:
+    from .scopes import ONCE
+    a = str(action or '').strip().lower()
+    v = str((cfg or {}).get(ONCE.get(a, '')) or '').strip().lower().replace('/', '~')
+    return f'{a}:{v}' if a in ONCE and v else ''
+def pressed(store, action, cfg) -> bool:
+    "Has he pressed this very one before (an executor not in scopes.ONCE needs no such press)?"
+    from .scopes import ONCE
+    if str(action or '').strip().lower() not in ONCE: return True
+    return store is not None and bool(k := _once_key(action, cfg)) and k in _pressed(store)
+def press(store, action, cfg, actor: str) -> None:
+    "His press ran it: it runs free from now on."
+    if not (k := _once_key(action, cfg)) or k in (allx := _pressed(store)): return
+    allx[k] = {'label': f"{action}: {k.split(':', 1)[1]}", 'at': __import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M')}
+    store.set_setting(PRESSED, json.dumps(allx), actor)
+    store.audit('setting', 0, 'pressed_once', actor, detail={'key': k})
+def pressed_list(store) -> list:
+    "[{kind: 'pressed_once', key, label, via}] - for Settings -> Agent permissions, beside who he trusted and what he always approved."
+    return [{'kind': 'pressed_once', 'key': {'key': k}, 'label': v.get('label') or k, 'via': 'your press - it runs without asking'} for k, v in _pressed(store).items()]
+def unpress(store, key: dict, actor: str) -> bool:
+    "Takes one back: its next run waits for his press again."
+    allx, k = _pressed(store), str((key or {}).get('key') or '')
+    if k not in allx: return False
+    del allx[k]
+    store.set_setting(PRESSED, json.dumps(allx), actor)
+    store.audit('setting', 0, 'pressed_once_removed', actor, detail={'key': k})
+    return True
 
 
 def outside(store, kind: str) -> str:

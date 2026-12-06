@@ -15,11 +15,11 @@ threading.Thread(target=read, daemon=True).start()
 def out(j): print(json.dumps(j), flush=True)
 def until(k):
     end = time.time() + 10
-    while q.qsize() < k and time.time() < end: time.sleep(0.02)
+    while q.qsize() < k and time.time() < end: time.sleep(0.02)      # the sleep is the point: this fake's own poll for k lines on stdin (a child process, no tests.waiting)
 while (msg := q.get()) is not None:
     n += 1
     if msg == 'die': sys.exit(3)
-    if msg == 'hang': time.sleep(30)
+    if msg == 'hang': time.sleep(30)                                 # the sleep is the point: a CLI that hangs until it is killed
     out({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'thinking'}]}})
     said = msg
     if (m := re.search(r'absorb:(\d+)', msg)):

@@ -113,9 +113,8 @@ class SessionOutlivesTaskTests(unittest.TestCase):
             self.assertIsNone(server.store.get_task(tid)); self.assertIsNone(server.hub_term.for_task(tid))
             self.assertFalse(ended.is_set(), 'answered while its process was still letting go')
             let_go.set(); self.assertTrue(ended.wait(10))
-        for _ in range(200):
-            if not server.store.list_comments(tid, internal=True): break
-            threading.Event().wait(0.05)
+        from tests.waiting import until
+        until(lambda: not server.store.list_comments(tid, internal=True))
         self.assertEqual(server.store.list_comments(tid, internal=True), [])
 
     def test_a_task_with_no_session_deletes_exactly_as_before(self):

@@ -7,17 +7,10 @@ from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import server, terminal
+from tests.waiting import until
 
 c = TestClient(server.app)
 HERE = Path(__file__).resolve().parent.parent / 'taskuary'
-
-
-def _wait(cond, secs=10.0):
-    end = time.time() + secs
-    while time.time() < end:
-        if cond(): return True
-        time.sleep(.02)
-    return cond()
 
 
 class ReplayOffTheLoopTests(unittest.TestCase):
@@ -33,11 +26,11 @@ class ReplayOffTheLoopTests(unittest.TestCase):
     def test_output_that_lands_during_the_draw_follows_the_replay(self):
         """The order on the wire is the order it was when nothing else could run: geom, the replay, then live bytes."""
         t = self._term('earlier output\r\n')
-        self.assertTrue(_wait(lambda: 'earlier output' in t.scrollback()))
+        self.assertTrue(until(lambda: 'earlier output' in t.scrollback()))
         real = terminal.replay_text
         def slow(term, *a, **k):
             term._emit('LIVE-DURING-DRAW')            # a chunk arrives while the seed is still being drawn
-            time.sleep(.3)
+            time.sleep(.3)                            # the sleep is the point: a slow draw, the live chunk landing inside it
             return real(term, *a, **k)
         with mock.patch.object(terminal, 'replay_text', slow), c.websocket_connect(f'/api/terminals/{t.sid}/ws') as ws:
             frames = [ws.receive_json(), ws.receive_json()]

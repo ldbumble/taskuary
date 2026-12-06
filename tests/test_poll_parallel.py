@@ -4,7 +4,7 @@ Outlook vs Slack vs GitHub do not share a conversation, so their network waits c
 run at the same time. WAL still wants a single writer, and drain of the same
 conversation stays sequential - that is a later pass, not this one.
 """
-import threading, time, unittest
+import threading, unittest
 from unittest import mock
 
 from taskuary import channels
@@ -26,25 +26,14 @@ class ParallelPollTests(unittest.TestCase):
         s = MemoryStore()
         arm(s, 'outlook')
         arm(s, 'slack')
-        marks = {}
-        def mail(*a, **k):
-            marks.setdefault('o0', time.time())
-            time.sleep(0.12)
-            marks['o1'] = time.time()
-            return []
-        def slack(*a, **k):
-            marks.setdefault('s0', time.time())
-            time.sleep(0.12)
-            marks['s1'] = time.time()
-            return {}
+        mail_on, slack_on, met = threading.Event(), threading.Event(), {}
+        def mail(*a, **k): mail_on.set(); met['outlook'] = slack_on.wait(10); return []      # each read stays open until the other has begun
+        def slack(*a, **k): slack_on.set(); met['slack'] = mail_on.wait(10); return {}
         with mock.patch.object(channels, '_mail_msgs', side_effect=mail), \
              mock.patch.object(channels, '_slack', side_effect=slack), \
              mock.patch.object(channels, 'graph_token', return_value='t'):
             channels.poll_channels(s)
-        self.assertIn('o0', marks)
-        self.assertIn('s0', marks)
-        self.assertLess(marks['s0'], marks['o1'], 'slack must start before outlook finishes')
-        self.assertLess(marks['o0'], marks['s1'], 'outlook must start before slack finishes')
+        self.assertEqual(met, {'outlook': True, 'slack': True}, 'each must start before the other finishes')
 
     def test_writes_hop_onto_one_thread(self):
         s = MemoryStore()

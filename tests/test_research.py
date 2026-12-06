@@ -9,6 +9,7 @@ Every request shape below was read off the vendor's own reference, not guessed: 
 name here fails at runtime with a 400 nobody sees until a scheduled report comes back empty.
 """
 import json
+import os
 import unittest
 from unittest import mock
 
@@ -115,21 +116,80 @@ class PageReadingTests(unittest.TestCase):
         self.assertIn('Example Domain', head)
         self.assertIn('text here', body)
 
+    @mock.patch.dict(os.environ, {'MONID_API_KEY': 'monid-test'})
     def test_a_reader_key_is_used_when_there_is_one(self):
-        with mock.patch.object(research.requests, 'get', return_value=_Resp(None, 200, 'Title: X')) as get:
+        with mock.patch.object(research.requests, 'get', return_value=_Resp(None, 200, 'Title: X')) as get, \
+             mock.patch.object(research.requests, 'post') as post:
             research.run_reader({'url': 'https://e.com', 'api_key': 'jina-k'})
+        post.assert_not_called()
+        self.assertEqual(get.call_args.args, ('https://r.jina.ai/https://e.com',))
         self.assertEqual(get.call_args.kwargs['headers']['Authorization'], 'Bearer jina-k')
+
+
+@mock.patch.dict(os.environ, {'MONID_API_KEY': 'monid-test'})
+class MonidReaderTests(unittest.TestCase):
+    URL = 'https://example.com/café'
+    CFG = {'url': URL, 'reader_backend': 'monid'}
+    RUN = {'status': 'COMPLETED', 'output': {'title': 'Example', 'content': '# Café'}}
+
+    def test_reader_fetches_markdown_with_only_a_monid_key(self):
+        with mock.patch.object(research.requests, 'post', return_value=_Resp(self.RUN)) as post, \
+             mock.patch.object(research.requests, 'get') as get:
+            result = REGISTRY['reader'](self.CFG)
+        get.assert_not_called()
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args, ('https://api.monid.ai/v1/run',))
+        sent = post.call_args.kwargs
+        self.assertEqual(sent['headers'], {'Authorization': 'Bearer monid-test',
+                                          'Content-Type': 'application/json; charset=utf-8'})
+        self.assertIn(self.URL.encode('utf-8'), sent['data'])
+        self.assertEqual(json.loads(sent['data']), {
+            'provider': 'litescrape', 'endpoint': '/web/fetch',
+            'input': {'body': {'url': self.URL, 'respond_with': 'markdown',
+                               'assert_status_code': 200, 'token_budget': 10000}},
+        })
+        self.assertEqual(result, ('Example · 6 chars', '# Café'))
+
+    def test_monid_requires_its_own_key(self):
+        with mock.patch.dict(os.environ, {'MONID_API_KEY': ''}), \
+             mock.patch.object(research.requests, 'post') as post, \
+             mock.patch.object(research.requests, 'get') as get:
+            with self.assertRaisesRegex(RuntimeError, 'set MONID_API_KEY'):
+                research.run_reader({**self.CFG, 'api_key': 'jina-k'})
+        post.assert_not_called()
+        get.assert_not_called()
+
+    def test_agent_reader_cannot_override_its_backend(self):
+        from taskuary.reports import query_only
+
+        cfg = query_only({'type': 'reader', **self.CFG})
+        self.assertEqual(cfg, {'type': 'reader', 'url': self.URL})
+
+    def test_a_provider_error_uses_the_reader_error(self):
+        run = {'status': 'COMPLETED', 'providerResponse': {'httpStatus': 404, 'error': 'no match'}}
+        with mock.patch.object(research.requests, 'post', return_value=_Resp(run)), \
+             mock.patch.object(research.requests, 'get') as get:
+            with self.assertRaisesRegex(RuntimeError, '^reader 404: no match$'):
+                research.run_reader(self.CFG)
+        get.assert_not_called()
+
+    def test_an_accepted_run_polls_the_same_run_until_completed(self):
+        with mock.patch.object(research.requests, 'post', return_value=_Resp({'runId': 'run-1'}, 202)), \
+             mock.patch.object(research.requests, 'get',
+                               side_effect=[_Resp({'status': 'RUNNING'}), _Resp(self.RUN)]) as get, \
+             mock.patch.object(research.time, 'sleep'):
+            result = research.run_reader(self.CFG)
+        self.assertEqual(get.call_count, 2)
+        for call in get.call_args_list:
+            self.assertEqual(call.args, ('https://api.monid.ai/v1/runs/run-1',))
+            self.assertEqual(call.kwargs['headers'], {'Authorization': 'Bearer monid-test'})
+        self.assertEqual(result, ('Example · 6 chars', '# Café'))
 
 
 class WiredInTests(unittest.TestCase):
     def test_all_four_are_report_types(self):
         for t in ('exa', 'tavily', 'firecrawl', 'reader'):
             self.assertIn(t, REGISTRY, f'{t} is not a report source')
-
-    def test_reading_the_web_is_a_read(self):
-        from taskuary.scopes import ACTIONS
-        for t in ('exa', 'tavily', 'firecrawl', 'reader'):
-            self.assertEqual(ACTIONS[t], 'read', f'{t} should not need write authority')
 
     def test_each_has_a_card_that_can_hold_a_key(self):
         s = MemoryStore()

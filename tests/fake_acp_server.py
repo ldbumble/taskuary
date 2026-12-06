@@ -91,7 +91,7 @@ def options():
             sel('effort', 'thought_level', ['low', 'high'])]
 
 
-if os.environ.get('FAKE_ACP_SPAWN'): __import__('time').sleep(float(os.environ['FAKE_ACP_SPAWN']))
+if os.environ.get('FAKE_ACP_SPAWN'): __import__('time').sleep(float(os.environ['FAKE_ACP_SPAWN']))   # the sleep is the point: a stand-in adapter that is slow to start, as long as the test asked
 for line in sys.stdin:
     line = line.strip()
     if not line: continue
@@ -108,7 +108,7 @@ for line in sys.stdin:
                 reply(_prompt_id, {'stopReason': 'cancelled'}); _prompt_id = None; continue
             def done_(pid=_prompt_id, granted=granted):
                 # ...FAKE_ACP_AFTER=<secs>: the turn works on that long after his answer, as a real agent goes on from an allowed step
-                __import__('time').sleep(float(os.environ.get('FAKE_ACP_AFTER') or 0))
+                __import__('time').sleep(float(os.environ.get('FAKE_ACP_AFTER') or 0))   # the sleep is the point: a stand-in that goes on working after its answer, as long as the test asked
                 if not os.environ.get('FAKE_ACP_CODE'): update('agent_message_chunk', content={'type': 'text', 'text': _then or (('granted' if granted else 'denied') + f' - {_heard}')})
                 reply(pid, ended())
             if os.environ.get('FAKE_ACP_AFTER'): __import__('threading').Thread(target=done_, daemon=True).start()
@@ -146,7 +146,7 @@ for line in sys.stdin:
         reply(mid, {'configOptions': options()})
     elif method == 'session/prompt':
         STARTS += 1
-        if os.environ.get('FAKE_ACP_THINK'): __import__('time').sleep(float(os.environ['FAKE_ACP_THINK']))
+        if os.environ.get('FAKE_ACP_THINK'): __import__('time').sleep(float(os.environ['FAKE_ACP_THINK']))   # the sleep is the point: the stand-in model's thinking time, set by the test
         # ...said back without Taskuary's markers its brief explains: a real agent never quotes them back, and one echoed from the brief raised a
         # sign-in nobody asked for
         said = re.sub(r'\[\[[^\]]*\]\]', '', ' '.join(str(b.get('text') or '') for b in msg['params'].get('prompt') or []))
@@ -156,7 +156,7 @@ for line in sys.stdin:
         if rule:
             # ...`updates`: session updates said as they are, in order, each after its own `_sleep` - a tool that fails, a compaction (chat-render)
             for u in rule.get('updates') or []:
-                u = dict(u); __import__('time').sleep(float(u.pop('_sleep', 0) or 0)); update(u.pop('sessionUpdate'), **u)
+                u = dict(u); __import__('time').sleep(float(u.pop('_sleep', 0) or 0)); update(u.pop('sessionUpdate'), **u)   # the sleep is the point: paces the scripted updates the test set, so a reader sees them in pieces
             if rule.get('exit') is not None: sys.exit(rule['exit'])   # an agent that dies mid-turn, as fake_claude's `exit` - after what it said
             if rule.get('error'): send({'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32603, 'message': rule['error']}}); continue   # ...or lives and answers it so
             # ...`ask`: then it asks to run that shell command, as FAKE_ACP_ASK does - the turn ends at his answer (browser/step-words)
@@ -176,14 +176,14 @@ for line in sys.stdin:
             for i, st in enumerate(rule.get('steps') or []):
                 if 'thought' in st: update('agent_thought_chunk', content={'type': 'text', 'text': st['thought']}); continue
                 update('tool_call', toolCallId=f'step_{STARTS}_{i}', title=st['tool'], kind='execute', status='in_progress', rawInput=st.get('input') or {})
-                __import__('time').sleep(float(st.get('wait') or 0.2))
+                __import__('time').sleep(float(st.get('wait') or 0.2))   # the sleep is the point: a stand-in turn that takes this long, for what happens while it works
                 update('tool_call_update', toolCallId=f'step_{STARTS}_{i}', status='failed' if st.get('error') else 'completed',
                        content=[{'type': 'content', 'content': {'type': 'text', 'text': st.get('error') or st.get('output') or 'ok'}}])
             if rule.get('wait'):                       # a long turn: a session/cancel meanwhile ends it, as a real adapter's does
                 _prompt_id = mid
                 def finish(mid=mid, text=rule.get('first') or 'Ok.', wait=float(rule['wait'])):
                     global _prompt_id
-                    __import__('time').sleep(wait)
+                    __import__('time').sleep(wait)   # the sleep is the point: a stand-in turn that takes this long, for what happens while it works
                     if _prompt_id == mid: update('agent_message_chunk', content={'type': 'text', 'text': text}); reply(mid, ended()); _prompt_id = None
                 __import__('threading').Thread(target=finish, daemon=True).start(); continue
             if not rule.get('silent') and rule.get('first') != '': update('agent_message_chunk', content={'type': 'text', 'text': rule.get('first') or 'Ok.'})

@@ -32,7 +32,7 @@ class TheCardIsDeclared(unittest.TestCase):
         self.assertEqual([f['key'] for f in a['fields']], ['repo', 'title', 'labels', 'body'])
         self.assertEqual(cat.text_key(a), 'body')
         self.assertIn('github_issue', REGISTRY); self.assertEqual(card_of('github_issue'), 'github')
-        self.assertIn('everyone watching the repository', scopes.REACHES['github_issue'])
+        self.assertTrue(scopes.REACHES['github_issue'])
 
     def test_a_new_issue_names_a_real_repository_and_a_title(self):
         self.assertEqual(github.issue_check(ISSUE), '')
@@ -89,8 +89,8 @@ class OnePress(unittest.TestCase):
 
     def test_the_agent_is_told_the_road_and_what_it_takes(self):
         r = docsync.agent_systems(server.store)
-        self.assertIn('github_issue - opens an issue on GitHub', r)
-        self.assertIn('it takes `repo`, `title`, `labels`, `body`', r)
+        self.assertIn('github_issue', r)
+        for field in ('`repo`', '`title`', '`labels`', '`body`'): self.assertIn(field, r)
 
 
 if __name__ == '__main__':

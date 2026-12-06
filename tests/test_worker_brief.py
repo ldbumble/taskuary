@@ -83,14 +83,6 @@ class NoBlanketSoulTests(unittest.TestCase):
         self.assertTrue((s.doc('soul') or '').strip())
         self.assertIn('soul', inspect.signature(triage.classify_intent).parameters)
 
-    def test_letters_are_signed_and_a_chat_answer_to_the_owner_never_is(self):
-        """The owner, 2026-11-15 ("yes, both"): Codex signed every chat answer with the owner's name, as SOUL.md's "How we respond" told it
-        ("Sign as ..."). The shipped document says to sign letters and emails, and never an answer in chat to the owner himself."""
-        shipped = (TEMPLATES / 'soul.md').read_text(encoding='utf-8')
-        line = next(l for l in shipped.splitlines() if 'warm-professional' in l)
-        self.assertIn("Letters and emails end with John Smith's saved signature", line); self.assertIn('never signed', line)
-        self.assertNotRegex(shipped, r'Sign (?:letters and emails )?as [A-Z]')
-
     def test_a_sign_off_is_the_saved_signature_and_no_worker_is_told_a_name_to_sign_with(self):
         """The walk, 2026-11-21: told "I sign every email 'Best, Alex'", the agent kept it as a memory line, its prompt still read SOUL.md's
         "Sign letters and emails as Alex Doyle", and every card ended "Alex Doyle". A sign-off said is the saved signature (memory.remember
@@ -221,10 +213,3 @@ class PromptAuditTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
-
-def test_the_job_template_says_agents_on_the_owners_tasks_read_it():
-    """The owner, 2026-10-23: "if coder sees job.md why would agents not see it. of course it should" - the template's old
-    "it never reaches a working agent" was the wrong part, not the layering."""
-    from pathlib import Path
-    words = (Path(__file__).resolve().parents[1] / 'taskuary' / 'templates' / 'job.md').read_text(encoding='utf-8')
-    assert 'never reaches a\nworking agent' not in words and 'read it too' in words

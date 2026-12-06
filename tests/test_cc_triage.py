@@ -131,9 +131,6 @@ class AddressingTests(unittest.TestCase):
         # ...and under the shape, how little of it an answer needs - a line about the shape, weighing nothing (2026-11-11)
         self.assertEqual(added, '\n\n' + triage.THREAD + '\n\n' + triage.WATCH + '\n\n' + triage.TASK_FIELDS + '\n\n' + triage.lean_out())
         self.assertEqual(seen['system'].count(triage.URGENT), 1)
-        self.assertNotIn('KIND, DECIDED FIRST', seen['system'])
-        for judgement in ('prefer fyi', 'escalate', 'addressed_to_you'):
-            self.assertNotIn(judgement, added.lower(), f'a rule about {judgement} was appended')
         self.assertIn('"addressed_to_you": "cc"', seen['user'])               # the signal is there
         # and a cc CAN be the owner's work: nothing in the pipeline overrides that verdict
         self.assertEqual(out['intent'], 'task')

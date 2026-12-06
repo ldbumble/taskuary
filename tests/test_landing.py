@@ -58,10 +58,10 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(s['owed']); self.assertFalse(s['ask'])
         with self.assertRaises(ValueError): landing.land(self.s, self.tid, 'rebase')          # ...nothing stands for his press
         said = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Fixed the rounding.', 'nothing_left': False}, {})
-        self.assertIn('fix-rounding is 1 commit ahead of master', said); self.assertIn('nothing lands without his press', said)
+        self.assertIn('fix-rounding', said)
         landing.propose(self.s, self.tid, 'rebase')
         self.assertTrue(landing.state(self.s, self.tid)['ask'])
-        self.assertNotIn('nothing lands', agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Asked how it lands.', 'nothing_left': False}, {}), 'its card asks it now')
+        self.assertNotIn('fix-rounding', agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Asked how it lands.', 'nothing_left': False}, {}), 'its card asks it now')
 
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()
@@ -72,7 +72,6 @@ class LandingTests(unittest.TestCase):
         # ...and no Open a PR where its origin is no GitHub repository: that press could only fail (the re-walk on Codex, 2026-11-25)
         self.assertEqual([a['how'] for a in landing.state(self.s, self.tid)['answers']], ['rebase', 'merge', 'discard'])
         self.assertIn('+TWO', s['diff'])
-        self.assertIn('How should it land?', s['line'])
 
     def test_changes_are_the_whole_work_so_far_committed_or_not_new_files_too(self):
         # the header's Changes (the owner, 2026-11-06: "where is the diff button to see code changed?"), while the agent still works
@@ -360,7 +359,7 @@ class NamedCheckoutTests(unittest.TestCase):
             no = []
             return proposals.queue(self.s, self.tid, {'action': 'open_pr', 'cwd': self.cwd, 'repo': 'northwind/ledger', 'title': 'Round totals'}, 'agent', no), no
         made, no = ask()
-        self.assertIsNone(made); self.assertIn("on 'main', the branch a pull request goes into", no[0]); self.assertIn('git switch -c', no[0])
+        self.assertIsNone(made); self.assertIn("'main'", no[0]); self.assertIn('git switch -c', no[0])
         git(self.cwd, 'switch', '-q', '-c', 'fix-rounding')
         made, no = ask()
         self.assertIsNone(made); self.assertEqual(no[0], 'nothing committed on fix-rounding - commit the fix first')

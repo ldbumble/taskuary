@@ -5,12 +5,14 @@ Claude Code's /logout clears its sign-in, prints LOGGED_OUT and exits 0 a moment
 "logout"; Codex's /logout deletes its stored sign-in and exits. The pty's EOF read as the session ending: the task went back
 to open with "nobody is working it" and the pane fell to the Result. Now the same CLI opens again in the same pane, on the
 same conversation, with nothing typed into its sign-in."""
-import os, sys, time, unittest
+import os, sys, threading, unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest import mock
 
 from taskuary import hooks, terminal, workerstate as ws
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 ECHO = [sys.executable, '-c', "print('hello-from-pty')"]      # a reviewed child (conftest); what it says comes from Pty below
 
@@ -26,12 +28,17 @@ class Pty:
     def kill(self): pass
 
 
-def _wait(fn, secs=25):
-    end = time.time() + secs
-    while time.time() < end:
-        if fn(): return True
-        time.sleep(0.05)
-    return False
+def _wait(fn, secs=25): return bool(until(fn, secs))
+
+
+@contextmanager
+def pumped():
+    "An Event set once a pane's reader (Term._pump) has done everything it does when its CLI exits: reopened it, or let the task go."
+    done, pump = threading.Event(), terminal.Term._pump
+    def whole(self):
+        try: pump(self)
+        finally: done.set()
+    with mock.patch.object(terminal.Term, '_pump', whole): yield done
 
 
 def working(s):
@@ -43,13 +50,13 @@ class SignedOutExitTests(unittest.TestCase):
         s = MemoryStore(); tid = working(s)
         again = SimpleNamespace(sid='fresh', relogin=False)
         pty = type('P', (Pty,), {'said': said})
-        with mock.patch.object(terminal, 'open_session', return_value=again) as op, mock.patch('taskuary.wrapup.wrap') as wrap,                 mock.patch.object(terminal, '_WinPty', pty), mock.patch.object(terminal, '_UnixPty', pty):
+        with mock.patch.object(terminal, 'open_session', return_value=again) as op, mock.patch('taskuary.wrapup.wrap') as wrap,                 mock.patch.object(terminal, '_WinPty', pty), mock.patch.object(terminal, '_UnixPty', pty), pumped() as done:
             t = terminal.Term(ECHO, os.getcwd(), 'coding', tid, 'coding', store=s, cli=cli)
             t.ext_id = 'conv-1'; terminal.SESSIONS[t.sid] = t
             try: self.assertTrue(_wait(lambda: t.ended is not None and (op.called or t.sid not in terminal.SESSIONS or
                                                                       s.get_task(tid)['Status'] == 'open')))
             finally: terminal.SESSIONS.pop(t.sid, None)
-            time.sleep(.3)
+            self.assertTrue(done.wait(25), 'its reader ran to its end')
         return s, tid, t, op, wrap, again
 
     def test_claude_logout_reopens_the_same_conversation_and_the_task_stays_worked(self):
@@ -121,13 +128,13 @@ class GoneConversationTests(unittest.TestCase):
         pty = type('P', (Pty,), {'said': said})
         with mock.patch.object(terminal, 'open_session', return_value=again) as op, mock.patch('taskuary.wrapup.wrap'), \
              mock.patch.object(terminal, '_WinPty', pty), mock.patch.object(terminal, '_UnixPty', pty), \
-             mock.patch.object(terminal, 'seed_text', return_value='TASK: fix the nightly export'):
+             mock.patch.object(terminal, 'seed_text', return_value='TASK: fix the nightly export'), pumped() as done:
             t = terminal.Term(ECHO, os.getcwd(), 'coding', tid, 'coding', store=s, cli='claude')
             t.ext_id, t.resumed_from, t.told = resumed, resumed, 'FROM THE OWNER: try the staging copy first'
             terminal.SESSIONS[t.sid] = t
             try: self.assertTrue(_wait(lambda: t.ended is not None and (op.called or s.get_task(tid)['Status'] == 'open')))
             finally: terminal.SESSIONS.pop(t.sid, None)
-            time.sleep(.3)
+            self.assertTrue(done.wait(25), 'its reader ran to its end')
             seed = op.call_args.kwargs['seed_fn'](t.cwd) if op.called else ''
         return s, tid, op, seed
 

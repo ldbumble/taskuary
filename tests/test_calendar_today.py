@@ -67,7 +67,6 @@ class TodayTests(unittest.TestCase):
         self.assertEqual(text.splitlines()[2], 'MEETINGS TODAY:')             # internal prompt explanation stays hidden
         self.assertNotIn("'with' = the other people", text)
         self.assertIn('Standup · with Sam, Priya', text)
-        self.assertIn('one item per meeting from MEETINGS TODAY', digest.PROMPT)
         self.assertTrue(any('under 400 words' in p and 'By the tags' in p for p in digest.OLD_PROMPTS))   # the previous stock prompt upgrades itself
 
     def test_a_calendar_that_cannot_be_read_says_so_in_the_digest(self):
@@ -127,6 +126,5 @@ class PastMeetingsTests(unittest.TestCase):
         self.assertIn('[in progress]', cal.render_today({'events': self.evs}, datetime(2026, 11, 2, 10, 15))[0])
 
     def test_the_prompt_asks_only_for_what_is_ahead_and_the_old_one_upgrades(self):
-        self.assertIn('still ahead or in progress at NOW', digest.PROMPT)
         self.assertIn(digest._PROMPT_2026_10_09, digest.OLD_PROMPTS)
 

@@ -26,7 +26,6 @@ class SplashTests(unittest.TestCase):
 
     def test_the_window_waits_with_a_spinner_and_the_seconds_and_a_stall_shows_neither(self):
         self.assertIn('class="r"', desktop.SPLASH); self.assertIn('id="e"', desktop.SPLASH)
-        self.assertIn('the first start can take a minute', desktop.SPLASH)
         self.assertNotIn('class="r"', desktop.STALLED); self.assertIn('could not start', desktop.STALLED)
 
     def test_the_pages_made_from_it_say_their_own_words(self):

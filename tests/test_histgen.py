@@ -153,7 +153,7 @@ class TopicRollUpTests(unittest.TestCase):
     REFUNDS = [{'id': f'r{i}', 'subject': f'Re: Resident Refund Request - {name}',
                 'receivedDateTime': f'2026-08-{10 + i:02d}T09:00:00Z', 'conversationId': f'rc{i}',
                 'from': {'emailAddress': {'address': f'{name.split(",")[0].lower()}@riverbend.example'}}}
-               for i, name in enumerate(['Doe, Jane', 'PAYNE, MICHAEL', 'Watson, Lisa',
+               for i, name in enumerate(['Doe, Jane', 'PAYNE, MICHAEL', 'Hale, Nora',
                                          'Foote, Marie Grace', 'Smith, Rosemary'])]
 
     def _payload(self, sent, inbox):

@@ -333,9 +333,11 @@ def catch_up(store, tid: int, ending: bool = None) -> None:
     state and its CLI's log (reconcile), what came in while nothing worked (came_in - never while a finished turn's session still lets go,
     `ending`; unknown, while its session is busy), and the cards (advance)."""
     from . import general
-    reconcile(store, tid)
-    if not (getattr(general._live_of(int(tid)), 'busy', False) if ending is None else ending): came_in(store, tid)
-    advance(store, tid)
+    from .store import request_reads
+    with request_reads():                   # ...one pass: each fact read once while it writes nothing (store._REQ), as an answer's
+        reconcile(store, tid)
+        if not (getattr(general._live_of(int(tid)), 'busy', False) if ending is None else ending): came_in(store, tid)
+        advance(store, tid)
 
 
 def reconcile(store, tid: int) -> None:

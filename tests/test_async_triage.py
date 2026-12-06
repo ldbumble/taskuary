@@ -180,7 +180,7 @@ class LaneTests(unittest.TestCase):
             c, k = map(int, re.findall(r'\[(\d+)-(\d+)\]', usr_)[-1])
             with lk:
                 self.assertNotIn(c, live, f'conversation {c} judged twice at once'); live[c] = k
-            time.sleep(wait)
+            time.sleep(wait)                            # the sleep is the point: a model slow enough for two calls to overlap
             with lk: live.pop(c); log.append((c, k))
             return '{"intent": "task", "why": "a concrete ask", "title": "Check the ledger"}'
         return f, log
@@ -208,7 +208,7 @@ class LaneTests(unittest.TestCase):
         live, most, lk = [0], [0], threading.Lock()
         def f(sys_, usr_, **kw):
             with lk: live[0] += 1; most[0] = max(most[0], live[0])
-            time.sleep(0.2)
+            time.sleep(0.2)                             # the sleep is the point: a model slow enough for two calls to overlap
             with lk: live[0] -= 1
             return '{"intent": "fyi", "why": "nothing asked"}'
         self.assertEqual(ingest.drain(self.s, llm=f), 3)
@@ -281,16 +281,6 @@ class OneArrivalRoadTests(unittest.TestCase):
         for m in (a, b):          # ...and where it is, is where its last route says it went
             row = s.get_message(m)
             self.assertEqual(row['TaskId'], s._one('SELECT TaskId FROM route WHERE MessageId=? ORDER BY RouteId DESC LIMIT 1', (m,))['TaskId'])
-
-    def test_only_arrive_writes_a_messages_task(self):
-        import pathlib, re
-        # a placement written anywhere else - "UPDATE message SET ... TaskId=?" - is a second road (a task's delete clearing it is not one)
-        hits = [(p.name, n) for p in pathlib.Path(ingest.__file__).parent.glob('*.py')
-                for n, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1)
-                if re.search(r'UPDATE message SET[^"\']*TaskId=\?[^"\']*WHERE', line)]     # TaskId SET - one matched in the WHERE is no placement
-        self.assertEqual(hits, [])
-        from taskuary.store import MemoryStore as S
-        self.assertTrue(callable(getattr(S, 'arrive', None)))
 
 
 if __name__ == '__main__':

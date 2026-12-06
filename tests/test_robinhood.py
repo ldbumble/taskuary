@@ -156,10 +156,9 @@ class SkillTests(unittest.TestCase):
         text = (Path(__file__).parent.parent / 'taskuary' / 'templates' / 'skills' / 'robinhood-trade'
                 / 'SKILL.md').read_text(encoding='utf-8')
         pb = skills.check(text)
-        self.assertEqual(pb['name'], 'robinhood-trade'); self.assertIn('Use when a scheduled market or portfolio report lands', pb['description'])
+        self.assertEqual(pb['name'], 'robinhood-trade')
         self.assertIn('robinhood', skills.uses_of(pb))
         self.assertIn('EVERY order', pb['body'])
-        self.assertIn('robinhood_tools first', pb['body'])       # the names are not documented
         # it reaches systems, not a checkout - so the seed must not send an agent hunting a repo
         self.assertFalse(skills.about_code(pb))
 

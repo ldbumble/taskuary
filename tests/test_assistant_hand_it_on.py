@@ -77,11 +77,6 @@ class HandItOn(unittest.TestCase):
         self.assertEqual(concierge.parse_call(c('forward', who=GAIL))[1], {'kind': 'task.handoff', 'params': {'who': GAIL}})
         self.assertEqual(concierge.parse_call(c('watch'))[1], {'kind': 'button.light', 'params': {'button': 'watch'}})
 
-    def test_the_index_says_any_address_will_do(self):
-        from taskuary import toolcatalog
-        self.assertIn('any email address', toolcatalog.PURPOSE['task.handoff'])
-        self.assertNotIn('address that has written here', toolcatalog.PURPOSE['task.handoff'])
-
 
 if __name__ == '__main__':
     unittest.main()

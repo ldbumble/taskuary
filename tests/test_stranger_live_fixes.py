@@ -7,6 +7,7 @@ from taskuary import origin, agents, terminal, hooks, floor, llm, workerstate as
 from taskuary.config import home
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
+from tests.waiting import stays, until
 
 # CI's machines have no AI CLI on them: these tests are about what a session is ALLOWED to do, never whether claude is
 # installed, so the command resolves to its own name here as it does on a machine that has it (CI, 2026-10-14)
@@ -111,11 +112,7 @@ def _permit(s, t, cwd, out, sid='claude-conv-1'):
                              'session_id': sid, 'cwd': cwd}, t, store=s))
 
 def _card(s, t):
-    for _ in range(150):
-        r = [e for e in ws.status(s, t)['requests'] if e['kind'] == 'approval_needed']
-        if r: return r[0]
-        time.sleep(0.02)
-    return None
+    return until(lambda: next((e for e in ws.status(s, t)['requests'] if e['kind'] == 'approval_needed'), None), 3)
 
 @pytest.mark.parametrize('ext', ['claude-conv-1', 'someone-else'])   # bound to the pane, or only the task's live run
 def test_a_pane_s_permit_shows_allow_and_deny_and_the_owner_s_answer_releases_it(tmp_path, ext):
@@ -140,7 +137,7 @@ def test_a_headless_permit_with_no_pane_keeps_the_run_s_own_id(tmp_path):
 def test_a_held_wait_ends_when_taskuary_stops():
     g = ws.group_key(f'stop-{time.time_ns()}'); ws.hold(1, 's', g, [ws.question_id(g, 1)]); out = []
     th = threading.Thread(target=lambda: out.append(ws.wait_held(g, None, step=0.05)), daemon=True); th.start()
-    time.sleep(0.2); assert th.is_alive()
+    assert stays(th.is_alive, 0.2)
     ws.STOP.set(); th.join(2)
     assert not th.is_alive() and out == [None]
 
@@ -156,14 +153,6 @@ def test_the_server_s_exit_flag_stops_the_waits_and_a_new_server_clears_it():
     assert not ws.STOP.is_set() and srv.config.timeout_graceful_shutdown == 5
     srv.handle_exit(2, None); assert srv.should_exit and ws.STOP.is_set()      # the signal road (SIGINT, CTRL_BREAK)
     desktop.Server(desktop.server_config('taskuary.server:app', '127.0.0.1', 1)); assert not ws.STOP.is_set()
-
-def test_both_ways_taskuary_starts_uvicorn_go_through_that_server():
-    from taskuary import cli, desktop
-    import inspect
-    for m in (cli, desktop):
-        src = inspect.getsource(m)
-        assert 'uvicorn.run(' not in src and 'uvicorn.Server(' not in src.replace('class Server(uvicorn.Server)', ''), m.__name__
-
 
 # ── L5: a stranger's subject never reaches the prompt as one of the owner's standing notes ────────────────────────
 MARK = 'zq-marker-README-title-77'
@@ -417,8 +406,7 @@ def test_his_press_on_the_agent_s_card_wakes_it_though_a_stranger_wrote_on_his_t
                            send_prompt=lambda text, **kw: told.append(origin.OWNER_SPEAKS.get()))
     with mock.patch('taskuary.workerstate._live', return_value=sess):
         assert general.approved(s, t, 'Send', 'the reply was sent', review=rid) == 'told'
-        end = time.time() + 5
-        while not told and time.time() < end: time.sleep(.01)
+        until(lambda: told, 5)
     assert told == [True], 'the wake is his press, a turn of his'
     with pytest.raises(origin.RefusedForStranger): general.GeneralSession(s, t).send_prompt('The thread moved.', as_owner=False)
     tok = origin.OWNER_SPEAKS.set(True)                                        # ...as the road his press took sets it

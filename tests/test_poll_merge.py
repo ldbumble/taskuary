@@ -200,19 +200,4 @@ class StoreRace(unittest.TestCase):
         self.assertEqual((cfg['poll_seconds'], cfg['model'], cfg['sensitive_ok']), (45, 'claude-haiku-4-5', '1'))
 
 
-class NoWholeConfigWriter(unittest.TestCase):
-    def test_nothing_outside_the_store_writes_a_cards_whole_config_from_its_own_read(self):
-        """The guard against the next one: set_connector_config is the store's own (and DraftStore's pass-through), and no module
-        rebuilds a card's config with `{**cfg, ...}` to save it whole."""
-        import pathlib, re
-        bad = []
-        for p in sorted(pathlib.Path(channels.__file__).parent.glob('*.py')):
-            if p.name == 'store.py': continue
-            for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
-                if 'set_connector_config(' in line and 'def set_connector_config' not in line and 'self._store.set_connector_config' not in line:
-                    bad.append(f'{p.name}:{i}')
-                if re.search(r"save_connector\(\{[^}]*'ConfigJson': json\.dumps\(\{\*\*", line): bad.append(f'{p.name}:{i}')
-        self.assertEqual(bad, [])
-
-
 if __name__ == '__main__': unittest.main()

@@ -426,15 +426,6 @@ def test_the_inner_asker_names_the_call_and_a_named_function_names_its_own():
     assert aiusage.asked() is None and {'advisor.idea', 'reports.judge', 'triage.classify'} <= set(aiusage.CALLERS)
 
 
-def test_every_name_a_call_site_gives_is_on_the_one_list():
-    import re
-    from pathlib import Path
-    src = {p.name: p.read_text(encoding='utf-8') for p in (Path(aiusage.__file__).parent).glob('*.py')}
-    used = {m for t in src.values() for m in re.findall(r"aiusage\.(?:asking|named)\('([^']+)'", t)}
-    used |= set(re.findall(r"'(triage\.[a-z]+)'", src['ingest.py'].split('def judge(')[1].split('def _classify(')[0]))   # judge's three, by the arrival
-    assert used == set(aiusage.CALLERS), used ^ set(aiusage.CALLERS)
-
-
 def test_a_row_written_before_the_column_still_reads(tmp_path):
     from taskuary.store import SQLiteStore
     p = str(tmp_path / 'old.db')

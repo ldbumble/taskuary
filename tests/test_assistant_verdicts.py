@@ -19,13 +19,13 @@ def _store():
     s = MemoryStore()
     s.set_setting('calendar_enabled', '0', 't'); s.set_setting('owner_email', ME, 't')
     s.add_message({'ExternalId': 'm1', 'ConversationId': 'c1', 'Channel': 'email', 'SourceName': ME,
-                   'Subject': 'Fw: Resident Refund Request - Watson, Lisa', 'FromName': 'Nina',
+                   'Subject': 'Fw: Resident Refund Request - Hale, Nora', 'FromName': 'Nina',
                    'FromEmail': RIVKA, 'SentAt': _ago(), 'BodyText': 'the refund is still open', 'Status': 'filed'})
     return s
 
 
 CANDS = [{'key': 'asked:c1', 'kind': 'asked',
-          'facts': 'Nina asked today re "Resident Refund Request - Watson, Lisa": no answer from you.'}]
+          'facts': 'Nina asked today re "Resident Refund Request - Hale, Nora": no answer from you.'}]
 
 
 class VerdictsReachTheBrief(unittest.TestCase):
@@ -41,18 +41,18 @@ class VerdictsReachTheBrief(unittest.TestCase):
     def test_it_matches_the_SOURCE_not_the_models_paraphrase(self):
         """The one that got through. A subject-scoped verdict is matched against the words it was
         learned from - "resident refund request approved" - and a candidate's `facts` is the
-        model's summary of a thread: "Barnes and Watson stall the same way" carries none of them.
+        model's summary of a thread: "Barnes and Hale stall the same way" carries none of them.
         So the ruling missed and the brief raised a subject the owner had closed. The threads and
         subject lines the model is handed are what the matcher reads now."""
         s = _store()
         s.add_message({'ExternalId': 'refund1', 'ConversationId': 'c-ref', 'Channel': 'email',
-                       'SourceName': ME, 'Subject': 'RE: Resident Refund Request - Watson, Lisa',
+                       'SourceName': ME, 'Subject': 'RE: Resident Refund Request - Hale, Nora',
                        'FromName': 'Nina', 'FromEmail': RIVKA, 'SentAt': _ago(),
                        'BodyText': 'still waiting for a response', 'Status': 'filed'})
         put_note(s, {'Scope': 'subject', 'ScopeKey': 'resident refund request approved',
                       'Note': 'resident refunds are not ours', 'Active': 1, 'CreatedBy': 'owner'})
         paraphrase = [{'key': 'asked:c-ref', 'kind': 'asked',
-                       'facts': 'Barnes and Watson stall the same way: the BOM answers in-thread '
+                       'facts': 'Barnes and Hale stall the same way: the BOM answers in-thread '
                                 'and Nina threatens rejection.'}]
         text = assistant.inputs(s, paraphrase)
         self.assertIn('WHAT THE OWNER HAS ALREADY DECIDED', text)

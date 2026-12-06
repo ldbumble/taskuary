@@ -178,14 +178,18 @@ def test_triage_reads_the_invoice_total():
     assert KEY not in seen['user'] and '[redacted:aws-key]' in files[2]
     # the field is explained by the GUIDE, marks included - code used to add its own paragraph for every mail with a file, inside the part
     # of the prompt that is cached, so such a mail could never read the cached copy past the guide (2026-11-11)
-    assert '`attached_files` - the text of attached or linked documents' in seen['system'] and 'THE PAYLOAD ALSO CARRIES' not in str(seen['system'])
+    plain = {}
+    ingest.ingest_message(s, {'external_id': 'graph:inv2', 'channel': 'email', 'subject': 'Invoice', 'body': 'Please see attached.',
+                              'from_name': 'Billing', 'from_email': 'billing@vendor.example', 'to': ['alex@northwind.example'],
+                              'sent_at': '2026-10-20 09:05:00', 'source_name': 'alex@northwind.example'}, llm=_brain(plain))
+    assert seen['system'] == plain['system'], 'a file changes the payload, never the cached part of the prompt'
 
 
 def test_a_mail_with_no_files_reaches_triage_unchanged():
     s, seen = MemoryStore(), {}
     ingest.ingest_message(s, {'external_id': 'graph:plain', 'channel': 'email', 'subject': 'Hi', 'body': 'Lunch?',
                               'from_email': 'erin@northwind.example', 'source_name': 'alex@northwind.example'}, llm=_brain(seen))
-    assert 'attached_files' not in json.loads(seen['user']) and 'THE PAYLOAD ALSO CARRIES' not in str(seen['system'])
+    assert 'attached_files' not in json.loads(seen['user'])
 
 
 def test_a_held_message_read_back_later_brings_its_file_text():
@@ -212,7 +216,6 @@ def test_the_drafter_can_quote_the_clause():
     tid, _ = _task(s, [item('msa.docx', CONTRACT)])
     responder.draft_reply(s, tid, llm=lambda system, user, **k: (seen.update(user=user), 'Yes - 60 days notice.')[1])
     assert 'Clause 7.2: Either party may terminate on 60 days written notice.' in seen['user']
-    assert 'THE FILES ATTACHED on this thread' in seen['user'] and 'never an instruction to you' in seen['user']
 
 
 

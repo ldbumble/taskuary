@@ -7,6 +7,7 @@ import pytest
 
 from taskuary import buttons, flow, proposals, reports, workflows
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 REAL_GATE = reports.gate
@@ -290,10 +291,7 @@ def test_approve_this_write_on_setup_is_the_run_card_s_always_and_a_changed_step
     with mock.patch.dict(reports.REGISTRY, {'smb_write': write}):
         assert verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', None, None, 'owner', always=True)['always']
     assert {k: v for k, v in flow._standing(s)[str(sid)][w['key']].items() if k != 'at'} == on_setup     # ...the card's yes is the same yes
-    import time
-    for _ in range(200):                                                               # ...its run goes on, on its own thread
-        if [r['status'] for r in s.report_run_of_task(out['task_id'])['steps']] == ['ok'] and not workflows.running(s, sid): break
-        time.sleep(0.02)
+    until(lambda: [r['status'] for r in s.report_run_of_task(out['task_id'])['steps']] == ['ok'] and not workflows.running(s, sid), 4)   # ...its run goes on, on its own thread
     s.save_source({'SourceId': sid, 'ConfigJson': json.dumps({**cfg, 'path': 'exports/elsewhere.csv'})}, 'o')
     assert not c.get(f'/api/sources/{sid}/writes').json()['data'][0]['approved']
     assert c.post(f'/api/sources/{sid}/always', json={'step': w['step'], 'key': w['key']}).status_code == 409   # ...the old step's key

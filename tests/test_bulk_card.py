@@ -13,6 +13,8 @@ from taskuary import bulkcard, card, cardqueue, conversation, events, general, g
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
+from tests.waiting import next_second
+from tests.waiting import stays, until
 
 c = TestClient(server.app)
 REPO = 'northwind/ledger'
@@ -56,7 +58,7 @@ class GitHub:
     "A stand-in GitHub: closes what it is asked to, refuses the numbers in `bad`, and can be slow."
     def __init__(self, bad=(), delay=0.): self.closed, self.bad, self.delay = [], set(bad), delay
     def patch(self, url, **kw):
-        time.sleep(self.delay); n = int(url.rsplit('/', 1)[1])
+        time.sleep(self.delay); n = int(url.rsplit('/', 1)[1])         # the sleep is the point: a slow GitHub, so a cancel lands mid-run
         if n in self.bad: return SimpleNamespace(status_code=410, text='issue was deleted', ok=False, json=lambda: {'message': 'issue was deleted'})
         self.closed.append(n); return SimpleNamespace(status_code=200, text='{}', ok=True, json=lambda: {'number': n, 'state': 'closed'})
 
@@ -212,11 +214,9 @@ def test_cancel_stops_the_rest_and_what_was_not_run_still_waits_on_the_card():
     w1, w2 = hears(told)
     with mock.patch.object(github.requests, 'patch', gh.patch), w1, w2:
         bulkcard.run(s, out['batch'])
-        end = time.time() + 20
-        while bulkcard.state(s, out['batch'])['done'] < 5 and time.time() < end: time.sleep(0.01)
+        assert until(lambda: bulkcard.state(s, out['batch'])['done'] >= 5, 20, step=0.01)
         bulkcard.cancel(s, out['batch'])
-        while bulkcard.state(s, out['batch'])['state'] != 'stopped' and time.time() < end: time.sleep(0.02)
-        while not told and time.time() < end: time.sleep(0.02)
+        assert until(lambda: bulkcard.state(s, out['batch'])['state'] == 'stopped', 20) and until(lambda: told, 20)
     st = bulkcard.state(s, out['batch'])
     assert st['state'] == 'stopped' and 5 <= st['done'] < 40
     waiting = [r for r in bulkcard.rows(s, out['batch']) if r['Status'] == 'pending']
@@ -343,14 +343,14 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose_email', items=emails(5))
     s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:00', DraftAt='2026-11-16 09:00:00' WHERE Batch=?", (out['batch'],))
-    time.sleep(1.1)                                                     # (a stamp is a whole second: his line comes after the task's mail)
+    next_second()                                                       # (a stamp is a whole second: his line comes after the task's mail)
     general.wait_line(s, tid, 'hold off - I want to change the wording', line_id='l-hold')
     assert len(proposals.written_past(s, tid)) == 5
     sent = []
     with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(1) or {'channel': 'email'}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'):
         r = c.post(f"/api/reviews/batch/{out['batch']}/run", json={'skip': []})
-        time.sleep(0.5)
+        assert stays(lambda: sent == [])
     assert r.status_code == 409 and 'hold off' in r.json()['detail'], r.json()
     assert sent == [] and bulkcard.state(s, out['batch'])['state'] == 'idle'
     assert len(proposals.written_past(s, tid)) == 5, 'it stays greyed where it stood'
@@ -363,16 +363,14 @@ def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose_email', items=emails(6))
     sent, told, slow = [], [], bulkcard.running
-    def send(*a, **k): time.sleep(0.02); sent.append(k.get('to')); return {'channel': 'email', 'to': k.get('to') or []}
+    def send(*a, **k): time.sleep(0.02); sent.append(k.get('to')); return {'channel': 'email', 'to': k.get('to') or []}      # the sleep is the point: a send takes time, so the two runs overlap
     with mock.patch.object(outbound, 'send_out', send), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
          hears(told)[0], hears(told)[1], \
-         mock.patch.object(bulkcard, 'running', lambda *a: (slow(*a), time.sleep(0.05))[0]):      # ...both presses read it before either marks it
+         mock.patch.object(bulkcard, 'running', lambda *a: (slow(*a), time.sleep(0.05))[0]):      # the sleep is the point: both presses read it before either marks it
         presses = [threading.Thread(target=bulkcard.run, args=(s, out['batch'])) for _ in range(2)]
         for t in presses: t.start()
         for t in presses: t.join()
-        end = time.time() + 10
-        while not told and time.time() < end: time.sleep(0.02)
-        time.sleep(0.3)
+        assert until(lambda: told) and stays(lambda: len(told) == 1), told
     st = bulkcard.state(s, out['batch'])
     assert (st['done'], st['failed']) == (6, 0) and len(sent) == 6, st
     assert len(told) == 1 and '6 done, 0 failed' in told[0], told
@@ -456,7 +454,7 @@ def test_a_line_typed_over_the_cards_greys_each_where_it_stood():
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='Done', text='Gail - the ten went out.')['review_id']
     first = bulkcard.rows(s, bulk['batch'])[0]['ReviewId']
     assert chat_cards(s, tid) == {first: ('batch', 'pending')}, 'one waits on his screen; the note is kept behind it'
-    time.sleep(1.1)                                                                      # (a stamp is a whole second)
+    next_second()                                                                        # (a stamp is a whole second)
     general.wait_line(s, tid, 'wait - leave out the corner lots', line_id='l-corner')
     assert chat_cards(s, tid) == {first: ('batch', 'passed')}, 'greyed where it stood; the note never drawn'
     proposals.set_aside_drafts(s, tid, time.time())                                      # ...as its agent hears the line
@@ -480,7 +478,7 @@ def test_a_bulk_card_kept_behind_another_and_written_past_is_never_drawn():
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='First', text='Gail - the letters go out next.')['review_id']
         first = bulkcard.rows(s, call(tid, 'propose_email', items=emails(10))['batch'])[0]['ReviewId']
     assert chat_cards(s, tid) == {note: ('slot', 'pending')}, 'one waits on his screen; the bulk card is kept behind it'
-    time.sleep(1.1)
+    next_second()
     general.wait_line(s, tid, 'hold everything', line_id='l-hold-all')
     assert chat_cards(s, tid) == {note: ('slot', 'passed')}, 'the bulk card, never on his screen, is never drawn'
     proposals.set_aside_drafts(s, tid, time.time())
@@ -496,7 +494,7 @@ def test_a_bulk_card_that_waited_its_turn_then_stood_and_went_stays_where_it_sto
     send = mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
     with send, mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(general, 'approved', lambda *a, **k: 'woke'):
         assert verdicts.decide(s, s.get_review(note), 'approve')['ok']
-    time.sleep(1.1); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Sent to Gail; the letters are next.')
+    next_second(); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Sent to Gail; the letters are next.')
     assert chat_cards(s, tid)[first] == ('batch', 'pending'), 'its turn came'
     with send, mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
         press(s, bulk['batch'])
@@ -698,10 +696,8 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to='gail@northwind.example',
                                                             subject='The ledger portal', text='It is live. Alex')), daemon=True)
         t.start()
-        end = time.time() + 10
-        while not (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))) and time.time() < end: time.sleep(.05)
-        [rv] = rows
-        time.sleep(1.5)
+        [rv] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+        assert until(lambda: presswait.holding(rv['ReviewId']))
         assert t.is_alive() and not got and presswait.holding(rv['ReviewId']), 'the call waits at the card'
         assert presswait.task_held(s, tid), 'and the task is his to move while it does (taskstate)'
         # ...ONE READING ON EVERY SURFACE (general.needs_him): the header and the rail read his move, and the chat no agent at work over it
@@ -733,9 +729,8 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
     def raise_(text, to):
         got = {}
         t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to=to, subject='Overdue invoices', text=text)), daemon=True); t.start()
-        end = time.time() + 10
-        while not (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))) and time.time() < end: time.sleep(.05)
-        while not presswait.holding(rows[0]['ReviewId']) and time.time() < end: time.sleep(.05)
+        rows = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+        assert until(lambda: presswait.holding(rows[0]['ReviewId']))
         return t, got, s.get_review(rows[0]['ReviewId'])          # ...as it stands on his screen, its words filed
     def seen(rv2):
         assert general.needs_him(s, tid)['review'] == rv2['ReviewId']
@@ -771,8 +766,7 @@ def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():
         t = threading.Thread(target=lambda: got.update(call(tid, 'propose', kind='email', to='gail@northwind.example',
                                                             subject='The ledger portal', text='It is live. Alex')), daemon=True)
         t.start()
-        end = time.time() + 10
-        while not s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,)) and time.time() < end: time.sleep(.05)
+        assert until(lambda: s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
         sess.alive = False
         t.join(10)
     assert not t.is_alive() and got['ok'] and 'came_of_it' not in got, got

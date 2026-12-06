@@ -1,7 +1,6 @@
 """General work: assistant-ui and xterm are two renderers of one persistent session."""
 import json
 import threading
-import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,15 +10,16 @@ from fastapi.testclient import TestClient
 
 from taskuary import browserview, wrapup, general, handbook, llm, responder, server, terminal, waitroom
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def _answered(c, tid):
     "The chat's state once its turn has answered (a line answers when kept; its turn answers in the chat)."
-    end = time.time() + 15
-    while time.time() < end:
-        got = c.get(f'/api/tasks/{tid}/assistant').json()
-        if any(m['role'] == 'assistant' for m in got.get('messages') or []) and not general.at_work(tid): return got
-        time.sleep(0.05)
+    got = {}
+    def answered():
+        got.clear(); got.update(c.get(f'/api/tasks/{tid}/assistant').json())
+        return any(m['role'] == 'assistant' for m in got.get('messages') or []) and not general.at_work(tid)
+    until(answered, 15)
     return got
 
 
@@ -281,8 +281,7 @@ class SharedSessionTests(unittest.TestCase):
             session = general.start_session(store, tid)
             session.write('Do this from xterm\r')
             # the answer is filed before it is echoed to the screen: wait for both (CI's Windows box lost that race)
-            limit = time.time() + 10
-            while (len(general.history(store, tid)) < 2 or 'Done from terminal.' not in session.scrollback()) and time.time() < limit: time.sleep(.02)
+            until(lambda: len(general.history(store, tid)) >= 2 and 'Done from terminal.' in session.scrollback())
         self.assertEqual([m['role'] for m in general.history(store, tid)], ['user', 'assistant'])
         self.assertIn('Done from terminal.', session.scrollback())
 
@@ -620,7 +619,7 @@ class GeneralWaitroomTests(unittest.TestCase):
              mock.patch.object(general, 'start_session', return_value=fake) as start, \
              mock.patch.object(terminal, 'start_on_task') as coding:
             out = waitroom.add(store, tid, 'Compare the competitors', 'owner')
-            time.sleep(.05)
+            until(lambda: fake.send_prompt.called)
         self.assertEqual((out['state'], out['delivered']), ('restarted', 1))
         start.assert_called_once(); coding.assert_not_called(); fake.send_prompt.assert_called_once()
 

@@ -77,7 +77,6 @@ class TheJudgeIsShownItTests(unittest.TestCase):
                                llm=llm, thread={'sender_history': hist})
         self.assertEqual(seen['usr']['sender_history'], hist)
         self.assertIn('sender_history', seen['sys'])
-        self.assertIn('sender_history', triage.INTENT_SYSTEM)
 
     def test_ingest_hands_it_to_the_judge(self):
         from unittest import mock

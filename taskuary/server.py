@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import kinds as task_kinds
 from . import buttons, config, failures, spawn, words
 from . import store as store_mod
-from .store import SQLiteStore, by_sentence, is_goal, task_ref
+from .store import SQLiteStore, by_sentence, is_goal, request_reads, task_ref
 from .ingest import ingest_message, split_message, task_from_message
 from .reports import (PLANNED, REGISTRY, note_app_up, pair, render_report, resolve_cfg, run_due_reports, run_one)
 from . import agents as hub_agents
@@ -387,7 +387,7 @@ class _EncodedRoute(APIRoute):
             f = endpoint
             @functools.wraps(f)
             def endpoint(*a, **k):
-                out = f(*a, **k)
+                with request_reads(): out = f(*a, **k)          # ...each fact read once while the answer writes nothing (store._REQ)
                 return out if isinstance(out, Response) else _encoded(out)
         super().__init__(path, endpoint, **kw)
 
@@ -2203,8 +2203,8 @@ def preview_operation(oid: str):
     op = operations.get(store, oid)
     if not op or op['kind'] != 'report.create': raise HTTPException(404, 'nothing to preview')
     cfg = dict((op['params'] or {}).get('config') or {})
-    if scopes.kind_of(cfg.get('type'), cfg) != 'read':
-        raise HTTPException(422, f"{cfg.get('type')} writes to a system - a dry run could too; run it from Reports once created")
+    if scopes.kind_of(cfg.get('type'), cfg, None, store) != 'read':
+        raise HTTPException(422, f"{cfg.get('type')} writes to a system, or runs what you have not run before - a dry run would too; run it from Reports once created")
     for k in ('deliver', 'alert', 'triage', 'on_startup', 'cron', 'every_minutes', 'daily_at'): cfg.pop(k, None)
     return report_preview(cfg)
 
@@ -2422,7 +2422,8 @@ def trusted_list():
     "Every sender and organisation the owner trusted (senders.trusted) - Settings -> Agent permissions, with Remove."
     from . import flow, senders
     # ...and every routine step he always approved (flow.grant)
-    return {'data': senders.trusted(store) + flow.standing_list(store)}
+    from . import presspolicy
+    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store)}
 
 class UntrustBody(BaseModel):
     kind: str
@@ -2433,7 +2434,9 @@ def trusted_remove(body: UntrustBody, request: Request):
     from . import senders
     _owner_only(request, "taking back a trust is the owner's")
     from . import flow
-    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else senders.untrust(store, body.kind, body.key, ACTOR)):
+    from . import presspolicy
+    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.unpress(store, body.key, ACTOR) if body.kind == 'pressed_once'
+            else senders.untrust(store, body.kind, body.key, ACTOR)):
         raise HTTPException(404, 'that trust is not on file - it was taken back already')
     return {'ok': True}
 
@@ -3023,6 +3026,11 @@ def _demo_turn(task_id: int, text: str, line_id=None):
     if not demo.enabled() or general.is_dock(store.get_task(task_id)) or not str(text or '').strip(): return None
     said = demo.chat_turn(any(c.get('ActorType') == general.ASSISTANT_TYPE and c.get('Body') not in (demo.CHAT_TURN, demo.NEW_CHAT_TURN)
                               for c in store.list_comments(task_id)))
+    # ...heard as the real road hears it (general.take_line), so it stands in the chat where he typed it, the answer under it - kept unheard it
+    # waited by the box for a turn that never comes, under its own answer
+    from . import conversation
+    line_id = line_id or general.new_line_id()
+    conversation.hear(store, task_id, [line_id], standing=True, said=str(text).strip())
     store.add_comment(task_id, 'owner', general.USER_TYPE, str(text).strip(), line_id=line_id)
     store.add_comment(task_id, 'assistant', general.ASSISTANT_TYPE, said)
     return said
@@ -6979,7 +6987,8 @@ async def mcp_rpc(request: Request, task: int = 0):
     go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
-    holds = any(agenttools.holder(store, task, agenttools.aliased(n, {})[0]) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
+    # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
+    holds = any(agenttools.holder(store, task, agenttools.runs(n, (m.get('params') or {}).get('arguments'))) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
     try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:
@@ -7763,10 +7772,11 @@ def report_rerun(sid: int, request: Request):
         src = store.get_source(sid)
         if tid is None or not store.get_task(tid) or not src or src.get('Channel') != 'report':
             raise HTTPException(403, "agents cannot do this: running a report again is the owner's press, or the Assistant's")
-        from .workflows import rerun_card
-        try: q = rerun_card(store, tid, src)
+        # ...and one that only reads is read now, as its `routines` tool reads it (workflows.run_now - one rule, rule 9: a read runs with no card)
+        from .workflows import run_now
+        try: q = run_now(store, tid, src)
         except ValueError as e: raise HTTPException(422, str(e))
-        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202)
+        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202) if 'review' in q else {'ok': True, 'output': q['says']}
     return _rerun_report(sid)
 
 
@@ -9605,10 +9615,14 @@ def tool_run(body: dict, request: Request):
         tool = _mcp_tool(conn, body) if t == 'mcp' else None
         # ...and what the rulebook walls (his saved script) runs for no agent's call, a card for it or not - said with the way on
         from . import presspolicy as pp
-        if pp.outcome(k := scopes.kind_of(t, body, tool)) == pp.NEVER:
+        # ...judged with his stored facts (scopes.kind_of): somebody else's code he never pressed, a call past his spending limit for this task
+        on = wtid if wtid is not None else (body or {}).get('task_id')
+        if pp.outcome(k := scopes.kind_of(t, body, tool, store, on)) == pp.NEVER:
             from .agenttools import refusal
             raise HTTPException(403, refusal(pp.why(k), pp.way_on(k)))
-        why = scopes.reaches(t, body, tool)
+        why = scopes.reaches(t, body, tool, store, on)
+        # ...and a wait his stored fact decides is said on its card, in the rulebook's words - his card never reads as a plain look-up
+        if why and k in ('spend', 'unknown') and scopes.needs(t) == 'read': body = {**body, 'why': ' - '.join(x for x in (f'it {why}', str(body.get('why') or '').strip()) if x)}
         # ...unless he trusts the repository it acts on: the switch his pushes there already go by, the same answer as the shell's (shellgate.may)
         from . import shellgate
         if t in scopes.CODE_HOST and (card := shellgate.repo_card(store, (body or {}).get('repo'))) and card['ConnectorId'] == conn['ConnectorId']                 and shellgate.may(card, t): why = ''
@@ -9656,6 +9670,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
         return {'ok': False, 'error': failed('run_system', e, {**body, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
+    from . import presspolicy
+    presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
     return {'ok': True, 'headline': head, 'output': (out or '')[:20000]}
 
 def proposals_words(t: str, conn: dict, body: dict) -> str:
@@ -9665,15 +9681,23 @@ def proposals_words(t: str, conn: dict, body: dict) -> str:
     return proposals.tool_words(store, {**query_only(body), 'type': t, 'connector_id': conn['ConnectorId']})
 
 def _mcp_tool(conn, body):
-    """The MCP tool an agent named, as its own server describes it - None when the server cannot be asked or does not list it, which
-    scopes.reaches reads as "not read-only": a tool that cannot say what it is waits for the owner."""
+    """The MCP tool an agent named, as its one verdict reads ({'sends': bool|None}) - None when the server cannot be asked or does not list it,
+    which scopes.reaches reads as "not read-only": a tool that cannot say what it is waits for the owner."""
     from .mcp import list_tools
     from .reports import query_only, resolve_cfg
     try: hit = next((x for x in list_tools(resolve_cfg(store, {**query_only(body), 'type': 'mcp', 'connector_id': conn['ConnectorId']}))
                      if x['name'] == (body or {}).get('tool')), None)
     except Exception as e:
         logger.info(f'mcp tool list for an agent call failed ({e}) - it waits for the owner'); return None
-    return {'annotations': {'readOnlyHint': True}} if hit and hit.get('read_only') else None
+    if not hit: return None
+    # ...and what it is is the ONE verdict every road reads (sendfilter.sends): his correction, its server's own annotation, else the send
+    # filter's judgement of its own words, kept - a read its server never marked runs here as it does on his CLI's server
+    from . import sendfilter
+    try: v = sendfilter.sends(store, conn.get('Name') or 'mcp', {'name': hit['name'], 'description': hit.get('description') or '',
+                                                                 'annotations': hit.get('annotations') or ({'readOnlyHint': True} if hit.get('read_only') else {})})
+    except Exception as e:
+        logger.info(f'mcp tool not judged for an agent call ({e}) - it waits for the owner'); return None
+    return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
 _NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write')

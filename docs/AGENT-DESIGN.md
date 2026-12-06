@@ -145,8 +145,15 @@ recommendations, build it":
   branch -D / a remote delete, a database DROP / DELETE / TRUNCATE, a push to the default branch, a merge, a release, a package
   published (#2), a pull request opened or a comment from the shell (#3), every write or send on a connector (locked rule 9), an outside
   tool that sends, data sent off the allowlist, a change to the system, what cannot be read until it runs - and every safety ask the
-  agent's own CLI raises, which Taskuary never answers for him.
-- **Never, with the way on:** a payment - he pays on the page himself (#5, hand_over); his secrets and Taskuary's own data; another
+  agent's own CLI raises, which Taskuary never answers for him. Also (2026-12-06): an apply, a deploy or an upgrade of what is running
+  through a cloud's or a cluster's own CLI, as shipping; somebody else's code (an Apify actor) until he has pressed that one once; and a
+  call that spends, once its task is past the limit he set under Settings → Agent permissions (none set: it runs).
+- **The same database change has two answers, on purpose** (the owner, 2026-12-06: "keep both"): from the shell, an UPDATE with its WHERE,
+  an INSERT or a GRANT he asked for runs - the shell is his machine and his own client; through a connection it waits, because a
+  connection is his saved sign-in to a system, and rule 9 says every write there waits. A write by `curl` to any site but a code host's
+  API runs for the same reason.
+- **Never, with the way on:** a payment - he pays on the page himself (#5, hand_over); his secrets and Taskuary's own data (a value AWS's
+  own API model marks sensitive is kept out of every answer of the AWS connection, the rest of the answer read as before); another
   profile's; a stranger's task driving his browser or desktop; his saved scripts from an agent's call.
 
 A held call **waits at the call** like Claude CLI's own permission prompt (`presswait.py`): the card is drawn at once, his Approve

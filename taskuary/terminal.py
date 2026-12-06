@@ -361,7 +361,7 @@ class Term:
         # no arguments to know which agent, task and checkout it is speaking for
         self.pty = _pty(his)(
             argv, cwd, rows, cols, {**terminal_host_env(argv, self.sid), **_bv.env(self.sid),
-                                    **session_env(agent or label, task_id, cwd, sid=self.sid, stranger=mode != 'full'), **(env or {})}, mode != 'full', his)
+                                    **session_env(agent or label, task_id, cwd, sid=self.sid, stranger=mode != 'full'), **(env or {})}, mode != 'full', **({'his': True} if his else {}))
         self.alive = True
         # started LAST, and store comes in through the constructor: a CLI that dies immediately
         # used to reach keep() before the caller had handed the session anywhere to file itself

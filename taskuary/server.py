@@ -2203,8 +2203,8 @@ def preview_operation(oid: str):
     op = operations.get(store, oid)
     if not op or op['kind'] != 'report.create': raise HTTPException(404, 'nothing to preview')
     cfg = dict((op['params'] or {}).get('config') or {})
-    if scopes.kind_of(cfg.get('type'), cfg) != 'read':
-        raise HTTPException(422, f"{cfg.get('type')} writes to a system - a dry run could too; run it from Reports once created")
+    if scopes.kind_of(cfg.get('type'), cfg, None, store) != 'read':
+        raise HTTPException(422, f"{cfg.get('type')} writes to a system, or runs what you have not run before - a dry run would too; run it from Reports once created")
     for k in ('deliver', 'alert', 'triage', 'on_startup', 'cron', 'every_minutes', 'daily_at'): cfg.pop(k, None)
     return report_preview(cfg)
 
@@ -2422,7 +2422,8 @@ def trusted_list():
     "Every sender and organisation the owner trusted (senders.trusted) - Settings -> Agent permissions, with Remove."
     from . import flow, senders
     # ...and every routine step he always approved (flow.grant)
-    return {'data': senders.trusted(store) + flow.standing_list(store)}
+    from . import presspolicy
+    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store)}
 
 class UntrustBody(BaseModel):
     kind: str
@@ -2433,7 +2434,9 @@ def trusted_remove(body: UntrustBody, request: Request):
     from . import senders
     _owner_only(request, "taking back a trust is the owner's")
     from . import flow
-    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else senders.untrust(store, body.kind, body.key, ACTOR)):
+    from . import presspolicy
+    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.unpress(store, body.key, ACTOR) if body.kind == 'pressed_once'
+            else senders.untrust(store, body.kind, body.key, ACTOR)):
         raise HTTPException(404, 'that trust is not on file - it was taken back already')
     return {'ok': True}
 
@@ -9606,10 +9609,14 @@ def tool_run(body: dict, request: Request):
         tool = _mcp_tool(conn, body) if t == 'mcp' else None
         # ...and what the rulebook walls (his saved script) runs for no agent's call, a card for it or not - said with the way on
         from . import presspolicy as pp
-        if pp.outcome(k := scopes.kind_of(t, body, tool)) == pp.NEVER:
+        # ...judged with his stored facts (scopes.kind_of): somebody else's code he never pressed, a call past his spending limit for this task
+        on = wtid if wtid is not None else (body or {}).get('task_id')
+        if pp.outcome(k := scopes.kind_of(t, body, tool, store, on)) == pp.NEVER:
             from .agenttools import refusal
             raise HTTPException(403, refusal(pp.why(k), pp.way_on(k)))
-        why = scopes.reaches(t, body, tool)
+        why = scopes.reaches(t, body, tool, store, on)
+        # ...and a wait his stored fact decides is said on its card, in the rulebook's words - his card never reads as a plain look-up
+        if why and k in ('spend', 'unknown') and scopes.needs(t) == 'read': body = {**body, 'why': ' - '.join(x for x in (f'it {why}', str(body.get('why') or '').strip()) if x)}
         # ...unless he trusts the repository it acts on: the switch his pushes there already go by, the same answer as the shell's (shellgate.may)
         from . import shellgate
         if t in scopes.CODE_HOST and (card := shellgate.repo_card(store, (body or {}).get('repo'))) and card['ConnectorId'] == conn['ConnectorId']                 and shellgate.may(card, t): why = ''
@@ -9657,6 +9664,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
         return {'ok': False, 'error': failed('run_system', e, {**body, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
+    from . import presspolicy
+    presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
     return {'ok': True, 'headline': head, 'output': (out or '')[:20000]}
 
 def proposals_words(t: str, conn: dict, body: dict) -> str:

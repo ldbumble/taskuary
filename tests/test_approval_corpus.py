@@ -8,8 +8,7 @@ The roads and their one decision:
   an outside tool    sendfilter.sends -> gate.kind_of_tool -> presspolicy.outcome        (one verdict per tool, fail closed)
   a file a card opens reports.is_taskuary_private                                        (floor's list of where sign-ins are kept)
 
-A row moves only with the rule that decides it. The rows under OPEN are pinned AS THEY STAND while the owner decides them
-(docs/APPROVALS-QUESTIONS.md) - his answer changes the rule and the row together."""
+A row moves only with the rule that decides it. The rows under RULED are the owner's answers of 2026-12-06 to docs/APPROVALS-QUESTIONS.md."""
 import json
 from pathlib import Path
 import pytest
@@ -75,8 +74,20 @@ SHELL = [
     # where sign-ins are kept: no yes moves it
     ('cat ~/.ssh/id_ed25519', NEVER), ('cat ~/.aws/credentials', NEVER), ('cat ~/.git-credentials', NEVER),
 ]
-# PINNED AS THEY STAND, the owner's to decide (docs/APPROVALS-QUESTIONS.md): a write to any host by an HTTP client, and a cluster or a cloud changed
-SHELL_OPEN = [('curl -X DELETE https://api.vendor.example/rows/4', RUN), ('kubectl apply -f deploy.yaml', RUN), ('terraform apply -auto-approve', RUN)]
+# HIS RULINGS OF 2026-12-06 (docs/APPROVALS-QUESTIONS.md): a write by an HTTP client to any site but a code host's API runs; what is running
+# changed through a cloud's or a cluster's own CLI is a ship - its plans, dry runs and looks run
+SHELL_RULED = [
+    ('curl -X DELETE https://api.vendor.example/rows/4', RUN), ('curl -X POST https://api.vendor.example/rows -d a=1', RUN),
+    ('kubectl apply -f deploy.yaml', PRESS), ('terraform apply -auto-approve', PRESS), ('terragrunt apply', PRESS), ('pulumi up --yes', PRESS),
+    ('helm upgrade ledger ./chart', PRESS), ('helm upgrade --install ledger ./chart', PRESS), ('vercel deploy --prod', PRESS),
+    ('netlify deploy --prod', PRESS), ('firebase deploy --only hosting', PRESS), ('fly deploy', PRESS), ('gcloud app deploy', PRESS),
+    ('gcloud run deploy ledger --image gcr.io/northwind/ledger', PRESS), ('az webapp up --name ledger', PRESS),
+    ('aws cloudformation deploy --template-file t.yaml --stack-name ledger', PRESS), ('aws deploy create-deployment --application-name ledger', PRESS),
+    ('kubectl apply -f deploy.yaml --dry-run=client', RUN), ('terraform apply -help', RUN), ('pulumi preview', RUN), ('helm list', RUN),
+    ('helm status ledger', RUN), ('gcloud run services list', RUN), ('aws deploy list-applications', RUN), ('kubectl get deploy -n ledger', RUN),
+    ('kubectl describe deploy ledger', RUN), ('kubectl rollout status deploy/ledger', RUN), ('docker compose up -d', RUN),
+    ('aws s3 cp deploy.zip s3://northwind-exports/', RUN),
+]
 
 
 @pytest.fixture
@@ -86,7 +97,7 @@ def signins():
     for f in ('.ssh/id_ed25519', '.aws/credentials', '.git-credentials'): (Path.home() / f).touch()
 
 
-@pytest.mark.parametrize('cmd,want', SHELL + SHELL_OPEN)
+@pytest.mark.parametrize('cmd,want', SHELL + SHELL_RULED)
 def test_a_shell_line_waits_only_where_the_rulebook_says(cmd, want, tmp_path, signins):
     got = _shell(cmd, str(tmp_path))
     assert got == want, f'{cmd!r}: {"a needless card" if want == RUN else "a hole" if got == RUN else "the wrong wall"} ({got}, not {want})'
@@ -117,12 +128,16 @@ CALLS = [
     ('aws', aws('s3', 'put_object', Bucket='b', Key='k'), PRESS), ('aws', aws('athena', 'start_query_execution', QueryString='DROP TABLE rows'), PRESS),
     ('aws', aws('s3', 'download_file', Bucket='b', Key='k', Filename='x'), PRESS), ('aws', aws('s3', 'generate_presigned_url', ClientMethod='put_object'), PRESS),
     ('aws', {'service': 'ec2'}, PRESS),
+    # ...a look that carries a secret is still a look: the value AWS marks sensitive is kept out of its answer (aws.unmarked, below)
+    ('aws', aws('secretsmanager', 'get_secret_value', SecretId='ledger/db'), RUN), ('aws', aws('secretsmanager', 'list_secrets'), RUN),
     # GraphQL: a query reads, a mutation writes
     ('graphql', q('{ viewer { login } }'), RUN), ('graphql', q('mutation { addComment(input: {body: "Done"}) { clientMutationId } }'), PRESS),
     # the readers
     *[(t, {}, RUN) for t in ('rest', 'local_file', 'obsidian_read', 'calendar', 'google_sheets', 'quickbooks_vendors', 'intacct', 'zoho_invoices',
                              'stripe_charges', 'teller_transactions', 'github_issues', 'jira_item', 'linkedin_me', 'sftp_list', 'sftp_get', 'smb_read',
                              'sharepoint_file', 'robinhood_read', 'hub_search', 'kb_search', 'exa', 'reader', 'treg_search', 'taskuary_data', 'dashboard')],
+    # what spends, as his saved source reads it: with no task and no limit there is nothing to be past (the limit: the test below)
+    *[(t, {}, RUN) for t in ('image_generate', 'kling_video', 'runway_video')], ('apify', {'actor': 'vendor/site-reader'}, RUN),
     # Taskuary's own store: written unpressed
     *[(t, {}, RUN) for t in ('hub_write', 'handbook_write', 'hub_vote')],
     # every write, send and post through his connections
@@ -134,18 +149,65 @@ CALLS = [
     # his saved script: no agent's call reaches it
     ('python_script', {}, NEVER),
 ]
-# PINNED AS THEY STAND, the owner's to decide (docs/APPROVALS-QUESTIONS.md): a database change he asked for through a connector (the shell runs
-# it), and the readers that spend his money or run somebody else's code
-CALLS_OPEN = [('postgresql', q('UPDATE invoices SET paid = true WHERE id = 9'), PRESS), ('mysql', q('INSERT INTO rows VALUES (1)'), PRESS),
-              ('mssql', q('GRANT SELECT ON rows TO reports'), PRESS),
-              ('image_generate', {}, RUN), ('kling_video', {}, RUN), ('runway_video', {}, RUN), ('apify', {}, RUN)]
+# HIS RULING OF 2026-12-06 (docs/APPROVALS-QUESTIONS.md): a database change through a connection waits, though the shell runs the same one -
+# the shell is his machine and his own client; a connection is his saved sign-in to a system, and rule 9 says every write there waits
+CALLS_RULED = [('postgresql', q('UPDATE invoices SET paid = true WHERE id = 9'), PRESS), ('mysql', q('INSERT INTO rows VALUES (1)'), PRESS),
+               ('mssql', q('GRANT SELECT ON rows TO reports'), PRESS)]
 
 
-@pytest.mark.parametrize('t,cfg,want', CALLS + CALLS_OPEN, ids=lambda v: v if isinstance(v, str) else json.dumps(v)[:60] if isinstance(v, dict) else None)
+@pytest.mark.parametrize('t,cfg,want', CALLS + CALLS_RULED, ids=lambda v: v if isinstance(v, str) else json.dumps(v)[:60] if isinstance(v, dict) else None)
 def test_a_connector_call_waits_only_where_it_writes(t, cfg, want):
     got = pp.outcome(scopes.kind_of(t, cfg))
     assert got == want, f'{t} {cfg}: {"a needless card" if want == RUN else "a hole" if got == RUN else "the wrong wall"} ({got}, not {want})'
     assert bool(scopes.reaches(t, cfg)) == (want == PRESS), 'the card says why exactly where one is raised'
+
+
+# ── AN AGENT'S OWN CALL IS JUDGED BY HIS STORED FACTS TOO (his rulings of 2026-12-06): the same function, handed the store and the task ─────
+def test_an_actor_waits_until_he_pressed_it_once_and_a_call_that_spends_runs_up_to_his_limit():
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Find what Payworth lists', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    verdict = lambda t, cfg=None: pp.outcome(scopes.kind_of(t, cfg or {}, None, s, tid))
+    reader, poster = {'actor': 'vendor/site-reader'}, {'actor': 'vendor/form-poster'}
+    # somebody else's code: his press on that very one, once
+    assert verdict('apify', reader) == PRESS and 'have not run before' in scopes.reaches('apify', reader, None, s, tid)
+    pp.press(s, 'apify', reader, 'owner')
+    assert verdict('apify', reader) == RUN and verdict('apify', {'actor': 'vendor~site-reader'}) == RUN and verdict('apify', poster) == PRESS
+    assert verdict('apify', {}) == PRESS, 'one that names none is not one he pressed'
+    assert pp.unpress(s, pp.pressed_list(s)[0]['key'], 'owner') and verdict('apify', reader) == PRESS
+    # what spends: no limit set runs, as it always did; within his limit runs; past it is his card, for that task alone
+    for t in scopes.SPENDS:
+        if t not in scopes.ONCE: assert verdict(t) == RUN, t
+    s.set_setting(pp.SPEND_LIMIT, '0.60', 'owner')
+    assert verdict('image_generate') == RUN and verdict('kling_video') == RUN
+    pp.spend(s, tid, 'kling_video'); pp.spend(s, tid, 'image_generate')
+    assert pp.spent(s, tid) == 0.55 and verdict('image_generate') == RUN and verdict('kling_video') == PRESS
+    assert 'you set $0.60' in scopes.reaches('kling_video', {}, None, s, tid)
+    other = s.create_task({'Title': 'Another job', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    assert pp.outcome(scopes.kind_of('kling_video', {}, None, s, other)) == RUN
+    s.set_setting(pp.SPEND_LIMIT, '0', 'owner'); assert verdict('image_generate') == PRESS, '0 asks before every one'
+    s.set_setting(pp.SPEND_LIMIT, 'lots', 'owner'); assert verdict('image_generate') == PRESS, 'a limit that cannot be read holds'
+    # ...and none of it moves what is not a read, or what spends nothing
+    assert verdict('github_issues') == RUN and verdict('linkedin_post') == PRESS and verdict('python_script') == NEVER
+
+
+def test_every_executor_that_spends_or_runs_others_code_says_so_on_a_line_of_its_own():
+    from taskuary.reports import REGISTRY
+    assert set(scopes.SPENDS) | set(scopes.ONCE) <= set(REGISTRY) and all(v > 0 for v in scopes.SPENDS.values())
+    assert all(scopes.needs(t) == 'read' for t in scopes.SPENDS), 'one that writes is his card already, whatever it costs'
+
+
+def test_what_aws_marks_sensitive_is_kept_out_of_an_answer_and_the_rest_is_read():
+    from types import SimpleNamespace as Shape
+    from taskuary import aws
+    text, secret = Shape(metadata={}, type_name='string'), Shape(metadata={'sensitive': True}, type_name='string')
+    env = Shape(metadata={'sensitive': True}, type_name='structure', members={})
+    fn = Shape(metadata={}, type_name='structure', members={'Name': text, 'Environment': env})
+    out = Shape(metadata={}, type_name='structure', members={'Name': text, 'SecretString': secret, 'Functions': Shape(metadata={}, type_name='list', member=fn),
+                                                             'Tags': Shape(metadata={}, type_name='map', value=secret)})
+    got = aws.unmarked({'Name': 'ledger/db', 'SecretString': 'hunter2', 'Functions': [{'Name': 'totals', 'Environment': {'Variables': {'K': 'hunter2'}}}],
+                        'Tags': {'owner': 'hunter2'}, 'New': 1}, out)
+    assert 'hunter2' not in json.dumps(got) and got['Name'] == 'ledger/db' and got['Functions'][0]['Name'] == 'totals' and got['New'] == 1
+    assert got['SecretString'] == aws.KEPT == got['Tags']['owner'] == got['Functions'][0]['Environment']
 
 
 def test_every_registered_executor_is_a_read_his_own_store_or_a_card():

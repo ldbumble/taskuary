@@ -1,8 +1,8 @@
-# What waits for your press: the questions only you can answer
+# What waits for your press: the questions, and your rulings
 
-The permission audit of 2026-12-06 found places where two of your own rules give two answers for the same act. Nothing below was changed.
-Each one is pinned as it stands today in `tests/test_approval_corpus.py` (the rows under `SHELL_OPEN` and `CALLS_OPEN`), so your answer
-changes one rule and its rows together.
+The permission audit of 2026-12-06 found places where two of your own rules gave two answers for the same act. You ruled on each the same
+day. Every ruling is one rule in one place, with its rows in `tests/test_approval_corpus.py` (`SHELL_RULED`, `CALLS_RULED` and the tests
+under them).
 
 The two rules that meet:
 
@@ -10,78 +10,66 @@ The two rules that meet:
 - **Your shell ruling (2026-11-30 / 12-01)** - on your own machine "only real dangerous things need approval": destruction, shipping,
   speaking for you and system changes wait; a change you asked for runs.
 
-## 1. A database change you asked for: card, or run?
+## 1. A database change you asked for - RULED: keep both
 
-Today the same statement has two answers. In the shell, `psql -c "UPDATE invoices SET paid = true WHERE id = 9"` runs. Through the
-Postgres connection, the same UPDATE is a card. So are INSERT, GRANT and CREATE. Both roads agree that DROP, TRUNCATE and a DELETE or
-UPDATE with no WHERE wait.
+In the shell, `psql -c "UPDATE invoices SET paid = true WHERE id = 9"` runs. Through the Postgres connection, the same UPDATE is a card;
+so are INSERT, GRANT and CREATE. Both roads hold DROP, TRUNCATE and a DELETE or UPDATE with no WHERE.
 
-**Recommendation: keep both as they are, and say why in rule 9.** The shell is your machine and your client; the connection is your
-saved sign-in to a system, and rule 9 already says every write there waits.
+Why two answers: the shell is your machine and your own client; a connection is your saved sign-in to a system, and rule 9 says every
+write there waits. The rule: a SQL statement through a connection waits unless it is provably one read (`db.read_only`, read by
+`databases.kind`). Said in `docs/AGENT-DESIGN.md`.
 
-The rule that would decide it, either way, is one line in one place:
+## 2. A write sent by `curl` to any site - RULED: leave it running
 
-- *Keep:* "a SQL statement through a connection waits unless it is provably one read (`db.read_only`)" - what `databases.kind` does now.
-- *Follow the shell:* "a SQL statement through a connection waits only where it destroys data (`shellgate.destroys`)" - `databases.kind`
-  would call that one function, and the shell and the connection could never drift again.
+`curl -X POST` or `curl -X DELETE` to any host runs, except to GitHub's and GitLab's APIs, which wait. Nothing changed.
 
-## 2. A write sent by `curl` to any site: card, or run?
+## 3. `kubectl apply`, `terraform apply`, `helm upgrade`, `vercel deploy` - RULED: they wait, as shipping
 
-Today `curl -X POST` or `curl -X DELETE` to any host runs, except to GitHub's and GitLab's APIs, which wait. Your REST connection can only
-GET. So an agent that cannot change a system through your connection can change it from the shell, if it holds a key.
+An apply, a deploy, an upgrade or an `up` through a cloud's or a cluster's own CLI is a ship, like a push to main. The rule is one set
+beside the destroy verbs (`shellgate._APPLY`, read by `_applied`): the word must be the subcommand's own verb. So these still run with no
+card: `terraform plan`, a `--dry-run`, `helm list`, `kubectl get deploy` (a look that names a thing), `aws deploy list-applications`.
 
-**Recommendation: leave it running.** Your 12-01 ruling named exactly this ("a POST to any other host runs"), a script can do the same and
-no grammar can read a script, and the agent only holds the keys you put in its folder.
+Known edges: `kubectl rollout restart` and a bare `vercel` (which deploys) are not held - neither carries one of the four verbs.
+`az upgrade`, which updates the az program itself, is held.
 
-The rule that would change it: "an HTTP client's call with a write method (`shellgate._http_method`) to a host that is not this computer
-waits" - one line in `shellgate._http`. Expect more cards on coding tasks: test servers, webhooks, local APIs on another machine.
+## 4. Spending your money - RULED: it runs up to a limit you set once
 
-## 3. `kubectl apply` and `terraform apply`: card, or run?
+Settings → Agent permissions → "Ask me before an agent spends more than (dollars, one task)". Blank, the default, never asks - as before.
+Set, a picture, a video clip or an Apify run goes ahead while its task stays within the limit; the next one past it is a card that says
+what the task has spent and what you set. Your press runs it, and it counts.
 
-Today `terraform destroy`, `kubectl delete` and `helm uninstall` wait; `terraform apply`, `kubectl apply`, `helm upgrade` and
-`vercel deploy` run. An apply can replace or remove what is running, and it is how a change reaches production.
+Each executor that spends says about how much on its own line (`scopes.SPENDS`): 5 cents a picture or an Apify run, 50 cents a clip.
+These are estimates - Taskuary is not told what a call cost, so your provider's bill is the truth. `presspolicy.over` is the one function
+that compares. `treg_call` spends too and was already a card on every call; it is not counted.
 
-**Recommendation: they wait, as shipping.** Your ruling already says shipping waits (a push to main, a publish, a merge), and an apply to a
-cluster or a cloud account is the same act by another tool.
+## 5. Apify actors - RULED: an actor waits until you have pressed it once
 
-The rule that would decide it: "a cloud or cluster tool's `apply`, `deploy`, `upgrade` or `rollout` among its subcommand words is a
-ship" - one set beside `shellgate._DESTROY`, read by the same function. `terraform plan` and every read stay free.
+An agent's first run of an actor is a card that names it. After your press that actor runs with no card. It is listed under Settings →
+Agent permissions with who you trusted, and Remove makes it wait again (`scopes.ONCE`, `presspolicy.pressed`).
 
-## 4. Spending your money: does it wait?
+An actor named in a report or routine you saved runs as before: saving it was your choice. The rule holds an agent's own call, the
+report composer's look-up and the dry run of a report the Assistant proposes.
 
-Today one paid call waits and four do not. `treg_call` is a card because it spends. `image_generate`, `kling_video`, `runway_video` and
-`apify` also spend, and they run as reads because nothing in your systems changes.
+## Secrets through the AWS connection - RULED: walled, by AWS's own mark
 
-**Recommendation: they run, up to a limit you set once.** A picture for a post is the agent doing its work, and a card for each one is the
-needless card you asked to remove. A video costs far more than a picture, so one number - "ask me above this much per task" - is the
-honest line, not a list of which tools ask.
+AWS's API model marks each value it treats as sensitive. Every such value is now kept out of the answer of any call on the AWS
+connection: a stored secret's value, a decrypted parameter, the keys of a temporary sign-in, a function's environment variables
+(`aws.unmarked`). No list of names.
 
-The rule that would decide it: each executor that spends says so on its own line in `scopes.py` (as `REACHES` does for what reaches
-people), and one function compares what the task has spent with your limit. No limit set means today's behaviour. This is a new setting,
-so it is yours to ask for.
+**What is walled is the value, not the operation - a change from what was recommended, and yours to overrule.** AWS marks more than
+secrets: `s3 get_object` (an encryption key id), `rds describe_db_instances`, `lambda list_functions` and `ecs describe_task_definition`
+all carry a marked value. Walling those operations whole would have taken away ordinary reads with no way on, so the look still runs and
+only the marked value is replaced by a line saying it was kept back.
 
-## 5. Apify actors: a read, or somebody else's code?
+One gap AWS's mark leaves: `ecr get_authorization_token` returns a registry password that the model does not mark. It still reads.
 
-Today any Apify actor runs as a read. Most scrape a page. Some post, send messages or fill forms on a site with an account you gave them.
+## Still open
 
-**Recommendation: an actor waits unless you have run it before.** What an actor does cannot be read from its name, and guessing from its
-name is the word list your rules forbid. Your own press on the first run of each actor is a fact Taskuary can store and read.
-
-The rule that would decide it: "an actor you have pressed once runs; a new one is a card that names it" - the same shape as "Always
-approve this step" on a routine.
-
-## Found on the way, also yours
-
-- **Secrets through the AWS connection.** Operations named `get_...` run as reads, and that includes reading a stored secret
-  (`secretsmanager get_secret_value`), a decrypted parameter and a temporary sign-in (`sts get_session_token`). The shell never reads
-  `~/.aws`, but the connection will hand the agent a secret kept in AWS. Recommendation: they are walled like every other secret. The
-  rule: AWS's own API model marks which outputs are sensitive; read that mark, never a list of names.
-- **A message to a queue waits too.** The fix for `aws ses send-email` holds any cloud subcommand with `send` or `publish` in it, so
-  `aws sqs send-message` and `gcloud pubsub topics publish` are now cards. They reach a program, not a person. Say so if you want them free.
+- **A message to a queue waits.** `aws sqs send-message` and `gcloud pubsub topics publish` are cards since `aws ses send-email` was
+  held: they carry the same verb. They reach a program, not a person. Say so if you want them free.
 - **A tag pushed by name runs.** `git push --tags` waits; `git push origin v1.2.0` runs where the checkout cannot say whether that name
   is a tag. A release workflow may start from it.
 - **`s3 download_file` stays a card.** It writes a file to a path the agent names on this computer. The `s3_object` reader and
   `get_object` read the same object with no card.
-- **An outside tool inside a saved report.** A report whose source is an MCP tool its server never marked read-only is still a card (your Run now)
-  when an agent asks, though the same tool called directly now runs on the send filter's verdict. The report's check has no store to read
-  the verdict from.
+- **An outside tool inside a saved report.** A report whose source is an MCP tool its server never marked read-only is still a card
+  (your Run now) when an agent asks, though the same tool called directly runs on the send filter's verdict.

@@ -201,6 +201,33 @@ class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
                   {'operation': 'start_query_execution', 'params': 'x'}):
             self.assertFalse(aws.is_read(c), c); self.assertTrue(scopes.reaches('aws', c), c)
 
+    def test_what_aws_marks_sensitive_never_leaves_the_call(self):
+        """The owner, 2026-12-06: "wall them off - read AWS's own API model's sensitive mark, never a name list". A `get_...` ran as a read and
+        handed the agent a stored secret, a decrypted parameter, a temporary sign-in's keys. The value AWS's model marks is kept back; the
+        rest of the answer reads as before."""
+        import pytest
+        bs = pytest.importorskip('botocore.session')
+        from botocore import xform_name
+        from taskuary import aws
+        answers = {('secretsmanager', 'GetSecretValue'): {'Name': 'ledger/db', 'SecretString': 'hunter2', 'VersionId': 'v1'},
+                   ('sts', 'GetSessionToken'): {'Credentials': {'AccessKeyId': 'AKIAEXAMPLE', 'SecretAccessKey': 'abc/secret', 'SessionToken': 'tok'}},
+                   ('ssm', 'GetParameter'): {'Parameter': {'Name': '/ledger/key', 'Value': 'hunter2', 'Type': 'SecureString'}},
+                   ('lambda', 'ListFunctions'): {'Functions': [{'FunctionName': 'totals', 'Runtime': 'python3.12', 'Environment': {'Variables': {'DB_PASSWORD': 'hunter2'}}}]},
+                   ('secretsmanager', 'ListSecrets'): {'SecretList': [{'Name': 'ledger/db', 'Description': 'the ledger database'}]},
+                   ('ec2', 'DescribeInstances'): {'Reservations': [{'Instances': [{'InstanceId': 'i-1'}]}]}}
+        for (service, api), answer in answers.items():
+            model = bs.get_session().get_service_model(service)
+            class Client:
+                meta = mock.Mock(service_model=model, method_to_api_mapping={xform_name(n): n for n in model.operation_names})
+            setattr(Client, xform_name(api), lambda self, _a=answer, **kw: dict(_a))
+            with mock.patch.object(aws, 'client', lambda cfg, svc, region=None: Client()):
+                _, body = aws.run_aws({'service': service, 'operation': xform_name(api)})
+            for secret in ('hunter2', 'abc/secret'): self.assertNotIn(secret, body, api)
+            for plain in ('ledger/db', '/ledger/key', 'totals', 'python3.12', 'the ledger database', 'i-1'):
+                self.assertEqual(plain in body, plain in json.dumps(answer), (api, plain))
+        self.assertIn('kept back', aws.KEPT)
+        self.assertEqual(aws.unmarked({'a': 1}, None), {'a': 1})
+
     def test_the_owner_still_runs_a_write_directly(self):
         r = self._call(owner(), service='ec2', operation='start_instances', params={'InstanceIds': ['i-1']})
         self.assertTrue(r.json().get('ok'), r.text); self.assertEqual([o for o, _ in self.calls], ['start_instances'])
@@ -314,6 +341,58 @@ class WhatReaches(unittest.TestCase):
             sendfilter.correct(s, name, 'audit_find_rows', '')
         self.assertEqual(pp.outcome(gate.kind_of_tool({}, None)), pp.PRESS)
         s.save_connector({'ConnectorId': cid, 'Active': 0}, 'test')
+
+
+class WhatHisStoredFactsDecide(unittest.TestCase):
+    """The owner's rulings of 2026-12-06 on docs/APPROVALS-QUESTIONS.md: an Apify actor waits until he has pressed it once, then runs free;
+    a call that spends runs while its task stays within the limit he set once, and with no limit set runs as it always did."""
+    def setUp(self):
+        from taskuary import presspolicy as pp
+        self.pp, s = pp, server.store
+        self.tid = s.create_task({'Title': 'Find what Payworth lists', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.cid = (s.get_connector_by_type('apify') or {}).get('ConnectorId') or s.save_connector({'Type': 'apify', 'Name': 'Apify'}, 'test')
+        s.save_connector({'ConnectorId': self.cid, 'Active': 1, 'Roles': 'tool'}, 'test')
+        self.ran = []
+        p = mock.patch.dict(REGISTRY, {'apify': lambda cfg: self.ran.append(cfg['actor']) or ('2 rows', 'a\nb')}); p.start(); self.addCleanup(p.stop)
+        self.addCleanup(lambda: (s.set_setting(pp.SPEND_LIMIT, '', 'test'), s.set_setting(pp.PRESSED, '', 'test'), s.save_connector({'ConnectorId': self.cid, 'Active': 0}, 'test')))
+        s.set_setting(pp.SPEND_LIMIT, '', 'test'); s.set_setting(pp.PRESSED, '', 'test')
+
+    def call(self, actor): return c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'apify', 'actor': actor, 'task_id': self.tid, 'why': 'w'})
+
+    def test_an_actor_waits_until_he_pressed_it_once_then_runs_free(self):
+        s = server.store
+        r = self.call('vendor/site-reader')
+        self.assertEqual(r.status_code, 202, r.text); self.assertEqual(self.ran, [])
+        rv = s.get_review(r.json()['review'])
+        self.assertIn('vendor/site-reader', rv['Reason']); self.assertIn('have not run before', rv['Reason'])
+        proposals.execute(s, rv, 'owner')                                        # ...his press runs it, and keeps the fact
+        self.assertTrue(self.call('vendor/site-reader').json().get('ok')); self.assertTrue(self.call('vendor~site-reader').json().get('ok'))
+        self.assertEqual(self.ran, ['vendor/site-reader'] * 2 + ['vendor~site-reader'])
+        self.assertEqual(self.call('vendor/form-poster').status_code, 202, 'another actor is another press')
+        # ...listed where he takes a trust back, and taken back there
+        row = next(x for x in c.get('/api/trusted', headers=owner()).json()['data'] if x['kind'] == 'pressed_once')
+        self.assertIn('vendor~site-reader', row['label'])
+        self.assertTrue(c.post('/api/trusted/remove', headers=owner(), json={'kind': row['kind'], 'key': row['key']}).json()['ok'])
+        self.assertEqual(self.call('vendor/site-reader').status_code, 202)
+
+    def test_a_call_that_spends_runs_up_to_his_limit_for_one_task(self):
+        s, pp = server.store, self.pp
+        pp.press(s, 'apify', {'actor': 'vendor/site-reader'}, 'test')
+        for _ in range(3): self.assertTrue(self.call('vendor/site-reader').json().get('ok'), 'no limit set: it runs, as before')
+        self.assertAlmostEqual(pp.spent(s, self.tid), 3 * scopes.SPENDS['apify'])
+        s.set_setting(pp.SPEND_LIMIT, '0.22', 'owner')
+        self.assertTrue(self.call('vendor/site-reader').json().get('ok'), 'the fourth keeps it within $0.22')
+        r = self.call('vendor/site-reader')
+        self.assertEqual(r.status_code, 202, r.text)
+        why = s.get_review(r.json()['review'])['Reason']
+        self.assertIn('$0.20', why); self.assertIn('you set $0.22', why)
+        proposals.execute(s, s.get_review(r.json()['review']), 'owner')          # ...his press runs it, and it counts
+        self.assertAlmostEqual(pp.spent(s, self.tid), 5 * scopes.SPENDS['apify'])
+        other = s.create_task({'Title': 'Another job', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.assertEqual(pp.over(s, other, 'apify'), '', 'the limit is one task\'s')
+        s.set_setting(pp.SPEND_LIMIT, 'lots', 'owner')
+        self.assertTrue(pp.over(s, other, 'apify'), 'a limit that cannot be read holds')
+        self.assertEqual(pp.over(s, other, 'github_issues'), '', 'what spends nothing is never held for money')
 
 
 class AFileSavedIsAWrite(unittest.TestCase):

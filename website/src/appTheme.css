@@ -17,8 +17,10 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
    room above and below, never a full-width panel. ONE WIDTH, --tq-turn-item: "a drop wider than half" the chat (the owner, 2026-12-05), never
    wider than it - what is wider inside (a table, a code line) scrolls or wraps in its own box; a picture or a video hugs its own shape inside it
    (taskOutputs.mediaFit); only a dashboard takes the chat's width. --tq-bubble-w: his lines, on the right. LOCKED with chatLayout.js, whose
-   numbers these are (test/chatLayout.test.mjs, hashed in tests/contract/LOCK). Global, so it holds on every surface a card is drawn on */
-:root { --tq-turn-item: min(100%, max(min(100%, 420px), 70%)); --tq-bubble-w: 75%; --tq-frame-bg: #fff; --tq-frame-shadow: 0 1px 3px rgb(38 37 33 / .08), 0 1px 2px -1px rgb(38 37 33 / .08); }
+   numbers these are (test/chatLayout.test.mjs, hashed in tests/contract/LOCK). Global, so it holds on every surface a card is drawn on.
+   70% OF THE CHAT, not of the box a card happens to sit in (cqw: the chat is the size container, generalWorkspace.css .tq-aui-viewport): a
+   card shrank 628 -> 608 px when its turn ended and the box around it changed (the HIPAA walk, 2026-12-06, 16 of 24 tasks) */
+:root { --tq-turn-item: min(100%, max(min(100%, 420px), 70cqw)); --tq-bubble-w: 75%; --tq-frame-bg: #fff; --tq-frame-shadow: 0 1px 3px rgb(38 37 33 / .08), 0 1px 2px -1px rgb(38 37 33 / .08); }
 /* ...AND NO VIEW TAKES THE ROOM ITS CARD NEEDS (viewSpec.css, the owner 2026-11-23): a chart's body, a card's picture or dashboard is held to two
    fifths of the chat, 150-300px, and scrolls or fits inside itself - at 1024x700 a post's chart pushed its words off the screen beside its Post
    (the screen walk, 2026-12-02) */

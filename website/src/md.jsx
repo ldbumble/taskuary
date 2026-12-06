@@ -65,6 +65,8 @@ const A = ({ href, children, onTask }) => {
   // ...SAVED where it is (fileSave.saveFile), never a new tab: the desktop window handed that tab to the system browser, and a file
   // moved or deleted since the link was written opened a raw 404 there - now it is a line beside the link
   const [err, setErr] = React.useState(""), [saved, setSaved] = React.useState(""), raw = file ? own : href;
+  // ...A WEB LINK SAYS IT IS OPENING AT ONCE (his live app, 2026-12-06: "i click and nothing happens" - the task's browser took 5-8 s to open
+  // its tab, and the link stood as if dead): the line beside it, as a saved file's, gone when the page is up
   // ...but a PDF is READ under the link, Download beside it (PublishedPages.FileView, the viewer every file opens in; the owner, 2026-11-04)
   const [view, setView] = React.useState(false), pdf = file && isPdf({ name: fileName(raw) });
   const browse = React.useContext(TaskBrowser), web = !!browse && road === "outside" && isWebLink(href);
@@ -77,7 +79,7 @@ const A = ({ href, children, onTask }) => {
       onClick={(e) => {
         if (m) { e.preventDefault(); if (onTask) onTask(Number(m[1])); else openAppLink(`task=${m[1]}`); }
         else if (page) { e.preventDefault(); openAppLink(page); }
-        else if (web) { e.preventDefault(); setErr(""); setSaved(""); browse(String(href).trim()).catch((x) => setErr(x.message)); }
+        else if (web) { e.preventDefault(); setErr(""); setSaved("opening in the task's browser…"); browse(String(href).trim()).then(() => setSaved(""), (x) => { setSaved(""); setErr(x.message); }); }
         else if (pdf) { e.preventDefault(); setView((v) => !v); }
         else if (file) { e.preventDefault(); setErr(""); setSaved(""); saveFile({ url: raw }).then(setSaved, (x) => setErr(x.message)); }
       }}>

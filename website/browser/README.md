@@ -3,6 +3,10 @@
 There are no browser tests: the owner removed them (2026-11-21) - they pinned layouts and broke on every redesign while catching
 nothing the screen did not show. A screen change is checked by looking at it.
 
+The one exception is `rule-checks.mjs` (the owner, 2026-12-06: "I need this perfect ... only general fixes, don't sprawl code"): his standing
+screen rules, one row each in `rules.mjs`, checked on the demo world in CI's `rule-checks` job - geometry and timing, never a layout or a word.
+`node browser/rule-checks.mjs [rule id ...] [--out results.json]`; a new ruling is a new row, and a row that fails is the product's to fix.
+
 What is here drives the real app for a walk or a recording:
 
 - `real-run.mjs` starts an isolated app (its own `TASKUARY_HOME`, a Vite server, Chrome) and prints `READY <url> <home>`;

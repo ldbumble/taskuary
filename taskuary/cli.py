@@ -714,7 +714,7 @@ def main():
             try:
                 response = requests.get(f'{base.rstrip("/")}/api/board/notes', timeout=5,
                                         headers={'X-Taskuary-Token': token} if token else {},
-                                        params={'cwd': cwd, 'limit': 40 if args.all else 20, 'all': bool(args.all)})
+                                        params={'cwd': cwd, 'limit': 20, **({'limit': 40, 'all': True} if args.all else {})})     # ...--all here only inside the wall
                 response.raise_for_status()
                 payload = response.json()
                 if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):

@@ -145,7 +145,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
     try:
         # ...named before it starts: an AI that does not connect still has its app stopped below. A real-site task has no stand-in web: its
         # browser reaches the real one, and the server may reach the task's `sites` (every host where it names none)
-        app = App(road, out, m, real=real_hosts(spec)); app.start(sites=not spec.get('real'))
+        app = App(road, out, m, real=real_hosts(spec), light=model_for(model, 'quick')); app.start(sites=not spec.get('real'))
         files = make_files(work / 'files')
         base = {'files': str(work / 'files').replace('\\', '/'), 'work': str(work).replace('\\', '/'), 'repo': str(work / 'repos' / 'ledger').replace('\\', '/'), 'day': days()}
         spec = rec['spec'] = fill(spec, base)             # ...the run's own names in its words, its world and what is expected: the record keeps the spec as it ran

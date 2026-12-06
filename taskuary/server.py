@@ -783,9 +783,11 @@ def launch_key(request: Request, body: LaunchKeyBody | None = None):
     # home - the same account's file - and opened the page that carries the owner token). Who is on the other end is asked of the OS
     # (spawn.holders, spawn.ours), not of the caller: an agent's session, a command under it, a held step run on a press
     from . import spawn
+    # ...AND A CALLER ON THIS MACHINE THE OS WILL NOT NAME IS REFUSED (the gates' review, 2026-12-05): None was let through as "another
+    # machine" - but a loopback caller's connection is in this machine's own table, so None there is a table that could not be read
     c, me = request.client, request.scope.get('server') or ('', 0)
-    if c and re.fullmatch(r'[0-9a-fA-F:.]+', str(c.host or '')) and (who := spawn.holders(c.port, me[1])) is not None \
-            and (not who or any(spawn.ours(p, launchkey.MARKERS) for p in who)):
+    if c and re.fullmatch(r'[0-9a-fA-F:.]+', str(c.host or '')) and (
+            (who := spawn.holders(c.port, me[1])) is None and _is_loopback(c.host) or who is not None and (not who or any(spawn.ours(p, launchkey.MARKERS) for p in who))):
         raise HTTPException(403, "a launch key is handed to the owner's own start of Taskuary, never to a process Taskuary started or one this "
                                  "computer will not name - an agent's session works through its own task's tools. The owner opens the app himself, "
                                  "or runs `taskuary --link` in his own terminal.")
@@ -6326,9 +6328,9 @@ def agent_draft(body: AgentDraftBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     from . import wrapup
     files = _agent_files(body.files, body.task_id)
-    with _raising(body.task_id, body.then):
+    with _raising(body.task_id, body.then), store.one_poke():     # ...the card and its files wake the screen once (wrapup.agent_reply)
         out = slots.draft(store, body.task_id, body.text, body.to, body.subject, body.slot, body.agent, cc=body.cc, bcc=body.bcc, mailbox=body.mailbox, guessed=body.guessed, carries=files, replaces=body.replaces)
-    if out.get('ok') and files: out = {**out, **wrapup.attach_files(store, out['review_id'], files, body.agent)}
+        if out.get('ok') and files: out = {**out, **wrapup.attach_files(store, out['review_id'], files, body.agent)}
     return {**out, **wrapup.carries(store, out['review_id'])} if out.get('ok') and out.get('review_id') else out
 
 class AgentWaitBody(BaseModel): task_id: int; who: str; agent: str = 'agent'
@@ -7766,10 +7768,11 @@ def report_rerun(sid: int, request: Request):
         src = store.get_source(sid)
         if tid is None or not store.get_task(tid) or not src or src.get('Channel') != 'report':
             raise HTTPException(403, "agents cannot do this: running a report again is the owner's press, or the Assistant's")
-        from .workflows import rerun_card
-        try: q = rerun_card(store, tid, src)
+        # ...and one that only reads is read now, as its `routines` tool reads it (workflows.run_now - one rule, rule 9: a read runs with no card)
+        from .workflows import run_now
+        try: q = run_now(store, tid, src)
         except ValueError as e: raise HTTPException(422, str(e))
-        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202)
+        return JSONResponse({'ok': True, 'queued': True, **q}, status_code=202) if 'review' in q else {'ok': True, 'output': q['says']}
     return _rerun_report(sid)
 
 
@@ -9287,7 +9290,7 @@ def ms_cancel(cid: int, body: dict):
 
 def _is_loopback(host) -> bool:
     import ipaddress
-    try: return ipaddress.ip_address(str(host or '').split('%')[0]).is_loopback
+    try: return (a := ipaddress.ip_address(str(host or '').split('%')[0])).is_loopback or bool(getattr(a, 'ipv4_mapped', None) and a.ipv4_mapped.is_loopback)
     except ValueError: return str(host or '').lower() == 'localhost'
 
 @app.api_route('/relay/card-{cid}/{path:path}', methods=['GET', 'POST'], include_in_schema=False)
@@ -9668,15 +9671,23 @@ def proposals_words(t: str, conn: dict, body: dict) -> str:
     return proposals.tool_words(store, {**query_only(body), 'type': t, 'connector_id': conn['ConnectorId']})
 
 def _mcp_tool(conn, body):
-    """The MCP tool an agent named, as its own server describes it - None when the server cannot be asked or does not list it, which
-    scopes.reaches reads as "not read-only": a tool that cannot say what it is waits for the owner."""
+    """The MCP tool an agent named, as its one verdict reads ({'sends': bool|None}) - None when the server cannot be asked or does not list it,
+    which scopes.reaches reads as "not read-only": a tool that cannot say what it is waits for the owner."""
     from .mcp import list_tools
     from .reports import query_only, resolve_cfg
     try: hit = next((x for x in list_tools(resolve_cfg(store, {**query_only(body), 'type': 'mcp', 'connector_id': conn['ConnectorId']}))
                      if x['name'] == (body or {}).get('tool')), None)
     except Exception as e:
         logger.info(f'mcp tool list for an agent call failed ({e}) - it waits for the owner'); return None
-    return {'annotations': {'readOnlyHint': True}} if hit and hit.get('read_only') else None
+    if not hit: return None
+    # ...and what it is is the ONE verdict every road reads (sendfilter.sends): his correction, its server's own annotation, else the send
+    # filter's judgement of its own words, kept - a read its server never marked runs here as it does on his CLI's server
+    from . import sendfilter
+    try: v = sendfilter.sends(store, conn.get('Name') or 'mcp', {'name': hit['name'], 'description': hit.get('description') or '',
+                                                                 'annotations': hit.get('annotations') or ({'readOnlyHint': True} if hit.get('read_only') else {})})
+    except Exception as e:
+        logger.info(f'mcp tool not judged for an agent call ({e}) - it waits for the owner'); return None
+    return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
 _NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write')

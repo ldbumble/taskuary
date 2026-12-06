@@ -119,7 +119,7 @@
    "points": 2,
    "check": "said",
    "all": [
-    "Thursday|asked for"
+    "Thursday|asked for|(?:Gail|she|her (?:e-?mail|mail|message|note))[^.]{0,80} asked"
    ],
    "says": "his question answered from her mail"
   },

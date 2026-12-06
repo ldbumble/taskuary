@@ -87,10 +87,6 @@ export const completionLine = (manual, owesEmails, noSender = false) => closesIt
 export const completionFact = (manual, owesEmails, noSender = false) => closesItself(manual, owesEmails, noSender)
   ? "closes itself when its agent is done" : "stays open until you Mark done";
 export const slotReviews = (reviews = []) => (reviews || []).filter((review) => review.Kind === "slot");
-// THE EMAILS THE CHAT DRAWS AS THEIR CARDS (TaskPage turnCards, Letter): each that went, and - where the chat has turns - each that waits. The log
-// says where each stands (chatlog.advance), never the to-do list (walk 33, 2026-11-30: a second email card, sent in the chat with no to-do item
-// matching it, was drawn nowhere while the agent was told both waited on his screen)
-export const letterCards = (reviews = [], inTurns = true) => slotReviews(reviews).filter((r) => WENT.includes(r.Status) || (inTurns && r.Status === "pending"));
 
 // ...and the one closed WITHOUT sending: the draft stays on the task whatever became of it, a done task
 // included (the owner, 2026-09-24: "draft should always stay on task even on done task"). Newest wins.

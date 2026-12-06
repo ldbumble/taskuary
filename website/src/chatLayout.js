@@ -7,7 +7,7 @@
 //  - A dashboard alone takes the chat's whole width (.tq-turn-wide).
 // The CSS holds these as --tq-turn-item and --tq-bubble-w (appTheme.css); CSS_VARS is what they must read.
 export const CARD = { share: 0.7, floor: 420 }, BUBBLE = { share: 0.75 };
-export const CSS_VARS = { "--tq-turn-item": `min(100%, max(min(100%, ${CARD.floor}px), ${CARD.share * 100}%))`, "--tq-bubble-w": `${BUBBLE.share * 100}%` };
+export const CSS_VARS = { "--tq-turn-item": `min(100%, max(min(100%, ${CARD.floor}px), ${CARD.share * 100}cqw))`, "--tq-bubble-w": `${BUBBLE.share * 100}%` };
 // ...in pixels, for a chat `chat` px wide
 export const cardPx = (chat) => Math.min(chat, Math.max(Math.min(chat, CARD.floor), CARD.share * chat));
 export const bubblePx = (chat) => BUBBLE.share * chat;

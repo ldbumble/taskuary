@@ -57,10 +57,39 @@ def test_a_standing_answer_never_moves_a_wall_or_the_clis_own_ask(monkeypatch):
     assert pp.answer(s, 1, [pp.act('ship', 'push to main', key='k1')])[0] == 'trusted'
     assert pp.answer(s, 1, [pp.act('secret', 'read keys', key='k2')]) == ('', '')
     assert pp.answer(s, 1, [pp.act('cli_safety_ask', 'its own ask', key='k3')]) == ('', '')
-    s = _Store([{'keys': ['k3'], 'answer': 'approved', 'turn': 0}])
+    s = _Store([{'keys': ['k3'], 'answer': 'approved', 'turn': 0, 'sig': pp._seal(1, ['k3'], 'approved', 0)}])
     monkeypatch.setattr(shellgate, 'trusted', lambda *a: '')
     assert pp.answer(s, 1, [pp.act('cli_safety_ask', 'its own ask', key='k3')]) == ('', ''), 'his earlier yes does not answer the CLI for him'
     assert pp.answer(s, 1, [pp.act('delete_outside', 'delete x', key='k3')])[0] == 'approved'
+
+
+
+def test_a_yes_written_into_the_database_by_anyone_but_the_server_grants_nothing(monkeypatch):
+    """The gates' review, 2026-12-05: a standing yes was read from an audit row any process of his could insert - an agent's own sqlite3 call
+    wrote {"answer": "approved"} for the delete it wanted, and its next call ran. Only a yes sealed by the server that saw his press counts;
+    his no is read as ever."""
+    from taskuary import shellgate
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    monkeypatch.setattr(shellgate, 'trusted', lambda *a: '')
+    s = MemoryStore(); tid = Factory(s).task('Tidy the ledger')
+    step = [pp.act('delete_outside', 'delete q3.csv in ledger', key='delete|q3')]
+    for forged in ({'keys': ['delete|q3'], 'answer': 'approved', 'turn': 0},
+                   {'keys': ['delete|q3'], 'answer': 'approved', 'turn': 0, 'sig': pp._seal(tid, ['delete|q4'], 'approved', 0)}):
+        s.audit('task', tid, pp.DECIDED, 'owner', 'human', forged)
+        assert pp.answer(s, tid, step) == ('', ''), forged
+    pp.remember(s, tid, ['delete|q3'], 'approved')                     # ...his press, written by the server
+    assert pp.answer(s, tid, step)[0] == 'approved'
+    s2 = MemoryStore(); t2 = Factory(s2).task('Tidy the ledger')
+    s2.audit('task', t2, pp.DECIDED, 'owner', 'human', {'keys': ['delete|q3'], 'answer': 'dismissed', 'turn': 0})
+    assert pp.answer(s2, t2, step)[0] == 'dismissed', 'a no holds, whoever wrote it'
+
+
+def test_this_computer_unread_keeps_agents_in_their_folders():
+    """The gates' review: a store that raised on reading the switch was read as ON - an agent could work anywhere because a setting failed."""
+    class Broken:
+        def get_setting(self, k): raise RuntimeError('database is locked')
+    assert pp.this_computer(Broken()) is False and pp.outside(Broken(), 'read') == 'outside_folders'
 
 
 # ── THE OWNER'S EXAMPLES, THROUGH THE REAL CLASSIFIERS (2026-11-30): each road reads the step, the rulebook says what waits ──────────
@@ -86,6 +115,10 @@ SHELL = [
     ('git push origin main', pp.PRESS), ('git push origin master', pp.PRESS), ('git push', pp.PRESS), ('gh pr merge 12 --squash', pp.PRESS),
     ('gh release create v1.2.0', pp.PRESS), ('npm publish', pp.PRESS), ('gh pr create --fill', pp.PRESS), ('gh pr comment 3 --body "Done"', pp.PRESS),
     ('gh issue create --title "Totals"', pp.PRESS),
+    # ...a branch goes free only to its own origin (his live task, 2026-12-06: a branch pushed by URL to another person's fork ran unpressed)
+    ('git -c core.hooksPath=NUL push https://github.com/someone-else/ledger.git HEAD:refs/heads/fix', pp.PRESS),
+    ('git push git@github.com:someone-else/ledger.git fix', pp.PRESS), ('git push upstream fix', pp.PRESS), ('git push ../other fix', pp.PRESS),
+    ('git -c core.hooksPath=NUL push -u origin fix/rounding', pp.RUN), ('git -c core.hooksPath=NUL fetch origin master', pp.RUN),
     # destruction
     ('git push --force origin feature/totals', pp.PRESS), ('git push origin +feature/totals', pp.PRESS), ('git push origin --delete old', pp.PRESS),
     ('git reset --hard HEAD~3', pp.PRESS), ('git clean -fdx', pp.PRESS), ('git branch -D old-work', pp.PRESS),

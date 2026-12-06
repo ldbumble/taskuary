@@ -287,6 +287,10 @@ def _peek(store, spec):
     if t not in REGISTRY: return f'(no such lookup type: {t})'
     # a look-up READS; a script is code nobody has read yet, and what this model was shown may have been written by anybody
     if t == 'python_script': return '(a script is never run as a look-up - it runs only once the owner has read and saved it)'
+    # ...AND ONLY A READ, BY THE ONE RULE EVERY AGENT CALL IS JUDGED BY (scopes.kind_of; the permission audit, 2026-12-06: a peek of a post, an issue,
+    # a bill or a GraphQL mutation ran, nobody pressing it): anything else is no look-up
+    from .scopes import kind_of
+    if kind_of(t, spec) != 'read': return f'(a {t} look-up would write or send, not read - only reads run as a look-up)'
     try:
         head, body = pair(REGISTRY[t](resolve_cfg(store, {**spec, 'max_rows': SCHEMA_ROWS})))
         return f'{head}\n{body[:6000]}'

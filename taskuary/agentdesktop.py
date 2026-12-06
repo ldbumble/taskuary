@@ -170,9 +170,10 @@ def _verb_at(a: list) -> int:
 def acts(cmd: str) -> list:
     """Every agent-desktop call in a shell command that is not only a look: [{'args': [...], 'verb': 'click'}]. One that cannot be read
     is an act with verb '?' - judged like any other, never let through for being hard to read (browsergate.acts)."""
-    from .browsergate import _head, _segments, broke, names
+    from .browsergate import _head, broke, names
+    from .shellparse import commands
     if not names(cmd, EXE): return []
-    segs = _segments(cmd)
+    segs = commands(cmd)
     if segs is None: return [{'args': [], 'verb': '?', 'raw': str(cmd)[:400]}]
     out = []
     for argv in segs:

@@ -814,7 +814,9 @@ def came(store, rids, said: str, base: dict = None) -> str:
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
     st = lambda r: (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
-    return _j({**(base or {}), 'done': done, 'came_of_it': said})
+    # ...and a card Taskuary set aside is told as that, with the way on, in the call that raised it - the one fact end_turn gives (left_open)
+    left = left_open(store, rows[0]['TaskId']).strip() if any(card.state_of(r) == 'set_aside' for r in rows) else ''
+    return _j({**(base or {}), 'done': done, 'came_of_it': '\n\n'.join([said, left]) if left else said})
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -1678,6 +1680,17 @@ def left_open(store, tid) -> str:
     s = landing.state(store, int(tid)) if landing.record(store, int(tid)).get('cwd') else None
     facts = [o['fact'] for o in (proposals.owed_closeout(store, int(tid)),) if o] + ([f"{s['line']} Not landed - nothing lands without his press."]
                                                                                      if s and s['owed'] and not s['ask'] and not s.get('passed') else [])
+    # ...AND ITS NEWEST CARD, SET ASIDE UNSENT (the HIPAA walk, 2026-12-06: he asked "why did you say Friday?" under the reply to Gail, his line set
+    # the card aside, the agent answered him and ended its turn "done" - nothing waited and the reply never went): the fact, as every fact here
+    # ...a reply or an email alike (the Codex walk, same day: the card was an email, this read only replies, and its end_turn - "nothing_left:
+    # false ... the reply hasn't been sent" - was answered "Kept." with the chat at rest and no card to press)
+    # ...AND WHOSE DECISION IT WAS (CLAUDE.md: "an agent is told whose decision a no was"; three walks on two brains, same day: told only that
+    # the card was set aside, each reported it to him as his own choice - "the draft was set aside without being sent" - and stopped)
+    from .cardqueue import what
+    r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'action' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
+    from .card import state_of
+    if r and state_of(r) == 'set_aside':
+        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was set aside unsent by Taskuary when he wrote past it - a waiting card is greyed by any line of his, it is not his no; no card has replaced it.\nNext: propose raises what still applies as a new card")
     return ''.join(f' {f}' for f in facts)
 
 
@@ -1690,8 +1703,19 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
     idle = unused(k, a)
     if k == 'reply' and no_correspondent(store, tid):
-        raise ValueError(refusal('nobody is behind this task to read a reply - it is the owner\'s own ask, or a machine\'s notice',
-                                 'an email to someone is kind email with `to`; anything else for his press is its own kind'))
+        # ...A REPLY THAT NAMES WHOM IS THE EMAIL TO THEM (locked rule 1: the agent supplies the content, Taskuary picks the road; the HIPAA walk,
+        # 2026-12-06: on his own ask "tell Gail yes" the agent's reply to Gail's mail was refused, and it raised the same words again as an
+        # email): `to`, else the person who wrote the mail it `answers` - a mail this task may read, from someone who reads a reply
+        from . import mailsearch
+        from .wrapup import reads_reply_row
+        m = store.get_message(int(a['answers'])) if a.get('answers') and mailsearch.message(store, a['answers'], tid) else None
+        to = a.get('to') or (m and reads_reply_row(store, m) and m.get('FromEmail'))
+        if not to: raise ValueError(refusal("nobody is behind this task to read a reply - it is the owner's own ask, or a machine's notice",
+                                            'an email to someone is kind email with `to`; anything else for his press is its own kind'))
+        subject = str(a.get('subject') or (m or {}).get('Subject') or '').strip()
+        a = {**{x: v for x, v in a.items() if x not in ('answers', 'only', 'why_to')}, 'to': to if isinstance(to, list) else [to],
+             'subject': subject if not m or a.get('subject') or subject.lower().startswith('re:') else f'Re: {subject}'}
+        k = 'email'
     if k == 'reply':
         who = {x: a[x] for x in ('answers', 'only', 'cc', 'why_to') if a.get(x) not in (None, '')}
         if str(a.get('from') or '').strip(): who['mailbox'] = str(a['from'])

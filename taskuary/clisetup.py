@@ -27,6 +27,7 @@ hooks, tells the peer blackboard - and PRE-TRUSTS the folder, which exists to st
 agent parking on the trust dialog. Here the owner is sitting in front of it, and that dialog is
 part of the setup they came to do. agent=None keeps the pane off the blackboard and off the roster.
 """
+import os
 from . import aisetup, cliinstall, config
 
 KIND = aisetup.KIND                   # a set-up is a setup task, and Done already knows it
@@ -65,11 +66,22 @@ STATUS = {'codex': ['login', 'status'], 'claude': ['auth', 'status']}
 
 
 def signed_in(name: str):
-    """True or False by the CLI's own answer; None when it has no status command or it would not run."""
+    """True or False by the CLI's own answer; None when it has no status command or it would not run. Once the wall is set up, the agents'
+    own sign-in is the one asked (agent_env)."""
     if name not in STATUS: return None
     from . import spawn
-    try: return spawn.run(argv(name) + STATUS[name], capture_output=True, timeout=30).returncode == 0
+    try: return spawn.run(argv(name) + STATUS[name], capture_output=True, timeout=30, **({'env': {**os.environ, **e}} if (e := agent_env()) else {})).returncode == 0
     except Exception: return None
+
+
+def agent_env() -> dict:
+    """ONCE HE HAS SET THE WALL UP, THE SET-UP AND SIGN-IN HERE ARE THE AGENTS' OWN (docs/plans/agent-sandbox.md; the owner, 2026-12-05: one extra
+    sign-in is OK): Claude and Codex run with their config in the agent home, so the sign-in lands there as files the walled agent reads - never a
+    copy of his, since both CLIs rotate refresh tokens and two copies refreshing would sign his terminal out. {} before Set up: his own, as today."""
+    from . import sandbox, sandboxsetup
+    if not sandbox.on(): return {}
+    sandboxsetup.sync()                  # ...its settings there first: Codex's sign-in store is named in its config.toml
+    return sandboxsetup.cli_env()
 
 
 def argv(name: str) -> list:
@@ -110,7 +122,7 @@ def start(store, name: str, actor: str = 'owner', label: str = '', login: bool =
          'Summary': f'{what} runs its own setup in a live session here - settings, then the sign-in.'}, actor)
     # no checkout: the pane sits in Taskuary's own folder, and agent=None keeps it off the peer
     # blackboard and out of the worker roster - it is not doing anyone's work
-    t = term.Term(cmd, str(config.home()), name, tid, None, 32, 110, store)
+    t = term.Term(cmd, str(config.home()), name, tid, None, 32, 110, store, env=agent_env())
     t.keep_transcript = False                         # the owner types an account and a token into this one
     term.SESSIONS[t.sid] = t
     store.add_comment(tid, actor, 'human', f'{what} is being set up in a live session.')

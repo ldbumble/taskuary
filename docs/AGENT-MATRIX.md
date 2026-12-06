@@ -127,7 +127,10 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
 
 17. **One refused call blocked the turn's ticks, with no way past (row: to-dos) - fixed: a propose that goes makes good the one before it.** `agenttools._failed_now`: a propose-class call that
     failed refuses every tick after it in that turn, whatever went since; "Next: tick it once that is done" names a call that may never
-    go. A fixed rule judging whether work is done.
+    go. A fixed rule judging whether work is done. Three walks widened it from the example to the shape (d8d584e29, 23622c6c2,
+    ad702fead): what went in front of him after the failed act - a card, a question, a view, a file - makes it good
+    (`agenttools.makes_good`), and that one rule clears the tick's record (`_FAILED`), the turn's end's (`_REFUSED`) and reads the same in
+    the walk's scorer (`tools.no_unresolved_failure`).
 18. **In a walk the search tool and the browser saw different worlds (evals) - fixed.** `web_search` reads the real web; the stand-in sites
     answer only the browser. A task whose material is on a stand-in site cannot be found by searching.
 
@@ -139,6 +142,15 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
     showed the words as a view of their own, which is refused (a view of only words) - the failed step that ended Codex's task 5 on three
     walks of three, judged an AI mistake on the first two. Contents the named type does not draw are an element of their own under it
     (`viewspec._one`), read by what they hold.
+
+21. **A text file's card changed size under him (row 18) - fixed (ad702fead).** The page held twelve lines' room while it fetched a text
+    file's words, whatever its length: a two-line post stood 291 px, then 111. `outputs.row` carried a table's lines and a picture's
+    pixels and nothing for a text file; a short one now carries its words, drawn whole at once.
+
+22. **The demo world was not built by the product's roads (row 26) - fixed (ad702fead).** The screen rules' first run on it: two seeded
+    turns stood with their words beside a card that waited, a state no agent's turn is in (its card holds it at that call). Seeded as a
+    held turn is kept (`demo.held`); the share card follows his own line asking for it. And the header drew a beat behind its rail row
+    as a task opened: it now draws again at its task's own read (`taskDetail.watchReads`), as the row does.
 
 ## Walk log
 

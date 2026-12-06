@@ -136,6 +136,19 @@ One entry per walk: the task, the road, the score, each deviation and its verdic
 | A tool `find_tools` found could not be called; it went to its shell (`taskuary search_messages '{...}'` failed, then `taskuary --search`) | DESIGN - tools (rows 6, 7), open as flaw 14 | the server's log has no `tools/list` after `find_tools` on this road; on HIPAA AI one follows 140 ms later | open |
 | The email card read "(no subject)" | DESIGN - mine | 8235ca102 read the answered mail only where no `to` was given | be28da605 |
 
+**HIPAA AI, walks 2 and 3** (after be28da605, 58acc0364's parent): 58/72 and 60/72. The reply card now comes at the first `propose`
+(kind reply, no refusal). After his question no new card came.
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| Walk 2: told "set aside unsent ... no card has replaced it", it asked him in words what to draft | DESIGN - tools: a fact with no way on | `end_turn` -> the fact, no `Next:` | the fact ends "Next: propose raises what still applies as a new card" |
+| Walk 3: told the fact and the way on twice, it wrote "Let me know if ... I should put the Friday at 10:00 AM reply back up" | AI MISTAKE, with owner question 1 under it | both `end_turn` answers carry the fact and `Next:`; it ended `nothing_left: false` | none - no more words to the agent |
+
 ## Owner questions
 
-None yet.
+1. **His question about a waiting card greys it, and nothing brings the job back but the model.** In 3 of 4 walks, on two brains, he asked
+   "why did you say Friday?" under the reply, the agent answered, ended its turn saying the job is not done, and no card came back - the
+   reply never went and nothing was lit. The agent is told the fact and the way on; more words would be the wrong fix. Rule 3 says a side
+   quest "should go back and wake up until complete". Recommendation: where a turn ends `nothing_left: false` with its newest card set
+   aside unsent, no card or question waiting and no step left on him, Taskuary wakes the agent once with that fact (the wake it already
+   makes for a press on an unmet job). It changes when an agent is woken, so it waits for his yes.

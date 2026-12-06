@@ -4,10 +4,3 @@
 export const focusOf = (st, busy, browsing, signing = null) => browsing ? null : signing || (busy ? `cli-${busy}`
   : st?.step === "ai" && st?.fix?.name ? (st.fix.key || `cli-${st.fix.name}`) : null);
 
-// The sign-in link a CLI's login prints, read off its screen (/api/terminals/{sid}/screen) so the step can offer it as a link instead
-// of a terminal: a full row is a wrapped one, so it joins the next without a break (2026-10-15: the raw pane was "broken display").
-export const signinUrl = (screen) => {
-  const cols = screen?.cols || 0, rows = screen?.lines || [];
-  const text = rows.map((l, i) => l + (i < rows.length - 1 && cols && l.length >= cols - 1 ? "" : "\n")).join("");
-  return (text.match(/https:\/\/[^\s"'<>]+/) || [""])[0];
-};

@@ -117,7 +117,7 @@ def test_a_walled_pane_is_a_pty_the_agents_user_makes(wall, capsys):
     def pump():
         while (s := t.read()): got.append(s)
     threading.Thread(target=pump, daemon=True).start()
-    def wait(word, secs=60):
+    def wait(word, secs=25):
         end = time.monotonic() + secs
         while word not in ''.join(got) and time.monotonic() < end: time.sleep(0.1)
         assert word in ''.join(got), (word, ''.join(got)[-600:], t.alive())

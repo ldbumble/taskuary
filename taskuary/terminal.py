@@ -250,7 +250,7 @@ class _RelayPty:
         from . import ptyrelay, spawn
         self.say = ptyrelay.line
         self.p = spawn.agent(ptyrelay.argv(rows, cols, argv), task=(env or {}).get('TASKUARY_TASK') or None, cwd=cwd, env=clean_env(env, strict),
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)       # ...a relay that fails says why in the pane
         self.dec = codecs.getincrementaldecoder('utf-8')(errors='replace')
     def read(self):
         try:

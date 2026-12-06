@@ -71,8 +71,8 @@ def _rows_sqlalchemy(cs, query, n, write=False):
     # computer through DuckDB): DuckDB opened with no reach outside its own file, and a read-only transaction on Postgres and MySQL
     name = sqlalchemy.engine.make_url(cs).get_backend_name()
     # ...and never the install's own files, whichever card names them (reports.ro_sqlite's rule): its database holds every card's secret
-    from .reports import is_taskuary_private
-    if (f := file_of(cs)) and is_taskuary_private(f.removeprefix('file:').split('?')[0]): raise RuntimeError('the Taskuary database is not a report source')
+    from .reports import is_taskuary_private, NOT_A_SOURCE
+    if (f := file_of(cs)) and is_taskuary_private(f.removeprefix('file:').split('?')[0]): raise RuntimeError(NOT_A_SOURCE)
     eng = sqlalchemy.create_engine(cs, pool_pre_ping=True, **({'connect_args': {'config': {'enable_external_access': False}}}
                                                               if name == 'duckdb' and not write else {}))
     try:

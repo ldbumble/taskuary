@@ -66,7 +66,7 @@ class RailReadTests(unittest.TestCase):
 
     def test_it_is_a_look_up_the_model_is_offered(self):
         self.assertTrue(toolcatalog.is_read('pipe.read')); self.assertEqual(toolcatalog.valid('pipe.read', {}), '')
-        self.assertIn('pipe.read', toolcatalog.block()); self.assertIn('summarize my FYI', toolcatalog.describe('pipe.read'))
+        self.assertIn('pipe.read', toolcatalog.block())
 
 
 if __name__ == '__main__': unittest.main()

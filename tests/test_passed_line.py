@@ -4,11 +4,12 @@ Two failures the owner saw on one passed-in line: it sat typed and unsent in a w
 "until it lands" check counted any printed byte as landing and a TUI mid-turn prints its spinner every frame; and what sat there
 was the whole mail - signature, phone, address and the quoted chain under it - flattened onto one line. Faked sessions, no pty.
 """
-import time, unittest
+import unittest
 from unittest import mock
 
 from taskuary import ingest, terminal, triage
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 COLS, ROWS = 80, 32
 
@@ -33,10 +34,7 @@ class BusyTui:
         return '\x1b[2J\x1b[H' + '\r\n'.join(lines)
 
 
-def wait(cond, secs=10):
-    end = time.time() + secs
-    while time.time() < end and not cond(): time.sleep(.05)
-    return cond()
+wait = until
 
 
 FAST = dict(SEED_ENTER=.05, TYPED_LAND=.6, TYPED_ECHO=1, SEED_CHUNK_GAP=0)

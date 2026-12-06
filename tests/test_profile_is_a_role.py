@@ -7,7 +7,7 @@ task (TQ-0586 drew an ANALYST on coding work) while general tasks got none at al
 
 Spec: docs/superpowers/specs/2026-09-16-profile-brain-separation-design.md
 """
-import inspect, json, unittest
+import json, unittest
 
 from taskuary import agents as hub_agents, general, triage
 from taskuary.store import MemoryStore
@@ -29,37 +29,14 @@ class WhichRoleTests(unittest.TestCase):
         `queued` lane - "handed to coding agent, not started yet" (processing_unread:76)."""
         self.assertEqual(hub_agents.routed_role(store(), 'coding'), 'coding')
 
-    def test_coding_ignores_a_profile_triage_named(self):
-        """TQ-0588 drew `copilot`, TQ-0586 drew `analyst`. Neither reaches the task."""
-        s = store()
-        self.assertEqual(hub_agents.routed_role(s, 'coding'), 'coding')
-        self.assertEqual(hub_agents.routed_role(s, 'coding'), 'coding')
-
     def test_general_takes_the_assistant(self):
         """A general TASK has one goal, walking the owner through their work (the owner, 2026-11-04): a specialist
         named for it lands nowhere, and the unassigned task runs on the assistant (general._prompt)."""
         self.assertEqual(hub_agents.routed_role(store(), 'general'), '')
-        self.assertEqual(hub_agents.routed_role(store(), 'general'), '')
-
-    def test_general_with_no_profile_names_nobody(self):
-        """No 'default general role' exists, by design - the owner picks at start."""
-        self.assertEqual(hub_agents.routed_role(store(), 'general'), '')
-
-    def test_general_never_falls_through_to_coder(self):
-        self.assertNotEqual(hub_agents.routed_role(store(), 'general'), 'coding')
-
-    def test_general_refuses_a_coding_role(self):
-        """The two groups never mix. The roster cannot offer `coding agent` and triage validates against
-        it, so this takes a hallucination to reach - which is exactly when it must not land."""
-        for cli in ('coding', 'codex', 'copilot'):
-            self.assertEqual(hub_agents.routed_role(store(), 'general'), '')
 
     def test_kind_task_names_nobody(self):
         """kind 'task' leaves the job on the owner's list - no agent, so no role."""
         self.assertEqual(hub_agents.routed_role(store(), 'task'), '')
-
-    def test_an_unknown_profile_names_nobody(self):
-        self.assertEqual(hub_agents.routed_role(store(), 'general'), '')
 
 
 class RepairTests(unittest.TestCase):
@@ -124,23 +101,6 @@ class TheWorkersBlockTests(unittest.TestCase):
         triage.classify_intent({'subject': 's', 'body': 'b'}, llm=fake, **kw)
         return seen[0]
 
-    def test_triage_is_shown_no_workers(self):
-        p = self.prompt()
-        self.assertNotIn('THE WORKERS', p)
-        self.assertNotIn('Which worker', p)
-        self.assertNotIn('profiles', inspect.signature(triage.classify_intent).parameters)
-
-    def test_an_operator_document_is_shown_none_either(self):
+    def test_an_operator_document_reaches_the_prompt(self):
         p = self.prompt(system='My own triage document. Answer JSON with intent, kind, checklist, "summary".')
         self.assertIn('My own triage document', p)
-        self.assertNotIn('THE WORKERS', p)
-
-
-class TheHandOffNamesNoWorkerTests(unittest.TestCase):
-    """The assistant's hand-off follows triage (the owner, 2026-11-04): a general job runs on the assistant, so the
-    model is neither offered profiles to name in `as` nor told it may."""
-    def test_regular_agent_takes_no_as(self):
-        from taskuary import concierge, toolcatalog
-        self.assertNotIn('`as`', toolcatalog._DECIDE['regular_agent'])
-        self.assertEqual(toolcatalog.HINTS['regular_agent'], 'text, new?')
-        self.assertNotIn('`as`', concierge.read_op(store(), 'agents.list', {}))

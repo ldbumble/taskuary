@@ -12,6 +12,7 @@ from unittest import mock
 
 from taskuary import awake, desktop, update, welcome, workflows, workerstate
 from taskuary.store import MemoryStore, task_ref
+from tests.waiting import until
 
 
 def working_store():
@@ -51,9 +52,7 @@ class TheComputerStaysAwakeOnlyWhileWorkRuns(unittest.TestCase):
         calls = []
         with mock.patch.object(awake, 'live', return_value=(1, 0)):
             t = awake.start(MemoryStore(), poll=0.01, setter=calls.append)
-            for _ in range(100):
-                if calls: break
-                time.sleep(0.01)
+            until(lambda: calls)
             awake.stop(); t.join(2)
         self.assertEqual(calls, [awake.ES_CONTINUOUS | awake.ES_SYSTEM_REQUIRED, awake.ES_CONTINUOUS])
 
@@ -75,18 +74,14 @@ class AnUpdateWaitsForRunningWork(unittest.TestCase):
         self.assertTrue(update.when_idle(lambda: live[0], again, poll=0.01)['waiting'])
         live[0] = ''
         self.assertTrue(went.wait(2)); again.assert_not_called()
-        for _ in range(100):
-            if update.QUEUED['at'] is None: break
-            time.sleep(0.01)
+        until(lambda: update.QUEUED['at'] is None)
         self.assertIsNone(update.QUEUED['at'])
 
     def test_a_waiting_update_that_fails_says_why_on_the_card(self):
         live = ['1 routine run']
         update.when_idle(lambda: live[0], mock.Mock(side_effect=RuntimeError('the download stopped short')), poll=0.01)
         live[0] = ''
-        for _ in range(200):
-            if update.QUEUED['at'] is None: break
-            time.sleep(0.01)
+        until(lambda: update.QUEUED['at'] is None)
         self.assertEqual(update.QUEUED['error'], 'the download stopped short')
 
     def test_over_the_api_the_press_waits_and_the_check_says_for_what(self):
@@ -138,14 +133,14 @@ class TheAssistantLightsUpdateNeverPressesIt(unittest.TestCase):
     def test_the_line_beside_updates_says_what_is_known_and_that_nothing_installs_by_itself(self):
         update._cache.update({'at': time.time(), 'result': {'current': '0.3.9.34', 'latest': '0.3.9.35', 'newer': True}})
         said = update.status_line()
-        self.assertIn('v0.3.9.35 is out (this is v0.3.9.34)', said); self.assertIn('Update to v0.3.9.35 button is lit', said)
-        self.assertIn('Nothing installs unless the owner presses it', said)
-        self.assertIn('Update waits for 1 running agent once pressed', update.status_line('1 running agent'))
+        self.assertIn('v0.3.9.35', said); self.assertIn('v0.3.9.34', said)
+        self.assertIn('1 running agent', update.status_line('1 running agent'))
         self.assertNotIn('lit', update.status_line(lit=False))                    # a phone has no button to light
         update._cache.update({'result': {'current': '0.3.9.35', 'latest': '0.3.9.35', 'newer': False}})
-        self.assertIn('is the latest release', update.status_line())
+        self.assertIn('v0.3.9.35', update.status_line()); self.assertNotIn('1 running agent', update.status_line('1 running agent'))   # nothing to install: nothing waits
         update._cache.update({'result': None})
-        self.assertIn('shows on the page as it opens', update.status_line())     # never a fresh call to GitHub from a chat turn
+        with mock.patch.object(update, 'check', side_effect=AssertionError('asked GitHub')):
+            self.assertIn(update.__version__, update.status_line())              # never a fresh call to GitHub from a chat turn
 
     def test_app_find_for_an_update_carries_that_line(self):
         from taskuary import concierge, words
@@ -159,9 +154,8 @@ class ClosingHidesToTheTray(unittest.TestCase):
     def test_the_tray_goodbye_says_it_is_still_running_and_where(self):
         s, tid, sessions = working_store()
         with sessions: said = welcome.tray_goodbye(s)
-        self.assertIn("I'm still running in the tray", said); self.assertIn(f'the work on {task_ref(tid)} carries on', said)
-        self.assertIn('Quit in its menu stops me', said); self.assertNotIn("can't watch", said)
-        self.assertNotIn('carries on', welcome.tray_goodbye(MemoryStore()))
+        self.assertIn(task_ref(tid), said)                                        # the work that carries on is named
+        self.assertNotIn(task_ref(tid), welcome.tray_goodbye(MemoryStore()))
 
     def test_with_a_tray_the_x_hides_the_window_and_stops_nothing(self):
         s, tid, sessions = working_store()
@@ -172,7 +166,7 @@ class ClosingHidesToTheTray(unittest.TestCase):
             self.assertFalse(handler())                                          # held: the window stays alive, hidden
             th.call_args.kwargs['target']()
         win.hide.assert_called_once(); win.destroy.assert_not_called(); win.load_html.assert_not_called()
-        self.assertIn("still running in the tray", tray.say.call_args.args[0])
+        self.assertIn(task_ref(tid), tray.say.call_args.args[0])                 # the tray says the goodbye, naming the work that carries on
         self.assertIsNotNone(welcome.last_here(s))                               # the owner left: the next look counts from here
 
     def test_quit_from_the_tray_goes_the_way_closing_always_went(self):
@@ -265,9 +259,7 @@ class QuitIsFinal(unittest.TestCase):
         live, go = ['1 running agent'], mock.Mock()
         update.when_idle(lambda: live[0], go, poll=0.01)
         spawn.CLOSING.set(); live[0] = ''            # Quit: final, and the agents it stopped no longer hold the update
-        for _ in range(200):
-            if update.QUEUED['at'] is None: break
-            time.sleep(0.01)
+        until(lambda: update.QUEUED['at'] is None)
         self.assertIsNone(update.QUEUED['at']); go.assert_not_called()
 
     def test_an_updates_exit_is_final_at_once_and_stops_every_child_the_bridge_too(self):

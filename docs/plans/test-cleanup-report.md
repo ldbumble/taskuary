@@ -465,5 +465,8 @@ added; the job allowed it, but none was small enough to slip in beside a test-on
 - Duplicates were compared within a file and within families of files (`worker_*`, `walk_*`, ...), not across the whole suite.
 - Where the two sweeps disagreed on the same lines, one version was taken whole; a deletion only the other sweep made in such a file
   was not carried over.
+- 134 calls of `until(...)` stand as bare statements, not inside an assert. Each is safe only if the state always comes; one
+  that never does passes silently after its budget (three times it on CI). They were not timed one by one - a run with a
+  helper that records every wait that ran out would list them.
 - The sleeps in the locked files are untouched (`tests/contract/test_agent_job_contract.py` has 7).
 - `tools/test_shard.py` weighs five files by a measured share of the Windows run; those shares were not re-measured.
